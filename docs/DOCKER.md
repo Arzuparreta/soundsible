@@ -28,7 +28,9 @@ retry once it succeeds.
 
 ## Quick start
 
-No checkout, no build toolchain:
+Choose a permanent folder for Soundsible and open a terminal there. The first
+command saves `compose.yaml` in that folder. Keep it there so you can use
+Compose to manage Soundsible later.
 
 ```bash
 curl -O https://raw.githubusercontent.com/Arzuparreta/soundsible/main/compose.yaml
@@ -222,17 +224,26 @@ docker compose logs -f soundsible
 curl --fail http://localhost:5005/api/health
 ```
 
-Upgrade to a newer image and recreate the service without touching volumes:
+### Update or restart Soundsible
+
+Run these commands from the folder where you saved `compose.yaml`.
+
+To update to the newest image for your configured tag, run
 
 ```bash
-docker compose pull
-docker compose up -d
+docker compose pull && docker compose up -d
 ```
 
 `docker compose up -d` replaces the container when the image changes and keeps
 all five named volumes. Do not use automatic image-updaters: review and apply
 Soundsible releases deliberately, so an upstream change cannot silently alter
 your running music server.
+
+To restart the version currently installed, run
+
+```bash
+docker compose restart soundsible
+```
 
 ### Maintainer dependency updates
 
