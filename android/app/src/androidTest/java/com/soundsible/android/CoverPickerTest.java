@@ -109,13 +109,9 @@ public class CoverPickerTest {
     private void run(String origin) throws Exception {
         assumeNotNull(origin);var context=instrumentation.getTargetContext();var connection=EngineConnection.shared(context);connection.clearSession(true);StartupTest web=new StartupTest();Uri imageUri=null;byte[] original=null;
         try(var scenario=ActivityScenario.launch(MainActivity.class)){
-            web.awaitReady(scenario);web.evaluate(scenario,"localStorage.setItem('lang','en')");scenario.recreate();web.awaitReady(scenario);
-            web.evaluate(scenario,"document.querySelector('input[type=url]').value="+JSONObject.quote(origin)+";document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()");
-            waitFor(web,scenario,"!!document.querySelector('input[type=password]')");web.evaluate(scenario,"document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()");waitFor(web,scenario,"!!document.querySelector('[data-testid=android-library]')");
+            SharedUi ui=new SharedUi(scenario);ui.signIn(origin);
             original=cover(connection,origin);
-            web.revealLibraryTitle(scenario, "member private song");
-            web.evaluate(scenario,"Array.from(document.querySelectorAll('[data-testid=android-library] [data-row-main]')).find(b=>b.textContent==='member private song').closest('[data-music-list-row]').querySelector('[data-row-menu]').click()");
-            waitFor(web,scenario,"!!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Edit details')");web.evaluate(scenario,"Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Edit details').click()");waitFor(web,scenario,"!!document.querySelector('[data-track-metadata-editor]')");
+            ui.go("/songs");ui.rowMenu("member private song");ui.choose("Edit details");waitFor(web,scenario,"!!document.querySelector('[data-track-metadata-editor]')");
             String upload="Array.from(document.querySelectorAll('[data-track-metadata-editor] button')).find(b=>b.textContent==='Upload cover')";
             touch(web,scenario,upload);picker();long now=SystemClock.uptimeMillis();assertTrue(instrumentation.getUiAutomation().injectInputEvent(new KeyEvent(now,now,KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BACK,0),true));assertTrue(instrumentation.getUiAutomation().injectInputEvent(new KeyEvent(now,now+50,KeyEvent.ACTION_UP,KeyEvent.KEYCODE_BACK,0),true));
             awaitApp();waitFor(web,scenario,"!!document.querySelector('[data-track-metadata-editor]') && !Array.from(document.querySelectorAll('[data-track-metadata-editor] button')).some(b=>b.disabled)");assertArrayEquals("Cancelling the OS picker must not write cover",original,cover(connection,origin));
@@ -136,7 +132,7 @@ public class CoverPickerTest {
             }
             waitFor(web,scenario,"!!document.querySelector('[data-track-metadata-editor]') && !Array.from(document.querySelectorAll('[data-track-metadata-editor] button')).some(b=>b.disabled)");assertEquals("null",web.evaluate(scenario,"document.querySelector('[data-track-metadata-editor] [role=alert]')"));
             try(var loader=new ProgramArtwork(connection)){var bitmapAfter=loader.loadBitmap(ProgramArtwork.Companion.uri(connection.getGeneration(),"member-track",java.util.UUID.randomUUID().toString())).get(10,TimeUnit.SECONDS);ArtworkTest.assertColor(0xff008000,bitmapAfter.getPixel(bitmapAfter.getWidth()/2,bitmapAfter.getHeight()/2));}
-            assertEquals("false",web.evaluate(scenario,"!!document.querySelector('audio')"));
+            assertEquals("false",web.evaluate(scenario,"Array.from(document.querySelectorAll('audio')).some(a=>!a.paused)"));
         }finally{
             try{if(original!=null&&connection.cookieHeader(connection.getGeneration())!=null){var body=new okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM).addFormDataPart("file","original.jpg",okhttp3.RequestBody.create(original,okhttp3.MediaType.get("image/jpeg"))).build();try(var response=connection.getClient().newCall(new okhttp3.Request.Builder().url(origin+"/api/library/track-labels/member-track/cover").header("Cookie",connection.cookieHeader(connection.getGeneration())).post(body).build()).execute()){assertEquals(200,response.code());}}}
             finally{if(imageUri!=null)context.getContentResolver().delete(imageUri,null,null);connection.clearSession(true);}

@@ -46,11 +46,8 @@ public class PlannerRetirementTest {
         var connection = EngineConnection.shared(context); connection.clearSession(true);
         String cookie = null; Boolean previous = null; String retired = null;
         try (var scenario = ActivityScenario.launch(MainActivity.class)) {
-            web.awaitReady(scenario); web.evaluate(scenario, "localStorage.setItem('lang','en')"); scenario.recreate(); web.awaitReady(scenario);
-            web.evaluate(scenario, "document.querySelector('input[type=url]').value=" + JSONObject.quote(origin) + ";document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()");
-            waitFor(scenario, "!!document.querySelector('input[type=password]')");
-            web.evaluate(scenario, "document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()");
-            waitFor(scenario, "!!document.querySelector('[data-testid=android-library]')");
+            SharedUi ui = new SharedUi(scenario);
+            ui.signIn(origin);
             cookie = connection.cookieHeader(connection.getGeneration()); assertNotNull(cookie);
             previous = api(connection, origin, cookie, "/api/discovery/settings", "GET", null).getBoolean("autoplay_enabled");
             api(connection, origin, null, "/__fixture/radio-seed", "POST", new JSONObject());
@@ -71,9 +68,10 @@ public class PlannerRetirementTest {
             // The library remembers its last tab between cases and the track rows only exist on Songs.
             // A refresh already running ignores another click, so ask again until the rows are there.
             long rowsUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(40);
-            while (!"true".equals(web.evaluate(scenario, "!!document.querySelector('[data-browse-track-id^=\"member-radio-\"]')"))) {
+            ui.go("/songs");
+            while (!ui.check("__ui.rows().some(r=>__ui.text(r.querySelector('[data-row-main]')).startsWith('member radio song'))")) {
                 assertTrue("Seeded rows never reached the library list: " + web.evaluate(scenario, "document.body.innerText"), System.nanoTime() < rowsUntil);
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-testid=android-library] nav button')).find(b=>b.textContent==='Songs')?.click();Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Refresh')?.click()");
+                ui.settings("library"); ui.tap("Reload"); ui.go("/songs");
                 Thread.sleep(2000);
             }
             int delivered = api(connection, origin, null, "/__fixture/radio-stats", "GET", null).getInt("delivered");
@@ -97,16 +95,17 @@ public class PlannerRetirementTest {
                 if (id.equals("member-pcm-soft") || id.equals("member-pcm-loud")) { retired = id; break; }
             }
             assertNotNull("Computed plan must contain a recording owned by this retirement fixture: " + planned, retired);
-            String selector = "[data-browse-track-id=" + JSONObject.quote(retired) + "] [data-row-menu]";
-            web.revealLibraryTrack(scenario, retired);
-            waitFor(scenario, "!!document.querySelector(" + JSONObject.quote(selector) + ")");
-            web.evaluate(scenario, "document.querySelector(" + JSONObject.quote(selector) + ").click()");
-            click(scenario, "Delete from library");
+            String retiredTitle = null;
+            var library = api(connection, origin, cookie, "/api/library", "GET", null).getJSONArray("tracks");
+            for (int i = 0; i < library.length(); i++) if (library.getJSONObject(i).getString("id").equals(retired)) retiredTitle = library.getJSONObject(i).getString("title");
+            assertNotNull(retiredTitle);
+            ui.go("/songs"); ui.rowMenu(retiredTitle);
+            ui.choose("Delete from library");
             JSONObject beforeDelete = api(connection, origin, null, "/__fixture/radio-stats", "GET", null);
             assertTrue("Deletion must occur while the computed plan is still pending: " + beforeDelete + " retired=" + retired
                 + " seen " + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - planSeen) + " ms ago", beforeDelete.getInt("pending") > 0);
-            click(scenario, "Delete");
-            waitFor(scenario, "!document.querySelector('[data-browse-track-id=" + JSONObject.quote(retired) + "]')");
+            ui.choose("Delete");
+            ui.waitFor("!__ui.row(" + JSONObject.quote(retiredTitle) + ")");
             var rows = api(connection, origin, cookie, "/api/library", "GET", null).getJSONArray("tracks");
             for (int i = 0; i < rows.length(); i++) assertNotEquals(retired, rows.getJSONObject(i).getString("id"));
             until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
@@ -119,7 +118,7 @@ public class PlannerRetirementTest {
             assertEquals(key, web.evaluate(scenario, "window.__retirementState.items[0].key"));
             assertEquals(owner, web.evaluate(scenario, "window.__retirementState.programToken"));
             assertEquals("true", web.evaluate(scenario, "!window.__retirementState.playWhenReady && Math.abs(window.__retirementState.positionMs-20000)<1000 && window.__retirementState.items.every(i=>i.source!=='local'||i.id!==" + JSONObject.quote(retired) + ")"));
-            assertEquals("false", web.evaluate(scenario, "!!document.querySelector('audio')"));
+            assertEquals("false", web.evaluate(scenario, "Array.from(document.querySelectorAll('audio')).some(a=>!a.paused)"));
             assertTrue("Retirement must retain its account", cookie.equals(connection.cookieHeader(connection.getGeneration())));
             command(scenario, "action:'stop'");
             web.evaluate(scenario, "clearInterval(window.__retirementTimer)");

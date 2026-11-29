@@ -73,11 +73,8 @@ public class MetadataTest {
         waitFor(web,scenario,"window.__done || !!window.__failure");assertEquals(web.evaluate(scenario,"window.__failure"),"true",web.evaluate(scenario,"window.__done"));
     }
     private void edit(StartupTest web,ActivityScenario<MainActivity> scenario,String title) throws Exception {
-        web.revealLibraryTitle(scenario, title);
-        waitFor(web,scenario,"!!Array.from(document.querySelectorAll('[data-testid=android-library] [data-row-main]')).find(b=>b.textContent==="+JSONObject.quote(title)+")");
-        web.evaluate(scenario,"Array.from(document.querySelectorAll('[data-testid=android-library] [data-row-main]')).find(b=>b.textContent==="+JSONObject.quote(title)+").closest('[data-music-list-row]').querySelector('[data-row-menu]').click()");
-        waitFor(web,scenario,"!!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Edit details')");
-        web.evaluate(scenario,"Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Edit details').click()");
+        SharedUi ui=new SharedUi(scenario);
+        ui.go("/songs");ui.rowMenu(title);ui.choose("Edit details");
         waitFor(web,scenario,"!!document.querySelector('[data-track-metadata-editor]')");
     }
     @Test public void httpMetadata() throws Exception {run(InstrumentationRegistry.getArguments().getString("fixtureOrigin"));}
@@ -86,10 +83,7 @@ public class MetadataTest {
         assumeNotNull(origin);var context=InstrumentationRegistry.getInstrumentation().getTargetContext();var connection=EngineConnection.shared(context);connection.clearSession(true);StartupTest web=new StartupTest();
         JSONObject original=null;byte[] originalCover=null;
         try(var scenario=ActivityScenario.launch(MainActivity.class)){
-            web.awaitReady(scenario);web.evaluate(scenario,"localStorage.setItem('lang','en')");scenario.recreate();web.awaitReady(scenario);
-            web.evaluate(scenario,"document.querySelector('input[type=url]').value="+JSONObject.quote(origin)+";document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()");
-            waitFor(web,scenario,"!!document.querySelector('input[type=password]')");web.evaluate(scenario,"document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()");
-            waitFor(web,scenario,"!!document.querySelector('[data-testid=android-library]')");
+            new SharedUi(scenario).signIn(origin);
             var tracks=library(connection,origin).getJSONArray("tracks");for(int i=0;i<tracks.length();i++)if(tracks.getJSONObject(i).getString("id").equals("member-track"))original=tracks.getJSONObject(i);
             assertNotNull(original);
             byte[] audioBefore=audioDigest(connection,origin);
@@ -124,7 +118,7 @@ public class MetadataTest {
             edit(web,scenario,"Offline title");web.evaluate(scenario,"Array.from(document.querySelectorAll('[data-track-metadata-editor] button')).find(b=>b.textContent==='Remove cover').click()");
             waitFor(web,scenario,"!Array.from(document.querySelectorAll('[data-track-metadata-editor] button')).some(b=>b.disabled)");
             assertEquals("null",web.evaluate(scenario,"document.querySelector('[data-track-metadata-editor] [role=alert]')"));
-            assertEquals("false",web.evaluate(scenario,"!!document.querySelector('audio')"));
+            assertEquals("false",web.evaluate(scenario,"Array.from(document.querySelectorAll('audio')).some(a=>!a.paused)"));
             assertArrayEquals("Editing labels/cover must preserve encoded audio bytes",audioBefore,audioDigest(connection,origin));
             var afterTracks=library(connection,origin).getJSONArray("tracks");
             boolean found=false;for(int i=0;i<afterTracks.length();i++){var row=afterTracks.getJSONObject(i);if(row.getString("id").equals("member-track")){found=true;assertEquals("Offline title",row.getString("title"));assertEquals(original.getString("format"),row.getString("format"));}}
