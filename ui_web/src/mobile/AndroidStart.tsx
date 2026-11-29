@@ -508,8 +508,19 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
         openDevices, editMetadata, changeServer: () => { void leave(true); },
         about: () => <NativeSettingsAbout identity={() => generation} available={() => !stale()} online={eventsOnline} />,
         openOffline() {
-          const captured = generation;
-          openOfflineManager(offlineState, command => captured === generation ? offlineCommand(command) : Promise.resolve());
+          const captured = generation, owner = epoch;
+          openOfflineManager(offlineState, async command => {
+            if (captured !== generation) return;
+            await offlineCommand(command);
+            // A copy of a song the station no longer has was the programme's only
+            // source: removing it retires the song, as deleting it from the library does.
+            if (command.action !== 'remove' || stale()) return;
+            for (const id of command.ids) {
+              if (sharedState.library.some(row => row.id === id)) continue;
+              try { await retireNativeSource(nativeProgramTransport, id, generation, () => epoch === owner && !!user()); }
+              catch { toast.error(t('android.offlineRemovalFailed')); }
+            }
+          });
         },
         offlineActions: tracks => offlineActions(tracks, offlineState, offlineCommand, () => generation),
         chooseImport: signal => chooseNativeImport(generation, signal),
