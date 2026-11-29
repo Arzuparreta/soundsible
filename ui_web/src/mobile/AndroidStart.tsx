@@ -340,10 +340,12 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
     if (busy()) return;
     const code = pairingCode(pairingInput?.value ?? '');
     if (!code) { setError(t('android.pairing.badCode')); return; }
-    let server: URL | null = null;
-    try { server = new URL(nativeInviteLink(origin().trim())?.origin ?? origin().trim()); } catch { server = null; }
-    if (!server || !['http:', 'https:'].includes(server.protocol)) { setError(t('android.pairing.needsServer')); return; }
-    await pair({ origin: server.origin, code });
+    let target: URL | null = null;
+    // On the sign-in screen of a known server there is no address field.
+    const typed = origin().trim() || server();
+    try { target = new URL(nativeInviteLink(typed)?.origin ?? typed); } catch { target = null; }
+    if (!target || !['http:', 'https:'].includes(target.protocol)) { setError(t('android.pairing.needsServer')); return; }
+    await pair({ origin: target.origin, code });
   }
   async function signIn(username: string, password: string) {
     await request('/api/auth/login', { method: 'POST', body: { username, password, device_name: await sessionName() }, signal: controller.signal });
@@ -425,6 +427,22 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
         }],
       }));
   }
+  /** Pairing signs in with a code shown by another Soundsible, on the first
+   * connection and on the sign-in screen of a known server alike. */
+  const Pairing = () => <>
+    <div class={loginStyles.form} data-pairing>
+      <Button variant="secondary" type="button" data-pairing-scan disabled={busy()} onClick={() => void scanPairing()}>{t('android.pairing.scan')}</Button>
+      <Button variant="secondary" type="button" data-pairing-manual aria-expanded={manualPairing()} disabled={busy()} onClick={() => setManualPairing(open => !open)}>{t('android.pairing.useCode')}</Button>
+    </div>
+    <Show when={manualPairing()}><form class={loginStyles.form} data-pairing-form onSubmit={pairWithCode}>
+      <label class={loginStyles.field}><span class={loginStyles.label}>{t('android.pairing.code')}</span>
+        <input class={loginStyles.input} ref={pairingInput} data-pairing-code required maxLength={12}
+          autocomplete="one-time-code" autocapitalize="characters" spellcheck={false} disabled={busy()} />
+      </label>
+      <p class={loginStyles.blurb}>{t('android.pairing.codeHint')}</p>
+      <Button type="submit" disabled={busy()}>{t('android.pairing.pair')}</Button>
+    </form></Show>
+  </>;
   return <div data-testid={server() ? 'android-configured' : 'android-unconfigured'}>
     <Show when={incomingInvite.selection()}>{invitation => <section class={styles.library} data-testid="android-incoming-invite">
       <h2>{t('invite.title')}</h2><p>{invitation().origin}</p><Show when={user()}><p>{t('android.inviteSignsOut')}</p></Show>
@@ -441,18 +459,7 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
             </label>
             <Button type="submit" disabled={busy()}>{t('android.connect')}</Button>
           </form>
-          <div class={loginStyles.form} data-pairing>
-            <Button variant="secondary" type="button" data-pairing-scan disabled={busy()} onClick={() => void scanPairing()}>{t('android.pairing.scan')}</Button>
-            <Button variant="secondary" type="button" data-pairing-manual aria-expanded={manualPairing()} disabled={busy()} onClick={() => setManualPairing(open => !open)}>{t('android.pairing.useCode')}</Button>
-          </div>
-          <Show when={manualPairing()}><form class={loginStyles.form} data-pairing-form onSubmit={pairWithCode}>
-            <label class={loginStyles.field}><span class={loginStyles.label}>{t('android.pairing.code')}</span>
-              <input class={loginStyles.input} ref={pairingInput} data-pairing-code required maxLength={12}
-                autocomplete="one-time-code" autocapitalize="characters" spellcheck={false} disabled={busy()} />
-            </label>
-            <p class={loginStyles.blurb}>{t('android.pairing.codeHint')}</p>
-            <Button type="submit" disabled={busy()}>{t('android.pairing.pair')}</Button>
-          </form></Show>
+          <Pairing />
           <Show when={inviteToken()}>{token => {
             const captured = epoch;
             return <NativeInvite token={token()} current={() => captured === epoch && !user()} onCancel={() => { setInviteToken(null); setNeedsLogin(true); }}
@@ -467,6 +474,8 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
           <Button variant="secondary" type="button" disabled={busy()} onClick={() => {
             setNeedsLogin(false);
           }}>{t('android.changeServer')}</Button>
+          <Pairing />
+          <Show when={error()}><p class={loginStyles.error} role="alert">{error()}</p></Show>
         </Login>
       </Show>
     </Show>
