@@ -101,6 +101,19 @@ final class SharedUi {
         eval("__ui.control(" + quote(label) + ").click()");
     }
 
+    /** Presses the first visible control whose text or accessible name starts with the label. */
+    void tapPrefixed(String label) throws Exception {
+        waitFor("__ui.prefixed(" + quote(label) + ")");
+        eval("__ui.prefixed(" + quote(label) + ").click()");
+    }
+
+    /** A held press on a card or link: what opens its menu on a touch screen. */
+    void hold(String label) throws Exception {
+        waitFor("__ui.prefixed(" + quote(label) + ")");
+        eval("__ui.prefixed(" + quote(label) + ").dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))");
+        waitFor("__ui.menus().length");
+    }
+
     /** Presses an item of the open action menu or sheet. */
     void choose(String label) throws Exception {
         waitFor("__ui.item(" + quote(label) + ")");
