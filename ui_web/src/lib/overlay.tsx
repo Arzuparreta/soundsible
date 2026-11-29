@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, onMount, type JSX, type Component } from 'solid-js';
+import { createSignal, For, onCleanup, onMount, untrack, type JSX, type Component } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { createDismissSwipe, dismissExitTiming, type DismissAxis } from './dismissSwipe';
 import { createTouchMoveLease } from './touchMoveLease';
@@ -357,10 +357,14 @@ export const OverlayOutlet: Component = () => {
       <For each={overlays()}>
         {(entry) => {
           const close = (afterClose?: () => void) => remove(entry.id, afterClose);
+          // A surface is built once. What its setup reads (a song from the
+          // library store, say) must not rebuild it when that data changes:
+          // that would drop what was typed and the action in flight.
+          const content = untrack(() => entry.render(close));
           if (entry.variant === 'popover') return <div class={styles.scrim} data-variant="popover"
             role="presentation" onPointerDown={event => event.target === event.currentTarget && entry.dismissable && close()}
             onContextMenu={event => { if (event.target === event.currentTarget) { event.preventDefault(); close(); } }}>
-            {entry.render(close)}
+            {content}
           </div>;
           return (
             <div
@@ -395,7 +399,7 @@ export const OverlayOutlet: Component = () => {
                 }}
                 onClick={(e) => e.stopPropagation()}
               >
-                {entry.render(close)}
+                {content}
               </div>
             </div>
           );
