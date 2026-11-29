@@ -35,6 +35,7 @@ export function createNativeProgramStore(options: {
   let requestSequence = 0;
   let autoSession = 0;
   let activity = 0;
+  let queueShape = '';
 
   createEffect(() => {
     const current = program();
@@ -44,6 +45,7 @@ export function createNativeProgramStore(options: {
         currentTrack: null, queue: [], index: -1, currentTime: 0, duration: 0,
       });
       setState('autoMode', { active: false, phase: 'idle', transition: { status: 'idle' } });
+      queueShape = '';
       return;
     }
     const value = phase(current);
@@ -90,6 +92,10 @@ export function createNativeProgramStore(options: {
         };
       });
       setState('playback', 'queue', reconcile(queue, { key: 'queueId' }));
+      // reconcile edits the array in place; the player's queue views compare
+      // its reference, as the web always stores a new array when entries change.
+      const shape = queue.map(entry => `${entry.queueId}:${entry.queueLane}`).join('|');
+      if (shape !== queueShape) { queueShape = shape; setState('playback', 'queue', [...state.playback.queue]); }
       setState('playback', 'currentTrack', state.playback.queue[current.index] ?? null);
       const dj = current.dj;
       setState('autoMode', {

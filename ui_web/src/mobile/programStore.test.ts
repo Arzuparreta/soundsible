@@ -71,4 +71,20 @@ describe('a native programme the shared player did not start', () => {
     expect(state.autoMode.transition.status).toBe('idle');
     dispose();
   });
+
+  it('stores a new queue when its entries change, as the player\'s queue views compare the array', () => {
+    const [current, setCurrent] = createSignal<ProgramState | null>(program([occurrence('a', 'First'), occurrence('b', 'Request')]));
+    const dispose = createRoot(dispose => {
+      createNativeProgramStore({ program: current, execute: vi.fn(), available: (tracks, index) => ({ tracks, index }) });
+      return dispose;
+    });
+    const before = state.playback.queue;
+    setCurrent({ ...program([occurrence('a', 'First')]), positionMs: 1000 } as unknown as ProgramState);
+    const after = state.playback.queue;
+    expect(after).not.toBe(before);
+    expect(after.map(entry => entry.queueId)).toEqual(['a']);
+    setCurrent({ ...program([occurrence('a', 'First')]), positionMs: 2000 } as unknown as ProgramState);
+    expect(state.playback.queue).toBe(after);
+    dispose();
+  });
 });
