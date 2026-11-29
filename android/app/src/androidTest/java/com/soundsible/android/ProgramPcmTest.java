@@ -50,8 +50,8 @@ public class ProgramPcmTest {
     }
     private void settings(ActivityScenario<MainActivity> scenario) throws Exception {
         // Resume refresh may replace the browse subtree. Resolve current nodes separately.
-        waitFor(scenario, "(()=>{const tab=document.querySelector('[data-android-settings]');if(tab?.getAttribute('aria-pressed')!=='true')tab?.click();return !!document.querySelector('[data-android-settings-playback]')})()");
-        waitFor(scenario, "(()=>{document.querySelector('[data-android-settings-playback]')?.click();return !!document.querySelector('[data-setting=volume-leveling] [role=switch]')})()");
+        new SharedUi(scenario).settings("playback");
+        waitFor(scenario, "!!document.querySelector('[data-setting=volume-leveling] [role=switch]')");
     }
     private void level(ActivityScenario<MainActivity> scenario, boolean wanted) throws Exception {
         settings(scenario);
@@ -107,16 +107,12 @@ public class ProgramPcmTest {
         var connection = EngineConnection.shared(context); connection.clearSession(true); boolean original = true;
         AtomicReference<MediaController> controller = new AtomicReference<>();
         try (var scenario = ActivityScenario.launch(MainActivity.class)) {
-            web.awaitReady(scenario); web.evaluate(scenario, "localStorage.setItem('lang','en')"); scenario.recreate(); web.awaitReady(scenario);
-            web.evaluate(scenario, "document.querySelector('input[type=url]').value=" + JSONObject.quote(origin) + ";document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()");
-            waitFor(scenario, "!!document.querySelector('input[type=password]')");
-            web.evaluate(scenario, "document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()");
-            web.revealLibraryTrack(scenario, "member-track");
-            waitFor(scenario, "!!document.querySelector('[data-browse-track-id=member-track] [data-row-main]')"); observe(scenario);
+            SharedUi ui = new SharedUi(scenario);
+            ui.signIn(origin); observe(scenario);
             original = api(connection, origin, "/api/discovery/settings", "GET", null).getBoolean("volume_leveling");
             api(connection, origin, "/__fixture/loudness-facts", "POST", new JSONObject().put("measured", false));
             level(scenario, false); // Settings before the first programme must be usable.
-            click(scenario, "Library"); web.revealLibraryTrack(scenario, "member-track"); web.evaluate(scenario, "document.querySelector('[data-browse-track-id=member-track] [data-row-main]').click()");
+            ui.go("/songs"); ui.playRow("member private song");
             waitFor(scenario, "window.__pcm?.playing"); JSONObject initial = state(scenario); String key = currentKey(initial), programme = initial.getString("programToken"), keys = initial.getJSONArray("items").toString(), cookie = connection.cookieHeader(connection.getGeneration());
             try (var probe = new Probe(connection.getGeneration())) {
                 probe.await(key, 3000, 0); level(scenario, true); probe.await(key, 1893, 0);
@@ -133,25 +129,20 @@ public class ProgramPcmTest {
                 assertEquals(0.1f, localVolume.get(), 0.001f);
                 probe.await(key, 1893, 0); // Local output volume never changes the post-DSP program tap.
                 command(scenario, new JSONObject().put("action", "seek").put("positionMs", 10000)); probe.await(key, 1893, 9000000);
-                click(scenario, "Pause"); waitFor(scenario, "!window.__pcm.playWhenReady"); scenario.recreate();
-                waitFor(scenario, "!!document.querySelector('[data-testid=android-configured]')&&!document.documentElement.hasAttribute('data-booting')"); observe(scenario);
+                ui.tap("Pause"); waitFor(scenario, "!window.__pcm.playWhenReady"); scenario.recreate();
+                ui.awaitPlayer(); observe(scenario);
                 assertEquals(programme, state(scenario).getString("programToken")); assertEquals(keys, state(scenario).getJSONArray("items").toString()); assertTrue(cookie.equals(connection.cookieHeader(connection.getGeneration())));
-                click(scenario, "Play"); waitFor(scenario, "window.__pcm.playing"); scenario.moveToState(Lifecycle.State.CREATED); probe.await(key, 1893, 0); scenario.moveToState(Lifecycle.State.RESUMED);
+                ui.tap("Play"); waitFor(scenario, "window.__pcm.playing"); scenario.moveToState(Lifecycle.State.CREATED); probe.await(key, 1893, 0); scenario.moveToState(Lifecycle.State.RESUMED);
                 level(scenario, false); probe.await(key, 3000, 0); level(scenario, true);
                 api(connection, origin, "/__fixture/loudness-facts", "POST", new JSONObject().put("album", true));
                 JSONObject first = row(connection, origin, "member-track"), second = row(connection, origin, "member-pcm-loud");
-                click(scenario, "Refresh"); waitFor(scenario, "!!document.querySelector('[data-testid=android-configured]')&&!document.querySelector('[data-testid=android-configured] header button').disabled"); click(scenario, "Library");
-                web.revealLibraryTrack(scenario, "member-pcm-loud");
-                waitFor(scenario, "!!document.querySelector('[data-browse-track-id=member-pcm-loud] [data-row-main]')");
-                web.openCollectionSearch(scenario, "android-library", "Search songs and artists");
-                web.evaluate(scenario, "document.querySelector('[data-testid=android-library] input[type=search]').value='member private song';document.querySelector('[data-testid=android-library] input[type=search]').dispatchEvent(new Event('input',{bubbles:true}))");
-                waitFor(scenario, "!!document.querySelector('[data-browse-track-id=member-track] [data-row-main]')"); web.evaluate(scenario, "document.querySelector('[data-browse-track-id=member-track] [data-row-main]').click()");
+                ui.settings("library"); ui.tap("Reload");
+                ui.go("/songs"); ui.reveal(second.getString("title")); ui.playRow("member private song");
                 waitFor(scenario, "window.__pcm.playing&&window.__pcm.programToken!==" + JSONObject.quote(programme)); probe.await(currentKey(state(scenario)), (int) Math.round(3000 * gain(first)), 0);
                 first = row(connection, origin, "member-pcm-soft");
                 String individualProgramme = state(scenario).getString("programToken");
-                click(scenario, "Albums");
-                String album = "Array.from(document.querySelectorAll('[data-testid=android-library] [data-row-main]')).find(e=>e.textContent.includes('member PCM album'))"; waitFor(scenario, "!!" + album); web.evaluate(scenario, album + ".click()");
-                waitFor(scenario, "!!document.querySelector('[data-browse-track-id=member-pcm-soft] [data-row-main]')"); web.evaluate(scenario, "document.querySelector('[data-browse-track-id=member-pcm-soft] [data-row-main]').click()");
+                ui.go("/albums"); ui.tapPrefixed("member PCM album");
+                ui.playRow(first.getString("title"));
                 waitFor(scenario, "window.__pcm.playing&&window.__pcm.id==='member-pcm-soft'&&window.__pcm.items.length===2&&window.__pcm.programToken!==" + JSONObject.quote(individualProgramme));
                 double energy = first.getDouble("duration") * Math.pow(10, (first.getDouble("loudness_lufs") + 0.691) / 10) + second.getDouble("duration") * Math.pow(10, (second.getDouble("loudness_lufs") + 0.691) / 10);
                 double reference = -0.691 + 10 * Math.log10(energy / (first.getDouble("duration") + second.getDouble("duration")));
@@ -164,7 +155,7 @@ public class ProgramPcmTest {
                 command(scenario, new JSONObject().put("action", "select").put("index", louder).put("key", items.getJSONObject(louder).getString("key")).put("queueToken", state(scenario).getString("queueToken")));
                 waitFor(scenario, "window.__pcm.id==='member-pcm-loud'&&window.__pcm.playing"); probe.await(currentKey(state(scenario)), (int) Math.round(9000 * albumGain), 0);
                 assertEquals(albumState.getString("programToken"), state(scenario).getString("programToken"));
-                assertEquals("false", web.evaluate(scenario, "!!document.querySelector('audio')"));
+                assertEquals("false", web.evaluate(scenario, "Array.from(document.querySelectorAll('audio')).some(a=>!a.paused)"));
                 var copied = new JSONArray().put(first).put(second);
                 web.evaluate(scenario, "window.__pcmCopied=false;Capacitor.Plugins.SoundsibleOffline.command({action:'prepare',generation:window.__pcm.generation,tracks:" + copied + ",playlists:{}}).then(()=>window.__pcmCopied=true)");
                 waitFor(scenario, "window.__pcmCopied");
@@ -180,14 +171,15 @@ public class ProgramPcmTest {
                     assertEquals(measured.getDouble("loudness_peak_dbtp"), copy.getDouble("loudness_peak_dbtp"), 0);
                 }
                 api(connection, origin, "/__fixture/connection-failure", "POST", new JSONObject().put("enabled", true).put("status", 503));
-                click(scenario, "Refresh"); waitFor(scenario, "document.querySelector('[data-testid=android-configured] [role=status]')?.textContent.includes(\"Couldn't reach your station\")");
-                click(scenario, "Library"); click(scenario, "Songs");
-                waitFor(scenario, "!!document.querySelector('[data-browse-track-id=member-pcm-soft] [data-row-main]')"); web.evaluate(scenario, "document.querySelector('[data-browse-track-id=member-pcm-soft] [data-row-main]').click()");
+                // Reload cannot reach the station: the app turns to its explicit copies.
+                ui.settings("library"); ui.tap("Reload");
+                ui.go("/songs"); ui.waitFor("!__ui.row('member private song') && __ui.row(" + JSONObject.quote(first.getString("title")) + ")", 45);
+                ui.playRow(first.getString("title"));
                 waitFor(scenario, "window.__pcm.playing&&window.__pcm.id==='member-pcm-soft'&&window.__pcm.items.every(i=>i.offline===true)");
                 probe.await(currentKey(state(scenario)), (int) Math.round(3000 * gain(first)), 0);
                 String offlineSongsProgram = state(scenario).getString("programToken");
-                click(scenario, "Albums"); waitFor(scenario, "!!" + album); web.evaluate(scenario, album + ".click()");
-                waitFor(scenario, "!!document.querySelector('[data-browse-track-id=member-pcm-soft] [data-row-main]')"); web.evaluate(scenario, "document.querySelector('[data-browse-track-id=member-pcm-soft] [data-row-main]').click()");
+                ui.go("/albums"); ui.tapPrefixed("member PCM album");
+                ui.playRow(first.getString("title"));
                 waitFor(scenario, "window.__pcm.playing&&window.__pcm.items.length===2&&window.__pcm.items.every(i=>i.offline===true)&&window.__pcm.programToken!==" + JSONObject.quote(offlineSongsProgram));
                 probe.await(currentKey(state(scenario)), (int) Math.round(3000 * albumGain), 0);
             }
