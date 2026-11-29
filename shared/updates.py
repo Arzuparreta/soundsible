@@ -1,14 +1,14 @@
 """Tell the owner about a newer release, and install it where that is safe.
 
-The running engine asks GitHub for the newest release in the background, at
-most once every 12 hours (`status`). Every installation shows that notice. Only
-one kind of installation installs the release itself: a git checkout without
-local changes, started by `run.py --daemon` on Linux or macOS. That covers a
-terminal, tmux, the menu and the systemd unit, because the engine restarts by
-replacing its own process image (`os.execv`): the process ID stays the same,
-so whatever supervises it sees no exit. A container, the desktop app, Windows
-and a modified checkout cannot, and get the notice with the documented manual
-steps instead.
+The running engine asks GitHub for the newest release in the background when
+it starts and then at most once every 12 hours (`status`). Every installation
+shows that notice. Only one kind of installation installs the release itself:
+a git checkout without local changes, started by `run.py --daemon` on Linux or
+macOS. That covers a terminal, tmux, the menu and the systemd unit, because the
+engine restarts by replacing its own process image (`os.execv`): the process ID
+stays the same, so whatever supervises it sees no exit. A container, the
+desktop app, Windows and a modified checkout cannot, and get the notice with
+the documented manual steps instead.
 
 Installing happens in two halves so that the running engine never changes the
 code it is running:
@@ -121,8 +121,8 @@ def _refresh() -> None:
         _checking = False
 
 
-def _refresh_in_background() -> None:
-    """Start a check when one is due. Never blocks the request that asked."""
+def check_in_background() -> None:
+    """Start a check when one is due. Never blocks the caller."""
     global _checking
     if not check_enabled() or _checking or time.time() < _next_check:
         return
@@ -206,7 +206,7 @@ def _clear_journal() -> None:
 
 def status() -> dict:
     """The newest release, and whether this installation can install it."""
-    _refresh_in_background()
+    check_in_background()
     current = resolve_version()
     latest = _latest
     mine, theirs = parse_version(current), parse_version(latest and latest["version"])

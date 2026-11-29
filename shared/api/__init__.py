@@ -1161,8 +1161,9 @@ def start_api(
     from shared.cooperative import start_loop_watchdog
     start_loop_watchdog()
     socketio.start_background_task(_recheck_sockets_forever)
-    from shared.updates import confirm_started
+    from shared.updates import check_in_background, confirm_started
     confirm_started()
+    check_in_background()
     try:
         socketio.run(app, host=runtime.host, port=runtime.port, debug=debug)
     finally:
