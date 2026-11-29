@@ -31,10 +31,10 @@ open source (MIT).
 
 ## How it works
 
-- **Server** - the Soundsible engine. It searches, downloads, stores your
+- **Server -** the Soundsible engine. It searches, downloads, stores your
   library and serves the player
-- **Clients** - PWA, native Android is an alpha
-- **Sources** - YouTube and YouTube Music — played straight away or
+- **Clients -** PWA, native Android is an alpha
+- **Sources -** YouTube and YouTube Music — played straight away or
   downloaded to the server
 - **Your data** — library, playlists, favourites, history and recommendations
   stay on the server, separately for each account
@@ -59,8 +59,8 @@ open source (MIT).
 
 | Device | How you listen | Status |
 | --- | --- | --- |
-| **Any browser** | Through the webapp or PWA | |
-| **Windows 11** (x64, ARM64) | [Desktop app](docs/DESKTOP_BETA.md): runs the server on that PC, or connects to one you already run. | Beta. Unsigned, so Windows warns about an unknown publisher. |
+| **Any browser** | Through the webapp or PWA |
+| **Windows 11** (x64, ARM64) | [Desktop app](docs/DESKTOP_BETA.md) that runs the server on that PC, or connects to one you already run. | Beta. Unsigned, so Windows warns about an unknown publisher. |
 | **Android** | APK attached to every [release](https://github.com/Arzuparreta/soundsible/releases); [install notes](docs/ANDROID_ALPHA.md). Offline copies and Android Auto. | Alpha. Tested on an emulator; Bluetooth and individual cars unverified. Manual updates. |
 | **iPhone / iPad** | A [native app](docs/IOS.md) exists but has never been run on a real device, I need contributors that want to port it. | Native app unverified. |
 | **Other music apps** | Any app through [OpenSubsonic](docs/OPENSUBSONIC.md) can play your library but search, downloads and DJ stay cannot be used through. | Depends on the app. |
