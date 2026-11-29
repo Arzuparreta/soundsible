@@ -8,7 +8,8 @@ import Button from '../components/Button';
 import { nativeCopy } from './clipboard';
 import { chooseNativeImport } from './import';
 import SharedPlayer from './SharedPlayer';
-import { actions as sharedActions, state as sharedState, setState as setSharedState } from '../stores';
+import { actions as sharedActions, applyDownloadEvent, state as sharedState, setState as setSharedState } from '../stores';
+import type { DownloadEvent } from '../types/download';
 import { syncSavedEntities } from '../lib/savedEntities';
 import { toast } from '../lib/toast';
 import { NativeLive } from './Live';
@@ -212,7 +213,9 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
       if (event === 'connect') { setEventsOnline(true); void refreshAccount(); }
       else if (event === 'disconnect' || event === 'connect_error') setEventsOnline(false);
       else if (event === 'discovery_feed_ready') dispatchDiscoveryFeedReady(data);
-      else if (event === 'downloader_update') void sharedActions.loadDownloads();
+      // Same frames as the web's socket: a completion lists the song as just
+      // downloaded and refreshes the library at once.
+      else if (event === 'downloader_update') applyDownloadEvent((data ?? {}) as DownloadEvent);
       else if (event === 'saved_entities_updated') void syncSavedEntities();
       else void sync();
     });
