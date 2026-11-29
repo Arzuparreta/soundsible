@@ -14,10 +14,11 @@
  */
 import { playerPlatform } from './playerPlatform';
 
-export async function copyText(text: string): Promise<boolean> {
+/** `sensitive` keeps a secret out of the native clipboard preview; a browser has no such flag. */
+export async function copyText(text: string, sensitive = false): Promise<boolean> {
   if (!text) return false;
   const native = playerPlatform();
-  if (native) return native.copy(text).catch(() => false);
+  if (native) return native.copy(text, sensitive).catch(() => false);
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
