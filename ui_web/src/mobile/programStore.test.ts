@@ -1,5 +1,6 @@
 import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
+import { installHapticTransport } from '../lib/haptics';
 import { createNativeProgramStore } from './programStore';
 import { state } from '../stores/core';
 import { contextContinuation } from '../lib/playbackQueue';
@@ -37,5 +38,21 @@ describe('a native programme the shared player did not start', () => {
     expect(state.playback.currentTrack?.duration).toBe(600);
     expect(state.playback.currentTrack?.playback_source_kind).toBe('unverified');
     dispose();
+  });
+
+  it('pulses on the transport presses the web pulses on', () => {
+    const pulse = vi.fn();
+    const uninstall = installHapticTransport(pulse);
+    const execute = vi.fn().mockResolvedValue(undefined);
+    let controller!: ReturnType<typeof createNativeProgramStore>;
+    const dispose = createRoot(dispose => {
+      const [current] = createSignal<ProgramState | null>(program([occurrence('a', 'First')]));
+      controller = createNativeProgramStore({ program: current, execute, available: (tracks, index) => ({ tracks, index }) });
+      return dispose;
+    });
+    controller.togglePlay(); controller.pausePlayback(); controller.resumePlayback();
+    expect(pulse).toHaveBeenCalledTimes(3);
+    expect(execute.mock.calls.map(([command]) => command.action)).toEqual(['play', 'pause', 'play']);
+    uninstall(); dispose();
   });
 });

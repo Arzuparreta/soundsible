@@ -1,6 +1,7 @@
 import { batch, createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
 import { reconcile } from 'solid-js/store';
 import { randomId } from '../lib/randomId';
+import { vibrate } from '../lib/haptics';
 import { isPodcastTrack, podcastEpisodeToTrack } from '../lib/track';
 import { mixedProgram, programTrack, queueTrack } from '../lib/program/tracks';
 import type { ProgramCommand, ProgramContext, ProgramState } from '../lib/program/runtime';
@@ -187,14 +188,16 @@ export function createNativeProgramStore(options: {
     playNow: track => { void replace([track], 0); },
     playShuffled: (tracks, descriptor) => { void replace(tracks, Math.floor(Math.random() * tracks.length), descriptor, true); },
     async playEpisode(ep, title, feedId, image) { await replace([podcastEpisodeToTrack(ep, title, feedId, image)], 0); },
+    // Transport presses pulse as they do on the web.
     togglePlay() {
       const current = program();
       if (!current) return;
+      vibrate();
       if (current.error) entry('retry', current.index);
       else run({ action: current.playWhenReady ? 'pause' : 'play' });
     },
-    pausePlayback: () => run({ action: 'pause' }),
-    resumePlayback: () => run({ action: 'play' }),
+    pausePlayback: () => { vibrate(); run({ action: 'pause' }); },
+    resumePlayback: () => { vibrate(); run({ action: 'play' }); },
     dismissPlayback: () => { stop(); setNowPlayingOpen(false); },
     clearQueue: stop,
     retryCurrent: () => entry('retry', program()?.index ?? -1),
