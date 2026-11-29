@@ -102,9 +102,12 @@ class QueueLanesTest {
                 val current = web.evaluate(scenario, "window.__lanes.items[window.__lanes.index].key")
 
                 // "Clear requests" in the queue removes exactly those, keeping the song, its place and the album.
-                waitFor("!!document.querySelector('[data-queue-clear-requests]:not(:disabled)')")
-                web.evaluate(scenario, "document.querySelector('[data-queue-clear-requests]').click()")
-                waitFor("window.__lanes.items.length===3&&!document.querySelector('[data-queue-clear-requests]')")
+                val ui = SharedUi(scenario)
+                ui.openPlayer(); ui.tapInPlayer("Queue")
+                val clear = "Array.from(${ui.player()}?.querySelectorAll('button')??[]).find(b=>__ui.visible(b)&&b.textContent.trim()==='Clear requests')"
+                waitFor("!!$clear&&!$clear.disabled")
+                web.evaluate(scenario, "$clear.click()")
+                waitFor("window.__lanes.items.length===3&&$clear?.disabled===true")
                 assertEquals(JSONArray(listOf("Ctx one|context", "Ctx two|context", "Ctx three|context")).toString(), JSONArray(titles().trim('"').replace("\\\"", "\"")).toString())
                 assertEquals(current, web.evaluate(scenario, "window.__lanes.items[window.__lanes.index].key"))
                 assertEquals("false", web.evaluate(scenario, "window.__lanes.playWhenReady"))
