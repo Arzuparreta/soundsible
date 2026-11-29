@@ -104,23 +104,27 @@ class DevicesUiTest {
                     fail("Connected mode: $condition; " + web.evaluate(scenario, evidence))
                 }
                 fun button(scope: String, label: String) = "Array.from(document.querySelectorAll(${JSONObject.quote(scope)})).find(b=>b.textContent.trim()===${JSONObject.quote(label)}&&!b.disabled)"
-                val program = "[data-testid=android-program] button"
-                val devices = "document.querySelector('[data-android-devices]')?.textContent.trim()"
-                waitFor("!!document.querySelector('[data-testid=android-library]')&&!document.documentElement.hasAttribute('data-booting')")
+                val ui = SharedUi(scenario)
+                val program = "[data-omni-player] button"
+                fun mini(label: String) = "document.querySelector('[data-omni-player] button[aria-label=${label}]:not(:disabled)')"
+                val devices = "document.querySelector('[data-device-trigger=omnibar]')?.getAttribute('aria-label')"
+                ui.awaitPlayer()
                 web.evaluate(scenario, "localStorage.setItem('lang','en');localStorage.setItem('android:remote:target',${JSONObject.quote(peerId)})"); scenario.recreate()
-                waitFor("!!document.querySelector('[data-testid=android-library]')&&!document.documentElement.hasAttribute('data-booting')")
+                ui.awaitPlayer()
                 web.evaluate(scenario, "window.__deviceStates=[];Capacitor.Plugins.SoundsiblePlayback.addListener('device_state',e=>window.__deviceStates.push({generation:e.generation,id:e.device_id,rev:e.rev,playing:e.is_playing}))")
 
                 // Check local startup after the account socket is ready, when the old rule would attach.
                 web.evaluate(scenario, "window.__nativeDevice=null;Capacitor.Plugins.SoundsiblePlayback.addListener('nativeDeviceState',s=>window.__nativeDevice=s).then(()=>Capacitor.Plugins.SoundsiblePlayback.deviceState()).then(s=>{window.__nativeDevice??=s})")
                 waitFor("window.__nativeDevice?.connected===true", "JSON.stringify(window.__nativeDevice)")
                 assertEquals("Startup changed the output device", JSONObject.quote("Devices"), web.evaluate(scenario, devices))
-                web.evaluate(scenario, "document.querySelector('[data-android-devices]').click()")
+                web.evaluate(scenario, "document.querySelector('[data-device-trigger=omnibar]').click()")
                 val laptopRow = "document.querySelector('[data-connect-sheet] [data-device-row='+CSS.escape(${JSONObject.quote(peerId)})+']')"
                 waitFor("!!$laptopRow&&$laptopRow.getAttribute('aria-checked')==='false'")
                 web.evaluate(scenario, "$laptopRow.click()")
                 waitFor("$devices==='Playing on Remote test laptop'")
-                waitFor("document.querySelector('[data-testid=android-program]')?.innerText.includes('Peer first')===true&&!!${button(program, "Pause")}")
+                ui.dismiss()
+                // The laptop's song, shown as the library's own song, with the laptop's transport.
+                waitFor("document.querySelector('[data-omni-player]')?.innerText.includes('member private song')===true&&!!${mini("Pause")}")
                 assertTrue("The phone played locally", commands("play.tracks").isEmpty())
 
                 // deviceWatch answers with the engine's acknowledgement for this account only.
@@ -131,25 +135,29 @@ class DevicesUiTest {
                 waitFor("window.__stale==='rejected'")
 
                 // Transport from the player surface reaches the laptop; its published state comes back through the service.
-                web.evaluate(scenario, "${button(program, "Pause")}.click()")
+                web.evaluate(scenario, "${mini("Pause")}.click()")
                 awaitCommand("transport.pause", "Pause")
-                waitFor("!!${button(program, "Play")}")
+                waitFor("!!${mini("Play")}")
                 waitFor("window.__deviceStates.some(e=>e.id===${JSONObject.quote(peerId)}&&e.generation===window.__generation&&e.playing===false)")
 
                 // A rejected command keeps the state and says why.
-                web.evaluate(scenario, "${button(program, "Next")}.click()")
+                web.evaluate(scenario, "${mini("Next")}.click()")
                 awaitCommand("transport.next", "Next")
                 waitFor("document.body.innerText.includes('That song is already mixing in')")
 
                 // Queue entries are named by queue_id.
-                waitFor("!!document.querySelector('[data-testid=program-queue] [data-queue-key=peer-b] [data-row-main]')")
-                web.evaluate(scenario, "document.querySelector('[data-testid=program-queue] [data-queue-key=peer-b] [data-row-main]').click()")
+                ui.openPlayer(); ui.tapInPlayer("Queue")
+                // The second entry is the first one after the current song.
+                waitFor("!!document.querySelector('[data-player-surface-open] [data-card-expand]')")
+                ui.eval("document.querySelector('[data-player-surface-open] [data-card-expand]').click()")
+                val peerSecond = "Array.from(document.querySelectorAll('[data-player-surface-open] [data-music-list-row]')).filter(r=>__ui.visible(r))[0]"
+                waitFor("!!$peerSecond")
+                web.evaluate(scenario, "$peerSecond.querySelector('[data-row-main]').click()")
                 awaitCommand("queue.play_entry", "Queue") { it.optString("queue_id") == "peer-b" }
-                waitFor("document.querySelector('[data-testid=android-program]')?.innerText.includes('Peer second')===true")
+                ui.closePlayer()
 
                 // Library plays on the controlled device, not here.
-                web.revealLibraryTrack(scenario, "member-track")
-                web.evaluate(scenario, "document.querySelector('[data-testid=android-library] [data-browse-track-id=member-track] [data-row-main]').click()")
+                ui.go("/songs"); ui.playRow("member private song")
                 awaitCommand("play.tracks", "Library") { it.optJSONArray("tracks")?.optJSONObject(it.optInt("index"))?.optString("id") == "member-track" }
                 web.evaluate(scenario, "window.__local=null;Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__local=s.items.length)")
                 waitFor("window.__local===0")
@@ -167,7 +175,7 @@ class DevicesUiTest {
                 peerDj.set(true)
                 publish()
                 // "Move DJ here" restores the DJ workspace and releases the laptop after the phone starts.
-                web.evaluate(scenario, "document.querySelector('[data-android-devices]').click()")
+                web.evaluate(scenario, "document.querySelector('[data-device-trigger=omnibar]').click()")
                 waitFor("!!${button("[data-connect-sheet] button", "Move DJ here")}")
                 web.evaluate(scenario, "${button("[data-connect-sheet] button", "Move DJ here")}.click()")
                 assertTrue("The laptop was never released", released.await(25, TimeUnit.SECONDS))
@@ -180,7 +188,7 @@ class DevicesUiTest {
                 peerPlaying.set(true)
                 publish()
                 val beforeCopy = received.size
-                web.evaluate(scenario, "document.querySelector('[data-android-devices]').click()")
+                web.evaluate(scenario, "document.querySelector('[data-device-trigger=omnibar]').click()")
                 val copy = button("[data-connect-sheet] button", "Copy track")
                 waitFor("!!$copy")
                 web.evaluate(scenario, "$copy.click()")
