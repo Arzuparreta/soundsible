@@ -375,6 +375,7 @@ export default function Artist() {
                   { icon: menuIcons.changeSession(), label: t('autoMode.startDj'), disabled: !playable() || djBusy() || podcastPlaying(), onSelect: () => void startArtistDj() },
                 ] : []),
                 ...(candidates().length ? [{ icon: menuIcons.artist(), label: t('artist.notThisArtist'), onSelect: chooseCandidate }] : []),
+                ...(playerPlatform()?.offlineActions(libraryTrackList()) ?? []),
               ]}
               onMenuReady={(open) => { openCollectionMenu = open; }}
               entity={entity()}

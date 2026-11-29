@@ -337,11 +337,13 @@ export default function Album() {
                 items={view() === 'library' ? undefined : tracklist()} />
             </Show>
             <CollectionControl
-              compact menuActions={() => !player().autoMode.active
-                ? [
-                    { icon: menuIcons.shuffle(), label: t('album.shuffle'), disabled: !playable(), onSelect: shuffle },
-                    { icon: menuIcons.changeSession(), label: t('autoMode.startDj'), disabled: !playable(), onSelect: startAlbumDj },
-                  ] : []}
+              compact menuActions={() => [
+                ...(!player().autoMode.active ? [
+                  { icon: menuIcons.shuffle(), label: t('album.shuffle'), disabled: !playable(), onSelect: shuffle },
+                  { icon: menuIcons.changeSession(), label: t('autoMode.startDj'), disabled: !playable(), onSelect: startAlbumDj },
+                ] : []),
+                ...(playerPlatform()?.offlineActions(libraryTrackList()) ?? []),
+              ]}
               onMenuReady={(open) => { openCollectionMenu = open; }}
               entity={entity()}
               tracklist={tracklist()}

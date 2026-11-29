@@ -34,6 +34,7 @@ vi.mock('../lib/contextMenu', () => ({ openContextMenu: vi.fn() }));
 
 import { setLocale } from '../lib/i18n';
 import { collectionActions, playCollection, startDjFromCollection, type MusicCollection } from './collectionCommands';
+import { setPlayerPlatform } from '../lib/playerPlatform';
 
 const songs: Track[] = [{ id: 's1', title: 'One', artist: 'A' }, { id: 's2', title: 'Two', artist: 'A' }];
 const context = { id: 'album:Record', kind: 'album', label: 'Record' } as const;
@@ -99,4 +100,22 @@ describe('playing a collection', () => {
     expect(mock.actions.playFrom).not.toHaveBeenCalled();
   });
 
+});
+
+describe('explicit offline copies on a native player', () => {
+  it('lists the copy action for a library collection and not for a catalogue one', () => {
+    setLocale('en');
+    const offlineActions = vi.fn((tracks: Track[]) => tracks.length ? [{ label: 'Available offline', onSelect: vi.fn() }] : []);
+    setPlayerPlatform({ offlineActions } as unknown as Parameters<typeof setPlayerPlatform>[0]);
+    try {
+      expect(collectionActions(library).map(action => action.label)).toContain('Available offline');
+      expect(offlineActions).toHaveBeenCalledWith(songs);
+      const catalogue: MusicCollection = { title: 'Record', context, songs: async () => ({ items: [] as CatalogItem[] }) };
+      expect(collectionActions(catalogue).map(action => action.label)).not.toContain('Available offline');
+    } finally { setPlayerPlatform(undefined); }
+  });
+
+  it('offers no copies in the browser', () => {
+    expect(collectionActions(library).map(action => action.label)).not.toContain('Available offline');
+  });
 });
