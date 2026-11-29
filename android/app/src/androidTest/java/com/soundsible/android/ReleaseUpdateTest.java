@@ -80,19 +80,16 @@ public class ReleaseUpdateTest {
         assertNotNull(connection.getOffline().local("member-track", connection.getGeneration()));
         var web = new StartupTest();
         try (var scenario = ActivityScenario.launch(MainActivity.class)) {
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
-            while (!"true".equals(web.evaluate(scenario, "!!document.querySelector('[data-row-main]')"))) {
-                assertTrue("Offline library did not open", System.nanoTime() < deadline); Thread.sleep(100);
-            }
+            SharedUi ui = new SharedUi(scenario);
+            ui.awaitPlayer(); ui.go("/songs"); ui.waitFor("document.querySelector('[data-row-main]')");
             if ("seed".equals(args.getString("updatePhase"))) {
                 // Exercise real preference controls and await their asynchronous locale load.
-                web.evaluate(scenario, "document.querySelector('[data-android-settings]').click()");
-                waitFor(web, scenario, "!!document.querySelector('[data-android-settings-appearance]')");
-                web.evaluate(scenario, "document.querySelector('[data-android-settings-appearance]').click()");
+                ui.settings("appearance");
                 waitFor(web, scenario, "!!document.querySelector('[data-setting=language] select')");
                 web.evaluate(scenario, "document.querySelector('[data-setting=theme] input[value=dark]').click();let language=document.querySelector('[data-setting=language] select');language.value='es';language.dispatchEvent(new Event('change',{bubbles:true}))");
                 waitFor(web, scenario, "document.documentElement.lang==='es' && document.documentElement.dataset.theme==='dark'");
                 scenario.recreate();
+                ui.awaitPlayer(); ui.go("/songs");
                 waitFor(web, scenario, "document.documentElement.lang==='es' && document.documentElement.dataset.theme==='dark' && !!document.querySelector('[data-row-main]')");
                 assertTrue(prefs.edit().putString("cookie", digest(connection.cookieHeader(connection.getGeneration())))
                     .putString("offline-copies", new JSONObject(readyCopies(

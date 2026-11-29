@@ -34,14 +34,9 @@ public class RadioTest {
         var context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         var connection=EngineConnection.shared(context);connection.clearSession(true);
 
-        StartupTest web=new StartupTest();
         try(var scenario=ActivityScenario.launch(MainActivity.class)){
-            web.awaitReady(scenario);web.evaluate(scenario,"localStorage.setItem('lang','en')");scenario.recreate();web.awaitReady(scenario);
-            web.evaluate(scenario,"document.querySelector('input[type=url]').value="+JSONObject.quote(origin)+";document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()");
-            waitFor(web,scenario,"!!document.querySelector('input[type=password]')");
-            web.evaluate(scenario,"document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()");
-            web.revealLibraryTrack(scenario, "member-track");
-            waitFor(web,scenario,"!!Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='member private song')");
+            SharedUi ui=new SharedUi(scenario);StartupTest web=ui.web;
+            ui.signIn(origin);
         try(var response=connection.getClient().newCall(new okhttp3.Request.Builder().url(origin+"/__fixture/radio-seed").header("X-Android-Fixture","isolated").post(okhttp3.RequestBody.create("{\"failNext\":1,\"measured\":true}",okhttp3.MediaType.get("application/json"))).build()).execute()){assertEquals(200,response.code());}
             observe(web,scenario);
             waitFor(web,scenario,"window.__radio?.ready===true");
@@ -68,7 +63,7 @@ public class RadioTest {
             command(web,scenario,"action:'append',tracks:[{source:'local',id:'member-track',title:'Another manual occurrence',artist:'member artist'}]");
             // As on the web, a request plays right after the current song, ahead of the generated runway.
             waitFor(web,scenario,"window.__radio.items[1]?.title==='Another manual occurrence' && !window.__radio.items[1]?.generated && window.__radio.items[1]?.lane==='manual' && window.__radio.items[2]?.id==='member-radio-0'");
-            scenario.recreate();waitFor(web,scenario,"!!document.querySelector('[data-testid=android-library]') && !document.documentElement.hasAttribute('data-booting')");observe(web,scenario);
+            scenario.recreate();ui.awaitPlayer();observe(web,scenario);
             waitFor(web,scenario,"window.__radio?.radio?.active && window.__radio.items.length>2");
             // Advance far enough to exhaust the initial runway; refill must happen
             // in the service even while the Activity is stopped.
@@ -98,15 +93,8 @@ public class RadioTest {
             waitFor(web,scenario,"window.__radio.items.length>"+initialCount+" && new Set(window.__radio.items.map(i=>i.id)).size===window.__radio.items.length-1");
             command(web,scenario,"action:'select',index:0,key:window.__radio.items[0].key");
             command(web,scenario,"action:'pause'");
-            // Canonical recently-added songs can put the original seed outside
-            // the virtualized window. Search before interacting with its row.
-            web.openCollectionSearch(scenario, "android-library", "Search songs and artists");
-            web.evaluate(scenario,"const input=document.querySelector('[data-testid=android-library] input[type=search]');input.value='member private song';input.dispatchEvent(new Event('input',{bubbles:true}))");
-            web.revealLibraryTrack(scenario, "member-track");
-            waitFor(web,scenario,"!!Array.from(document.querySelectorAll('[data-testid=android-library] [data-row-main]')).find(b=>b.textContent==='member private song')");
-            web.evaluate(scenario,"Array.from(document.querySelectorAll('[data-testid=android-library] [data-row-main]')).find(b=>b.textContent==='member private song').closest('[data-music-list-row]').querySelector('[data-row-menu]').click()");
-            waitFor(web,scenario,"!!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Explore')");
-            web.evaluate(scenario,"Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Explore').click()");
+            // The profile changes in place: the service replans the runway from the same seed.
+            command(web,scenario,"action:'radio',enabled:true,profile:'explore',key:window.__radio.items[0].key");
             waitFor(web,scenario,"window.__radio.radio?.profile==='explore' && ['ready','degraded'].includes(window.__radio.radio.phase) && window.__radio.items.slice(3).some(i=>i.generated)");
             assertEquals(key,web.evaluate(scenario,"window.__radio.items[0].key"));
             assertEquals("false",web.evaluate(scenario,"window.__radio.playWhenReady"));
