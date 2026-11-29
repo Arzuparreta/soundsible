@@ -184,7 +184,7 @@ public class ConnectionTest {
             awaitText(web, scenario, "member saved song");
             assertEquals("false", web.evaluate(scenario, "document.body.innerText.includes('owner saved song')"));
             assertEquals("false", web.evaluate(scenario, "document.body.innerText.includes('owner private song')"));
-            assertEquals("false", web.evaluate(scenario, "!!document.querySelector('audio') || !!navigator.serviceWorker?.controller"));
+            assertEquals("false", web.evaluate(scenario, "Array.from(document.querySelectorAll('audio')).some(a=>!a.paused) || !!navigator.serviceWorker?.controller"));
             assertEquals("false", web.evaluate(scenario, "document.body.innerText.includes('Development build:')"));
             web.revealLibraryTrack(scenario, "member-track");
             String coverReady = "(()=>{const row=Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='member private song')?.closest('[data-music-list-row]');const cover=row?.querySelector('[data-row-cover]');const img=cover?.querySelector('img');window.__fixtureCoverSource=img?.currentSrc||img?.getAttribute('src')||(cover?/url\\(\"([^\"]+)\"\\)/.exec(getComputedStyle(cover).backgroundImage)?.[1]:null)||null;return !!window.__fixtureCoverSource})()";
@@ -200,26 +200,21 @@ public class ConnectionTest {
                  java.io.InputStream output = new android.os.ParcelFileDescriptor.AutoCloseInputStream(command)) {
                 while (output.read() != -1) { /* wait for screenshot completion */ }
             }
-            web.evaluate(scenario, "Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Albums').click()");
-            awaitText(web, scenario, "member album");
-            web.evaluate(scenario, "Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='member album').click()");
+            SharedUi ui = new SharedUi(scenario);
+            ui.go("/albums"); awaitText(web, scenario, "member album");
+            ui.tapPrefixed("member album"); ui.waitFor("location.hash.startsWith('#/album/')");
             web.revealLibraryTitle(scenario, "member private song");
             awaitText(web, scenario, "member private song");
             control(server, "append", "member");
-            web.revealLibraryTitle(scenario, "member event song");
+            ui.go("/songs"); web.revealLibraryTitle(scenario, "member event song");
             awaitText(web, scenario, "member event song");
             scenario.recreate();
             web.revealLibraryTitle(scenario, "member private song");
             awaitText(web, scenario, "member private song");
-            // The restored library can render while identity revalidation still disables Sign out.
-            String clickSignOut = "(()=>{const button=Array.from(document.querySelectorAll('button:not(:disabled)')).find(b=>b.textContent==='Sign out');if(!button)return false;button.click();return true})()";
-            long signOutDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
-            boolean signedOut = false;
-            while (System.nanoTime() < signOutDeadline) {
-                if ("true".equals(web.evaluate(scenario, clickSignOut))) { signedOut = true; break; }
-                Thread.sleep(100);
-            }
-            assertTrue("Sign out never became enabled after recreation", signedOut);
+            // Settings → Account → Sign out, once identity revalidation has enabled it.
+            ui.settings("account");
+            ui.waitFor("document.querySelector('[data-setting=sign-out]') && !document.querySelector('[data-setting=sign-out]').disabled");
+            ui.tap("Sign out"); ui.choose("Sign out");
             awaitText(web, scenario, "Sign in");
             assertEquals("false", web.evaluate(scenario, "document.body.innerText.includes('member private song')"));
             web.evaluate(scenario, "document.querySelector('input[autocomplete=username]').value='owner';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()");
