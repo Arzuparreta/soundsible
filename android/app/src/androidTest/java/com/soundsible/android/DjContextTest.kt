@@ -35,27 +35,17 @@ class DjContextTest {
                 waitFor("!!(window.__done || window.__failure)")
                 assertEquals("Command rejected: " + web.evaluate(scenario, "window.__failure"), "true", web.evaluate(scenario, "window.__done===true"))
             }
-            web.awaitReady(scenario)
-            web.evaluate(scenario, "localStorage.setItem('lang','en')")
-            scenario.recreate(); web.awaitReady(scenario)
-            web.evaluate(scenario, "document.querySelector('input[type=url]').value=${JSONObject.quote(origin)};document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()")
-            waitFor("!!document.querySelector('input[type=password]')")
-            web.evaluate(scenario, "document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()")
-            waitFor("!!document.querySelector('[data-testid=android-library]')")
+            val ui = SharedUi(scenario)
+            ui.signIn(origin)
             connection.client.newCall(okhttp3.Request.Builder().url(origin + "/__fixture/loudness-facts").header("X-Android-Fixture", "isolated")
                 .post("{\"album\":true,\"firstFrequency\":440,\"firstDuration\":20,\"secondFrequency\":880,\"secondRate\":48000,\"secondChannels\":2}".toRequestBody("application/json".toMediaType())).build()).execute().use { assertEquals(200, it.code) }
             try {
                 web.evaluate(scenario, "window.__djTimer=setInterval(()=>Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__dj=s),100)")
                 waitFor("window.__dj?.ready")
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Refresh').click()")
-                web.revealLibraryTitle(scenario, "member louder PCM song")
-                waitFor("Array.from(document.querySelectorAll('[data-testid=android-library] [data-row-main]')).some(b=>b.textContent==='member louder PCM song')")
-                fun menu(title: String, action: String) {
-                    web.revealLibraryTitle(scenario, title)
-                    web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-testid=android-library] [data-row-main]')).find(b=>b.textContent===" + JSONObject.quote(title) + ").closest('[data-music-list-row]').querySelector('[data-row-menu]').click()")
-                    waitFor("!!Array.from(document.querySelectorAll('button')).find(b=>b.textContent===" + JSONObject.quote(action) + ")")
-                    web.evaluate(scenario, "Array.from(document.querySelectorAll('button')).find(b=>b.textContent===" + JSONObject.quote(action) + ").click()")
-                }
+                ui.settings("library"); ui.tap("Reload")
+                ui.go("/songs"); ui.reveal("member louder PCM song")
+                fun menu(title: String, action: String) { ui.go("/songs"); ui.rowMenu(title); ui.choose(action) }
+                fun routeRow(key: String) = "document.querySelector('[data-player-surface-open] [data-drag-row='+CSS.escape($key)+']')"
                 command("action:'queue',index:0,tracks:[{source:'local',id:'member-pcm-soft',title:'member softer PCM song',artist:'member artist',duration:20}]")
                 waitFor("window.__dj.playing")
                 command("action:'pause'")
@@ -89,7 +79,8 @@ class DjContextTest {
                     assertEquals("false", web.evaluate(scenario, "window.__dj.playWhenReady"))
                     assertEquals(position, web.evaluate(scenario, "window.__dj.positionMs").toDouble(), 150.0)
                 }
-                menu("member louder PCM song", "Start DJ from this song")
+                // A session that keeps the paused song and plans on from another one.
+                command("action:'djContext',tracks:[{source:'local',id:'member-pcm-loud',title:'member louder PCM song',artist:'member artist',duration:20}],key:window.__dj.items[window.__dj.index].key")
                 waitFor("window.__dj.dj?.active && window.__dj.items[1]?.id==='member-pcm-loud'")
                 retained()
                 val lead = web.evaluate(scenario, "window.__dj.items[1].key")
@@ -125,42 +116,41 @@ class DjContextTest {
                 assertEquals(revision, web.evaluate(scenario, "window.__dj.dj.editRevision"))
                 assertEquals("true", web.evaluate(scenario, "window.__dj.items.some(i=>i.key===" + request + ")"))
                 waitFor("['ready','degraded','exhausted'].includes(window.__dj.dj.phase)")
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-queue-key]')).find(row=>row.dataset.queueKey===" + request + ").querySelector('[data-row-menu]').click()")
-                waitFor("!!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Add to playlist')")
-                assertEquals("true", web.evaluate(scenario, "Array.from(document.querySelectorAll('button')).some(b=>b.textContent.startsWith('Mix into session') && b.disabled)"))
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Remove from queue').click()")
+                ui.openPlayer(); ui.tapInPlayer("Route")
+                waitFor("!!" + routeRow(request))
+                web.evaluate(scenario, routeRow(request) + ".querySelector('[data-row-menu]').click()")
+                waitFor("!!__ui.item('Add to playlist')")
+                ui.choose("Remove from route")
                 waitFor("!window.__dj.items.some(i=>i.key===" + request + ")")
                 retained()
                 command("action:'append',tracks:Array.from({length:20},(_,i)=>({source:'local',id:'member-pcm-soft',title:'Future '+i,artist:'member artist',duration:20}))")
                 waitFor("window.__dj.items.length>=21")
                 web.evaluate(scenario, "window.__fixedTarget=window.__dj.items[18].key;window.__fixedSong=window.__dj.items[1].id;window.__fixedBefore=window.__dj.items.map(i=>i.key);window.__fixedRevision=window.__dj.dj.editRevision")
-                // Placement is a shell action, reached from a route occurrence.
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-queue-key]')).find(row=>row.dataset.queueKey===window.__dj.items[1].key).querySelector('[data-row-menu]').click()")
-                waitFor("!!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Add to route')")
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Add to route').click()")
-                waitFor("!!document.querySelector('[data-testid=android-dj-placement] select')")
-                web.evaluate(scenario, "let select=document.querySelector('[data-testid=android-dj-placement] select');select.value=window.__fixedTarget;select.dispatchEvent(new Event('change',{bubbles:true}));select.form.requestSubmit()")
+                // The shared route places a song by carrying it to a seam, which sends this request.
+                command("action:'djRequest',tracks:[{source:'local',id:window.__fixedSong,title:'Placed again',artist:'member artist',duration:20}],beforeKey:window.__fixedTarget")
                 waitFor("window.__dj.dj.editRevision>window.__fixedRevision && window.__dj.dj.editOutcome==='placed'")
                 assertEquals("true", web.evaluate(scenario, "(()=>{let target=window.__dj.items.findIndex(i=>i.key===window.__fixedTarget);let placed=window.__dj.items[target-1];return target>0 && placed.id===window.__fixedSong && !window.__fixedBefore.includes(placed.key)})()"))
                 retained()
-                web.evaluate(scenario, "window.__fixedRequest=window.__dj.items[window.__dj.items.findIndex(i=>i.key===window.__fixedTarget)-1].key;document.querySelector('[data-program-menu]').click()")
-                waitFor("!!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Sources')")
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Sources').click()")
-                waitFor("!!document.querySelector('[data-testid=android-dj-sources]')")
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-testid=android-dj-sources] button')).find(b=>b.getAttribute('aria-label')==='Remove the member louder PCM song source').click()")
-                waitFor("window.__dj.dj.sources.length===1 && document.querySelectorAll('[data-testid=android-dj-sources] button').length===1")
-                assertEquals("true", web.evaluate(scenario, "document.querySelector('[data-testid=android-dj-sources] button').disabled"))
+                web.evaluate(scenario, "window.__fixedRequest=window.__dj.items[window.__dj.items.findIndex(i=>i.key===window.__fixedTarget)-1].key")
+                // The session's sources sit under the route.
+                val sourceRemoval = "Array.from(document.querySelectorAll('[data-player-surface-open] button[aria-label^=\"Remove the \"][aria-label$=\" source\"]')).filter(b=>__ui.visible(b))"
+                if (!ui.check("$sourceRemoval.length")) ui.tapInPlayer("Route")
+                waitFor("$sourceRemoval.some(b=>b.getAttribute('aria-label')==='Remove the member louder PCM song source')")
+                web.evaluate(scenario, "$sourceRemoval.find(b=>b.getAttribute('aria-label')==='Remove the member louder PCM song source').click()")
+                // The last source is not offered for removal.
+                waitFor("window.__dj.dj.sources.length===1 && $sourceRemoval.length===0")
                 assertEquals("true", web.evaluate(scenario, "window.__dj.items.some(i=>i.key===window.__fixedRequest)"))
                 retained()
                 // A real library click now owns a fresh native DJ programme,
                 // even while the old programme was paused with requests.
-                web.evaluate(scenario, "document.querySelector('[role=dialog] button[aria-label=Close]')?.click();window.__oldProgram=window.__dj.programToken;window.__oldKeys=window.__dj.items.map(i=>i.key)")
-                web.revealLibraryTitle(scenario, "member louder PCM song")
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-testid=android-library] [data-row-main]')).find(b=>b.textContent==='member louder PCM song').click()")
+                ui.closePlayer()
+                web.evaluate(scenario, "window.__oldProgram=window.__dj.programToken;window.__oldKeys=window.__dj.items.map(i=>i.key)")
+                ui.go("/songs"); ui.playRow("member louder PCM song")
                 waitFor("window.__dj.dj?.active && window.__dj.id==='member-pcm-loud' && window.__dj.playing && window.__dj.playWhenReady && window.__dj.programToken!==window.__oldProgram")
                 waitFor("window.__dj.dj.sources.length===1 && window.__dj.dj.sources[0].tracks[0].id==='member-pcm-loud'")
                 assertEquals("Old route occurrences survived external selection", "false", web.evaluate(scenario, "window.__dj.items.some(i=>window.__oldKeys.includes(i.key))"))
                 assertTrue("External selection retained the old seek", web.evaluate(scenario, "window.__dj.positionMs").toDouble() < 3000)
+                // As on the web, a song's "Start DJ" opens a session that starts from it.
                 menu("member softer PCM song", "Start DJ from this song")
                 waitFor("window.__dj.dj?.active && window.__dj.id==='member-pcm-soft' && window.__dj.playWhenReady")
             } finally {

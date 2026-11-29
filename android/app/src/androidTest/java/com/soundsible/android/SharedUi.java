@@ -231,8 +231,10 @@ final class SharedUi {
     }
 
     void openPlayer() throws Exception {
-        waitFor(miniPlayer() + "?.querySelector('button[aria-label^=\"NORMAL:\"]')");
-        eval(miniPlayer() + ".querySelector('button[aria-label^=\"NORMAL:\"]').click()");
+        // Its label names the mode: "NORMAL: song" or "DJ: song".
+        String open = miniPlayer() + "?.querySelector('button[aria-label^=\"NORMAL:\"],button[aria-label^=\"DJ:\"]')";
+        waitFor(open);
+        eval(open + ".click()");
         waitFor("document.querySelector('[data-player-surface-open]')");
     }
 }
