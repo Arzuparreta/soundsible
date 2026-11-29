@@ -50,25 +50,37 @@ class LiveUiTest {
                     }
                     fail("Live UI condition: $condition; " + web.evaluate(scenario, "document.body.innerText"))
                 }
-                web.awaitReady(scenario); web.evaluate(scenario, "localStorage.setItem('lang','en')")
-                scenario.recreate(); web.awaitReady(scenario)
-                web.evaluate(scenario, "document.querySelector('input[type=url]').value=${JSONObject.quote(origin)};document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()")
-                waitFor("!!document.querySelector('input[type=password]')")
-                web.evaluate(scenario, "document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()")
-                web.revealLibraryTrack(scenario, "member-track")
-                waitFor("Array.from(document.querySelectorAll('[data-testid=android-library] [data-row-main]')).some(b=>b.textContent==='member private song')")
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-testid=android-library] [data-row-main]')).find(b=>b.textContent==='member private song').click()")
-                web.evaluate(scenario, "document.querySelector('[data-android-live]').click()")
-                waitFor("!!Array.from(document.querySelectorAll('[data-native-live] button')).find(b=>b.textContent==='Go live' && !b.disabled)")
-                web.evaluate(scenario, "(()=>{const field=document.querySelector('[data-native-live] input');field.value='UI native room';field.dispatchEvent(new Event('input',{bubbles:true}));field.form.requestSubmit();})()")
-                waitFor("!!Array.from(document.querySelectorAll('[data-native-live] button')).find(b=>b.textContent==='End session')")
-                waitFor("document.querySelector('[data-native-live]').innerText.includes('On air')")
-                waitFor("Array.from(document.querySelectorAll('[data-native-live] li strong')).some(e=>e.textContent==='UI native room')")
+                val ui = SharedUi(scenario)
+                val host = "document.querySelector('[data-live-host]')"
+                fun rename(title: String) {
+                    ui.eval("Array.from($host.querySelectorAll('button')).find(b=>__ui.text(b)==='Rename').click()")
+                    ui.waitFor("document.querySelector('#live-room-name')")
+                    ui.eval("__ui.type('#live-room-name',${JSONObject.quote(title)});document.querySelector('#live-room-name').form.requestSubmit()")
+                    ui.waitFor("$host?.querySelector('h2')?.textContent===${JSONObject.quote(title)}")
+                }
+                fun chat(message: String) {
+                    val field = "input[placeholder=\"Write a message\"]"
+                    ui.waitFor("document.querySelector('$field')")
+                    ui.eval("__ui.type('$field',${JSONObject.quote(message)})")
+                    waitFor("!document.querySelector('$field').form.querySelector('button').disabled")
+                    ui.eval("document.querySelector('$field').form.requestSubmit()")
+                    waitFor("document.querySelector('[data-live-page]').innerText.includes(${JSONObject.quote(message)})")
+                }
+                ui.signIn(origin)
+                ui.go("/songs"); ui.playRow("member private song")
+                ui.go("/live")
+                ui.waitFor("__ui.control('Go live') && !__ui.control('Go live').disabled")
+                ui.tap("Go live")
+                ui.waitFor("__ui.control('End session')", 30)
+                waitFor("$host?.innerText.toLowerCase().includes('on air')===true")
+                waitFor("(Capacitor.Plugins.SoundsiblePlayback.liveState().then(s=>window.__hostReady=s),window.__hostReady?.host?.connected===true)")
+                rename("UI native room")
+                waitFor("Array.from(document.querySelectorAll('[data-live-card] strong')).some(e=>e.textContent==='UI native room')")
                 web.evaluate(scenario, "Capacitor.Plugins.SoundsiblePlayback.liveState().then(s=>window.__liveState=s)")
                 waitFor("!!window.__liveState?.host?.connected")
                 hostedRoomId = org.json.JSONTokener(web.evaluate(scenario, "window.__liveState.host.session.id")).nextValue() as String
-                waitFor("!!document.querySelector('[data-native-live-deck=primary] img') && document.querySelector('[data-native-live-deck=primary] img').naturalWidth>0")
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-native-live] button')).find(b=>b.textContent==='Share room').click()")
+                waitFor("Array.from(document.querySelectorAll('[data-live-page] img')).some(i=>i.naturalWidth>0)")
+                ui.tap("Share room")
                 val shareDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
                 while (captured.get() == null && System.nanoTime() < shareDeadline) Thread.sleep(50)
                 assertNotNull("Live share did not open system chooser", captured.get())
@@ -80,7 +92,7 @@ class LiveUiTest {
                 assertEquals(hostedRoomId, publicUrl.getQueryParameter("session"))
                 assertTrue(publicUrl.path!!.endsWith("/live/")); assertFalse(shared.contains(origin))
                 assertFalse(shared.contains("publish_token")); assertFalse(shared.contains("host_token"))
-                waitFor("!Array.from(document.querySelectorAll('[data-native-live] button')).find(b=>b.textContent==='Share room').disabled")
+                waitFor("!!__ui.control('Share room') && !__ui.control('Share room').disabled")
                 for (url in listOf("https://public.invalid/live/?session=$hostedRoomId&token=private", "https://public.invalid/live/?session=$hostedRoomId&session=other", "https://public.invalid/live/?session=$hostedRoomId#token=private")) {
                     captured.set(null)
                     web.evaluate(scenario, "window.__shareError=null;Capacitor.Plugins.SoundsibleShare.open({generation:window.__liveState.generation,title:'Invalid',text:'Invalid',url:${JSONObject.quote(url)}}).catch(e=>window.__shareError=e.code)")
@@ -88,14 +100,10 @@ class LiveUiTest {
                     assertEquals("\"INVALID_SHARE\"", web.evaluate(scenario, "window.__shareError")); assertNull(captured.get())
                 }
                 assertEquals("false", web.evaluate(scenario, "JSON.stringify(window.__liveState).includes('publish_token') || JSON.stringify(window.__liveState).includes('host_token')"))
-                web.evaluate(scenario, "(()=>{const field=document.querySelector('[data-native-live] input');field.value='UI updated title';field.dispatchEvent(new Event('input',{bubbles:true}));field.form.requestSubmit();})()")
-                waitFor("document.querySelector('[data-native-live] h3')?.textContent==='UI updated title'")
-                web.evaluate(scenario, "(()=>{const field=document.querySelector('[data-native-live] input[placeholder]');field.value='UI chat message';field.dispatchEvent(new Event('input',{bubbles:true}));})()")
-                waitFor("!document.querySelector('[data-native-live] input[placeholder]').form.querySelector('button').disabled")
-                web.evaluate(scenario, "document.querySelector('[data-native-live] input[placeholder]').form.requestSubmit()")
-                waitFor("document.querySelector('[data-native-live]').innerText.includes('UI chat message')")
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-native-live] button')).find(b=>b.textContent==='End session').click()")
-                waitFor("!!Array.from(document.querySelectorAll('[data-native-live] button')).find(b=>b.textContent==='Go live' && !b.disabled)")
+                rename("UI updated title")
+                chat("UI chat message")
+                ui.tap("End session")
+                waitFor("!!__ui.control('Go live') && !__ui.control('Go live').disabled")
                 hostedRoomId = null
                 val epoch = connection.generation
                 val room = connection.execute("/api/community/sessions", "POST",
@@ -115,33 +123,31 @@ class LiveUiTest {
                     room.getString("whip_url"), room.getString("publish_token"), true, {}, inputFactory = { source })
                 publisher.start()
                 NativeLivePlayer.decodedObservers.add(sink)
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-native-live] button')).find(b=>b.textContent==='Refresh').click()")
-                waitFor("Array.from(document.querySelectorAll('[data-native-live] li strong')).some(e=>e.textContent==='UI listener room')")
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-native-live] li')).find(e=>e.querySelector('strong')?.textContent==='UI listener room').querySelector('button').click()")
-                waitFor("!!Array.from(document.querySelectorAll('[data-native-live] button')).find(b=>b.textContent==='Pause' && !b.disabled)")
-                web.evaluate(scenario, "(()=>{const volume=document.querySelector('[data-native-live] input[type=range]');volume.value='0.8';volume.dispatchEvent(new Event('change',{bubbles:true}));})()")
+                ui.tap("Refresh")
+                val card = "Array.from(document.querySelectorAll('[data-live-card]')).find(c=>c.querySelector('strong')?.textContent==='UI listener room')"
+                waitFor("!!$card")
+                web.evaluate(scenario, "$card.click()")
+                val listen = "document.querySelector('[data-live-listener] button[class*=listen]')"
+                // The room's own button: Pause while it plays, "Listen live" to resume.
+                waitFor("$listen?.textContent==='Pause' && !$listen.disabled")
                 val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
                 while (received.get() < 500 && System.nanoTime() < until) Thread.sleep(50)
                 assertTrue("UI listener did not decode actual relay PCM", received.get() > 500)
-                waitFor("!!Array.from(document.querySelectorAll('[data-native-live] button')).find(b=>b.textContent==='Pause' && !b.disabled)")
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-native-live] button')).find(b=>b.textContent==='Pause').click()")
-                waitFor("!!Array.from(document.querySelectorAll('[data-native-live] button')).find(b=>b.textContent==='Play' && !b.disabled)")
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-native-live] button')).find(b=>b.textContent==='Play').click()")
-                waitFor("!!Array.from(document.querySelectorAll('[data-native-live] button')).find(b=>b.textContent==='Pause' && !b.disabled)")
-                web.evaluate(scenario, "(()=>{const field=document.querySelector('[data-native-live] input[placeholder]');field.value='UI guest message';field.dispatchEvent(new Event('input',{bubbles:true}));})()")
-                waitFor("!document.querySelector('[data-native-live] input[placeholder]').form.querySelector('button').disabled")
-                web.evaluate(scenario, "document.querySelector('[data-native-live] input[placeholder]').form.requestSubmit()")
-                waitFor("document.querySelector('[data-native-live]').innerText.includes('UI guest message')")
-                waitFor("!!Array.from(document.querySelectorAll('[data-native-live] button')).find(b=>b.textContent==='Leave room' && !b.disabled)")
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-native-live] button')).find(b=>b.textContent==='Leave room').click()")
-                waitFor("!Array.from(document.querySelectorAll('[data-native-live] button')).some(b=>b.textContent==='Leave room')")
+                waitFor("$listen?.textContent==='Pause' && !$listen.disabled")
+                web.evaluate(scenario, "$listen.click()")
+                waitFor("$listen?.textContent!=='Pause' && !$listen.disabled")
+                web.evaluate(scenario, "$listen.click()")
+                waitFor("$listen?.textContent==='Pause' && !$listen.disabled")
+                chat("UI guest message")
+                ui.tap("Back")
+                waitFor("!document.querySelector('[data-live-listener]')")
                 publisher.close(); publisher = null
                 connection.execute("/api/community/sessions/$roomId", "DELETE", null, emptyMap(), epoch, "ui-ended-room", 15000).use { assertTrue(it.isSuccessful) }
                 roomId = null
                 connection.execute("/api/android-fixture/session-expiry", "POST", "{\"fixture\":\"isolated\",\"seconds\":2}".toRequestBody("application/json".toMediaType()), emptyMap(), epoch, "ui-live-expiry", 15000).use { assertTrue(it.isSuccessful) }
                 Thread.sleep(2200)
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-native-live] button')).find(b=>b.textContent==='Go live').click()")
-                waitFor("!!document.querySelector('input[type=password]') && !document.querySelector('[data-native-live]') && !document.querySelector('[data-testid=android-library]')")
+                ui.tap("Go live")
+                waitFor("!!document.querySelector('#login-password') && !document.querySelector('[data-live-page]')")
 
 
             }
