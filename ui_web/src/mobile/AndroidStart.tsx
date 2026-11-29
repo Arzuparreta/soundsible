@@ -1,75 +1,50 @@
-import type { MenuEvent } from '../lib/menuEvent';
-import type { MenuAction } from '../components/ActionMenu';
-import NativeSettings from './Settings';
+import { openTrackMenu } from '../components/trackActions';
+import { openPlayOnDevice } from '../components/DeviceSheet';
+import { openMetadataEditor } from '../components/MetadataEditor';
+import { openPlaylistPicker } from '../components/PlaylistPicker';
+import Login, { SessionScreen } from '../routes/Login';
+import loginStyles from '../routes/Login.module.css';
+import Button from '../components/Button';
+import { nativeCopy } from './clipboard';
+import { chooseNativeImport } from './import';
+import SharedPlayer from './SharedPlayer';
+import { actions as sharedActions, state as sharedState, setState as setSharedState } from '../stores';
+import { syncSavedEntities } from '../lib/savedEntities';
+import { toast } from '../lib/toast';
+import { NativeLive } from './Live';
 import NativeInvite from './Invite';
 import { nativeInviteLink } from './inviteLink';
-import { canPlayOnDevice, nativeMusicLinkActions, openNativePlayOnDevice } from './songActions';
-import { trackMusic } from '../lib/musicLinks';
 import { nativeDevices, type NativeDeviceState } from './devices';
 import { createNativeRemote } from './remote';
 import { createRemoteProgramTransport } from '../lib/program/remoteTransport';
 import { openConnectSheet } from '../components/ConnectSheet';
-import Button from '../components/Button';
 import { createNativeResume } from './resume';
-import { ResumeBannerView } from '../components/ResumeBannerView';
 import { claimPairing, pairingCode, pairingPayload, PairingError, type PairingTarget } from './pairing';
-import { openNativeLive } from './Live';
 import type { createNativeAppearance } from './appearance';
 import type { createNativeFeedback } from './feedback';
-import { vibrate } from '../lib/haptics';
-import { createSearchHistoryStorage } from '../lib/searchHistoryStorage';
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from 'solid-js';
 import { t } from '../lib/i18n';
-import { createNativeCollectionReader } from './collectionReader';
-import { trackKeys } from '../lib/playbackIdentity';
-import { songMarkAction } from './songMarks';
-import { nativeEntityMark } from './entityMarks';
 import { createAccountRefresh } from './accountRefresh';
-import type { SavedEntity } from '../lib/savedEntityIdentity';
-import { openNativePlaylistPicker } from './PlaylistPicker';
-import { openNativeDjPlacement } from './DjPlacement';
-import { openNativeLyrics } from './Lyrics';
-import { openNativeMetadataEditor } from './metadataEditor';
-import { nativePlaylistActions, nativePlaylistOccurrenceActions, createNativePlaylist } from './playlistActions';
-import { buildSavedIdentityIndex, savedEntryInIndex, savedFromTrack } from '../lib/saved';
-import type { SavedEntry, Track } from '../types/music';
-import { registerArtworkMetadata } from '../lib/media';
+import type { Track } from '../types/music';
 import { ApiError, request, setUnauthorizedHandler } from '../lib/http';
 import type { User } from '../lib/session';
-import { nativeCopy } from './clipboard';
 import { nativeShareTrack } from './share';
 import { createIncomingLinks } from './incoming';
 import IncomingSong from './IncomingSong';
 import { engine, useEngine, watchEngine } from './engine';
 import { dispatchDiscoveryFeedReady } from '../lib/discoveryEvents';
-import NativeDownloads from './Downloads';
-import NativeMigrate from './Migrate';
 import { attachNativeBack } from './back';
-import { registerNativeBack } from './backNavigation';
-import { createMusicAcquisition } from './acquisition';
 import { createNativeFileDeletion } from './fileDeletion';
-import { nativeFileDeletionAction } from './fileDeletionMenu';
+import { openNativeMetadataEditor } from './metadataEditor';
 import { retireNativeSource } from './sourceRetirement';
-import { nativePlayingTrack } from './programIdentity';
-import type { DownloadQueueItem } from '../types/download';
-import LibraryBrowser, { type BrowseSnapshot } from './LibraryBrowser';
-import PodcastBrowser from './PodcastBrowser';
-import { isPodcastTrack } from '../lib/track';
-import CatalogSearch from './CatalogSearch';
-import { nativeEntitySubject } from './entityProfile';
 import { nativeProgramTransport, mixedProgram } from './playback';
-import { createProgramRuntime, type ProgramCommand, type ProgramState, type ProgramContext } from '../lib/program/runtime';
-import ProgramTransport from '../components/ProgramTransport';
-import { nativeDjSourceActions } from './djSources';
-import { openContextMenu, ContextMenuOutlet, dismissContextMenu } from '../lib/contextMenu';
+import { createProgramRuntime, type ProgramCommand, type ProgramState } from '../lib/program/runtime';
+import { ContextMenuOutlet, dismissContextMenu } from '../lib/contextMenu';
 import { OverlayOutlet, discardOverlays } from '../lib/overlay';
 import { ToastOutlet } from '../lib/toast';
-import { programLibraryMenu, programQueueActions } from '../lib/program/libraryMenu';
-import { programTrack, queueTrack } from '../lib/program/tracks';
-import ProgramQueue from '../components/ProgramQueue';
-import { offline, availableLibrary, availableProgram, type OfflineState, type OfflineCommand } from './offline';
+import { queueTrack } from '../lib/program/tracks';
+import { offline, availableProgram, type OfflineState, type OfflineCommand } from './offline';
 import { offlineActions, openOfflineManager } from './OfflineManager';
-import logo from '../../../branding/logo-mark.svg';
 import styles from './AndroidStart.module.css';
 
 export default function AndroidStart(props: { appearance: ReturnType<typeof createNativeAppearance>; feedback: ReturnType<typeof createNativeFeedback> }) {
@@ -83,7 +58,7 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
       if (state?.errorStatus === 401 && !authFailureHandled) { authFailureHandled = true; void expireSession(); }
     },
     pending: setProgramPending,
-    error: () => setError(t('common.loadFailed')),
+    error: () => { if (user()) toast.error(t('common.loadFailed')); else setError(t('common.loadFailed')); },
   });
   // While another device is controlled, the player surfaces read its program and send it their commands.
   const [remoteProgram, setRemoteProgram] = createSignal<ProgramState | null>(null);
@@ -93,60 +68,6 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
   const shownPending = () => (controlling() ? remotePending() : programPending());
   const execute = (command: ProgramCommand) => (controlling() ? remoteRuntime.execute(command) : runtime.execute(command));
   function bindPrograms() { void Promise.all([runtime.bind(generation), remoteRuntime.bind(generation)]); }
-  async function play(tracks: Track[], selectedIndex: number, context?: ProgramContext, shuffle = false) {
-    authFailureHandled = false;
-    const available = !controlling() && stale() && offlineState() ? availableProgram(tracks, selectedIndex, offlineState()!) : { tracks, index: selectedIndex };
-    const queue = mixedProgram(available.tracks, available.index);
-    if (queue.index < 0) return;
-    vibrate();
-    await execute({ action: 'queue', index: queue.index, tracks: queue.tracks, ...(context ? { context } : {}), ...(shuffle ? { shuffle: true } : {}) }).catch(() => {});
-  }
-  async function startRadio(track: Track) {
-    const captured = epoch;
-    const target = remote.control.target();
-    const previous = shown();
-    const previousKey = previous?.items[previous.index]?.key;
-    const seed = programTrack(track);
-    if (!seed) return;
-    authFailureHandled = false;
-    vibrate();
-    try {
-      await execute({ action: 'queue', index: 0, tracks: [seed] });
-    } catch { return; }
-    if (captured !== epoch || target !== remote.control.target() || !user() || stale()) return;
-    const current = shown();
-    if (!current?.queueToken || current.items[current.index]?.id !== seed.id) return;
-    const key = current.items[current.index]?.key;
-    if (!key || key === previousKey) return;
-    await execute({
-      action: 'radio',
-      enabled: true,
-      profile: current.radio?.profile ?? 'balanced',
-      queueToken: current.queueToken,
-      key,
-    }).catch(() => {});
-  }
-  async function startDj(tracks: Track[], label: string) {
-    if (stale()) return;
-    const current = shown();
-    if (!current?.ready) {
-      setError(t('common.loadFailed'));
-      return;
-    }
-    const requested = tracks.filter(track => !isPodcastTrack(track)).map(programTrack).filter(track => track !== null);
-    if (!requested.length) {
-      setError(t('autoMode.noSeed'));
-      return;
-    }
-    vibrate();
-    await execute({
-      action: 'djSelection',
-      tracks: requested,
-      label,
-      queueToken: current.queueToken,
-      programToken: current.programToken,
-    }).catch(() => setError(t('common.loadFailed')));
-  }
   const [origin, setOrigin] = createSignal('');
   const [server, setServer] = createSignal('');
   const [user, setUser] = createSignal<User | null>(null);
@@ -155,19 +76,11 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
   const [error, setError] = createSignal('');
   const [stale, setStale] = createSignal(false);
   const [eventsOnline, setEventsOnline] = createSignal(false);
-  let readCollection = createNativeCollectionReader();
-  const [snapshot, setSnapshot] = createSignal<BrowseSnapshot | null>(null);
-  const [savedEntries, setSavedEntries] = createSignal<SavedEntry[]>([]);
-  const [downloadItems, setDownloadItems] = createSignal<DownloadQueueItem[]>([]);
-  const [savedEntities, setSavedEntities] = createSignal<SavedEntity[]>([]);
-  const [downloadsFailed, setDownloadsFailed] = createSignal(false);
-  const [bookmarksLoading, setBookmarksLoading] = createSignal(false);
-  const [bookmarksFailed, setBookmarksFailed] = createSignal(false);
   const { song: incoming, invitation: incomingInvite } = createIncomingLinks();
   const incomingSong = (): Track | null => {
     const capsule = incoming.selection()?.capsule;
     if (!capsule) return null;
-    return (stale() ? availableLibrary(offlineState() ?? { user: null, items: [], playlists: {}, usedBytes: 0, limitBytes: 0 }).tracks : snapshot()?.tracks ?? []).find(track => !isPodcastTrack(track) && (track.youtube_id === capsule.yt || track.source === 'preview' && track.id === capsule.yt)) ?? {
+    return sharedState.library.find(track => (track.youtube_id === capsule.yt || track.source === 'preview' && track.id === capsule.yt)) ?? {
       id: capsule.yt, source: 'preview', youtube_id: capsule.yt, title: capsule.title, artist: capsule.artist,
       album: capsule.album, duration: capsule.duration ?? 0,
     } as Track;
@@ -176,29 +89,11 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
     const track = incomingSong();
     return !!track && (!stale() || !!offlineState() && availableProgram([track], 0, offlineState()!).index === 0);
   };
-  function entityMenu(entry: SavedEntity, event?: MenuEvent) {
-    const captured = epoch; const current = () => captured === epoch && !!user() && !stale();
-    openContextMenu({ title: entry.name, subtitle: entry.artist, actions: [nativeEntityMark(entry, savedEntities, current, refreshBookmarks, () => { if (current()) setError(t('savedEntities.failed')); })] }, event);
-  }
-  function playlistMenu(name: string, event?: MenuEvent) {
-    const captured = epoch; const current = () => captured === epoch && !!user() && !stale();
-    openContextMenu({ title: name, actions: nativePlaylistActions(name, () => snapshot() ?? { tracks: [] }, current, sync, () => { if (current()) setError(t('common.loadFailed')); }) }, event);
-  }
-  function newPlaylist() {
-    const captured = epoch; const current = () => captured === epoch && !!user() && !stale();
-    void createNativePlaylist(current, sync, () => { if (current()) setError(t('common.loadFailed')); });
-  }
-  const savedIndex = createMemo(() => buildSavedIdentityIndex(savedEntries()));
-  const isFavourite = (track: Track) => { const keys = trackKeys(track); return savedEntryInIndex(savedIndex(), keys)?.favourite === true; };
-  const [surface, setSurface] = createSignal<'library' | 'search' | 'podcasts' | 'downloads' | 'migrate' | 'settings'>('library');
-  const [libraryTab, setLibraryTab] = createSignal<'songs' | 'playlists'>('songs');
-  const [revision, setRevision] = createSignal(0);
   const [offlineState, setOfflineState] = createSignal<OfflineState | null>(null);
-  const searchHistory = createSearchHistoryStorage(key => JSON.stringify(['android', origin(), user()?.id ?? null, key]));
   async function offlineCommand(command: OfflineCommand) {
     const current = epoch;
     try {
-      const result = await offline.command({ ...command, ...(command.action === 'prepare' ? { playlists: snapshot()?.playlists ?? command.playlists } : {}), generation });
+      const result = await offline.command({ ...command, ...(command.action === 'prepare' ? { playlists: sharedState.playlists } : {}), generation });
       if (current === epoch) {
         const lostProfile = !result.user && !!offlineState()?.user && !!user();
         if (JSON.stringify(result) !== JSON.stringify(offlineState())) setOfflineState(result);
@@ -207,7 +102,7 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
     } catch {
       if (current === epoch) {
         await restoreOffline(false).catch(() => {});
-        if (current === epoch) setError(t(command.action === 'remove' ? 'android.offlineRemovalFailed' : 'android.offlineFailed'));
+        if (current === epoch) toast.error(t(command.action === 'remove' ? 'android.offlineRemovalFailed' : 'android.offlineFailed'));
       }
     }
   }
@@ -219,29 +114,24 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
     const lostProfile = !result.user && !!offlineState()?.user && !!account;
     if (JSON.stringify(result) !== JSON.stringify(offlineState())) setOfflineState(result);
     if (lostProfile) { await expireSession(); return; }
-    if (restoreLibrary && stale() && !snapshot() && result.user && result.items.length) {
-      setUser(result.user);
-      setSnapshot(availableLibrary(result));
-    }
+    if (restoreLibrary && stale() && !user() && result.user && result.items.some(item => item.state === 'ready')) setUser(result.user);
   }
   const [inviteToken, setInviteToken] = createSignal<string | null>(null);
-  let username: HTMLInputElement | undefined;
-  let password: HTMLInputElement | undefined;
   let epoch = 0;
   let syncEpoch = 0;
   let cancelEvents: (() => void) | undefined;
   let controller = new AbortController();
   function reset(stopPlayback = true) {
-    epoch++; syncEpoch++; setBookmarksLoading(false); setBookmarksFailed(false); setDownloadsFailed(false); setInviteToken(null); discardOverlays(); dismissContextMenu(); controller.abort(); controller = new AbortController();
+    epoch++; syncEpoch++; setInviteToken(null); discardOverlays(); dismissContextMenu(); controller.abort(); controller = new AbortController();
     cancelEvents?.(); cancelEvents = undefined;
     if (stopPlayback) {
+      window.history.replaceState(null, '', '#/');
       const active = program();
       if (active?.queue.length) void nativeProgramTransport.command({ generation, action: 'stop', queueToken: active.queueToken, programToken: active.programToken }).catch(() => {});
       runtime.unbind();
     }
     remote.reset(); setRemoteProgram(null);
-    readCollection = createNativeCollectionReader();
-    setDetailHost(null); setDetailOpen(false); setEntityRequest(null); setOfflineState(null); setProgram(null); setUser(null); registerArtworkMetadata([]); setSnapshot(null); setSavedEntries([]); setSavedEntities([]); setDownloadItems([]); setSurface('library'); setRevision(0); setEventsOnline(false); setStale(false);
+    setOfflineState(null); setProgram(null); setUser(null); setEventsOnline(false); setStale(false);
   }
   let expiration: Promise<void> | null = null;
   function expireSession(): Promise<void> {
@@ -258,15 +148,12 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
   }
   const sync = createAccountRefresh(syncOnce, () => epoch, () => !!user());
   async function refreshAccount() {
-    void refreshDownloads();
-    void refreshBookmarks();
     await sync();
+    if (!user() || stale()) return;
+    await Promise.all([sharedActions.loadDownloads(), syncSavedEntities()]);
   }
-  const acquisition = createMusicAcquisition(() => epoch, () => !!user() && !stale(), () => controller.signal, () => snapshot()?.tracks ?? [], downloadItems, async () => {
-    await Promise.all([sync(), refreshDownloads()]);
-  });
   const fileDeletion = createNativeFileDeletion(() => epoch, () => !!user() && !stale(), () => controller.signal,
-    () => [...(snapshot()?.tracks ?? []), ...(offlineState()?.user?.id === user()?.id ? offlineState()?.items.map(item => item.track) ?? [] : [])], async id => {
+    () => [...sharedState.library, ...(offlineState()?.user?.id === user()?.id ? offlineState()?.items.map(item => item.track) ?? [] : [])], async id => {
       const owner = epoch;
       await retireNativeSource(nativeProgramTransport, id, generation, () => epoch === owner && !!user());
     }, async id => {
@@ -281,25 +168,6 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
         throw failure;
       }
     }, sync);
-  const isActive = (track: Track) => nativePlayingTrack(shown(), snapshot()?.tracks ?? [], track);
-  const refreshDownloads = createAccountRefresh(async () => {
-    const owner = epoch;
-    try {
-      const result = await request<{ queue: DownloadQueueItem[] }>('/api/downloader/queue/status', { signal: controller.signal, cache: 'no-store' });
-      if (!Array.isArray(result.queue)) throw new Error('Invalid download snapshot');
-      if (owner === epoch) { setDownloadItems(result.queue); setDownloadsFailed(false); }
-    } catch { if (owner === epoch) setDownloadsFailed(true); }
-  }, () => epoch, () => !!user());
-  const refreshBookmarks = createAccountRefresh(async () => {
-    const owner = epoch;
-    setBookmarksLoading(true);
-    try {
-      const result = await request<{ entities: SavedEntity[] }>('/api/library/saved-entities', { signal: controller.signal, cache: 'no-store' });
-      if (!Array.isArray(result.entities)) throw new Error('Invalid bookmark snapshot');
-      if (owner === epoch) { setSavedEntities(result.entities); setBookmarksFailed(false); }
-    } catch { if (owner === epoch) setBookmarksFailed(true); }
-    finally { if (owner === epoch) setBookmarksLoading(false); }
-  }, () => epoch, () => !!user());
   async function syncOnce() {
     if (!user()) return;
     const current = epoch;
@@ -308,15 +176,9 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
       const state = await request<{ requires_login: boolean; user: User | null }>('/api/auth/state', { signal: controller.signal });
       if (current !== epoch || job !== syncEpoch) return;
       if (!state.user || (user() && user()!.id !== state.user.id)) { await expireSession(); return; }
-      const collection = await readCollection(controller.signal);
+      await sharedActions.syncLibrary();
       if (current !== epoch || job !== syncEpoch) return;
-      if (snapshot() !== collection.snapshot) {
-        registerArtworkMetadata(collection.files);
-        setSnapshot(collection.snapshot);
-        setSavedEntries(collection.saved);
-        setRevision(n => n + 1);
-      }
-      setStale(false);
+      setStale(sharedState.libraryError);
       setError('');
     } catch (failure) {
       if (current !== epoch || job !== syncEpoch) return;
@@ -350,8 +212,8 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
       if (event === 'connect') { setEventsOnline(true); void refreshAccount(); }
       else if (event === 'disconnect' || event === 'connect_error') setEventsOnline(false);
       else if (event === 'discovery_feed_ready') dispatchDiscoveryFeedReady(data);
-      else if (event === 'downloader_update') void refreshDownloads();
-      else if (event === 'saved_entities_updated') void refreshBookmarks();
+      else if (event === 'downloader_update') void sharedActions.loadDownloads();
+      else if (event === 'saved_entities_updated') void syncSavedEntities();
       else void sync();
     });
     if (current !== epoch) stop(); else cancelEvents = stop;
@@ -478,16 +340,9 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
     if (!server || !['http:', 'https:'].includes(server.protocol)) { setError(t('android.pairing.needsServer')); return; }
     await pair({ origin: server.origin, code });
   }
-  async function signIn(event: SubmitEvent) {
-    event.preventDefault();
-    if (busy()) return;
-    setBusy(true); setError('');
-    try {
-      await request('/api/auth/login', { method: 'POST', body: { username: username?.value, password: password?.value, device_name: await sessionName() }, signal: controller.signal });
-      if (password) password.value = '';
-      await resolveIdentity();
-    } catch (failure) { setError(t(failure instanceof ApiError && failure.status === 401 ? 'android.wrongLogin' : 'android.connectFailed')); }
-    finally { if (password) password.value = ''; setBusy(false); }
+  async function signIn(username: string, password: string) {
+    await request('/api/auth/login', { method: 'POST', body: { username, password, device_name: await sessionName() }, signal: controller.signal });
+    await resolveIdentity();
   }
   async function leave(forget: boolean) {
     if (busy()) return;
@@ -512,93 +367,16 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
       await connect();
     } catch { setError(t('android.connectFailed')); }
   }
-  const [entityRequest, setEntityRequest] = createSignal<{ path: string; id: number } | null>(null);
-  const [detailHost, setDetailHost] = createSignal<Exclude<ReturnType<typeof surface>, 'search'> | null>(null);
-  const [detailOpen, setDetailOpen] = createSignal(false);
-  const [detailReset, setDetailReset] = createSignal(0);
-  const catalogSurface = () => (detailHost() ? 'detail' : surface() === 'search' ? 'search' : null);
-  const activeSurface = () => (detailOpen() ? null : surface());
-  let entityRequests = 0;
-  let detailReturnScroll = 0;
-  function selectSurface(next: ReturnType<typeof surface>) {
-    setDetailHost(null);
-    setDetailOpen(false);
-    setDetailReset(value => value + 1);
-    if (next === 'library') setLibraryTab('songs');
-    setSurface(next);
-  }
-  function openEntityPath(path: string) {
-    if (!user()) return;
-    const subject = nativeEntitySubject(path);
-    if (!subject || (stale() && subject.view !== 'library')) return;
-    const currentSurface = surface();
-    if (currentSurface !== 'search' && !detailHost()) {
-      detailReturnScroll = scrollContainer?.scrollTop ?? 0;
-      setDetailHost(currentSurface);
-    }
-    setDetailOpen(true);
-    setEntityRequest({ path, id: ++entityRequests });
-  }
-  function closeEntityPath() {
-    const host = detailHost();
-    const top = detailReturnScroll;
-    setDetailHost(null);
-    setDetailOpen(false);
-    if (host) requestAnimationFrame(() => {
-      if (surface() === host && !detailHost() && scrollContainer) scrollContainer.scrollTop = top;
-    });
-  }
-  function playOnDevice(track: Track) {
-    const captured = epoch;
-    void openNativePlayOnDevice(track, () => nativeDevices.deviceState().then(state => state.device_id).catch(() => null), () => captured === epoch && !!user() && !stale());
-  }
-  function songMenu(track: Track, event?: MenuEvent, context?: { playlist: string; index: number }, catalogActions: MenuAction[] = [], inRoute = false, scope: 'library' | 'discover' = 'library') {
-            const captured = epoch; const current = () => captured === epoch && !!user() && !stale();
-            const menu = programLibraryMenu(track, shown, shownPending, execute, candidate => openNativeDjPlacement(candidate, shown, shownPending, execute), inRoute);
-            openContextMenu({ ...menu, actions: [...catalogActions, ...(menu.actions ?? []),
-              ...nativeMusicLinkActions(trackMusic(track, scope), path => { if (current()) openEntityPath(path); }, !current()),
-              ...(canPlayOnDevice(track) && !inRoute ? [{ label: t('trackActions.playOnDevice'), disabled: !current(), onSelect: () => {
-                void openNativePlayOnDevice(track, () => nativeDevices.deviceState().then(state => state.device_id).catch(() => null), current);
-              } }] : []),
-              { label: t('trackActions.share'), disabled: captured !== epoch || !user(), onSelect: () => {
-                const shareCurrent = () => captured === epoch && !!user();
-                if (shareCurrent()) void nativeShareTrack(track, () => generation, shareCurrent).catch(() => { if (shareCurrent()) setError(t('common.loadFailed')); });
-              } },
-              ...(track.source === 'preview' ? [{ label: t('collectionControl.download'), disabled: !current() || acquisition.busy(track.id), onSelect: () => { if (current()) void acquisition.add(track).catch(() => { if (current()) setError(t('collectionControl.failed')); }); } }] : []),
-              songMarkAction(track, savedEntries, () => epoch, () => !current(), sync, () => { if (current()) setError(t('common.loadFailed')); }),
-              { label: t('trackActions.addToPlaylist'), disabled: !current(), onSelect: () => { if (current()) openNativePlaylistPicker(track, () => snapshot()?.playlists ?? {}, current, sync, () => snapshot()?.settings?.playlist_order); } },
-              ...(track.source !== 'preview' ? [{ label: t('trackActions.editData'), disabled: !current(), onSelect: () => {
-                if (current()) openNativeMetadataEditor(track, current, sync, id => snapshot()?.tracks.find(row => row.id === id), saved => runtime.execute({ action: 'metadata', tracks: [{ id: saved.id, title: saved.title, artist: saved.artist, album: saved.album ?? '', album_artist: saved.album_artist ?? null, album_id: saved.album_id ?? null, artist_id: saved.artist_id ?? null }] }));
-              } }] : []),
-              ...(context ? nativePlaylistOccurrenceActions(context.playlist, context.index, () => snapshot() ?? { tracks: [] }, current, sync, () => { if (current()) setError(t('common.loadFailed')); }) : []),
-              ...(track.in_library === false ? [{ label: t('collection.save'), disabled: !current(), onSelect: () => {
-                if (current()) void request('/api/library/saved/set', { method: 'POST', signal: controller.signal,
-                  body: { entries: [savedFromTrack(track)], saved: true } })
-                  .then(() => { if (current()) return sync(); })
-                  .catch(() => { if (current()) setError(t('common.loadFailed')); });
-              } }] : []),
-              ...(!inRoute && track.source !== 'preview' && track.can_remove_download && !isPodcastTrack(track)
-                ? [nativeFileDeletionAction(track, fileDeletion, current, true)] : []),
-              ...(!inRoute && !isPodcastTrack(track) && (track.source !== 'preview'
-                || (track.item_id && savedEntries().some(entry => entry.item_id === track.item_id)))
-                ? [nativeFileDeletionAction(track, fileDeletion, current)] : []),
-              ...offlineActions([track], offlineState, offlineCommand, () => generation)] }, event);
-  }
-  registerNativeBack(() => {
-    if (surface() === 'library') return false;
-    selectSurface('library'); return true;
-  });
   onMount(() => {
     const removeBack = attachNativeBack(() => setError(t('common.loadFailed')));
     onCleanup(removeBack);
     setUnauthorizedHandler(() => { void expireSession(); });
-    void engine.state().then(state => {
+    void engine.state().then(async state => {
       generation = state.generation; useEngine(state); bindPrograms(); setOrigin(state.origin); setServer(state.origin);
       if (state.origin) {
         const owner = epoch;
-        void revalidateIdentity().then(() => {
-          if (owner === epoch) return restoreOffline();
-        }).catch(() => {});
+        await revalidateIdentity();
+        if (owner === epoch) await restoreOffline().catch(() => {});
       }
     }).catch(() => setError(t('android.connectFailed'))).finally(() => window.__SOUNDSIBLE_BOOT__?.complete());
     const refreshOffline = createAccountRefresh(async () => {
@@ -611,14 +389,12 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
     }).then(listener => { if (disposed) void listener.remove(); else offlineListener = listener; }).catch(() => {});
     const activePoll = setInterval(() => {
       if (document.visibilityState !== 'visible') return;
-      if (user() && !downloadsFailed() && downloadItems().some(item => item.status === 'pending' || item.status === 'downloading')) void refreshDownloads();
       if (offlineState()?.items.some(item => item.state === 'queued' || item.state === 'downloading')) void refreshOffline();
     }, 1000);
     const interval = setInterval(() => {
       if (!user() || document.visibilityState !== 'visible') return;
       void sync();
-      if (!eventsOnline() || stale() || downloadsFailed()) void refreshDownloads();
-      if (!eventsOnline() || stale() || bookmarksFailed()) void refreshBookmarks();
+      if (!eventsOnline() || sharedState.downloads.queue.some(item => item.status === 'pending' || item.status === 'downloading')) void sharedActions.loadDownloads();
     }, 30000);
     const resume = () => {
       if (document.visibilityState !== 'visible') return;
@@ -628,48 +404,71 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
     document.addEventListener('visibilitychange', resume);
     onCleanup(() => { disposed = true; void offlineListener?.remove(); clearInterval(interval); clearInterval(activePoll); document.removeEventListener('visibilitychange', resume); reset(false); runtime.unbind(); remoteRuntime.unbind(); setUnauthorizedHandler(null); });
   });
-  let scrollContainer: HTMLElement | undefined;
-  return <main ref={scrollContainer} class={user() || program()?.queue.length ? styles.connected : styles.start} data-testid={server() ? 'android-configured' : 'android-unconfigured'}>
-    <Show when={user()} fallback={<><img src={logo} alt="" width="64" height="64" /><h1>{t('android.title')}</h1></>}>
-      {account => <header><h1>{t('library.title')}</h1><p>{account().display_name} · {server()}</p>
-        <button type="button" disabled={busy()} onClick={() => void refresh()}>{t('android.refresh')}</button>
-        <button type="button" disabled={busy()} onClick={() => void leave(false)}>{t('android.logout')}</button>
-        <button type="button" disabled={busy()} onClick={() => void leave(true)}>{t('android.changeServer')}</button>
-        <Button variant="secondary" size="sm" data-android-devices aria-haspopup="dialog" onClick={openDevices}>{remote.label()}</Button></header>}
-    </Show>
-    <Show when={!controlling()}><ResumeBannerView offer={resumeOffer.offer()} busy={resumeOffer.busy()} onDismiss={resumeOffer.dismiss}
-      onResume={() => void resumeOffer.resume().then(err => { if (err) setError(err); })} /></Show>
+  function LivePage() {
+    const current = epoch;
+    return <NativeLive generation={() => generation} current={() => current === epoch && !!user()}
+      username={user()?.display_name || user()?.username || 'DJ'} onAuthExpired={() => void expireSession()} />;
+  }
+  function editMetadata(track: Track) {
+    const owner = epoch;
+    openNativeMetadataEditor(track, () => owner === epoch && !!user() && !stale(), sharedActions.syncLibrary,
+      id => sharedState.library.find(row => row.id === id), saved => runtime.execute({
+        action: 'metadata',
+        tracks: [{
+          id: saved.id, title: saved.title, artist: saved.artist, album: saved.album ?? '',
+          album_artist: saved.album_artist, album_id: saved.album_id, artist_id: saved.artist_id,
+        }],
+      }));
+  }
+  return <div data-testid={server() ? 'android-configured' : 'android-unconfigured'}>
     <Show when={incomingInvite.selection()}>{invitation => <section class={styles.library} data-testid="android-incoming-invite">
       <h2>{t('invite.title')}</h2><p>{invitation().origin}</p><Show when={user()}><p>{t('android.inviteSignsOut')}</p></Show>
       <button data-invite-connect disabled={busy()} onClick={() => void useIncomingInvite(invitation())}>{t(user() ? 'android.useInvite' : 'android.connect')}</button>
       <button data-invite-dismiss disabled={busy()} onClick={() => void incomingInvite.dismiss(invitation().token).catch(() => setError(t('common.loadFailed')))}>{t('common.close')}</button>
     </section>}</Show>
     <Show when={!user()}>
-      <form class={styles.form} onSubmit={connect}>
-        <label class={styles.field}>{t('android.server')}<input type="url" required value={origin()} placeholder="http://10.0.2.2:5005" autocomplete="url" disabled={busy()} onInput={event => setOrigin(event.currentTarget.value)} /></label>
-        <p>{t('android.serverHint')}</p><button type="submit" disabled={busy()}>{t('android.connect')}</button>
-      </form>
-      <div class={styles.form} data-pairing>
-        <button type="button" data-pairing-scan disabled={busy()} onClick={() => void scanPairing()}>{t('android.pairing.scan')}</button>
-        <button type="button" data-pairing-manual aria-expanded={manualPairing()} disabled={busy()} onClick={() => setManualPairing(open => !open)}>{t('android.pairing.useCode')}</button>
-      </div>
-      <Show when={manualPairing()}><form class={styles.form} data-pairing-form onSubmit={pairWithCode}>
-        <label class={styles.field}>{t('android.pairing.code')}<input ref={pairingInput} data-pairing-code required maxLength={12} autocomplete="one-time-code" autocapitalize="characters" spellcheck={false} disabled={busy()} /></label>
-        <p>{t('android.pairing.codeHint')}</p><button type="submit" disabled={busy()}>{t('android.pairing.pair')}</button>
-      </form></Show>
-      <Show when={inviteToken()}>{token => {
-        const captured = epoch;
-        return <NativeInvite token={token()} current={() => captured === epoch && !user()} onCancel={() => { setInviteToken(null); setNeedsLogin(true); }}
-          onAccepted={async () => { if (captured !== epoch) return; setInviteToken(null); await revalidateIdentity(); }} />;
-      }}</Show>
-      <Show when={needsLogin() && !inviteToken()}><form class={styles.form} onSubmit={signIn}>
-        <label class={styles.field}>{t('android.username')}<input ref={username} autocomplete="username" required disabled={busy()} /></label>
-        <label class={styles.field}>{t('android.password')}<input ref={password} type="password" autocomplete="current-password" disabled={busy()} /></label>
-        <button type="submit" disabled={busy()}>{t('android.login')}</button>
-      </form></Show>
+      <Show when={needsLogin() && !inviteToken()} fallback={
+        <SessionScreen title={t('android.title')} description={t('android.serverHint')}>
+          <form class={loginStyles.form} onSubmit={connect}>
+            <label class={loginStyles.field}><span class={loginStyles.label}>{t('android.server')}</span>
+              <input class={loginStyles.input} type="url" required value={origin()} autocomplete="url"
+                disabled={busy()} onInput={event => setOrigin(event.currentTarget.value)} />
+            </label>
+            <Button type="submit" disabled={busy()}>{t('android.connect')}</Button>
+          </form>
+          <div class={loginStyles.form} data-pairing>
+            <Button variant="secondary" type="button" data-pairing-scan disabled={busy()} onClick={() => void scanPairing()}>{t('android.pairing.scan')}</Button>
+            <Button variant="secondary" type="button" data-pairing-manual aria-expanded={manualPairing()} disabled={busy()} onClick={() => setManualPairing(open => !open)}>{t('android.pairing.useCode')}</Button>
+          </div>
+          <Show when={manualPairing()}><form class={loginStyles.form} data-pairing-form onSubmit={pairWithCode}>
+            <label class={loginStyles.field}><span class={loginStyles.label}>{t('android.pairing.code')}</span>
+              <input class={loginStyles.input} ref={pairingInput} data-pairing-code required maxLength={12}
+                autocomplete="one-time-code" autocapitalize="characters" spellcheck={false} disabled={busy()} />
+            </label>
+            <p class={loginStyles.blurb}>{t('android.pairing.codeHint')}</p>
+            <Button type="submit" disabled={busy()}>{t('android.pairing.pair')}</Button>
+          </form></Show>
+          <Show when={inviteToken()}>{token => {
+            const captured = epoch;
+            return <NativeInvite token={token()} current={() => captured === epoch && !user()} onCancel={() => { setInviteToken(null); setNeedsLogin(true); }}
+              onAccepted={async () => { if (captured !== epoch) return; setInviteToken(null); await revalidateIdentity(); }} />;
+          }}</Show>
+          <Show when={error()}><p class={loginStyles.error} role="alert">{error()}</p></Show>
+          <Show when={busy()}><p role="status">{t('common.loading')}</p></Show>
+          <Show when={stale()}><p role="status">{t('library.unreachable')} <Button variant="secondary" disabled={busy()} onClick={() => void refresh()}>{t('common.retry')}</Button></p></Show>
+        </SessionScreen>
+      }>
+        <Login authenticate={signIn}>
+          <Button variant="secondary" type="button" disabled={busy()} onClick={() => {
+            setNeedsLogin(false);
+          }}>{t('android.changeServer')}</Button>
+        </Login>
+      </Show>
     </Show>
     <IncomingSong incoming={incoming} track={incomingSong} disabled={!user() || !incomingPlayable() || shownPending() || !shown()?.ready}
-      onMenu={songMenu} onPlay={async track => {
+      onMenu={(track, event) => openTrackMenu(track, {
+        onAddToPlaylist: openPlaylistPicker, onEditMetadata: openMetadataEditor, onPlayOnDevice: openPlayOnDevice,
+      }, event)} onPlay={async track => {
         const captured = epoch;
         const available = stale() && offlineState() ? availableProgram([track], 0, offlineState()!) : { tracks: [track], index: 0 };
         const queue = mixedProgram(available.tracks, available.index);
@@ -677,51 +476,60 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
         await execute({ action: 'queue', tracks: queue.tracks, index: queue.index });
         if (captured !== epoch) throw new Error('Account changed');
       }} />
-    <Show when={error()}><p role="alert">{error()}</p></Show>
-    <Show when={busy()}><p role="status">{t('common.loading')}</p></Show>
-    <Show when={stale() && !user()}><p role="status">{t('library.unreachable')} <button disabled={busy()} onClick={() => void refresh()}>{t('common.retry')}</button></p></Show>
-    <Show when={!user() && server() && !needsLogin()}><button disabled={busy()} onClick={() => void refresh()}>{t('android.refresh')}</button><button disabled={busy()} onClick={() => void leave(false)}>{t('android.logout')}</button><button disabled={busy()} onClick={() => void leave(true)}>{t('android.changeServer')}</button></Show>
     <Show when={controlling() && remote.control.held()?.live?.phase === 'needs_gesture'}><p role="status">{t('deviceSheet.needsGesture', { device: remote.control.controlledName() })}</p></Show>
-    <Show when={shown()?.queue.length ? shown() : null}>{state => <><ProgramTransport state={state()} pending={shownPending()} command={execute} onLyrics={user() && !stale() && !state().id.startsWith('soundsible:live:') ? () => {
-      const captured = epoch;
-      openNativeLyrics(shown, () => snapshot()?.tracks ?? [], savedEntries, () => captured === epoch && !!user() && !stale(), execute);
-    } : undefined} /><Show when={!state().id.startsWith('soundsible:live:')}><ProgramQueue state={state()} pending={shownPending()} command={execute} onMenu={(entry, event, actions) => {
-      if (entry.source === 'pending') {
-        const captured = epoch;
-        openContextMenu({ title: entry.title, subtitle: entry.artist, actions: [...actions,
-          { label: t('trackActions.playOnDevice'), disabled: !user() || stale(), onSelect: () => {
-            if (captured === epoch && user() && !stale()) playOnDevice(queueTrack(entry));
-          } }] }, event);
-        return;
-      }
-      const track = queueTrack(entry, snapshot()?.tracks.find(track => track.id === entry.id && (track.source ?? 'local') === entry.source));
-      songMenu(track, event, undefined, actions, !!shown()?.dj?.active, 'discover');
-    }} /></Show></>}</Show>
-    <Show when={user()}>
-      <Show when={stale()}><p role="status">{t('library.unreachable')} <button onClick={() => void refresh()}>{t('common.retry')}</button></p></Show>
-      <Show when={!eventsOnline() && !stale()}><p class={styles.notice}>{t('android.eventsPending')}</p></Show>
-      <Show when={snapshot()} fallback={<button onClick={() => void refresh()}>{t('common.retry')}</button>}>
-        {data => <><nav class={styles.tabs} aria-label={t('nav.library')}><button aria-pressed={activeSurface() === 'library'} onClick={() => selectSurface('library')}>{t('nav.library')}</button><button aria-pressed={activeSurface() === 'search'} data-android-discover onClick={() => selectSurface('search')}>{t('nav.search')}</button><button data-android-podcasts aria-pressed={activeSurface() === 'podcasts'} onClick={() => selectSurface('podcasts')}>{t('nav.podcasts')}</button><button data-android-downloads aria-pressed={activeSurface() === 'downloads'} onClick={() => selectSurface('downloads')}>{t('downloads.title')}</button><button data-android-migrate aria-pressed={activeSurface() === 'migrate'} onClick={() => selectSurface('migrate')}>{t('migrate.title')}</button><button data-android-live onClick={() => { const owner = epoch; openNativeLive(() => generation, () => owner === epoch && !!user(), user()?.display_name || user()?.username || 'DJ', () => void expireSession()); }}>{t('live.title')}</button><button data-android-settings aria-pressed={activeSurface() === 'settings'} onClick={() => selectSurface('settings')}>{t('nav.settings')}</button></nav>
-          <Show when={catalogSurface()} keyed>{mode => <CatalogSearch detailOnly={mode === 'detail'} closeDetailToken={detailReset()} onDetailChange={open => { if (open) setDetailOpen(true); else closeEntityPath(); }} onPlayOnDevice={playOnDevice} onStartRadio={startRadio} onStartDj={startDj} openRequest={entityRequest()} onRequestHandled={id => { if (entityRequest()?.id === id) setEntityRequest(null); }} scrollTarget={() => scrollContainer} offlineMenuActions={tracks => offlineActions(tracks, offlineState, offlineCommand, () => generation)} onResolvedMenu={(track, event, actions) => songMenu(track, event, undefined, actions, false, 'discover')} queueActions={track => programQueueActions(track, shown, shownPending, execute)} savedEntities={savedEntities()} onEntityMenu={entityMenu} onPlayCollection={play} history={searchHistory} generation={generation} tracks={data().tracks} saved={savedEntries()} disconnected={stale()} activeId={shown()?.id} isActive={isActive} onAcquire={acquisition.add} onPlay={track => play([track], 0)} onChanged={sync} />}</Show>
-          <div hidden={Boolean(detailHost())}>          <Show when={surface() === 'library'} fallback={<Show when={surface() === 'settings'} fallback={<Show when={surface() === 'podcasts'} fallback={<Show when={surface() === 'downloads'} fallback={<Show when={surface() === 'migrate'} fallback={null}><NativeMigrate generation={generation} available={() => !stale()} current={() => !!user()} origin={origin()} onOpenPlaylists={() => { setDetailHost(null); setDetailOpen(false); setLibraryTab('playlists'); setSurface('library'); void sync(); }} /></Show>}><Show when={downloadsFailed()}><p role="alert">{t('common.loadFailed')} <Button variant="secondary" size="sm" onClick={() => void refreshDownloads()}>{t('common.retry')}</Button></p></Show><Show when={!downloadsFailed() || downloadItems().length}><NativeDownloads items={downloadItems()} disconnected={stale()} generation={generation} onChanged={refreshDownloads} /></Show></Show>}><PodcastBrowser onPlayOnDevice={playOnDevice} generation={generation} subscriptions={data().podcast_subscriptions ?? []} acquired={data().podcast_tracks ?? []} disconnected={stale()} activeId={shown()?.id} onPlay={track => play([track], 0)} onChanged={sync} /></Show>}><NativeSettings library={{ trackCount: () => snapshot()?.tracks.length ?? 0, sync,
-              onImport: () => { selectSurface('migrate'); } }} online={() => eventsOnline() && !stale()} server={server} generation={() => generation} subsonic={{ identity: () => epoch, accountId: () => user()?.id ?? '', username: () => user()?.username ?? '', origin, available: () => !stale() && !!user(), copy: nativeCopy(() => generation) }} playback={{ state: program(), pending: programPending(), available: !stale(), command: runtime.execute }} feedback={props.feedback} appearance={props.appearance} busy={busy()} user={user()!} identity={() => epoch} available={() => !stale()} signal={controller.signal} history={searchHistory} onLogout={() => leave(false)} onUser={async updated => {
-              const owner = epoch;
-              if (updated.id !== user()?.id) throw new Error('Account changed');
-              setUser(updated); await restoreOffline(false);
-              if (owner !== epoch) return;
-              await sync();
-              if (owner === epoch && user()) await attachEvents(owner);
-            }} /></Show>}>
-          <LibraryBrowser bookmarks={savedEntities()} bookmarksLoading={bookmarksLoading()} bookmarksFailed={bookmarksFailed()} retryBookmarks={refreshBookmarks} initialTab={libraryTab()} accountGeneration={generation} onOpenEntityPath={openEntityPath} onEntityMenu={entityMenu} onPlaylistMenu={playlistMenu} onCreatePlaylist={newPlaylist} isFavourite={isFavourite} snapshot={data()} isActive={isActive} revision={revision()} disconnected={stale()} offline={offlineState()} activeId={shown()?.id} onPlay={play}
-          onManageOffline={() => { const captured = generation; openOfflineManager(offlineState, command => captured === generation ? offlineCommand(command) : Promise.resolve()); }}
-          onCollectionMenu={(tracks, title, event, context) => {
-            const captured = epoch; const current = () => captured === epoch && !!user() && !stale();
-            openContextMenu({ title, actions: [...nativeDjSourceActions(`${context?.kind ?? 'collection'}:${context?.id ?? title}`, title, tracks, shown, current, shownPending, execute), ...(context?.bookmark ? [nativeEntityMark(context.bookmark, savedEntities, current, refreshBookmarks, () => { if (current()) setError(t('savedEntities.failed')); })] : []), ...(context?.kind === 'playlists' ? nativePlaylistActions(context.id, () => snapshot() ?? { tracks: [] }, current, sync, () => { if (current()) setError(t('common.loadFailed')); }) : []), ...offlineActions(tracks, offlineState, offlineCommand, () => generation)] }, event);
-          }}
-          onMenu={songMenu} />
-          </Show></div></>}
-      </Show>
-    </Show>
-    <OverlayOutlet /><ContextMenuOutlet /><ToastOutlet />
-  </main>;
+    <Show when={user()?.id} keyed>{_accountId => <SharedPlayer account={user()!}
+      program={shown} execute={execute} connected={eventsOnline} offline={offlineState} disconnected={stale}
+      device={device} resumeOffer={resumeOffer.offer} leave={() => leave(false)} live={LivePage}
+      platform={{
+        openDevices, editMetadata, changeServer: () => { void leave(true); },
+        openOffline() {
+          const captured = generation;
+          openOfflineManager(offlineState, command => captured === generation ? offlineCommand(command) : Promise.resolve());
+        },
+        offlineActions: tracks => offlineActions(tracks, offlineState, offlineCommand, () => generation),
+        chooseImport: signal => chooseNativeImport(generation, signal),
+        origin: server, offlineOnly: stale,
+        share(track) {
+          const captured = generation;
+          return nativeShareTrack(track, () => generation, () => captured === generation && !!user());
+        },
+        copy: (value, sensitive = false) => nativeCopy(() => generation)(value, sensitive),
+        remote: controlling, remoteName: remote.control.controlledName, remoteUnreachable: remote.control.unreachable,
+        can: command => controlling() ? remote.control.can(command) : command !== 'transport.set_muted' && command !== 'transport.set_volume',
+        pending: shownPending,
+      }}
+      overrides={{
+        async setAutoplayEnabled(enabled) {
+          return runtime.execute({ action: 'autoplay', enabled }).then(() => true, () => false);
+        },
+        async setVolumeLeveling(enabled) {
+          return runtime.execute({ action: 'leveling', enabled }).then(() => true, () => false);
+        },
+        async setDjMixing(enabled) {
+          return runtime.execute({ action: 'mixing', enabled }).then(() => true, () => false);
+        },
+        setTheme(theme, colors) {
+          props.appearance.setTheme(theme, colors);
+          setSharedState({ theme: props.appearance.theme(), customColors: props.appearance.colors() });
+        },
+        setInterfaceSize(value) { props.appearance.setInterfaceSize(value); setSharedState('interfaceSize', value); },
+        setHighContrast(value) { props.appearance.setHighContrast(value); setSharedState('highContrast', value); },
+        setHaptics(value) { props.feedback.setEnabled(value); setSharedState('haptics', value); },
+        setDeviceName(name) {
+          const selected = generation;
+          void nativeDevices.deviceRename({ generation: selected, name }).then(next => {
+            if (generation === selected) setDevice(next);
+          }).catch(() => toast.error(t('common.loadFailed')));
+        },
+        async removeCollectionTrack(track, keepSaved) {
+          try { await fileDeletion.remove(track, keepSaved); }
+          catch { toast.error(t('common.loadFailed')); }
+          finally { if (!stale()) await sharedActions.syncLibrary(); }
+        },
+        resumeHere() { void resumeOffer.resume().then(failure => { if (failure) toast.error(failure); }); },
+        dismissResume: resumeOffer.dismiss,
+      }}
+    />}</Show>
+    <OverlayOutlet /><Show when={!user()}><ContextMenuOutlet /><ToastOutlet /></Show>
+  </div>;
 }

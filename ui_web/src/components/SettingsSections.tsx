@@ -31,6 +31,7 @@ import {
 } from '../lib/settingsCatalog';
 import { PairedDevicesPanel } from './PairDevice';
 import { openConnect } from './DeviceSheet';
+import { playerPlatform } from '../lib/playerPlatform';
 import { DisplayPreferences } from './DisplayPreferences';
 import { LibrarySettingsView } from './LibrarySettingsView';
 import { DownloadsSettingsView, type DownloadQuality } from './DownloadsSettingsView';
@@ -152,9 +153,14 @@ function AccountSection() {
     if (ok) await logout();
   };
 
-  return <AccountSettingsView user={user()} historyEnabled={searchHistoryEnabled()}
+  return <><AccountSettingsView user={user()} historyEnabled={searchHistoryEnabled()}
     onName={() => void editName()} onUsername={() => void editUsername()} onPassword={() => void updatePassword()}
-    onLogout={() => void signOut()} onHistoryChange={() => setSearchHistoryEnabled(!searchHistoryEnabled())} />;
+    onLogout={() => void signOut()} onHistoryChange={() => setSearchHistoryEnabled(!searchHistoryEnabled())} />
+    <Show when={playerPlatform()}>{native => <SettingsGroup>
+      <ActionRow label={t('android.changeServer')} hint={native().origin()} onClick={async () => {
+        if (await confirmDialog({ title: t('android.changeServer'), message: t('account.signOutConfirm'), confirmLabel: t('common.continue') })) native().changeServer();
+      }} />
+    </SettingsGroup>}</Show></>;
 }
 
 /* ── Appearance ───────────────────────────────────────────────────────── */
@@ -452,7 +458,7 @@ function DownloadsSection() {
 
 function DevicesSection() {
   const sharedLinks = associationUrl();
-  const tvUrl = () => (typeof window !== 'undefined' ? `${window.location.origin}/tv/` : '/tv/');
+  const tvUrl = () => `${playerPlatform()?.origin() ?? (typeof window !== 'undefined' ? window.location.origin : '')}/tv/`;
   return (
     <>
       <SettingsGroup label={t('settings.group.thisDevice')}>
@@ -464,6 +470,7 @@ function DevicesSection() {
           onInput={(value) => actions.setDeviceName(value)}
         />
         <ActionRow label={t('deviceSheet.managePlayback')} onClick={openConnect} />
+        <Show when={playerPlatform()}>{native => <ActionRow label={t('android.offlineManage')} onClick={native().openOffline} />}</Show>
         <Show when={sharedLinks}>
           <ActionRow
             anchor="shared-links"

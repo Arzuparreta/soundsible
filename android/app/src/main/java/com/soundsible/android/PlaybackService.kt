@@ -619,7 +619,10 @@ class PlaybackService : MediaLibraryService() {
 
     /** Shared by MediaSession commands from the Android UI and remote commands from other devices. */
     private fun applyProgramCommand(args: Bundle) {
-        if (args.getString("action") == "djSelection") {
+        if (args.getString("action") == "djStop") {
+            require(args.getLong("generation", -1) == connection.generation)
+            exitDj(keepUserRequests = true)
+        } else if (args.getString("action") == "djSelection") {
             // Refilling a route does not change the programme the listener chose from.
             require(args.getLong("generation", -1) == connection.generation &&
                 args.getString("programToken").orEmpty() == ProgramQueue.programToken(player))
@@ -726,6 +729,7 @@ class PlaybackService : MediaLibraryService() {
             closeProgram()
         } else {
             ProgramQueue.edit(player, connection, args, { previews.manualRetry() }, podcasts::position, (radio.manualInsertion() ?: autoplay.manualInsertion()), dj?.editableFrom()?.minus(1), dj?.let { owner -> { action, index, target -> owner.editBlock(action, index, target) } })
+            if (args.getString("action") == "clearContext") queueContinuation = null
             if (args.getString("action") == "move") args.getString("key")?.let { dj?.pin(it) }
         }
     }

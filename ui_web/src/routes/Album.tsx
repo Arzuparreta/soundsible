@@ -35,6 +35,7 @@ import { openSavedEntityMenu } from '../components/savedEntityActions';
 import { navigateBackOr, registerPrimaryScroll } from '../lib/scrollHistory';
 import { EntityTrackList } from '../components/EntityTrackList';
 import { tabRoot } from '../lib/tabMemory';
+import { playerPlatform } from '../lib/playerPlatform';
 
 type ViewMode = 'discover' | 'library';
 
@@ -51,6 +52,7 @@ export default function Album() {
   const title = createMemo(() => decodeArtistName(params.name));
   const viewParams = createMemo(() => parseViewParams(searchParams as Record<string, string | undefined>));
   const artistName = createMemo(() => (searchParams as Record<string, string | undefined>).artist || '');
+  const offline = () => playerPlatform()?.offlineOnly() ?? false;
 
   let aborter: AbortController | undefined;
 
@@ -72,7 +74,7 @@ export default function Album() {
   const profileKey = createMemo(() => ({ t: title(), a: artistName(), id: viewParams().deezerId }), undefined,
     { equals: (a, b) => a.t === b.t && a.a === b.a && a.id === b.id });
   const [profile, { refetch: retryProfile }] = createResource(
-    profileKey,
+    () => !offline() && profileKey(),
     async (args) => {
       setProfileError(false);
       try { return await fetchAlbum(args.t, args.a, args.id); }
@@ -80,7 +82,7 @@ export default function Album() {
     },
   );
 
-  const currentProfile = () => profile.loading ? null : profile();
+  const currentProfile = () => offline() || profile.loading ? null : profile();
 
   onCleanup(() => {
     aborter?.abort();
@@ -97,20 +99,29 @@ export default function Album() {
   // never falls back to it, not even when the read fails: the page says so and
   // retries the same id instead.
   const [membership, { refetch: retryMembership }] = createResource(
-    () => viewParams().albumId,
+    () => !offline() && viewParams().albumId,
     (albumId): Promise<Membership> => api.getLibraryAlbum(albumId).then(
       (res) => ({ ok: true, album: res.album, trackIds: res.track_ids ?? [] }),
       () => ({ ok: false }),
     ),
   );
   const membershipRead = () => {
+    if (offline()) {
+      const id = viewParams().albumId;
+      const album = playerPlatform()?.offlineAlbums().find(row => row.id === id);
+      if (!album) return undefined;
+      const trackIds = musicLibrary().filter(track =>
+        (track.album_id || `offline:${track.album_artist || track.artist}:${track.album}`) === id,
+      ).map(track => track.id);
+      return { ok: true as const, album, trackIds };
+    }
     // A disabled resource retains its last result. A name-only link must not
     // inherit another record's artwork, credits or year from that result.
     if (!viewParams().albumId) return undefined;
     const read = membership.loading ? undefined : membership();
     return read?.ok ? read : undefined;
   };
-  const membershipFailed = () => !!viewParams().albumId && !membership.loading && membership()?.ok === false;
+  const membershipFailed = () => !offline() && !!viewParams().albumId && !membership.loading && membership()?.ok === false;
 
   const libraryTrackList = createMemo<Track[]>(() => {
     if (viewParams().albumId) return tracksByIds(membershipRead()?.trackIds ?? []);

@@ -13,6 +13,7 @@ import { deviceIcon } from './deviceIcon';
 import { createResponsiveTap } from '../lib/responsiveTap';
 import { remoteCommandMessage, remotePlayTracksArgs } from '../lib/remotePlayback';
 import { player } from '../stores/player';
+import { playerPlatform } from '../lib/playerPlatform';
 
 const others = (devs: Device[]): Device[] => devs.filter((d) => d.device_id !== state.device.device_id);
 const deviceName = (d: Device): string => d.device_name ?? t('deviceSheet.fallbackDevice');
@@ -103,7 +104,11 @@ export function openPlayOnDevice(track: Track): void {
 }
 
 /** The device sheet (control another device, move the music) is loaded on use. */
-export const openConnect = () => void import('./webConnect').then((m) => m.openWebConnectSheet());
+export function openConnect(): void {
+  const native = playerPlatform();
+  if (native) native.openDevices();
+  else void import('./webConnect').then(m => m.openWebConnectSheet());
+}
 
 /** What a device button says: the controlled device, or where devices are. */
 export const connectLabel = () =>

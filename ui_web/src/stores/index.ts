@@ -23,6 +23,7 @@ export { beginLibraryEdit, endLibraryEdit, invalidateLibrarySync, syncLibrary, s
 export { addRecentCompleted, applyDownloadEvent, downloadCounts } from './downloads';
 function createClient() {
   const lifetime = new RuntimeLifetime();
+  let ownsWebAudio = false;
   const transport = createTransport({
     get releasePreparation() {
       return queue.releasePreparation;
@@ -646,6 +647,7 @@ function createClient() {
   return {
     actions,
     initStore(options?: StoreInitOptions) {
+      ownsWebAudio = true;
       allowedRemoteCommands = options?.remoteCommands;
       runtime.initStore(options);
     },
@@ -658,8 +660,10 @@ function createClient() {
       invalidateLibrarySync();
       clearDownloadTimers();
       resetSavedEntities();
-      audioService.stop();
-      disposeAudio();
+      if (ownsWebAudio) {
+        audioService.stop();
+        disposeAudio();
+      }
     }
   };
 }
@@ -673,6 +677,13 @@ export function initStore(options?: StoreInitOptions): void {
     disposed = false;
   }
   client.initStore(options);
+}
+/** Android uses the same account actions and views with its own playback service. */
+export function initNativeStore(overrides: Partial<PlayerActions>): void {
+  disposeStore();
+  client = createClient();
+  actions = Object.assign(client.actions, overrides);
+  disposed = false;
 }
 export function disposeStore(): void {
   if (disposed) return;

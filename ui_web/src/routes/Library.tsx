@@ -45,6 +45,7 @@ import { PageCommands } from '../components/PageCommands';
 import { registerPrimaryScroll } from '../lib/scrollHistory';
 import { reselectPrimaryTab } from '../lib/tabNavigation';
 import { libraryContext } from '../lib/playbackContext';
+import { playerPlatform } from '../lib/playerPlatform';
 
 export type LibraryCollectionView = 'songs' | 'albums' | 'artists';
 
@@ -66,9 +67,10 @@ export default function Library(props: { view: LibraryCollectionView }) {
   // paging a filtered list in the browser would mean filtering it there first.
   const gridReady = afterPaint(view);
   const [albumError, setAlbumError] = createSignal(false);
+  const offline = () => playerPlatform()?.offlineOnly() ?? false;
   const [albums, { refetch: retryAlbums }] = createResource(
     () =>
-      view() === 'albums'
+      view() === 'albums' && !offline()
         ? { ...albumBrowseQuery(albumSort(), albumFilter()), revision: state.catalog.revision }
         : // Not on screen, not fetched. Switching to the tab later asks once,
           // against a catalog revision that has already settled.
@@ -79,7 +81,13 @@ export default function Library(props: { view: LibraryCollectionView }) {
       catch { setAlbumError(true); return [] as CatalogAlbum[]; }
     },
   );
-  const albumRows = createMemo(() => collateAlbums(albums() ?? [], albumSort()));
+  const albumRows = createMemo(() => {
+    if (!offline()) return collateAlbums(albums() ?? [], albumSort());
+    const filter = albumFilter();
+    const rows = playerPlatform()?.offlineAlbums() ?? [];
+    return collateAlbums(rows.filter(album => filter.kind === 'none' ||
+      (filter.kind === 'year' ? album.year === filter.value : album.genre === filter.value)), albumSort());
+  });
   const [query, setQuerySignal] = createSignal(
     typeof searchParams.q === 'string' ? searchParams.q : '',
   );
@@ -238,7 +246,7 @@ export default function Library(props: { view: LibraryCollectionView }) {
         <Switch>
           <Match when={view() === 'albums'}>
             <Show when={gridReady() && (!albums.loading || albumRows().length > 0)} fallback={<div class="page-loading" tabIndex={0}><SkeletonCards count={12} lines={3} class={albumGrid.grid} /></div>}>
-            <Show when={!albumError()} fallback={<EmptyState tone="danger">{t('common.loadFailed')} <Button variant="secondary" onClick={() => void retryAlbums()}>{t('common.retry')}</Button></EmptyState>}>
+            <Show when={offline() || !albumError()} fallback={<EmptyState tone="danger">{t('common.loadFailed')} <Button variant="secondary" onClick={() => void retryAlbums()}>{t('common.retry')}</Button></EmptyState>}>
             <Show
               when={albumRows().length > 0}
               fallback={emptyState(

@@ -12,8 +12,12 @@
  * it runs inside a user gesture. Returns whether the text made it across —
  * callers decide what to say, and none of them get an exception.
  */
+import { playerPlatform } from './playerPlatform';
+
 export async function copyText(text: string): Promise<boolean> {
   if (!text) return false;
+  const native = playerPlatform();
+  if (native) return native.copy(text).catch(() => false);
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);

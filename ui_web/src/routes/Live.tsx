@@ -29,6 +29,8 @@ import {
   retryListening,
   startListening,
   updateHostTitle,
+  liveMessages, sendChatMessage,
+  type CommunityConfig, type CommunityIssue, type LiveChatMessage, type LiveProgram, type MediaConnectionState,
   type LiveDeck,
   type LiveSession,
 } from '../lib/community';
@@ -41,6 +43,44 @@ import { desktopShell } from '../lib/shellLayout';
 import { LiveRoomPanel } from '../components/LiveRoomPanel';
 import styles from './Live.module.css';
 
+export interface LiveViewRuntime {
+  native?: boolean;
+  communityConfig(): CommunityConfig | null;
+  communityError(): CommunityIssue | null;
+  hostSession(): LiveSession | null;
+  joinedSession(): LiveSession | null;
+  liveMessages(): LiveChatMessage[];
+  liveProgram(): LiveProgram | null;
+  liveSessions(): LiveSession[];
+  listenerState(): MediaConnectionState;
+  publisherState(): MediaConnectionState;
+  publisherConnected(): boolean;
+  listenerStream(): MediaStream | null;
+  nativePlaying?: () => boolean;
+  liveMediaSecure(): boolean;
+  initCommunity(): unknown;
+  refreshLiveSessions(): unknown;
+  createHostSession(title: string): Promise<unknown>;
+  endHostSession(): Promise<unknown>;
+  updateHostTitle(title: string): Promise<unknown>;
+  joinLiveSession(session: LiveSession): unknown;
+  leaveLiveSession(): Promise<unknown>;
+  startListening(): Promise<MediaStream | void>;
+  retryListening(): Promise<unknown>;
+  retryCommunity(): Promise<unknown>;
+  retryHostPublisher(): Promise<unknown>;
+  sendChatMessage(text: string): void | Promise<void>;
+  share?: (session: LiveSession) => Promise<void>;
+}
+
+const webLiveRuntime: LiveViewRuntime = {
+  communityConfig, communityError, hostSession, joinedSession, liveMessages, liveProgram,
+  liveSessions, listenerState, publisherState, publisherConnected, listenerStream, liveMediaSecure,
+  initCommunity, refreshLiveSessions, createHostSession, endHostSession, updateHostTitle,
+  joinLiveSession, leaveLiveSession, startListening, retryListening, retryCommunity, retryHostPublisher,
+  sendChatMessage,
+};
+
 /** How long the air stays quiet before the host card mentions it. */
 const BREAK_NOTICE_SECONDS = 30;
 
@@ -49,7 +89,7 @@ const BREAK_NOTICE_SECONDS = 30;
  * The break is measured against the host's own clock inside the payload and
  * then advanced locally, so a listener whose clock disagrees still counts the
  * same break rather than an offset one. */
-function breakElapsed(): () => number | null {
+function breakElapsed(liveProgram: LiveViewRuntime['liveProgram']): () => number | null {
   const [seconds, setSeconds] = createSignal<number | null>(null);
   createEffect(() => {
     const program = liveProgram();
@@ -103,6 +143,7 @@ function SessionCard(props: { session: LiveSession; onJoin: () => void; own?: bo
   );
   return (
     <button
+      data-live-card={props.session.id}
       class={styles.card}
       type="button"
       data-own={props.own ? '' : undefined}
@@ -139,11 +180,12 @@ function SessionCard(props: { session: LiveSession; onJoin: () => void; own?: bo
   );
 }
 
-function ListenerRoom() {
+function ListenerRoom(props: { runtime: LiveViewRuntime }) {
+  const { joinedSession, leaveLiveSession, liveProgram, listenerState, listenerStream, startListening, retryListening } = props.runtime;
   let audio: HTMLAudioElement | undefined;
   const [starting, setStarting] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
-  const onBreak = breakElapsed();
+  const onBreak = breakElapsed(liveProgram);
 
   createEffect(() => {
     const stream = listenerStream();
@@ -159,7 +201,7 @@ function ListenerRoom() {
     setFailed(false);
     try {
       const stream = await startListening();
-      if (audio) {
+      if (audio && stream) {
         audio.srcObject = stream;
         await audio.play();
       }
@@ -172,15 +214,23 @@ function ListenerRoom() {
 
   useAppBar({
     title: () => joinedSession()?.host.display_name ?? t('live.title'),
-    back: () => void leaveLiveSession(),
+    back: () => void leaveLiveSession().catch(() => {}),
+    actions: () => props.runtime.share ? [{
+      label: t('live.share'),
+      icon: () => <ShareIcon />,
+      onSelect: () => {
+        const session = joinedSession();
+        if (session) void props.runtime.share?.(session).catch(() => {});
+      },
+    }] : [],
   });
 
   return (
-    <section class={styles.room}>
+    <section class={styles.room} data-live-listener>
       <div class={styles.roomStage}>
         <Show when={desktopShell()}>
           <div class={styles.roomTop}>
-            <button type="button" onClick={() => void leaveLiveSession()}>{t('common.back')}</button>
+            <button type="button" onClick={() => void leaveLiveSession().catch(() => {})}>{t('common.back')}</button>
             <span>{joinedSession()?.host.display_name}</span>
           </div>
         </Show>
@@ -204,18 +254,24 @@ function ListenerRoom() {
         <Show when={liveProgram()?.secondary}>
           <div class={styles.blend}>
             <small>{liveProgram()?.transition?.technique?.replaceAll('_', ' ')}</small>
-            <div><span style={{ width: `${Math.round((liveProgram()?.transition?.progress ?? 0) * 100)}%` }} /></div>
+            <div role="progressbar"
+              aria-label={liveProgram()?.transition?.technique?.replaceAll('_', ' ')}
+              aria-valuenow={Math.round((liveProgram()?.transition?.progress ?? 0) * 100)}>
+              <span style={{ width: `${Math.round((liveProgram()?.transition?.progress ?? 0) * 100)}%` }} />
+            </div>
             <strong>{liveProgram()?.secondary?.title}</strong>
           </div>
         </Show>
-        <audio ref={audio} autoplay />
+        <Show when={!props.runtime.native}><audio ref={audio} autoplay /></Show>
         <button
           class={styles.listen}
           type="button"
-          disabled={starting() || !liveProgram()?.primary}
+          disabled={starting() || (!props.runtime.native && !liveProgram()?.primary)}
           onClick={() => void listen()}
         >
-          {listenerStream()
+          {props.runtime.nativePlaying?.()
+            ? t('common.pause')
+            : listenerStream()
             ? t('live.listening')
             : starting()
               ? t('common.loading')
@@ -232,7 +288,7 @@ function ListenerRoom() {
           </p>
         </Show>
       </div>
-      <LiveRoomPanel />
+      <LiveRoomPanel session={joinedSession} messages={props.runtime.liveMessages} send={props.runtime.sendChatMessage} />
     </section>
   );
 }
@@ -242,7 +298,7 @@ function ListenerRoom() {
  * no hidden double-click — and only the name changes: the room, its listeners
  * and the broadcast stay exactly as they are.
  */
-function RoomTitle(props: { title: string }) {
+function RoomTitle(props: { title: string; update: LiveViewRuntime['updateHostTitle'] }) {
   const [editing, setEditing] = createSignal(false);
   const [draft, setDraft] = createSignal('');
   const [saving, setSaving] = createSignal(false);
@@ -270,7 +326,7 @@ function RoomTitle(props: { title: string }) {
     setSaving(true);
     setFailed(false);
     try {
-      await updateHostTitle(next);
+      await props.update(next);
       finish();
     } catch {
       setFailed(true);
@@ -337,21 +393,27 @@ function RoomTitle(props: { title: string }) {
   );
 }
 
-export default function Live() {
+export default function Live(props: { runtime?: LiveViewRuntime; name?: string } = {}) {
+  const runtime = props.runtime ?? webLiveRuntime;
+  const {
+    communityConfig, communityError, hostSession, joinedSession, liveProgram, liveSessions, publisherState,
+    publisherConnected, liveMediaSecure, initCommunity, refreshLiveSessions, createHostSession,
+    endHostSession, joinLiveSession, retryCommunity, retryHostPublisher, retryListening, updateHostTitle,
+  } = runtime;
   const [title, setTitle] = createSignal('');
   const [creating, setCreating] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
   let refreshTimer: number | undefined;
-  const hostBreak = breakElapsed();
+  const hostBreak = breakElapsed(liveProgram);
   /** Dead air is normal between songs; it only deserves a word once it lasts. */
   const resting = () => (hostBreak() ?? 0) >= BREAK_NOTICE_SECONDS;
   const mediaSecure = liveMediaSecure();
   const secureLiveUrl = () => secureLiveHandoffUrl(communityConfig()?.secure_url);
   /** Whether this page was opened by the banner below, on the other origin. */
-  const handedOver = liveHandoffPending();
+  const handedOver = !runtime.native && liveHandoffPending();
 
   onMount(() => {
-    setTitle(t('live.defaultTitle', { name: user()?.display_name ?? 'DJ' }));
+    setTitle(t('live.defaultTitle', { name: props.name ?? user()?.display_name ?? 'DJ' }));
     void initCommunity();
     refreshTimer = window.setInterval(() => void refreshLiveSessions(), 10_000);
   });
@@ -391,12 +453,17 @@ export default function Live() {
   const handOver = () => actions.publishSession();
 
   const join = (session: LiveSession) => {
-    if (state.playback.isPlaying) actions.togglePlay();
+    if (!runtime.native && state.playback.isPlaying) actions.togglePlay();
     joinLiveSession(session);
   };
 
   /** Hand out the public hub address: a listener needs no station of their own. */
   const share = async (sessionId: string) => {
+    const session = hostSession();
+    if (runtime.share && session?.id === sessionId) {
+      try { await runtime.share(session); } catch { /* The connection status owns this error. */ }
+      return;
+    }
     const link = liveRoomLink(sessionId);
     try {
       await navigator.clipboard.writeText(link);
@@ -422,8 +489,8 @@ export default function Live() {
   const rooms = directorySearch.filter(liveSessions, liveRoomSearchFields);
 
   return (
-    <div class={styles.page}>
-      <Show when={!joinedSession()} fallback={<ListenerRoom />}>
+    <div class={styles.page} data-live-page>
+      <Show when={!joinedSession()} fallback={<ListenerRoom runtime={runtime} />}>
         <ViewHeader
           title={t('live.title')}
           meta={t('live.meta')}
@@ -470,7 +537,7 @@ export default function Live() {
 
         <Show when={hostSession()}>
           {(session) => (
-            <section class={styles.hostCard}>
+            <section class={styles.hostCard} data-live-host>
               <div>
                 <span class={styles.onAir} data-state={publisherState()}>
                   {publisherConnected()
@@ -483,7 +550,7 @@ export default function Live() {
                           ? t('live.connectingAudio')
                           : t('live.waiting')}
                 </span>
-                <RoomTitle title={session().title} />
+                <RoomTitle title={session().title} update={updateHostTitle} />
                 <p data-break={publisherConnected() && resting() ? '' : undefined}>
                   {!publisherConnected()
                     ? t('live.startPlaying')
@@ -492,7 +559,7 @@ export default function Live() {
                       : t('live.broadcasting')}
                 </p>
               </div>
-              <LiveRoomPanel compact />
+              <LiveRoomPanel compact session={hostSession} messages={runtime.liveMessages} send={runtime.sendChatMessage} />
             </section>
           )}
         </Show>

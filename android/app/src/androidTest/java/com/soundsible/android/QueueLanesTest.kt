@@ -76,9 +76,9 @@ class QueueLanesTest {
                 }
                 fun command(body: String) { web.evaluate(scenario, "window.__done=false;Capacitor.Plugins.SoundsiblePlayback.command({...window.__lanes,$body}).then(()=>window.__done=true,e=>window.__done='failed:'+e.message)"); waitFor("window.__done===true") }
                 fun titles() = web.evaluate(scenario, "JSON.stringify(window.__lanes.items.map(i=>i.title+'|'+(i.lane||'')))")
-                waitFor("!!document.querySelector('[data-testid=android-library]')&&!document.documentElement.hasAttribute('data-booting')")
+                waitFor("!!document.querySelector('[data-app-outlet]')&&!document.documentElement.hasAttribute('data-booting')")
                 web.evaluate(scenario, "localStorage.setItem('lang','en');localStorage.removeItem('resume_suppress_until')"); scenario.recreate()
-                waitFor("!!document.querySelector('[data-testid=android-library]')&&!document.documentElement.hasAttribute('data-booting')")
+                waitFor("!!document.querySelector('[data-app-outlet]')&&!document.documentElement.hasAttribute('data-booting')")
                 web.evaluate(scenario, "window.__timer=setInterval(()=>Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__lanes=s),100)")
 
                 // Launch offers the laptop's session; accepting moves it here and stops the laptop.

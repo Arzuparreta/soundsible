@@ -8,6 +8,7 @@
  * selection, from its first playable song, at once.
  */
 import { player } from '../stores/player';
+import { playerPlatform } from './playerPlatform';
 import { toast } from './toast';
 import { t } from './i18n';
 import { isPodcastTrack } from './track';
@@ -29,6 +30,8 @@ function podcastPlaying(): boolean {
 function enterFor(source: Track): boolean {
   if (player().autoMode.active) return true;
   if (blockedByPodcast()) return false;
+  // The native service opens the session and applies the whole selection together.
+  if (playerPlatform()) return true;
   player().actions.enterAutoMode({ source, deferPlanning: true });
   // A controlled device starts its own session with the selection that follows.
   if (!player().remote && !player().autoMode.active) {

@@ -112,10 +112,12 @@ object ProgramQueue {
         require(args.getLong("generation", -1) == connection.generation && (connection.cookieHeader(connection.generation) != null || connection.offline.canUse(connection.generation)))
         require(args.getString("queueToken") == token(player))
         val action = args.getString("action")
-        if (action == "clearManual") {
-            // Requests only: the current song, its context and any generated runway stay. A DJ route has no request lane.
+        if (action == "clearManual" || action == "clearContext") {
             require(protectedThrough == null && player.mediaItemCount > 0)
-            for (i in player.mediaItemCount - 1 downTo player.currentMediaItemIndex + 1) if (lane(player, i) == "manual") player.removeMediaItem(i)
+            val laneToClear = if (action == "clearManual") "manual" else "context"
+            for (i in player.mediaItemCount - 1 downTo player.currentMediaItemIndex + 1) {
+                if (lane(player, i) == laneToClear) player.removeMediaItem(i)
+            }
             return
         }
         if (action == "append" || action == "insertAfter") {

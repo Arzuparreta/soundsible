@@ -136,7 +136,7 @@ class ProgramMixOutputTest {
                 web.evaluate(scenario, "document.querySelector('input[type=url]').value=${JSONObject.quote(origin)};document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()")
                 waitFor(scenario, "!!document.querySelector('input[type=password]')")
                 web.evaluate(scenario, "document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()")
-                waitFor(scenario, "!!document.querySelector('[data-testid=android-library]')")
+                waitFor(scenario, "!!document.querySelector('[data-app-outlet]')")
                 val generation = connection.generation
                 val identity = connection.sessionIdentity(generation)
                 val owns = { connection.generation == generation && runCatching { connection.sessionIdentity(generation) }.getOrNull() == identity }

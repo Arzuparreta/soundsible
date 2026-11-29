@@ -65,7 +65,7 @@ class DjSharedTempoTest {
             web.evaluate(scenario, "document.querySelector('input[type=url]').value=${JSONObject.quote(origin)};document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()")
             waitFor("!!document.querySelector('input[type=password]')")
             web.evaluate(scenario, "document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()")
-            waitFor("!!document.querySelector('[data-testid=android-library]')")
+            waitFor("!!document.querySelector('[data-app-outlet]')")
             fixture("/__fixture/loudness-facts", "{\"album\":true,\"firstFrequency\":440,\"firstDuration\":90,\"secondFrequency\":880,\"secondRate\":48000,\"secondChannels\":2}")
             val setup = fixture("/__fixture/dj-shared-tempo", "{\"active\":true,\"split\":$split}")
             val plan = setup.getJSONObject("plan")

@@ -85,6 +85,16 @@ Before enabling the publication workflow, the following must be met:
 Do not write a product version by hand, not even for an example of an Android
 tag. The alpha/beta maturity name does not create another commercial version.
 
+## Mobile interface acceptance for the next alpha
+
+Compare the release candidate and the mobile web player at the same viewport,
+locale and theme against a disposable server. Exercise first connection and sign-in,
+Home and bottom navigation, library and Discover, entity detail and menus, playlists,
+Favourites, podcasts, settings, the mini-player and full player, queue, DJ and Live.
+Verify Android Back, explicit offline copies and offline restart, background playback,
+system media controls and Android Auto through the native service. Record the tested
+build, paths and results before publication.
+
 ## Beta and stable
 
 The community provides the physical acceptance: the maintainer does not have Android.

@@ -1,7 +1,7 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { shareUrlForTrack } from '../lib/trackShare';
 import { liveRoomLink } from '../lib/liveLinks';
-import type { Track } from '../types/music';
+import type { ShareableTrack } from '../lib/share';
 export interface IncomingTrackEnvelope { token: string; url: string }
 interface ShareBridge {
   incoming(): Promise<{ incoming: IncomingTrackEnvelope | null }>;
@@ -11,7 +11,7 @@ interface ShareBridge {
 }
 export const nativeShare = registerPlugin<ShareBridge>('SoundsibleShare');
 /** The same public fragment capsule as web; local-only tracks and podcasts share plain metadata. */
-export async function nativeShareTrack(track: Track, generation: () => number, current: () => boolean): Promise<boolean> {
+export async function nativeShareTrack(track: ShareableTrack, generation: () => number, current: () => boolean): Promise<boolean> {
   if (!current()) return false;
   const epoch = generation();
   const title = (track.title.trim() || track.id).slice(0, 512);

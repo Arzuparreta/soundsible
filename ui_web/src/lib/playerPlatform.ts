@@ -1,0 +1,26 @@
+import { createSignal } from 'solid-js';
+import type { MenuAction } from '../components/ActionMenu';
+import type { CatalogAlbum, Track } from '../types/music';
+import type { ShareableTrack } from './share';
+import type { MigrationJob } from './migrationApi';
+
+interface PlayerPlatform {
+  openDevices(): void;
+  changeServer(): void;
+  openOffline(): void;
+  editMetadata(track: Track): void;
+  offlineActions(tracks: Track[]): MenuAction[];
+  chooseImport(signal: AbortSignal): Promise<{ job: MigrationJob; created: boolean } | undefined>;
+  origin(): string;
+  offlineOnly(): boolean;
+  offlineAlbums(): CatalogAlbum[];
+  share(track: ShareableTrack): Promise<boolean>;
+  copy(value: string, sensitive?: boolean): Promise<boolean>;
+  remote(): boolean;
+  remoteName(): string;
+  remoteUnreachable(): boolean;
+  can(command: string): boolean;
+  pending(): boolean;
+}
+
+export const [playerPlatform, setPlayerPlatform] = createSignal<PlayerPlatform>();

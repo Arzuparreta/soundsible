@@ -14,12 +14,12 @@ Current state and way of working. What has been superseded is in
 - 2026-10-09: the APK ships in the `v*` release of each version, with the other
   artifacts, not as a separate `android-alpha/*` prerelease (user decision;
   see RELEASE_GATES point 7). The file name already says "alpha".
-- Parity = **feature** parity with the webapp (alpha). If the web uses a workaround
-  because of a browser limitation, Android does it in the best native way.
-- Shared Solid UI with native adapters. The web stores are not imported in
-  Android (they own the web audio): the pure logic is extracted to shared `lib/` or `components/`
-  and Android provides a native controller. iOS is separate Swift; unverified PAL
-  notices are kept.
+- The next Android alpha requires interface and feature parity with the mobile
+  web player. The APK uses the same Solid shell, routes, player and gestures.
+  Native adapters own server setup, Media3 playback, explicit offline copies,
+  system media controls, Android Auto, sharing and file selection. The shared
+  store runs with native playback commands and leaves the browser audio
+  runtime idle. iOS remains a separate Swift client.
 - Offline B: explicit copies of acquired music, "Available offline" in
   three-dot menus; no implicit acquisition or auto-eviction.
 - Song removal follows the [collection contract](../audits/COLLECTION_IDENTITY.md#removing-a-song-or-its-download).

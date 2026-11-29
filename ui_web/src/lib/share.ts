@@ -4,8 +4,9 @@ import { t } from './i18n';
 import { shareUrlForTrack } from './trackShare';
 import { copyText } from './clipboard';
 import { openCopyLinkDialog } from './copyLink';
+import { playerPlatform } from './playerPlatform';
 
-interface ShareableTrack {
+export interface ShareableTrack {
   id: string;
   title: string;
   artist?: string;
@@ -35,11 +36,15 @@ export function shareUrlFor(track: ShareableTrack): string {
  * their title and artist as text rather than refusing.
  */
 export async function shareTrack(track: ShareableTrack): Promise<void> {
+  const native = playerPlatform();
+  if (native) {
+    try { if (await native.share(track)) return; } catch { /* Try copying the link. */ }
+  }
   const url = shareUrlFor(track);
   const text = track.artist ? `${track.title} — ${track.artist}` : track.title;
   const payload = url || text;
 
-  if (navigator.share) {
+  if (!native && navigator.share) {
     try {
       const data: ShareData = { title: track.title, text };
       if (url) data.url = url;

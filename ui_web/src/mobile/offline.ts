@@ -1,6 +1,6 @@
 import { collectionId } from '../lib/collectionIdentity';
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
-import type { Track, PlaylistMap } from '../types/music';
+import type { CatalogAlbum, CatalogArtist, Track, PlaylistMap } from '../types/music';
 import type { User } from '../lib/session';
 import { programTrack } from '../lib/program/tracks';
 
@@ -17,6 +17,36 @@ export function availableLibrary(state: OfflineState): { tracks: Track[]; playli
   const ids = new Set(tracks.flatMap(track => [collectionId(track), track.id]));
   return { tracks, playlists: Object.fromEntries(Object.entries(state.playlists ?? {}).map(([name, rows]) => [name, rows.filter(id => ids.has(id))]).filter(([, rows]) => rows.length)) };
 }
+
+/** The saved subset carries the engine's album and artist IDs when available. */
+export function offlineCatalog(tracks: Track[]): { albums: CatalogAlbum[]; artists: CatalogArtist[] } {
+  const albums = new Map<string, CatalogAlbum>();
+  const artists = new Map<string, CatalogArtist>();
+  const artistAlbums = new Map<string, Set<string>>();
+  for (const track of tracks) {
+    if (track.in_library === false) continue;
+    const albumArtist = track.album_artist || track.artist;
+    const artistId = track.artist_id || `offline:${track.artist}`;
+    const artist = artists.get(artistId) ?? { id: artistId, name: track.artist, track_count: 0, album_count: 0, cover_track_id: track.id };
+    artist.track_count++;
+    artists.set(artistId, artist);
+    if (!track.album) continue;
+    const albumId = track.album_id || `offline:${albumArtist}:${track.album}`;
+    const album = albums.get(albumId) ?? {
+      id: albumId, title: track.album, album_artist: albumArtist, track_count: 0, duration: 0,
+      is_compilation: albumArtist !== track.artist, cover_track_id: track.id, year: track.year, genre: track.genre,
+    };
+    album.track_count++;
+    album.duration += track.duration ?? 0;
+    albums.set(albumId, album);
+    const records = artistAlbums.get(artistId) ?? new Set<string>();
+    records.add(albumId);
+    artistAlbums.set(artistId, records);
+    artist.album_count = records.size;
+  }
+  return { albums: [...albums.values()], artists: [...artists.values()] };
+}
+
 export function availableProgram(tracks: Track[], index: number, state: OfflineState): { tracks: Track[]; index: number } {
   const ids = new Set(state.items.filter(item => item.state === 'ready').map(item => item.track.id));
   const selected = tracks[index];

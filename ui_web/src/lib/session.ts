@@ -36,6 +36,22 @@ const [sessionUnavailable, setSessionUnavailable] = createSignal(false);
 
 export { user, requiresLogin, ready, sessionUnavailable };
 
+let nativeLogout: (() => Promise<void>) | undefined;
+
+/** Native Android owns credentials, including offline identity and sign-out. */
+export function bindNativeSession(current: User, leave: () => Promise<void>): () => void {
+  setUser(current);
+  setRequiresLogin(true);
+  setReady(true);
+  setSessionUnavailable(false);
+  nativeLogout = leave;
+  return () => {
+    if (nativeLogout !== leave) return;
+    nativeLogout = undefined;
+    setUser(null);
+  };
+}
+
 /** True when the signed-in account may change instance settings and accounts. */
 export function isAdmin(): boolean {
   return user()?.role === 'admin';
@@ -93,6 +109,7 @@ export async function login(username: string, password: string): Promise<User> {
 }
 
 export async function logout(): Promise<void> {
+  if (nativeLogout) return nativeLogout();
   try {
     await request<void>('/api/auth/logout', { method: 'POST' });
   } finally {

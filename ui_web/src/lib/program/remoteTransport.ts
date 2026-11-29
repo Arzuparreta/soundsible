@@ -102,6 +102,8 @@ export function projectProgram(h: HeldState | null, target: string | null, offli
       autoplay: null,
       preview: null,
       seekable: controls.includes('seek') && durationSec > 0,
+      volume: live?.volume?.level ?? undefined,
+      muted: live?.volume?.muted ?? undefined,
       shuffle: session?.shuffle ?? false,
       repeat: REPEAT.indexOf(repeat) as 0 | 1 | 2,
       hasNext: Boolean(current) && (djActive || index < items.length - 1 || repeat !== 'off'),
@@ -143,6 +145,11 @@ export function contractCommands(command: ProgramCommand, view: Projection, posi
     }
     case 'clearManual':
       return entries.slice(state.index + 1).filter(e => e.queueLane === 'manual').map(e => ['queue.remove', { queue_id: e.queueId }]);
+    case 'clearContext':
+      return entries.slice(state.index + 1).filter(e => e.queueLane === 'context').map(e => ['queue.remove', { queue_id: e.queueId }]);
+    case 'volume': return [['transport.set_volume', { level: command.level }]];
+    case 'mute': return [['transport.set_muted', { on: command.on }]];
+    case 'djStop': return [['dj.stop', {}]];
     case 'append': return command.tracks.map(track => ['queue.add', { track: descriptor(track), at: 'end' }]);
     // Each one goes right after the current song: the last one first keeps their order.
     case 'insertAfter': return command.tracks.slice().reverse().map(track => ['queue.add', { track: descriptor(track), at: 'next' }]);

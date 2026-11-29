@@ -1,4 +1,4 @@
-import { Show, createSignal } from 'solid-js';
+import { Show, createSignal, type ParentProps } from 'solid-js';
 import Button from '../components/Button';
 import { BrandIcon } from '../components/BrandIcon';
 import { t } from '../lib/i18n';
@@ -29,22 +29,23 @@ function EyeIcon(shown: boolean) {
  * and we do not have one. Deliberately the whole screen: nothing behind it is
  * meaningful until we know whose library to load.
  */
-export default function Login() {
-  const [username, setUsername] = createSignal('');
+export default function Login(props: ParentProps<{ authenticate?: typeof performLogin }> = {}) {
   const [password, setPassword] = createSignal('');
   const [showPw, setShowPw] = createSignal(false);
   const [error, setError] = createSignal('');
   const [busy, setBusy] = createSignal(false);
 
-  const submit = async (e: Event) => {
+  const submit = async (e: SubmitEvent & { currentTarget: HTMLFormElement }) => {
     e.preventDefault();
     if (busy()) return;
     setError('');
     setBusy(true);
     try {
-      await login(username().trim(), password());
-      // Reload so every store starts clean for the account that just signed in.
-      window.location.reload();
+      const credentials = new FormData(e.currentTarget);
+      await (props.authenticate ?? performLogin)(
+        String(credentials.get('username') ?? '').trim(),
+        String(credentials.get('password') ?? ''),
+      );
     } catch {
       setError(t('login.failed'));
       setPassword('');
@@ -54,15 +55,7 @@ export default function Login() {
   };
 
   return (
-    <div class={styles.screen}>
-      <div class={styles.card}>
-        <AccessibilityButton class={styles.accessibilityButton} />
-        <div class={styles.brand}>
-          <BrandIcon class={styles.mark} />
-          <h1 class={styles.title}>{t('login.title')}</h1>
-          <p class={styles.blurb}>{t('login.blurb')}</p>
-        </div>
-
+    <SessionScreen title={t('login.title')} description={t('login.blurb')}>
         <form class={styles.form} onSubmit={submit}>
           <div class={styles.field}>
             <label class={styles.label} for="login-username">
@@ -70,13 +63,12 @@ export default function Login() {
             </label>
             <input
               id="login-username"
+              name="username"
               class={styles.input}
               type="text"
               autocomplete="username"
               autocapitalize="none"
               spellcheck={false}
-              value={username()}
-              onInput={(e) => setUsername(e.currentTarget.value)}
               required
             />
           </div>
@@ -88,6 +80,7 @@ export default function Login() {
             <div class={styles.inputRow}>
               <input
                 id="login-password"
+                name="password"
                 class={styles.input}
                 type={showPw() ? 'text' : 'password'}
                 autocomplete="current-password"
@@ -117,6 +110,28 @@ export default function Login() {
             {busy() ? t('login.signingIn') : t('login.signIn')}
           </Button>
         </form>
+        {props.children}
+    </SessionScreen>
+  );
+}
+
+async function performLogin(username: string, password: string): Promise<void> {
+  await login(username, password);
+  // Reload so every store starts clean for the account that just signed in.
+  window.location.reload();
+}
+
+export function SessionScreen(props: ParentProps<{ title: string; description?: string }>) {
+  return (
+    <div class={styles.screen}>
+      <div class={styles.card}>
+        <AccessibilityButton class={styles.accessibilityButton} />
+        <div class={styles.brand}>
+          <BrandIcon class={styles.mark} />
+          <h1 class={styles.title}>{props.title}</h1>
+          <Show when={props.description}><p class={styles.blurb}>{props.description}</p></Show>
+        </div>
+        {props.children}
       </div>
     </div>
   );

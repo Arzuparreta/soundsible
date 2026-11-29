@@ -47,7 +47,7 @@ class IncomingTrackTest {
                 web.evaluate(scenario, "document.querySelector('input[type=url]').value=${JSONObject.quote(origin)};document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()")
                 waitFor("!!document.querySelector('input[type=password]')")
                 web.evaluate(scenario, "document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()")
-                waitFor("!!document.querySelector('[data-testid=android-library]')")
+                waitFor("!!document.querySelector('[data-app-outlet]')")
                 web.evaluate(scenario, "window.__incomingTimer=setInterval(()=>Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__incomingState=s),100)")
                 waitFor("window.__incomingState?.ready")
                 assertEquals("0", web.evaluate(scenario, "window.__incomingState.items.length"))
@@ -80,7 +80,7 @@ class IncomingTrackTest {
                 assertNull(IncomingTrackState.pending(context))
                 web.evaluate(scenario, "clearInterval(window.__incomingTimer)")
                 scenario.recreate()
-                waitFor("!!document.querySelector('[data-testid=android-library]')")
+                waitFor("!!document.querySelector('[data-app-outlet]')")
                 assertEquals("false", web.evaluate(scenario, "!!document.querySelector('[data-testid=android-shared-song]')"))
                 assertNull(IncomingTrackState.pending(context))
                 // Keep the video's canonical acquired identity in the explicit copy.
