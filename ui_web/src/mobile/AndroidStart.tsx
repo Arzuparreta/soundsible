@@ -494,6 +494,16 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
     <Show when={user()?.id} keyed>{_accountId => <SharedPlayer account={user()!}
       program={shown} execute={execute} connected={eventsOnline} offline={offlineState} disconnected={stale}
       device={device} resumeOffer={resumeOffer.offer} leave={() => leave(false)} live={LivePage}
+      accountChanged={async updated => {
+        // As the native account screen did: keep the offline profile and the
+        // live events (a new username needs a new connection) on this account.
+        const owner = epoch;
+        if (updated.id !== user()?.id) return;
+        setUser(updated); await restoreOffline(false);
+        if (owner !== epoch) return;
+        await sync();
+        if (owner === epoch && user()) await attachEvents(owner);
+      }}
       platform={{
         openDevices, editMetadata, changeServer: () => { void leave(true); },
         about: () => <NativeSettingsAbout identity={() => generation} available={() => !stale()} online={eventsOnline} />,

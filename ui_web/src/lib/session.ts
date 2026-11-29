@@ -37,17 +37,21 @@ const [sessionUnavailable, setSessionUnavailable] = createSignal(false);
 export { user, requiresLogin, ready, sessionUnavailable };
 
 let nativeLogout: (() => Promise<void>) | undefined;
+/** The native app's own copy of the account (offline profile, live events) follows every change. */
+let nativeChanged: ((user: User) => Promise<void>) | undefined;
 
 /** Native Android owns credentials, including offline identity and sign-out. */
-export function bindNativeSession(current: User, leave: () => Promise<void>): () => void {
+export function bindNativeSession(current: User, leave: () => Promise<void>, changed?: (user: User) => Promise<void>): () => void {
   setUser(current);
   setRequiresLogin(true);
   setReady(true);
   setSessionUnavailable(false);
   nativeLogout = leave;
+  nativeChanged = changed;
   return () => {
     if (nativeLogout !== leave) return;
     nativeLogout = undefined;
+    nativeChanged = undefined;
     setUser(null);
   };
 }
@@ -124,6 +128,7 @@ export async function logout(): Promise<void> {
 export async function updateProfile(patch: { display_name?: string; username?: string }): Promise<User> {
   const res = await request<{ user: User }>('/api/auth/profile', { method: 'POST', body: patch });
   setUser(res.user);
+  await nativeChanged?.(res.user);
   return res.user;
 }
 
@@ -132,6 +137,12 @@ export async function changePassword(currentPassword: string, newPassword: strin
     method: 'POST',
     body: { current_password: currentPassword, new_password: newPassword },
   });
+  if (nativeChanged) {
+    // The app holds its own session: it reads the account through the native client.
+    const state = await request<{ user: User | null }>('/api/auth/state', { cache: 'no-store' });
+    if (state.user) { setUser(state.user); await nativeChanged(state.user); }
+    return;
+  }
   await refreshSession();
 }
 

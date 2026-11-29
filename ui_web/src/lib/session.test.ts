@@ -9,6 +9,9 @@ vi.mock('./http', () => ({
 }));
 
 import {
+  bindNativeSession,
+  changePassword,
+  updateProfile,
   installSessionGuard,
   isAdmin,
   login,
@@ -99,5 +102,21 @@ describe('session', () => {
 
     expect(user()).toBeNull();
     expect(requiresLogin()).toBe(true);
+  });
+});
+
+describe('a native app session', () => {
+  it('hands profile and password changes to the app that owns the session', async () => {
+    const changed = vi.fn().mockResolvedValue(undefined);
+    const release = bindNativeSession({ ...ADMIN }, vi.fn().mockResolvedValue(undefined), changed);
+    try {
+      requestMock.mockResolvedValueOnce({ user: { ...ADMIN, display_name: 'Renamed' } });
+      await updateProfile({ display_name: 'Renamed' });
+      expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ display_name: 'Renamed' }));
+      requestMock.mockResolvedValueOnce(undefined).mockResolvedValueOnce({ user: { ...ADMIN, display_name: 'Renamed' } });
+      await changePassword('old', 'new');
+      expect(changed).toHaveBeenCalledTimes(2);
+      expect(requestMock).toHaveBeenLastCalledWith('/api/auth/state', { cache: 'no-store' });
+    } finally { release(); }
   });
 });

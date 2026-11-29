@@ -30,8 +30,10 @@ export default function SharedPlayer(props: {
   platform: Omit<NonNullable<ReturnType<typeof playerPlatform>>, 'offlineAlbums'>;
   live: Component;
   leave(): Promise<void>;
+  /** The account changed its name, username or password. */
+  accountChanged(user: User): Promise<void>;
 }) {
-  onCleanup(bindNativeSession(props.account, props.leave));
+  onCleanup(bindNativeSession(props.account, props.leave, props.accountChanged));
   const [offlineAlbums, setOfflineAlbums] = createSignal<CatalogAlbum[]>([]);
   setPlayerPlatform({ ...props.platform, offlineAlbums });
   onCleanup(() => {
