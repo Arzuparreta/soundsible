@@ -65,7 +65,15 @@ public class CollectionProfileTest {
             if(acquire) {
                 String occurrences=ui.eval("JSON.stringify(window.__collection.items.map(i=>i.key))");
                 ui.waitFor("!__ui.menus().length");
-                ui.entityOptions(album); ui.choose("Download the album");
+                // The menu is drawn with the download disabled while "Add all songs" is still saving.
+                long enabledUntil=System.nanoTime()+TimeUnit.SECONDS.toNanos(30);
+                while(true) {
+                    ui.entityOptions(album); ui.waitFor("__ui.item('Download the album')");
+                    if("true".equals(ui.eval("!__ui.item('Download the album').disabled"))) break;
+                    assertTrue("Download the album stayed disabled",System.nanoTime()<enabledUntil);
+                    ui.dismiss(); ui.waitFor("!__ui.menus().length"); Thread.sleep(250);
+                }
+                ui.choose("Download the album");
                 String acquiredId=null; JSONObject acquiredTrack=null;
                 long downloadUntil=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
                 while(System.nanoTime()<downloadUntil && acquiredId==null) {
