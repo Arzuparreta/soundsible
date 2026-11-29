@@ -1,4 +1,5 @@
 import { NoCollectionMatches, createCollectionSearch } from '../components/CollectionSearch';
+import { playlistNames } from '../lib/playlistOrder';
 import { collectionIndex } from '../lib/collectionIdentity';
 import { SkeletonCards } from '../components/Skeleton';
 import { NEUTRAL_COVER } from '../lib/cover';
@@ -24,7 +25,8 @@ import { CheckIcon, MoveIcon, PlusIcon } from '../components/icons';
 export default function Playlists() {
   const navigate = useNavigate();
   const byId = createMemo(() => collectionIndex(state.collectionItems ?? musicLibrary()));
-  const names = createMemo(() => Object.keys(state.playlists));
+  // The stored order: a store keeps a map's first key order through every update.
+  const names = createMemo(() => playlistNames(state.playlists, state.librarySettings?.playlist_order));
 
   const search = createCollectionSearch();
   const filteredNames = search.filter(names, name => [name]);

@@ -1,4 +1,5 @@
 import { For, Show } from 'solid-js';
+import { playlistNames } from '../lib/playlistOrder';
 import { openOverlay } from '../lib/overlay';
 import { state, actions } from '../stores';
 import { promptDialog } from '../lib/prompt';
@@ -11,7 +12,7 @@ import { createResponsiveTap } from '../lib/responsiveTap';
 /** Sheet to add a track to an existing playlist, or create a new one inline. */
 export function openPlaylistPicker(track: Track): void {
   openOverlay((close) => {
-    const names = () => Object.keys(state.playlists);
+    const names = () => playlistNames(state.playlists, state.librarySettings?.playlist_order);
     const createNew = async () => {
       const name = await promptDialog({
         title: t('playlistPicker.new'),
