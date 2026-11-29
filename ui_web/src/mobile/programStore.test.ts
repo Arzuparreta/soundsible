@@ -1,0 +1,41 @@
+import { createRoot, createSignal } from 'solid-js';
+import { describe, expect, it, vi } from 'vitest';
+import { createNativeProgramStore } from './programStore';
+import { state } from '../stores/core';
+import { contextContinuation } from '../lib/playbackQueue';
+import type { ProgramState } from '../lib/program/runtime';
+
+const occurrence = (key: string, title: string) => ({ key, source: 'local' as const, id: key, title, artist: 'Artist' });
+
+function program(items: ReturnType<typeof occurrence>[]): ProgramState {
+  return {
+    generation: 1, ready: true, items, index: 0, playing: false, playWhenReady: false, state: 3,
+    positionMs: 0, durationMs: 0, shuffle: false, repeat: 0, queueToken: 'queue', programToken: 'program',
+  } as unknown as ProgramState;
+}
+
+describe('a native programme the shared player did not start', () => {
+  it('continues its context in the queue, as the web does', () => {
+    const dispose = createRoot(dispose => {
+      const [current] = createSignal<ProgramState | null>(program([occurrence('a', 'First'), occurrence('b', 'Second'), occurrence('c', 'Third')]));
+      createNativeProgramStore({ program: current, execute: vi.fn(), available: (tracks, index) => ({ tracks, index }) });
+      return dispose;
+    });
+    const continuation = contextContinuation(state.playback.queue, state.playback.index, false);
+    expect(continuation?.remaining).toBe(2);
+    expect(continuation?.next.title).toBe('Second');
+    dispose();
+  });
+
+  it('gives the playing stream the length Media3 measured and an unverified match, for its lyrics', () => {
+    const dispose = createRoot(dispose => {
+      const stream = { key: 's', source: 'preview' as const, id: 'B1111111111', title: 'Stream', artist: 'Artist' };
+      const [current] = createSignal<ProgramState | null>({ ...program([]), items: [stream], durationMs: 600000 } as unknown as ProgramState);
+      createNativeProgramStore({ program: current, execute: vi.fn(), available: (tracks, index) => ({ tracks, index }) });
+      return dispose;
+    });
+    expect(state.playback.currentTrack?.duration).toBe(600);
+    expect(state.playback.currentTrack?.playback_source_kind).toBe('unverified');
+    dispose();
+  });
+});

@@ -114,7 +114,7 @@ export function createQueueEntry(
   };
 }
 
-export function defaultContext(tracks: readonly Track[]): PlaybackContextDescriptor {
+export function defaultContext(tracks: { readonly length: number }): PlaybackContextDescriptor {
   return tracks.length === 1
     ? { id: 'single', kind: 'single', label: '' }
     : { id: 'selection', kind: 'search', label: '' };

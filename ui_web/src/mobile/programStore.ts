@@ -4,7 +4,7 @@ import { randomId } from '../lib/randomId';
 import { isPodcastTrack, podcastEpisodeToTrack } from '../lib/track';
 import { mixedProgram, programTrack, queueTrack } from '../lib/program/tracks';
 import type { ProgramCommand, ProgramContext, ProgramState } from '../lib/program/runtime';
-import type { PlaybackContextDescriptor, PlaybackQueueEntry } from '../lib/playbackQueue';
+import { defaultContext, type PlaybackContextDescriptor, type PlaybackQueueEntry } from '../lib/playbackQueue';
 import { setNowPlayingOpen, setState, state, type PlaybackPhase } from '../stores/core';
 import type { PlayerActions } from '../stores/contracts';
 import type { Track } from '../types/music';
@@ -62,13 +62,24 @@ export function createNativeProgramStore(options: {
         volumeLeveling: current.leveling?.enabled ?? state.playback.volumeLeveling,
         djMixing: current.mixing?.enabled ?? state.playback.djMixing,
       });
+      const laneOf = (item: ProgramState['items'][number]) => item.lane ?? (item.generated ? 'generated' : 'context');
+      // A programme started elsewhere (the notification, Android Auto, another
+      // device, a previous run) still continues a context, as on the web.
+      const descriptor = (heldContext?.token === current.programToken ? heldContext?.descriptor : undefined)
+        ?? defaultContext(current.items.filter(item => laneOf(item) === 'context'));
       const queue: PlaybackQueueEntry[] = current.items.map((item, index) => {
         const held = item.source === 'local' ? localTracks().get(item.id) : undefined;
-        const lane = item.lane ?? (item.generated ? 'generated' : 'context');
-        const descriptor = heldContext?.token === current.programToken ? heldContext?.descriptor : undefined;
+        const lane = laneOf(item);
         return {
-          ...queueTrack(item, held), queueId: item.key, queueLane: lane,
-          queueSource: lane === 'generated' ? item.generatedSource ?? 'auto_mode' : lane === 'manual' ? 'add_to_queue' : descriptor?.kind ?? 'single',
+          ...queueTrack(item, held),
+          // A stream learns its length only once Media3 opens it; lyrics and the
+          // seek bar need it as the web's catalogue rows carry it.
+          ...(index === current.index && !(held?.duration ?? item.duration) && current.durationMs > 0 ? { duration: current.durationMs / 1000 } : {}),
+          // The native queue does not keep how a stream was matched, so its timed
+          // lyrics are not trusted to line up: the engine answers with the words.
+          ...(item.source === 'preview' && !held ? { playback_source_kind: 'unverified' as const } : {}),
+          queueId: item.key, queueLane: lane,
+          queueSource: lane === 'generated' ? item.generatedSource ?? 'auto_mode' : lane === 'manual' ? 'add_to_queue' : descriptor.kind,
           queueContext: lane === 'context' ? descriptor : undefined,
           queueContextIndex: lane === 'context' ? index : undefined,
           autoRoute: current.dj?.active ? {
