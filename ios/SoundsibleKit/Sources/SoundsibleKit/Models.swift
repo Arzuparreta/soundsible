@@ -169,3 +169,39 @@ public struct DeviceRegistration: Codable, Equatable, Sendable {
         self.deviceType = deviceType
     }
 }
+
+/// The newest Soundsible release, as `GET /api/updates` reports it
+/// (`shared/updates.py`). The app compares it with its own version; the engine
+/// asks GitHub so that the phone never has to.
+public struct ReleaseInfo: Codable, Equatable, Sendable {
+    public let latest: String?
+    public let notesURL: String?
+
+    enum CodingKeys: String, CodingKey {
+        case latest
+        case notesURL = "notes_url"
+    }
+
+    public init(latest: String?, notesURL: String?) {
+        self.latest = latest
+        self.notesURL = notesURL
+    }
+
+    /// True when `latest` is a later release than `version`. A prerelease or a
+    /// development build is never newer, and never offered an update.
+    public func isNewer(than version: String) -> Bool {
+        guard let mine = Self.numbers(version), let theirs = latest.flatMap(Self.numbers) else {
+            return false
+        }
+        return mine.lexicographicallyPrecedes(theirs)
+    }
+
+    static func numbers(_ value: String) -> [Int]? {
+        let text = value.hasPrefix("v") ? value.dropFirst() : Substring(value)
+        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
+        let numbers = parts.compactMap { part in
+            part.allSatisfy(\.isASCII) && part.allSatisfy(\.isNumber) ? Int(part) : nil
+        }
+        return parts.count == 3 && numbers.count == 3 ? numbers : nil
+    }
+}

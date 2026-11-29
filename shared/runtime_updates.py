@@ -332,6 +332,25 @@ def runtime_tool_session(*, update_tools: bool = False,
         yield updated
 
 
+def environment_is_exclusive() -> bool:
+    """True when no other process shares this launcher's virtualenv.
+
+    The next start can then install new requirements: the bootstrap needs the
+    writer lease, which a second engine, or the menu that started this one,
+    would hold it off from.
+    """
+    lease = _launcher_lease
+    if lease is None:
+        return False
+    try:
+        if not lease.try_write():
+            return False
+    except OSError:
+        return False
+    lease.read()
+    return True
+
+
 @contextmanager
 def _runtime_lease():
     if _launcher_prepared:

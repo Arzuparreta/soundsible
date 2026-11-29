@@ -1,6 +1,7 @@
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js';
 import { AboutSettingsView } from '../components/AboutSettingsView';
 import { ValueRow } from '../components/SettingsRows';
+import { UpdateNotice } from '../components/UpdateNotice';
 import { request } from '../lib/http';
 import { t } from '../lib/i18n';
 import { nativeBuildInfo, type NativeBuildInfo } from './platform';
@@ -24,5 +25,8 @@ export default function NativeSettingsAbout(props: { identity: () => number; ava
     <AboutSettingsView online={props.online()} version={<span>{build() ? `${build()!.version} (${build()!.build})` : t('common.loading')}</span>}>
       <Show when={engine()}>{version => <ValueRow label={t('settings.engineVersion')} value={version()} />}</Show>
     </AboutSettingsView>
+    <Show when={props.available() && build()} keyed>
+      {info => <UpdateNotice admin={false} appVersion={info.version} />}
+    </Show>
   </section>;
 }

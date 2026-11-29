@@ -505,6 +505,39 @@ Soundsible is designed for trusted **LAN / Tailscale** use. For anything beyond 
 
 ## 9. Updating
 
+When a newer release is out, **Settings → About** says so to the admin. The
+Android and iPhone apps say so in their own settings when the app itself is
+older than that release.
+
+### From the player
+
+On Linux and macOS, **Download and restart** installs the release for you when
+both of these hold:
+
+- Soundsible runs from this git checkout with `run.py --daemon`: in a
+  terminal, under tmux, from the menu or as the
+  [systemd service](#run-it-as-a-systemd-service).
+- The checkout has no modified tracked files (`git status`) and no commits of
+  its own that the release lacks.
+- When the release changes the Python requirements, no other Soundsible
+  process shares the virtualenv. The menu that started the engine does, so in
+  that case quit the menu and start the engine with `--daemon`, or update by
+  hand.
+
+The engine fetches the release tag from `origin`, stops, and starts again in
+the same process: systemd, tmux or the terminal see no exit. Before serving,
+the new start moves the checkout to the tag, runs `npm ci` when the web
+player's dependencies changed, and installs the Python requirements. If any of
+that fails, or the new version stops before it is ready to serve, Soundsible
+goes back to the commit it was on, and the player says the update failed. The
+engine log says why.
+
+Anywhere else — Docker, the desktop app, Windows, a checkout with local
+changes — the player shows the new version with a link to these steps. Update
+by hand as below.
+
+### By hand
+
 From the soundsible checkout:
 
 ```bash
