@@ -68,6 +68,9 @@ class SettingsServerTest {
                 waitFor("!!${row("quality")}&&${button(if (quality == "low") "Low" else if (quality == "normal") "Normal" else "High", row("quality"))}?.getAttribute('aria-pressed')==='true'")
                 click(label, row("quality"))
                 waitFor("${button(label, row("quality"))}.getAttribute('aria-pressed')==='true'")
+                // The control shows the choice before the server has stored it.
+                val stored = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+                while (core("/api/downloader/config").getString("quality") != next && System.nanoTime() < stored) Thread.sleep(100)
                 assertEquals(next, core("/api/downloader/config").getString("quality"))
 
                 // Community and About report what the server answers.
