@@ -9,7 +9,8 @@ import { nativeCopy } from './clipboard';
 import { chooseNativeImport } from './import';
 import SharedPlayer from './SharedPlayer';
 import NativeSettingsAbout from './SettingsAbout';
-import { actions as sharedActions, applyDownloadEvent, state as sharedState, setState as setSharedState } from '../stores';
+import { actions as sharedActions, applyDownloadEvent, collectionItemId, state as sharedState, setState as setSharedState } from '../stores';
+import { savedFromTrack } from '../lib/saved';
 import type { DownloadEvent } from '../types/download';
 import { syncSavedEntities } from '../lib/savedEntities';
 import { toast } from '../lib/toast';
@@ -527,7 +528,12 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
           }).catch(() => toast.error(t('common.loadFailed')));
         },
         async removeCollectionTrack(track, keepSaved) {
-          try { await fileDeletion.remove(track, keepSaved); }
+          // As on the web: a song found in search knows its library item only
+          // through the file or the entry it was just saved as, and a stream
+          // with no item yet is simply unsaved.
+          const itemId = collectionItemId(track);
+          if (!itemId && track.source === 'preview') { sharedActions.toggleSaved(savedFromTrack(track)); return; }
+          try { await fileDeletion.remove(itemId ? { ...track, item_id: itemId } : track, keepSaved); }
           catch { toast.error(t('common.loadFailed')); }
           finally { if (!stale()) await sharedActions.syncLibrary(); }
         },

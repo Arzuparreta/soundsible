@@ -13,6 +13,7 @@ import { createPodcasts } from './podcasts';
 import { createPlaylists } from './playlists';
 import { createRuntime, type StoreInitOptions } from './runtime';
 import { createCollection } from './collection';
+export { collectionItemId } from './collection';
 import { createDownloadActions } from './downloadActions';
 import { preferenceActions } from './preferences';
 import type { PlayerActions } from './contracts';
