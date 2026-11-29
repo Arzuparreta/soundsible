@@ -6,14 +6,11 @@
 
 **Free, self-hosted music experience with everything baked on a single service**
 
-[Install](#install) · [Devices](#devices) · [FAQ](#faq) · [Documentation](#documentation) · [Website](https://arzuparreta.github.io/soundsible.github.io)
+[Install](#install) · [Devices](#devices-roadmap) · [FAQ](#faq) · [Documentation](#documentation) · [Website](https://arzuparreta.github.io/soundsible.github.io)
 
 </div>
 
-Soundsible runs on a computer you own — a PC, a home server, a NAS or a VPS —
-and you listen through its web player, its apps or other music apps. It
-searches YouTube and YouTube Music, plays your own audio files, and keeps your
-library, playlists and listening history on that computer. It needs no
+Soundsible is an end to end self hosted solution to replace paid streaming. It searches YouTube with yt-dlp and delivers the whole Spotify-like experience around that. It needs no
 streaming subscription and no account with any service, and it is free and
 open source (MIT).
 
@@ -34,42 +31,40 @@ open source (MIT).
 
 ## How it works
 
-- **The server** is the Soundsible engine. It searches, downloads, stores your
-  library and serves the player. It can run on the same computer you listen on.
-- **The players** connect to it: any browser (installable as an app), the
-  Windows app, the Android app, or apps that speak OpenSubsonic.
-- **The music** comes from YouTube and YouTube Music — played straight away or
-  downloaded to the server — and from audio files you already have (MP3, FLAC,
-  M4A, Opus, OGG, WAV…).
-- **Your data** — library, playlists, favourites, history and recommendations —
-  stays on the server, separately for each account.
+- **Server** - the Soundsible engine. It searches, downloads, stores your
+  library and serves the player
+- **Clients** - PWA, native Android is an alpha
+- **Sources** - YouTube and YouTube Music — played straight away or
+  downloaded to the server
+- **Your data** — library, playlists, favourites, history and recommendations
+  stay on the server, separately for each account
 
 ## Features
 
 | | |
 | --- | --- |
-| **Search and play** | Search YouTube and YouTube Music, or paste a link. Play a result at once, save it to your library to stream later, or download it to the server. |
-| **Library** | Browse by artist, album, genre or year. Playlists and favourites. Files you add to the music folder are picked up on a rescan. |
-| **Keep listening** | Autoplay continues when your queue ends; Radio plays endlessly from one song. Recommendations learn from your listening, on your server only, and can be turned off. |
+| **Search and play** | Search YouTube and YouTube Music, or paste a link. Play a result at once, save it to your library to stream later, or download it to the server |
+| **Endless autoplay** | Autoplay continues when your queue ends; Radio plays endlessly from one song. Recommendations learn from your listening, on your server only, and can be turned off. |
+| **Recommendations engine** | Recommendations learn from your listening, on your server only, and can be turned off. |
 | **DJ mode** (beta) | Plays an automatic mixed set: it measures each song's tempo, beat grid and key and blends between them. [DJ guide](docs/AUTO_MODE.md) |
-| **Live** | Broadcasts what you are playing to a public web room anyone can open without an account. [Live guide](docs/LIVE.md) |
-| **Lyrics** | Time-synced lyrics, or plain text when that is all there is. |
-| **Podcasts** | Search, browse charts by country, subscribe and play episodes. |
+| **Lyrics** | Wide lyrics coverage with a range of open source providers |
+| **Podcasts** | Search, explore charts by country, subscribe and play episodes. |
 | **Scrobbling** | Reports what you listen to, from any device, to ListenBrainz, Last.fm or Maloja. Off until you connect one. [Scrobbling guide](docs/SCROBBLING.md) |
 | **Import** | Bring playlists and saved songs from Spotify or Apple Music exports; Soundsible finds each song. [Import guide](docs/MUSIC_MIGRATION.md) |
+| **Live** | Broadcasts what you are playing to a public web room anyone can open without an account. [Live guide](docs/LIVE.md) |
 | **Accounts** | Each person gets their own library, playlists, queue and history. Files are shared, so nothing downloads twice. |
 | **Languages** | English, Spanish, French and Chinese. |
 
-## Devices
+## Devices roadmap
 
 | Device | How you listen | Status |
 | --- | --- | --- |
-| **Any browser** (desktop or phone) | Open the player; add it to the home screen to use it as an app. | Main client. Needs a connection to the server. |
+| **Any browser** | Through the webapp or PWA | |
 | **Windows 11** (x64, ARM64) | [Desktop app](docs/DESKTOP_BETA.md): runs the server on that PC, or connects to one you already run. | Beta. Unsigned, so Windows warns about an unknown publisher. |
 | **Android** | APK attached to every [release](https://github.com/Arzuparreta/soundsible/releases); [install notes](docs/ANDROID_ALPHA.md). Offline copies and Android Auto. | Alpha. Tested on an emulator; Bluetooth and individual cars unverified. Manual updates. |
-| **iPhone / iPad** | The browser player. A [native app](docs/IOS.md) exists but has never been run on a device. | Native app unverified. |
-| **Other music apps** | Symfonium, Feishin, Amperfy, DSub, Tempo… through [OpenSubsonic](docs/OPENSUBSONIC.md). They play your library; search, downloads and DJ stay in Soundsible. | Depends on the app. |
-| **macOS, Linux** | No app: run the server natively or with Docker and use the browser. | — |
+| **iPhone / iPad** | A [native app](docs/IOS.md) exists but has never been run on a real device, I need contributors that want to port it. | Native app unverified. |
+| **Other music apps** | Any app through [OpenSubsonic](docs/OPENSUBSONIC.md) can play your library but search, downloads and DJ stay cannot be used through. | Depends on the app. |
+| **macOS, Linux** | No app: run the server natively or with Docker and use the browser/PWA. | — |
 
 ## Install
 
@@ -113,12 +108,9 @@ Music from YouTube has YouTube's lossy quality (Opus or AAC); downloads keep
 that stream or convert it to MP3, as set in **Settings → Downloads**. Your own
 files play as they are, FLAC included.
 
-**What if a song is not on YouTube?**
-Put the file in your music folder and rescan the library.
-
 **Can I keep my Spotify or Apple Music playlists?**
 Yes: request your data export from the service and import it. The export holds
-song names, not audio, so Soundsible looks each song up.
+song names, not audio, so Soundsible will look up for each song.
 [Import guide](docs/MUSIC_MIGRATION.md)
 
 **Can my family use it?**
@@ -133,8 +125,7 @@ and MusicBrainz, lyrics to LRCLIB and lrc.red, podcast searches to Apple, and po
 and episodes to each show's own host. If you turn on automatic downloader updates,
 those come from PyPI. Your listening history and recommendation profile stay on
 the server and are never uploaded, unless you connect a
-[scrobbling](docs/SCROBBLING.md) service: then each song you listen to is sent to
-that service. Live goes through a relay run by the project, or your own,
+[scrobbling](docs/SCROBBLING.md) service. Live goes through a relay run by the project, or your own,
 and can be turned off.
 [Privacy](docs/TELEMETRY_PRIVACY.md) · [Settings](docs/CONFIGURATION.md#features)
 
@@ -149,7 +140,7 @@ see [cookies](docs/CONFIGURATION.md#youtube-cookies) and the
 [residential relay](docs/VPS_RELAY.md).
 
 **Who makes it?**
-[Arzuparreta](https://github.com/Arzuparreta), a musician and sysadmin. The
+[Arzuparreta](https://github.com/Arzuparreta), a musician and software engineer. The
 [roadmap](docs/ROADMAP.md) lists what is planned and what is out of scope —
 there is no hosted version.
 
