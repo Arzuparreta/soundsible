@@ -214,6 +214,22 @@ final class SharedUi {
         waitFor("document.querySelector('#login-password') && !document.querySelector('[data-omni-player]')");
     }
 
+    /** Swipes the mini-player away to the left, which ends playback on a phone. */
+    void dismissMiniPlayer() throws Exception {
+        waitFor(miniPlayer());
+        eval("(()=>{const e=" + miniPlayer() + ";const r=e.getBoundingClientRect();const y=r.top+r.height/2;"
+            + "const fire=(type,x)=>e.dispatchEvent(new PointerEvent(type,{pointerId:7,pointerType:'touch',isPrimary:true,clientX:x,clientY:y,bubbles:true}));"
+            + "fire('pointerdown',r.right-20);fire('pointermove',r.right-60);fire('pointermove',r.right-200);fire('pointerup',r.right-200)})()");
+    }
+
+    /** Drags the mini-player's seek bar to a position in seconds. */
+    void seekTo(int seconds) throws Exception {
+        String seek = miniPlayer() + "?.querySelector('input[type=range]')";
+        waitFor(seek);
+        eval("(()=>{const e=" + seek + ";const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;set.call(e,'" + seconds + "');"
+            + "e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    }
+
     void openPlayer() throws Exception {
         waitFor(miniPlayer() + "?.querySelector('button[aria-label^=\"NORMAL:\"]')");
         eval(miniPlayer() + ".querySelector('button[aria-label^=\"NORMAL:\"]').click()");
