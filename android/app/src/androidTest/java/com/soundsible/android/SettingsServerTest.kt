@@ -26,28 +26,19 @@ class SettingsServerTest {
         val username = "settings_" + java.util.UUID.randomUUID().toString().take(8)
         core("/api/users", "POST", JSONObject().put("username", username).put("password", "android-test").put("role", "admin"))
         connection.clearSession(true)
-        val web = StartupTest()
         var quality: String? = null
         var deviceName: String? = null
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                fun waitFor(condition: String, seconds: Long = 45) {
-                    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
-                    while (System.nanoTime() < until) { if (web.evaluate(scenario, condition) == "true") return; Thread.sleep(100) }
-                    fail("Settings condition: $condition; " + web.evaluate(scenario, "document.body.innerText"))
-                }
-                fun js(script: String) = web.evaluate(scenario, script)
+                val ui = SharedUi(scenario)
+                fun waitFor(condition: String, seconds: Long = 45) = ui.waitFor(condition, seconds.toInt())
+                fun js(script: String) = ui.eval(script)
                 fun button(label: String, scope: String = "document") = "Array.from($scope.querySelectorAll('button')).find(b=>b.getClientRects().length>0&&b.textContent.trim()===${JSONObject.quote(label)})"
                 fun click(label: String, scope: String = "document") { waitFor("!!${button(label, scope)}&&!${button(label, scope)}.disabled"); js("${button(label, scope)}.click()") }
                 fun row(anchor: String) = "document.querySelector('[data-setting=$anchor]')"
-                fun tab(name: String) { js("document.querySelector('[data-android-settings-$name]').click()") }
+                fun tab(name: String) = ui.settings(name)
                 val dialog = "document.querySelector('[role=dialog]')"
-                web.awaitReady(scenario); js("localStorage.setItem('lang','en')"); scenario.recreate(); web.awaitReady(scenario)
-                js("document.querySelector('input[type=url]').value=${JSONObject.quote(origin)};document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()")
-                waitFor("!!document.querySelector('input[type=password]')")
-                js("document.querySelector('input[autocomplete=username]').value=${JSONObject.quote(username)};document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()")
-                waitFor("!!document.querySelector('[data-testid=android-library]')&&!!document.querySelector('[data-android-settings]')")
-                js("document.querySelector('[data-android-settings]').click()"); waitFor("!!document.querySelector('[data-android-settings-library]')")
+                ui.signIn(origin, username, "android-test")
 
                 // Library: a fresh account starts empty; a real rescan fills it and the row shows what Core now holds.
                 tab("library")
@@ -76,7 +67,7 @@ class SettingsServerTest {
                 tab("downloads")
                 waitFor("!!${row("quality")}&&${button(if (quality == "low") "Low" else if (quality == "normal") "Normal" else "High", row("quality"))}?.getAttribute('aria-pressed')==='true'")
                 click(label, row("quality"))
-                waitFor("${button(label, row("quality"))}.getAttribute('aria-pressed')==='true'&&document.querySelector('[data-testid=android-settings-downloads]').getAttribute('aria-busy')==='false'")
+                waitFor("${button(label, row("quality"))}.getAttribute('aria-pressed')==='true'")
                 assertEquals(next, core("/api/downloader/config").getString("quality"))
 
                 // Community and About report what the server answers.
@@ -90,23 +81,20 @@ class SettingsServerTest {
 
                 // This device: renamed through the service; Core's device list shows the new name.
                 tab("devices")
-                waitFor("(${row("device-name")}?.textContent.trim().length??0)>'Name'.length&&!${row("device-name")}.disabled")
-                deviceName = js("${row("device-name")}.textContent.replace(/^Name/,'').trim()").trim('"')
+                val name = "[data-setting=device-name] input"
+                waitFor("(document.querySelector('$name')?.value.trim().length??0)>0")
+                deviceName = org.json.JSONTokener(js("document.querySelector('$name').value")).nextValue() as String
                 val renamed = "Settings test " + username.takeLast(4)
-                js("${row("device-name")}.click()"); waitFor("!!document.querySelector('[role=dialog] input')")
-                js("(()=>{const input=document.querySelector('[role=dialog] input');input.value=${JSONObject.quote(renamed)};input.dispatchEvent(new Event('input',{bubbles:true}))})()")
-                click("Save", dialog)
-                waitFor("${row("device-name")}?.textContent.includes(${JSONObject.quote(renamed)})===true")
+                js("__ui.type('$name',${JSONObject.quote(renamed)})")
+                waitFor("document.querySelector('$name')?.value===${JSONObject.quote(renamed)}")
                 val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
                 fun named(): Boolean { val rows = core("/api/devices").getJSONArray("devices"); return (0 until rows.length()).any { rows.getJSONObject(it).optString("device_name") == renamed } }
                 while (!named() && System.nanoTime() < until) Thread.sleep(250)
                 assertTrue("Core never saw the new device name", named())
                 waitFor("!!${button("Pair a new device")}")
                 // Leave this install's name as it was found.
-                js("${row("device-name")}.click()"); waitFor("!!document.querySelector('[role=dialog] input')")
-                js("(()=>{const input=document.querySelector('[role=dialog] input');input.value=${JSONObject.quote(deviceName!!)};input.dispatchEvent(new Event('input',{bubbles:true}))})()")
-                click("Save", dialog)
-                waitFor("${row("device-name")}?.textContent.includes(${JSONObject.quote(deviceName!!)})===true")
+                js("__ui.type('$name',${JSONObject.quote(deviceName!!)})")
+                waitFor("document.querySelector('$name')?.value===${JSONObject.quote(deviceName!!)}")
             }
         } finally {
             runCatching { quality?.let { core("/api/downloader/config", "POST", JSONObject().put("quality", it)) } }
