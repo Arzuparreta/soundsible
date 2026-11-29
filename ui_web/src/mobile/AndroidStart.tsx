@@ -11,6 +11,7 @@ import SharedPlayer from './SharedPlayer';
 import NativeSettingsAbout from './SettingsAbout';
 import { actions as sharedActions, applyDownloadEvent, collectionItemId, state as sharedState, setState as setSharedState } from '../stores';
 import { savedFromTrack } from '../lib/saved';
+import { syncLibrary } from '../stores/library';
 import type { DownloadEvent } from '../types/download';
 import { syncSavedEntities } from '../lib/savedEntities';
 import { toast } from '../lib/toast';
@@ -179,7 +180,8 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
       const state = await request<{ requires_login: boolean; user: User | null }>('/api/auth/state', { signal: controller.signal });
       if (current !== epoch || job !== syncEpoch) return;
       if (!state.user || (user() && user()!.id !== state.user.id)) { await expireSession(); return; }
-      await sharedActions.syncLibrary();
+      // The store's own read: `actions.syncLibrary` comes back here.
+      await syncLibrary();
       if (current !== epoch || job !== syncEpoch) return;
       setStale(sharedState.libraryError);
       setError('');
@@ -551,6 +553,10 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
         setInterfaceSize(value) { props.appearance.setInterfaceSize(value); setSharedState('interfaceSize', value); },
         setHighContrast(value) { props.appearance.setHighContrast(value); setSharedState('highContrast', value); },
         setHaptics(value) { props.feedback.setEnabled(value); setSharedState('haptics', value); },
+        // A reload from the shared views checks the account and the station
+        // first, as the native Refresh did: if the station does not answer,
+        // the app turns to its offline copies instead of an empty error.
+        syncLibrary: () => sync(),
         setDeviceName(name) {
           const selected = generation;
           void nativeDevices.deviceRename({ generation: selected, name }).then(next => {
