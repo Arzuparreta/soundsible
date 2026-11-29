@@ -18,9 +18,10 @@ code it is running:
    and asks the server to stop. `restart_if_requested` then re-executes
    `run.py` with the same arguments.
 2. `apply_pending` (at the top of the new `run.py`, before the virtualenv
-   bootstrap) moves the checkout to the release and runs `npm ci` when the web
-   player's lockfile changed. The bootstrap installs the Python requirements
-   the release declares, as it does after any manual `git pull`.
+   bootstrap) moves the checkout to the release, runs `npm ci` when the web
+   player's lockfile changed, and starts `run.py` once more, so that nothing
+   imported from the old commit stays loaded. The bootstrap then installs the
+   Python requirements the release declares, as after any manual `git pull`.
 
 The journal lives in the git directory, so it never shows up as a change in
 the checkout. It stays in the "starting" state until the new engine is ready
@@ -270,13 +271,17 @@ def _environment_is_exclusive() -> bool:
     return environment_is_exclusive()
 
 
-def restart_if_requested() -> None:
-    """Replace this process with a fresh `run.py` once the server has stopped."""
-    if not _restart_requested:
-        return
+def _reexec() -> None:
+    """Replace this process with a fresh `run.py`, keeping its ID and arguments."""
     sys.stdout.flush()
     sys.stderr.flush()
     os.execv(sys.executable, [sys.executable, str(ROOT / "run.py"), *sys.argv[1:]])
+
+
+def restart_if_requested() -> None:
+    """Start the requested release once the server has stopped."""
+    if _restart_requested:
+        _reexec()
 
 
 def confirm_started() -> None:
@@ -322,7 +327,12 @@ def _roll_back(journal: dict, message: str) -> None:
 
 
 def apply_pending() -> None:
-    """Install a requested release, or undo one whose engine never started."""
+    """Install a requested release, or undo one whose engine never started.
+
+    Whenever this changes the checkout it starts `run.py` again: this process
+    has already imported modules (this one among them) from the code it moved
+    away from.
+    """
     journal = _read_journal()
     if not journal:
         return
@@ -333,6 +343,7 @@ def apply_pending() -> None:
             _clear_journal()
             return
         _roll_back(journal, "The new version stopped before it was ready.")
+        _reexec()
         return
     if state != "pending":
         return
@@ -344,8 +355,9 @@ def apply_pending() -> None:
         _move(previous, target)
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         _roll_back(journal, str(error))
-        return
-    _write_journal({**journal, "state": "starting", "pid": os.getpid()})
+    else:
+        _write_journal({**journal, "state": "starting", "pid": os.getpid()})
+    _reexec()
 
 
 def recover_failed_start() -> None:
@@ -354,6 +366,4 @@ def recover_failed_start() -> None:
     if not journal or journal.get("state") != "starting" or journal.get("pid") != os.getpid():
         return
     _roll_back(journal, "The new version failed to start; see the engine log.")
-    sys.stdout.flush()
-    sys.stderr.flush()
-    os.execv(sys.executable, [sys.executable, str(ROOT / "run.py"), *sys.argv[1:]])
+    _reexec()

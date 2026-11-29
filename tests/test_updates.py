@@ -57,7 +57,9 @@ def checkout(tmp_path, monkeypatch):
     monkeypatch.setattr(updates.shutil, "which", lambda name: f"/usr/bin/{name}")
     installs = []
     monkeypatch.setattr(updates, "_install_web_dependencies", lambda: installs.append("npm ci"))
-    return SimpleNamespace(path=station, upstream=upstream, release=release, installs=installs)
+    restarts = []
+    monkeypatch.setattr(updates, "_reexec", lambda: restarts.append(True))
+    return SimpleNamespace(path=station, upstream=upstream, release=release, installs=installs, restarts=restarts)
 
 
 def _journal(checkout):
@@ -123,6 +125,8 @@ def test_an_update_fetches_the_tag_moves_on_restart_and_completes(checkout, monk
 
     updates.apply_pending()
     assert _git(checkout.path, "rev-parse", "HEAD") == checkout.release
+    # The modules this process imported came from the old commit: start afresh.
+    assert checkout.restarts == [True]
     assert (checkout.path / "shared/new.py").is_file()
     assert _journal(checkout)["state"] == "starting"
     assert _journal(checkout)["pid"] == os.getpid()
