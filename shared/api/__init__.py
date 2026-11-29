@@ -719,6 +719,7 @@ from shared.api.routes.loudness import loudness_bp
 from shared.api.routes.scrobble import scrobble_bp
 from shared.api.routes.community import community_bp
 from shared.api.routes.subsonic import subsonic_bp
+from shared.api.routes.updates import updates_bp
 app.register_blueprint(library_bp)
 app.register_blueprint(library_catalog_bp)
 app.register_blueprint(playback_bp)
@@ -737,6 +738,7 @@ app.register_blueprint(auth_bp)
 app.register_blueprint(loudness_bp)
 app.register_blueprint(scrobble_bp)
 app.register_blueprint(community_bp)
+app.register_blueprint(updates_bp)
 # `/rest` is not under `/api`, so `_bind_request_user` leaves it anonymous
 # on purpose: the Subsonic surface carries its own credentials and binds
 # the account itself.
@@ -935,6 +937,19 @@ def _stop_wsgi_from_signal(_signum: int, _frame: object) -> None:
             wsgi_server.stop()
     except Exception:
         logger.exception("API: Error handling shutdown signal")
+
+
+def stop_server_soon(delay_sec: float = 1.0) -> None:
+    """Stop serving shortly, after the current response has gone out.
+
+    The same stop as SIGTERM: `start_api` returns once the server has stopped,
+    and `run.py` decides what comes next.
+    """
+    def stop() -> None:
+        socketio.sleep(delay_sec)
+        _stop_wsgi_from_signal(0, None)
+
+    socketio.start_background_task(stop)
 
 
 def _register_api_shutdown_handlers() -> None:
@@ -1146,6 +1161,8 @@ def start_api(
     from shared.cooperative import start_loop_watchdog
     start_loop_watchdog()
     socketio.start_background_task(_recheck_sockets_forever)
+    from shared.updates import confirm_started
+    confirm_started()
     try:
         socketio.run(app, host=runtime.host, port=runtime.port, debug=debug)
     finally:

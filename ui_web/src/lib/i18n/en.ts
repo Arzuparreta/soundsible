@@ -1289,6 +1289,18 @@ export const en = {
     copyManualTitleText: 'Copy this',
     copyManualHint: "Your browser wouldn't copy it on its own. Select it and copy it by hand.",
   },
+  updates: {
+    title: 'Updates',
+    available: 'Soundsible {version} is available',
+    app: 'This app {version} is available',
+    install: 'Download and restart',
+    installing: 'Updating and restarting…',
+    howTo: 'How to update',
+    notes: "What's new",
+    unsupported: 'This installation is updated by hand.',
+    modified: 'This checkout has local changes, so it is updated by hand.',
+    failed: 'Updating to {version} failed. The previous version is still running.',
+  },
   djErrand: {
     route: 'Choose a song for this point in the route',
     routeEnd: 'Choose a song to add to the route',

@@ -37,6 +37,19 @@ Unsent plays wait in `users/<account>/scrobble.sqlite3` under the
 **configuration** directory, next to that account's library — not in
 `telemetry/`.
 
+## The update check
+
+To tell you about a newer release, the engine asks GitHub's public API
+(`api.github.com/repos/Arzuparreta/soundsible/releases/latest`) at most once
+every 12 hours, without credentials. GitHub sees the server's IP address and a
+`User-Agent: Soundsible` header, and nothing else: no account, library or
+listening data is sent. Updating from **Settings → About** also fetches the
+release tag from the checkout's own `origin`. The apps never ask GitHub: they
+read the newest version from your server.
+
+`SOUNDSIBLE_UPDATE_CHECK=false` turns the check off. Nothing then contacts
+GitHub, and no update is shown.
+
 ## Where it lives
 
 - **Root:** `{SOUNDSIBLE_DATA_DIR or platform user-data}/users/<account>/telemetry/`
