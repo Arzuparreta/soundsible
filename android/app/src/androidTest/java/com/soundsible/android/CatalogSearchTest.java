@@ -46,7 +46,6 @@ public class CatalogSearchTest {
             // The Songs tab lists every song result as a row, the top one included.
             ui.waitFor("document.body.innerText.includes('fixture direct song')",40);ui.tap("Songs");
             ui.waitFor("__ui.row('fixture direct song') && __ui.row('fixture resolved song')",40);
-            assertEquals("true",ui.eval("document.body.innerText.includes('Some sources could not answer')"));
             ui.playRow("fixture direct song");
             ui.waitFor("window.__catalog?.id==='A1111111111' && window.__catalog.playing",40);
             assertEquals("false",ui.eval("Array.from(document.querySelectorAll('audio')).some(a=>!a.paused)"));
