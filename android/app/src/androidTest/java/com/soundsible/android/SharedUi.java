@@ -172,6 +172,35 @@ final class SharedUi {
 
     String miniPlayer() { return "document.querySelector('[data-omni-player]')"; }
 
+    String player() { return "document.querySelector('[data-player-surface-open]')"; }
+
+    void closePlayer() throws Exception {
+        eval(player() + "?.querySelector('[data-no-surface-swipe] button[aria-label=Close]')?.click()");
+        waitFor("!" + player());
+    }
+
+    /** A control of the open full player, by text or accessible name. */
+    void tapInPlayer(String label) throws Exception {
+        String control = "Array.from(" + player() + "?.querySelectorAll('button,a[href],[role=tab]')??[]).find(e=>__ui.visible(e)&&__ui.named(e," + quote(label) + "))";
+        waitFor(control);
+        eval(control + ".click()");
+    }
+
+    void settings(String section) throws Exception { go("/settings/" + section); }
+
+    void select(String selector, String value) throws Exception {
+        waitFor("document.querySelector(" + quote(selector) + ")");
+        eval("(()=>{const e=document.querySelector(" + quote(selector) + ");e.value=" + quote(value) + ";e.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    }
+
+    /** Settings → Account → Sign out, confirmed; ends on the sign-in form. */
+    void signOut() throws Exception {
+        settings("account");
+        tap("Sign out");
+        choose("Sign out");
+        waitFor("document.querySelector('#login-password') && !document.querySelector('[data-omni-player]')");
+    }
+
     void openPlayer() throws Exception {
         waitFor(miniPlayer() + "?.querySelector('button[aria-label^=\"NORMAL:\"]')");
         eval(miniPlayer() + ".querySelector('button[aria-label^=\"NORMAL:\"]').click()");
