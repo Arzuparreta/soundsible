@@ -271,3 +271,18 @@ def test_the_environment_is_exclusive_only_when_its_writer_lease_is_free(monkeyp
     assert runtime_updates.environment_is_exclusive() is True
     # The engine goes back to reading: it keeps running on this environment.
     assert free.reads == 1
+
+
+def test_a_start_that_raises_is_logged_rolled_back_and_restarted(checkout, capsys):
+    previous = _git(checkout.path, "rev-parse", "HEAD")
+    updates.request_update()
+    updates.apply_pending()
+    checkout.restarts.clear()
+    try:
+        raise RuntimeError("broken release")
+    except RuntimeError:
+        updates.recover_failed_start()
+    assert "RuntimeError: broken release" in capsys.readouterr().err
+    assert _git(checkout.path, "rev-parse", "HEAD") == previous
+    assert _journal(checkout)["state"] == "failed"
+    assert checkout.restarts == [True]

@@ -44,6 +44,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -365,5 +366,7 @@ def recover_failed_start() -> None:
     journal = _read_journal()
     if not journal or journal.get("state") != "starting" or journal.get("pid") != os.getpid():
         return
+    # The process is replaced next, so the traceback is written now or never.
+    traceback.print_exc()
     _roll_back(journal, "The new version failed to start; see the engine log.")
     _reexec()
