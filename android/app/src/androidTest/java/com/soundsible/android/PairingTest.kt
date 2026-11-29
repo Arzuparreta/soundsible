@@ -97,8 +97,7 @@ class PairingTest {
                 assertEquals(1, paired.length()); assertEquals(name, paired.getJSONObject(0).getString("name")); assertEquals("session", paired.getJSONObject(0).getString("kind"))
 
                 // Revoking it from Paired devices on the phone itself signs the phone out.
-                js("document.querySelector('[data-android-settings]').click()"); waitFor("!!document.querySelector('[data-android-settings-devices]')")
-                js("document.querySelector('[data-android-settings-devices]').click()")
+                SharedUi(scenario).settings("devices")
                 waitFor("document.querySelector('[data-setting=paired-devices]')?.textContent.includes(${JSONObject.quote(name)})===true")
                 js("Array.from(document.querySelectorAll('[data-setting=paired-devices] button')).find(b=>b.textContent.trim()==='Revoke').click()")
                 waitFor("!!document.querySelector('[role=dialog]')")
