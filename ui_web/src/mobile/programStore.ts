@@ -43,7 +43,7 @@ export function createNativeProgramStore(options: {
         phase: 'idle', isPlaying: false, isLoading: false, loadError: false,
         currentTrack: null, queue: [], index: -1, currentTime: 0, duration: 0,
       });
-      setState('autoMode', { active: false, phase: 'idle' });
+      setState('autoMode', { active: false, phase: 'idle', transition: { status: 'idle' } });
       return;
     }
     const value = phase(current);
@@ -98,6 +98,10 @@ export function createNativeProgramStore(options: {
         repairing: dj?.editOutcome === 'working',
       });
       setState('autoMode', 'sources', reconcile(dj?.sources ?? []));
+      // The service has loaded the next song's blend: nothing goes in front of
+      // it, and the route marks it as cued, as the web does for its armed mix.
+      const cued = dj?.active && (dj.editableFrom ?? 0) > current.index + 1 ? current.items[current.index + 1] : undefined;
+      setState('autoMode', 'transition', cued ? { status: 'armed', nextTrackId: cued.key } : { status: 'idle' });
     });
   });
 

@@ -55,4 +55,20 @@ describe('a native programme the shared player did not start', () => {
     expect(execute.mock.calls.map(([command]) => command.action)).toEqual(['play', 'pause', 'play']);
     uninstall(); dispose();
   });
+
+  it('marks the cued DJ handoff the service has loaded, as the web marks its armed mix', () => {
+    const [current, setCurrent] = createSignal<ProgramState | null>(null);
+    const dispose = createRoot(dispose => {
+      createNativeProgramStore({ program: current, execute: vi.fn(), available: (tracks, index) => ({ tracks, index }) });
+      return dispose;
+    });
+    const dj = (editableFrom: number) => ({ ...program([occurrence('a', 'Now'), occurrence('b', 'Next')]), dj: { active: true, phase: 'ready', editableFrom } }) as unknown as ProgramState;
+    setCurrent(dj(1));
+    expect(state.autoMode.transition.status).toBe('idle');
+    setCurrent(dj(2));
+    expect(state.autoMode.transition.status).toBe('armed');
+    setCurrent(null);
+    expect(state.autoMode.transition.status).toBe('idle');
+    dispose();
+  });
 });
