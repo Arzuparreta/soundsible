@@ -101,6 +101,9 @@ public class AccountSettingsTest {
             assertEquals(originalName, api(connection, origin, cookie, "/api/auth/state", "GET", null).getJSONObject("user").getString("display_name"));
             click(scenario, "Change name"); fillPrompt(scenario, "Android account name");
             waitFor(scenario, "document.querySelector('[data-app-outlet]')?.textContent.includes('Android account name')");
+            // The app refreshes its offline account copy after the change is shown.
+            long renamed = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+            while (!"Android account name".equals(store.state(generation).getJSONObject("user").getString("display_name")) && System.nanoTime() < renamed) Thread.sleep(100);
             assertEquals("Android account name", store.state(generation).getJSONObject("user").getString("display_name"));
             click(scenario, "Change username"); fillPrompt(scenario, "owner");
             waitFor(scenario, "document.body.innerText.includes('That username is taken or not valid')");

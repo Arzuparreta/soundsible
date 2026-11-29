@@ -62,14 +62,19 @@ public class SubsonicSettingsTest {
         waitFor(scenario, "!!document.querySelector('[data-subsonic-secret]')?.textContent");
         return new JSONArray("[" + web.evaluate(scenario, "document.querySelector('[data-subsonic-secret]').textContent") + "]").getString(0);
     }
-    private void clipboard(ActivityScenario<MainActivity> scenario, String expected, boolean sensitive) {
+    private void clipboard(ActivityScenario<MainActivity> scenario, String expected, boolean sensitive) throws InterruptedException {
+        // A "Copied" notice from an earlier copy can still be on screen: wait for the clipboard itself.
         AtomicBoolean matches = new AtomicBoolean();
-        scenario.onActivity(activity -> {
-            var manager = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-            var clip = manager.getPrimaryClip();
-            matches.set(clip != null && clip.getItemCount() == 1 && expected.contentEquals(clip.getItemAt(0).getText()) &&
-                clip.getDescription().getExtras() != null && clip.getDescription().getExtras().getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == sensitive);
-        });
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        do {
+            scenario.onActivity(activity -> {
+                var manager = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                var clip = manager.getPrimaryClip();
+                matches.set(clip != null && clip.getItemCount() == 1 && expected.contentEquals(clip.getItemAt(0).getText()) &&
+                    clip.getDescription().getExtras() != null && clip.getDescription().getExtras().getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == sensitive);
+            });
+            if (!matches.get()) Thread.sleep(100);
+        } while (!matches.get() && System.nanoTime() < until);
         assertTrue("The OS clipboard must contain the requested value and sensitivity", matches.get());
     }
     private void open(ActivityScenario<MainActivity> scenario) throws Exception {

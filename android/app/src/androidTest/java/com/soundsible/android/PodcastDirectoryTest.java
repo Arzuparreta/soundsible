@@ -55,9 +55,12 @@ public class PodcastDirectoryTest {
             awaitSubscribed(connection,origin,true);
             ui.waitFor("__ui.control('Subscribed')||!__ui.control('Subscribe')");
             api(connection,origin,"/__fixture/podcast","{\"enclosure_status\":503}");
-            ui.rowMenu("fixture directory episode");ui.choose("Download episode");
+            // Subscribing reloads the episode list, which can replace the row being pressed.
+            long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(30);
+            while(true){ui.rowMenu("fixture directory episode");ui.waitFor("__ui.menus().length");if(ui.check("__ui.item('Download episode')&&!__ui.item('Download episode').disabled"))break;ui.dismiss();assertTrue(System.nanoTime()<until);Thread.sleep(500);}
+            ui.choose("Download episode");
             // A failed download leaves the episode downloadable again, as on the web.
-            long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(60);
+            until=System.nanoTime()+TimeUnit.SECONDS.toNanos(60);
             while(!api(connection,origin,"/api/downloader/queue/status",null).getJSONArray("queue").toString().contains("\"failed\"")){assertTrue("Episode download never failed",System.nanoTime()<until);Thread.sleep(200);}
             api(connection,origin,"/__fixture/podcast","{\"enclosure_status\":0}");
             // The page learns of the failure from the downloads queue, moments after the engine.
