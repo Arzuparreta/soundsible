@@ -1290,6 +1290,18 @@ export const es: Dict = {
     copyManualTitleText: 'Copia esto',
     copyManualHint: 'Tu navegador no ha dejado copiarlo solo. Selecciónalo y cópialo a mano.',
   },
+  updates: {
+    title: "Actualizaciones",
+    available: "Soundsible {version} está disponible",
+    app: "Esta app {version} está disponible",
+    install: "Descargar y reiniciar",
+    installing: "Actualizando y reiniciando…",
+    howTo: "Cómo actualizar",
+    notes: "Novedades",
+    unsupported: "Esta instalación se actualiza a mano.",
+    modified: "Esta copia tiene cambios locales, así que se actualiza a mano.",
+    failed: "No se pudo actualizar a {version}. Sigue funcionando la versión anterior.",
+  },
   djErrand: {
     route: 'Elige una canción para esta posición de la ruta',
     routeEnd: 'Elige una canción para añadir a la ruta',

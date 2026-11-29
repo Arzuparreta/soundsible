@@ -237,7 +237,18 @@ def _ensure_bootstrap_locked(root_dir: Path, lease) -> None:
         sys.exit(1)
 
 
-_ensure_bootstrap_before_gevent()
+# A release the engine was asked to install is checked out here, before the
+# bootstrap installs the Python requirements it declares. See shared/updates.py.
+if _BOOTSTRAP_ARGS.daemon:
+    from shared import updates as _updates
+
+    _updates.apply_pending()
+try:
+    _ensure_bootstrap_before_gevent()
+except (Exception, SystemExit):
+    if _BOOTSTRAP_ARGS.daemon:
+        _updates.recover_failed_start()
+    raise
 
 # Gevent must patch before imports that use socket/threading; see
 # shared/cooperative.py for the rules a cooperative process follows.
@@ -318,10 +329,17 @@ def _is_port_in_use(port: int) -> bool:
 def _run_legacy_daemon(args: argparse.Namespace) -> None:
     runtime = _build_runtime_config(args, desktop_defaults=False)
     console.print("[bold green]Soundsible Daemon is running.[/bold green]")
+    from shared import updates
+
+    updates.enable_restart()
     try:
         _start_engine(runtime)
     except (KeyboardInterrupt, SystemExit):
         console.print("[yellow]Shutting down...[/yellow]")
+    except Exception:
+        updates.recover_failed_start()
+        raise
+    updates.restart_if_requested()
 
 
 def _start_engine(runtime, *, update_tools: bool = True) -> None:

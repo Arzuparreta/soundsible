@@ -226,6 +226,10 @@ curl --fail http://localhost:5005/api/health
 
 ### Update or restart Soundsible
 
+On a release image, **Settings → About** tells the admin when a newer release
+is out (`edge` follows `main`, so it shows none). A container cannot replace
+its own image, so the update itself is the command below.
+
 Run these commands from the folder where you saved `compose.yaml`.
 
 To update to the newest image for your configured tag, run

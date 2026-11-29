@@ -8,6 +8,7 @@ import Button from '../components/Button';
 import { nativeCopy } from './clipboard';
 import { chooseNativeImport } from './import';
 import SharedPlayer from './SharedPlayer';
+import NativeSettingsAbout from './SettingsAbout';
 import { actions as sharedActions, applyDownloadEvent, state as sharedState, setState as setSharedState } from '../stores';
 import type { DownloadEvent } from '../types/download';
 import { syncSavedEntities } from '../lib/savedEntities';
@@ -485,6 +486,7 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
       device={device} resumeOffer={resumeOffer.offer} leave={() => leave(false)} live={LivePage}
       platform={{
         openDevices, editMetadata, changeServer: () => { void leave(true); },
+        about: () => <NativeSettingsAbout identity={() => generation} available={() => !stale()} online={eventsOnline} />,
         openOffline() {
           const captured = generation;
           openOfflineManager(offlineState, command => captured === generation ? offlineCommand(command) : Promise.resolve());

@@ -1282,6 +1282,18 @@ export const zh: Dict = {
     copyManualTitleText: '复制以下内容',
     copyManualHint: '浏览器不允许自动复制。请选中并手动复制。',
   },
+  updates: {
+    title: "更新",
+    available: "Soundsible {version} 可用",
+    app: "此应用 {version} 可用",
+    install: "下载并重启",
+    installing: "正在更新并重启…",
+    howTo: "如何更新",
+    notes: "新功能",
+    unsupported: "此安装需要手动更新。",
+    modified: "此副本有本地更改，需要手动更新。",
+    failed: "更新到 {version} 失败。仍在运行之前的版本。",
+  },
   djErrand: {
     route: '为路线中的这个位置选择一首歌',
     routeEnd: '选择一首歌加入路线',

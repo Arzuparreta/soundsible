@@ -8,6 +8,7 @@ struct SettingsView: View {
 
     @State private var confirmUnpair = false
     @State private var deviceName = DeviceIdentity.name
+    @State private var release: ReleaseInfo?
 
     var body: some View {
         // `@Observable` models have no `$` of their own; `@Bindable` is what
@@ -84,10 +85,24 @@ struct SettingsView: View {
                     """
                 )
             }
+
+            Section {
+                LabeledContent("Version", value: Self.appVersion)
+                if let release, release.isNewer(than: Self.appVersion), let latest = release.latest {
+                    if let notes = release.notesURL.flatMap(URL.init(string:)) {
+                        Link("Soundsible \(latest) is available", destination: notes)
+                    } else {
+                        Text("Soundsible \(latest) is available")
+                    }
+                }
+            } header: {
+                Text("About")
+            }
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear { DeviceIdentity.name = deviceName }
+        .task { release = try? await model.client.latestRelease() }
         .confirmationDialog(
             "Unpair this device?",
             isPresented: $confirmUnpair,
@@ -106,6 +121,10 @@ struct SettingsView: View {
             get: { offline.byteBudget ?? 0 },
             set: { offline.byteBudget = $0 == 0 ? nil : $0 }
         )
+    }
+
+    static var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
 
     static func bytes(_ value: Int64) -> String {

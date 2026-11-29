@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { createSignal, type JSX } from 'solid-js';
 import type { MenuAction } from '../components/ActionMenu';
 import type { CatalogAlbum, Track } from '../types/music';
 import type { ShareableTrack } from './share';
@@ -21,6 +21,8 @@ interface PlayerPlatform {
   remoteUnreachable(): boolean;
   can(command: string): boolean;
   pending(): boolean;
+  /** Settings → About: this app's build and the station it is connected to. */
+  about(): JSX.Element;
 }
 
 export const [playerPlatform, setPlayerPlatform] = createSignal<PlayerPlatform>();

@@ -40,6 +40,7 @@ import { AboutSettingsView } from './AboutSettingsView';
 import { UsersPanel } from './UsersPanel';
 import { ScrobblingPanel } from './ScrobblingPanel';
 import { SubsonicAccessPanel } from './SubsonicAccessPanel';
+import { UpdateNotice } from './UpdateNotice';
 import {
   ActionRow,
   InputRow,
@@ -528,9 +529,12 @@ function CommunitySection() {
 
 function AboutSection() {
   return (
-    <AboutSettingsView online={state.online} version={<span class={styles.mono}>{t('settings.version')}</span>}>
-      <NavRow anchor="design-system" href="/preview" label={t('settings.viewDesign')} />
-    </AboutSettingsView>
+    <Show when={playerPlatform()} fallback={<>
+      <AboutSettingsView online={state.online} version={<span class={styles.mono}>{t('settings.version')}</span>}>
+        <NavRow anchor="design-system" href="/preview" label={t('settings.viewDesign')} />
+      </AboutSettingsView>
+      <UpdateNotice admin={isAdmin()} />
+    </>}>{native => native().about()}</Show>
   );
 }
 

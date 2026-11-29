@@ -43,6 +43,8 @@ def isolated_runtime(tmp_path_factory, monkeypatch):
         "OUTPUT_DIR": runtime.music_dir,
     }.items():
         monkeypatch.setenv(name, str(path))
+    # A test that boots the API must not ask GitHub for the newest release.
+    monkeypatch.setenv("SOUNDSIBLE_UPDATE_CHECK", "false")
     # A real API boot in a test must not start network recovery against later
     # tests' runtimes. Recovery itself is exercised with an explicit worker.
     from shared import work

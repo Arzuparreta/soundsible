@@ -121,6 +121,7 @@ defaults are listed in [section 7](#7-where-soundsible-keeps-its-files).
 | --- | --- | --- |
 | `SOUNDSIBLE_COMMUNITY_DISABLED` | `false` | `true` turns Live off. |
 | `SOUNDSIBLE_COMMUNITY_URL` | Soundsible's official service | Bare HTTPS origin of your own Live relay — no credentials, path, query or fragment. The self-hosted stack is documented in [deploy/community/README.md](../deploy/community/README.md). |
+| `SOUNDSIBLE_UPDATE_CHECK` | on | `0`, `false` or `off` stops the engine asking GitHub for the newest release, so **Settings → About** never shows an update. See [Updating](INSTALL.md#9-updating) and [Privacy](TELEMETRY_PRIVACY.md#the-update-check). |
 | `SOUNDSIBLE_TELEMETRY_ENABLED` | on | `0`, `false` or `off` stops recording local listening telemetry. See [Privacy](TELEMETRY_PRIVACY.md). |
 | `SOUNDSIBLE_LOUDNESS_ANALYSIS` | on | `false` stops measuring new tracks for loudness levelling; tracks already measured keep their levels. |
 | `SOUNDSIBLE_SUBSONIC_MAX_TRANSCODES` | `2` | Concurrent [OpenSubsonic](OPENSUBSONIC.md) transcodes. |

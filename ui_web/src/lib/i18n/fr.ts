@@ -1296,6 +1296,18 @@ export const fr: Dict = {
     copyManualTitleText: 'Copiez ceci',
     copyManualHint: "Votre navigateur n'a pas autorisé la copie automatique. Sélectionnez le texte et copiez-le à la main.",
   },
+  updates: {
+    title: "Mises à jour",
+    available: "Soundsible {version} est disponible",
+    app: "Cette app {version} est disponible",
+    install: "Télécharger et redémarrer",
+    installing: "Mise à jour et redémarrage…",
+    howTo: "Comment mettre à jour",
+    notes: "Nouveautés",
+    unsupported: "Cette installation se met à jour à la main.",
+    modified: "Cette copie a des modifications locales : elle se met à jour à la main.",
+    failed: "La mise à jour vers {version} a échoué. La version précédente fonctionne toujours.",
+  },
   djErrand: {
     route: 'Choisissez un titre pour cette place du parcours',
     routeEnd: 'Choisissez un titre à ajouter au parcours',

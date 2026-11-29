@@ -71,6 +71,13 @@ public actor SoundsibleClient {
         return response.statusCode == 200
     }
 
+    // MARK: - Updates
+
+    /// The newest release the engine knows of.
+    public func latestRelease() async throws -> ReleaseInfo {
+        try await get("/api/updates")
+    }
+
     // MARK: - Pairing
 
     /// Claim a visible pairing code.
