@@ -321,6 +321,23 @@ def main() -> None:
             return jsonify(ok=True)
         name = (request.get_json(silent=True) or {}).get("account", "member")
         uid = accounts[name]
+        if action == "forget-device":
+            # A test's fake peer device must not outlive the test: for a minute
+            # after its last state, Core offers that session to every other
+            # device of the account ("Resume playback?"), so it would appear in
+            # whichever test runs next on this engine.
+            from shared import playback_state
+            device_id = str((request.get_json() or {}).get("device_id", ""))
+            with playback_state._lock:
+                for table in (playback_state._active_devices, playback_state._registered_devices):
+                    table.get(uid, {}).pop(device_id, None)
+                for table in (playback_state._device_revs, playback_state._instance_seqs,
+                              playback_state._last_playing_instances):
+                    table.pop((uid, device_id), None)
+                for sid, (scope, device, _instance) in list(playback_state._socket_devices.items()):
+                    if scope == uid and device == device_id:
+                        playback_state._socket_devices.pop(sid, None)
+            return jsonify(ok=True)
         if action == "artwork":
             artwork_mode[name] = (request.get_json() or {}).get("mode", "")
         elif action == "audio-failure":

@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.socket.client.Ack
 import io.socket.client.IO
 import io.socket.client.Socket
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
@@ -90,6 +91,7 @@ class DevicesUiTest {
             while (System.nanoTime() < until) { if (commands(name).any { accept(it.getJSONObject("args")) }) return; Thread.sleep(50) }
             fail("$label: $name never reached the peer; received=${received.map { it.getString("name") }}")
         }
+        var primary: Throwable? = null
         try {
             peer.connect()
             val online = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
@@ -199,7 +201,24 @@ class DevicesUiTest {
                 val rows = core("/api/devices").getJSONArray("devices")
                 assertEquals("WebView registered an extra native playback owner", 1, (0 until rows.length()).count { rows.getJSONObject(it).optString("device_type") == "android" })
             }
-        } finally { worker.shutdownNow(); peer.off(); peer.disconnect(); connection.clearSession(true); client.dispatcher.cancelAll(); client.connectionPool.evictAll() }
+        } catch (failure: Throwable) { primary = failure; throw failure
+        } finally {
+            worker.shutdownNow(); peer.off(); peer.disconnect()
+            // Core offers the laptop's session to the account's other devices for a minute after its last
+            // state ("Resume playback?"), so it would open in whichever test runs next on this engine.
+            runCatching { forgetPeer(origin, peerId) }.onFailure { val first = primary; if (first == null) throw it else first.addSuppressed(it) }
+            connection.clearSession(true); client.dispatcher.cancelAll(); client.connectionPool.evictAll()
+        }
+    }
+
+    private fun forgetPeer(origin: String, peerId: String) {
+        val fixture = origin.toHttpUrl()
+        val client = FixtureClient.builder(fixture).callTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
+        try {
+            client.newCall(okhttp3.Request.Builder().url(fixture.resolve("/__fixture/forget-device")!!).header("X-Android-Fixture", "isolated")
+                .post(JSONObject().put("account", "member").put("device_id", peerId).toString().toRequestBody("application/json".toMediaType())).build())
+                .execute().use { check(it.code == 200) { "Fixture could not forget the peer: ${it.code}" } }
+        } finally { client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown() }
     }
 
     private fun entry(queueId: String, title: String) = JSONObject().put("id", "member-track").put("title", title).put("artist", "member artist")
