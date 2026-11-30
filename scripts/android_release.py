@@ -41,7 +41,7 @@ RELEASE_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$")
 APK = "Soundsible-Android-alpha.apk"
 SUMS = "SHA256SUMS-android.txt"
 # How long `stage` waits for the tagged commit's own CI before giving up. The
-# tag is pushed on the release merge commit, so its checks run beside this job.
+# tag is pushed on the release merge commit, so its CI runs beside this job.
 CHECKS_TIMEOUT = 90 * 60
 CAPABILITIES = {
     "phone",
@@ -57,20 +57,14 @@ CAPABILITIES = {
     "android-auto",
     "offline",
 }
-ANDROID_CHECKS = {
-    "Build, lint and unit tests",
-    *(f"Emulator shard {i}/8 (API 36)" for i in range(8)),
-}
-CHECKS = {
-    *ANDROID_CHECKS,
-    "tests",
-    "lint",
-    "ui_build",
-    "ui_accessibility",
-    "version_consistency",
-    "security",
-}
-
+#: The release waits for CI's one required check, `gate`, on a run that proved
+#: the full scope (scripts/ci.py): the run on the tag — which either reuses the
+#: release pull request's full-scope proof of the same tree or runs everything
+#: itself, Android's emulator suite with every TLS twin included — a manual run
+#: (a dry run on main), or the nightly run. A main push only publishes and has
+#: no gate, so it can never stand in for one.
+CI_WORKFLOW = "ci.yml"
+GATE = "gate"
 
 def command(*args: str, cwd: Path = ROOT) -> str:
     return subprocess.run(args, cwd=cwd, check=True, text=True, capture_output=True).stdout.strip()
@@ -169,38 +163,49 @@ def clean() -> str:
     return revision
 
 
-def checks(revision: str, *, wait: float = 0) -> list[dict]:
-    """The required checks on ``revision``, all green.
+def full_scope_runs(revision: str) -> list[dict]:
+    """CI runs on ``revision`` that prove the full scope, newest first."""
+    pages = gh(
+        "api", "--paginate", "--slurp",
+        f"repos/{{owner}}/{{repo}}/actions/workflows/{CI_WORKFLOW}/runs?head_sha={revision}&per_page=100",
+    )
+    runs = [run for page in pages for run in page["workflow_runs"]]
+    return sorted(
+        (
+            run for run in runs
+            if run["event"] in ("workflow_dispatch", "schedule")
+            or (run["event"] == "push" and RELEASE_TAG.fullmatch(run.get("head_branch") or ""))
+        ),
+        key=lambda run: -run["id"],
+    )
 
-    With ``wait`` it polls until every one has finished, for the tag's own CI
-    that is still running when the release job reaches this point."""
+
+def checks(revision: str, *, wait: float = 0) -> list[dict]:
+    """The green `gate` of a full-scope CI run on ``revision``.
+
+    With ``wait`` it polls until one has passed, for the tag's own CI that is
+    still running when the release job reaches this point. It gives up early
+    only when every full-scope run there is has finished without a green gate."""
     deadline = time.monotonic() + wait
     while True:
-        pages = gh(
-            "api",
-            "--paginate",
-            "--slurp",
-            f"repos/{{owner}}/{{repo}}/commits/{revision}/check-runs?per_page=100",
-        )
-        rows = [row for page in pages for row in page["check_runs"]]
-        latest = {}
-        for row in sorted(rows, key=lambda row: row["id"]):
-            latest[row["name"]] = row
-        missing = CHECKS - latest.keys()
-        running = {name for name in CHECKS & latest.keys() if latest[name]["status"] != "completed"}
-        if (missing or running) and time.monotonic() < deadline:
+        runs = full_scope_runs(revision)
+        problems = []
+        for run in runs:
+            jobs = gh("api", "--paginate", "--slurp",
+                      f"repos/{{owner}}/{{repo}}/actions/runs/{run['id']}/jobs?per_page=100")
+            gate = next((job for page in jobs for job in page["jobs"] if job["name"] == GATE), None)
+            if gate and gate["status"] == "completed" and gate["conclusion"] == "success":
+                return [{"name": GATE, "url": gate["html_url"], "run": run["html_url"], "conclusion": "success"}]
+            state = (gate["conclusion"] or gate["status"]) if gate else "not started"
+            problems.append(f"{run['html_url']}: gate {state}")
+        pending = not runs or any(run["status"] != "completed" for run in runs)
+        if pending and time.monotonic() < deadline:
             time.sleep(60)
             continue
-        failed = {
-            name for name in CHECKS & latest.keys()
-            if latest[name]["status"] == "completed" and latest[name]["conclusion"] != "success"
-        }
-        if missing or running or failed:
-            raise RuntimeError(
-                f"Release checks not green; missing={sorted(missing)}, running={sorted(running)}, "
-                f"unsuccessful={sorted(failed)}"
-            )
-        return [{"name": name, "url": latest[name]["html_url"], "conclusion": "success"} for name in sorted(CHECKS)]
+        raise RuntimeError(
+            "No full-scope CI run on this commit has a green gate"
+            + (f": {'; '.join(problems)}" if problems else " (none has started)")
+        )
 
 
 def on_main(revision: str) -> bool:
@@ -209,24 +214,19 @@ def on_main(revision: str) -> bool:
     return status in ("ahead", "identical")
 
 
-def request_android_checks(revision: str) -> None:
-    """Make sure ``revision`` gets the Android checks ``stage`` waits for.
+def request_ci(revision: str) -> None:
+    """Make sure ``revision`` gets the full-scope CI run ``stage`` waits for.
 
-    Android development only runs when a push touches Android paths, and on
-    main a later push cancels it. On a tag it is always dispatched for the tag
-    itself, whose concurrency group no push to main shares; a dry run on main
-    dispatches it only when the commit has none."""
-    if os.getenv("GITHUB_REF_TYPE") != "tag":
-        pages = gh(
-            "api", "--paginate", "--slurp",
-            f"repos/{{owner}}/{{repo}}/commits/{revision}/check-runs?per_page=100",
-        )
-        names = {row["name"] for page in pages for row in page["check_runs"]}
-        if ANDROID_CHECKS <= names:
-            return
-        if gh("api", "repos/{owner}/{repo}/branches/main")["commit"]["sha"] != revision:
-            raise RuntimeError("Main advanced past this dry run; dispatch it again on the new head")
-    command("gh", "workflow", "run", "android-build.yml", "--ref", os.environ["GITHUB_REF_NAME"])
+    On a tag nothing is needed: release-tag.yml dispatches CI on the tag (a
+    pushed tag starts it by itself). A dry run on main dispatches it when the
+    commit has no full-scope run yet — main pushes only publish."""
+    if os.getenv("GITHUB_REF_TYPE") == "tag":
+        return
+    if full_scope_runs(revision):
+        return
+    if gh("api", "repos/{owner}/{repo}/branches/main")["commit"]["sha"] != revision:
+        raise RuntimeError("Main advanced past this dry run; dispatch it again on the new head")
+    command("gh", "workflow", "run", CI_WORKFLOW, "--ref", os.environ["GITHUB_REF_NAME"])
 
 
 def plan_build() -> dict:
@@ -678,7 +678,7 @@ def stage(plan: dict, apk: Path, receipt: dict) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("plan", "android-checks", "build", "verify", "acceptance", "stage"))
+    parser.add_argument("command", choices=("plan", "ci", "build", "verify", "acceptance", "stage"))
     parser.add_argument("--plan", type=Path, default=OUT / "plan.json")
     args = parser.parse_args()
     try:
@@ -690,8 +690,8 @@ def main() -> int:
             print(json.dumps(planned, indent=2))
             return 0
         planned = json.loads(args.plan.read_text())
-        if args.command == "android-checks":
-            request_android_checks(planned["source_revision"])
+        if args.command == "ci":
+            request_ci(planned["source_revision"])
             return 0
         apk = OUT / APK
         if args.command == "build":

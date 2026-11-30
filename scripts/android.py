@@ -91,10 +91,72 @@ def prepare(*, channel: str = "development", version_code: int | None = None) ->
     run(tool("npm"), "exec", "--", "cap", "sync", "android", cwd=UI)
 
 
+#: Set by CI when `assemble` was started in the background before the emulator
+#: booted: the file its exit status is written to. Gradle must not run twice
+#: at once on one project, and the connected tests find its APKs up to date.
+PREBUILD_STATUS = "SOUNDSIBLE_ANDROID_PREBUILD_STATUS"
+PREBUILD_TIMEOUT = 30 * 60
+#: Fixture TLS material written before that compile: the debug build trusts its
+#: CA, so integration must serve the same one instead of generating another.
+FIXTURE_TLS = "SOUNDSIBLE_ANDROID_FIXTURE_TLS"
+CERTIFICATE_RESOURCE = ANDROID / "app/src/debug/res/raw/android_fixture_ca.pem"
+POLICY_RESOURCE = ANDROID / "app/src/debug/res/xml/network_security_config.xml"
+
+
+def wait_for_prebuild() -> None:
+    status = os.environ.pop(PREBUILD_STATUS, "")
+    if not status:
+        return
+    path = Path(status)
+    deadline = time.monotonic() + PREBUILD_TIMEOUT
+    print("Waiting for the background APK compile", flush=True)
+    while not path.exists():
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"Background APK compile did not finish; see {path.with_suffix('.log')}")
+        time.sleep(1)
+    if path.read_text().strip() != "0":
+        log = path.with_suffix(".log")
+        if log.exists():
+            print(log.read_text(errors="replace")[-6000:], file=sys.stderr, flush=True)
+        raise RuntimeError(f"Background APK compile failed; see {log}")
+
+
 def gradle(*tasks: str) -> None:
     doctor()
+    wait_for_prebuild()
     wrapper = ANDROID / ("gradlew.bat" if os.name == "nt" else "gradlew")
     run(str(wrapper), "--no-daemon", *tasks, cwd=ANDROID)
+
+
+def write_fixture_trust(ca_path: Path) -> None:
+    """Make the debug build trust ``ca_path`` (and nothing else extra)."""
+    CERTIFICATE_RESOURCE.parent.mkdir(parents=True, exist_ok=True)
+    POLICY_RESOURCE.parent.mkdir(parents=True, exist_ok=True)
+    CERTIFICATE_RESOURCE.write_bytes(ca_path.read_bytes())
+    POLICY_RESOURCE.write_text(
+        (ANDROID / "app/src/main/res/xml/network_security_config.xml")
+        .read_text()
+        .replace(
+            "</network-security-config>",
+            '<debug-overrides><trust-anchors><certificates src="@raw/android_fixture_ca" /></trust-anchors></debug-overrides></network-security-config>',
+        )
+    )
+
+
+def fixture_tls(directory: Path) -> None:
+    """Write fixture TLS material and the debug trust for it before compiling.
+
+    CI compiles the test APKs while the emulator boots. The trust resources
+    are inputs of that build, so they must exist first, and integration then
+    serves the same CA (FIXTURE_TLS) instead of creating its own.
+    """
+    from android_test_tls import create_fixture_tls
+
+    if CERTIFICATE_RESOURCE.exists() or POLICY_RESOURCE.exists():
+        raise RuntimeError("Temporary TLS test resources already exist; inspect/remove them before integration")
+    directory.mkdir(parents=True, exist_ok=True)
+    ca_path, _certificate, _key = create_fixture_tls(directory)
+    write_fixture_trust(ca_path)
 
 
 def adb(*args: str, serial: str | None = None) -> None:
@@ -183,13 +245,17 @@ def _settled_devices(adb: str) -> list[str]:
         time.sleep(1)
 
 
-def integration(*, restart_only: bool = False, live_restart_only: bool = False, shard: tuple[int, int] | None = None) -> None:
+def integration(*, restart_only: bool = False, live_restart_only: bool = False, shard: tuple[int, int] | None = None,
+                tls: str = "full") -> None:
     """Own three disposable engines and run real native account integration on an AVD.
 
     A shard runs one slice of the suite on its own emulator, so CI can run slices
-    in parallel. Process-restart protocols and the clean distributable rebuild
-    belong to shard 0 and the static job respectively.
+    in parallel; scripts/android_shards.py decides which, by measured duration.
+    ``tls="transport"`` leaves the TLS twins of feature tests to full-scope runs.
+    Process-restart protocols and the clean distributable rebuild belong to
+    shard 0 and the static job respectively.
     """
+    import android_shards
     doctor()
     first = shard is None or shard[0] == 0
     test_filter = os.getenv("ORG_GRADLE_PROJECT_android.testInstrumentationRunnerArguments.class", "")
@@ -206,30 +272,27 @@ def integration(*, restart_only: bool = False, live_restart_only: bool = False, 
 
     processes: list[subprocess.Popen] = []
     live_fixture = None
-    certificate_resource = ANDROID / "app/src/debug/res/raw/android_fixture_ca.pem"
-    policy_resource = ANDROID / "app/src/debug/res/xml/network_security_config.xml"
-    if certificate_resource.exists() or policy_resource.exists():
+    certificate_resource, policy_resource = CERTIFICATE_RESOURCE, POLICY_RESOURCE
+    provisioned = Path(os.environ[FIXTURE_TLS]) if os.getenv(FIXTURE_TLS) else None
+    if provisioned is not None:
+        if not certificate_resource.exists() or certificate_resource.read_bytes() != (provisioned / "ca.pem").read_bytes():
+            raise RuntimeError(f"{FIXTURE_TLS} is set, but the debug trust resources do not hold its CA")
+    elif certificate_resource.exists() or policy_resource.exists():
         raise RuntimeError("Temporary TLS test resources already exist; inspect/remove them before integration")
     (ANDROID / "build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="soundsible-android-") as temporary:
         with (ANDROID / "build/fixture.log").open("w") as log:
             try:
-                ca_path, certificate, key = create_fixture_tls(Path(temporary))
+                if provisioned is not None:
+                    ca_path, certificate, key = (provisioned / name for name in ("ca.pem", "server.pem", "server-key.pem"))
+                else:
+                    ca_path, certificate, key = create_fixture_tls(Path(temporary))
                 if not restart_only and (not test_filter or any(name in test_filter for name in ("LiveRelayTest", "LiveHostTest", "LiveListenerTest", "LiveUiTest", "LiveHandshakeTest", "LivePollingTest", "LiveResumeTest", "LiveRecoveryTest")) or os.environ.get("SOUNDSIBLE_ANDROID_LIVE_FIXTURE") == "1"):
                     from android_live_fixture import LiveFixture
                     live_fixture = LiveFixture(Path(temporary) / "live", ca_path, certificate, key, log)
                     live_fixture.start()
-                certificate_resource.parent.mkdir(parents=True, exist_ok=True)
-                policy_resource.parent.mkdir(parents=True, exist_ok=True)
-                certificate_resource.write_bytes(ca_path.read_bytes())
-                policy_resource.write_text(
-                    (ANDROID / "app/src/main/res/xml/network_security_config.xml")
-                    .read_text()
-                    .replace(
-                        "</network-security-config>",
-                        '<debug-overrides><trust-anchors><certificates src="@raw/android_fixture_ca" /></trust-anchors></debug-overrides></network-security-config>',
-                    )
-                )
+                if provisioned is None:
+                    write_fixture_trust(ca_path)
                 fixtures = ((5097, False),) if restart_only else ((5097, False), (5098, True), (5099, False))
                 # Production engines serve plain HTTP behind a TLS proxy, so the
                 # TLS fixture is a plain engine on TLS_UPSTREAM behind
@@ -302,21 +365,19 @@ def integration(*, restart_only: bool = False, live_restart_only: bool = False, 
                                 raise RuntimeError("Fixture startup timed out; see android/build/fixture.log") from None
                             time.sleep(0.2)
                 if not restart_only and not live_restart_only:
+                    if test_filter:
+                        selection = {"notClass": ",".join(map(android_shards.qualified, android_shards.PROTOCOL_CLASSES))}
+                    elif shard:
+                        selection = android_shards.runner_arguments(shard[0], shard[1], tls)
+                    else:
+                        selection = android_shards.runner_arguments(0, 1, tls)
                     gradle(
                         ":app:connectedDebugAndroidTest",
-                        "-Pandroid.testInstrumentationRunnerArguments.notClass=com.soundsible.android.OfflineRestartTest,com.soundsible.android.LiveRestartTest,com.soundsible.android.ReleaseUpdateTest",
+                        *(f"-Pandroid.testInstrumentationRunnerArguments.{key}={value}" for key, value in selection.items()),
                         "-Pandroid.testInstrumentationRunnerArguments.fixtureOrigin=http://10.0.2.2:5097",
                         "-Pandroid.testInstrumentationRunnerArguments.passwordlessOrigin=http://10.0.2.2:5098",
                         "-Pandroid.testInstrumentationRunnerArguments.tlsOrigin=https://10.0.2.2:5099",
                         "-Pandroid.testInstrumentationRunnerArguments.listener=com.soundsible.android.FixtureIsolationListener",
-                        *(
-                            (
-                                f"-Pandroid.testInstrumentationRunnerArguments.shardIndex={shard[0]}",
-                                f"-Pandroid.testInstrumentationRunnerArguments.numShards={shard[1]}",
-                            )
-                            if shard
-                            else ()
-                        ),
                     )
                     results = (
                         ANDROID / "build/integration-targeted" / re.sub(r"[^A-Za-z0-9_.-]", "_", test_filter)[:100]
@@ -420,7 +481,8 @@ def integration(*, restart_only: bool = False, live_restart_only: bool = False, 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("doctor", "prepare", "build", "install", "smoke", "integration"))
+    parser.add_argument("command", choices=("doctor", "prepare", "build", "assemble", "fixture-tls", "install", "smoke",
+                                            "integration"))
     parser.add_argument("--serial", help="adb device serial (or set ANDROID_SERIAL)")
     restart = parser.add_mutually_exclusive_group()
     restart.add_argument(
@@ -431,6 +493,11 @@ def main() -> int:
     restart.add_argument("--live-restart-only", action="store_true",
                          help="integration: run only Live prepare/force-stop/resume on the isolated relay")
     parser.add_argument("--shard", metavar="INDEX/COUNT", help="integration: run one slice of the suite, e.g. 0/4")
+    parser.add_argument("--tls", choices=("full", "transport"), default="full",
+                        help="integration: 'transport' runs TLS twins only for transport classes "
+                             "(scripts/android_shards.py); the default runs every one")
+    parser.add_argument("--directory", type=Path, default=ANDROID / "build/fixture-tls",
+                        help="fixture-tls: where to write the CA, server certificate and key")
     args = parser.parse_args()
     shard = None
     if args.shard:
@@ -440,6 +507,8 @@ def main() -> int:
         shard = (int(match[1]), int(match[2]))
     if shard and (args.command != "integration" or args.offline_restart_only or args.live_restart_only):
         parser.error("--shard only applies to the full integration run")
+    if args.tls != "full" and args.command != "integration":
+        parser.error("--tls only applies to integration")
     if (args.offline_restart_only or args.live_restart_only) and args.command != "integration":
         parser.error("restart-only flags require integration")
     if args.serial:
@@ -452,6 +521,10 @@ def main() -> int:
         elif args.command == "build":
             prepare()
             gradle(":app:assembleDebug", ":app:assembleDebugAndroidTest", ":app:lintDebug")
+        elif args.command == "assemble":
+            gradle(":app:assembleDebug", ":app:assembleDebugAndroidTest")
+        elif args.command == "fixture-tls":
+            fixture_tls(args.directory)
         elif args.command == "install":
             adb("install", "-r", str(ANDROID / "app/build/outputs/apk/debug/app-debug.apk"), serial=args.serial)
             adb(
@@ -463,7 +536,8 @@ def main() -> int:
                 serial=args.serial,
             )
         elif args.command == "integration":
-            integration(restart_only=args.offline_restart_only, live_restart_only=args.live_restart_only, shard=shard)
+            integration(restart_only=args.offline_restart_only, live_restart_only=args.live_restart_only, shard=shard,
+                        tls=args.tls)
         else:
             # Tests install/run the packaged APK and exercise App.getInfo through
             # the real bridge, including offline reopening and locale persistence.

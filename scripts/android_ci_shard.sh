@@ -5,6 +5,8 @@
 set -u
 shard=$1
 count=$2
+# full: every TLS twin; transport: TLS twins of transport classes only.
+tls=${3:-full}
 code=0
 mkdir -p android/build
 adb logcat -v threadtime > android/build/emulator.log 2>&1 &
@@ -21,7 +23,7 @@ trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 if [ "$shard" = 0 ]; then python scripts/android.py smoke || code=$?; fi
-if [ "$code" = 0 ]; then python scripts/android.py integration --shard "$shard/$count" || code=$?; fi
+if [ "$code" = 0 ]; then python scripts/android.py integration --shard "$shard/$count" --tls "$tls" || code=$?; fi
 if [ "$code" = 0 ] && [ "$shard" = 0 ]; then
   python scripts/android.py install && adb exec-out screencap -p > android/build/startup.png || code=$?
 fi

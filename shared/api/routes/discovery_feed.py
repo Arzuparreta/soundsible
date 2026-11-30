@@ -101,7 +101,7 @@ def _section_slug(prefix: str, text: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "_", folded).strip("_")[:44]
     if slug and all(ord(ch) < 128 for ch in folded):
         return f"{prefix}_{slug}"
-    digest = hashlib.sha1(text.strip().casefold().encode("utf-8")).hexdigest()[:8]
+    digest = hashlib.sha1(text.strip().casefold().encode("utf-8"), usedforsecurity=False).hexdigest()[:8]
     return f"{prefix}_{slug}_{digest}" if slug else f"{prefix}_{digest}"
 
 

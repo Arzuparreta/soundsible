@@ -24,7 +24,7 @@ jobs:
     permissions:
       contents: read
       checks: read
-      # To dispatch Android development for the commit being released.
+      # To read the tagged commit's CI runs, and dispatch one on a dry run.
       actions: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -58,9 +58,10 @@ jobs:
           scripts/ci_retry.sh -- python -m pip install -r requirements.txt
       - name: Verify gates and plan the build
         run: python scripts/android_release.py plan
-      # Runs beside this job; `stage` waits for it at the end.
-      - name: Request this commit's Android checks
-        run: python scripts/android_release.py android-checks
+      # A dry run on main asks for a full-scope CI run of the commit; on a tag,
+      # release-tag.yml already started CI. `stage` waits for its gate.
+      - name: Request this commit's full-scope CI
+        run: python scripts/android_release.py ci
       - name: Restore permanent signing identity
         env:
           SIGNING_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
