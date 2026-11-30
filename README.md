@@ -31,13 +31,16 @@ open source (MIT).
 
 ## How it works
 
-- **Server -** the Soundsible engine. It searches, downloads, stores your
+- **Server -** The Soundsible engine. It searches, downloads, stores your
+
   library and serves the player
-- **Clients -** PWA, native Android is an alpha
-- **Sources -** YouTube and YouTube Music — played straight away or
+- **Clients -** PWA, native android is an alpha
+- **Sources -** YT and YT Music, played straight away or
+
   downloaded to the server
-- **Your data** — library, playlists, favourites, history and recommendations
-  stay on the server, separately for each account
+- **Your data -**  Library, playlists, favourites, history and recommendations
+
+  stay on your server, separately for each account
 
 ## Features
 
