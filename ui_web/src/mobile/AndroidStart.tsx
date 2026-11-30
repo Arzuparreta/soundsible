@@ -250,6 +250,7 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
     event?.preventDefault();
     if (busy()) return;
     setBusy(true); setError(''); reset();
+    const owner = epoch;
     try {
       const invitation = nativeInviteLink(origin().trim());
       const next = await engine.configure({ origin: invitation?.origin ?? origin().trim() });
@@ -257,7 +258,8 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
       if (invitation) { setNeedsLogin(false); setInviteToken(invitation.token); }
       else await resolveIdentity();
     } catch { setError(t('android.connectFailed')); }
-    finally { setBusy(false); }
+    // A sign out during this attempt owns the busy state from then on.
+    finally { if (owner === epoch) setBusy(false); }
   }
   // This phone's registration with Core, so a resumed session can be handed to it.
   const [device, setDevice] = createSignal<NativeDeviceState | null>(null);
@@ -312,6 +314,7 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
   async function pair(target: PairingTarget) {
     if (busy()) return;
     setBusy(true); setError(''); reset();
+    const owner = epoch;
     try {
       const next = await engine.configure({ origin: target.origin });
       generation = next.generation; bindPrograms(); useEngine(next); setServer(next.origin); setOrigin(next.origin);
@@ -320,7 +323,7 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
       await resolveIdentity();
     } catch (failure) {
       setError(failure instanceof PairingError ? t(`android.pairing.${failure.reason}`) : t('android.connectFailed'));
-    } finally { setBusy(false); }
+    } finally { if (owner === epoch) setBusy(false); }
   }
   async function scanPairing() {
     if (busy()) return;
@@ -354,7 +357,9 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
     await resolveIdentity();
   }
   async function leave(forget: boolean) {
-    if (busy()) return;
+    // The player is already usable while the startup account check runs, so a
+    // signed-in account can leave then; `reset` discards the check.
+    if (busy() && !user()) return;
     setBusy(true); reset(); setError('');
     try { await request('/api/auth/logout', { method: 'POST', timeoutMs: 3000 }); }
     catch { /* Local credential removal also works when the engine is offline. */ }
