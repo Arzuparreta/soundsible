@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soundsible CI audit</title>
+<style>
+:root{
+  color-scheme: light;
+  --bg:#f7f7f5; --surface:#ffffff; --surface-2:#f0f0ed; --border:#dcdcd6;
+  --text:#191919; --text-2:#5e5e5a; --text-3:#85857f;
+  --run:#257de0; --run-2:#9cc3f0; --queue:#c9c9c2; --new:#008a17; --new-2:#9ed3a7;
+  --cut:#b8322e; --warn:#a86a00; --accent:#6a4ce2;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme: dark;
+    --bg:#141414; --surface:#1c1c1c; --surface-2:#242424; --border:#333331;
+    --text:#efefef; --text-2:#a8a8a2; --text-3:#7a7a75;
+    --run:#338ced; --run-2:#2a4f7a; --queue:#4a4a46; --new:#0aac23; --new-2:#235c2d;
+    --cut:#eb6263; --warn:#e0a33a; --accent:#9887ef;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#141414; --surface:#1c1c1c; --surface-2:#242424; --border:#333331;
+  --text:#efefef; --text-2:#a8a8a2; --text-3:#7a7a75;
+  --run:#338ced; --run-2:#2a4f7a; --queue:#4a4a46; --new:#0aac23; --new-2:#235c2d;
+  --cut:#eb6263; --warn:#e0a33a; --accent:#9887ef;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 var(--sans)}
+main{max-width:1120px;margin:0 auto;padding:32px 16px 80px}
+h1{font-size:28px;margin:0 0 4px;letter-spacing:-.01em}
+h2{font-size:21px;margin:48px 0 8px;padding-top:8px;border-top:1px solid var(--border)}
+h3{font-size:16px;margin:24px 0 6px}
+p{margin:6px 0 10px;max-width:78ch}
+.sub{color:var(--text-2);margin:0 0 20px}
+code,.mono{font-family:var(--mono);font-size:.88em}
+code{background:var(--surface-2);padding:1px 5px;border-radius:4px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:16px 0}
+.kpi .n{font-size:30px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.kpi .l{color:var(--text-2);font-size:13px}
+.kpi .d{font-size:13px;margin-top:4px}
+.arrow{color:var(--text-3)}
+.good{color:var(--new)} .bad{color:var(--cut)} .warn{color:var(--warn)}
+nav{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin:8px 0 4px}
+nav a{color:var(--text-2)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+th{color:var(--text-2);font-weight:600;font-size:12.5px;white-space:nowrap}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tablewrap{overflow-x:auto;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+.tablewrap table th:first-child,.tablewrap table td:first-child{padding-left:12px}
+.tag{display:inline-block;font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:999px;border:1px solid var(--border);color:var(--text-2);white-space:nowrap}
+.tag.cut{color:var(--cut);border-color:currentColor}
+.tag.new{color:var(--new);border-color:currentColor}
+.tag.warn{color:var(--warn);border-color:currentColor}
+.tag.dec{color:var(--accent);border-color:currentColor}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;color:var(--text-2);margin:6px 0 10px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+.gantt{position:relative;overflow-x:auto}
+.gantt svg{display:block}
+.tip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12.5px;box-shadow:0 4px 18px rgba(0,0,0,.18);display:none;z-index:9;max-width:320px}
+.tip b{display:block;margin-bottom:2px}
+.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.lane h4{margin:0 0 4px;font-size:14px}
+.lane .trig{font-size:12px;color:var(--text-2);margin-bottom:8px}
+.job{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:5px 8px;border-radius:6px;background:var(--surface-2);margin:4px 0}
+.job .t{font-family:var(--mono);font-size:12px;color:var(--text-2);white-space:nowrap}
+.job.crit{outline:2px solid var(--cut)}
+.job.gone{text-decoration:line-through;color:var(--text-3)}
+.job.newjob{outline:1px dashed var(--new)}
+.note{font-size:13px;color:var(--text-2)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.finding{border-left:3px solid var(--border);padding:2px 0 2px 12px;margin:14px 0}
+.finding h3{margin:0 0 4px}
+.finding.f1{border-color:var(--cut)} .finding.f2{border-color:var(--warn)} .finding.f3{border-color:var(--text-3)}
+ul{margin:6px 0 10px;padding-left:22px} li{margin:3px 0}
+details{margin:8px 0} summary{cursor:pointer;color:var(--text-2)}
+.bar-row{display:grid;grid-template-columns:260px 1fr 70px;gap:10px;align-items:center;font-size:13px;margin:3px 0}
+.bar-row .track{height:14px}
+.bar-row .fill{height:14px;border-radius:0 4px 4px 0;background:var(--run)}
+.bar-row .v{font-variant-numeric:tabular-nums;text-align:right;color:var(--text-2)}
+@media (max-width:640px){.bar-row{grid-template-columns:130px 1fr 54px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Soundsible CI audit</h1>
+<p class="sub">Measured architecture, timings and a proposed rework · 2026-11-30 · data: GitHub Actions API, every run from 2026-11-22 12:02 to 2026-11-30 10:19 UTC (1,000 runs, 934 with job and step timings), plus a local timing of the pre-PR browser rule.</p>
+<nav>
+  <a href="#summary">Summary</a><a href="#today">Architecture today</a><a href="#timeline">Timeline of one push</a>
+  <a href="#minutes">Where runner time goes</a><a href="#findings">Findings</a><a href="#android">Android deep dive</a>
+  <a href="#proposal">Proposal</a><a href="#changes">Change list</a><a href="#release">Release path</a>
+  <a href="#decisions">Decisions</a><a href="#impl">Implementation and validation</a><a href="#method">Method</a>
+</nav>
+
+<h2 id="summary">Summary</h2>
+<div class="kpis">
+  <div class="card kpi"><div class="n">15.2 <span class="arrow">→</span> <span class="good">~8.5</span></div><div class="l">min, push to all checks green (median, PR)</div><div class="d">p90 22.9 → ~10 (estimate)</div></div>
+  <div class="card kpi"><div class="n"><span id="kpi-local">12.6</span> <span class="arrow">→</span> <span class="good">2.0</span></div><div class="l">min, local browser run AGENTS.md asks for before each PR</div><div class="d">measured on this machine (16 cores)</div></div>
+  <div class="card kpi"><div class="n">~31 <span class="arrow">→</span> <span class="good">~14</span></div><div class="l">min, tag pushed to release published</div><div class="d">16.7 min of it is waiting for an identical-tree re-run</div></div>
+  <div class="card kpi"><div class="n">184 <span class="arrow">→</span> <span class="good">~10</span></div><div class="l">runner-min spent on main after each merge</div><div class="d">re-runs of a tree the PR already proved</div></div>
+</div>
+<p><b>Where the day goes.</b> 56 PRs merged in 8 days with 113 pushes to them. Each push waits a median of 15.2 min (p90 22.9) until every check is green, which is about 28 hours of waiting in 8 days. On top of that, the AGENTS.md rule that every PR runs the whole browser suite locally on four profiles costs 12.6 min per PR on this machine, 10.6 of them WebKit with one worker.</p>
+<p><b>What sets the 15 minutes.</b> The Android emulator matrix is the last workflow to finish in <b>60 of 71</b> fully green pushes. Its slowest shard is slow because the AndroidJUnitRunner splits cases by hash, not by duration (one shard runs 10.5 min of tests, another 4.6), and because 190 of its 223 cases are the same test run twice, once over HTTP and once over TLS. The repository's own Android policy (<code>docs/internal/android/HANDOFF.md</code>, "Test pyramid") already says HTTP only unless the code touches transport, with full TLS in the final regression. CI does not follow it.</p>
+<p><b>What makes the tail long.</b> Every push queues 32 jobs. After each merge, main re-runs CI, Android and Desktop Build on a tree identical to the PR head that was just tested (the ruleset requires branches to be up to date). PR pushes that start while those main runs are busy wait a median 6.3 min for runners (p90 11.2) instead of 1.7.</p>
+<p><b>The proposal</b> keeps every test case and every check in the pipeline. It changes <i>where</i> each runs: one workflow with one change filter and one required gate; PRs run each primitive once at the cheapest level that proves it; main runs only what publishes; the nightly run, release PRs and tags run the full cross product. Estimates are marked as such and are validated on the implementation PR.</p>
+
+<h2 id="today">Architecture today</h2>
+<p>Eleven workflow files. Five of them start on a pull request that changes <code>ui_web/**</code> or <code>shared/**</code>, which is most pull requests. Each has its own path filter, its own concurrency group and its own copy of the setup steps. Only CI's ten checks and <code>impact_label</code> are required by the ruleset <span class="mono">Docker deployment gate</span> (strict: branch must be up to date). Times are median job durations on pull requests; the red outline is the job that usually finishes last.</p>
+<div class="lanes" id="lanes-today"></div>
+<p class="note">Not on pull requests: <code>release-tag.yml</code> (merged release PR → tag → dispatches <code>release.yml</code> and <code>ci.yml</code> on the tag), <code>release.yml</code> (Windows installers, signed Android alpha, iOS IPA, GitHub Release), <code>android-release.yml</code> (called by Release), <code>ios-altstore-pal.yml</code> (never executed, see AGENTS.md), <code>ui-snapshots.yml</code> (manual). Nightly: <code>ci.yml</code> on schedule.</p>
+
+<h2 id="timeline">Timeline of one pull-request push</h2>
+<p>A PR that touches <code>ui_web/**</code> and <code>shared/**</code>. Grey = median wait for a runner, blue = median run time, the tick = p90 end. The dashed line is the measured median time to all checks green.</p>
+<div class="legend"><span><span class="sw" style="background:var(--queue)"></span>waiting for a runner (median)</span><span><span class="sw" style="background:var(--run)"></span>running (median)</span><span><span class="sw" style="background:var(--new)"></span>proposed (estimate)</span><span>│ p90 end</span></div>
+<div class="card gantt" id="gantt-today"></div>
+
+<h2 id="minutes">Where runner time goes</h2>
+<p>Runner minutes in the 8-day window, by workflow and event: 33,241 in total. Runs on <code>push</code> to main and the Android <code>workflow_dispatch</code> runs (feature-branch debugging and the release re-dispatch) are 43 % of it, and they compete with pull requests for the same runner pool. The account ran up to 42 jobs at once in the window.</p>
+<div class="card" id="bars-minutes"></div>
+
+<h3>Job table (pull requests, successful first attempts)</h3>
+<div class="tablewrap"><table id="jobtable"><thead><tr><th>Workflow</th><th>Job</th><th class="num">runs</th><th class="num">median min</th><th class="num">p90 min</th><th class="num">queue p90</th><th>required</th></tr></thead><tbody></tbody></table></div>
+
+<h2 id="findings">Findings</h2>
+<p>Ordered by how much wall time they cost. Red: on the critical path of most pushes. Amber: adds wait or cost every day. Grey: waste with small time cost.</p>
+
+<div class="finding f1"><h3>F1 · Android shards are split by hash, not by duration</h3>
+<p><code>scripts/android.py integration</code> passes <code>shardIndex</code>/<code>numShards</code> to AndroidJUnitRunner, which assigns cases by the hash of their name. Measured on run 46396015991: test time per shard 5.4 / 8.3 / 10.5 / 6.0 / 4.6 / 5.8 / 7.2 / 7.8 min. The job finishes when shard 2 does. A split by measured class duration gives 6.9 min on every shard with the same 223 cases (−3.6 min on the critical path, no coverage change).</p></div>
+
+<div class="finding f1"><h3>F2 · Every Android feature test runs twice, over HTTP and over TLS</h3>
+<p>95 pairs <code>httpX</code>/<code>tlsX</code> (190 of 223 cases, 48 of 55.5 emulator minutes). The TLS variant tests the transport, not the feature. <code>HANDOFF.md</code> step 3 already prescribes HTTP only unless the code touches EngineConnection, TLS, sockets, WebRTC/relay or streaming/Range, with full TLS in the final regression. Keeping both variants for transport classes and HTTP only for the rest removes 17.4 emulator minutes per PR push (55.5 → 38.1); full TLS stays on nightly, release PRs and tags.</p></div>
+
+<div class="finding f1"><h3>F3 · Each Android shard does its setup serially before the first test</h3>
+<p>Per shard (run 46396015991, shard 2): 1.5 min of setup steps, emulator boot 0.8 min, three fixture engines 1.15 min, Gradle compile 2.7 min (111 tasks executed, 14 from cache), then tests. Compiling does not need the emulator or the fixtures, so the three can run at the same time. Gradle's cache barely hits because the fixture CA is generated per run and written into <code>app/src/debug/res</code>, which invalidates resource merging and everything after it.</p></div>
+
+<div class="finding f1"><h3>F4 · Main re-runs everything on a tree that was already tested</h3>
+<p>The ruleset requires a branch to be up to date before merge, so the merge commit's tree equals the PR head's tree. Main then re-runs CI (median 15.3 min), Android (14.6) and Desktop Build x64+arm64 (17.2): 184 runner-min per merge. Those runs are only a real backstop for Android and Desktop, because those checks are not required and auto-merge does not wait for them. PR pushes that start while main runs are busy wait a median 6.3 min for runners (p90 11.2) against 1.7 (p90 3.0) otherwise (21 of 121 pushes).</p></div>
+
+<div class="finding f1"><h3>F5 · The pre-PR local browser rule repeats CI's slowest suite on the developer's machine</h3>
+<p>AGENTS.md asks for the whole Playwright suite on four profiles before every PR that touches <code>ui_web/</code>. Measured here: chromium-mobile + chromium-desktop with local parallel workers 2.0 min; webkit-mobile + webkit-desktop in the Playwright image with <code>--workers=1</code> 10.6 min (514 passed, 1 failed: <code>tv.spec.ts:291</code> on webkit-desktop, which passes in CI). CI then runs the same suite again on 8 runners. Its stated reason, catching specs that assert behaviour the PR changed, is covered by the 2-minute Chromium run: a spec that asserts behaviour the PR changed fails on every engine, not only on WebKit.</p></div>
+
+<div class="finding f2"><h3>F6 · Releases wait 17 minutes for a re-run of a tested tree</h3>
+<p>The tag points at the release PR's merge commit. <code>android_release.py</code> dispatches Android development on the tag and <code>release-tag.yml</code> dispatches all of CI on the tag, and the alpha job's "Stage the verified APK" step waits a median 16.7 min (p90 22.3) for them. The job's own work is about 7 min. CI's tag run also waits for runners: median queue 3–8 min per job, because it starts at the same moment as Release (Windows ×2, Android, iOS).</p></div>
+
+<div class="finding f2"><h3>F7 · The browser matrix leaves one 7.9-minute shard</h3>
+<p>8 jobs, 39 job-min of tests. chromium-desktop runs in a single shard (7.85 min median), the next slowest is 5.75. Once Android is fixed, CI's browser job becomes the critical path at ~9 min unless chromium-desktop gets a second shard. Each job also spends ~0.5 min starting the Playwright container and installing.</p></div>
+
+<div class="finding f2"><h3>F8 · Windows packaging runs on every <code>ui_web</code> and <code>shared</code> change</h3>
+<p>Desktop Build x64 runs on 97 of the 121 PR pushes (10.9 min median: sidecar with PyInstaller 2.5, Tauri bundle 3.8, three packaged smokes 2.6, setup 3). It is not required, but the completion rule waits for it, so it is the critical path whenever Android does not run. Its subject is the packaging (PyInstaller, Tauri, NSIS, the installed app's window); the logic it carries is tested by pytest and the browser suite.</p></div>
+
+<div class="finding f2"><h3>F9 · Release PRs run the full matrix on a version bump</h3>
+<p>8 release PRs in the window, 9–28 min each, then the tag runs it all again (F6). One of the two full runs is redundant; which one is kept matters for F6.</p></div>
+
+<div class="finding f3"><h3>F10 · Checks that never fail, and duplicates</h3>
+<ul>
+<li><code>security</code>: <code>bandit … || true</code> — the job cannot fail; the report is printed and never read. It is also listed in <code>android_release.py</code> <code>CHECKS</code>, so releases wait for it.</li>
+<li>Desktop Shell CI <code>desktop_engine_smoke</code> runs <code>test_desktop_engine_smoke_python</code>, which CI's <code>tests</code> already runs (it is in <code>tests/</code>, not skipped).</li>
+<li><code>lint</code>, <code>version_consistency</code> and <code>security</code> are three runners, each installing <code>requirements-dev.txt</code> to run one command.</li>
+<li><code>browser_image</code> is a job of its own (two copies: CI and Desktop Shell CI) to read one version out of <code>package-lock.json</code>; it adds a runner hop before every browser job (queue p90 2.75 min).</li>
+<li>The coverage floor is 55 %; the measured total is 82 %. The gate cannot fail on any realistic regression.</li>
+</ul></div>
+
+<div class="finding f3"><h3>F11 · pytest is bounded by four workers on a long tail</h3>
+<p>3,282 tests, 4.4–8.3 min with <code>-n 4</code> (the CPU varies by runner). The slowest single tests are 50, 34, 34 and 33 s (Android fixture and discovery route tests with real audio). The job comment says most of the time is spent waiting on subprocesses and sockets, so 4 workers on 4 vCPUs leaves the CPU idle.</p></div>
+
+<h2 id="android">Android deep dive</h2>
+<div class="two">
+  <div class="card"><h3 style="margin-top:0">Test minutes per shard, today vs proposed</h3>
+  <div class="legend"><span><span class="sw" style="background:var(--run)"></span>today (hash split, HTTP+TLS)</span><span><span class="sw" style="background:var(--new)"></span>duration split, TLS only for transport classes</span></div>
+  <div id="shards"></div></div>
+  <div class="card"><h3 style="margin-top:0">One shard, minute by minute (shard 2, today)</h3>
+  <div id="shardsteps"></div>
+  <p class="note">Proposed: compile in the background while the emulator installs and boots and the fixtures start; the shard starts testing about 2.5 min earlier.</p></div>
+</div>
+<details><summary>Slowest Android cases (run 46396015991)</summary>
+<div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Case</th><th class="num">seconds</th></tr></thead><tbody>
+<tr><td>PodcastDirectoryTest.httpDirectoryFollowAndAcquire</td><td class="num">93.9</td></tr>
+<tr><td>PodcastDirectoryTest.tlsDirectoryFollowAndAcquire</td><td class="num">93.7</td></tr>
+<tr><td>CarEventsTest.httpBackgroundSubscriptions</td><td class="num">74.4</td></tr>
+<tr><td>DjSharedTempoTest.bothDecksMeetAtASharedTempoAndTheirKicksSoundTogether</td><td class="num">73.9</td></tr>
+<tr><td>DjSharedTempoTest.incomingDeckAloneKeepsItsKicksOnTheOutgoingOnes</td><td class="num">73.6</td></tr>
+<tr><td>CarEventsTest.tlsBackgroundSubscriptions</td><td class="num">71.8</td></tr>
+<tr><td>DeviceReconnectTest.tlsDeviceReconnect / httpDeviceReconnect</td><td class="num">62.0 / 60.0</td></tr>
+<tr><td>ProgramMixOutputTest.tlsFullLongBlend / httpFullLongBlend</td><td class="num">56.2 / 55.5</td></tr>
+</tbody></table></div>
+<p class="note">Median case 9.4 s. Cases over 60 s are 7 of 223. Making those faster is test work, outside this rework.</p></details>
+
+<h2 id="proposal">Proposal</h2>
+<p>Principle: each primitive is proven once per pull request, at the cheapest level that proves it; the full cross product (every engine × viewport, every Android case × transport, both Windows architectures, cache-free Docker) runs on the nightly run, on release PRs and on tags. Nothing is deleted from the suites except the checks in F10.</p>
+<div class="lanes" id="lanes-new"></div>
+
+<h3>Timeline of the same push, proposed</h3>
+<div class="legend"><span><span class="sw" style="background:var(--queue)"></span>waiting (median today)</span><span><span class="sw" style="background:var(--new)"></span>running (estimate)</span></div>
+<div class="card gantt" id="gantt-new"></div>
+<p class="note">The estimates come from the measured steps above with the measured part removed or moved; they are not runs. The implementation PR reports the real numbers.</p>
+
+<h3>What runs where</h3>
+<div class="tablewrap"><table>
+<thead><tr><th>Primitive</th><th>Pull request</th><th>Main push</th><th>Nightly (main)</th><th>Release PR and tag</th></tr></thead>
+<tbody>
+<tr><td>Engine logic (pytest, coverage floor)</td><td>all 3,282 tests, 2 runners</td><td>—</td><td>all</td><td>release PR: all · tag: reused</td></tr>
+<tr><td>Static (ruff, version manifests)</td><td>yes</td><td>—</td><td>yes</td><td>yes + tag matches version</td></tr>
+<tr><td>Web unit, typecheck, bundle, payload and rendering budgets, prod startup/PWA</td><td>yes (on UI paths)</td><td>—</td><td>yes</td><td>release PR: yes · tag: reused</td></tr>
+<tr><td>Browser suite: Chromium, WebKit, Firefox × mobile, desktop</td><td>all four profiles + Firefox subset, rebalanced <span class="tag dec">D2</span></td><td>—</td><td>all</td><td>release PR: all · tag: reused</td></tr>
+<tr><td>Docker image amd64 + arm64, Compose contract, deploy smoke</td><td>yes (on image paths)</td><td>publish <code>edge</code> (multi-arch)</td><td>cache-free rebuild</td><td>tag: publish semver + attest</td></tr>
+<tr><td>Android build, lint, JVM tests</td><td>yes (on Android paths)</td><td>seed Gradle cache</td><td>yes</td><td>release PR: yes · tag: signed build</td></tr>
+<tr><td>Android emulator, feature cases</td><td>HTTP, 8 shards by duration <span class="tag dec">D1</span></td><td>—</td><td>HTTP + TLS</td><td>release PR: HTTP + TLS · tag: reused</td></tr>
+<tr><td>Android emulator, transport classes</td><td>HTTP + TLS</td><td>—</td><td>HTTP + TLS</td><td>HTTP + TLS</td></tr>
+<tr><td>Android restart protocols, offline smoke</td><td>yes (shard 0)</td><td>—</td><td>yes</td><td>yes + signed upgrade acceptance</td></tr>
+<tr><td>Windows packaging x64 (PyInstaller, Tauri, installer UI smoke)</td><td>on packaging paths <span class="tag dec">D3</span></td><td>— (Rust cache seeded nightly)</td><td>x64 + arm64</td><td>release PR: x64 · tag: x64 + arm64 installers</td></tr>
+<tr><td>Desktop shell UI (Playwright)</td><td>yes (on shell paths)</td><td>—</td><td>yes</td><td>yes</td></tr>
+<tr><td>iOS kit + archive</td><td>on <code>ios/**</code></td><td>—</td><td>yes</td><td>tag: IPA</td></tr>
+<tr><td>Impact label</td><td>yes</td><td>—</td><td>—</td><td>yes</td></tr>
+</tbody></table></div>
+
+<h2 id="changes">Change list</h2>
+<p>Gain is minutes off the median time to green of a full-scope PR push unless stated. "Coverage" says what stops running on pull requests and where it still runs.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>#</th><th>Change</th><th>Gain</th><th>Coverage</th><th>Risk</th></tr></thead>
+<tbody>
+<tr><td>C1</td><td><b>One CI workflow, one change filter, one required gate.</b> <code>ci.yml</code> calls Android, Desktop Build, Desktop Shell and iOS as reusable workflows, gated by the <code>changes</code> outputs. A final <code>gate</code> job requires every job to be success or skipped-by-filter (the pattern <code>ui_accessibility</code> already uses). The ruleset then requires <code>gate</code> + <code>impact_label</code>. Auto-merge waits for Android and Windows.</td><td>enables C2; ~0 by itself</td><td>stronger: Android and Desktop become merge gates</td><td>check names change (<code>android / Emulator shard 0/8</code>); <code>android_release.py</code> <code>CHECKS</code> and its test follow; ruleset edit <span class="tag dec">D4</span></td></tr>
+<tr><td>C2</td><td><b>Main push publishes, nothing else.</b> On push to main: Docker multi-arch <code>edge</code> + attestation and the Gradle cache seed (Android static job). The Rust cache is seeded by the nightly run, which runs on main. Full suites move to the nightly run.</td><td>PR queue: median 6.3 → ~1.7 min when colliding; −174 runner-min per merge</td><td>same tree was proven on the PR (strict up-to-date + C1)</td><td>a semantic conflict between two PRs that both pass cannot appear: strict mode forces a re-run after each merge</td></tr>
+<tr><td>C3</td><td><b>Android shards by measured duration.</b> A committed timing file (from the JUnit evidence the shards already upload) is split by class with longest-first; each shard passes its class list to the runner. A class missing from the file goes to the lightest shard. A test compares the file with the suite.</td><td>−3.6</td><td>none: same 223 cases</td><td>timings drift; refreshed by a script from nightly evidence</td></tr>
+<tr><td>C4</td><td><b>Android TLS scope on PRs.</b> TLS variants run for transport classes only (EngineConnection/Connection, TransportReset, DeviceReconnect, DeviceSession, Live*, DjNetwork, Playback, Offline, CarEvents, Preview). Done with a runner filter, not by editing 70 test files. Nightly, release PRs and tags pass the full set.</td><td>−2.1 (after C3)</td><td>non-transport TLS twins move to nightly/release</td><td>a TLS-only bug in a non-transport feature is found at nightly <span class="tag dec">D1</span></td></tr>
+<tr><td>C5</td><td><b>Android shard setup in parallel.</b> Write the fixture TLS resources first, start <code>assembleDebug</code> + <code>assembleDebugAndroidTest</code> in the background, install and boot the emulator and start the fixtures meanwhile; <code>connectedDebugAndroidTest</code> finds the APKs up to date. Optional follow-up: a fixed, debug-only fixture CA so the Gradle cache hits.</td><td>−1.5 to −2.5</td><td>none</td><td>4 vCPUs shared between Gradle and the emulator boot; measured on the PR</td></tr>
+<tr><td>C6</td><td><b>Browser shards rebalanced.</b> chromium-desktop gets 2 shards; <code>browser_image</code> folds into <code>changes</code>; no other change to the suite.</td><td>keeps CI under Android (−3.5 on that path)</td><td>none</td><td>one more runner per push</td></tr>
+<tr><td>C7</td><td><b>pytest on 2 runners</b> (split by recorded durations), coverage combined in the gate; floor raised from 55 to 80 (measured 82). First try <code>-n 8</code> per runner, since the suite waits on I/O.</td><td>7.3 → ~3.8 on that path</td><td>none; floor gains teeth</td><td>split file needs refreshing (same script as C3)</td></tr>
+<tr><td>C8</td><td><b>Windows packaging scoped to packaging inputs on PRs:</b> <code>desktop-shell/**</code>, <code>requirements*.txt</code>, <code>run.py</code>, <code>soundsible_engine.py</code>, the PyInstaller spec, <code>setup_tool/**</code>, the desktop tests it runs, its workflow. Always on nightly, release PRs and tags.</td><td>−10.9 of wall on PRs where Android does not run; frees a Windows runner</td><td>a <code>shared/**</code> change that breaks the frozen engine (missing hidden import) is found at nightly</td><td><span class="tag dec">D3</span></td></tr>
+<tr><td>C9</td><td><b>Release reuses its proof.</b> The release PR runs the nightly scope. On the tag, <code>android_release.py stage</code> and CI look up the PR that produced the commit and accept its checks when the trees are identical (<code>git rev-parse tag^{tree}</code> = PR head tree), instead of dispatching Android and CI again. The tag still builds and signs the APK, runs the upgrade acceptance, builds both installers and publishes images.</td><td>release: ~31 → ~14 min</td><td>same proof, on the same tree</td><td>falls back to dispatching when no identical tree is found</td></tr>
+<tr><td>C10</td><td><b>Remove what never gates:</b> <code>security</code> (bandit <code>|| true</code>), Desktop Shell <code>desktop_engine_smoke</code> (duplicate of a test in <code>tests</code>), second <code>browser_image</code>; <code>lint</code> + <code>version_consistency</code> become one <code>static</code> job installing only <code>ruff</code>.</td><td>−4 runners per push</td><td>none</td><td>none</td></tr>
+<tr><td>C11</td><td><b>AGENTS.md pre-PR rule:</b> run the Chromium profiles locally (2 min, parallel workers) and the specs you touched; leave WebKit and Firefox to CI, which now answers in ~6 min.</td><td>−10.6 min per UI PR, local</td><td>WebKit still gates every PR in CI</td><td><span class="tag dec">D5</span></td></tr>
+<tr><td>C12</td><td><b>Android workflow concurrency on main</b> no longer cancels in progress (it is only the cache seed after C2), so the release gate never meets a cancelled run.</td><td>removes a release re-dispatch cause</td><td>none</td><td>none</td></tr>
+</tbody></table></div>
+
+<h2 id="release">Release path</h2>
+<div class="two">
+<div class="card"><h3 style="margin-top:0">Today</h3>
+<ol>
+<li>Release PR: full matrix, 9–28 min.</li>
+<li>Merge → <code>release-tag.yml</code> tags and dispatches <code>release.yml</code> + <code>ci.yml</code> on the tag.</li>
+<li>CI on tag: full matrix again (jobs queue 3–8 min).</li>
+<li>Release → <code>android-release.yml</code> dispatches Android development on the tag (8 shards again) and waits 16.7 min median in "Stage".</li>
+<li>Publish after ~31 min (installers 13 min, alpha 23–31 min).</li>
+</ol></div>
+<div class="card"><h3 style="margin-top:0">Proposed</h3>
+<ol>
+<li>Release PR: nightly scope (full TLS, all profiles, Windows), ~10 min.</li>
+<li>Merge → tag, as today.</li>
+<li>CI on tag: version check, semver image publish, attestation. Test checks reused by tree identity.</li>
+<li>Android alpha: signed build, verify, upgrade acceptance (~7 min), no dispatch, no wait.</li>
+<li>Publish after ~14 min (bounded by the Windows installers, 13 min).</li>
+</ol></div>
+</div>
+
+<h2 id="decisions">Decisions for you</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>#</th><th>Question</th><th>My recommendation</th><th>What the other answer costs</th></tr></thead>
+<tbody>
+<tr><td>D1</td><td>Android on PRs: TLS twins only for transport classes (C4)?</td><td>Yes. It is the policy already written in the Android handoff; TLS twins run nightly and on every release PR.</td><td>Keep all TLS twins: shard ~2.1 min longer (~10.6 instead of ~8.5); C3 and C5 still apply.</td></tr>
+<tr><td>D2</td><td>Browser suite on PRs: all four profiles (rebalanced), or the diagonal webkit-mobile + chromium-desktop + Firefox subset with the full set nightly and on release PRs?</td><td>All four profiles. After C6 the suite is not on the critical path, and the screenshot baselines exist per engine and viewport.</td><td>Diagonal: 4 fewer runners per push, no wall-time gain while Android is the critical path.</td></tr>
+<tr><td>D3</td><td>Windows packaging on PRs only for packaging inputs (C8)?</td><td>Yes, with <code>setup_tool/**</code> and the PyInstaller spec in the list.</td><td>Keep on <code>shared/**</code>: backend-only PRs keep a ~11 min check.</td></tr>
+<tr><td>D4</td><td>Change the ruleset to require <code>gate</code> + <code>impact_label</code> (C1). It is a GitHub setting; I would apply it with <code>gh api</code> only when you say so, after the PR's gate is green.</td><td>Yes, once the PR's <code>gate</code> has run green.</td><td>Keep ten required names: every rename needs a ruleset edit, and Android/Desktop stay non-blocking for auto-merge, so C2 is unsafe.</td></tr>
+<tr><td>D5</td><td>Replace the four-profile local rule in AGENTS.md (C11)?</td><td>Yes: Chromium profiles locally, WebKit in CI.</td><td>10.6 min per UI PR on this machine, plus a WebKit run that can fail locally where CI passes.</td></tr>
+<tr><td>D6</td><td>Keep strict "branch must be up to date" in the ruleset?</td><td>Yes. It is what makes C2 safe. GitHub's merge queue is offered for organization-owned repositories, not for a personal account's.</td><td>Off: no re-run after another merge, but then main must re-run everything (no C2).</td></tr>
+</tbody></table></div>
+
+<h2 id="impl">Implementation and validation</h2>
+<p>One PR from a branch off <code>origin/main</code> with the whole rework; this audit file stays on its own branch and is not part of it. Impact label <code>impact:none</code> (CI only, nothing a user can observe).</p>
+<ol>
+<li><code>ci.yml</code>: <code>changes</code> (+ browser image output, + android/desktop/shell/ios filters), <code>static</code>, <code>tests</code> ×2, <code>ui_build</code>, browser matrix (C6), Docker jobs, reusable-workflow calls, <code>gate</code>; main push = publish + seeds; schedule = full scope.</li>
+<li><code>android-build.yml</code>, <code>desktop-build.yml</code>, <code>desktop-shell.yml</code>, <code>ios-build.yml</code>: <code>workflow_call</code> with a <code>scope</code> input (<code>pr</code>/<code>full</code>); workflow-level PR triggers removed; manual dispatch kept.</li>
+<li><code>scripts/android.py</code>, <code>scripts/android_ci_shard.sh</code>: duration split (C3), TLS scope (C4), parallel setup (C5); timing file + refresh script; tests in <code>tests/</code> for the split and the scope list.</li>
+<li><code>scripts/android_release.py</code> + <code>release-tag.yml</code> + <code>ci.yml</code> tag path: tree-identity reuse (C9), new check names, <code>security</code> removed from <code>CHECKS</code>; <code>tests/test_android_release.py</code> updated.</li>
+<li>AGENTS.md pre-PR rule (C11) and <code>docs/internal/audits/</code> note with the measured before/after.</li>
+</ol>
+<p><b>Validation on GitHub:</b> PR pushes with full scope forced (a no-op touch of <code>ui_web</code> and <code>shared</code>) to measure time to green; one <code>workflow_dispatch</code> of the nightly scope on the branch; a dry run of <code>android-release.yml</code> on main is not possible before merge, so the tree-identity lookup gets unit tests against recorded API responses plus the fallback path. Every Android case must appear in the nightly-scope JUnit evidence (223) and in the PR-scope evidence minus the listed TLS twins; a test asserts it.</p>
+
+<h2 id="method">Method</h2>
+<ul>
+<li>Runs: <code>GET /repos/Arzuparreta/soundsible/actions/runs</code> from 2026-11-22 12:02 to 2026-11-30 10:19 UTC (the API's 1,000-run limit). Jobs and steps: <code>/actions/runs/{id}/jobs?filter=all</code> for 934 runs. Statistics use successful first attempts.</li>
+<li>Time to green: for each PR head SHA with all workflows successful on the first attempt (71), first run created → last job completed.</li>
+<li>Queue: job <code>started_at − created_at</code>. Concurrency: overlap of job intervals across all runs (peak 42).</li>
+<li>Android cases: JUnit XML uploaded by the 8 shards of run 46396015991 (2026-11-30). Shard phases: log of job "Emulator shard 2/8".</li>
+<li>pytest, ui_build, browser and Windows phases: logs of the latest successful PR run of each.</li>
+<li>Base syncs: 11 merge-from-main commits in 6 of 56 PRs, no force-pushes.</li>
+<li>Local: this machine (16 cores), <code>ui_web</code> at <code>3837c58d</code>, the exact commands in AGENTS.md.</li>
+</ul>
+</main>
+<div class="tip" id="tip"></div>
+<script>
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const tip = document.getElementById('tip');
+function showTip(e, html){ tip.innerHTML = html; tip.style.display='block'; const x=Math.min(e.clientX+14, innerWidth-330); tip.style.left=x+'px'; tip.style.top=(e.clientY+14)+'px'; }
+function hideTip(){ tip.style.display='none'; }
+
+/* ---------- lanes ---------- */
+const today = [
+ {w:'CI · ci.yml', t:'every PR, push to main, tag, nightly; jobs gated by paths-filter', jobs:[
+   ['changes','0.1'],['browser_image','0.1'],['lint','0.4'],['security (never fails)','0.6'],['version_consistency','0.1'],
+   ['tests (pytest -n 4 + coverage)','7.3'],['docker','1.6'],['docker_arm64','0.8'],['community_docker','0.4'],['ui_build','5.3'],
+   ['ui_accessibility_profiles ×8','2.3–7.9'],['ui_accessibility (aggregator)','0.1'],['publish / attest_image (main, tag)','5.7']]},
+ {w:'Android development', t:'ui_web/**, shared/**, android/**, … (path filter); main cancels in progress', jobs:[
+   ['Build, lint and unit tests','3.7'],['Emulator shard 0–7/8 (API 36) ×8','9.9–14.9','crit']]},
+ {w:'Desktop Build', t:'ui_web/**, shared/**, player/**, desktop-shell/**, …', jobs:[
+   ['build-windows-x64 (PR)','10.9'],['build-windows-arm64 (main)','16.1'],['attest-windows (main)','0.3']]},
+ {w:'Desktop Shell CI', t:'same paths as Desktop Build', jobs:[
+   ['desktop_engine_smoke (duplicate)','0.5'],['browser_image','0.1'],['desktop_shell_ui','0.8']]},
+ {w:'iOS', t:'ios/** only', jobs:[['kit (Linux Swift)','0.9'],['app (macOS archive)','1.3']]},
+ {w:'PR guardrails', t:'PR open, push, label change', jobs:[['impact_label','0.1']]},
+];
+const proposed = [
+ {w:'CI · ci.yml (single entry point)', t:'one changes job decides every scope; one required gate', jobs:[
+   ['changes (+ browser image)','0.2'],['static (ruff + version)','0.4','new'],['tests 1/2, 2/2','~3.8','new'],['docker, docker_arm64','1.6 / 0.8'],
+   ['ui_build','5.3'],['browser profiles ×9 (chromium-desktop split)','≤ ~6'],['gate (required)','0.1','new'],
+   ['security','—','gone'],['lint / version_consistency','merged','gone'],['browser_image','merged','gone']]},
+ {w:'↳ android (workflow_call)', t:'scope=pr: HTTP + transport TLS; scope=full: everything', jobs:[
+   ['Build, lint and unit tests','3.7'],['Emulator shard ×8, duration split, parallel setup','~8.5','new']]},
+ {w:'↳ desktop (workflow_call)', t:'PR: packaging inputs only · nightly/release: x64 + arm64', jobs:[
+   ['build-windows-x64','10.9 when packaging changes'],['desktop_shell_ui','0.8'],['desktop_engine_smoke','—','gone']]},
+ {w:'↳ ios (workflow_call)', t:'ios/** only', jobs:[['kit','0.9'],['app','1.3']]},
+ {w:'Main push', t:'tree already proven on the PR', jobs:[['publish edge + attest','5.7'],['seed Gradle cache (Android static)','3.7'],['re-run of suites','—','gone']]},
+ {w:'Nightly · release PR · tag', t:'full cross product; tag reuses release PR proof by tree identity', jobs:[
+   ['everything, scope=full','~11'],['tag: images, signed APK, installers, IPA','~14']]},
+];
+function lanes(el, data){
+  el.innerHTML = data.map(l => `<div class="card lane"><h4>${l.w}</h4><div class="trig">${l.t}</div>${
+    l.jobs.map(j=>`<div class="job ${j[2]==='crit'?'crit':j[2]==='gone'?'gone':j[2]==='new'?'newjob':''}"><span>${j[0]}</span><span class="t">${j[1]}</span></div>`).join('')}</div>`).join('');
+}
+lanes(document.getElementById('lanes-today'), today);
+lanes(document.getElementById('lanes-new'), proposed);
+
+/* ---------- gantt ---------- */
+// [group, name, start(queue begins), queue, run, p90end]
+const gToday = [
+ ['CI','changes',0,.03,.12,.27],['CI','browser_image',0,.03,.08,.2],['CI','lint',0,.03,.42,.5],['CI','security',0,.03,.63,.75],
+ ['CI','version_consistency',0,.03,.12,.2],['CI','tests',0,.03,7.25,8.9],['CI','docker',.15,.03,1.62,1.9],['CI','docker_arm64',.15,.08,.77,1],
+ ['CI','ui_build',.2,.03,5.33,6.5],
+ ['CI','chromium-desktop 1/1',.2,.53,7.85,9.4],['CI','webkit-mobile 1/2',.2,.38,5.75,7.2],['CI','webkit-desktop 1/2',.2,.5,5.15,6.1],
+ ['CI','chromium-mobile 1/2',.2,.37,4.9,5.9],['CI','webkit-desktop 2/2',.2,.68,4.82,5.8],['CI','webkit-mobile 2/2',.2,.38,4.72,5.9],
+ ['CI','chromium-mobile 2/2',.2,.48,3.45,4.3],['CI','firefox-desktop',.2,.5,2.32,2.8],['CI','ui_accessibility',8.6,.03,.05,9.5],
+ ['Android','Build, lint, unit',0,.03,3.73,4.3],
+ ['Android','Shard 0',0,.03,12.07,13.4],['Android','Shard 1',0,.03,12.23,13.7],['Android','Shard 2',0,.03,14.9,16.6],['Android','Shard 3',0,.03,11.83,12.9],
+ ['Android','Shard 4',0,.03,9.85,10.9],['Android','Shard 5',0,.03,11.96,12.7],['Android','Shard 6',0,.03,13.03,14],['Android','Shard 7',0,.03,12.71,14.2],
+ ['Desktop','build-windows-x64',0,.03,10.88,12.5],
+ ['Desktop Shell','desktop_engine_smoke',0,.03,.45,.55],['Desktop Shell','desktop_shell_ui',.11,.03,.75,.9],
+ ['Guardrails','impact_label',0,.03,.07,.1],
+];
+const gNew = [
+ ['CI','changes (+ image)',0,.03,.15,.3],['CI','static',.18,.03,.42,.7],['CI','tests 1/2',.18,.03,3.8,4.6],['CI','tests 2/2',.18,.03,3.8,4.6],
+ ['CI','docker',.18,.03,1.62,1.9],['CI','docker_arm64',.18,.08,.77,1],['CI','ui_build',.18,.03,5.33,6.5],
+ ['CI','chromium-desktop 1/2',.18,.45,4.4,5.2],['CI','chromium-desktop 2/2',.18,.45,4.4,5.2],['CI','webkit-mobile 1/2',.18,.38,5.75,7.2],
+ ['CI','webkit-mobile 2/2',.18,.38,4.72,5.9],['CI','webkit-desktop 1/2',.18,.5,5.15,6.1],['CI','webkit-desktop 2/2',.18,.5,4.82,5.8],
+ ['CI','chromium-mobile 1/2',.18,.37,4.9,5.9],['CI','chromium-mobile 2/2',.18,.48,3.45,4.3],['CI','firefox-desktop',.18,.5,2.32,2.8],
+ ['Android','Build, lint, unit',.18,.03,3.73,4.3],
+ ...[0,1,2,3,4,5,6,7].map(i=>['Android','Shard '+i,.18,.03,8.4,9.6]),
+ ['Desktop','build-windows-x64 (packaging PRs only)',.18,.03,0,0],
+ ['Desktop','desktop_shell_ui',.18,.03,.75,.9],
+ ['Gate','gate',8.65,.03,.1,9.8],['Guardrails','impact_label',0,.03,.07,.1],
+];
+function gantt(el, rows, color, green, maxT){
+  const W = Math.max(el.clientWidth-32, 640), left=230, right=16, rh=17, top=28;
+  const groups = new Set(rows.map(r=>r[0])).size;
+  const H = top + (rows.length+groups)*rh + 26;
+  const x = t => left + (W-left-right)*t/maxT;
+  let s = `<svg width="${W}" height="${H}" role="img" aria-label="timeline">`;
+  for(let t=0;t<=maxT;t+=2){ s+=`<line x1="${x(t)}" x2="${x(t)}" y1="${top-6}" y2="${H-22}" stroke="${css('--border')}" stroke-width="1"/>`+
+    `<text x="${x(t)}" y="${H-8}" font-size="11" text-anchor="middle" fill="${css('--text-3')}">${t} min</text>`; }
+  let prev='', k=0;
+  rows.forEach((r,i)=>{
+    if(r[0]!==prev){ const gy=top+k*rh; s+=`<text x="4" y="${gy+13}" font-size="11.5" font-weight="650" fill="${css('--text-2')}">${r[0]}</text>`; prev=r[0]; k++; }
+    const y=top+k*rh; k++;
+    s+=`<text x="${left-8}" y="${y+12}" font-size="11.5" text-anchor="end" fill="${css('--text')}">${r[1]}</text>`;
+    const qs=x(r[2]), qe=x(r[2]+r[3]), re=x(r[2]+r[3]+r[4]);
+    if(r[4]===0){ s+=`<text x="${x(0)+4}" y="${y+12}" font-size="11" fill="${css('--text-3')}">skipped on UI/shared-only PRs (D3)</text>`; return; }
+    s+=`<g class="hit" data-i="${i}"><rect x="${left-180}" y="${y}" width="${W-left+180}" height="${rh}" fill="transparent"/>`;
+    s+=`<rect x="${qs}" y="${y+3}" width="${Math.max(qe-qs,1)}" height="${rh-6}" fill="${css('--queue')}"/>`;
+    s+=`<rect x="${qe+1}" y="${y+3}" width="${Math.max(re-qe-1,2)}" height="${rh-6}" rx="3" fill="${color}"/>`;
+    if(r[5]) s+=`<line x1="${x(r[5])}" x2="${x(r[5])}" y1="${y+2}" y2="${y+rh-2}" stroke="${css('--text-2')}" stroke-width="1.5"/>`;
+    s+=`</g>`;
+  });
+  s+=`<line x1="${x(green)}" x2="${x(green)}" y1="${top-10}" y2="${H-22}" stroke="${css('--cut')}" stroke-dasharray="4 3" stroke-width="1.5"/>`+
+     `<text x="${x(green)-4}" y="${top-12}" font-size="11.5" text-anchor="end" fill="${css('--cut')}">all green ${green} min (median)</text>`;
+  s+='</svg>';
+  el.innerHTML=s;
+  el.querySelectorAll('.hit').forEach(g=>{ const r=rows[+g.dataset.i];
+    g.addEventListener('mousemove',e=>showTip(e,`<b>${r[0]} · ${r[1]}</b>waits ${r[3].toFixed(2)} min · runs ${r[4].toFixed(2)} min<br>ends ${(r[2]+r[3]+r[4]).toFixed(1)} min (median), p90 ${r[5]} min`));
+    g.addEventListener('mouseleave',hideTip); });
+}
+function drawGantts(){
+  gantt(document.getElementById('gantt-today'), gToday, css('--run'), 15.2, 18);
+  gantt(document.getElementById('gantt-new'), gNew, css('--new'), 8.8, 18);
+}
+
+/* ---------- runner minutes ---------- */
+const minutes = [
+ ['Android · pull_request',10995],['CI · pull_request',5076],['Android · push (main)',5033],['CI · push (main)',3729],
+ ['Android · workflow_dispatch',3638],['Desktop Build · push (main)',1610],['Desktop Build · pull_request',1132],
+ ['Release · tag',734],['CI · tag dispatch',542],['CI · nightly',443],['Desktop Shell · PR + push',214],['iOS · PR + push',81],['PR guardrails',14]];
+function bars(){
+  const max=minutes[0][1];
+  document.getElementById('bars-minutes').innerHTML = minutes.map(m=>`<div class="bar-row" title="${m[0]}: ${m[1].toLocaleString('en')} runner-min"><span>${m[0]}</span><span class="track"><div class="fill" style="width:${100*m[1]/max}%"></div></span><span class="v">${m[1].toLocaleString('en')}</span></div>`).join('');
+}
+
+/* ---------- job table ---------- */
+const jobs = [
+ ['Android','Emulator shard 2/8',70,14.90,16.55,6.00,'no'],['Android','Emulator shard 6/8',70,13.03,13.98,5.47,'no'],['Android','Emulator shard 7/8',70,12.71,14.17,4.60,'no'],
+ ['Android','Emulator shard 1/8',70,12.23,13.70,5.22,'no'],['Android','Emulator shard 0/8',70,12.07,13.37,6.25,'no'],['Android','Emulator shard 5/8',70,11.96,12.68,3.15,'no'],
+ ['Android','Emulator shard 3/8',70,11.83,12.83,4.72,'no'],['Android','Emulator shard 4/8',70,9.85,10.83,5.98,'no'],['Desktop Build','build-windows-x64',97,10.88,12.50,0.25,'no'],
+ ['CI','ui_accessibility_profiles (chromium-desktop 1/1)',73,7.85,9.23,2.97,'via aggregator'],['CI','tests',101,7.25,8.88,2.22,'yes'],
+ ['CI','ui_accessibility_profiles (webkit-mobile 1/2)',73,5.75,7.02,4.93,'via aggregator'],['CI','ui_build',73,5.33,6.25,2.93,'yes'],
+ ['CI','ui_accessibility_profiles (webkit-desktop 1/2)',73,5.15,5.92,2.70,'via aggregator'],['CI','ui_accessibility_profiles (chromium-mobile 1/2)',73,4.90,5.68,3.78,'via aggregator'],
+ ['CI','ui_accessibility_profiles (webkit-desktop 2/2)',73,4.82,5.58,3.03,'via aggregator'],['CI','ui_accessibility_profiles (webkit-mobile 2/2)',73,4.72,5.70,5.55,'via aggregator'],
+ ['Android','Build, lint and unit tests',70,3.73,4.23,1.88,'no'],['CI','ui_accessibility_profiles (chromium-mobile 2/2)',73,3.45,4.05,4.05,'via aggregator'],
+ ['CI','ui_accessibility_profiles (firefox-desktop 1/1)',73,2.32,2.55,4.88,'via aggregator'],['CI','docker',93,1.62,1.85,4.07,'yes'],
+ ['iOS','app',13,1.33,2.38,1.40,'no'],['iOS','kit',13,0.85,0.98,2.10,'no'],['CI','docker_arm64',93,0.77,0.98,1.78,'yes'],
+ ['Desktop Shell','desktop_shell_ui',110,0.75,0.85,1.82,'no'],['CI','security',101,0.63,0.75,2.83,'no'],['Desktop Shell','desktop_engine_smoke',110,0.45,0.53,1.33,'no'],
+ ['CI','lint',101,0.42,0.50,3.15,'yes'],['CI','community_docker',13,0.35,0.43,3.83,'yes'],['CI','changes',101,0.12,0.15,3.00,'yes'],
+ ['CI','version_consistency',101,0.12,0.20,2.83,'yes'],['CI','browser_image',101,0.08,0.12,2.75,'no'],['Desktop Shell','browser_image',110,0.08,0.15,0.87,'no'],
+ ['PR guardrails','impact_label',168,0.07,0.10,2.48,'yes'],['CI','ui_accessibility',101,0.05,0.07,1.78,'yes'],
+];
+document.querySelector('#jobtable tbody').innerHTML = jobs.map(j=>`<tr><td>${j[0]}</td><td>${j[1]}</td><td class="num">${j[2]}</td><td class="num">${j[3].toFixed(2)}</td><td class="num">${j[4].toFixed(2)}</td><td class="num">${j[5].toFixed(2)}</td><td>${j[6]}</td></tr>`).join('');
+
+/* ---------- android shards ---------- */
+const shardToday=[5.4,8.3,10.5,6.0,4.6,5.8,7.2,7.8], shardNew=[4.8,4.8,4.8,4.8,4.8,4.8,4.8,4.8];
+function shards(){
+  const max=11;
+  document.getElementById('shards').innerHTML = shardToday.map((v,i)=>`
+   <div class="bar-row" style="grid-template-columns:60px 1fr 90px"><span>shard ${i}</span>
+   <span><div class="fill" style="width:${100*v/max}%;height:9px;margin-bottom:2px"></div><div class="fill" style="width:${100*shardNew[i]/max}%;height:9px;background:var(--new)"></div></span>
+   <span class="v">${v.toFixed(1)} → ${shardNew[i].toFixed(1)}</span></div>`).join('') +
+   `<p class="note">Duration split of all 223 cases alone: 6.9 min per shard. With TLS twins only for transport classes: 143 cases, 38.1 min, 4.8 per shard.</p>`;
+  const steps=[['setup steps',1.5],['install emulator image',0.6],['emulator boot',0.8],['start 3 fixture engines',1.15],['Gradle compile',2.7],['37 tests',10.5],['teardown, upload',0.3]];
+  const tot=steps.reduce((a,b)=>a+b[1],0);
+  document.getElementById('shardsteps').innerHTML = steps.map(s=>`<div class="bar-row" style="grid-template-columns:170px 1fr 60px"><span>${s[0]}</span><span><div class="fill" style="width:${100*s[1]/tot}%"></div></span><span class="v">${s[1].toFixed(2)}</span></div>`).join('');
+}
+bars(); shards(); drawGantts();
+addEventListener('resize', drawGantts);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', ()=>{drawGantts();});
+</script>
+</body>
+</html>
