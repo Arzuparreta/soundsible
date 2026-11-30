@@ -19,6 +19,11 @@ reads) and how much each proves:
 succeeded, every other job must have been skipped, and only then does it upload
 the run's proof: the tree it tested and the scope it tested it at.
 
+`timings-in` and `timings-out` keep what the Android shards and the pytest
+halves are balanced by: each nightly run on main adds its own measurements,
+and every run reads the medians once, in `changes`, so all its shards and
+halves plan from the same numbers.
+
 `proof` looks for such a proof on a tag: the pull request that produced the
 tagged commit, a successful CI run on its head, and a full-scope proof whose
 tree is the tag's tree.
@@ -31,7 +36,7 @@ import io
 import json
 import os
 from pathlib import Path
-import re
+import statistics
 import subprocess
 import sys
 import zipfile
@@ -147,21 +152,27 @@ def find_proof(sha: str, tree: str, repo: str, *, api=gh_json, proof_of=read_pro
     return None
 
 
-DURATION_LINE = re.compile(r"^(?:\S+Z )?([0-9.]+)s (?:call|setup|teardown)\s+(tests/[^:\s]+\.py)::")
+#: How many nightly measurements each duration's median is taken over.
+TIMING_SAMPLES = 5
 
 
-def durations(logs: list[str]) -> dict[str, float]:
-    """Seconds per test file from `pytest --durations=0` output, the mean over the logs given."""
-    totals: dict[str, list[float]] = {}
-    for text in logs:
-        per_file: dict[str, float] = {}
-        for line in text.splitlines():
-            match = DURATION_LINE.match(line.strip())
-            if match:
-                per_file[match[2]] = per_file.get(match[2], 0.0) + float(match[1])
-        for name, seconds in per_file.items():
-            totals.setdefault(name, []).append(seconds)
-    return {name: round(sum(values) / len(values), 2) for name, values in sorted(totals.items())}
+def record_timings(history: dict, android: dict[str, float], pytest: dict[str, float],
+                   keep: int = TIMING_SAMPLES) -> dict:
+    """``history`` with one more full-scope measurement of each case and test file.
+
+    Only what the newest run measured stays: a removed test leaves with it,
+    and a new one starts with a single sample."""
+    updated = {}
+    for kind, measured in (("android", android), ("pytest", pytest)):
+        previous = history.get(kind, {})
+        updated[kind] = {name: [*previous.get(name, []), round(seconds, 2)][-keep:]
+                         for name, seconds in sorted(measured.items())}
+    return updated
+
+
+def median_timings(history: dict) -> dict[str, dict[str, float]]:
+    return {kind: {name: round(statistics.median(samples), 2) for name, samples in history.get(kind, {}).items()}
+            for kind in ("android", "pytest")}
 
 
 def write_outputs(values: dict[str, str]) -> None:
@@ -179,24 +190,36 @@ def main() -> int:
     commands.add_parser("scope", help="FILTERS (paths-filter outputs as JSON) → mode, run map, Android TLS scope")
     commands.add_parser("gate", help="NEEDS, RUN, MODE → fail unless the run proved what it had to")
     commands.add_parser("proof", help="on a tag: TREE → mode=reused when a pull request already proved it")
-    refresh = commands.add_parser("durations", help="rewrite tests/ci_durations.json from pytest --durations=0 logs")
-    refresh.add_argument("logs", type=Path, nargs="+")
+    record = commands.add_parser("timings-in", help="add a nightly run's measured durations to the history file")
+    record.add_argument("--history", type=Path, required=True)
+    record.add_argument("--android", type=Path, required=True, help="the run's downloaded emulator shard artifacts")
+    record.add_argument("--pytest", type=Path, required=True, help="the run's --ci-durations-out files")
+    measured = commands.add_parser("timings-out", help="the medians of the history file, as job outputs")
+    measured.add_argument("--history", type=Path, required=True)
     args = parser.parse_args()
     env = os.environ
-    if args.command == "durations":
-        measured = durations([path.read_text(errors="replace") for path in args.logs])
-        if not measured:
-            print("No pytest durations found", file=sys.stderr)
+    if args.command == "timings-in":
+        import android_shards
+
+        history = json.loads(args.history.read_text()) if args.history.exists() else {}
+        android = {f"{cls}#{method}": seconds for cls, method, seconds in android_shards.junit_cases(args.android)}
+        pytest = {}
+        for path in sorted(args.pytest.glob("**/*.json")):
+            pytest.update(json.loads(path.read_text()))
+        if not android or not pytest:
+            print(f"No measurement to record (Android cases: {len(android)}, test files: {len(pytest)})", file=sys.stderr)
             return 1
-        target = Path(__file__).resolve().parents[1] / "tests/ci_durations.json"
-        target.write_text(json.dumps({
-            "about": "Seconds per test file in CI (setup + call + teardown, summed over its tests), for "
-                     "pytest --ci-group; written by `python scripts/ci.py durations`. Only the balance of the "
-                     "groups depends on it.",
-            "logs": len(args.logs),
-            "seconds": measured,
-        }, indent=1) + "\n")
-        print(f"{len(measured)} test files from {len(args.logs)} logs written to tests/ci_durations.json")
+        args.history.parent.mkdir(parents=True, exist_ok=True)
+        args.history.write_text(json.dumps(record_timings(history, android, pytest), indent=1) + "\n")
+        print(f"Recorded {len(android)} Android cases and {len(pytest)} test files")
+        return 0
+    if args.command == "timings-out":
+        if not args.history.exists():
+            print("No measured durations yet; the seed files decide.")
+            write_outputs({"android": "", "pytest": ""})
+            return 0
+        medians = median_timings(json.loads(args.history.read_text()))
+        write_outputs({kind: json.dumps(values, separators=(",", ":")) for kind, values in medians.items()})
         return 0
     if args.command == "scope":
         filters = {name: value == "true" for name, value in json.loads(env["FILTERS"]).items()}

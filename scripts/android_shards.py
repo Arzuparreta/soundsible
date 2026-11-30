@@ -5,10 +5,12 @@ AndroidJUnitRunner's own `shardIndex`/`numShards` deals test cases out by the
 hash of their names. That spreads the case count evenly, not the time: on run
 46396015991 one shard ran 10.5 minutes of tests and another 4.6, and the job
 lasted as long as the slowest. Here the cases are dealt out by the durations
-the shards themselves recorded (`android/ci/emulator-timings.json`), longest
-first, each to the shard with the least work so far.
+the shards themselves recorded on recent nightly runs, longest first, each to
+the shard with the least work so far. CI measures them and passes them in;
+`android/ci/emulator-timings.json` is only the seed for when no measurement
+exists yet.
 
-Coverage never depends on that file. Shards 1..N-1 run exactly the units the
+Coverage never depends on the timings. Shards 1..N-1 run exactly the units the
 plan gives them; shard 0 runs *everything else* — the suite minus what the
 other shards list. A test the timings do not know (a new method, a new class)
 therefore still runs, on shard 0. A stale timings file only costs balance,
@@ -31,6 +33,7 @@ from __future__ import annotations
 import argparse
 import glob
 import json
+import os
 from pathlib import Path
 import re
 import statistics
@@ -144,7 +147,16 @@ def selected(tests: dict[str, list[str]], scope: str) -> set[tuple[str, str]]:
     }
 
 
+#: Measured timings CI hands every shard of a run (`changes`, scripts/ci.py):
+#: the same values for all of them, so they all compute the same plan.
+TIMINGS_ENV = "SOUNDSIBLE_ANDROID_TIMINGS"
+
+
 def load_timings(path: Path = TIMINGS) -> dict[str, float]:
+    """Seconds per case: the nightly measurements CI passes in, else the seed file."""
+    measured = os.environ.get(TIMINGS_ENV, "").strip()
+    if measured:
+        return {name: float(value) for name, value in json.loads(measured).items()}
     if not path.exists():
         return {}
     return {name: float(value) for name, value in json.loads(path.read_text())["seconds"].items()}
@@ -246,15 +258,6 @@ def verify(directory: Path, scope: str, tests: dict[str, list[str]] | None = Non
     return f"{len(expected)} cases ran exactly once ({scope} TLS scope)"
 
 
-def timings_from(directories: list[Path]) -> dict[str, float]:
-    """Median duration of each case over the runs whose artifacts are in ``directories``."""
-    samples: dict[str, list[float]] = {}
-    for directory in directories:
-        for cls, method, seconds in junit_cases(directory):
-            samples.setdefault(f"{cls}#{method}", []).append(seconds)
-    return {name: round(statistics.median(values), 1) for name, values in sorted(samples.items())}
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -264,12 +267,6 @@ def main() -> int:
     check = commands.add_parser("verify", help="check downloaded shard results against the sources")
     check.add_argument("results", type=Path)
     check.add_argument("--tls", choices=TLS_SCOPES, required=True)
-    refresh = commands.add_parser(
-        "timings",
-        help="rewrite the timings file from the shard artifacts of one or more runs "
-        "(gh run download RUN -p 'soundsible-android-emulator-*' -D DIR)",
-    )
-    refresh.add_argument("runs", type=Path, nargs="+")
     args = parser.parse_args()
     try:
         if args.command == "plan":
@@ -277,21 +274,8 @@ def main() -> int:
             print(f"{len(selected(suite(), args.tls))} cases, {args.tls} TLS scope")
             for index, (units, seconds) in enumerate(zip(shards, loads, strict=True)):
                 print(f"shard {index}: {seconds / 60:4.1f} min planned, {len(units)} units")
-        elif args.command == "verify":
-            print(verify(args.results, args.tls))
         else:
-            measured = timings_from(args.runs)
-            if not measured:
-                raise RuntimeError("No integration JUnit results found")
-            TIMINGS.parent.mkdir(parents=True, exist_ok=True)
-            TIMINGS.write_text(json.dumps({
-                "about": "Median seconds per Android emulator case; written by "
-                         "`python scripts/android_shards.py timings`. Only the balance of the "
-                         "shards depends on it, never which cases run.",
-                "runs": len(args.runs),
-                "seconds": measured,
-            }, indent=1) + "\n")
-            print(f"{len(measured)} cases from {len(args.runs)} runs written to {TIMINGS.relative_to(ROOT)}")
+            print(verify(args.results, args.tls))
     except (OSError, ValueError, RuntimeError, ET.ParseError) as error:
         print(f"Android shards: {error}", file=sys.stderr)
         return 1

@@ -101,7 +101,12 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          # Lavapipe (Mesa's software Vulkan, shipped inside the emulator package)
+          # rather than SwiftShader: SwiftShader's JIT-compiled shaders segfaulted
+          # the emulator process while the WebView repainted through themes
+          # (core dump: SIGSEGV, SEGV_MAPERR in JIT code), 2 runs in 20 of
+          # AppearanceSettingsTest locally; Lavapipe, 0 in 50.
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu lavapipe
           script: python scripts/android_release.py acceptance
       # Waits for the tagged commit's own CI, which runs beside this job.
       - name: Stage the verified APK for the version's release

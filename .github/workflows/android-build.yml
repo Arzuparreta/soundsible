@@ -14,6 +14,10 @@ on:
         description: "false: build, lint and JVM tests only (a main push seeding the Gradle cache)"
         type: boolean
         default: true
+      timings:
+        description: "measured seconds per case as JSON (CI's nightly measurements); empty: the seed file"
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       tls:
@@ -117,6 +121,8 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7]
     env:
       SOUNDSIBLE_ANDROID_BUILD_NUMBER: ${{ github.run_number }}
+      # The same measured timings on every shard, so all of them plan the same split.
+      SOUNDSIBLE_ANDROID_TIMINGS: ${{ inputs.timings }}
       # A flaky registry costs a retry, not the run.
       NPM_CONFIG_FETCH_RETRIES: '5'
       PIP_RETRIES: '10'
@@ -208,7 +214,12 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          # Lavapipe (Mesa's software Vulkan, shipped inside the emulator package)
+          # rather than SwiftShader: SwiftShader's JIT-compiled shaders segfaulted
+          # the emulator process while the WebView repainted through themes
+          # (core dump: SIGSEGV, SEGV_MAPERR in JIT code), 2 runs in 20 of
+          # AppearanceSettingsTest locally; Lavapipe, 0 in 50.
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu lavapipe
           script: |
             adb shell svc wifi disable
             adb shell svc data disable

@@ -72,13 +72,24 @@ public class AppearanceSettingsTest {
         waitFor(scenario, "document.documentElement.hasAttribute('data-custom-colors')&&document.documentElement.dataset.theme===" + JSONObject.quote(scheme));
         bars(scenario, scheme.equals("light"));
     }
-    private String shell(String command) throws Exception {
-        try (var descriptor = InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand(command);
+    /**
+     * The night mode this app sees, as the operating system would deliver it: a uiMode configuration
+     * change that MainActivity handles itself. Only for this app: `cmd uimode night` switched the whole
+     * system, so the launcher, keyboard and system UI repainted with the app, and the CI emulator's
+     * software renderer crashed during such repaints (see `-gpu` in android-build.yml).
+     */
+    private void night(int mode) throws Exception {
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            InstrumentationRegistry.getInstrumentation().getTargetContext()
+                .getSystemService(android.app.UiModeManager.class).setApplicationNightMode(mode);
+            return;
+        }
+        // No per-app night mode before Android 12: the whole device switches, as before.
+        String value = mode == android.app.UiModeManager.MODE_NIGHT_YES ? "yes" : mode == android.app.UiModeManager.MODE_NIGHT_NO ? "no" : "auto";
+        // Read to the end: the command has run once its output closes.
+        try (var descriptor = InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand("cmd uimode night " + value);
              var input = new java.io.FileInputStream(descriptor.getFileDescriptor())) {
-            var bytes = new java.io.ByteArrayOutputStream();
-            byte[] buffer = new byte[1024]; int count;
-            while ((count = input.read(buffer)) >= 0) bytes.write(buffer, 0, count);
-            return new String(bytes.toByteArray(), java.nio.charset.StandardCharsets.UTF_8).trim();
+            while (input.read() >= 0) { }
         }
     }
     private void control(EngineConnection connection, String origin, boolean enabled) throws Exception {
@@ -91,8 +102,6 @@ public class AppearanceSettingsTest {
         assumeNotNull(origin);
         var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         var connection = EngineConnection.shared(context); connection.clearSession(true);
-        String originalNight = shell("cmd uimode night");
-        String restoreNight = originalNight.contains("yes") ? "yes" : originalNight.contains("no") ? "no" : originalNight.contains("custom") ? "custom" : "auto";
         try (var scenario = ActivityScenario.launch(MainActivity.class)) {
             web.awaitReady(scenario);
             web.evaluate(scenario, "localStorage.setItem('lang','en');localStorage.setItem('theme','system');localStorage.removeItem('soundsible:interface-size');localStorage.removeItem('soundsible:high-contrast')");
@@ -110,13 +119,13 @@ public class AppearanceSettingsTest {
             String key = web.evaluate(scenario, "window.__appearanceState.items[0].key"), program = web.evaluate(scenario, "window.__appearanceState.programToken");
             open(scenario, "appearance");
             for (String palette : new String[]{"light", "dark", "system"}) theme(scenario, palette);
-            shell("cmd uimode night no");
+            night(android.app.UiModeManager.MODE_NIGHT_NO);
             waitFor(scenario, "!matchMedia('(prefers-color-scheme: dark)').matches");
             waitFor(scenario, "document.documentElement.dataset.theme==='light'"); bars(scenario, true);
-            shell("cmd uimode night yes");
+            night(android.app.UiModeManager.MODE_NIGHT_YES);
             waitFor(scenario, "matchMedia('(prefers-color-scheme: dark)').matches&&document.documentElement.dataset.theme==='dark'"); bars(scenario, false);
             custom(scenario, "#172335", "dark");
-            shell("cmd uimode night no");
+            night(android.app.UiModeManager.MODE_NIGHT_NO);
             waitFor(scenario, "!matchMedia('(prefers-color-scheme: dark)').matches");
             assertEquals("\"dark\"", web.evaluate(scenario, "document.documentElement.dataset.theme")); bars(scenario, false);
             theme(scenario, "light");
@@ -141,7 +150,8 @@ public class AppearanceSettingsTest {
             assertTrue(cookie.equals(connection.cookieHeader(generation))); assertNotNull(store.local("member-track", generation));
             assertEquals("false", web.evaluate(scenario, "Array.from(document.querySelectorAll('audio,video')).some(m=>!m.paused)"));
         } finally {
-            shell("cmd uimode night " + restoreNight);
+            // Back to following the system: the setting persists for the app across tests.
+            night(android.app.UiModeManager.MODE_NIGHT_AUTO);
             if (!connection.getOrigin().isEmpty()) control(connection, origin, false);
             connection.clearSession(true);
         }
