@@ -9,6 +9,7 @@ writes into the developer's real `~/.config/soundsible`.
 """
 
 import json
+import os
 from pathlib import Path
 import statistics
 
@@ -20,9 +21,11 @@ from shared.user_context import bind_user, unbind_user
 
 TEST_USER_ID = "testuser"
 
-#: Seconds each test file took in CI, for `--ci-group`. Only the balance of
-#: the groups depends on it: every collected file belongs to exactly one group.
-#: Refresh with `python scripts/ci.py durations <pytest --durations=0 log>...`.
+#: Seconds each test file takes, for `--ci-group`. Only the balance of the
+#: groups depends on them: every collected file belongs to exactly one group.
+#: CI measures them on every nightly run and hands both groups the same values
+#: in SOUNDSIBLE_CI_DURATIONS (scripts/ci.py); this file is the seed used
+#: before any measurement exists, and needs no refreshing.
 CI_DURATIONS = Path(__file__).with_name("ci_durations.json")
 
 
@@ -31,6 +34,32 @@ def pytest_addoption(parser):
         "--ci-group", metavar="INDEX/COUNT", default=None,
         help="run one of COUNT groups of test files of equal recorded duration (CI runs them on separate runners)",
     )
+    parser.addoption(
+        "--ci-durations-out", metavar="PATH", default=None,
+        help="write the seconds each test file took (setup + call + teardown) to PATH as JSON",
+    )
+
+
+def ci_durations():
+    measured = os.environ.get("SOUNDSIBLE_CI_DURATIONS", "").strip()
+    if measured:
+        return {name: float(value) for name, value in json.loads(measured).items()}
+    return json.loads(CI_DURATIONS.read_text())["seconds"] if CI_DURATIONS.exists() else {}
+
+
+_file_seconds = {}
+
+
+def pytest_runtest_logreport(report):
+    # Under xdist every worker's reports reach the controller, which writes the file.
+    name = report.nodeid.split("::", 1)[0]
+    _file_seconds[name] = _file_seconds.get(name, 0.0) + report.duration
+
+
+def pytest_sessionfinish(session):
+    target = session.config.getoption("--ci-durations-out")
+    if target and not hasattr(session.config, "workerinput"):
+        Path(target).write_text(json.dumps({name: round(seconds, 2) for name, seconds in sorted(_file_seconds.items())}))
 
 
 def ci_groups(files, count, durations):
@@ -53,7 +82,7 @@ def pytest_collection_modifyitems(config, items):
     index, count = int(index), int(count)
     if not 1 <= index <= count:
         raise pytest.UsageError("--ci-group must be INDEX/COUNT with 1 <= INDEX <= COUNT")
-    durations = json.loads(CI_DURATIONS.read_text())["seconds"] if CI_DURATIONS.exists() else {}
+    durations = ci_durations()
     groups = ci_groups({item.nodeid.split("::", 1)[0] for item in items}, count, durations)
     keep = [item for item in items if groups[item.nodeid.split("::", 1)[0]] == index]
     dropped = [item for item in items if groups[item.nodeid.split("::", 1)[0]] != index]

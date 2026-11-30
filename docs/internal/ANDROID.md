@@ -121,7 +121,7 @@ Do not change HTTP to HTTPS in a URL unless the server offers TLS.
 
 ```sh
 printf 'no\n' | avdmanager create avd --name soundsible-api36 --package 'system-images;android-36;google_apis;x86_64'
-"$ANDROID_HOME/emulator/emulator" -avd soundsible-api36 -no-snapshot -no-window -no-audio -gpu swiftshader_indirect
+"$ANDROID_HOME/emulator/emulator" -avd soundsible-api36 -no-snapshot -no-window -no-audio -gpu lavapipe
 ```
 
 In another terminal, wait for the device to finish booting. To check
@@ -183,9 +183,9 @@ once. On a pull request the TLS twin of a feature test runs only for the
 transport classes, as the test pyramid in [HANDOFF](android/HANDOFF.md)
 prescribes, unless the pull request changes transport code; the nightly run,
 release pull requests, tags and manual runs run every twin (`--tls full`, the
-default locally). Refresh the timings from a nightly run with
-`gh run download <run> -p 'soundsible-android-emulator-*' -D <dir>` and
-`python scripts/android_shards.py timings <dir>`. Its artifacts expire after
+default locally). The timings are CI's own: every nightly run records each
+case's duration and the shards plan by the median of the last five nights;
+`android/ci/emulator-timings.json` is only the seed. Its artifacts expire after
 14 days. In a public
 repository the artifacts may be downloadable: they are development builds, not a
 published alpha or an update channel. The workflow only has read access,

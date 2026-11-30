@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import android_shards as shards  # noqa: E402
 import ci  # noqa: E402
-from conftest import ci_groups  # noqa: E402
+from conftest import ci_durations, ci_groups  # noqa: E402
 
 WORKFLOW = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
 JOBS = WORKFLOW["jobs"]
@@ -83,8 +83,9 @@ def test_every_decided_job_reads_the_run_map_and_is_judged_by_the_gate():
     for job in ci.JOBS:
         assert JOBS[job]["if"] == f"fromJSON(needs.changes.outputs.run).{job}", job
     # Every job of the workflow is either decided by the run map, or one of
-    # the few that are not tests: the decision itself, the gate, publishing.
-    assert set(JOBS) == {"changes", "gate", "publish", "attest_image", *ci.JOBS}
+    # the few that are not tests: the decision itself, the gate, publishing,
+    # and recording the nightly measurements.
+    assert set(JOBS) == {"changes", "gate", "publish", "attest_image", "timings", *ci.JOBS}
 
 
 def test_every_filter_the_plan_reads_exists():
@@ -226,11 +227,76 @@ def test_every_test_file_is_in_exactly_one_group():
     assert max(loads) - min(loads) < 0.2 * sum(loads)
 
 
-def test_durations_are_read_from_pytest_logs():
-    log = ("2026-11-30T10:06:05.2007401Z 49.71s call     tests/test_a.py::test_x[1]\n"
-           "1.50s setup    tests/test_a.py::test_y\n"
-           "0.75s call     tests/test_b.py::test_z\n")
-    assert ci.durations([log]) == {"tests/test_a.py": 51.21, "tests/test_b.py": 0.75}
+def test_measured_durations_replace_the_seed_for_both_halves(monkeypatch):
+    monkeypatch.setenv("SOUNDSIBLE_CI_DURATIONS", '{"tests/test_a.py": 12.5}')
+    assert ci_durations() == {"tests/test_a.py": 12.5}
+    monkeypatch.setenv("SOUNDSIBLE_CI_DURATIONS", "")
+    assert ci_durations() == json.loads((ROOT / "tests/ci_durations.json").read_text())["seconds"]
+
+
+def test_pytest_writes_the_durations_the_nightly_records(tmp_path):
+    import subprocess
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_timed.py").write_text("import time\ndef test_a():\n    time.sleep(0.2)\ndef test_b():\n    pass\n")
+    out = tmp_path / "durations.json"
+    subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-c", str(ROOT / "pyproject.toml"),
+                    "--rootdir", str(tmp_path), "--confcutdir", str(tmp_path), "-p", "conftest",
+                    "--ci-durations-out", str(out), "tests/test_timed.py"],
+                   cwd=tmp_path, check=True, capture_output=True,
+                   env={**__import__("os").environ, "PYTHONPATH": f"{ROOT}:{ROOT / 'tests'}"})
+    measured = json.loads(out.read_text())
+    assert list(measured) == ["tests/test_timed.py"] and 0.2 <= measured["tests/test_timed.py"] < 5
+
+
+# --- nightly measurements -------------------------------------------------------
+
+def test_each_measurement_keeps_the_last_five_and_drops_removed_tests():
+    history = {}
+    for night in range(7):
+        history = ci.record_timings(history, {"A#http": 10.0 + night, "Gone#tls": 1.0} if night < 6 else {"A#http": 99.0},
+                                    {"tests/test_a.py": 2.0})
+    assert history["android"] == {"A#http": [12.0, 13.0, 14.0, 15.0, 99.0]}
+    assert history["pytest"] == {"tests/test_a.py": [2.0] * 5}
+    assert ci.median_timings(history) == {"android": {"A#http": 14.0}, "pytest": {"tests/test_a.py": 2.0}}
+
+
+def test_the_nightly_records_from_the_shard_and_pytest_artifacts(tmp_path, monkeypatch):
+    _junit(tmp_path / "android", 0, [("ATest", "httpA")])
+    (tmp_path / "pytest/pytest-durations-1").mkdir(parents=True)
+    (tmp_path / "pytest/pytest-durations-1/pytest-durations.json").write_text('{"tests/test_a.py": 3.5}')
+    history = tmp_path / "cache/history.json"
+    monkeypatch.setattr(sys, "argv", ["ci.py", "timings-in", "--history", str(history),
+                                      "--android", str(tmp_path / "android"), "--pytest", str(tmp_path / "pytest")])
+    assert ci.main() == 0
+    assert json.loads(history.read_text()) == {"android": {"ATest#httpA": [1.0]}, "pytest": {"tests/test_a.py": [3.5]}}
+    output = tmp_path / "outputs"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setattr(sys, "argv", ["ci.py", "timings-out", "--history", str(history)])
+    assert ci.main() == 0
+    assert output.read_text() == 'android={"ATest#httpA":1.0}\npytest={"tests/test_a.py":3.5}\n'
+
+
+def test_a_partial_run_records_nothing(tmp_path, monkeypatch):
+    (tmp_path / "pytest").mkdir()
+    monkeypatch.setattr(sys, "argv", ["ci.py", "timings-in", "--history", str(tmp_path / "history.json"),
+                                      "--android", str(tmp_path), "--pytest", str(tmp_path / "pytest")])
+    assert ci.main() == 1
+    assert not (tmp_path / "history.json").exists()
+
+
+def test_every_shard_and_half_reads_the_same_measurement():
+    changes = JOBS["changes"]
+    assert changes["outputs"]["android_timings"] == "${{ steps.timings.outputs.android }}"
+    assert changes["outputs"]["pytest_durations"] == "${{ steps.timings.outputs.pytest }}"
+    pytest_step = next(step for step in JOBS["tests"]["steps"] if "--ci-group" in step.get("run", ""))
+    assert pytest_step["env"]["SOUNDSIBLE_CI_DURATIONS"] == "${{ needs.changes.outputs.pytest_durations }}"
+    assert JOBS["android"]["with"]["timings"] == "${{ needs.changes.outputs.android_timings }}"
+    android = yaml.safe_load((ROOT / ".github/workflows/android-build.yml").read_text())
+    assert android["jobs"]["emulator"]["env"][shards.TIMINGS_ENV] == "${{ inputs.timings }}"
+    # Recorded only from a complete, green full-scope run on main.
+    assert "needs.changes.outputs.mode == 'full'" in JOBS["timings"]["if"]
+    assert "github.ref == 'refs/heads/main'" in JOBS["timings"]["if"]
 
 
 # --- Android shards -----------------------------------------------------------
@@ -307,6 +373,14 @@ def test_a_test_the_plan_never_saw_runs_on_shard_zero():
     ran = _shard_cases(SUITE, 8, "transport", shards.load_timings(), device=device)
     assert [(index, cls, method) for index, cls, method in ran if method == "httpUnparsed"] == [
         (0, "ProgramMixOutputTest", "httpUnparsed"), (0, "UnparsedTest", "httpUnparsed")]
+
+
+def test_measured_timings_replace_the_seed_on_every_shard(monkeypatch):
+    monkeypatch.setenv(shards.TIMINGS_ENV, '{"ATest#httpA": 42.0}')
+    assert shards.load_timings() == {"ATest#httpA": 42.0}
+    monkeypatch.setenv(shards.TIMINGS_ENV, "")
+    assert shards.load_timings() == {name: float(value) for name, value in
+                                     json.loads(shards.TIMINGS.read_text())["seconds"].items()}
 
 
 def test_stale_timings_only_cost_balance():
