@@ -1,55 +1,36 @@
 name: Android development
 
 # Development artifacts only. No release/tag/upload-to-store action belongs here.
+# CI (ci.yml) calls this for every change to an Android input, so it gates the
+# merge with everything else; run it by hand for the full scope on any branch.
 on:
-  push:
-    branches: [main, dev]
-    paths:
-      - '.nvmrc'
-      - 'android/**'
-      - 'ui_web/**'
-      - 'branding/**'
-      # Every Android script: the fixtures the emulator suite starts are
-      # as much a part of it as the tests (the Live relay's was missing).
-      - 'scripts/android*'
-      - 'docs/internal/android/CAPABILITIES.json'
-      - 'docs/internal/android/SIGNING.json'
-      - '.github/workflows/android-release.yml'
-      - 'scripts/download_retry.py'
-      - 'scripts/ci_retry.sh'
-      - 'shared/**'
-      - 'requirements.txt'
-      - 'scripts/version_sync.py'
-      - 'shared/version.py'
-      - '.github/workflows/android-build.yml'
-  pull_request:
-    branches: [main, dev]
-    paths:
-      - '.nvmrc'
-      - 'android/**'
-      - 'ui_web/**'
-      - 'branding/**'
-      # Every Android script: the fixtures the emulator suite starts are
-      # as much a part of it as the tests (the Live relay's was missing).
-      - 'scripts/android*'
-      - 'docs/internal/android/CAPABILITIES.json'
-      - 'docs/internal/android/SIGNING.json'
-      - '.github/workflows/android-release.yml'
-      - 'scripts/download_retry.py'
-      - 'scripts/ci_retry.sh'
-      - 'shared/**'
-      - 'requirements.txt'
-      - 'scripts/version_sync.py'
-      - 'shared/version.py'
-      - '.github/workflows/android-build.yml'
+  workflow_call:
+    inputs:
+      tls:
+        description: "full: every TLS twin; transport: TLS twins of transport classes only"
+        type: string
+        default: full
+      emulator:
+        description: "false: build, lint and JVM tests only (a main push seeding the Gradle cache)"
+        type: boolean
+        default: true
   workflow_dispatch:
+    inputs:
+      tls:
+        description: "full: every TLS twin; transport: TLS twins of transport classes only"
+        type: choice
+        options: [full, transport]
+        default: full
+      emulator:
+        description: "false: build, lint and JVM tests only"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
-concurrency:
-  group: android-${{ github.ref }}
-  cancel-in-progress: true
+# No concurrency group of its own: the caller's applies. One here would be
+# shared by every caller on the same ref and cancel the other's run.
 
 # setup-gradle persists the local task cache, but Gradle must opt into using it.
 # Task inputs still decide reuse; connected device tests always execute.
@@ -117,14 +98,17 @@ jobs:
             android/app/build/reports/
             android/build-info.json
 
-  # The instrumented suite is split across emulators that run in parallel:
-  # Four shards still took 22 minutes (the slowest ran 67 cases). Eight keeps
-  # the complete suite while reducing the serial work on each emulator. Slices are
-  # independent (each case resets its own fixture state) and every runner owns
-  # its three disposable engines. Shard 0 also owns the offline smoke run and
-  # the process-restart protocols, which are single, ordered scenarios.
+  # The instrumented suite is split across emulators that run in parallel, by
+  # measured duration (scripts/android_shards.py): AndroidJUnitRunner's own
+  # sharding deals cases out by name hash, which left one shard at 10.5
+  # minutes of tests and another at 4.6. Slices are independent (each case
+  # resets its own fixture state) and every runner owns its three disposable
+  # engines. Shard 0 also owns the offline smoke run and the process-restart
+  # protocols, which are single, ordered scenarios, and every case the
+  # timings do not know yet.
   emulator:
     name: Emulator shard ${{ matrix.shard }}/8 (API 36)
+    if: inputs.emulator != false
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -192,6 +176,18 @@ jobs:
           key: android-mediamtx-${{ hashFiles('scripts/android_live_fixture.py') }}
       - name: Prepare web bundle
         run: python scripts/android.py prepare
+      # Compiling needs neither the emulator nor the fixtures, and took 2.7
+      # minutes of every shard after both were ready. It now runs while the
+      # system image installs, the emulator boots and the fixture engines
+      # start; the connected tests find the APKs up to date. The fixture CA is
+      # an input of that build (the debug app trusts it), so it is written
+      # first and integration serves the same one.
+      - name: Compile the test APKs while the emulator starts
+        run: |
+          python scripts/android.py fixture-tls
+          echo "SOUNDSIBLE_ANDROID_FIXTURE_TLS=$PWD/android/build/fixture-tls" >> "$GITHUB_ENV"
+          echo "SOUNDSIBLE_ANDROID_PREBUILD_STATUS=$PWD/android/build/prebuild.status" >> "$GITHUB_ENV"
+          nohup sh -c 'python scripts/android.py assemble > android/build/prebuild.log 2>&1; echo $? > android/build/prebuild.status' > /dev/null 2>&1 &
       - name: Install emulator and system image
         # The emulator runner downloads these itself, once, and a cut-off zip
         # ("Error on ZipFile unknown archive") failed whole shards. Installed
@@ -216,7 +212,7 @@ jobs:
           script: |
             adb shell svc wifi disable
             adb shell svc data disable
-            scripts/android_ci_shard.sh ${{ matrix.shard }} 8
+            scripts/android_ci_shard.sh ${{ matrix.shard }} 8 ${{ inputs.tls || 'full' }}
       - name: Upload emulator evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -224,6 +220,8 @@ jobs:
           name: soundsible-android-emulator-${{ matrix.shard }}-${{ github.sha }}
           retention-days: 14
           if-no-files-found: error
+          # A re-run of a failed shard replaces its evidence.
+          overwrite: true
           path: |
             android/app/build/outputs/androidTest-results/
             android/build/startup.png
@@ -232,3 +230,26 @@ jobs:
             android/build/integration-results/
             android/build/emulator.log
             android/build/fixture.log
+            android/build/prebuild.log
+
+  # The plan gives shard 0 everything the other shards are not given, so no
+  # case can be lost by the split; this proves it ran that way. Every case the
+  # sources declare for this TLS scope must appear in exactly one shard's JUnit
+  # results — not missing, not twice, nothing unexpected.
+  suite:
+    name: Every emulator case ran once
+    needs: emulator
+    if: inputs.emulator != false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: soundsible-android-emulator-*-${{ github.sha }}
+          path: ${{ runner.temp }}/shards
+      - name: Compare the shards' results with the sources
+        run: python scripts/android_shards.py verify "$RUNNER_TEMP/shards" --tls ${{ inputs.tls || 'full' }}

@@ -66,10 +66,9 @@ desktop-shell/src-tauri/Cargo.toml
 desktop-shell/src-tauri/Cargo.lock
 ```
 
-Copies drift, so CI's `version_consistency` job runs
-`scripts/version_sync.py --check` on every push and pull request and fails if
-any manifest disagrees. On a tag it also fails if the tag and the declaration
-are different numbers.
+Copies drift, so CI's `static` job runs `scripts/version_sync.py --check` on
+every pull request, nightly run and tag, and fails if any manifest disagrees.
+On a tag it also fails if the tag and the declaration are different numbers.
 
 This is not hypothetical: before it existed the manifests said `1.0.0-rc.1`
 while the engine said `0.1.0`, and every installer ever built reported
@@ -124,20 +123,33 @@ number, which is how 1.0 will eventually happen — a label cannot decide that.
 
 ## What a tag builds
 
+The bump pull request itself runs CI's full scope, because its branch is
+`release/v*` (scripts/ci.py): every Android TLS twin, every browser profile,
+the Windows packaging and iOS. That run is the release's proof, and the tag
+reuses it.
+
 The `vX.Y.Z` tag starts two workflows:
 
-- **CI** builds and pushes the container images to GHCR: `X.Y.Z`, `X.Y`, and
-  `latest` (stable releases only — a release candidate never moves `latest`).
+- **CI** checks that the tag's tree is exactly the tree the bump pull
+  request's full-scope run proved (`git rev-parse tag^{tree}` against the
+  tree that run recorded in its `ci-proof` artifact). If it is, nothing is
+  tested again; if not — or the proof cannot be found — the tag runs the
+  full scope itself. Either way its `gate` decides, and then CI builds and
+  pushes the container images to GHCR: `X.Y.Z`, `X.Y`, and `latest` (stable
+  releases only — a release candidate never moves `latest`).
 - **Release** verifies the tag against the declaration, builds the Windows
   x64 and arm64 installers, the iPhone app and the
   signed Android alpha APK, and publishes one GitHub Release with all of them
   attached and generated notes. The Android job installs the APK over the
-  previous published one on an emulator and waits for the tagged commit's own
-  CI to be green before handing it over. If it fails, the GitHub Release is
+  previous published one on an emulator and waits for the `gate` of the
+  tagged commit's own CI run before handing it over. If it fails, the GitHub Release is
   not published; the container images, which CI pushes from the same tag, are.
 
 Every push to `main` also publishes a `edge` image, which reports
-`0.0.0-edge+<sha>` so two edge builds are never confused for each other.
+`0.0.0-edge+<sha>` so two edge builds are never confused for each other. A
+main push tests nothing: the ruleset only admits a pull request that is up to
+date with `main` and has a green `gate`, so the pushed tree is the one that
+pull request tested.
 
 ## Recovering provenance certification
 

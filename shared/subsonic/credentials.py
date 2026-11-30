@@ -171,7 +171,8 @@ def authenticate(
         if not ok:
             raise SubsonicError(ERR_BAD_API_KEY)
     elif token:
-        expected = hashlib.md5(f"{secret}{salt}".encode("utf-8")).hexdigest()
+        # The Subsonic API defines the token as md5(password + salt).
+        expected = hashlib.md5(f"{secret}{salt}".encode("utf-8")).hexdigest()  # nosec B324
         ok = hmac.compare_digest(token.strip().lower(), expected)
         if not ok:
             raise SubsonicError(ERR_BAD_CREDENTIALS)

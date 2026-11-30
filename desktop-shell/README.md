@@ -120,7 +120,7 @@ Headless check for engine health + desktop player route:
 ./desktop-shell/scripts/smoke-test.sh --with-sidecar
 ```
 
-CI runs the Python engine check in `.github/workflows/desktop-shell.yml`; the sidecar and Tauri builds, and the installed-app smokes on Windows x64 and ARM64, run in `.github/workflows/desktop-build.yml`.
+CI's `tests` runs the Python engine check (`tests/test_desktop_engine_smoke.py`) and its `desktop_shell` job the shell's own UI tests; the sidecar and Tauri builds, and the installed-app smokes on Windows x64 and ARM64, run in `.github/workflows/desktop-build.yml`, which CI calls when a pull request changes the packaging and on every nightly run.
 
 **Windows sidecars:** native runners produce
 `soundsible-engine-x86_64-pc-windows-msvc.exe` and

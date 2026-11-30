@@ -7,24 +7,18 @@ name: iOS
 # parsing, the queue and the offline policy are actually verified. The macOS
 # runner exists only to compile the SwiftUI and AVFoundation shell around it,
 # and macOS runners are free and unmetered for public repositories.
+#
+# CI (ci.yml) calls it on pull requests that change ios/ and on the nightly
+# run; release.yml calls it on a tag for the IPA it publishes.
 on:
-  push:
-    branches: [main, dev]
-    paths: &ios-paths
-      - 'ios/**'
-      - '.github/workflows/ios-build.yml'
-  pull_request:
-    branches: [main, dev]
-    paths: *ios-paths
   workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ios-${{ github.ref }}
-  cancel-in-progress: true
+# No concurrency group of its own: the caller's applies. One here would be
+# shared by CI and Release on the same tag and cancel one of them.
 
 jobs:
   # Everything that can fail on logic rather than on a framework fails here, in

@@ -8,6 +8,10 @@ the same treatment here — plus a throwaway runtime directory, so a test never
 writes into the developer's real `~/.config/soundsible`.
 """
 
+import json
+from pathlib import Path
+import statistics
+
 import pytest
 
 from shared.app_config import set_output_dir
@@ -15,6 +19,47 @@ from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 from shared.user_context import bind_user, unbind_user
 
 TEST_USER_ID = "testuser"
+
+#: Seconds each test file took in CI, for `--ci-group`. Only the balance of
+#: the groups depends on it: every collected file belongs to exactly one group.
+#: Refresh with `python scripts/ci.py durations <pytest --durations=0 log>...`.
+CI_DURATIONS = Path(__file__).with_name("ci_durations.json")
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--ci-group", metavar="INDEX/COUNT", default=None,
+        help="run one of COUNT groups of test files of equal recorded duration (CI runs them on separate runners)",
+    )
+
+
+def ci_groups(files, count, durations):
+    """Map each test file to a group in 1..count, longest file first onto the least loaded group."""
+    default = statistics.median(durations.values()) if durations else 1.0
+    loads = [0.0] * count
+    groups = {}
+    for name in sorted(files, key=lambda name: (-durations.get(name, default), name)):
+        target = min(range(count), key=lambda index: (loads[index], index))
+        loads[target] += durations.get(name, default)
+        groups[name] = target + 1
+    return groups
+
+
+def pytest_collection_modifyitems(config, items):
+    spec = config.getoption("--ci-group")
+    if not spec:
+        return
+    index, _, count = spec.partition("/")
+    index, count = int(index), int(count)
+    if not 1 <= index <= count:
+        raise pytest.UsageError("--ci-group must be INDEX/COUNT with 1 <= INDEX <= COUNT")
+    durations = json.loads(CI_DURATIONS.read_text())["seconds"] if CI_DURATIONS.exists() else {}
+    groups = ci_groups({item.nodeid.split("::", 1)[0] for item in items}, count, durations)
+    keep = [item for item in items if groups[item.nodeid.split("::", 1)[0]] == index]
+    dropped = [item for item in items if groups[item.nodeid.split("::", 1)[0]] != index]
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+    items[:] = keep
 
 
 @pytest.fixture(autouse=True)

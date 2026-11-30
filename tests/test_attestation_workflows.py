@@ -72,15 +72,18 @@ def test_persistent_outage_remains_a_failure():
 
 
 def test_installer_certification_uses_preserved_build_artifacts():
-    jobs = load('.github/workflows/desktop-build.yml')['jobs']
-    build = jobs['build-windows']
+    build = load('.github/workflows/desktop-build.yml')['jobs']['build-windows']
     assert not any('attest' in step.get('uses', '') for step in build['steps'])
     assert any(step.get('uses', '').startswith('actions/upload-artifact@')
                and '*.exe' in step.get('with', {}).get('path', '')
                for step in build['steps'])
-    certify = jobs['attest-windows']
-    assert certify['needs'] == 'build-windows'
-    assert certify['if'] == "github.event_name != 'pull_request'"
+    # Only a release certifies installers: CI's pull-request and nightly builds
+    # are tested and discarded.
+    release = load('.github/workflows/release.yml')['jobs']
+    assert release['installers']['uses'] == './.github/workflows/desktop-build.yml'
+    certify = release['attest_installers']
+    assert certify['needs'] == 'installers'
+    assert 'if' not in certify
     assert not certify.get('continue-on-error')
     assert certify['strategy']['matrix']['arch'] == ['x64', 'arm64']
     steps = certify['steps']
@@ -91,9 +94,7 @@ def test_installer_certification_uses_preserved_build_artifacts():
     assert attest['with']['subject-path'] == '${{ runner.temp }}/installers/*.exe'
     assert not attest.get('continue-on-error')
     # A successful Windows build alone must not unblock the public release.
-    release = load('.github/workflows/release.yml')['jobs']
-    assert release['installers']['uses'] == './.github/workflows/desktop-build.yml'
-    assert 'installers' in release['publish']['needs']
+    assert {'installers', 'attest_installers'} <= set(release['publish']['needs'])
 
 
 def test_image_certification_reuses_digest_without_rebuilding_or_retagging():

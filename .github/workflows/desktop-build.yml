@@ -3,39 +3,17 @@ name: Desktop Build
 # Builds the installers and stops there. Releasing them is release.yml's job,
 # which calls this workflow on a `v*` tag: one tag produces the images and the
 # installers, so a version always exists in every form it can be installed in.
+# CI (ci.yml) calls it on pull requests that change the packaging and on the
+# nightly run; it can also be run by hand.
 on:
-  push:
-    branches: [main, dev]
-    paths: &desktop-paths
-      - '.nvmrc'
-      - 'desktop-shell/**'
-      - 'shared/**'
-      - 'player/**'
-      - 'setup_tool/**'
-      - 'ui_web/**'
-      - 'soundsible_engine.py'
-      - 'run.py'
-      - 'tests/test_desktop_engine_smoke.py'
-      - 'tests/test_desktop_bootstrap.py'
-      - 'tests/test_desktop_engine_entry.py'
-      - 'requirements.txt'
-      - 'requirements-dev.txt'
-      - '.github/workflows/desktop-build.yml'
-      - '.github/actions/attest-with-retry/**'
-  pull_request:
-    branches: [main, dev]
-    paths: *desktop-paths
   workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A new push to a pull request makes the previous run's installers worthless.
-# Called from release.yml on a tag, nothing is ever cancelled.
-concurrency:
-  group: desktop-build-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# No concurrency group of its own: the caller's applies. One here would be
+# shared by CI and Release on the same tag and cancel one of them.
 
 # This is the one place the desktop app is built: the Windows installers, x64
 # and arm64, each smoke-tested on the installer the job has just produced. There
@@ -52,8 +30,8 @@ jobs:
         # A pull request builds x64 only. In 74 builds of each (29 Oct – 10 Nov
         # 2026) arm64 never failed where x64 passed, and it is the slower of
         # the two: 13 minutes against 8, so it was what a pull request waited
-        # for. Pushes to main, manual runs and releases build both; an
-        # arm64-only break is found on main, before any release.
+        # for. The nightly run, manual runs and releases build both; an
+        # arm64-only break is found by the nightly run, before any release.
         arch: ${{ fromJSON(github.event_name == 'pull_request' && '["x64"]' || '["x64", "arm64"]') }}
     env:
       # Not named RUST_*: rust-cache hashes every RUST*, CARGO* and CC* variable
@@ -162,6 +140,7 @@ jobs:
           workspaces: desktop-shell/src-tauri
           # PR/tag caches cannot be reused by the next PR. The two target
           # caches exceed 1 GB together; keep main's reusable entries resident.
+          # Main pushes build nothing, so the nightly run (on main) saves them.
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # pywinauto drives the installed app in the UI smoke below.
@@ -207,9 +186,9 @@ jobs:
         # `npm run build` is `tauri build`. A pull request's installer is
         # installed once by the smoke below and then discarded, so it is packed
         # with zlib: makensis spent 4 min 24 s of this 15-minute job on LZMA
-        # (run 42609754565). Pushes to main and releases keep the
-        # default LZMA, so the installer people download is the one built and
-        # smoke-tested there.
+        # (run 42609754565). The nightly run and releases keep the
+        # default LZMA, so the installer people download is packed the way the
+        # nightly run builds and smoke-tests it.
         run: |
           npm ci
           npm test
@@ -287,33 +266,3 @@ jobs:
             desktop-shell/src-tauri/target/release/bundle/nsis/SHA256SUMS-*.txt
           if-no-files-found: error
 
-
-  # Keep tested installers even if Sigstore/GitHub is unavailable. Re-running
-  # failed jobs resumes certification from these artifacts, without rebuilding.
-  attest-windows:
-    needs: build-windows
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [x64, arm64]
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - name: Compute artifact name
-        id: artifact
-        shell: bash
-        run: echo "name=soundsible-desktop-windows-${{ matrix.arch }}-${GITHUB_REF_NAME//\//-}" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          name: ${{ steps.artifact.outputs.name }}
-          path: ${{ runner.temp }}/installers
-      - name: Attest Windows installer
-        uses: ./.github/actions/attest-with-retry
-        with:
-          subject-path: ${{ runner.temp }}/installers/*.exe

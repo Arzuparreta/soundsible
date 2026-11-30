@@ -195,7 +195,7 @@ def _ensure_bootstrap_locked(root_dir: Path, lease) -> None:
         sys.exit(1)
 
     if req_file.exists() and py.exists():
-        current_hash = hashlib.md5(req_file.read_bytes()).hexdigest()
+        current_hash = hashlib.md5(req_file.read_bytes(), usedforsecurity=False).hexdigest()
         env_ok, env_error = _venv_can_import(py, bootstrap_modules)
         if not marker.exists() or marker.read_text() != current_hash or not env_ok:
             require_write()

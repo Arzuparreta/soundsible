@@ -171,11 +171,22 @@ engine for these tests.
 
 ## GitHub and limits
 
-The **Android development** workflow builds and tests the relevant changes and
-allows manual runs. The instrumented suite is split across 4 emulators in parallel
-(`python scripts/android.py integration --shard 0/4`; shard 0 also runs
-the offline startup and the restart protocols) and a separate job builds, runs
-lint and unit tests. Its artifacts expire after 14 days. In a public
+The **Android development** workflow is called by CI for every pull request
+that changes an Android input, and can be run by hand (full scope). It builds,
+runs lint and unit tests in one job, and splits the instrumented suite across
+8 emulators by measured duration (`scripts/android_shards.py`, timings in
+`android/ci/emulator-timings.json`; `python scripts/android.py integration
+--shard 0/8`). Shard 0 also runs the offline startup and the restart
+protocols, and every case the other shards are not given, so no case is lost
+when the timings are stale; a last job checks that every case ran exactly
+once. On a pull request the TLS twin of a feature test runs only for the
+transport classes, as the test pyramid in [HANDOFF](android/HANDOFF.md)
+prescribes, unless the pull request changes transport code; the nightly run,
+release pull requests, tags and manual runs run every twin (`--tls full`, the
+default locally). Refresh the timings from a nightly run with
+`gh run download <run> -p 'soundsible-android-emulator-*' -D <dir>` and
+`python scripts/android_shards.py timings <dir>`. Its artifacts expire after
+14 days. In a public
 repository the artifacts may be downloadable: they are development builds, not a
 published alpha or an update channel. The workflow only has read access,
 does not use public signing keys and does not publish releases or tags.

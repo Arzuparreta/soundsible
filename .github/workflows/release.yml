@@ -39,11 +39,33 @@ jobs:
 
   installers:
     needs: verify
+    uses: ./.github/workflows/desktop-build.yml
+
+  # Certified apart from the build, so tested installers are kept even if
+  # Sigstore/GitHub is unavailable: re-running the failed job resumes
+  # certification from these artifacts, without rebuilding.
+  attest_installers:
+    needs: installers
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
       attestations: write
-    uses: ./.github/workflows/desktop-build.yml
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: soundsible-desktop-windows-${{ matrix.arch }}-${{ github.ref_name }}
+          path: ${{ runner.temp }}/installers
+      - name: Attest Windows installer
+        uses: ./.github/actions/attest-with-retry
+        with:
+          subject-path: ${{ runner.temp }}/installers/*.exe
 
   # The signed Android alpha. It builds, installs over the previous published
   # APK on an emulator, and waits for this commit's own CI before handing the
@@ -98,7 +120,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [installers, altstore_source, android]
+    needs: [installers, attest_installers, altstore_source, android]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

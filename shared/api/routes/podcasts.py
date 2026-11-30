@@ -78,7 +78,7 @@ def _cached_episodes(
 
 
 def _digest(xml: bytes) -> str:
-    return hashlib.sha1(xml).hexdigest()
+    return hashlib.sha1(xml, usedforsecurity=False).hexdigest()
 
 
 def _adopt_show_image(sub: Dict[str, Any], show: Dict[str, str]) -> bool:

@@ -167,34 +167,78 @@ def test_incomplete_gates_fail_closed(tmp_path, change):
         release.gates(tmp_path)
 
 
-def _check_rows(status="completed", conclusion="success"):
-    return [
-        {"id": i, "name": name, "status": status, "conclusion": conclusion, "html_url": "https://github.com/check"}
-        for i, name in enumerate(release.CHECKS)
+def _ci(runs, gates):
+    """A fake `gh api` for CI runs on one commit and the gate job of each run."""
+    def gh(*args):
+        if "/actions/workflows/ci.yml/runs?" in args[-1]:
+            return [{"workflow_runs": runs}]
+        run_id = int(args[-1].split("/runs/")[1].split("/")[0])
+        gate = gates.get(run_id)
+        return [{"jobs": [{"name": "static", "status": "completed", "conclusion": "success", "html_url": "s"}]
+                 + ([{"name": "gate", "html_url": f"https://github.com/gate/{run_id}", **gate}] if gate else [])}]
+    return gh
+
+
+def _run(run_id, event, branch, status="completed"):
+    return {"id": run_id, "event": event, "head_branch": branch, "status": status,
+            "html_url": f"https://github.com/run/{run_id}"}
+
+
+GREEN = {"status": "completed", "conclusion": "success"}
+RED = {"status": "completed", "conclusion": "failure"}
+
+
+@pytest.mark.parametrize("run", [
+    _run(1, "workflow_dispatch", "v0.45.0"),  # release-tag.yml dispatched CI on the tag
+    _run(1, "push", "v0.45.0"),               # a pushed tag started it
+    _run(1, "workflow_dispatch", "main"),     # a dry run on main
+    _run(1, "schedule", "main"),              # the nightly run
+])
+def test_checks_accept_the_gate_of_a_full_scope_run(monkeypatch, run):
+    monkeypatch.setattr(release, "gh", _ci([run], {1: GREEN}))
+    assert release.checks("a" * 40) == [
+        {"name": "gate", "url": "https://github.com/gate/1", "run": "https://github.com/run/1", "conclusion": "success"}
     ]
 
 
-@pytest.mark.parametrize("failed_check", ["Emulator shard 2/8 (API 36)", "Emulator shard 7/8 (API 36)", "lint"])
-def test_checks_require_full_android_and_shared_regression(monkeypatch, failed_check):
-    rows = _check_rows()
-    monkeypatch.setattr(release, "gh", lambda *args: [{"check_runs": rows}])
-    assert len(release.checks("a" * 40)) == len(release.CHECKS)
-    rows.append({"id": 100, "name": failed_check, "status": "completed", "conclusion": "failure"})
-    with pytest.raises(RuntimeError, match="unsuccessful"):
+def test_a_main_push_never_stands_in_for_the_release_gate(monkeypatch):
+    # A main push only publishes: it proves nothing, and has no gate to show.
+    monkeypatch.setattr(release, "gh", _ci([_run(1, "push", "main"), _run(2, "pull_request", "release/v0.45.0")],
+                                           {1: GREEN, 2: GREEN}))
+    with pytest.raises(RuntimeError, match="none has started"):
         release.checks("a" * 40)
-    rows.clear()
-    with pytest.raises(RuntimeError, match="missing"):
+
+
+@pytest.mark.parametrize("gate", [RED, {"status": "completed", "conclusion": "cancelled"}, None])
+def test_checks_refuse_a_full_scope_run_without_a_green_gate(monkeypatch, gate):
+    monkeypatch.setattr(release, "gh", _ci([_run(1, "workflow_dispatch", "v0.45.0")], {1: gate} if gate else {}))
+    with pytest.raises(RuntimeError, match="green gate"):
         release.checks("a" * 40)
 
 
 def test_checks_wait_for_the_tags_own_ci(monkeypatch):
-    # The tag is pushed on the release merge commit; its CI is still running.
-    answers = iter([_check_rows(status="in_progress", conclusion=None), _check_rows()])
-    monkeypatch.setattr(release, "gh", lambda *args: [{"check_runs": next(answers)}])
-    monkeypatch.setattr(release.time, "sleep", lambda seconds: None)
-    assert len(release.checks("a" * 40, wait=3600)) == len(release.CHECKS)
-    monkeypatch.setattr(release, "gh", lambda *args: [{"check_runs": _check_rows(status="in_progress", conclusion=None)}])
-    with pytest.raises(RuntimeError, match="running"):
+    # The tag is pushed on the release merge commit; its CI is still running,
+    # and an earlier nightly run of the same commit failed.
+    answers = iter([
+        _ci([_run(1, "schedule", "main"), _run(2, "workflow_dispatch", "v0.45.0", "in_progress")],
+            {1: RED, 2: {"status": "in_progress", "conclusion": None}}),
+        _ci([_run(1, "schedule", "main"), _run(2, "workflow_dispatch", "v0.45.0")], {1: RED, 2: GREEN}),
+    ])
+    current = {"gh": next(answers)}
+    slept = []
+
+    def sleep(seconds):
+        slept.append(seconds)
+        current["gh"] = next(answers)
+
+    monkeypatch.setattr(release, "gh", lambda *args: current["gh"](*args))
+    monkeypatch.setattr(release.time, "sleep", sleep)
+    assert release.checks("a" * 40, wait=3600)[0]["run"] == "https://github.com/run/2"
+    assert slept == [60]
+    # Without waiting, a run still in progress is not a green gate.
+    monkeypatch.setattr(release, "gh", _ci([_run(2, "workflow_dispatch", "v0.45.0", "in_progress")],
+                                           {2: {"status": "in_progress", "conclusion": None}}))
+    with pytest.raises(RuntimeError, match="in_progress"):
         release.checks("a" * 40)
 
 
@@ -329,7 +373,7 @@ def test_a_rerun_never_replaces_a_published_apk(monkeypatch):
     assert release.plan_build()["tag"] == f"v{version}"
 
 
-def test_release_gate_requires_every_configured_emulator_shard():
+def test_the_emulator_shards_run_the_planned_scope():
     import yaml
 
     workflow = Path(__file__).resolve().parents[1] / ".github/workflows/android-build.yml"
@@ -337,39 +381,41 @@ def test_release_gate_requires_every_configured_emulator_shard():
     emulator = jobs["emulator"]
     shards = emulator["strategy"]["matrix"]["shard"]
     assert shards == list(range(len(shards)))
-    expected = {jobs["static"]["name"]}
-    expected.update(emulator["name"].replace("${{ matrix.shard }}", str(i)) for i in shards)
-    # Renaming/adding a shard must not let a release pass with partial evidence.
-    assert release.ANDROID_CHECKS == expected
     action = next(s for s in emulator["steps"] if s.get("name", "").startswith("Packaged offline"))
-    assert f"scripts/android_ci_shard.sh ${{{{ matrix.shard }}}} {len(shards)}" in action["with"]["script"]
+    assert (f"scripts/android_ci_shard.sh ${{{{ matrix.shard }}}} {len(shards)} ${{{{ inputs.tls || 'full' }}}}"
+            in action["with"]["script"])
+    # Renaming/adding a shard must not let a run pass with partial evidence:
+    # the suite job checks every shard's results against the sources.
+    suite = jobs["suite"]
+    assert suite["needs"] == "emulator"
+    assert "android_shards.py verify" in suite["steps"][-1]["run"]
+    assert "--tls ${{ inputs.tls || 'full' }}" in suite["steps"][-1]["run"]
 
 
 @pytest.mark.parametrize("ref_type,present,head_matches,dispatched", [
-    ("tag", True, True, True),       # always: main's own run can be cancelled
-    ("branch", True, True, False),   # dry run, the commit already has them
-    ("branch", False, True, True),   # dry run on a commit Android CI skipped
+    ("tag", False, True, False),     # release-tag.yml (or the pushed tag) started CI on the tag
+    ("branch", True, True, False),   # dry run, the commit already has a full-scope run
+    ("branch", False, True, True),   # dry run on a commit only its main push has run on
     ("branch", False, False, None),  # main moved on: refuse, do not dispatch
 ])
-def test_the_released_commit_always_gets_its_android_checks(monkeypatch, ref_type, present, head_matches, dispatched):
+def test_the_released_commit_always_gets_a_full_scope_ci_run(monkeypatch, ref_type, present, head_matches, dispatched):
     revision = "a" * 40
     monkeypatch.setenv("GITHUB_REF_TYPE", ref_type)
     monkeypatch.setenv("GITHUB_REF_NAME", "v9.9.9" if ref_type == "tag" else "main")
-    rows = [{"name": name} for name in release.ANDROID_CHECKS] if present else [{"name": "tests"}]
+    runs = [_run(1, "workflow_dispatch", "main")] if present else [_run(1, "push", "main")]
 
     def gh(*args):
         if "branches/main" in args[-1]:
             return {"commit": {"sha": revision if head_matches else "b" * 40}}
-        return [{"check_runs": rows}]
+        return [{"workflow_runs": runs}]
 
     commands = []
     monkeypatch.setattr(release, "gh", gh)
     monkeypatch.setattr(release, "command", lambda *args: commands.append(args))
     if dispatched is None:
         with pytest.raises(RuntimeError, match="advanced"):
-            release.request_android_checks(revision)
+            release.request_ci(revision)
         assert commands == []
         return
-    release.request_android_checks(revision)
-    expected_ref = "v9.9.9" if ref_type == "tag" else "main"
-    assert commands == ([("gh", "workflow", "run", "android-build.yml", "--ref", expected_ref)] if dispatched else [])
+    release.request_ci(revision)
+    assert commands == ([("gh", "workflow", "run", "ci.yml", "--ref", "main")] if dispatched else [])
