@@ -11,15 +11,15 @@ image as an x86 server without compiling anything.
 
 | Tag | What it is |
 | --- | --- |
-| `ghcr.io/arzuparreta/soundsible:latest` | The most recent tagged release. The default. |
-| `ghcr.io/arzuparreta/soundsible:edge` | Every commit that lands on `main`: changes before they are released. |
+| `ghcr.io/arzuparreta/soundsible:edge` | Every commit that lands on `main`: changes before they are released. The default. |
+| `ghcr.io/arzuparreta/soundsible:latest` | The most recent tagged release. |
 | `ghcr.io/arzuparreta/soundsible:X.Y.Z` · `:X.Y` | A specific release, pinned. |
 
 GitHub Actions signs the image's digest after publishing it. Verify the tag or
 digest you intend to deploy with GitHub CLI.
 
 ```bash
-gh attestation verify oci://ghcr.io/arzuparreta/soundsible:latest --repo Arzuparreta/soundsible
+gh attestation verify oci://ghcr.io/arzuparreta/soundsible:edge --repo Arzuparreta/soundsible
 ```
 
 A tag can be available before its signing job succeeds. If verification reports
@@ -48,11 +48,12 @@ docker run -d --name soundsible \
   -v soundsible-cache:/cache \
   -v soundsible-logs:/logs \
   -v soundsible-music:/music \
-  ghcr.io/arzuparreta/soundsible:latest
+  ghcr.io/arzuparreta/soundsible:edge
 ```
 
-To pin a release, or to follow `main` with `edge`, set `SOUNDSIBLE_TAG` in a
-`.env` file beside `compose.yaml`, or name the tag directly in `docker run`.
+To follow releases only with `latest`, or to pin one with `X.Y.Z`, set
+`SOUNDSIBLE_TAG` in a `.env` file beside `compose.yaml`, or name the tag
+directly in `docker run`.
 
 When the service reports `healthy`, open <http://localhost:5005/player/>.
 The first boot creates a local provider configuration for `/music`. Later boots
@@ -181,7 +182,7 @@ the host's Tailscale proxy, you can bind the published port to loopback in
 Compose reads optional values from a `.env` file beside `compose.yaml`:
 
 ```dotenv
-SOUNDSIBLE_TAG=latest
+SOUNDSIBLE_TAG=edge
 SOUNDSIBLE_PORT=5005
 SOUNDSIBLE_ADMIN_TOKEN=replace-with-a-long-random-value
 SOUNDSIBLE_YT_SEARCH_SOURCE=youtube

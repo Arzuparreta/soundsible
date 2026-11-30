@@ -4,12 +4,15 @@ name: soundsible
 # up -d` works on a NAS or a Pi that could never compile the Node bundle and
 # the Python wheels itself.
 #
+# The default image is `edge`, the newest commit on `main`. Set SOUNDSIBLE_TAG
+# (for example `latest`, the newest release, or `X.Y.Z`) to choose another.
+#
 # To build from your working tree instead, add the override:
 #   docker compose -f compose.yaml -f compose.build.yaml up -d --build
 
 services:
   soundsible:
-    image: ghcr.io/arzuparreta/soundsible:${SOUNDSIBLE_TAG:-latest}
+    image: ghcr.io/arzuparreta/soundsible:${SOUNDSIBLE_TAG:-edge}
     restart: unless-stopped
     init: true
     ports:
