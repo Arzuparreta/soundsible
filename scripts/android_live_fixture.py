@@ -60,7 +60,7 @@ def mediamtx() -> Path:
     return binary
 
 
-def mediamtx_config(certificate_dir: Path) -> str:
+def mediamtx_config(certificate: Path, key: Path) -> str:
     """Loopback-only MediaMTX config for the Android emulator fixture.
 
     Advertising host interface IPs (eth0, docker0, etc.) alongside 10.0.2.2
@@ -86,8 +86,8 @@ authHTTPExclude:
 webrtc: true
 webrtcAddress: 127.0.0.1:28889
 webrtcEncryption: true
-webrtcServerCert: {certificate_dir / "server.pem"}
-webrtcServerKey: {certificate_dir / "server-key.pem"}
+webrtcServerCert: {certificate}
+webrtcServerKey: {key}
 webrtcLocalUDPAddress: 127.0.0.1:28189
 webrtcLocalTCPAddress: 127.0.0.1:28189
 webrtcIPsFromInterfaces: false
@@ -119,7 +119,7 @@ class LiveFixture:
                 except OSError:
                     raise RuntimeError(f"Live fixture port {port} is occupied") from None
         config = self.directory / "mediamtx.yml"
-        config.write_text(mediamtx_config(self.directory.parent))
+        config.write_text(mediamtx_config(self.certificate, self.key))
         environment = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
                        "COMMUNITY_DB_PATH": str(self.directory / "community.db"),
                        "COMMUNITY_ARTWORK_DIR": str(self.directory / "artwork"),

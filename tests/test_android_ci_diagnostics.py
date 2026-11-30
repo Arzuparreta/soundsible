@@ -11,7 +11,11 @@ import android as android_script
 
 
 def test_mediamtx_fixture_binds_loopback_and_advertises_only_emulator_host(tmp_path):
-    config = mediamtx_config(tmp_path)
+    config = mediamtx_config(tmp_path / "tls/server.pem", tmp_path / "tls/server-key.pem")
+    # The relay serves the certificate it is given, wherever it was written:
+    # CI writes the fixture TLS material before the background compile.
+    assert f"webrtcServerCert: {tmp_path / 'tls/server.pem'}\n" in config
+    assert f"webrtcServerKey: {tmp_path / 'tls/server-key.pem'}\n" in config
     assert "webrtcAddress: 127.0.0.1:28889\n" in config
     assert "webrtcLocalUDPAddress: 127.0.0.1:28189\n" in config
     assert "webrtcLocalTCPAddress: 127.0.0.1:28189\n" in config
