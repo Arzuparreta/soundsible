@@ -74,6 +74,9 @@ class DeviceDjSessionTest {
             browser = active
             await("Native account device not ready") { main { active.sessionExtras.getString("nativeDevice") }?.let { JSONObject(it).optBoolean("connected") } == true }
             val id = JSONObject(main { active.sessionExtras.getString("nativeDevice") }!!).getString("device_id")
+            // `connected` is the socket; Core may not have processed playback_register yet.
+            await("Core did not register the native device") { val devices = core("/api/devices").getJSONArray("devices")
+                (0 until devices.length()).any { devices.getJSONObject(it).let { row -> row.optString("device_id") == id && row.optBoolean("socket_active") } } }
             await("Peer socket not registered") { val devices = core("/api/devices").getJSONArray("devices")
                 (0 until devices.length()).any { devices.getJSONObject(it).let { row -> row.optString("device_id") == peerId && row.optBoolean("socket_active") } } }
             val queue = JSONArray()
