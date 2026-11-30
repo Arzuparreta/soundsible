@@ -17,6 +17,7 @@ test('Settings → About installs a newer release and reloads on the new version
       json: {
         current, latest: '0.44.0', notes_url: 'https://example.invalid/v0.44.0',
         available, can_apply: available, reason: null, error: null,
+        guide: 'https://example.invalid/INSTALL.md#9-updating', checking: false,
       },
     });
   });
@@ -40,11 +41,32 @@ test('an installation that cannot update itself links to the manual steps', asyn
     json: {
       current: '0.43.0', latest: '0.44.0', notes_url: null,
       available: true, can_apply: false, reason: 'unsupported', error: null,
+      guide: 'https://example.invalid/DOCKER.md#update-or-restart-soundsible', checking: false,
     },
   }));
 
   await page.goto('/player/#/settings/about');
   await expect(page.getByText('Esta instalación se actualiza a mano.')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Cómo actualizar' })).toHaveAttribute('href', /INSTALL\.md#9-updating$/);
+  await expect(page.getByRole('link', { name: 'Cómo actualizar' })).toHaveAttribute('href', /DOCKER\.md#update-or-restart-soundsible$/);
   await expect(page.getByRole('button', { name: 'Descargar y reiniciar' })).toHaveCount(0);
+});
+
+test('the notice appears once the engine has finished asking GitHub', async ({ page }) => {
+  await mockMusicEngine(page);
+  let asked = 0;
+  await page.route((url) => url.pathname === '/api/updates', (route) => {
+    asked += 1;
+    const checking = asked === 1;
+    return route.fulfill({
+      json: {
+        current: '0.0.0-edge+c66d0d9', latest: checking ? null : '0.44.0', notes_url: null,
+        available: !checking, can_apply: false, reason: checking ? null : 'unsupported', error: null,
+        guide: 'https://example.invalid/DOCKER.md#update-or-restart-soundsible', checking,
+      },
+    });
+  });
+
+  await page.goto('/player/#/settings/about');
+  await expect(page.getByText('Soundsible 0.44.0 está disponible')).toBeVisible();
+  expect(asked).toBeGreaterThan(1);
 });

@@ -9,7 +9,7 @@ name: soundsible
 
 services:
   soundsible:
-    image: ghcr.io/arzuparreta/soundsible:${SOUNDSIBLE_TAG:-edge}
+    image: ghcr.io/arzuparreta/soundsible:${SOUNDSIBLE_TAG:-latest}
     restart: unless-stopped
     init: true
     ports:
