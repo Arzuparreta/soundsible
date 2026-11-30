@@ -551,12 +551,21 @@ def test_http_transport_deadline_includes_blocked_startup(monkeypatch):
     http_worker.close()
     monkeypatch.setattr(http_worker, 'command', [sys.executable, '-c', 'import time; time.sleep(30)'])
     monkeypatch.setattr(sources, 'IMAGE_DEADLINE_SEC', 2)
+    # The deadline is when the worker is abandoned; killing and reaping it
+    # afterwards is bounded by _stop and slower on Windows runners.
+    abandoned = []
+    stop = http_worker._stop
+    def recording_stop():
+        if http_worker.process is not None:
+            abandoned.append(time.monotonic())
+        stop()
+    monkeypatch.setattr(http_worker, '_stop', recording_stop)
     start = time.monotonic()
     try:
         with pytest.raises(requests.Timeout) as failure:
             sources.fetch_image(URL, video_id=VIDEO)
         assert 'deadline' in str(failure.value.__cause__)
-        assert time.monotonic() - start < 4
+        assert abandoned and abandoned[0] - start < 3
         assert http_worker.process is None and http_worker.reader is None
         assert not list((artwork_store().cache / '.image-http').glob('.job-*'))
     finally:
