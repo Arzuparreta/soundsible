@@ -9,7 +9,8 @@ vi.mock('../lib/http', () => ({ request: requestMock }));
 function status(extra: Partial<UpdateStatus> = {}): UpdateStatus {
   return {
     current: '0.43.0', latest: '0.44.0', notes_url: 'https://example.invalid/v0.44.0',
-    available: true, can_apply: true, reason: null, error: null, ...extra,
+    available: true, can_apply: true, reason: null, error: null,
+    guide: 'https://example.invalid/INSTALL.md#9-updating', checking: false, ...extra,
   };
 }
 
@@ -70,8 +71,28 @@ describe('UpdateNotice', () => {
     render(() => <UpdateNotice admin={true} />);
     expect(await screen.findByText('Soundsible 0.44.0 is available')).toBeTruthy();
     expect(screen.getByText('This checkout has local changes, so it is updated by hand.')).toBeTruthy();
-    expect(screen.getByText('How to update').closest('a')?.getAttribute('href')).toContain('INSTALL.md#9-updating');
+    expect(screen.getByText('How to update').closest('a')?.getAttribute('href')).toBe('https://example.invalid/INSTALL.md#9-updating');
     expect(screen.queryByText('Download and restart')).toBeNull();
+  });
+
+  it('links a container to the Docker steps the engine names', async () => {
+    const guide = 'https://example.invalid/DOCKER.md#update-or-restart-soundsible';
+    requestMock.mockResolvedValue(status({ can_apply: false, reason: 'unsupported', guide }));
+    render(() => <UpdateNotice admin={true} />);
+    expect((await screen.findByText('How to update')).closest('a')?.getAttribute('href')).toBe(guide);
+  });
+
+  it('asks again while the engine is still checking, and stops when it is done', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    requestMock
+      .mockResolvedValueOnce(status({ latest: null, available: false, can_apply: false, checking: true }))
+      .mockResolvedValue(status());
+    render(() => <UpdateNotice admin={true} />);
+    await waitFor(() => expect(requestMock).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await screen.findByText('Soundsible 0.44.0 is available')).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(requestMock).toHaveBeenCalledTimes(2);
   });
 
   it('says when the last update failed', async () => {

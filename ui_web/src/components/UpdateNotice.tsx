@@ -12,10 +12,15 @@ export interface UpdateStatus {
   can_apply: boolean;
   reason: 'unsupported' | 'modified' | null;
   error: { version: string; message: string } | null;
+  /** The manual steps for this kind of installation. */
+  guide: string;
+  /** The engine is still asking GitHub: its answer is not in `latest` yet. */
+  checking: boolean;
 }
 
-const HOW_TO_UPDATE = 'https://github.com/Arzuparreta/soundsible/blob/main/docs/INSTALL.md#9-updating';
 const POLL_MS = 3000;
+/** How long to wait for the engine's own check after it has just started. */
+const CHECK_TRIES = 10;
 /** npm ci and the Python requirements on a slow board, with room to spare. */
 const GIVE_UP_MS = 15 * 60_000;
 
@@ -47,7 +52,11 @@ export function UpdateNotice(props: { admin: boolean; appVersion?: string }) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(timer));
 
-  const load = () => request<UpdateStatus>('/api/updates').then(setStatus, () => {});
+  const load = (tries = CHECK_TRIES) =>
+    request<UpdateStatus>('/api/updates').then((next) => {
+      setStatus(next);
+      if (next.checking && tries > 1) timer = setTimeout(() => void load(tries - 1), POLL_MS);
+    }, () => {});
   onMount(() => void load());
 
   /** The engine restarts under us: wait until it answers with the new version. */
@@ -104,7 +113,7 @@ export function UpdateNotice(props: { admin: boolean; appVersion?: string }) {
             {(own) => (
               <>
                 <SettingRow label={t('updates.available', { version: own().latest ?? '' })} hint={hint(own())} />
-                <Show when={own().can_apply} fallback={<ExternalLinkRow href={HOW_TO_UPDATE} label={t('updates.howTo')} />}>
+                <Show when={own().can_apply} fallback={<ExternalLinkRow href={own().guide} label={t('updates.howTo')} />}>
                   <ActionRow
                     label={installing() ? t('updates.installing') : t('updates.install')}
                     disabled={installing()}

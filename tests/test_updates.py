@@ -105,6 +105,48 @@ def test_nothing_is_offered_to_a_build_that_is_not_a_release(checkout, monkeypat
     assert updates.status()["available"] is False
 
 
+def test_a_build_of_main_is_told_about_a_release_it_lacks(checkout, monkeypatch):
+    monkeypatch.setattr(updates, "resolve_version", lambda: "0.0.0-edge+c66d0d9")
+    monkeypatch.setattr(updates, "_latest", {**updates._latest, "edge_behind": True})
+    status = updates.status()
+    assert (status["available"], status["latest"]) == (True, "0.2.0")
+    monkeypatch.setattr(updates, "_latest", {**updates._latest, "edge_behind": False})
+    assert updates.status()["available"] is False
+
+
+@pytest.mark.parametrize(("compare", "behind"), [
+    ("behind", True), ("diverged", True), ("ahead", False), ("identical", False),
+])
+def test_a_build_of_main_asks_github_how_it_compares_with_the_release(monkeypatch, compare, behind):
+    monkeypatch.setattr(updates, "resolve_version", lambda: "0.0.0-edge+c66d0d9")
+    asked = []
+
+    def github(url):
+        asked.append(url)
+        if url == updates.RELEASES_URL:
+            return {"tag_name": "v0.44.0", "html_url": "https://example.invalid/v0.44.0"}
+        return {"status": compare}
+
+    monkeypatch.setattr(updates, "_github", github)
+    assert updates._fetch_latest()["edge_behind"] is behind
+    assert asked[1] == f"{updates.REPOSITORY_API}/compare/v0.44.0...c66d0d9"
+
+
+def test_a_release_build_does_not_ask_for_a_comparison(monkeypatch):
+    monkeypatch.setattr(updates, "resolve_version", lambda: "0.43.0")
+    asked = []
+    monkeypatch.setattr(updates, "_github", lambda url: asked.append(url) or {"tag_name": "v0.44.0"})
+    assert "edge_behind" not in updates._fetch_latest()
+    assert asked == [updates.RELEASES_URL]
+
+
+def test_the_manual_steps_match_the_installation(checkout, monkeypatch):
+    monkeypatch.setattr(updates, "_in_container", lambda: True)
+    assert updates.status()["guide"] == updates.DOCKER_GUIDE
+    monkeypatch.setattr(updates, "_in_container", lambda: False)
+    assert updates.status()["guide"] == updates.INSTALL_GUIDE
+
+
 def test_the_check_can_be_turned_off(monkeypatch):
     monkeypatch.setattr(updates, "_next_check", 0.0)
     monkeypatch.setattr(updates, "_checking", False)

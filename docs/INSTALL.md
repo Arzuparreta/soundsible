@@ -533,8 +533,9 @@ goes back to the commit it was on, and the player says the update failed. The
 engine log says why.
 
 Anywhere else — Docker, the desktop app, Windows, a checkout with local
-changes — the player shows the new version with a link to these steps. Update
-by hand as below.
+changes — the player shows the new version with a link to the manual steps:
+the [Docker ones](DOCKER.md#update-or-restart-soundsible) in a container, the
+ones below everywhere else.
 
 ### By hand
 

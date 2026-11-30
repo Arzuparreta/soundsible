@@ -10,6 +10,10 @@ stays the same, so whatever supervises it sees no exit. A container, the
 desktop app, Windows and a modified checkout cannot, and get the notice with
 the documented manual steps instead.
 
+A build of `main` (the `edge` image, version `0.0.0-edge+<sha>`) has no
+release number to compare. It gets the notice when GitHub says its commit
+lacks commits of the newest release, so a stale `edge` image is not silent.
+
 Installing happens in two halves so that the running engine never changes the
 code it is running:
 
@@ -53,7 +57,11 @@ from shared.version import resolve_version
 logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parent.parent
-RELEASES_URL = "https://api.github.com/repos/Arzuparreta/soundsible/releases/latest"
+REPOSITORY_API = "https://api.github.com/repos/Arzuparreta/soundsible"
+RELEASES_URL = f"{REPOSITORY_API}/releases/latest"
+#: Where the player sends an installation that is updated by hand.
+INSTALL_GUIDE = "https://github.com/Arzuparreta/soundsible/blob/main/docs/INSTALL.md#9-updating"
+DOCKER_GUIDE = "https://github.com/Arzuparreta/soundsible/blob/main/docs/DOCKER.md#update-or-restart-soundsible"
 CHECK_INTERVAL_SEC = 12 * 3600
 #: After a failed check, try again sooner than the full interval.
 RETRY_INTERVAL_SEC = 3600
@@ -62,6 +70,8 @@ GIT_TIMEOUT_SEC = 120
 NPM_TIMEOUT_SEC = 900
 
 _SEMVER = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
+#: What CI makes a build of `main` report about itself (`.github/workflows/ci.yml`).
+_EDGE = re.compile(r"0\.0\.0-edge\+([0-9a-f]{7,40})")
 
 _latest: dict | None = None
 _next_check = 0.0
@@ -89,6 +99,12 @@ def parse_version(value: object) -> tuple[int, int, int] | None:
     return tuple(int(part) for part in match.groups()) if match else None
 
 
+def edge_revision(value: object) -> str | None:
+    """The commit a build of `main` came from, or ``None`` for anything else."""
+    match = _EDGE.fullmatch(str(value or "").strip())
+    return match.group(1) if match else None
+
+
 def check_enabled() -> bool:
     value = os.environ.get("SOUNDSIBLE_UPDATE_CHECK", "").strip().lower()
     return value not in {"0", "false", "off", "no"}
@@ -97,17 +113,36 @@ def check_enabled() -> bool:
 # ── The newest release ──────────────────────────────────────────────────
 
 
-def _fetch_latest() -> dict | None:
-    request = Request(RELEASES_URL, headers={
+def _github(url: str) -> dict:
+    request = Request(url, headers={
         "Accept": "application/vnd.github+json",
         "User-Agent": "Soundsible",
     })
     with urlopen(request, timeout=10) as response:
-        data = json.load(response)
+        return json.load(response)
+
+
+def _fetch_latest() -> dict | None:
+    data = _github(RELEASES_URL)
     tag = data.get("tag_name")
     if data.get("draft") or data.get("prerelease") or not parse_version(tag):
         return None
-    return {"tag": tag, "version": tag.lstrip("v"), "url": data.get("html_url")}
+    latest = {"tag": tag, "version": tag.lstrip("v"), "url": data.get("html_url")}
+    revision = edge_revision(resolve_version())
+    if revision:
+        latest["edge_behind"] = _edge_lacks_release(tag, revision)
+    return latest
+
+
+def _edge_lacks_release(tag: str, revision: str) -> bool:
+    """True when the release has commits that this build of `main` lacks.
+
+    `behind` is a build from before the release. `diverged` is one built while
+    the release branch was open: it has commits of its own, but not the
+    release's. Either way the release is newer than what runs here.
+    """
+    data = _github(f"{REPOSITORY_API}/compare/{tag}...{revision}")
+    return data.get("status") in {"behind", "diverged"}
 
 
 def _refresh() -> None:
@@ -151,6 +186,10 @@ def _git_dir() -> Path | None:
         return None
     path = Path(text[len("gitdir:"):].strip())
     return path if path.is_absolute() else (ROOT / path).resolve()
+
+
+def _in_container() -> bool:
+    return Path("/.dockerenv").exists() or Path("/run/.containerenv").exists()
 
 
 def _blocker() -> str | None:
@@ -211,7 +250,10 @@ def status() -> dict:
     current = resolve_version()
     latest = _latest
     mine, theirs = parse_version(current), parse_version(latest and latest["version"])
-    available = bool(mine and theirs and theirs > mine)
+    if edge_revision(current):
+        available = bool(latest and latest.get("edge_behind"))
+    else:
+        available = bool(mine and theirs and theirs > mine)
     reason = _blocker() if available else None
     journal = _read_journal() or {}
     error = None
@@ -225,6 +267,9 @@ def status() -> dict:
         "can_apply": available and reason is None,
         "reason": reason,
         "error": error,
+        "guide": DOCKER_GUIDE if _in_container() else INSTALL_GUIDE,
+        # The first answer after a start can come before GitHub's: ask again.
+        "checking": _checking,
     }
 
 
