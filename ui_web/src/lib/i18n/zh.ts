@@ -50,8 +50,6 @@ export const zh: Dict = {
     "reasonExploreFrom": "来自你的音乐关系图谱",
     "seeAll": "查看全部",
     "back": "返回发现",
-    "previous": "上一页",
-    "next": "下一页",
     "refresh": "刷新",
     "recordTypeSingle": "单曲",
     "recordTypeEp": "EP",

@@ -49,8 +49,6 @@ export const en = {
     "reasonExploreFrom": "Connections from your listening graph",
     "seeAll": "See all",
     "back": "Back to Discover",
-    "previous": "Previous",
-    "next": "Next",
     "refresh": "Refresh",
     "recordTypeSingle": "Single",
     "recordTypeEp": "EP",

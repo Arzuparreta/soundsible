@@ -226,13 +226,6 @@ main:has(> [data-page-indicator]) [data-primary-scroll]::after {
   }
 }
 
-[data-horizontal-scroll] {
-  min-width: 0;
-  max-width: 100%;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-}
-
 /* Routes paint at their final opacity and position. Replaying an entrance
    animation on a cached page makes unchanged content flash on every return. */
 

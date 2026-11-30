@@ -213,16 +213,16 @@
     "controls": 2
   },
   "src/components/SavedEntities.module.css": {
-    "styles": 7
+    "styles": 3
   },
   "src/components/SavedEntities.tsx": {
     "controls": 1
   },
   "src/components/SearchDiscovery.module.css": {
-    "styles": 9
+    "styles": 2
   },
   "src/components/SearchDiscoveryView.tsx": {
-    "controls": 4
+    "controls": 2
   },
   "src/components/SearchField.module.css": {
     "styles": 9
@@ -399,7 +399,7 @@
     "controls": 4
   },
   "src/routes/Artist.module.css": {
-    "styles": 4
+    "styles": 3
   },
   "src/routes/Artist.tsx": {
     "controls": 4

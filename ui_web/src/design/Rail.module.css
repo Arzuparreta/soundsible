@@ -1,0 +1,99 @@
+/* Browse rail (Rail.tsx): every album, artist and release shelf. Card width,
+   gap and grid columns come from the browse tokens (tokens.css). */
+.frame {
+  position: relative;
+  min-width: 0;
+}
+
+/* Overflow on one axis clips the other, so the padding is all the room a card
+   has outside its own box: the focus ring above (2px ring, 2px offset), and
+   below it whatever hangs off the card (a bookmark's options button reaches
+   10px). The grid keeps the same top, so opening a shelf does not move its
+   first row. */
+.rail,
+.grid {
+  padding-block: var(--space-xs) max(var(--space-sm), 10px);
+}
+
+/* The rail bleeds past its column by the focus ring's reach, so the first and
+   last cards' rings are not cut, while cards still rest on the column edge. */
+.rail {
+  --rail-bleed: var(--space-xs);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--browse-card-gap);
+  min-width: 0;
+  margin-inline: calc(-1 * var(--rail-bleed));
+  padding-inline: var(--rail-bleed);
+  scroll-padding-inline: var(--rail-bleed);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.rail::-webkit-scrollbar { display: none; }
+.rail > * {
+  flex: 0 0 var(--browse-card-width);
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+/* On touch the rail runs out to the screen edges: a card slides in from under
+   the gutter rather than being cut at it. Every host pads by the gutter. */
+@media (hover: none), (pointer: coarse) {
+  .rail { --rail-bleed: var(--gutter); }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: var(--browse-grid-columns);
+  gap: var(--browse-grid-row-gap) var(--browse-card-gap);
+}
+
+/* The arrows sit just inside the rail's edges, centred on the artwork: the
+   rail's top padding plus half a square cover. Hidden, an arrow waits a
+   beat before it fades: a pointer wavering on the edge zone's border does
+   not make it flicker, and a click that lands while it fades still hits the
+   arrow rather than the card beneath it. */
+.arrow {
+  --arrow-shift: var(--space-sm);
+  position: absolute;
+  top: calc(var(--space-xs) + var(--browse-card-width) / 2);
+  z-index: var(--z-base);
+  display: grid;
+  place-items: center;
+  width: var(--pill-h);
+  height: var(--pill-h);
+  padding: 0;
+  color: var(--ink-primary);
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-2);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  translate: var(--arrow-shift) -50%;
+  scale: 0.9;
+  transition:
+    opacity var(--dur-short) var(--ease-out) var(--dur-micro),
+    translate var(--dur-short) var(--ease-out) var(--dur-micro),
+    scale var(--dur-short) var(--ease-out) var(--dur-micro),
+    visibility 0s linear calc(var(--dur-short) + var(--dur-micro)),
+    background-color var(--dur-micro) var(--ease-out);
+}
+.arrow[data-rail-arrow='prev'] { --arrow-shift: calc(-1 * var(--space-sm)); left: var(--space-sm); }
+.arrow[data-rail-arrow='next'] { right: var(--space-sm); }
+/* Shown, it slides in from its own edge at once. */
+.arrow[data-shown] {
+  opacity: 1;
+  visibility: visible;
+  translate: 0 -50%;
+  scale: var(--arrow-scale, 1);
+  transition-delay: 0s;
+}
+.arrow svg { width: var(--icon-md); height: var(--icon-md); }
+@media (hover: hover) and (pointer: fine) {
+  .arrow:hover { --arrow-scale: 1.06; background: var(--bg-hover); }
+}
+.arrow:active { --arrow-scale: 0.94; }

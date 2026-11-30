@@ -22,28 +22,9 @@
 }
 .status strong { color: var(--ink-primary); font-weight: var(--fw-semibold); }
 
-/* Shared browse card metrics: the same width, gap and radius as every other
-   album and artist shelf. */
-.rail {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--browse-card-gap, var(--space-lg));
-  overflow-x: auto;
-  /* `overflow-x: auto` makes the other axis `auto` as well, so anything past
-     the padding box becomes a vertical scroll range. The options button and
-     its touch target hang 10px below the card; the padding has to cover that
-     at every interface size or the rail scrolls a pixel or two and shows a
-     vertical scrollbar where scrollbars are classic. */
-  padding: var(--space-sm) 0 max(var(--space-sm), 10px);
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-.expanded {
-  display: grid;
-  grid-template-columns: var(--browse-grid-columns);
-  gap: var(--space-xl) var(--browse-card-gap, var(--space-lg));
-}
-.card { position: relative; flex: 0 0 var(--browse-card-width, 156px); min-width: 0; }
+/* Laid out by the shared Rail; the options button hangs 10px below the card,
+   which the rail's padding covers. */
+.card { position: relative; min-width: 0; }
 /* A link shrinks to its name by default, and the cover's 100% with it: every
  * card would size to its title. */
 .card .link { display: block; color: inherit; text-decoration: none; }

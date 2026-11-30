@@ -1,21 +1,6 @@
 .section { min-width: 0; margin-bottom: var(--space-xl); }
 .header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-height: var(--control-h); margin-bottom: var(--space-xs); }
 .header h2 { margin: 0; font-size: var(--text-h2); }
-.rail {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--browse-card-gap);
-  padding: var(--space-sm) 0;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-.rail::-webkit-scrollbar { display: none; }
-.expanded {
-  display: grid;
-  grid-template-columns: var(--browse-grid-columns);
-  gap: var(--browse-grid-row-gap) var(--browse-card-gap);
-}
 .card {
   display: flex;
   flex-direction: column;
@@ -24,7 +9,6 @@
   color: inherit;
   text-decoration: none;
 }
-.rail > .card { flex: 0 0 var(--browse-card-width); }
 .cover {
   position: relative;
   display: block;

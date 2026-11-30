@@ -5,6 +5,7 @@ import { t } from '../lib/i18n';
 import { discoveryEntitySubtitle } from '../lib/searchDiscovery';
 import Button from './Button';
 import { CoverImage } from './CoverImage';
+import { Rail } from '../design/Rail';
 import styles from './HomeNewReleases.module.css';
 
 export default function NewReleasesRail(props: {
@@ -29,7 +30,7 @@ export default function NewReleasesRail(props: {
             </Button>
           </Show>
         </div>
-        <div class={expanded() ? styles.expanded : styles.rail} data-horizontal-scroll={expanded() ? undefined : ''}>
+        <Rail expanded={expanded()}>
           <For each={props.items}>
             {item => props.renderCard(item, (
               <>
@@ -46,7 +47,7 @@ export default function NewReleasesRail(props: {
               </>
             ))}
           </For>
-        </div>
+        </Rail>
       </section>
     </Show>
   );

@@ -197,8 +197,11 @@ export function SidebarToggleIcon(props: GlyphProps) {
     </Glyph>
   );
 }
-export const BackIcon = line('m15 18-6-6 6-6');
+export const ChevronLeftIcon = line('m15 18-6-6 6-6');
+export const ChevronRightIcon = line('m9 18 6-6-6-6');
 export const ChevronDownIcon = line('m6 9 6 6 6-6');
+/** Back is the left chevron, whatever it leads back to. */
+export const BackIcon = ChevronLeftIcon;
 export const CloseIcon = line('M18 6 6 18M6 6l12 12');
 export const SearchIcon = (props: GlyphProps) => <Glyph {...props}><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></Glyph>;
 export const SortIcon = line('M3 6h18M6 12h12M10 18h4');

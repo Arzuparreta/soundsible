@@ -56,9 +56,9 @@ describe('route scroll containment', () => {
   });
 
   it('contains intentional horizontal rails independently', () => {
-    const styles = path.resolve(process.cwd(), 'src/styles/app.css');
-    expect(declarations(styles, '[data-horizontal-scroll]')).toMatchObject({
-      'max-width': '100%',
+    const rail = path.resolve(process.cwd(), 'src/design/Rail.module.css');
+    expect(declarations(rail, '.rail')).toMatchObject({
+      'min-width': '0',
       'overflow-x': 'auto',
       'overscroll-behavior-x': 'contain',
     });

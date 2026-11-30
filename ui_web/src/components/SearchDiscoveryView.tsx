@@ -1,4 +1,4 @@
-import { createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, type JSX } from 'solid-js';
+import { createEffect, createUniqueId, For, on, onCleanup, Show, type JSX } from 'solid-js';
 import type { DiscoveryBrowseItem, DiscoveryBrowseSection } from '../lib/api';
 import type { CatalogItem } from '../types/music';
 import { t } from '../lib/i18n';
@@ -12,6 +12,8 @@ import {
   type DiscoveryTrackShelf,
 } from '../lib/searchDiscovery';
 import { CoverImage } from './CoverImage';
+import { BackIcon } from './icons';
+import { Rail, railLayout } from '../design/Rail';
 import { SkeletonCards, SkeletonHeading, SkeletonRegion, SkeletonRows } from '../design/Skeleton';
 import styles from './SearchDiscovery.module.css';
 
@@ -57,18 +59,18 @@ export function SearchDiscoveryView(props: {
   const isReleaseSection = (id: string) => id === 'new_releases' || id === 'release_radar';
   return <div ref={root} class={styles.home} data-testid="search-discovery">
     <Show when={props.expanded}><button class={styles.back} type="button" onClick={props.onBack}>
-      <ChevronIcon direction="left" />{t('searchHome.back')}
+      <BackIcon />{t('searchHome.back')}
     </button></Show>
     <Show when={props.loading && !hasVisible()}>
       <SkeletonRegion class={styles.loadingStack}>
         <Show when={props.expanded} fallback={<>
           <div class={styles.section}>
             <SkeletonHeading action />
-            <SkeletonCards class={styles.rail} cardClass={styles.entity} layout="rail" shape="round" lines={2} decorative />
+            <SkeletonCards class={railLayout.rail} cardClass={styles.entity} layout="rail" shape="round" lines={2} decorative />
           </div>
           <div class={styles.section}>
             <SkeletonHeading action />
-            <SkeletonCards class={styles.rail} cardClass={styles.entity} layout="rail" shape="square" lines={3} decorative />
+            <SkeletonCards class={railLayout.rail} cardClass={styles.entity} layout="rail" shape="square" lines={3} decorative />
           </div>
           <div class={styles.section}>
             <SkeletonHeading subtitle action />
@@ -79,7 +81,7 @@ export function SearchDiscoveryView(props: {
         </>}>
           <div class={styles.section}>
             <SkeletonHeading />
-            <Show when={!isEntityExpanded()} fallback={<SkeletonCards class={styles.grid} layout="grid" count={12} shape={props.expanded === 'artists' ? 'round' : 'square'} lines={props.expanded === 'artists' ? 2 : 3} decorative />}>
+            <Show when={!isEntityExpanded()} fallback={<SkeletonCards class={railLayout.grid} layout="grid" count={12} shape={props.expanded === 'artists' ? 'round' : 'square'} lines={props.expanded === 'artists' ? 2 : 3} decorative />}>
               <div class={styles.songs}>
                 <SkeletonRows count={10} decorative />
               </div>
@@ -132,28 +134,8 @@ function DiscoveryEntitySection(props: {
   renderEntity: (item: DiscoveryBrowseItem, link: DiscoveryLink) => JSX.Element;
   renderStatus: (item: DiscoveryBrowseItem) => JSX.Element;
 }) {
-  let rail: HTMLDivElement | undefined;
-  const [left, setLeft] = createSignal(false), [right, setRight] = createSignal(false);
-  const update = () => {
-    if (!rail || props.expanded) return;
-    setLeft(rail.scrollLeft > 1);
-    setRight(rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 1);
-  };
-  onMount(() => {
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : undefined;
-    if (rail) observer?.observe(rail);
-    update(); onCleanup(() => observer?.disconnect());
-  });
-  const page = (direction: 1 | -1) => rail?.scrollBy({ left: direction * rail.clientWidth * .8 });
-  return <DiscoverySection title={props.title} actions={<>
-    {props.more}
-    {/* Only a rail that can actually move offers the arrows. */}
-    <Show when={!props.expanded && (left() || right())}><div class={styles.controls}>
-      <button type="button" disabled={!left()} aria-label={`${t('searchHome.previous')}: ${props.title}`} onClick={() => page(-1)}><ChevronIcon direction="left" /></button>
-      <button type="button" disabled={!right()} aria-label={`${t('searchHome.next')}: ${props.title}`} onClick={() => page(1)}><ChevronIcon direction="right" /></button>
-    </div></Show>
-  </>}>
-    <div ref={rail} onScroll={update} class={props.expanded ? styles.grid : styles.rail}>
+  return <DiscoverySection title={props.title} actions={props.more}>
+    <Rail expanded={props.expanded}>
       <For each={props.items}>{item => props.renderEntity(item, { label: item.title, class: styles.entity, children: <>
         <span classList={{ [styles.cover]: true, [styles.round]: props.round }}>
           <CoverImage src={item.cover} />
@@ -166,12 +148,6 @@ function DiscoveryEntitySection(props: {
           {props.renderStatus(item)}
         </span>
       </> })}</For>
-    </div>
+    </Rail>
   </DiscoverySection>;
-}
-
-function ChevronIcon(props: { direction: 'left' | 'right' }) {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d={props.direction === 'left' ? 'm15 18-6-6 6-6' : 'm9 18 6-6-6-6'} />
-  </svg>;
 }

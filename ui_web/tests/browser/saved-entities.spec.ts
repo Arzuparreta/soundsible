@@ -69,7 +69,7 @@ test('save artist and album, reload, browse, remove and undo without changing so
   expect(artistsBox!.y).toBeLessThan(albumsBox!.y);
   // The options button hangs below its card. Past the rail's padding it becomes
   // a vertical scroll range, and a scrollbar wherever scrollbars are classic.
-  expect(await saved.locator('[data-horizontal-scroll]').evaluate((rail) => rail.scrollHeight - rail.clientHeight)).toBe(0);
+  expect(await saved.locator('[data-layout="rail"]').evaluate((rail) => rail.scrollHeight - rail.clientHeight)).toBe(0);
   await page.reload();
   await expect(saved.getByRole('link', { name: 'In Rainbows', exact: true })).toBeVisible();
   await saved.getByRole('link', { name: 'Ver todos: Álbumes', exact: true }).click();

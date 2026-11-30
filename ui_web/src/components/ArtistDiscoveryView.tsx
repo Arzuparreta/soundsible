@@ -9,6 +9,7 @@ import { formatRecordType, formatReleaseDate } from '../lib/releaseFormat';
 import { t } from '../lib/i18n';
 import { CoverImage } from './CoverImage';
 import { EmptyState } from './EmptyState';
+import { Rail } from '../design/Rail';
 import styles from '../routes/Artist.module.css';
 
 export function formatFans(n: number): string {
@@ -27,7 +28,7 @@ export interface ArtistDiscoveryLink { entity: SavedEntity; class: string; child
 /** Shelves longer than this offer "See all", which lays every card out in a grid. */
 export const SHELF_PEEK = 4;
 
-/** One discography shelf: a swipeable rail that can open into a wrapping grid. */
+/** One discography shelf: a rail that "See all" opens into the browse grid. */
 function Shelf(props: { title: string; count: number; children: JSX.Element }) {
   const [open, setOpen] = createSignal(false);
   const id = createUniqueId();
@@ -42,9 +43,7 @@ function Shelf(props: { title: string; count: number; children: JSX.Element }) {
         </button>
       </Show>
     </div>
-    <div id={id} class={open() ? styles.shelfGrid : styles.albumRail} data-horizontal-scroll={open() ? undefined : ''}>
-      {props.children}
-    </div>
+    <Rail id={id} expanded={open()}>{props.children}</Rail>
   </section>;
 }
 

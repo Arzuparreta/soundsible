@@ -33,6 +33,7 @@ import styles from './Artist.module.css';
 import hero from '../components/EntityHero.module.css';
 import { coverGradient } from '../lib/cover';
 import { SkeletonCards, SkeletonHeading, SkeletonRegion, SkeletonRows, SkeletonToolbar } from '../design/Skeleton';
+import { railLayout } from '../design/Rail';
 import { EmptyState } from '../components/EmptyState';
 import { CatalogResultRow } from '../components/CatalogResultRow';
 import { ArtistDiscoveryView, fansLabel } from '../components/ArtistDiscoveryView';
@@ -422,7 +423,7 @@ export default function Artist() {
               <div class={styles.sectionHead}>
                 <SkeletonHeading size="h3" />
               </div>
-              <SkeletonCards class={styles.albumRail} cardClass={styles.albumCard} layout="rail" lines={2} decorative />
+              <SkeletonCards class={railLayout.rail} cardClass={styles.albumCard} layout="rail" lines={2} decorative />
             </div>
           </SkeletonRegion>
         </Show>

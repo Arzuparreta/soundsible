@@ -50,8 +50,6 @@ export const es: Dict = {
     "reasonExploreFrom": "Conexiones de tu grafo musical",
     "seeAll": "Ver todos",
     "back": "Volver a Descubrir",
-    "previous": "Anterior",
-    "next": "Siguiente",
     "refresh": "Actualizar",
     "recordTypeSingle": "Sencillo",
     "recordTypeEp": "EP",
