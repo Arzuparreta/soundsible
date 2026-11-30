@@ -1,5 +1,6 @@
 import { openTrackMetadataEditor } from '../components/metadataEditorView';
 import { request } from '../lib/http';
+import { bustCovers } from '../lib/media';
 import type { Track } from '../types/music';
 
 /** Writes and refreshes stay tied to the account which opened the editor. */
@@ -30,8 +31,8 @@ export function openNativeMetadataEditor(track: Track, current: () => boolean, r
     },
     upload: async file => {
       const body = new FormData(); body.append('file', file);
-      await confirm(`${base}/cover`, 'POST', body);
+      if (await confirm(`${base}/cover`, 'POST', body)) bustCovers();
     },
-    remove: async () => { await confirm(`${base}/cover/none`, 'POST'); },
+    remove: async () => { if (await confirm(`${base}/cover/none`, 'POST')) bustCovers(); },
   });
 }

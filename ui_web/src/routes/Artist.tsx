@@ -17,6 +17,7 @@ import { useParams, useNavigate, useSearchParams } from '@solidjs/router';
 import { musicLibrary, isPlayingItem, state } from '../stores';
 import { player } from '../stores/player';
 import { api } from '../lib/api';
+import { playerPlatform } from '../lib/playerPlatform';
 import { hasCoverArt, trackCoverUrl } from '../lib/media';
 import { createCatalogDownload } from '../lib/catalogDownload';
 import { shuffled } from '../lib/shuffle';
@@ -53,6 +54,7 @@ export default function Artist() {
   const navigate = useNavigate();
   const name = createMemo(() => decodeArtistName(params.name));
   const viewParams = createMemo(() => parseViewParams(searchParams as Record<string, string | undefined>));
+  const offline = () => playerPlatform()?.offlineOnly() ?? false;
 
   let aborter: AbortController | undefined;
 
@@ -74,7 +76,7 @@ export default function Artist() {
   const profileKey = createMemo(() => ({ n: name(), id: viewParams().deezerId }), undefined,
     { equals: (a, b) => a.n === b.n && a.id === b.id });
   const [profile, { refetch: retryProfile }] = createResource(
-    profileKey,
+    () => !offline() && profileKey(),
     async (args) => {
       setProfileError(false);
       try { return await fetchProfile(args.n, args.id); }
@@ -82,7 +84,7 @@ export default function Artist() {
     },
   );
 
-  const currentProfile = () => profile.loading ? null : profile();
+  const currentProfile = () => offline() || profile.loading ? null : profile();
 
   let disposed = false;
   let actionEpoch = 0;
@@ -108,7 +110,7 @@ export default function Artist() {
   // with an id never falls back to it, not even when the read fails: the page
   // says so and retries the same id instead.
   const [membership, { refetch: retryMembership }] = createResource(
-    () => viewParams().artistId,
+    () => !offline() && viewParams().artistId,
     (artistId): Promise<Membership> => api.getLibraryArtist(artistId).then(
       (res) => ({ ok: true, trackIds: res.track_ids ?? [] }),
       () => ({ ok: false }),
@@ -116,10 +118,11 @@ export default function Artist() {
   );
   // Solid retains the previous result when a name-only link disables this
   // resource; that previous artist's error must not hide the current tracks.
-  const membershipFailed = () => !!viewParams().artistId && !membership.loading && membership()?.ok === false;
+  const membershipFailed = () => !offline() && !!viewParams().artistId && !membership.loading && membership()?.ok === false;
 
   const libraryTrackList = createMemo<Track[]>(() => {
     if (viewParams().artistId) {
+      if (offline()) return musicLibrary().filter(track => (track.artist_id || `offline:${track.artist}`) === viewParams().artistId);
       const read = membership.loading ? undefined : membership();
       return read?.ok ? tracksByIds(read.trackIds) : [];
     }
@@ -143,6 +146,7 @@ export default function Artist() {
   // while the read is pending or after it failed; only an answered empty read
   // says the artist is no longer owned.
   const inLibrary = createMemo(() => {
+    if (offline()) return libraryTrackList().length > 0;
     if (viewParams().artistId) {
       if (membership.loading || membershipFailed()) return true;
       const read = membership();
@@ -371,6 +375,7 @@ export default function Artist() {
                   { icon: menuIcons.changeSession(), label: t('autoMode.startDj'), disabled: !playable() || djBusy() || podcastPlaying(), onSelect: () => void startArtistDj() },
                 ] : []),
                 ...(candidates().length ? [{ icon: menuIcons.artist(), label: t('artist.notThisArtist'), onSelect: chooseCandidate }] : []),
+                ...(playerPlatform()?.offlineActions(libraryTrackList()) ?? []),
               ]}
               onMenuReady={(open) => { openCollectionMenu = open; }}
               entity={entity()}

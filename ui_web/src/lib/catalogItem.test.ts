@@ -3,7 +3,7 @@ import type { CatalogItem } from '../types/music';
 
 const mocks = vi.hoisted(() => ({
   epoch: 1,
-  state: { library: [] as Array<{ id: string; title: string; artist: string }>, autoMode: { active: true } },
+  state: { library: [] as Array<{ id: string; title: string; artist: string; item_id?: string }>, autoMode: { active: true } },
   playFrom: vi.fn(),
   playTrack: vi.fn(),
   resolve: vi.fn(),
@@ -13,11 +13,13 @@ const mocks = vi.hoisted(() => ({
   start: vi.fn().mockReturnValue(true),
   error: vi.fn(),
   dismiss: vi.fn(),
+  owned: new Map<string, { id: string; title: string; artist: string; source?: 'preview' }>(),
 }));
 vi.mock('./api', () => ({ api: { resolveCatalogItem: mocks.resolve } }));
 vi.mock('../stores', () => ({
   state: mocks.state,
   isPlayingItem: () => false,
+  ownedTrackForItem: (row: CatalogItem) => mocks.owned.get(row.id) ?? null,
   actions: {
     autoSessionToken: () => mocks.epoch,
     beginAutoSessionChange: () => ++mocks.epoch,
@@ -34,7 +36,7 @@ vi.mock('./toast', () => ({ toast: {
   loading: () => ({ dismiss: mocks.dismiss }), error: mocks.error, success: vi.fn(),
 } }));
 
-import { catalogContextTrack, playCatalogItem, useCatalogCollection } from './catalogItem';
+import { catalogContextTrack, itemToTrack, playCatalogItem, useCatalogCollection } from './catalogItem';
 import { beginDjErrand, endDjErrand } from './djErrand';
 
 const item = (index: number): CatalogItem => ({
@@ -215,4 +217,30 @@ it('plays an adapted YouTube row directly without another provider lookup', asyn
   expect(mocks.playTrack).toHaveBeenCalledWith(expect.objectContaining({
     artist: 'Extremoduro', artist_is_channel: false, source_artist: 'Extremoduro (Oficial)',
   }));
+});
+
+describe('a catalog row the library holds as a file', () => {
+  beforeEach(() => { vi.clearAllMocks(); mocks.owned.clear(); mocks.state.library = []; });
+
+  it('plays the owned file found by identity instead of streaming the catalog video', async () => {
+    const row = { ...item(7), external_ids: { youtube_id: 'D1111111111' } };
+    mocks.owned.set(row.id, { id: 'local-7', title: 'Song 7', artist: 'Artist' });
+    expect(itemToTrack(row)).toEqual(expect.objectContaining({ id: 'local-7' }));
+    await playCatalogItem(row, [row]);
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    expect(mocks.playFrom).toHaveBeenCalledWith([expect.objectContaining({ id: 'local-7' })], 0, { context: undefined });
+  });
+
+  it('plays the held file when the engine resolves the row to a song the library owns', async () => {
+    mocks.state.library = [{ id: 'file-9', item_id: 'item-9', title: 'Song 9', artist: 'Artist' }];
+    mocks.resolve.mockResolvedValueOnce({ video_id: 'D1111111111', item_id: 'item-9' });
+    await playCatalogItem(item(9), [item(9)]);
+    expect(mocks.playFrom).toHaveBeenCalledWith([expect.objectContaining({ id: 'file-9' })], 0, { context: undefined });
+  });
+
+  it('keeps the catalog row when the library only saved it as a stream', () => {
+    const row = item(8);
+    mocks.owned.set(row.id, { id: 'D1111111111', title: 'Song 8', artist: 'Artist', source: 'preview' });
+    expect(itemToTrack(row)).toBeNull();
+  });
 });

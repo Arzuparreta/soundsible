@@ -112,11 +112,11 @@ public class ImportPickerTest {
         try(var stream=resolver.openOutputStream(uri)){stream.write("Name,Artist,Album,Duration\nmember private song,member artist,member album,600\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));}
         StartupTest web=new StartupTest();
         try(var scenario=ActivityScenario.launch(MainActivity.class)){
-            web.awaitReady(scenario);web.evaluate(scenario,"localStorage.setItem('lang','en');localStorage.removeItem('soundsible.migration-guide')");scenario.recreate();web.awaitReady(scenario);
-            web.evaluate(scenario,"document.querySelector('input[type=url]').value="+JSONObject.quote(origin)+";document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()");
-            waitFor(web,scenario,"!!document.querySelector('input[type=password]')");web.evaluate(scenario,"document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()");waitFor(web,scenario,"!!document.querySelector('[data-testid=android-library]')");
+            SharedUi ui=new SharedUi(scenario);
+            web.awaitReady(scenario);web.evaluate(scenario,"localStorage.removeItem('soundsible.migration-guide')");
+            ui.signIn(origin);
             int before=api(connection,origin,"/api/migration/jobs").getJSONArray("jobs").length();
-            web.evaluate(scenario,"document.querySelector('[data-android-migrate]').click()");waitFor(web,scenario,"!!Array.from(document.querySelectorAll('button strong')).find(b=>b.textContent==='Spotify')");touch(web,scenario,"Array.from(document.querySelectorAll('button strong')).find(b=>b.textContent==='Spotify').closest('button')");
+            ui.go("/import");waitFor(web,scenario,"!!Array.from(document.querySelectorAll('button strong')).find(b=>b.textContent==='Spotify')");touch(web,scenario,"Array.from(document.querySelectorAll('button strong')).find(b=>b.textContent==='Spotify').closest('button')");
             touch(web,scenario,"document.querySelector('[data-native-import-select]')");
             try{picker();}catch(AssertionError error){fail(error.getMessage()+": "+web.evaluate(scenario,"document.body.innerText"));}cancelPicker();awaitApp();
             waitFor(web,scenario,"!!document.querySelector('[data-native-import-select]:not(:disabled)')");assertEquals(before,api(connection,origin,"/api/migration/jobs").getJSONArray("jobs").length());
@@ -124,15 +124,15 @@ public class ImportPickerTest {
             waitFor(web,scenario,"!!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Start import')");
             var jobs=api(connection,origin,"/api/migration/jobs").getJSONArray("jobs");assertEquals(before+1,jobs.length());String id=jobs.getJSONObject(0).getString("id");
             var detail=api(connection,origin,"/api/migration/jobs/"+id).getJSONObject("job");assertEquals(1,detail.getJSONObject("manifest").getInt("track_count"));assertEquals("member-track",detail.getJSONArray("tracks").getJSONObject(0).getString("matched_track_id"));
-            web.evaluate(scenario,"Array.from(document.querySelectorAll('nav button')).find(b=>b.textContent==='Library').click();document.querySelector('[data-android-migrate]').click()");
+            ui.go("/songs");ui.go("/import");
             waitFor(web,scenario,"!!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Start import')");
             assertEquals(before+1,api(connection,origin,"/api/migration/jobs").getJSONArray("jobs").length());
             action(web,scenario,"Start import");
             long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(40);String state="";while(!state.equals("completed")){state=api(connection,origin,"/api/migration/jobs/"+id).getJSONObject("job").getString("state");assertTrue("Import stalled: "+state,System.nanoTime()<until);Thread.sleep(100);}
             detail=api(connection,origin,"/api/migration/jobs/"+id).getJSONObject("job");String playlist=detail.getJSONObject("playlist_names").getString("playlist-0");
             var ids=api(connection,origin,"/api/library").getJSONObject("playlists").getJSONArray(playlist);assertEquals(1,ids.length());assertEquals("member-track",ids.getString(0));
-            action(web,scenario,"Open library");waitFor(web,scenario,"!!document.querySelector('[data-testid=android-library]') && !!Array.from(document.querySelectorAll('[data-testid=android-library] button')).find(b=>b.textContent==='Playlists' && b.getAttribute('aria-pressed')==='true')");
-            assertEquals("false",web.evaluate(scenario,"!!document.querySelector('audio')"));
+            ui.tap("Open library");ui.waitFor("location.hash==='#/playlists'");
+            assertEquals("false",web.evaluate(scenario,"Array.from(document.querySelectorAll('audio')).some(a=>!a.paused)"));
         }finally{resolver.delete(uri,null,null);connection.clearSession(true);}
     }
 }

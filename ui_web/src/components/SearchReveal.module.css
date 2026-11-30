@@ -28,13 +28,6 @@
 
 .contained { padding-inline: 0; }
 
-.nativeActions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-xs);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .reveal,
   .reveal > * {

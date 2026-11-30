@@ -41,7 +41,7 @@ public class ClosureTest {
     }
     private void queue(ActivityScenario<MainActivity> scenario, long generation) throws Exception {
         web.evaluate(scenario, "window.__phase=null;window.__started=null;window.Capacitor.Plugins.SoundsiblePlayback.command({generation:" + generation + ",action:'queue',tracks:[{source:'local',id:'member-track',title:'close fixture',artist:'member'}],index:0}).then(s=>window.__started=s)");
-        waitFor(scenario, "!!document.querySelector('[data-program-close]')");
+        waitFor(scenario, "!!document.querySelector('[data-omni-player] button[aria-label^=\"NORMAL:\"]')");
     }
     private void nativeState(MediaController controller, boolean closed) {
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
@@ -60,8 +60,8 @@ public class ClosureTest {
             android.os.Parcelable token = entry.getNotification().extras.getParcelable(android.app.Notification.EXTRA_MEDIA_SESSION);
             if (token instanceof android.media.session.MediaSession.Token) platform = new android.media.session.MediaController(context, (android.media.session.MediaSession.Token) token);
         }
-        web.evaluate(scenario, "document.querySelector('[data-program-close]').click()");
-        waitFor(scenario, "!document.querySelector('[data-testid=android-program]') && !document.querySelector('[data-testid=program-queue]')");
+        new SharedUi(scenario).dismissMiniPlayer();
+        waitFor(scenario, "!document.querySelector('[data-omni-player] button[aria-label^=\"NORMAL:\"]')");
         web.evaluate(scenario, "window.__closed=null;window.Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__closed=s)");
         waitFor(scenario, "window.__closed?.items.length===0 && window.__closed?.index===-1 && window.__closed?.id==='' && window.__closed?.title==='' && window.__closed?.durationMs===0 && window.__closed?.positionMs===0 && !window.__closed?.playWhenReady && !window.__closed?.shuffle && window.__closed?.repeat===0 && !window.__closed?.error");
         nativeState(controller, true);
@@ -78,7 +78,8 @@ public class ClosureTest {
         }
         assertEquals(epoch, connection.getGeneration()); assertEquals(cookie, connection.cookieHeader(epoch));
         scenario.recreate();
-        waitFor(scenario, "!!document.querySelector('[data-testid=android-configured]') && !document.documentElement.hasAttribute('data-booting') && !document.querySelector('[data-testid=android-program]') && !document.querySelector('input[type=password]')");
+        // Still this server and account: no sign-in, and nothing playing.
+        waitFor(scenario, "!!document.querySelector('[data-testid=android-configured]') && !document.documentElement.hasAttribute('data-booting') && !document.querySelector('[data-omni-player] button[aria-label^=\"NORMAL:\"]') && !document.querySelector('#login-password')");
         nativeState(controller, true);
     }
     private void capture(String name) throws Exception {
@@ -90,12 +91,8 @@ public class ClosureTest {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         EngineConnection connection = EngineConnection.shared(context); connection.clearSession(true);
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            web.awaitReady(scenario); web.evaluate(scenario, "localStorage.setItem('lang','en')"); scenario.recreate(); web.awaitReady(scenario);
-            web.evaluate(scenario, "document.querySelector('input[type=url]').value=" + JSONObject.quote(origin) + ";document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()");
-            waitFor(scenario, "!!document.querySelector('input[type=password]')");
-            web.evaluate(scenario, "document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()");
-            web.revealLibraryTrack(scenario, "member-track");
-            waitFor(scenario, "!!Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='member private song')");
+            SharedUi ui = new SharedUi(scenario);
+            ui.signIn(origin); ui.go("/songs"); ui.reveal("member private song");
             long epoch = connection.getGeneration(); String cookie = connection.cookieHeader(epoch);
             AtomicReference<com.google.common.util.concurrent.ListenableFuture<MediaController>> future = new AtomicReference<>();
             InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> future.set(new MediaController.Builder(context, new SessionToken(context, new ComponentName(context, PlaybackService.class))).buildAsync()));
@@ -109,7 +106,7 @@ public class ClosureTest {
                         waitFor(scenario, "window.Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__phase=s),window.__phase?.playing===true");
                     } else if (phase.equals("buffering")) {
                         waitFor(scenario, "window.Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__phase=s),window.__phase?.state===2 && !window.__phase?.playing");
-                    } else waitFor(scenario, "!!document.querySelector('[data-program-retry]')");
+                    } else waitFor(scenario, "!!document.querySelector('[data-omni-player] button[aria-label=Retry]')");
                     if (phase.equals("playing")) {
                         waitFor(scenario, "!!window.__started?.programToken");
                         String previousProgram = web.evaluate(scenario, "window.__started.programToken");
@@ -120,7 +117,7 @@ public class ClosureTest {
                         waitFor(scenario, "window.__oldProgramRejected===true"); nativeState(controller, false);
                     }
                     InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> { controller.setShuffleModeEnabled(true); controller.setRepeatMode(Player.REPEAT_MODE_ALL); if (phase.equals("paused")) controller.pause(); });
-                    waitFor(scenario, "document.querySelector('[data-testid=android-program] select')?.value==='2'");
+                    waitFor(scenario, "window.Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__modes=s),window.__modes?.repeat===2 && window.__modes.shuffle===true");
                     if (phase.equals("playing")) {
                         // Delayed close of a previous queue cannot close this program.
                         web.evaluate(scenario, "window.Capacitor.Plugins.SoundsiblePlayback.command({generation:" + epoch + ",action:'stop',queueToken:'stale'}).then(()=>window.__stale=false,()=>window.__stale=true)");
@@ -136,10 +133,9 @@ public class ClosureTest {
                     control(connection, origin, "stream-delay", "{\"enabled\":false}");
                     control(connection, origin, "audio-failure", "{\"status\":0}");
                     if (phase.equals("buffering")) { Thread.sleep(5200); nativeState(controller, true); }
-                    waitFor(scenario, "Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Refresh' && !b.disabled)");
-                    web.evaluate(scenario, "Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Refresh' && !b.disabled).click()");
-                    web.revealLibraryTrack(scenario, "member-track");
-                    waitFor(scenario, "!!Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='member private song')");
+                    // Back online: the station screen's Retry reopens the library.
+                    if (ui.check("!document.querySelector('nav [data-nav-href]')")) ui.tap("Retry");
+                    ui.awaitPlayer(); ui.go("/songs"); ui.reveal("member private song");
                     // Adding to a closed program must not inherit the old Play/shuffle/repeat intention.
                     web.evaluate(scenario, "window.__fresh=null;window.Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.Capacitor.Plugins.SoundsiblePlayback.command({generation:" + epoch + ",action:'append',queueToken:s.queueToken,tracks:[{source:'local',id:'member-track',title:'fresh program'}]})).then(s=>window.__fresh=s)");
                     waitFor(scenario, "window.__fresh?.items.length===1 && !window.__fresh?.playWhenReady && !window.__fresh?.shuffle && window.__fresh?.repeat===0");
@@ -148,9 +144,7 @@ public class ClosureTest {
                     closed(scenario, controller, context, connection, epoch, cookie);
                 }
                 // An explicit library activation after all closures can start real playback again.
-                web.revealLibraryTrack(scenario, "member-track");
-                waitFor(scenario, "!!Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='member private song')");
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='member private song').click()");
+                ui.go("/songs"); ui.playRow("member private song");
                 waitFor(scenario, "window.Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__last=s),window.__last?.playing===true");
                 AtomicReference<String> taskKey = new AtomicReference<>();
                 InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> taskKey.set(ProgramQueue.INSTANCE.key(controller, 0)));
@@ -158,7 +152,8 @@ public class ClosureTest {
                 Thread.sleep(1200);
                 InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> assertTrue("Removing task must retain ongoing native playback", controller.isPlaying()));
                 try (ActivityScenario<MainActivity> reopened = ActivityScenario.launch(MainActivity.class)) {
-                    waitFor(reopened, "!document.documentElement.hasAttribute('data-booting') && !!document.querySelector('[data-program-close]')");
+                    new SharedUi(reopened).awaitPlayer();
+                    waitFor(reopened, "!!document.querySelector('[data-omni-player] button[aria-label^=\"NORMAL:\"]')");
                     InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> assertEquals(taskKey.get(), ProgramQueue.INSTANCE.key(controller, 0)));
                     closed(reopened, controller, context, connection, epoch, cookie);
                 }

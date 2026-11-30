@@ -15,6 +15,7 @@ const { apiMock, confirmMock, copyMock } = vi.hoisted(() => ({
 vi.mock('../lib/api', () => ({ api: apiMock }));
 vi.mock('../lib/confirm', () => ({ confirmDialog: confirmMock }));
 vi.mock('../lib/clipboard', () => ({ copyText: copyMock }));
+import { setPlayerPlatform } from '../lib/playerPlatform';
 
 const UNCONFIGURED = {
   username: 'ana',
@@ -111,7 +112,17 @@ describe('Subsonic access panel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Copy the address/ }));
 
-    await waitFor(() => expect(copyMock).toHaveBeenCalledWith(window.location.origin));
+    await waitFor(() => expect(copyMock).toHaveBeenCalledWith(window.location.origin, false));
+  });
+
+  it('copies the station an app is connected to, not the page it runs in', async () => {
+    setPlayerPlatform({ origin: () => 'https://station.example' } as unknown as Parameters<typeof setPlayerPlatform>[0]);
+    try {
+      render(() => <SubsonicAccessPanel />);
+      await waitFor(() => expect(screen.getByText('ana')).toBeInTheDocument());
+      fireEvent.click(screen.getByRole('button', { name: /Copy the address/ }));
+      await waitFor(() => expect(copyMock).toHaveBeenCalledWith('https://station.example', false));
+    } finally { setPlayerPlatform(undefined); }
   });
 
   it('survives an engine that cannot answer', async () => {

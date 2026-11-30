@@ -91,19 +91,18 @@ class PairingTest {
                 // A showing code, typed loosely, opens the owner's account as an ordinary session named after this phone.
                 type("[data-pairing-code]", typed.substring(0, 4).lowercase() + "-" + typed.substring(4))
                 js("document.querySelector('[data-pairing-form]').requestSubmit()")
-                waitFor("!!document.querySelector('[data-testid=android-library]')&&!document.querySelector('[data-pairing]')")
+                waitFor("!!document.querySelector('[data-app-outlet]')&&!document.querySelector('[data-pairing]')")
                 assertEquals("owner", core("/api/auth/state").getJSONObject("user").getString("username"))
                 val paired = owner("/api/paired-devices").getJSONArray("devices")
                 assertEquals(1, paired.length()); assertEquals(name, paired.getJSONObject(0).getString("name")); assertEquals("session", paired.getJSONObject(0).getString("kind"))
 
                 // Revoking it from Paired devices on the phone itself signs the phone out.
-                js("document.querySelector('[data-android-settings]').click()"); waitFor("!!document.querySelector('[data-android-settings-devices]')")
-                js("document.querySelector('[data-android-settings-devices]').click()")
+                SharedUi(scenario).settings("devices")
                 waitFor("document.querySelector('[data-setting=paired-devices]')?.textContent.includes(${JSONObject.quote(name)})===true")
                 js("Array.from(document.querySelectorAll('[data-setting=paired-devices] button')).find(b=>b.textContent.trim()==='Revoke').click()")
                 waitFor("!!document.querySelector('[role=dialog]')")
                 js("Array.from(document.querySelectorAll('[role=dialog] button')).find(b=>b.textContent.trim()==='Revoke').click()")
-                waitFor("!!document.querySelector('[data-pairing-scan]')&&!document.querySelector('[data-testid=android-library]')")
+                waitFor("!!document.querySelector('[data-pairing-scan]')&&!document.querySelector('[data-app-outlet]')")
                 assertEquals(0, owner("/api/paired-devices").getJSONArray("devices").length())
 
                 Intents.init()
@@ -119,7 +118,7 @@ class PairingTest {
                     intending(hasComponent(PairingScanActivity::class.java.name)).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK,
                         Intent().putExtra(PairingScanActivity.EXTRA_TEXT, qr(show()))))
                     js("${button("Scan pairing code")}.click()")
-                    waitFor("!!document.querySelector('[data-testid=android-library]')")
+                    waitFor("!!document.querySelector('[data-app-outlet]')")
                     assertEquals("owner", core("/api/auth/state").getJSONObject("user").getString("username"))
                     assertEquals(1, owner("/api/paired-devices").getJSONArray("devices").length())
                 } finally { Intents.release() }

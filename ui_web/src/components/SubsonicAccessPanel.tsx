@@ -2,6 +2,7 @@ import { SettingsLoad } from './SettingsLoad';
 import { createSignal } from 'solid-js';
 import { api, type SubsonicAccess } from '../lib/api';
 import { copyText } from '../lib/clipboard';
+import { playerPlatform } from '../lib/playerPlatform';
 import { confirmDialog } from '../lib/confirm';
 import { t } from '../lib/i18n';
 import { toast } from '../lib/toast';
@@ -27,7 +28,8 @@ export function SubsonicAccessPanel() {
 
   // The address the browser reached the engine on is the one that works for a
   // phone on the same network, which is exactly what needs pasting.
-  const serverUrl = () => window.location.origin;
+  // The station this player talks to: in the app, not the WebView's own origin.
+  const serverUrl = () => playerPlatform()?.origin() ?? window.location.origin;
 
   const generate = async () => {
     if (
@@ -71,8 +73,8 @@ export function SubsonicAccessPanel() {
     }
   };
 
-  const copy = async (value: string) => {
-    if (await copyText(value)) toast.success(t('social.copied'));
+  const copy = async (value: string, sensitive = false) => {
+    if (await copyText(value, sensitive)) toast.success(t('social.copied'));
     else toast.error(t('subsonic.copyFailed'));
   };
 
@@ -80,7 +82,7 @@ export function SubsonicAccessPanel() {
     <SettingsLoad load={load}>
       <SubsonicAccessView access={access()} password={password()} busy={busy()} serverUrl={serverUrl()}
         onGenerate={() => void generate()} onRevoke={() => void revoke()}
-        onCopyServer={() => void copy(serverUrl())} onCopyPassword={() => void copy(password())} />
+        onCopyServer={() => void copy(serverUrl())} onCopyPassword={() => void copy(password(), true)} />
     </SettingsLoad>
   );
 }

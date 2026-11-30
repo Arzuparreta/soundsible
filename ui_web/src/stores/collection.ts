@@ -17,6 +17,14 @@ export interface CollectionPorts {
 }
 
 /** Owns collection behaviour; cross-domain work enters through explicit ports. */
+/** The library item a song belongs to. A search row may not carry it: it is
+ * learned from the file the library holds, or from the entry the song was
+ * saved as moments ago. */
+export function collectionItemId(track: Track): string | undefined {
+  return track.item_id ?? state.library.find(row => row.id === track.id)?.item_id
+    ?? savedEntryForKeys(savedIdentityKeys(savedFromTrack(track)))?.item_id;
+}
+
 export function createCollection(ports: CollectionPorts, lifetime: RuntimeLifetime) {
   const domainActions = {
     syncLibrary,
@@ -114,8 +122,7 @@ export function createCollection(ports: CollectionPorts, lifetime: RuntimeLifeti
     },
     async removeCollectionTrack(track: Track, keepSaved: boolean): Promise<void> {
       const entry = savedFromTrack(track);
-      const itemId = track.item_id ?? state.library.find(row => row.id === track.id)?.item_id
-        ?? savedEntryForKeys(savedIdentityKeys(entry))?.item_id;
+      const itemId = collectionItemId(track);
       if (!itemId) {
         if (track.source === 'preview') ports.actions.toggleSaved(entry);
         else await domainActions.deleteTrack(track.id);

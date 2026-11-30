@@ -39,7 +39,7 @@ public class OfflineRestartTest {
                 web.awaitReady(scenario);web.evaluate(scenario,"localStorage.setItem('lang','en')");scenario.recreate();web.awaitReady(scenario);
                 web.evaluate(scenario,"document.querySelector('input[type=url]').value="+JSONObject.quote(origin)+";document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()");
                 waitFor(web,scenario,"!!document.querySelector('input[type=password]')");web.evaluate(scenario,"document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()");
-                waitFor(web,scenario,"!!document.querySelector('[data-testid=android-library]')");
+                waitFor(web,scenario,"!!document.querySelector('[data-app-outlet] a[href=\"#/songs\"]')");
                 boolean original=api(connection,origin,"/api/discovery/settings","GET",null).getBoolean("volume_leveling");
                 context.getSharedPreferences("offline-restart-test",Context.MODE_PRIVATE).edit().putBoolean("originalLeveling",original).commit();
                 api(connection,origin,"/__fixture/loudness-facts","POST",new JSONObject().put("measured",false));
@@ -54,6 +54,8 @@ public class OfflineRestartTest {
                 control(connection,origin,true);
             } else {
                 assertEquals("offline",phase);assertEquals(origin,connection.getOrigin());
+                waitFor(web,scenario,"!!document.querySelector('[data-app-outlet] a[href=\"#/songs\"]')");
+                web.evaluate(scenario,"document.querySelector('[data-app-outlet] a[href=\"#/songs\"]').click()");
                 waitFor(web,scenario,"!!Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='member private song')");
                 assertEquals(1,connection.getOffline().state(connection.getGeneration()).getJSONArray("items").length());
                 assertNotNull(connection.getOffline().local("member-track",connection.getGeneration()));
@@ -63,7 +65,7 @@ public class OfflineRestartTest {
                     String key=new org.json.JSONArray("["+web.evaluate(scenario,"window.__restart.items[0].key")+"]").getString(0);
                     probe.await(key,1893,0);
                 }
-                web.evaluate(scenario,"document.querySelector('[data-program-close]').click()");
+                web.evaluate(scenario,"Capacitor.Plugins.SoundsiblePlayback.command({action:'stop',generation:window.__restart.generation,queueToken:window.__restart.queueToken,programToken:window.__restart.programToken})");
                 waitFor(web,scenario,"window.__restart?.items.length===0");
                 // Same-length corruption must lose ready status; digest was persisted across process death.
                 java.io.File file=connection.getOffline().local("member-track",connection.getGeneration());long modified=file.lastModified();

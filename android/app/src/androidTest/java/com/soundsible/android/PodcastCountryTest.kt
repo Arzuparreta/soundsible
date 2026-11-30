@@ -22,33 +22,28 @@ class PodcastCountryTest {
             }
         core("/api/auth/login", "POST", JSONObject().put("username", "member").put("password", "android-test"))
         core("/api/discovery/settings", "PATCH", JSONObject().put("podcast_country", "es"))
-        val web = StartupTest()
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                fun waitFor(condition: String) {
-                    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(45)
-                    while (System.nanoTime() < until) { if (web.evaluate(scenario, condition) == "true") return; Thread.sleep(100) }
-                    fail("Podcast country: $condition; " + web.evaluate(scenario, "document.body.innerText"))
-                }
-                waitFor("!!document.querySelector('[data-android-podcasts]')&&!document.documentElement.hasAttribute('data-booting')")
-                web.evaluate(scenario, "localStorage.setItem('lang','en')"); scenario.recreate()
-                waitFor("!!document.querySelector('[data-android-podcasts]')&&!document.documentElement.hasAttribute('data-booting')")
-                web.evaluate(scenario, "document.querySelector('[data-android-podcasts]').click()")
-                val picker = "document.querySelector('[data-testid=android-podcast-directory] select[aria-label=\"Country for discovering podcasts\"]')"
-                waitFor("$picker?.value==='es'&&document.body.innerText.includes('Popular episodes in Spain')&&document.body.innerText.includes('fixture ranked episode')")
-                web.evaluate(scenario, "$picker.value='us';$picker.dispatchEvent(new Event('change',{bubbles:true}))")
-                waitFor("$picker?.value==='us'&&document.body.innerText.includes('Popular podcasts in United States')")
+                val ui = SharedUi(scenario)
+                ui.awaitPlayer()
+                ui.eval("localStorage.setItem('lang','en')"); scenario.recreate()
+                ui.awaitPlayer()
+                ui.go("/podcasts")
+                val picker = "select[aria-label=\"Country for discovering podcasts\"]"
+                ui.waitFor("document.querySelector('$picker')?.value==='es'&&document.body.innerText.includes('Popular episodes in Spain')&&document.body.innerText.includes('fixture ranked episode')", 45)
+                ui.select(picker, "us")
+                ui.waitFor("document.body.innerText.includes('Popular podcasts in United States')", 45)
+                assertEquals("\"us\"", ui.eval("document.querySelector('$picker').value"))
                 assertEquals("us", core("/api/discovery/settings").getString("podcast_country"))
                 val resolved = core("/api/discovery/podcasts/episode?show_id=900003&episode_id=900004&country=us")
                 assertEquals("directory-episode-guid", resolved.getJSONObject("episode").getString("guid"))
-                web.evaluate(scenario, "document.querySelector('[data-android-settings]').click()")
-                waitFor("!!document.querySelector('[data-android-settings-playback]')")
-                web.evaluate(scenario, "document.querySelector('[data-android-settings-playback]').click()")
-                val setting = "document.querySelector('[data-setting=podcast-country] select')"
-                waitFor("$setting?.value==='us'")
-                web.evaluate(scenario, "$setting.value='es';$setting.dispatchEvent(new Event('change',{bubbles:true}))")
-                waitFor("$setting?.value==='es'")
-                assertEquals("es", core("/api/discovery/settings").getString("podcast_country"))
+                ui.settings("playback")
+                val setting = "select[aria-label=\"Country for discovering podcasts\"]"
+                ui.waitFor("document.querySelector('$setting')?.value==='us'")
+                ui.select(setting, "es")
+                ui.waitFor("document.querySelector('$setting')?.value==='es'")
+                val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+                while (core("/api/discovery/settings").getString("podcast_country") != "es") { check(System.nanoTime() < until); Thread.sleep(100) }
             }
         } finally { connection.clearSession(true) }
     }

@@ -4,19 +4,28 @@ import {
   joinedSession,
   liveMessages,
   sendChatMessage,
+  type LiveSession, type LiveChatMessage,
 } from '../lib/community';
 import { t } from '../lib/i18n';
 import styles from './LiveRoomPanel.module.css';
 
-export function LiveRoomPanel(props: { compact?: boolean }) {
+export function LiveRoomPanel(props: {
+  compact?: boolean;
+  session?: () => LiveSession | null;
+  messages?: () => LiveChatMessage[];
+  send?: (text: string) => void | Promise<void>;
+}) {
   const [text, setText] = createSignal('');
-  const session = () => hostSession() ?? joinedSession();
-  const submit = (event: SubmitEvent) => {
+  const session = props.session ?? (() => hostSession() ?? joinedSession());
+  const messages = props.messages ?? liveMessages;
+  const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     const value = text().trim();
     if (!value) return;
-    sendChatMessage(value);
-    setText('');
+    try {
+      await (props.send ?? sendChatMessage)(value);
+      if (text().trim() === value) setText('');
+    } catch { /* The room owns the connection status. */ }
   };
   return (
     <section class={styles.panel} data-compact={props.compact ? '' : undefined}>
@@ -28,8 +37,8 @@ export function LiveRoomPanel(props: { compact?: boolean }) {
         <span>{t('live.listeners', { count: session()?.listener_count ?? 0 })}</span>
       </header>
       <div class={styles.messages} aria-live="polite">
-        <Show when={liveMessages().length > 0} fallback={<p class={styles.empty}>{t('live.chatEmpty')}</p>}>
-          <For each={liveMessages()}>
+        <Show when={messages().length > 0} fallback={<p class={styles.empty}>{t('live.chatEmpty')}</p>}>
+          <For each={messages()}>
             {(message) => (
               <p class={styles.message}>
                 <strong style={{ color: message.sender.avatar_color ?? undefined }}>

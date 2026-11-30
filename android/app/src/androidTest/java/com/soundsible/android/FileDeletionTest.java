@@ -62,12 +62,13 @@ public class FileDeletionTest {
         waitFor(scenario, "!!Array.from(document.querySelectorAll('button')).find(b=>b.textContent===" + JSONObject.quote(label) + ")");
         web.evaluate(scenario, "Array.from(document.querySelectorAll('button')).find(b=>b.textContent===" + JSONObject.quote(label) + ").click()");
     }
+    /** The row menu of the library song this source belongs to, found by its title. */
     private void menu(ActivityScenario<MainActivity> scenario, String id) throws Exception {
-        web.revealLibraryTrack(scenario, id);
-        String selector = "[data-browse-track-id=" + JSONObject.quote(id) + "] [data-row-menu]";
-        waitFor(scenario, "!!document.querySelector(" + JSONObject.quote(selector) + ")");
-        web.evaluate(scenario, "document.querySelector(" + JSONObject.quote(selector) + ").click()");
+        SharedUi ui = new SharedUi(scenario);
+        ui.go("/songs"); ui.rowMenu(title(scenario, id));
     }
+    private final java.util.Map<String, String> titles = new java.util.HashMap<>();
+    private String title(ActivityScenario<MainActivity> scenario, String id) { return titles.getOrDefault(id, "member saved song"); }
     private void command(ActivityScenario<MainActivity> scenario, String fields) throws Exception {
         web.evaluate(scenario, "window.__deletionDone=false;window.__deletionError=null;Capacitor.Plugins.SoundsiblePlayback.state().then(s=>Capacitor.Plugins.SoundsiblePlayback.command({...s," + fields + "})).then(()=>window.__deletionDone=true).catch(e=>window.__deletionError=e.message)");
         waitFor(scenario, "window.__deletionDone || !!window.__deletionError");
@@ -77,9 +78,9 @@ public class FileDeletionTest {
         remove(scenario, id, "Delete from library", "Delete");
     }
     private void remove(ActivityScenario<MainActivity> scenario, String id, String action, String confirmation) throws Exception {
-        menu(scenario, id); click(scenario, action);
-        waitFor(scenario, "!!document.querySelector('[role=dialog]')"); click(scenario, confirmation);
-        waitFor(scenario, "!document.querySelector('[data-browse-track-id=" + JSONObject.quote(id) + "]')");
+        SharedUi ui = new SharedUi(scenario);
+        menu(scenario, id); ui.choose(action); ui.choose(confirmation);
+        ui.waitFor("!__ui.menus().length");
     }
     private void cleanup(EngineConnection connection, String origin, String cookie) throws Exception {
         if (cookie == null) return;
@@ -102,11 +103,8 @@ public class FileDeletionTest {
         var connection = EngineConnection.shared(context); connection.clearSession(true);
         String member = null, owner = null;
         try (var scenario = ActivityScenario.launch(MainActivity.class)) {
-            web.awaitReady(scenario); web.evaluate(scenario, "localStorage.setItem('lang','en')"); scenario.recreate(); web.awaitReady(scenario);
-            web.evaluate(scenario, "document.querySelector('input[type=url]').value=" + JSONObject.quote(origin) + ";document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()");
-            waitFor(scenario, "!!document.querySelector('input[type=password]')");
-            web.evaluate(scenario, "document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()");
-            waitFor(scenario, "!!document.querySelector('[data-testid=android-library]')");
+            SharedUi ui = new SharedUi(scenario);
+            ui.signIn(origin);
             member = connection.cookieHeader(connection.getGeneration());
             assertNotNull(member);
             api(connection, origin, member, "/__fixture/acquisition", "POST", new JSONObject().put("delaySeconds", 0).put("failNext", 0));
@@ -124,18 +122,17 @@ public class FileDeletionTest {
             String membership = new JSONArray().put(itemId).put("member-track").put(itemId).toString();
             api(connection, origin, member, "/api/library/playlist-edits/Android%20source%20deletion", "PATCH",
                 new JSONObject().put("expected_track_ids", new JSONArray()).put("track_ids", new JSONArray(membership)));
-            click(scenario, "Playlists");
-            waitFor(scenario, "!!Array.from(document.querySelectorAll('[data-testid=android-library] [data-row-main]')).find(b=>b.textContent==='Android source deletion' && b.closest('[data-music-list-row]').querySelector('[data-row-detail]')?.textContent==='3 tracks')");
-            click(scenario, "Songs");
+            ui.settings("library"); ui.tap("Reload");
+            ui.go("/playlists"); ui.waitFor("__ui.prefixed('Android source deletion')?.textContent.includes('3 tracks')");
             web.evaluate(scenario, "window.__deletionTimer=setInterval(()=>Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__deletionState=s),100)");
             waitFor(scenario, "window.__deletionState?.ready");
-            menu(scenario, id); click(scenario, "Available offline");
+            menu(scenario, id); ui.choose("Available offline");
             var store = OfflineStore.shared(context); long epoch = connection.getGeneration();
             long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(40);
             while (store.local(id, epoch) == null) { assertTrue("Explicit copy must become ready", System.nanoTime() < until); Thread.sleep(100); }
             var copied = store.local(id, epoch); assertNotNull(copied); assertTrue(copied.exists());
             assertEquals(membership, store.state(epoch).getJSONObject("playlists").getJSONArray(playlist).toString());
-            command(scenario, "action:'queue',index:0,tracks:[{source:'preview',id:'B1111111111',title:'member saved song',artist:'member artist'},{source:'local',id:" + JSONObject.quote(id) + ",title:'Acquired one',artist:'member artist'},{source:'local',id:'member-track',title:'Other song',artist:'member artist'},{source:'local',id:" + JSONObject.quote(id) + ",title:'Acquired two',artist:'member artist'}]");
+            command(scenario, "action:'queue',index:0,tracks:[{source:'preview',id:'B1111111111',item_id:" + JSONObject.quote(itemId) + ",title:'member saved song',artist:'member artist'},{source:'local',id:" + JSONObject.quote(id) + ",title:'Acquired one',artist:'member artist'},{source:'local',id:'member-track',title:'Other song',artist:'member artist'},{source:'local',id:" + JSONObject.quote(id) + ",title:'Acquired two',artist:'member artist'}]");
             waitFor(scenario, "window.__deletionState?.playing && window.__deletionState.items.length===4");
             command(scenario, "action:'pause'"); command(scenario, "action:'seek',positionMs:20000");
             waitFor(scenario, "!window.__deletionState.playWhenReady && Math.abs(window.__deletionState.positionMs-20000)<1000");
@@ -144,7 +141,7 @@ public class FileDeletionTest {
             String program = web.evaluate(scenario, "window.__deletionState.programToken");
             web.evaluate(scenario, "window.__oldRetireRejected=null;Capacitor.Plugins.SoundsiblePlayback.command({generation:" + (epoch - 1) + ",action:'retireSource',id:" + JSONObject.quote(id) + "}).then(()=>window.__oldRetireRejected=false,()=>window.__oldRetireRejected=true)");
             waitFor(scenario, "window.__oldRetireRejected===true");
-            menu(scenario, id); click(scenario, "Delete from library"); click(scenario, "Cancel");
+            menu(scenario, id); ui.choose("Delete from library"); ui.choose("Cancel");
             assertNotNull(acquired(connection, origin, member, "B1111111111"));
             assertNotNull(store.local(id, epoch)); assertEquals(keys, web.evaluate(scenario, "JSON.stringify(window.__deletionState.items.map(i=>i.key))"));
             remove(scenario, id, "Remove download", "Remove download");
@@ -174,9 +171,11 @@ public class FileDeletionTest {
             try (var response = connection.getClient().newCall(new okhttp3.Request.Builder().url(origin + "/api/static/stream/" + id).header("Cookie", owner).header("Range", "bytes=0-31").build()).execute()) {
                 assertEquals("Member deletion must preserve shared audio", 206, response.code()); assertEquals(32, response.body().bytes().length);
             }
-            web.revealLibraryTrack(scenario, "B1111111111");
-            waitFor(scenario, "!!document.querySelector('[data-browse-track-id=B1111111111] [data-row-main][aria-current=true]')");
-            var current = acquire(connection, origin, member, "D1111111111", "Delete current file"); String currentId = current.getString("id");
+            // The song is a stream again, and it is the one playing.
+            ui.go("/songs"); ui.reveal("member saved song");
+            ui.waitFor("__ui.rows().some(r=>__ui.text(r.querySelector('[data-row-main]'))==='member saved song'&&r.hasAttribute('data-now-playing'))");
+            var current = acquire(connection, origin, member, "D1111111111", "Delete current file"); String currentId = current.getString("id"); titles.put(currentId, current.getString("title"));
+            ui.settings("library"); ui.tap("Reload");
             command(scenario, "action:'queue',index:0,tracks:[{source:'local',id:" + JSONObject.quote(currentId) + ",title:'Delete current file',artist:'member artist'},{source:'local',id:'member-track',title:'Successor',artist:'member artist'}]");
             waitFor(scenario, "window.__deletionState.id===" + JSONObject.quote(currentId) + " && window.__deletionState.playing");
             command(scenario, "action:'pause'"); command(scenario, "action:'seek',positionMs:20000");
@@ -185,8 +184,9 @@ public class FileDeletionTest {
             remove(scenario, currentId);
             waitFor(scenario, "window.__deletionState.items.length===1 && window.__deletionState.id==='member-track' && !window.__deletionState.playWhenReady");
             assertEquals(successor, web.evaluate(scenario, "window.__deletionState.items[0].key"));
-            var last = acquire(connection, origin, member, "E1111111111", "Delete last file"); String lastId = last.getString("id");
-            menu(scenario, lastId); click(scenario, "Available offline");
+            var last = acquire(connection, origin, member, "E1111111111", "Delete last file"); String lastId = last.getString("id"); titles.put(lastId, last.getString("title"));
+            ui.settings("library"); ui.tap("Reload");
+            menu(scenario, lastId); ui.choose("Available offline");
             until = System.nanoTime() + TimeUnit.SECONDS.toNanos(40);
             while (store.local(lastId, epoch) == null) { assertTrue("Last source copy must become ready", System.nanoTime() < until); Thread.sleep(100); }
             var lastCopy = store.local(lastId, epoch);
@@ -194,15 +194,16 @@ public class FileDeletionTest {
             waitFor(scenario, "window.__deletionState.id===" + JSONObject.quote(lastId) + " && window.__deletionState.playing");
             command(scenario, "action:'shuffle',enabled:true"); command(scenario, "action:'repeat',mode:2");
             api(connection, origin, member, "/api/library/tracks/" + lastId, "DELETE", null);
-            waitFor(scenario, "!document.querySelector('[data-browse-track-id=" + JSONObject.quote(lastId) + "]')");
+            ui.go("/songs"); ui.waitFor("!__ui.row(" + JSONObject.quote(last.getString("title")) + ")");
             assertNotNull("Remote deletion must retain the explicit device copy", store.local(lastId, epoch));
             assertTrue(lastCopy.exists());
-            web.evaluate(scenario, "document.querySelector('[data-library-menu]').click()");
-            click(scenario, "Only on this device");
-            remove(scenario, lastId);
+            // A copy only this device holds is managed with the other offline copies.
+            ui.settings("devices"); ui.tap("Manage offline music");
+            ui.waitFor("document.querySelector('[data-testid=android-offline-manager]')");
+            ui.tap("Remove from this device");
             waitFor(scenario, "window.__deletionState.items.length===0 && !window.__deletionState.playWhenReady && !window.__deletionState.shuffle && window.__deletionState.repeat===0 && window.__deletionState.state===1");
             assertNull(store.local(lastId, epoch)); assertFalse(lastCopy.exists());
-            assertEquals("false", web.evaluate(scenario, "!!document.querySelector('audio')"));
+            assertEquals("false", web.evaluate(scenario, "Array.from(document.querySelectorAll('audio')).some(a=>!a.paused)"));
             assertTrue("Retirement must preserve the selected account", member.equals(connection.cookieHeader(epoch)));
             web.evaluate(scenario, "clearInterval(window.__deletionTimer)");
         } finally {

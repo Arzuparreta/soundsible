@@ -22,6 +22,7 @@ import { t } from '../lib/i18n';
 import type { CatalogItem, Track } from '../types/music';
 import type { MenuAction } from './ActionMenu';
 import { menuIcons } from './icons';
+import { playerPlatform } from '../lib/playerPlatform';
 
 type Maybe<T> = T | Promise<T>;
 
@@ -75,12 +76,24 @@ export async function playCollection(collection: MusicCollection, shuffle = fals
  * session or changing the session to it is asked for from the session itself
  * ("Mix with…", "Change…"), which then takes the collection the listener picks. */
 export function collectionActions(collection: MusicCollection): MenuAction[] {
+  const offline = collectionOfflineActions(collection);
   if (player().autoMode.active) {
-    return [{ icon: menuIcons.play(), label: t('autoMode.startDj'), onSelect: () => void startDjFromCollection(collection) }];
+    return [{ icon: menuIcons.play(), label: t('autoMode.startDj'), onSelect: () => void startDjFromCollection(collection) }, ...offline];
   }
   return [
     { icon: menuIcons.play(), label: t('collection.play'), onSelect: () => void playCollection(collection) },
     { icon: menuIcons.shuffle(), label: t('collection.shuffle'), onSelect: () => void playCollection(collection, true) },
     { icon: menuIcons.changeSession(), label: t('autoMode.startDj'), onSelect: () => void startDjFromCollection(collection) },
+    ...offline,
   ];
+}
+
+/** A native player keeps explicit copies of a collection's files on the device.
+ * Only a library collection, whose songs are known without asking the engine,
+ * offers them; a catalogue one has no files to copy. */
+function collectionOfflineActions(collection: MusicCollection): MenuAction[] {
+  const platform = playerPlatform();
+  if (!platform) return [];
+  const songs = collection.songs();
+  return songs instanceof Promise || !('tracks' in songs) ? [] : platform.offlineActions(songs.tracks);
 }

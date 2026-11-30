@@ -51,13 +51,8 @@ class DjProgramTest {
                 waitFor("!!(window.__done || window.__failure)")
                 assertEquals("Command rejected: " + web.evaluate(scenario, "window.__failure"), "true", web.evaluate(scenario, "window.__done===true"))
             }
-            web.awaitReady(scenario)
-            web.evaluate(scenario, "localStorage.setItem('lang','en')")
-            scenario.recreate(); web.awaitReady(scenario)
-            web.evaluate(scenario, "document.querySelector('input[type=url]').value=${JSONObject.quote(origin)};document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()")
-            waitFor("!!document.querySelector('input[type=password]')")
-            web.evaluate(scenario, "document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()")
-            waitFor("!!document.querySelector('[data-testid=android-library]')")
+            val ui = SharedUi(scenario)
+            ui.signIn(origin)
             connection.client.newCall(okhttp3.Request.Builder().url(origin + "/__fixture/loudness-facts").header("X-Android-Fixture", "isolated")
                 .post("{\"album\":true,\"firstFrequency\":440,\"firstDuration\":20,\"secondFrequency\":880,\"secondRate\":48000,\"secondChannels\":2}".toRequestBody("application/json".toMediaType())).build()).execute().use { assertEquals(200, it.code) }
             var mediaController: MediaController? = null
@@ -129,7 +124,11 @@ class DjProgramTest {
                     return
                 }
                 waitFor("window.__dj.dj.editableFrom>window.__dj.index+1")
-                waitFor("Array.from(document.querySelectorAll('[data-queue-key]')).find(row=>row.dataset.queueKey===window.__dj.items[window.__dj.index+1]?.key)?.textContent.includes('Cued')===true")
+                // The route marks the next song as cued: it is loaded and nothing goes in front of it.
+                ui.openPlayer()
+                if (!ui.check("document.querySelector('[data-player-surface-open] [data-drag-row]')")) ui.tapInPlayer("Route")
+                waitFor("!!document.querySelector('[data-player-surface-open] [data-drag-row='+CSS.escape(window.__dj.items[window.__dj.index+1]?.key)+'][data-locked]')")
+                ui.closePlayer()
                 scenario.moveToState(Lifecycle.State.CREATED)
                 val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
                 while (!mixed.get() && System.nanoTime() < deadline) Thread.sleep(100)
@@ -162,7 +161,7 @@ class DjProgramTest {
                 assertEquals("Settings changed paused playback", "true", web.evaluate(scenario, "window.__dj.items[window.__dj.index].key===window.__retainedKey && !window.__dj.playWhenReady && Math.abs(window.__dj.positionMs-window.__djPaused)<100"))
                 web.evaluate(scenario, "clearInterval(window.__djTimer)")
                 scenario.recreate()
-                waitFor("!!document.querySelector('[data-testid=android-library]') && !document.documentElement.hasAttribute('data-booting')")
+                ui.awaitPlayer()
                 web.evaluate(scenario, "window.__djTimer=setInterval(()=>Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__dj=s),100)")
                 waitFor("window.__dj.dj?.active && window.__dj.id==='member-pcm-loud'")
                 instrumentation.runOnMainSync { controller.play() }; waitFor("window.__dj.playing")

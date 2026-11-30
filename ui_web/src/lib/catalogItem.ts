@@ -6,14 +6,25 @@ import { api } from './api';
 import { toast } from './toast';
 import { t } from './i18n';
 import { guardDjPick } from './djErrand';
-import { actions, isPlayingItem, state } from '../stores';
+import { actions, isPlayingItem, ownedTrackForItem, state } from '../stores';
 import { player } from '../stores/player';
 import { catalogItemKeys } from './playbackIdentity';
 import type { CatalogItem, Track } from '../types/music';
 import type { ContextTrack, PlaybackContextDescriptor } from './playbackQueue';
 
 export { itemArtist, catalogPreviewId } from './catalogTrack';
-export function itemToTrack(item: CatalogItem): Track | null { return catalogTrack(item, state.library); }
+/**
+ * The track a catalog row plays. A file the library holds wins over a stream,
+ * by the same identity rule that marks the row as downloaded: the row may know
+ * the file only through a linked video or the entry it was saved as.
+ */
+export function itemToTrack(item: CatalogItem): Track | null {
+  const direct = catalogTrack(item, state.library);
+  if (direct && direct.source !== 'preview') return direct;
+  const owned = ownedTrackForItem(item);
+  if (!owned || owned.source === 'preview') return direct;
+  return item.raw?.recommendation ? { ...owned, recommendation: item.raw.recommendation } : owned;
+}
 
 /** Catalog row currently being matched to a YouTube video, if any. Read it in a
  * tracking scope to put a spinner on exactly the row that was tapped. */
@@ -161,6 +172,9 @@ export async function resolveCatalogTrack(item: CatalogItem, signal?: AbortSigna
   const resolved = await api.resolveCatalogItem({ artist, title: item.title, duration: item.duration }, signal);
   if (signal?.aborted || !resolved.video_id) return null;
   actions.linkCatalogItem(item.id, resolved.video_id);
+  // The engine knows the row as a song this library already holds as a file.
+  const held = resolved.item_id ? state.library.find(track => track.item_id === resolved.item_id) : undefined;
+  if (held) return item.raw?.recommendation ? { ...held, recommendation: item.raw.recommendation } : held;
   const music = catalogMusic(item);
   return {
     id: resolved.video_id, item_id: resolved.item_id ?? item.item_id ?? undefined, title: item.title, artist, album: item.album, artist_is_channel: false,

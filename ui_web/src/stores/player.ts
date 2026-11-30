@@ -6,6 +6,7 @@ import type { RemoteKey } from './remote';
 import { remoteStore } from './remoteLink';
 import { withDjErrand } from '../lib/djErrand';
 import { isPodcastTrack, PODCAST_SKIP_SECONDS } from '../lib/track';
+import { playerPlatform } from '../lib/playerPlatform';
 
 export interface PlayerView {
   readonly playback: PlaybackState;
@@ -32,13 +33,14 @@ const localPlayer: PlayerView = {
   get actions() {
     return withDjErrand(actions);
   },
-  remote: false,
-  unreachable: false,
+  get remote() { return playerPlatform()?.remote() ?? false; },
+  get unreachable() { return playerPlatform()?.remoteUnreachable() ?? false; },
   get deviceName() {
-    return state.device.device_name;
+    const native = playerPlatform();
+    return native?.remote() ? native.remoteName() : state.device.device_name;
   },
-  can: () => true,
-  pending: () => false,
+  can: command => playerPlatform()?.can(command) ?? true,
+  pending: () => playerPlatform()?.pending() ?? false,
 };
 
 let remotePlayer: PlayerView | null = null;

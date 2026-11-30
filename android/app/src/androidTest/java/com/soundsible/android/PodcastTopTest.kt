@@ -22,35 +22,27 @@ class PodcastTopTest {
         fun unsubscribe() { subscription()?.let { core("/api/podcasts/subscriptions/" + it.getString("id"), "DELETE") } }
         core("/api/auth/login", "POST", JSONObject().put("username", "member").put("password", "android-test"))
         unsubscribe()
-        val web = StartupTest()
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                fun waitFor(condition: String) {
-                    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(45)
-                    while (System.nanoTime() < until) { if (web.evaluate(scenario, condition) == "true") return; Thread.sleep(100) }
-                    fail("Podcast top: $condition; " + web.evaluate(scenario, "document.body.innerText"))
-                }
-                fun menuButton(label: String) = "Array.from(document.querySelectorAll('[role=dialog] button')).find(b=>b.textContent.trim()===${JSONObject.quote(label)})"
-                val topRow = "Array.from(document.querySelectorAll('[data-podcast-top] [data-music-list-row]')).find(r=>r.textContent.includes('fixture top podcast'))"
-                waitFor("!!document.querySelector('[data-testid=android-library]')&&!document.documentElement.hasAttribute('data-booting')")
-                web.evaluate(scenario, "localStorage.setItem('lang','en')"); scenario.recreate()
-                waitFor("!!document.querySelector('[data-android-podcasts]')&&!document.documentElement.hasAttribute('data-booting')")
-                web.evaluate(scenario, "document.querySelector('[data-android-podcasts]').click()")
-                waitFor("!!$topRow?.querySelector('[data-row-menu]')")
+                val ui = SharedUi(scenario)
+                // The recommended show's card; a held press opens its menu (contextmenu in a WebView).
+                val topCard = "Array.from(document.querySelectorAll('[data-app-outlet] a[href]')).find(a=>__ui.visible(a)&&a.textContent.includes('fixture top podcast'))"
+                ui.awaitPlayer()
+                ui.eval("localStorage.setItem('lang','en')"); scenario.recreate()
+                ui.awaitPlayer()
+                ui.go("/podcasts")
+                ui.waitFor(topCard, 45)
 
-                // "Not interested" reaches the engine and offers an undo.
-                web.evaluate(scenario, "$topRow.querySelector('[data-row-menu]').click()")
-                waitFor("!!${menuButton("Not interested")}&&!!${menuButton("Subscribe")}")
-                web.evaluate(scenario, "${menuButton("Not interested")}.click()")
-                waitFor("document.body.innerText.includes('less likely')")
-
-                // Subscribing from the list: confirmed by Core, then shown under your shows and no longer recommended.
-                web.evaluate(scenario, "$topRow.querySelector('[data-row-menu]').click()")
-                waitFor("!!${menuButton("Subscribe")}"); web.evaluate(scenario, "${menuButton("Subscribe")}.click()")
+                // A chart show offers subscribing from its held menu: confirmed by Core, then shown
+                // under your shows. Charts are not recommendations, so
+                // there is no "Not interested" to give, as on the web.
+                ui.eval("$topCard.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))")
+                ui.waitFor("__ui.item('Subscribe')&&!__ui.item('Not interested')")
+                ui.choose("Subscribe")
                 val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
                 while (subscription() == null && System.nanoTime() < until) Thread.sleep(200)
                 assertNotNull("Core never stored the subscription", subscription())
-                waitFor("!$topRow")
+                ui.waitFor("(()=>{const text=document.querySelector('[data-app-outlet]').innerText;const yours=text.slice(text.indexOf('Your shows'),text.indexOf('Popular podcasts'));return yours.includes('fixture top podcast')})()")
             }
         } finally { runCatching { unsubscribe() }; connection.clearSession(true) }
     }

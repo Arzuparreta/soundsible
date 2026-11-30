@@ -41,14 +41,14 @@ class InviteTest {
                 web.evaluate(scenario, "(()=>{const root=document.querySelector('[data-native-invite]');const user=root.querySelector('input[autocomplete=username]');user.value=${JSONObject.quote(username)};user.dispatchEvent(new Event('input',{bubbles:true}));for(const field of root.querySelectorAll('input[autocomplete=new-password]')){field.value='android-test';field.dispatchEvent(new Event('input',{bubbles:true}));}})()")
                 waitFor("!!Array.from(document.querySelectorAll('[data-native-invite] button')).find(b=>b.textContent==='Create my account'&&!b.disabled)")
                 web.evaluate(scenario, "document.querySelector('[data-native-invite] form').requestSubmit()")
-                waitFor("!!document.querySelector('[data-testid=android-library]')&&!document.querySelector('[data-native-invite]')")
+                waitFor("!!document.querySelector('[data-app-outlet]')&&!document.querySelector('[data-native-invite]')")
                 val user = core("/api/auth/state").getJSONObject("user")
                 assertEquals(username, user.getString("username")); assertEquals("member", user.getString("role"))
                 assertNotNull(connection.cookieHeader(connection.generation))
                 assertEquals(user.getString("id"), connection.offline.state(connection.generation).getJSONObject("user").getString("id"))
                 assertEquals("New account leaked another user's music", 0, core("/api/library").getJSONArray("tracks").length())
                 scenario.recreate()
-                waitFor("!!document.querySelector('[data-testid=android-library]')&&!document.documentElement.hasAttribute('data-booting')")
+                waitFor("!!document.querySelector('[data-app-outlet]')&&!document.documentElement.hasAttribute('data-booting')")
                 assertEquals(user.getString("id"), core("/api/auth/state").getJSONObject("user").getString("id"))
                 connection.execute("/api/invites/$token/accept", "POST", JSONObject().put("username", "reused_invite").put("password", "android-test").toString().toRequestBody("application/json".toMediaType()),
                     emptyMap(), connection.generation, "invite-single-use", 15000).use { assertEquals(400, it.code) }

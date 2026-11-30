@@ -35,7 +35,7 @@ class NotificationPermissionTest {
                 web.evaluate(scenario, "document.querySelector('input[type=url]').value=${JSONObject.quote(origin)};document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()")
                 waitFor("!!document.querySelector('input[type=password]')")
                 web.evaluate(scenario, "document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()")
-                waitFor("!!document.querySelector('[data-testid=android-library]')&&!document.documentElement.hasAttribute('data-booting')")
+                waitFor("!!document.querySelector('[data-app-outlet]')&&!document.documentElement.hasAttribute('data-booting')")
                 assertFalse("Sign-in requested notifications", prefs.getBoolean("asked", false))
                 fun prepare() {
                     web.evaluate(scenario, "window.__notificationDone=false;window.__notificationError='';Capacitor.Plugins.SoundsibleOffline.command({action:'prepare',generation:${connection.generation},tracks:[{id:'member-track',title:'member private song',artist:'member artist'}],playlists:{}}).then(()=>window.__notificationDone=true).catch(e=>window.__notificationError=e.message)")

@@ -48,6 +48,7 @@ vi.mock('../lib/community', () => ({
   listenerStream: () => null,
   liveMediaSecure: () => community.secure,
   liveProgram: () => community.program,
+  liveMessages: () => [],
   liveRoomLink: (id: string) => `https://hub.test/live/?session=${id}`,
   liveSessions: () => community.sessions,
   publisherConnected: () => community.publisherState === 'connected',
@@ -56,6 +57,7 @@ vi.mock('../lib/community', () => ({
   retryCommunity: community.retry,
   retryHostPublisher: vi.fn(),
   retryListening: vi.fn(),
+  sendChatMessage: vi.fn(),
   startListening: vi.fn(),
   updateHostTitle: community.rename,
 }));

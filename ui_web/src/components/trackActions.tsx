@@ -17,6 +17,7 @@ import { api } from '../lib/api';
 import { toast } from '../lib/toast';
 import { menuIcons as icons } from './icons';
 import { canPlayOnDevice } from '../lib/remotePlayback';
+import { playerPlatform } from '../lib/playerPlatform';
 
 /**
  * Context for building a track's action menu. Optional callbacks let later
@@ -92,6 +93,7 @@ export function buildTrackMenu(track: Track, ctx: TrackMenuContext = {}): MenuAc
   // Downloaded episodes are real library files and queue fine.
   const queueable = (!isPodcast || isLibrary) && !inAuto;
   const list: MenuAction[] = [];
+  if (!inRoute) list.push(...(playerPlatform()?.offlineActions([track]) ?? []));
 
   if (ctx.auto && !isPodcast && !inRoute) {
     list.push({ icon: icons.playNext(), label: t('musicExplorer.playNow'), onSelect: () => player().actions.playNow(track) });

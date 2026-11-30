@@ -33,8 +33,7 @@ public class AutoplayTest {
         }
     }
     private void settingsToggle(StartupTest web,ActivityScenario<MainActivity> scenario,boolean enabled) throws Exception {
-        waitFor(web,scenario,"!!document.querySelector('[data-android-settings]')");
-        web.evaluate(scenario,"document.querySelector('[data-android-settings]').click();document.querySelector('[data-android-settings-playback]').click()");
+        new SharedUi(scenario).settings("playback");
         waitFor(web,scenario,"!!document.querySelector('[data-setting=autoplay] [role=switch]')&&!document.querySelector('[data-setting=autoplay] [role=switch]').disabled");
         assertEquals(JSONObject.quote(Boolean.toString(!enabled)),web.evaluate(scenario,"document.querySelector('[data-setting=autoplay] [role=switch]').getAttribute('aria-checked')"));
         web.evaluate(scenario,"document.querySelector('[data-setting=autoplay] [role=switch]').click()");
@@ -49,12 +48,8 @@ public class AutoplayTest {
 
         StartupTest web=new StartupTest();
         try(var scenario=ActivityScenario.launch(MainActivity.class)){
-            web.awaitReady(scenario);web.evaluate(scenario,"localStorage.setItem('lang','en')");scenario.recreate();web.awaitReady(scenario);
-            web.evaluate(scenario,"document.querySelector('input[type=url]').value="+JSONObject.quote(origin)+";document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()");
-            waitFor(web,scenario,"!!document.querySelector('input[type=password]')");
-            web.evaluate(scenario,"document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()");
-            web.revealLibraryTrack(scenario, "member-track");
-            waitFor(web,scenario,"!!Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='member private song')");
+            SharedUi ui=new SharedUi(scenario);
+            ui.signIn(origin);
         try(var response=connection.getClient().newCall(new okhttp3.Request.Builder().url(origin+"/__fixture/radio-seed").header("X-Android-Fixture","isolated").post(okhttp3.RequestBody.create("{\"failNext\":1}",okhttp3.MediaType.get("application/json"))).build()).execute()){assertEquals(200,response.code());}
             observe(web,scenario);
             waitFor(web,scenario,"window.__radio?.ready===true");
@@ -65,11 +60,13 @@ public class AutoplayTest {
             String key=web.evaluate(scenario,"window.__radio.items[0].key");
             waitFor(web,scenario,"window.__radio.autoplay?.enabled===false && window.__radio.autoplay.settingsPhase==='ready'");
             assertEquals("4",web.evaluate(scenario,"window.__radio.items.length"));
-            web.evaluate(scenario,"document.querySelector('[data-program-menu]').click()");
-            waitFor(web,scenario,"!!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Autoplay similar music')");
-            web.evaluate(scenario,"Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Autoplay similar music').click()");
+            // The queue's own Autoplay switch, as on the web.
+            ui.openPlayer();ui.tapInPlayer("Queue");
+            String autoplay="Array.from(document.querySelectorAll('[data-player-surface-open] [role=switch]')).find(b=>__ui.visible(b)&&(b.getAttribute('aria-label')??'').startsWith('Autoplay'))";
+            ui.waitFor(autoplay);ui.eval(autoplay+".click()");
             waitFor(web,scenario,"window.__radio.autoplay?.enabled===true && window.__radio.autoplay.settingsPhase==='ready'");
             assertEquals("true",web.evaluate(scenario,"window.__radio.items.length===4 && !window.__radio.autoplay.active"));
+            ui.closePlayer();
             command(web,scenario,"action:'remove',index:3,key:window.__radio.items[3].key");
             waitFor(web,scenario,"window.__radio.autoplay.active && window.__radio.items.length>3");
             assertEquals(key,web.evaluate(scenario,"window.__radio.items[0].key"));
@@ -103,7 +100,7 @@ public class AutoplayTest {
             }
             assertEquals(beforeSettings,web.evaluate(scenario,"window.__radio.programToken"));
             assertEquals(key,web.evaluate(scenario,"window.__radio.items[0].key"));
-            scenario.recreate();waitFor(web,scenario,"!!document.querySelector('[data-testid=android-configured]')&&!document.documentElement.hasAttribute('data-booting')");observe(web,scenario);
+            scenario.recreate();ui.awaitPlayer();observe(web,scenario);
             waitFor(web,scenario,"window.__radio?.autoplay?.enabled===false&&window.__radio.autoplay.settingsPhase==='ready'");
             assertEquals(beforeSettings,web.evaluate(scenario,"window.__radio.programToken"));
             command(web,scenario,"action:'repeat',mode:1");settingsToggle(web,scenario,true);

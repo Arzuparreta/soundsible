@@ -1,7 +1,12 @@
 import { useNavigate } from '@solidjs/router';
 import { MigrateView } from './MigrateView';
+import { playerPlatform } from '../lib/playerPlatform';
 
 export default function Migrate() {
   const navigate = useNavigate();
-  return <MigrateView onOpenPlaylists={() => navigate('/playlists')} />;
+  const native = playerPlatform();
+  return <MigrateView onOpenPlaylists={() => navigate('/playlists')}
+    available={native ? () => !native.offlineOnly() : undefined}
+    stationAddress={native ? () => new URL('/migrate', native.origin()).href : undefined}
+    chooseUpload={native?.chooseImport} />;
 }

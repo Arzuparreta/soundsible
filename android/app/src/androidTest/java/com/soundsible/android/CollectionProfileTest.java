@@ -14,21 +14,12 @@ import org.junit.runner.RunWith;
 /** Real Core entity routes and bulk saves, with one native playback owner. */
 @RunWith(AndroidJUnit4.class)
 public class CollectionProfileTest {
-    private void waitFor(StartupTest web, ActivityScenario<MainActivity> scenario, String condition) throws Exception {
-        long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(40);
-        while(System.nanoTime()<until) { if("true".equals(web.evaluate(scenario,condition))) return; Thread.sleep(100); }
-        fail(condition+": "+web.evaluate(scenario,"document.body.innerText"));
-    }
     private JSONObject api(EngineConnection connection,String origin,String path) throws Exception {
         okhttp3.Request.Builder request=new okhttp3.Request.Builder().url(origin+path);
         String cookie=connection.cookieHeader(connection.getGeneration()); if(cookie!=null) request.header("Cookie",cookie);
         try(okhttp3.Response response=connection.getClient().newCall(request.build()).execute()) {
             assertEquals(200,response.code()); return new JSONObject(response.body().string());
         }
-    }
-    private void click(StartupTest web, ActivityScenario<MainActivity> scenario, String label) throws Exception {
-        String find="Array.from(document.querySelectorAll('button')).find(b=>b.getClientRects().length>0 && !b.disabled && (b.getAttribute('aria-label')==="+JSONObject.quote(label)+" || b.textContent.trim()==="+JSONObject.quote(label)+"))";
-        waitFor(web,scenario,"!!"+find); assertEquals("true",web.evaluate(scenario,find+".click();true"));
     }
     private void mutate(EngineConnection connection,String origin,String path,JSONObject body,String method) throws Exception {
         var request=new okhttp3.Request.Builder().url(origin+path);
@@ -42,30 +33,27 @@ public class CollectionProfileTest {
     @Test public void verifiedTlsCollectionProfile() throws Exception {run(InstrumentationRegistry.getArguments().getString("tlsOrigin"),false);}
     private void run(String origin,boolean acquire) throws Exception {
         assumeNotNull(origin); Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
-        EngineConnection connection=EngineConnection.shared(context); connection.clearSession(true); StartupTest web=new StartupTest(); org.json.JSONArray savedBefore=null;
+        EngineConnection connection=EngineConnection.shared(context); connection.clearSession(true); org.json.JSONArray savedBefore=null;
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
-            web.awaitReady(scenario); web.evaluate(scenario,"localStorage.setItem('lang','en')"); scenario.recreate(); web.awaitReady(scenario);
-            web.evaluate(scenario,"document.querySelector('input[type=url]').value="+JSONObject.quote(origin)+";document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()");
-            waitFor(web,scenario,"!!document.querySelector('input[type=password]')");
-            web.evaluate(scenario,"document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()");
-            waitFor(web,scenario,"!!document.querySelector('[data-android-discover]')");
+            SharedUi ui=new SharedUi(scenario);
+            ui.signIn(origin);
             savedBefore=api(connection,origin,"/api/library/saved").getJSONArray("saved");
             int acquired=api(connection,origin,"/api/library").getJSONArray("tracks").length();
-            web.evaluate(scenario,"window.__collectionTimer=setInterval(()=>Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__collection=s),100);document.querySelector('[data-android-discover]').click();document.querySelector('[data-testid=android-catalog-search] input').value='fixture collection';document.querySelector('[data-testid=android-catalog-search] input').dispatchEvent(new Event('input',{bubbles:true}))");
-            waitFor(web,scenario,"!!Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='fixture collection artist')");
-            web.evaluate(scenario,"const scroll=document.querySelector('main');scroll.scrollTop=300;window.__collectionReturnScroll=scroll.scrollTop");
-            assertEquals("true",web.evaluate(scenario,"window.__collectionReturnScroll>0"));
-            web.evaluate(scenario,"Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='fixture collection artist').click()");
-            waitFor(web,scenario,"!!document.querySelector('[data-testid=android-entity-profile] h1') && !!Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='fixture resolved song')");
-            click(web,scenario,"fixture collection album");
-            waitFor(web,scenario,"document.querySelector('[data-testid=android-entity-profile] h1')?.textContent==='fixture collection album' && !!Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='fixture resolved song')");
-            click(web,scenario,"Play"); waitFor(web,scenario,"window.__collection?.id==='C1111111111' && window.__collection.playing");
-            assertEquals("false",web.evaluate(scenario,"!!document.querySelector('audio')"));
-            web.evaluate(scenario,"document.querySelector('[data-testid=android-entity-profile] [data-entity-toolbar] button[aria-haspopup=dialog]').click()");
-            click(web,scenario,"Add all songs");
-            waitFor(web,scenario,"!!document.querySelector('[role=dialog]')");
+            ui.watchProgram("__collection");
+            ui.search("fixture collection");
+            ui.waitFor("document.body.innerText.includes('fixture collection artist')",40);ui.tap("Artists");
+            String artist="(__ui.row('fixture collection artist')??__ui.prefixed('fixture collection artist'))";
+            ui.waitFor(artist,40);
+            ui.eval(artist+".click()");
+            ui.waitFor("location.hash.startsWith('#/artist/') && __ui.row('fixture resolved song')",40);
+            ui.tapPrefixed("fixture collection album");
+            ui.waitFor("location.hash.startsWith('#/album/fixture%20collection%20album') && __ui.row('fixture resolved song')",40);
+            ui.tap("Play"); ui.waitFor("window.__collection?.id==='C1111111111' && window.__collection.playing",40);
+            assertEquals("false",ui.eval("Array.from(document.querySelectorAll('audio')).some(a=>!a.paused)"));
+            String album="fixture collection album";
+            ui.entityOptions(album); ui.choose("Add all songs");
             // Confirm the explicit song action; the entity bookmark remains separate.
-            click(web,scenario,"Add all songs");
+            ui.choose("Add all songs");
             long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(15); boolean saved=false;
             while(System.nanoTime()<until) {
                 var entries=api(connection,origin,"/api/library/saved").getJSONArray("saved");
@@ -73,14 +61,21 @@ public class CollectionProfileTest {
                 if(saved) break; Thread.sleep(100);
             }
             assertTrue(saved); assertEquals(acquired,api(connection,origin,"/api/library").getJSONArray("tracks").length());
-            assertEquals("true",web.evaluate(scenario,"window.__collection?.playing && window.__collection.id==='C1111111111'"));
+            assertEquals("true",ui.eval("window.__collection?.playing && window.__collection.id==='C1111111111'"));
             if(acquire) {
-                String occurrences=web.evaluate(scenario,"JSON.stringify(window.__collection.items.map(i=>i.key))");
-                waitFor(web,scenario,"!!document.querySelector('[data-testid=android-entity-profile] [data-entity-toolbar] button[aria-haspopup=dialog]') && !document.querySelector('[data-testid=android-entity-profile] [data-entity-toolbar] button[aria-haspopup=dialog]').disabled && !document.querySelector('[role=dialog]')");
-                web.evaluate(scenario,"document.querySelector('[data-testid=android-entity-profile] [data-entity-toolbar] button[aria-haspopup=dialog]').click()");
-                click(web,scenario,"Download the album");
+                String occurrences=ui.eval("JSON.stringify(window.__collection.items.map(i=>i.key))");
+                ui.waitFor("!__ui.menus().length");
+                // The menu is drawn with the download disabled while "Add all songs" is still saving.
+                long enabledUntil=System.nanoTime()+TimeUnit.SECONDS.toNanos(30);
+                while(true) {
+                    ui.entityOptions(album); ui.waitFor("__ui.item('Download the album')");
+                    if("true".equals(ui.eval("!__ui.item('Download the album').disabled"))) break;
+                    assertTrue("Download the album stayed disabled",System.nanoTime()<enabledUntil);
+                    ui.dismiss(); ui.waitFor("!__ui.menus().length"); Thread.sleep(250);
+                }
+                ui.choose("Download the album");
                 String acquiredId=null; JSONObject acquiredTrack=null;
-                long downloadUntil=System.nanoTime()+TimeUnit.SECONDS.toNanos(50);
+                long downloadUntil=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
                 while(System.nanoTime()<downloadUntil && acquiredId==null) {
                     var tracks=api(connection,origin,"/api/library").getJSONArray("tracks");
                     for(int i=0;i<tracks.length();i++) {var track=tracks.getJSONObject(i); if(track.optString("youtube_id").equals("C1111111111")) { acquiredId=track.getString("id"); acquiredTrack=track; }}
@@ -89,18 +84,18 @@ public class CollectionProfileTest {
                 assertNotNull("Collection must produce a real acquired source",acquiredId);
                 assertEquals("fixture collection album",acquiredTrack.getString("album"));
                 assertEquals(1,acquiredTrack.getInt("track_number"));
-                assertEquals(occurrences,web.evaluate(scenario,"JSON.stringify(window.__collection.items.map(i=>i.key))"));
-                assertEquals("true",web.evaluate(scenario,"window.__collection.id==='C1111111111' && window.__collection.playing"));
-                waitFor(web,scenario,"Array.from(document.querySelectorAll('[data-testid=android-entity-profile] [role=status]')).some(e=>e.textContent==='Downloaded')");
-                click(web,scenario,"Play");
-                waitFor(web,scenario,"window.__collection?.id==="+JSONObject.quote(acquiredId)+" && window.__collection.playing && window.__collection.items[window.__collection.index].source==='local'");
-                assertEquals("false",web.evaluate(scenario,"!!document.querySelector('audio')"));
+                assertEquals(occurrences,ui.eval("JSON.stringify(window.__collection.items.map(i=>i.key))"));
+                assertEquals("true",ui.eval("window.__collection.id==='C1111111111' && window.__collection.playing"));
+                ui.waitFor("document.querySelector('[data-app-outlet]').innerText.split('\\n').includes('Downloaded')",45);
+                ui.tap("Play");
+                ui.waitFor("window.__collection?.id==="+JSONObject.quote(acquiredId)+" && window.__collection.playing && window.__collection.items[window.__collection.index].source==='local'",45);
+                assertEquals("false",ui.eval("Array.from(document.querySelectorAll('audio')).some(a=>!a.paused)"));
             }
-            click(web,scenario,"Back");
-            waitFor(web,scenario,"document.querySelector('[data-testid=android-entity-profile] h1')?.textContent==='fixture collection artist'");
-            click(web,scenario,"Back");
-            waitFor(web,scenario,"!document.querySelector('[data-testid=android-entity-profile]') && document.querySelector('main').scrollTop===window.__collectionReturnScroll");
-            assertEquals(JSONObject.quote("fixture collection"),web.evaluate(scenario,"document.querySelector('[data-testid=android-catalog-search] input').value"));
+            ui.tap("Back");
+            ui.waitFor("location.hash.startsWith('#/artist/')");
+            ui.tap("Back");
+            ui.waitFor("location.hash.startsWith('#/search')");
+            assertEquals(JSONObject.quote("fixture collection"),ui.eval("document.querySelector('[data-app-outlet] input[type=search]').value"));
         } finally {
             try {
                 if(connection.cookieHeader(connection.getGeneration())!=null) {

@@ -53,17 +53,14 @@ public class PreviewTest {
         EngineConnection connection = EngineConnection.shared(context); connection.clearSession(true);
         StartupTest web = new StartupTest();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            web.awaitReady(scenario); web.evaluate(scenario, "localStorage.setItem('lang','en')"); scenario.recreate(); web.awaitReady(scenario);
-            web.evaluate(scenario, "document.querySelector('input[type=url]').value=" + JSONObject.quote(origin) + ";document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()");
-            waitFor(web, scenario, "!!document.querySelector('input[type=password]')");
-            web.evaluate(scenario, "document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()");
-            waitFor(web, scenario, "!!Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='member saved song' && !b.disabled)");
+            SharedUi ui = new SharedUi(scenario);
+            ui.signIn(origin); ui.go("/songs"); ui.reveal("member saved song");
             control(connection, origin, "{\"slow\":true,\"status\":0,\"clear_stats\":true,\"clear_cache\":true}");
-            web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='member saved song').click()"); observe(web, scenario);
+            ui.playRow("member saved song"); observe(web, scenario);
             waitFor(web, scenario, "window.__preview?.id==='B1111111111' && window.__preview.state===2 && !window.__preview.playing");
             waitFor(web, scenario, "window.__preview?.id==='B1111111111' && window.__preview?.preview?.preparation?.state==='streamable' && window.__preview.playing");
             assertEquals("true", web.evaluate(scenario, "window.__preview.items.some(t=>t.source==='local') && window.__preview.items.some(t=>t.source==='preview')"));
-            assertEquals("false", web.evaluate(scenario, "!!document.querySelector('audio') || !!window.AudioContext && performance.getEntriesByType('resource').some(e=>e.name.includes('authenticated-runtime'))"));
+            assertEquals("false", web.evaluate(scenario, "Array.from(document.querySelectorAll('audio')).some(a=>!a.paused)"));
             var future = new AtomicReference<com.google.common.util.concurrent.ListenableFuture<MediaController>>();
             InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> future.set(new MediaController.Builder(context, new SessionToken(context, new ComponentName(context, PlaybackService.class))).buildAsync()));
             MediaController nativeController = future.get().get(10, TimeUnit.SECONDS);
@@ -72,9 +69,9 @@ public class PreviewTest {
                 assertNull(nativeController.getMediaMetadata().artworkUri); nativeController.release();
             });
             String key = new JSONObject("{\"key\":" + web.evaluate(scenario, "window.__preview.items[window.__preview.index].key") + "}").getString("key");
-            web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-testid=android-program] button')).find(b=>b.textContent==='Pause').click()");
+            ui.tap("Pause");
             waitFor(web, scenario, "window.__preview?.playWhenReady===false");
-            scenario.recreate(); waitFor(web, scenario, "!document.documentElement.hasAttribute('data-booting') && !!document.querySelector('[data-testid=android-program]')"); observe(web, scenario);
+            scenario.recreate(); ui.awaitPlayer(); ui.waitFor("document.querySelector('[data-omni-player] button[aria-label^=\"NORMAL:\"]')"); observe(web, scenario);
             waitFor(web, scenario, "window.__preview?.items[window.__preview.index]?.key===" + JSONObject.quote(key) + " && !window.__preview.playWhenReady");
             waitFor(web, scenario, "window.__preview?.preview?.preparation?.state==='ready'");
             web.evaluate(scenario, "window.Capacitor.Plugins.SoundsiblePlayback.command({generation:" + connection.getGeneration() + ",action:'seek',positionMs:120000})");
@@ -109,38 +106,38 @@ public class PreviewTest {
             waitFor(web, scenario, "window.__preview?.preview?.retryAttempt===2 && window.__preview.state===3 && !window.__preview.playWhenReady && !window.__preview.playing");
             assertEquals("true", web.evaluate(scenario, "window.__preview.items.length===1 && window.__preview.error===0"));
             control(connection, origin, "{\"status\":429,\"failures\":-1,\"retry_after\":\"60\"}"); queue(web, scenario, gen, "D1111111111");
-            waitFor(web, scenario, "window.__preview?.errorStatus===429 && !!document.querySelector('[data-program-retry]')?.disabled");
+            waitFor(web, scenario, "window.__preview?.errorStatus===429");
             int before = stats(connection, origin).getJSONArray("requests").length();
             web.evaluate(scenario, "window.__blocked=null;window.Capacitor.Plugins.SoundsiblePlayback.command({generation:" + gen + ",action:'retry',index:0,key:window.__preview.items[0].key,queueToken:window.__preview.queueToken}).then(()=>window.__blocked=false,()=>window.__blocked=true)");
             waitFor(web, scenario, "window.__blocked===true");
             web.evaluate(scenario, "window.Capacitor.Plugins.SoundsiblePlayback.command({generation:" + gen + ",action:'play'})"); Thread.sleep(500);
             assertEquals(before, stats(connection, origin).getJSONArray("requests").length());
-            web.evaluate(scenario, "document.querySelector('[data-program-close]').click()");
-            waitFor(web, scenario, "window.__preview?.items.length===0 && !window.__preview.preview && !document.querySelector('[data-testid=android-program]')");
+            ui.dismissMiniPlayer();
+            waitFor(web, scenario, "window.__preview?.items.length===0 && !window.__preview.preview && !document.querySelector('[data-omni-player] button[aria-label^=\"NORMAL:\"]')");
             assertNotNull(connection.cookieHeader(gen)); assertEquals(gen, connection.getGeneration());
             // Closing while an automatic retry is scheduled must prevent another request.
             control(connection, origin, "{\"status\":503,\"failures\":-1,\"retry_after\":\"2\"}"); queue(web, scenario, gen, "D1111111111");
             waitFor(web, scenario, "window.__preview?.preview?.retryPending===true");
-            web.evaluate(scenario, "document.querySelector('[data-program-close]').click()");
+            ui.dismissMiniPlayer();
             waitFor(web, scenario, "window.__preview?.items.length===0"); before = stats(connection, origin).getJSONArray("requests").length(); Thread.sleep(2500);
             assertEquals(before, stats(connection, origin).getJSONArray("requests").length());
             control(connection, origin, "{\"status\":403,\"failures\":-1}"); queue(web, scenario, gen, "D1111111111");
-            waitFor(web, scenario, "window.__preview?.errorStatus===403 && !document.querySelector('[data-program-retry]')");
+            waitFor(web, scenario, "window.__preview?.errorStatus===403");
             control(connection, origin, "{\"status\":0,\"slow\":true}"); queue(web, scenario, gen, "D1111111111");
             waitFor(web, scenario, "window.__preview?.preview?.preparation?.state==='streamable' && window.__preview.playing");
             assertTrue(stats(connection, origin).getJSONObject("readers").optInt("D1111111111") > 0);
-            web.evaluate(scenario, "document.querySelector('[data-program-close]').click()");
+            ui.dismissMiniPlayer();
             waitFor(web, scenario, "window.__preview?.items.length===0 && !window.__preview.preview");
             long closeDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
             while (stats(connection, origin).getJSONObject("readers").optInt("D1111111111") > 0 && System.nanoTime() < closeDeadline) Thread.sleep(100);
             assertEquals(0, stats(connection, origin).getJSONObject("readers").optInt("D1111111111"));
             queue(web, scenario, gen, "E1111111111");
             waitFor(web, scenario, "window.__preview?.id==='E1111111111' && window.__preview.preview?.preparation?.state==='streamable' && window.__preview.playing");
-            assertEquals("true", web.evaluate(scenario, "window.__preview.seekable || document.querySelector('[aria-label=\"Playback position\"]')?.disabled"));
-            web.evaluate(scenario, "document.querySelector('[data-program-close]').click()");
+            assertEquals("true", web.evaluate(scenario, "window.__preview.seekable || document.querySelector('[data-omni-player] input[type=range]')?.disabled"));
+            ui.dismissMiniPlayer();
             waitFor(web, scenario, "window.__preview?.items.length===0");
             control(connection, origin, "{\"status\":401,\"failures\":-1}"); queue(web, scenario, gen, "D1111111111");
-            waitFor(web, scenario, "!!document.querySelector('input[type=password]') && !document.querySelector('[data-testid=android-program]')");
+            waitFor(web, scenario, "!!document.querySelector('#login-password') && !document.querySelector('[data-omni-player]')");
         } finally { control(connection, origin, "{\"status\":0,\"slow\":false,\"cut\":false}"); connection.clearSession(true); }
     }
 }

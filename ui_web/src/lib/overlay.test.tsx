@@ -1,4 +1,4 @@
-import { onCleanup } from 'solid-js';
+import { createSignal, onCleanup } from 'solid-js';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
 import { OverlayOutlet, openOverlay, dismissTopOverlay } from './overlay';
@@ -23,6 +23,17 @@ describe('overlay manager (anti-leak)', () => {
     } finally {
       window.removeEventListener('keydown', workspaceKey);
     }
+  });
+  it('builds a surface once, however the data its setup read changes', () => {
+    const [title, setTitle] = createSignal('First');
+    let builds = 0, cleanups = 0;
+    render(() => <OverlayOutlet />);
+    openOverlay(() => { builds++; onCleanup(() => cleanups++); const initial = title(); return <input aria-label="Title" value={initial} />; });
+    setTitle('Second');
+    expect(builds).toBe(1);
+    expect(cleanups).toBe(0);
+    expect(screen.getByLabelText('Title')).toHaveValue('First');
+    dismissTopOverlay();
   });
   it('mounts overlay content, then removes every node on close', async () => {
     render(() => <OverlayOutlet />);

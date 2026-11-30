@@ -27,23 +27,6 @@ public class StartupTest {
         return value.get();
     }
 
-    public void openCollectionSearch(ActivityScenario<MainActivity> scenario, String view, String label) throws Exception {
-        String scope = "document.querySelector(" + JSONObject.quote("[data-testid=" + view + "]") + ")";
-        String button = scope + "?.querySelector(" + JSONObject.quote("button[aria-label=\"" + label + "\"]") + ")";
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
-        while (System.nanoTime() < deadline) {
-            if ("true".equals(evaluate(scenario, "!!" + button))) {
-                assertEquals("false", evaluate(scenario, button + ".getAttribute('aria-expanded')==='true'"));
-                evaluate(scenario, button + ".click()");
-                assertEquals("true", evaluate(scenario, button + ".getAttribute('aria-expanded')==='true' && !!"
-                        + scope + ".querySelector('[data-search-reveal]:not([inert]) input[type=search]')"));
-                return;
-            }
-            Thread.sleep(100);
-        }
-        fail("Collection search command missing in " + view + ": " + label);
-    }
-
     public void awaitReady(ActivityScenario<MainActivity> scenario) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
         while (System.nanoTime() < deadline) {
@@ -73,35 +56,23 @@ public class StartupTest {
             "Array.from(document.fonts).map(f => f.family + ' ' + f.weight + ' ' + f.status).join(', ')"));
     }
 
+    /** The fixture library's songs, by their stable ids. */
+    private static final java.util.Map<String, String> FIXTURE_TITLES = java.util.Map.of(
+        "member-track", "member private song", "owner-track", "owner private song", "B1111111111", "member saved song");
+
     /** Bounded rows must be reached by scrolling, not assumed to exist offscreen. */
     public void revealLibraryTrack(ActivityScenario<MainActivity> scenario, String id) throws Exception {
-        revealLibraryRow(scenario, "Array.from(document.querySelectorAll('[data-testid=android-library] [data-browse-track-id]'))"
-            + ".find(row=>row.dataset.browseTrackId===" + JSONObject.quote(id) + ")");
+        String title = FIXTURE_TITLES.get(id);
+        assertNotNull("No fixture title for " + id, title);
+        revealLibraryTitle(scenario, title);
     }
 
+    /** The song row on the list being shown; from Home, on Songs. */
     public void revealLibraryTitle(ActivityScenario<MainActivity> scenario, String title) throws Exception {
-        revealLibraryRow(scenario, "Array.from(document.querySelectorAll('[data-testid=android-library] [data-row-main]'))"
-            + ".find(row=>row.textContent===" + JSONObject.quote(title) + ")");
-    }
-
-    private void revealLibraryRow(ActivityScenario<MainActivity> scenario, String row) throws Exception {
-        String port = "document.querySelector('[data-testid=android-library] [data-library-scroll]')";
-        boolean reset = false;
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
-        while (System.nanoTime() < deadline) {
-            if ("true".equals(evaluate(scenario, "(()=>{const row=" + row
-                + ";if(!row)return false;row.scrollIntoView({block:'nearest'});return true})()"))) return;
-            if (!reset && "true".equals(evaluate(scenario, "!!" + port))) {
-                evaluate(scenario, port + ".scrollTop=0");
-                reset = true;
-            } else if (reset) {
-                evaluate(scenario, "(()=>{const port=" + port + ";if(!port)return;"
-                    + "port.scrollTop=port.scrollTop>=port.scrollHeight-port.clientHeight-1?0:"
-                    + "port.scrollTop+Math.max(1,port.clientHeight*.75)})()");
-            }
-            Thread.sleep(100);
-        }
-        fail("Library row not reached: " + row + ": " + evaluate(scenario, "document.body.innerText"));
+        SharedUi ui = new SharedUi(scenario);
+        ui.awaitPlayer();
+        if (ui.check("location.hash===''||location.hash==='#/'")) ui.go("/songs");
+        ui.reveal(title);
     }
 
     @Test public void packagedStartupAndOfflineReopen() throws Exception {

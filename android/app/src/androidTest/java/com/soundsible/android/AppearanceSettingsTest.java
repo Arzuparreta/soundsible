@@ -31,10 +31,7 @@ public class AppearanceSettingsTest {
         assertEquals("true", web.evaluate(scenario, "window.__appearanceDone"));
     }
     private void open(ActivityScenario<MainActivity> scenario, String section) throws Exception {
-        waitFor(scenario, "!!document.querySelector('[data-android-settings]')");
-        web.evaluate(scenario, "document.querySelector('[data-android-settings]').click()");
-        waitFor(scenario, "!!document.querySelector('[data-android-settings-" + section + "]')");
-        web.evaluate(scenario, "document.querySelector('[data-android-settings-" + section + "]').click()");
+        new SharedUi(scenario).settings(section);
     }
     private void bars(ActivityScenario<MainActivity> scenario, boolean light) throws Exception {
         long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
@@ -67,6 +64,7 @@ public class AppearanceSettingsTest {
         bars(scenario, resolved.equals("\"light\""));
     }
     private void custom(ActivityScenario<MainActivity> scenario, String canvas, String scheme) throws Exception {
+        waitFor(scenario, "!!document.querySelector('[data-setting=theme] input[value=custom]')");
         web.evaluate(scenario, "document.querySelector('[data-setting=theme] input[value=custom]').click()");
         waitFor(scenario, "!!document.querySelector('input[aria-label$=\"(HEX)\"]')");
         web.evaluate(scenario, "(()=>{const field=document.querySelector('input[aria-label$=\"(HEX)\"]');field.value="
@@ -98,16 +96,10 @@ public class AppearanceSettingsTest {
         try (var scenario = ActivityScenario.launch(MainActivity.class)) {
             web.awaitReady(scenario);
             web.evaluate(scenario, "localStorage.setItem('lang','en');localStorage.setItem('theme','system');localStorage.removeItem('soundsible:interface-size');localStorage.removeItem('soundsible:high-contrast')");
-            scenario.recreate(); web.awaitReady(scenario);
-            web.evaluate(scenario, "document.querySelector('input[type=url]').value=" + JSONObject.quote(origin) + ";document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()");
-            waitFor(scenario, "!!document.querySelector('input[autocomplete=username]')");
-            web.evaluate(scenario, "document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()");
-            web.revealLibraryTrack(scenario, "member-track");
-            waitFor(scenario, "!!document.querySelector('[data-browse-track-id=member-track] [data-row-menu]')");
+            SharedUi ui = new SharedUi(scenario);
+            ui.signIn(origin);
             String cookie = connection.cookieHeader(connection.getGeneration()); assertTrue(cookie != null);
-            web.evaluate(scenario, "document.querySelector('[data-browse-track-id=member-track] [data-row-menu]').click()");
-            waitFor(scenario, "!!Array.from((document.querySelector('[role=menu]')||document.querySelector('[role=dialog]')||document).querySelectorAll('button')).find(b=>b.textContent.includes('Available offline'))");
-            web.evaluate(scenario, "Array.from((document.querySelector('[role=menu]')||document.querySelector('[role=dialog]')||document).querySelectorAll('button')).find(b=>b.textContent.includes('Available offline')).click()");
+            ui.go("/songs"); ui.rowMenu("member private song"); ui.choose("Available offline");
             var store = OfflineStore.shared(context); long generation = connection.getGeneration();
             long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(40);
             while (store.local("member-track", generation) == null) { assertTrue("Private fixture copy becomes ready", System.nanoTime() < until); Thread.sleep(100); }
@@ -129,19 +121,18 @@ public class AppearanceSettingsTest {
             assertEquals("\"dark\"", web.evaluate(scenario, "document.documentElement.dataset.theme")); bars(scenario, false);
             theme(scenario, "light");
             web.evaluate(scenario, "(()=>{const input=document.querySelector('[data-setting=language] select');input.value='es';input.dispatchEvent(new Event('change',{bubbles:true}))})()");
-            waitFor(scenario, "document.documentElement.lang==='es'&&document.querySelector('[data-android-settings-appearance]').textContent==='Apariencia'");
+            waitFor(scenario, "document.documentElement.lang==='es'&&document.body.innerText.includes('Apariencia')");
             open(scenario, "accessibility");
             web.evaluate(scenario, "(()=>{const input=document.querySelector('#interface-size');input.value='2';input.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('[data-setting=high-contrast] input').click()})()");
             waitFor(scenario, "document.documentElement.dataset.interfaceSize==='large'&&document.documentElement.dataset.highContrast==='true'");
-            assertEquals("true", web.evaluate(scenario, "document.documentElement.scrollWidth<=innerWidth+1&&Array.from(document.querySelectorAll('[data-testid=android-settings] nav button')).every(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().right<=innerWidth+1)"));
+            assertEquals("true", web.evaluate(scenario, "document.documentElement.scrollWidth<=innerWidth+1&&Array.from(document.querySelectorAll('nav [data-nav-href]')).filter(b=>__ui.visible(b)).every(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().right<=innerWidth+1)"));
             assertEquals(key, web.evaluate(scenario, "window.__appearanceState.items[0].key")); assertEquals(program, web.evaluate(scenario, "window.__appearanceState.programToken"));
             assertEquals("false", web.evaluate(scenario, "window.__appearanceState.playWhenReady"));
             assertTrue(cookie.equals(connection.cookieHeader(generation))); assertNotNull(store.local("member-track", generation));
-            scenario.recreate(); waitFor(scenario, "!!document.querySelector('[data-testid=android-configured]')&&!document.documentElement.hasAttribute('data-booting')"); observe(scenario);
+            scenario.recreate(); ui.awaitPlayer(); observe(scenario);
             waitFor(scenario, "document.documentElement.lang==='es'&&document.documentElement.dataset.theme==='light'&&document.documentElement.dataset.interfaceSize==='large'&&document.documentElement.dataset.highContrast==='true'");
             bars(scenario, true); assertEquals(key, web.evaluate(scenario, "window.__appearanceState.items[0].key"));
-            control(connection, origin, true); scenario.recreate(); waitFor(scenario, "!!document.querySelector('[data-testid=android-configured]')&&!document.documentElement.hasAttribute('data-booting')"); observe(scenario);
-            waitFor(scenario, "!!document.querySelector('[data-android-settings]')");
+            control(connection, origin, true); scenario.recreate(); ui.awaitPlayer(); observe(scenario);
             open(scenario, "appearance"); custom(scenario, "#fff1f4", "light");
             assertEquals("\"large\"", web.evaluate(scenario, "document.documentElement.dataset.interfaceSize"));
             assertEquals(program, web.evaluate(scenario, "window.__appearanceState.programToken"));

@@ -25,23 +25,6 @@
   text-decoration: none;
 }
 .rail > .card { flex: 0 0 var(--browse-card-width); }
-.nativeCard {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: var(--space-xs);
-  min-width: 0;
-  height: auto;
-  padding: 0;
-  color: inherit;
-  text-align: start;
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-md);
-  white-space: normal;
-}
-.rail > .nativeCard { flex: 0 0 var(--browse-card-width); }
 .cover {
   position: relative;
   display: block;
@@ -54,7 +37,7 @@
   transition: box-shadow var(--dur-short) var(--ease-out), border-color var(--dur-short) var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
-  .card:hover .cover, .nativeCard:hover .cover { box-shadow: var(--shadow-2); border-color: var(--hairline-strong); }
+  .card:hover .cover { box-shadow: var(--shadow-2); border-color: var(--hairline-strong); }
 }
 .newBadge {
   position: absolute;

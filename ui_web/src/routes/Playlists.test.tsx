@@ -125,3 +125,15 @@ describe('the playlist card options', () => {
     expect(rules).toEqual(['.cardWrap:focus-within .cardMenu']);
   });
 });
+
+describe('the playlists grid follows the stored order', () => {
+  it('lists playlists as playlist_order has them, not as the map was first filled', () => {
+    store.state.playlists = { First: [], Second: [], Third: [] };
+    store.state.librarySettings = { playlist_order: ['Third', 'First', 'Second'] };
+    store.library = [];
+    render(() => <Playlists />);
+    expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual([
+      expect.stringContaining('Third'), expect.stringContaining('First'), expect.stringContaining('Second'),
+    ]);
+  });
+});

@@ -16,39 +16,41 @@ class PendingQueueMenuTest {
         connection.clearSession(true); connection.configure(origin)
         connection.execute("/api/auth/login", "POST", JSONObject().put("username", "member").put("password", "android-test").toString().toRequestBody("application/json".toMediaType()),
             emptyMap(), connection.generation, "pending-menu", 15000).use { check(it.isSuccessful) { "login ${it.code}" } }
-        val web = StartupTest()
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                fun waitFor(condition: String) {
-                    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
-                    while (System.nanoTime() < until) { if (web.evaluate(scenario, condition) == "true") return; Thread.sleep(100) }
-                    fail("Pending menu condition: $condition; " + web.evaluate(scenario, "document.body.innerText"))
-                }
-                waitFor("!!document.querySelector('[data-testid=android-library]')&&!document.documentElement.hasAttribute('data-booting')")
-                web.evaluate(scenario, "localStorage.setItem('lang','en')"); scenario.recreate()
-                waitFor("!!document.querySelector('[data-testid=android-library]')&&!document.documentElement.hasAttribute('data-booting')")
-                web.evaluate(scenario, "window.__pendingTimer=setInterval(()=>Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__pendingState=s),100)")
-                waitFor("window.__pendingState?.ready")
+                val ui = SharedUi(scenario)
+                ui.awaitPlayer()
+                ui.eval("localStorage.setItem('lang','en')"); scenario.recreate()
+                ui.awaitPlayer()
+                ui.watchProgram("__pendingState")
                 val pending = JSONObject().put("source", "pending").put("id", "deezer:track:900002").put("title", "unresolved fixture future").put("artist", "fixture artist")
                     .put("pendingResolve", JSONObject().put("catalogItemId", "deezer:track:900002").put("artist", "fixture artist").put("title", "unresolved fixture future").put("duration", 60))
-                web.evaluate(scenario, "window.__pendingDone=false;Capacitor.Plugins.SoundsiblePlayback.command({...window.__pendingState,action:'queue',index:0,tracks:[{source:'local',id:'member-track',title:'Current local',artist:'member artist',duration:180},$pending]}).then(()=>Capacitor.Plugins.SoundsiblePlayback.command({...window.__pendingState,action:'pause'})).then(()=>window.__pendingDone=true)")
-                waitFor("window.__pendingDone&&window.__pendingState.items.length===2&&window.__pendingState.items[1].source==='pending'")
-                val key = web.evaluate(scenario, "window.__pendingState.items[0].key")
-                fun menu(title: String) = "(()=>{const row=Array.from(document.querySelectorAll('[data-testid=program-queue] [data-queue-key]')).find(r=>r.textContent.includes(${JSONObject.quote(title)}));row?.querySelector('[data-row-menu]')?.click();return !!row})()"
-                fun labels() = "JSON.stringify(Array.from(document.querySelectorAll('[role=dialog] button[data-pressable]')).map(b=>b.textContent.trim()).filter(Boolean))"
-                waitFor(menu("Current local"))
-                waitFor("!!document.querySelector('[role=dialog]')")
-                val local = web.evaluate(scenario, labels())
-                assertTrue("Local occurrence lost song actions: $local", local.contains("Share") && local.contains("Remove from queue"))
-                web.evaluate(scenario, "window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))")
-                waitFor("!document.querySelector('[role=dialog]')")
-                waitFor(menu("unresolved fixture future"))
-                waitFor("!!document.querySelector('[role=dialog]')")
-                assertEquals("Pending occurrence menu: " + web.evaluate(scenario, labels()), "true", web.evaluate(scenario, labels() + "===JSON.stringify(['Remove from queue','Play on device'])"))
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('[role=dialog] button[data-pressable]')).find(b=>b.textContent.trim()==='Remove from queue').click()")
-                waitFor("window.__pendingState.items.length===1&&!window.__pendingState.items.some(item=>item.source==='pending')")
-                assertEquals(key, web.evaluate(scenario, "window.__pendingState.items[0].key"))
-                assertEquals("false", web.evaluate(scenario, "window.__pendingState.playWhenReady"))
+                ui.eval("window.__pendingDone=false;Capacitor.Plugins.SoundsiblePlayback.command({...window.__pendingState,action:'queue',index:0,tracks:[{source:'local',id:'member-track',title:'Current local',artist:'member artist',duration:180},$pending]}).then(()=>Capacitor.Plugins.SoundsiblePlayback.command({...window.__pendingState,action:'pause'})).then(()=>window.__pendingDone=true)")
+                ui.waitFor("window.__pendingDone&&window.__pendingState.items.length===2&&window.__pendingState.items[1].source==='pending'")
+                val key = ui.eval("window.__pendingState.items[0].key")
+                ui.openPlayer()
+                fun labels() = "JSON.stringify(__ui.menus().flatMap(m=>Array.from(m.querySelectorAll('button[data-pressable]'))).map(b=>__ui.text(b)).filter(Boolean))"
+                // The current occurrence is the library's own song: its menu is the player's.
+                ui.tapInPlayer("More options")
+                ui.waitFor("__ui.menus().length")
+                val local = ui.eval(labels())
+                assertTrue("Local occurrence lost song actions: $local", local.contains("Share") && local.contains("Available offline"))
+                ui.dismiss()
+                ui.tapInPlayer("Queue")
+                // What follows is the selection's continuation, listed when its card is opened.
+                ui.waitFor("document.querySelector('[data-player-surface-open] [data-card-expand]')")
+                ui.eval("document.querySelector('[data-player-surface-open] [data-card-expand]').click()")
+                val pendingRow = "Array.from(document.querySelectorAll('[data-player-surface-open] [data-music-list-row]')).find(r=>__ui.visible(r)&&r.textContent.includes('unresolved fixture future'))"
+                ui.waitFor(pendingRow)
+                ui.eval("$pendingRow.querySelector('[data-row-menu]').click()")
+                ui.waitFor("__ui.menus().length")
+                // An occurrence still to be matched is a song like any other (the web resolves it on use).
+                val unresolved = ui.eval(labels())
+                assertTrue("Pending occurrence menu: $unresolved", unresolved.contains("Remove from queue") && unresolved.contains("Play next"))
+                ui.choose("Remove from queue")
+                ui.waitFor("window.__pendingState.items.length===1&&!window.__pendingState.items.some(item=>item.source==='pending')")
+                assertEquals(key, ui.eval("window.__pendingState.items[0].key"))
+                assertEquals("false", ui.eval("window.__pendingState.playWhenReady"))
             }
         } finally { connection.clearSession(true) }
     }

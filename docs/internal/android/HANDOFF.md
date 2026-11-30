@@ -14,12 +14,12 @@ Current state and way of working. What has been superseded is in
 - 2026-10-09: the APK ships in the `v*` release of each version, with the other
   artifacts, not as a separate `android-alpha/*` prerelease (user decision;
   see RELEASE_GATES point 7). The file name already says "alpha".
-- Parity = **feature** parity with the webapp (alpha). If the web uses a workaround
-  because of a browser limitation, Android does it in the best native way.
-- Shared Solid UI with native adapters. The web stores are not imported in
-  Android (they own the web audio): the pure logic is extracted to shared `lib/` or `components/`
-  and Android provides a native controller. iOS is separate Swift; unverified PAL
-  notices are kept.
+- The next Android alpha requires interface and feature parity with the mobile
+  web player. The APK uses the same Solid shell, routes, player and gestures.
+  Native adapters own server setup, Media3 playback, explicit offline copies,
+  system media controls, Android Auto, sharing and file selection. The shared
+  store runs with native playback commands and leaves the browser audio
+  runtime idle. iOS remains a separate Swift client.
 - Offline B: explicit copies of acquired music, "Available offline" in
   three-dot menus; no implicit acquisition or auto-eviction.
 - Song removal follows the [collection contract](../audits/COLLECTION_IDENTITY.md#removing-a-song-or-its-download).
@@ -136,6 +136,37 @@ existing queue window. For an oversized native queue, shuffle continues by
 shuffled batches, and repeating the active queue or transferring playback
 uses the entries currently loaded in the player.
 
+## Shared mobile interface (2026-11-29)
+
+The APK renders the mobile web interface: `mobile/AndroidStart.tsx` handles the
+connection, sign-in and pairing screens and then mounts `mobile/SharedPlayer.tsx`,
+which runs the shared Solid shell, routes and player. `mobile/programStore.ts`
+maps the native programme into the shared store, and `lib/playerPlatform.ts`
+lists what Android supplies instead of the browser: device and server screens,
+offline copies, metadata editing, file import, sharing, clipboard, origin,
+remote control and the About section. The native screens these replaced are
+deleted, with their strings.
+
+The instrumented tests drive the shared interface through
+`androidTest/.../SharedUi.java` (navigation, rows, menus, the mini-player and the
+full player). Tests that exercise the native service still call the
+`SoundsiblePlayback` plugin directly.
+
+Behaviour that now follows the web instead of the former native screens:
+
+- Podcast charts have no "Not interested" action.
+- Discover shows no notice when some sources did not answer.
+- Radio has no profile chooser.
+- "Start DJ from this song" starts the session from that song.
+- There is no "Only on this device" library view; "Manage offline music" lists the copies.
+- A Live listener has no volume slider (the system volume applies).
+- Songs still to be matched in the queue have the full song menu.
+- Queue occurrences of library songs show the library title.
+- Connecting again to the same server stops the programme.
+
+Known fault: a song the server refuses with 403 shows "Unavailable — tap to
+retry", although the retry is refused again.
+
 ## Commands
 
 - JDK21 `/home/arsu/.cache/soundsible/android-toolchain/jdk`, SDK
@@ -144,13 +175,18 @@ uses the entries currently loaded in the player.
 - Local AVD `soundsible-alpha-api36`: `emulator -avd soundsible-alpha-api36 -no-window -no-audio -no-boot-anim -port 5554`.
 - `.venv/bin/python scripts/android.py prepare` and then
   `env 'ORG_GRADLE_PROJECT_android.testInstrumentationRunnerArguments.class=com.soundsible.android.A,com.soundsible.android.B' .venv/bin/python scripts/android.py integration`
-  (zsh does not accept the name with dots without `env`). The runner starts the fixtures
+  (zsh does not accept the name with dots without `env`). `integration` packages the
+  web bundle the last `prepare` built: run `prepare` again after every `ui_web` change,
+  or the device runs the old interface. The runner starts the fixtures
   5097/5098/5099 (and the Live relay if needed) and at the end builds the normal APK,
   JVM and lint. 5099 is a plain engine on 15099 behind `scripts/android_tls_proxy.py`,
   which terminates TLS as production proxies do; the engine fixture never serves TLS itself.
   Each fixture engine runs as production does: `patch_process()` and DJ analysis in its worker process.
   JUnit results in `android/app/build/outputs/androidTest-results`.
 - UI: `cd ui_web && npm test && npm run typecheck`. Core: `PYTHONPATH=. .venv/bin/pytest -q tests/…`.
+- A run that is killed leaves its fixture in `/tmp/soundsible-android-*`. These
+  directories fill the `/tmp` tmpfs, and the fixtures then answer 500 with
+  "No space left on device"; delete them when no runner is active.
 - Disposable fixtures: never the real engine or accounts. A real library wipe
   in the fixture would remove shared audio: do not run it.
 - Shard failures and Live silence: artifacts, signals and trace reading in

@@ -21,7 +21,6 @@ export default function NativeSettingsAbout(props: { identity: () => number; ava
     onCleanup(() => controller.abort());
   }));
   return <section data-testid="android-settings-about">
-    <h2>{t('settings.about')}</h2>
     <AboutSettingsView online={props.online()} version={<span>{build() ? `${build()!.version} (${build()!.build})` : t('common.loading')}</span>}>
       <Show when={engine()}>{version => <ValueRow label={t('settings.engineVersion')} value={version()} />}</Show>
     </AboutSettingsView>

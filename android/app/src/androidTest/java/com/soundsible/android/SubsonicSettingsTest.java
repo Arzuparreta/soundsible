@@ -27,7 +27,7 @@ public class SubsonicSettingsTest {
             "(()=>{const clone=document.body.cloneNode(true);clone.querySelectorAll('[data-subsonic-secret],input').forEach(e=>e.remove());return clone.innerText})()"));
     }
     private void click(ActivityScenario<MainActivity> scenario, String label) throws Exception {
-        String button = "Array.from((document.querySelector('[role=dialog]')||document.querySelector('[data-testid=android-settings-account]')||document).querySelectorAll('button')).find(b=>b.getClientRects().length>0&&!b.disabled&&b.textContent.startsWith(" + JSONObject.quote(label) + "))";
+        String button = "Array.from((document.querySelector('[role=dialog]')||document).querySelectorAll('button')).find(b=>b.getClientRects().length>0&&!b.disabled&&b.textContent.startsWith(" + JSONObject.quote(label) + "))";
         waitFor(scenario, "!!" + button); web.evaluate(scenario, button + ".click()");
     }
     private JSONObject api(EngineConnection connection, String origin, String cookie, String method, JSONObject body) throws Exception {
@@ -62,20 +62,24 @@ public class SubsonicSettingsTest {
         waitFor(scenario, "!!document.querySelector('[data-subsonic-secret]')?.textContent");
         return new JSONArray("[" + web.evaluate(scenario, "document.querySelector('[data-subsonic-secret]').textContent") + "]").getString(0);
     }
-    private void clipboard(ActivityScenario<MainActivity> scenario, String expected, boolean sensitive) {
+    private void clipboard(ActivityScenario<MainActivity> scenario, String expected, boolean sensitive) throws InterruptedException {
+        // A "Copied" notice from an earlier copy can still be on screen: wait for the clipboard itself.
         AtomicBoolean matches = new AtomicBoolean();
-        scenario.onActivity(activity -> {
-            var manager = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-            var clip = manager.getPrimaryClip();
-            matches.set(clip != null && clip.getItemCount() == 1 && expected.contentEquals(clip.getItemAt(0).getText()) &&
-                clip.getDescription().getExtras() != null && clip.getDescription().getExtras().getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == sensitive);
-        });
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        do {
+            scenario.onActivity(activity -> {
+                var manager = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                var clip = manager.getPrimaryClip();
+                matches.set(clip != null && clip.getItemCount() == 1 && expected.contentEquals(clip.getItemAt(0).getText()) &&
+                    clip.getDescription().getExtras() != null && clip.getDescription().getExtras().getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == sensitive);
+            });
+            if (!matches.get()) Thread.sleep(100);
+        } while (!matches.get() && System.nanoTime() < until);
         assertTrue("The OS clipboard must contain the requested value and sensitivity", matches.get());
     }
     private void open(ActivityScenario<MainActivity> scenario) throws Exception {
-        waitFor(scenario, "!!document.querySelector('[data-android-settings]')");
-        web.evaluate(scenario, "document.querySelector('[data-android-settings]').click();document.querySelector('[data-android-settings-subsonic]').click()");
-        waitFor(scenario, "!!document.querySelector('[data-setting=subsonic-server]')&&!document.querySelector('[data-testid=android-subsonic-settings]').getAttribute('aria-busy').includes('true')");
+        new SharedUi(scenario).settings("subsonic");
+        waitFor(scenario, "!!document.querySelector('[data-setting=subsonic-server]')");
     }
     @Test public void httpSubsonic() throws Exception { run(InstrumentationRegistry.getArguments().getString("fixtureOrigin")); }
     @Test public void tlsSubsonic() throws Exception { run(InstrumentationRegistry.getArguments().getString("tlsOrigin")); }
@@ -85,18 +89,14 @@ public class SubsonicSettingsTest {
         var connection = EngineConnection.shared(context); connection.clearSession(true);
         String owner = null, member = null;
         try (var scenario = ActivityScenario.launch(MainActivity.class)) {
-            web.awaitReady(scenario); web.evaluate(scenario, "localStorage.setItem('lang','en')"); scenario.recreate(); web.awaitReady(scenario);
-            web.evaluate(scenario, "document.querySelector('input[type=url]').value=" + JSONObject.quote(origin) + ";document.querySelector('input[type=url]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('form').requestSubmit()");
-            waitFor(scenario, "!!document.querySelector('input[type=password]')");
-            web.evaluate(scenario, "document.querySelector('input[autocomplete=username]').value='member';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()");
-            web.revealLibraryTrack(scenario, "member-track");
-            waitFor(scenario, "!!document.querySelector('[data-browse-track-id=member-track] [data-row-main]')");
+            SharedUi ui = new SharedUi(scenario);
+            ui.signIn(origin); ui.go("/songs"); ui.reveal("member private song");
             member = connection.cookieHeader(connection.getGeneration()); assertTrue(member != null);
             owner = loginCookie(connection, origin, "owner");
             String ownerSecret = api(connection, origin, owner, "POST", new JSONObject()).getString("password");
             assertTrue(authenticates(connection, origin, "owner", ownerSecret));
-            web.evaluate(scenario, "window.__subsonicTimer=setInterval(()=>Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__subsonicProgram=s),100);document.querySelector('[data-browse-track-id=member-track] [data-row-main]').click()");
-            waitFor(scenario, "window.__subsonicProgram?.playing"); click(scenario, "Pause"); waitFor(scenario, "!window.__subsonicProgram.playWhenReady");
+            web.evaluate(scenario, "window.__subsonicTimer=setInterval(()=>Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__subsonicProgram=s),100)"); ui.playRow("member private song");
+            waitFor(scenario, "window.__subsonicProgram?.playing"); ui.tap("Pause"); waitFor(scenario, "!window.__subsonicProgram.playWhenReady");
             String program = web.evaluate(scenario, "window.__subsonicProgram.programToken"), keys = web.evaluate(scenario, "JSON.stringify(window.__subsonicProgram.items.map(i=>i.key))");
             open(scenario); click(scenario, "Copy the address"); waitFor(scenario, "Array.from(document.querySelectorAll('[role=status]')).some(e=>e.textContent.includes('Copied'))"); clipboard(scenario, origin, false);
             click(scenario, "Generate a password"); String first = secret(scenario); assertTrue(authenticates(connection, origin, "member", first));
@@ -104,30 +104,31 @@ public class SubsonicSettingsTest {
             click(scenario, "Copy the password"); waitFor(scenario, "Array.from(document.querySelectorAll('[role=status]')).some(e=>e.textContent.includes('Copied'))"); clipboard(scenario, first, true);
             click(scenario, "Generate a new password"); waitFor(scenario, "!!document.querySelector('[role=dialog]')"); click(scenario, "Cancel"); waitFor(scenario, "!document.querySelector('[role=dialog]')"); assertTrue(authenticates(connection, origin, "member", first));
             click(scenario, "Generate a new password"); waitFor(scenario, "!!document.querySelector('[role=dialog]')"); click(scenario, "Generate a password");
-            waitFor(scenario, "!document.querySelector('[role=dialog]')&&!document.querySelector('[data-testid=android-subsonic-settings]').getAttribute('aria-busy').includes('true')");
+            waitFor(scenario, "!document.querySelector('[role=dialog]')");
+            waitFor(scenario, "document.querySelector('[data-subsonic-secret]')?.textContent!==" + JSONObject.quote(first));
             String second = secret(scenario); assertFalse(first.equals(second)); assertFalse(authenticates(connection, origin, "member", first)); assertTrue(authenticates(connection, origin, "member", second));
             assertEquals(program, web.evaluate(scenario, "window.__subsonicProgram.programToken")); assertEquals(keys, web.evaluate(scenario, "JSON.stringify(window.__subsonicProgram.items.map(i=>i.key))")); assertTrue(member.equals(connection.cookieHeader(connection.getGeneration())));
-            scenario.recreate(); waitFor(scenario, "!!document.querySelector('[data-testid=android-configured]')&&!document.documentElement.hasAttribute('data-booting')"); open(scenario);
+            scenario.recreate(); ui.awaitPlayer(); open(scenario);
             assertEquals("false", web.evaluate(scenario, "!!document.querySelector('[data-subsonic-secret]')")); assertTrue(authenticates(connection, origin, "member", second));
             click(scenario, "Revoke access"); waitFor(scenario, "!!document.querySelector('[role=dialog]')"); click(scenario, "Cancel"); waitFor(scenario, "!document.querySelector('[role=dialog]')"); assertTrue(authenticates(connection, origin, "member", second));
             click(scenario, "Revoke access"); waitFor(scenario, "!!document.querySelector('[role=dialog]')"); click(scenario, "Revoke access");
-            waitFor(scenario, "!document.querySelector('[role=dialog]')&&!document.querySelector('[data-testid=android-subsonic-settings]').getAttribute('aria-busy').includes('true')");
-            assertFalse(api(connection, origin, member, "GET", null).getBoolean("configured")); assertFalse(authenticates(connection, origin, "member", second)); assertTrue(authenticates(connection, origin, "owner", ownerSecret));
+            waitFor(scenario, "!document.querySelector('[role=dialog]')");
+            long revokedUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+            while (api(connection, origin, member, "GET", null).getBoolean("configured")) { assertTrue("Access was not revoked", System.nanoTime() < revokedUntil); Thread.sleep(100); }
+            assertFalse(authenticates(connection, origin, "member", second)); assertTrue(authenticates(connection, origin, "owner", ownerSecret));
             long generation = connection.getGeneration();
             web.evaluate(scenario, "window.__copyRefused=null;Capacitor.Plugins.SoundsibleClipboard.write({generation:" + (generation - 1) + ",text:'stale-fixture-copy',sensitive:false}).catch(e=>window.__copyRefused=e.code)"); waitFor(scenario, "window.__copyRefused==='COPY_SESSION_CHANGED'"); clipboard(scenario, first, true);
             click(scenario, "Generate a password"); String third = secret(scenario);
             assertTrue(authenticates(connection, origin, "member", third));
-            web.evaluate(scenario, "document.querySelector('[data-android-settings-account]').click()");
+            ui.settings("account");
             click(scenario, "Sign out"); waitFor(scenario, "!!document.querySelector('[role=dialog]')"); click(scenario, "Sign out");
             waitFor(scenario, "!!document.querySelector('input[type=password]')&&!document.querySelector('[data-subsonic-secret]')");
-            web.evaluate(scenario, "document.querySelector('input[autocomplete=username]').value='owner';document.querySelector('input[type=password]').value='android-test';document.querySelector('input[type=password]').form.requestSubmit()");
-            web.revealLibraryTrack(scenario, "owner-track");
-            waitFor(scenario, "!!document.querySelector('[data-browse-track-id=owner-track] [data-row-main]')"); open(scenario);
+            ui.login("owner", "android-test"); ui.go("/songs"); ui.reveal("owner private song"); open(scenario);
             assertEquals("false", web.evaluate(scenario, "!!document.querySelector('[data-subsonic-secret]')"));
             assertEquals("true", web.evaluate(scenario, "document.querySelector('[data-setting=subsonic-username]').textContent.includes('owner')&&!document.querySelector('[data-setting=subsonic-username]').textContent.includes('member')"));
             assertTrue(authenticates(connection, origin, "owner", ownerSecret)); assertTrue(authenticates(connection, origin, "member", third));
             member = loginCookie(connection, origin, "member"); owner = connection.cookieHeader(connection.getGeneration());
-            assertEquals("false", web.evaluate(scenario, "!!document.querySelector('audio')"));
+            assertEquals("false", web.evaluate(scenario, "Array.from(document.querySelectorAll('audio')).some(a=>!a.paused)"));
         } finally {
             try { if (member != null) api(connection, origin, loginCookie(connection, origin, "member"), "DELETE", new JSONObject()); if (owner != null) api(connection, origin, loginCookie(connection, origin, "owner"), "DELETE", new JSONObject()); }
             finally { connection.clearSession(true); }

@@ -18,6 +18,8 @@ export default defineConfig({
       name: 'soundsible-android-entry',
       generateBundle() {
         this.emitFile({ type: 'asset', fileName: 'webview-error.html', source: readFileSync(new URL('./src/mobile/webview-error.html', import.meta.url), 'utf8') });
+        // The shared sign-in screens draw the brand icon from the web's public folder.
+        this.emitFile({ type: 'asset', fileName: 'icons/icon-192.png', source: readFileSync(new URL('./public/icons/icon-192.png', import.meta.url)) });
       },
       transformIndexHtml: {
         order: 'pre',

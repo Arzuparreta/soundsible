@@ -184,7 +184,7 @@ class PlaybackPlugin : Plugin() {
             require((call.getInt("generation")?.toLong() ?: -1L) == connection.generation)
             val p = controller ?: error("NOT_READY")
             when (call.getString("action")) {
-                "djSelection", "djContext", "djRequest", "djRepair", "djSettings", "dj", "queue", "play", "select", "move", "remove", "append", "insertAfter", "clearManual", "retry", "stop", "skip", "radio", "autoplay", "leveling", "mixing", "metadata", "retireSource" -> {
+                "djSelection", "djContext", "djRequest", "djRepair", "djSettings", "dj", "djStop", "queue", "play", "select", "move", "remove", "append", "insertAfter", "clearManual", "clearContext", "retry", "stop", "skip", "radio", "autoplay", "leveling", "mixing", "metadata", "retireSource" -> {
                     val queue = call.getString("action") == "queue"
                     val shuffle = call.getBoolean("shuffle") ?: false
                     val opening = if (queue) ProgramQueueWindow.split(

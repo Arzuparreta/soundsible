@@ -46,62 +46,36 @@ class SongMenuTest {
                 ack?.call(JSONObject().put("status", "applied").put("rev", 1))
             } else ack?.call(JSONObject().put("status", "rejected").put("reason", "unsupported"))
         }
-        val web = StartupTest()
         try {
             peer.connect(); assertTrue(connected.await(15, TimeUnit.SECONDS))
             core("/api/devices/register", "POST", JSONObject().put("device_id", peerId).put("device_name", "Song menu laptop").put("device_type", "desktop"))
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                fun waitFor(condition: String) {
-                    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
-                    while (System.nanoTime() < until) { if (web.evaluate(scenario, condition) == "true") return; Thread.sleep(100) }
-                    fail("Song menu: $condition; " + web.evaluate(scenario, "document.body.innerText"))
-                }
-                fun menuButton(label: String) = "Array.from(document.querySelectorAll('[role=dialog] button')).find(b=>b.textContent.trim()===${JSONObject.quote(label)})"
-                fun openMenu() {
-                    web.revealLibraryTrack(scenario, "member-track")
-                    waitFor("!!document.querySelector('[data-browse-track-id=member-track] [data-row-menu]')")
-                    web.evaluate(scenario, "document.querySelector('[data-browse-track-id=member-track] [data-row-menu]').click()")
-                    waitFor("!!document.querySelector('[role=dialog]')")
-                }
-                waitFor("!!document.querySelector('[data-testid=android-library]')&&!document.documentElement.hasAttribute('data-booting')")
-                web.evaluate(scenario, "localStorage.setItem('lang','en')"); scenario.recreate()
-                waitFor("!!document.querySelector('[data-testid=android-library]')&&!document.documentElement.hasAttribute('data-booting')")
-
-                // Entity details are neutral (no nav tab pressed). Back and Library return to the collection; Discover opens cleanly.
+                val ui = SharedUi(scenario)
+                fun openMenu() { ui.go("/songs"); ui.rowMenu("member private song"); ui.waitFor("__ui.menus().length") }
+                ui.awaitPlayer()
+                ui.eval("localStorage.setItem('lang','en')"); scenario.recreate()
+                ui.awaitPlayer()
+                // Go to album / artist open the entity pages; Back returns to the list; a tab leaves cleanly.
                 openMenu()
-                waitFor("!!${menuButton("Go to artist")}&&!!${menuButton("Go to album")}&&!!${menuButton("Play on device")}")
-                web.evaluate(scenario, "${menuButton("Go to album")}.click()")
-                waitFor("document.querySelector('[data-testid=android-entity-profile] h1')?.textContent==='member album'")
-                waitFor("Array.from(document.querySelectorAll('main > nav button')).every(b=>b.getAttribute('aria-pressed')!=='true')")
-                waitFor("document.querySelector('[data-testid=android-entity-profile]').innerText.includes('member private song')")
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('main > nav button')).find(b=>b.textContent==='Library').click()")
-                waitFor("Array.from(document.querySelectorAll('main > nav button')).some(b=>b.textContent==='Library'&&b.getAttribute('aria-pressed')==='true')")
-                web.revealLibraryTrack(scenario, "member-track")
-                waitFor("!!document.querySelector('[data-browse-track-id=member-track]')")
-                openMenu(); web.evaluate(scenario, "${menuButton("Go to artist")}.click()")
-                waitFor("document.querySelector('[data-testid=android-entity-profile] h1')?.textContent==='member artist'")
-                waitFor("Array.from(document.querySelectorAll('main > nav button')).every(b=>b.getAttribute('aria-pressed')!=='true')")
-                waitFor("document.querySelector('[data-testid=android-entity-profile]').innerText.includes('member private song')")
-                web.evaluate(scenario, "document.querySelector('[data-testid=android-entity-profile] button[aria-label=Back]').click()")
-                waitFor("!document.querySelector('[data-testid=android-entity-profile]')&&!!document.querySelector('[data-testid=android-library]')")
-                waitFor("Array.from(document.querySelectorAll('main > nav button')).some(b=>b.textContent==='Library'&&b.getAttribute('aria-pressed')==='true')")
-                openMenu(); web.evaluate(scenario, "${menuButton("Go to artist")}.click()")
-                waitFor("document.querySelector('[data-testid=android-entity-profile] h1')?.textContent==='member artist'")
-                web.evaluate(scenario, "document.querySelector('[data-android-discover]').click()")
-                waitFor("!!document.querySelector('[data-testid=android-catalog-search]')&&!document.querySelector('[data-testid=android-entity-profile]')")
-                waitFor("document.querySelector('[data-android-discover]')?.getAttribute('aria-pressed')==='true'")
-
-                // Play on device lists the other online device only, and that device is asked to play this song.
-                web.evaluate(scenario, "Array.from(document.querySelectorAll('nav button')).find(b=>b.textContent==='Library').click()")
-                openMenu(); web.evaluate(scenario, "${menuButton("Play on device")}.click()")
-                waitFor("!!${menuButton("Song menu laptop")}")
-                assertEquals("1", web.evaluate(scenario, "document.querySelectorAll('[role=dialog] button[data-pressable]').length"))
-                web.evaluate(scenario, "${menuButton("Song menu laptop")}.click()")
+                ui.waitFor("__ui.item('Go to artist')&&__ui.item('Go to album')&&__ui.item('Play on device')")
+                ui.choose("Go to album")
+                ui.waitFor("location.hash.startsWith('#/album/member%20album')&&__ui.row('member private song')")
+                openMenu(); ui.choose("Go to artist")
+                ui.waitFor("location.hash.startsWith('#/artist/member%20artist')&&document.querySelector('[data-app-outlet]').innerText.includes('member private song')")
+                ui.tap("Back")
+                ui.waitFor("location.hash==='#/songs'")
+                ui.rowMenu("member private song"); ui.choose("Go to artist")
+                ui.waitFor("location.hash.startsWith('#/artist/member%20artist')")
+                ui.eval("document.querySelector('nav [data-nav-href=\"/search\"]').click()")
+                ui.waitFor("location.hash.startsWith('#/search')&&!location.hash.startsWith('#/artist')")
+                // Play on device offers the other online device, and that device is asked to play this song.
+                openMenu(); ui.choose("Play on device")
+                ui.choosePrefixed("Song menu laptop")
                 assertTrue("Peer never asked to play", received.await(15, TimeUnit.SECONDS))
                 assertEquals("member-track", started.get().getJSONArray("tracks").getJSONObject(0).getString("id"))
                 assertEquals(0, started.get().optInt("index", -1))
                 // The sending toast turns into the success message once the device answers applied.
-                waitFor("Array.from(document.querySelectorAll('[role=status]')).some(s=>s.innerText.includes('Playing'))")
+                ui.waitFor("Array.from(document.querySelectorAll('[role=status]')).some(s=>s.innerText.includes('Playing'))")
             }
         } finally { peer.off(); peer.disconnect(); connection.clearSession(true) }
     }

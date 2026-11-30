@@ -1,4 +1,4 @@
-import { createEffect, onMount, onCleanup } from 'solid-js';
+import { createEffect, onMount, onCleanup, type Component } from 'solid-js';
 import { HashRouter, Route, useNavigate, useSearchParams } from '@solidjs/router';
 import Shell from './app';
 import { asyncPage } from './components/AsyncPage';
@@ -71,7 +71,7 @@ function LegacyLibraryRedirect() {
   return null;
 }
 
-function Player() {
+export function PlayerRoutes(props: { live?: Component } = {}) {
   return (
     <HashRouter root={Shell}>
       <Route path="/" component={Home} />
@@ -92,7 +92,7 @@ function Player() {
       <Route path="/podcasts" component={Podcasts} />
       <Route path="/podcasts/feed" component={PodcastShow} />
       <Route path="/podcasts/:id" component={PodcastShow} />
-      <Route path="/live" component={Live} />
+      <Route path="/live" component={props.live ?? Live} />
       <Route path="/downloads" component={Downloads} />
       <Route path="/import" component={Migrate} />
       <Route path="/artist/:name" component={Artist} />
@@ -108,5 +108,5 @@ export default function AuthenticatedPlayer() {
   initStore();
   onCleanup(disposeStore);
   onMount(() => window.__SOUNDSIBLE_BOOT__?.complete());
-  return <Player />;
+  return <PlayerRoutes />;
 }

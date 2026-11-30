@@ -12,8 +12,13 @@
  * it runs inside a user gesture. Returns whether the text made it across —
  * callers decide what to say, and none of them get an exception.
  */
-export async function copyText(text: string): Promise<boolean> {
+import { playerPlatform } from './playerPlatform';
+
+/** `sensitive` keeps a secret out of the native clipboard preview; a browser has no such flag. */
+export async function copyText(text: string, sensitive = false): Promise<boolean> {
   if (!text) return false;
+  const native = playerPlatform();
+  if (native) return native.copy(text, sensitive).catch(() => false);
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
