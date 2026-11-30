@@ -67,7 +67,7 @@ export default defineConfig({
       testMatch: [
         '**/design-system.spec.ts', '**/music-links.spec.ts', '**/menu-tap-passthrough.spec.ts',
         '**/entity-detail-layout.spec.ts', '**/saved-entities.spec.ts', '**/library-header-scroll.spec.ts',
-        '**/interface-scale.spec.ts', '**/navigation-paint.spec.ts',
+        '**/interface-scale.spec.ts', '**/navigation-paint.spec.ts', '**/rail-arrows.spec.ts',
       ],
       use: { browserName: 'firefox', viewport: { width: 1366, height: 768 }, reducedMotion: 'no-preference' },
     },

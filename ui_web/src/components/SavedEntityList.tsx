@@ -7,6 +7,7 @@ import { CoverImage } from './CoverImage';
 import { coverGradient } from '../lib/cover';
 import { IconButton } from '../design/Control';
 import { SkeletonCards, SkeletonHeading, SkeletonRegion } from '../design/Skeleton';
+import { Rail, railLayout } from '../design/Rail';
 import { MoreIcon, PinIcon } from './icons';
 import Button from './Button';
 import styles from './SavedEntities.module.css';
@@ -42,11 +43,11 @@ export function SavedEntityList(props: SavedEntitiesProps & {
       <SkeletonRegion>
         <div class={styles.section}>
           <div class={styles.header}><SkeletonHeading size="h2" /></div>
-          <SkeletonCards count={6} shape="round" lines={1} class={`${styles.rail} ${styles.expanded}`} decorative />
+          <SkeletonCards count={6} shape="round" lines={1} class={railLayout.grid} decorative />
         </div>
         <div class={styles.section}>
           <div class={styles.header}><SkeletonHeading size="h2" /></div>
-          <SkeletonCards count={6} lines={2} class={`${styles.rail} ${styles.expanded}`} decorative />
+          <SkeletonCards count={6} lines={2} class={railLayout.grid} decorative />
         </div>
       </SkeletonRegion>
     </Show>
@@ -65,12 +66,12 @@ export function SavedEntityList(props: SavedEntitiesProps & {
           </div>
           <Show when={matches().length} fallback={<Show when={!props.loading && !props.failed} fallback={
             <Show when={props.expanded && props.loading && !props.entries.length}>
-              <SkeletonCards count={12} shape={kind === 'artist' ? 'round' : 'square'} lines={kind === 'album' ? 2 : 1} class={`${styles.rail} ${styles.expanded}`} />
+              <SkeletonCards count={12} shape={kind === 'artist' ? 'round' : 'square'} lines={kind === 'album' ? 2 : 1} class={railLayout.grid} />
             </Show>
           }>
             <p class={styles.empty}>{t(source(kind).length > 0 ? 'library.noCollectionMatches' : 'savedEntities.empty')}</p>
           </Show>}>
-            <div class={styles.rail} data-horizontal-scroll={props.expanded ? undefined : ''} classList={{ [styles.expanded]: props.expanded || !!props.match }}>
+            <Rail expanded={props.expanded || !!props.match}>
               <For each={matches()}>{entry => {
                 const menu = props.onMenu ? (event?: MenuEvent) => props.onMenu?.(entry, event) : undefined;
                 return <article class={styles.card}>
@@ -82,7 +83,7 @@ export function SavedEntityList(props: SavedEntitiesProps & {
                   <Show when={menu}><IconButton class={styles.menu} label={`${t('savedEntities.options')}: ${entry.name}`} aria-haspopup="dialog" onClick={menu}><MoreIcon size={18} /></IconButton></Show>
                 </article>;
               }}</For>
-            </div>
+            </Rail>
           </Show>
         </section>
       </Show>

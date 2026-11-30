@@ -55,12 +55,12 @@ it('opens a long shelf into a grid through a labelled, stateful control', () => 
   const toggle = view.getByRole('button', { name: 'See all: Albums' });
   const rail = document.getElementById(toggle.getAttribute('aria-controls')!)!;
   expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  expect(rail).toHaveAttribute('data-horizontal-scroll');
+  expect(rail).toHaveAttribute('data-layout', 'rail');
   expect(rail.querySelectorAll('a')).toHaveLength(6);
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute('aria-expanded', 'true');
   expect(toggle).toHaveAccessibleName('Show less: Albums');
-  expect(rail).not.toHaveAttribute('data-horizontal-scroll');
+  expect(rail).toHaveAttribute('data-layout', 'grid');
   expect(rail.querySelectorAll('a')).toHaveLength(6);
 });
 

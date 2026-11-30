@@ -13,6 +13,17 @@ Existing imports from `components/Button`, `components/CoverImage` and
   fallback. `ArtworkSurface` handles fixed row slots without a size observer.
   Both consume resolved artwork URLs and the shared identity/fallback helpers.
   File covers request thumbnail variants in rows; full-player artwork is larger.
+- `Rail` lays out every album, artist and release shelf: one row of browse
+  cards that scrolls sideways, or the browse grid once the shelf is opened
+  (`expanded`, "See all"). Each child is one artwork-first card; the rail sizes
+  it and keeps it mounted across both layouts. A mouse wheel cannot scroll a
+  sideways rail, so on mouse or pen input an arrow appears while the pointer is
+  in the outer quarter of the rail on that side and there is more to see that
+  way. A press scrolls by whole cards: the card the far edge cuts becomes the
+  first one. Touch never shows the arrows. They are outside the tab order and
+  the accessibility tree, the way a scrollbar is, because keyboard focus
+  scrolls cards into view. Placeholders use `railLayout.rail` or
+  `railLayout.grid` so they share the loaded geometry.
 - Row height, artwork and controls follow `--row-h`, `--cover-sm` and
   `--control-h`. Panel fields follow the same density recipe. Loaded browse
   grids and skeleton grids use `--browse-grid-columns` and the browse gap tokens.

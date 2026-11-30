@@ -62,35 +62,9 @@
 .section .trackList { margin-inline: calc(-1 * var(--gutter)); --list-inline-padding: var(--gutter); }
 
 /* ── Album / related shelves ──
- * A shelf is a swipeable rail; "See all" turns it into a wrapping grid so a
- * long catalogue can be read on a desktop without a horizontal wheel. Both use
- * the shared browse card metrics. */
-.albumRail {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--browse-card-gap, var(--space-lg));
-  overflow-x: auto;
-  min-width: 0;
-  max-width: 100%;
-  overscroll-behavior-x: contain;
-  padding: var(--space-2xs) 0 var(--space-xs);
-  scrollbar-width: none;
-}
-
-.albumRail::-webkit-scrollbar {
-  display: none;
-}
-
-.shelfGrid {
-  display: grid;
-  grid-template-columns: var(--browse-grid-columns);
-  gap: var(--space-lg) var(--browse-card-gap, var(--space-lg));
-  padding: var(--space-2xs) 0 var(--space-xs);
-}
-
+ * Each shelf is a Rail (design/Rail.tsx); "See all" opens it into the browse
+ * grid. The cards below are the rail's children. */
 .albumCard {
-  flex: none;
-  width: var(--browse-card-width, 156px);
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -103,10 +77,6 @@
   text-align: start;
   text-decoration: none;
   cursor: pointer;
-}
-
-.shelfGrid .albumCard {
-  width: auto;
 }
 
 .albumCover {
