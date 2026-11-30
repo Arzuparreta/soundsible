@@ -30,10 +30,15 @@ permissions:
   contents: read
 
 # A new push to a pull request makes the run for the previous one worthless.
-# Cancelling it frees the runners the new run is about to queue for. Pushes to
-# main and tags are never cancelled: each one may publish.
+# Cancelling it frees the runners the new run is about to queue for. Nothing
+# else is cancelled in progress, and each event has a group of its own: GitHub
+# keeps one pending run per group and drops the older pending one, so with a
+# single group per ref the nightly run, queued behind a main push, was dropped
+# when anything else arrived (run 46450453868, a manual run, went that way). A
+# pending main push is still replaced by a newer one, which publishes the newer
+# `edge`.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Every job carries a `timeout-minutes`. Without one a hung step holds the

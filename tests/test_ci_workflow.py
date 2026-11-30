@@ -94,6 +94,13 @@ def test_every_filter_the_plan_reads_exists():
     assert {*ci.FILTERED.values(), "android_transport"} <= set(filters)
 
 
+def test_a_queued_nightly_or_tag_run_is_never_dropped_for_another_event():
+    # One pending run per group: the event in the group keeps a push to main
+    # from replacing the nightly run queued behind it.
+    assert WORKFLOW["concurrency"]["group"].endswith("-${{ github.event_name }}")
+    assert WORKFLOW["concurrency"]["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+
+
 def test_the_called_workflows_cannot_cancel_each_other():
     # CI and Release both call these on a tag; a concurrency group in the
     # called workflow would be shared and cancel one of the two runs.
