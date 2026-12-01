@@ -1,12 +1,8 @@
 /* Inside the scroller, whose own inline padding is subtracted so the header
    sits on the page gutter like every other page's. */
 .header {
-  padding: var(--space-md) calc(var(--gutter) - var(--space-sm)) var(--space-sm);
+  padding: var(--space-md) calc(var(--gutter) - var(--space-sm)) var(--space-lg);
 }
-
-.toolbar.toolbar { grid-template-columns: minmax(0, 1fr) auto auto; }
-.toolbar.followed { grid-template-columns: minmax(0, 1fr) auto; }
-.toolbar.followed > :last-child { grid-column: 2; }
 
 /* Pulled open by the finger, so it follows it with no transition; it only
  * eases closed once let go. */
@@ -44,31 +40,6 @@
   }
 }
 
-.filter {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  min-height: var(--control-h);
-  min-width: 0;
-  padding: 0 2px;
-  font: inherit;
-  font-size: var(--text-label);
-  font-weight: var(--fw-medium);
-  color: var(--ink-secondary);
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-sm);
-  line-height: 1.2;
-  text-align: start;
-  cursor: pointer;
-}
-/* On is told by a check mark as well as by colour. */
-.filter[aria-pressed='true'] {
-  color: var(--accent-ink);
-  background: var(--accent-faint);
-}
-.filter svg { flex: none; }
-
 .epDownload,
 .epDownloaded {
   display: inline-flex;
@@ -93,30 +64,6 @@
 .epDownloaded {
   color: var(--success);
 }
-/* Following remains directly available on a show opened from the directory. */
-.follow {
-  flex-shrink: 0;
-  min-height: var(--control-h);
-  padding: 0 var(--space-sm);
-  font: inherit;
-  font-size: var(--text-label);
-  font-weight: var(--fw-semibold);
-  color: var(--ink-on-accent);
-  background: var(--accent);
-  border: none;
-  border-radius: var(--radius-full);
-  cursor: pointer;
-}
-.follow:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-@media (hover: hover) and (pointer: fine) {
-.follow:not(:disabled):hover {
-  background: var(--accent-hover);
-}
-}
-
 .scroll {
   flex: 1;
   min-height: 0;

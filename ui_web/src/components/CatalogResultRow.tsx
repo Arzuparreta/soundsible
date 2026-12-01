@@ -17,6 +17,7 @@ import { IconButton } from '../design/Control';
 import { OverflowIcon } from '../design/OverflowIcon';
 import { isSavedItem } from '../stores';
 import type { CatalogItem, RecommendationContext } from '../types/music';
+import { rowSubtitle, type RowCredit } from '../lib/rowCredit';
 import { CollectionButton } from './CollectionButton';
 import { FavouriteButton } from './FavouriteButton';
 import { Spinner } from './Spinner';
@@ -27,9 +28,12 @@ export interface CatalogResultRowProps {
   active?: boolean;
   saving?: boolean;
   index?: number;
-  showSource?: boolean;
   showLibraryStatus?: boolean;
-  showArtist?: boolean;
+  /** What the second line names. An artist's page lists the album, an album's
+   * page names an artist only on the songs that credit someone else. */
+  credit?: RowCredit;
+  /** False where every row would show the same picture: an album's songs. */
+  artwork?: boolean;
   onPlay: () => void;
   onDownload: () => void;
   onNotInterested?: () => void;
@@ -64,15 +68,14 @@ export function CatalogResultRow(props: CatalogResultRowProps) {
     },
     onLongPress: () => openMenu(),
   });
-  const artwork = (): JSX.CSSProperties =>
-    coverStyle(
-      props.item.id,
-      props.item.cover || (props.item.track_id ? coverUrl(props.item.track_id, 'thumb') : null),
-    );
+  const credit = () => props.credit ?? 'artist';
+  const cover = () => props.item.cover || (props.item.track_id ? coverUrl(props.item.track_id, 'thumb') : undefined);
+  const artwork = (): JSX.CSSProperties => coverStyle(props.item.id, cover());
 
   return (
-    <Show when={!mobileListLayout()} fallback={<MusicListRow playback title={props.item.title} subtitle={props.showArtist === false ? undefined : props.item.subtitle || itemArtist(props.item)}
-      music={props.showArtist === false ? undefined : catalogMusic(props.item)} seed={props.item.id} cover={props.item.cover || (props.item.track_id ? coverUrl(props.item.track_id, 'thumb') : undefined)}
+    <Show when={!mobileListLayout()} fallback={<MusicListRow playback title={props.item.title}
+      subtitle={rowSubtitle(credit(), { ...props.item, artist: props.item.subtitle || itemArtist(props.item) })}
+      music={credit() === 'artist' ? catalogMusic(props.item) : undefined} seed={props.item.id} cover={cover()} artwork={props.artwork}
       annotation={props.showLibraryStatus ? catalogCollectionLabel(props.item) : undefined}
       index={props.index} active={props.active} busy={busy() || props.saving} entry={entry()}
       onActivate={props.onPlay} onMenu={openMenu} />}>
@@ -91,13 +94,15 @@ export function CatalogResultRow(props: CatalogResultRowProps) {
       <Show when={props.index != null}>
         <span class={styles.index}>{props.index}</span>
       </Show>
-      <span class={styles.cover} style={artwork()}>
-        <Show when={busy()}>
-          <span class={styles.coverBusy}>
-            <Spinner size={18} />
-          </span>
-        </Show>
-      </span>
+      <Show when={props.artwork !== false}>
+        <span class={styles.cover} style={artwork()}>
+          <Show when={busy()}>
+            <span class={styles.coverBusy}>
+              <Spinner size={18} />
+            </span>
+          </Show>
+        </span>
+      </Show>
       <span class={styles.meta}>
         {/* WebKit suppresses text selection inside native buttons. Keep this
           * selectable title keyboard-operable, separate from the artist links. */}
@@ -117,19 +122,20 @@ export function CatalogResultRow(props: CatalogResultRowProps) {
           aria-label={props.item.title}
           ><span class={styles.title}>{props.item.title}</span></span>
         <span class={styles.subtitleLine}>
-          <Show when={props.showArtist !== false}>
+          <Show when={credit() === 'artist'}>
             <ArtistLinks class={styles.subtitle} music={catalogMusic(props.item)} fallback={props.item.subtitle || itemArtist(props.item)} />
+          </Show>
+          <Show when={credit() === 'album' && props.item.album}>
+            <span class={styles.subtitle}>{props.item.album}</span>
           </Show>
           <Show when={props.showLibraryStatus && catalogCollectionLabel(props.item)}>{label =>
             <span class={styles.collectionStatus}>{label()}</span>
           }</Show>
         </span>
       </span>
-      <Show when={props.showSource}>
-        <span class={styles.source}>{props.item.source}</span>
-      </Show>
       <span class={styles.duration}>{formatDuration(props.item.duration)}</span>
       <span class={styles.actionStripe}>
+        <Show when={props.artwork === false && busy()}><Spinner size={14} /></Show>
         <Show when={isSavedItem(props.item)}>
           <FavouriteButton favourite={entry()} compact />
         </Show>

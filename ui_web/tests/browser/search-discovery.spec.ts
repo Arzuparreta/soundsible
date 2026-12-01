@@ -38,12 +38,14 @@ test('search uses the available column when songs have no neighbor or the player
   await page.goto('/player/#/search?q=corazon');
   const surface = page.locator('[data-player-surface-open]');
   await expect(surface).toHaveAttribute('data-docked', '');
-  const songs = page.getByRole('heading', { name: 'Canciones', exact: true }).locator('..');
+  const songs = page.getByRole('region', { name: 'Canciones', exact: true });
   const field = page.getByRole('searchbox');
+  // The results column, which the songs fill alone and share beside an answer.
+  const column = page.locator('[data-search-top-block]');
   await expect(songs).toBeVisible();
   await page.screenshot({ path: info.outputPath('search-docked.png') });
   await expect(songs.getByText(song.title, { exact: true })).toBeVisible();
-  const width = async () => (await songs.boundingBox())!.width / (await field.boundingBox())!.width;
+  const width = async () => (await songs.boundingBox())!.width / (await column.boundingBox())!.width;
   await expect.poll(width).toBeGreaterThan(0.95);
 
   await field.fill('corazon original');
@@ -52,7 +54,8 @@ test('search uses the available column when songs have no neighbor or the player
   await expect.poll(width).toBeGreaterThan(0.95);
   await surface.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await expect.poll(width).toBeLessThan(0.75);
-  expect((await songs.boundingBox())!.y).toBeCloseTo((await top.boundingBox())!.y, 0);
+  const answer = page.getByRole('region', { name: 'Mejor resultado', exact: true });
+  expect((await songs.boundingBox())!.y).toBeCloseTo((await answer.boundingBox())!.y, 0);
 
   await field.fill('corazon');
   await expect(top).toHaveCount(0);

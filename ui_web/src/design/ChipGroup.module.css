@@ -1,0 +1,87 @@
+/* Chips (ChipGroup.tsx). A narrow pane wraps the choices onto a second line
+   rather than hiding some of them behind a sideways scroll. */
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-xs);
+  min-width: 0;
+}
+
+.chip {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: var(--pill-h);
+  padding: 0 var(--space-md);
+  color: var(--ink-primary);
+  background: transparent;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-full);
+  font: inherit;
+  font-size: var(--text-label);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--dur-short) var(--ease-out),
+    background var(--dur-short) var(--ease-out),
+    border-color var(--dur-short) var(--ease-out);
+}
+
+/* On: the same tint as a pressed bookmark (ActionButton), quieter than Play.
+   A lone filter also shows a check, so its state is not told by colour. */
+.chip[aria-pressed='true'] {
+  color: var(--accent-ink);
+  background: var(--accent-faint);
+  border-color: var(--accent-soft);
+}
+
+.check {
+  display: inline-flex;
+}
+
+.group .check {
+  display: none;
+}
+
+.chip:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-width);
+}
+
+.chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+/* A fingertip-sized target around a chip that stays small to the eye. */
+@media (pointer: coarse) {
+  .chip::before {
+    position: absolute;
+    inset: calc(-1 * var(--space-xs)) 0;
+    content: '';
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chip[aria-pressed='false']:hover:not(:disabled) {
+    background: var(--bg-hover);
+    border-color: var(--hairline-strong);
+  }
+}
+
+@media (forced-colors: active) {
+  .chip[aria-pressed='true'] {
+    color: HighlightText;
+    background: Highlight;
+    border-color: Highlight;
+  }
+}

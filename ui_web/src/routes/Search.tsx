@@ -2,7 +2,6 @@ import type { AppBarAction } from '../lib/appBar';
 import { syncSavedEntities } from '../lib/savedEntities';
 import { CatalogCollectionStatus } from '../components/CatalogCollectionStatus';
 import { openCatalogEntityMenu } from '../components/savedEntityActions';
-import { CoverImage } from '../components/CoverImage';
 import { ArtistLinks, MusicLink } from '../components/MusicLinks';
 import { catalogMusic, catalogDestination } from '../lib/musicNavigation';
 import { reselectPrimaryTab } from '../lib/tabNavigation';
@@ -46,8 +45,13 @@ import SearchResultRow from '../components/SearchResultRow';
 import type { CatalogItem, CatalogSection, SearchResult } from '../types/music';
 import styles from './Search.module.css';
 import { coverStyle } from '../lib/cover';
-import { SkeletonCards, SkeletonHeading, SkeletonRegion, SkeletonRows } from '../design/Skeleton';
-import { SkeletonTopBlock } from '../design/SkeletonTopBlock';
+import { SkeletonRegion } from '../design/Skeleton';
+import { SearchLoading, SongsSkeleton } from './SearchLoading';
+import { Section, sectionLayout } from '../design/Section';
+import { ChipGroup } from '../design/ChipGroup';
+import { Rail } from '../design/Rail';
+import { mediaCard, MediaCardContent } from '../design/MediaCard';
+import { Control } from '../design/Control';
 import { EmptyState } from '../components/EmptyState';
 import { sharedCapsuleFromHash, type TrackShareCapsuleV1 } from '../lib/trackShare';
 import { createResponsiveTap } from '../lib/responsiveTap';
@@ -67,7 +71,7 @@ import {
 import { TopResultCard } from '../components/TopResultCard';
 
 type SearchDomain = 'music' | 'youtube';
-type SearchTab = 'all' | 'track,library_track' | 'artist' | 'album';
+export type SearchTab = 'all' | 'track,library_track' | 'artist' | 'album';
 
 const tabs: Array<{ id: SearchTab; label: () => string }> = [
   { id: 'all', label: () => tr('search.tabAll') },
@@ -89,6 +93,11 @@ const TAB_SECTION_ID: Record<SearchTab, string> = {
   artist: 'artists',
   album: 'albums',
 };
+
+/** The filter a section's "See all" opens: the reverse of TAB_SECTION_ID. */
+const SECTION_TAB: Partial<Record<string, SearchTab>> = Object.fromEntries(
+  (Object.entries(TAB_SECTION_ID) as Array<[SearchTab, string]>).filter(([tab]) => tab !== 'all').map(([tab, section]) => [section, tab]),
+);
 
 /** Section headings, by the server's stable ids — never its English strings. */
 const SECTION_TITLE: Record<string, () => string> = {
@@ -736,6 +745,10 @@ export default function Search() {
     onSelect: () => discoverControl()?.refresh(),
   }] : [];
 
+  const showFilters = () => !sharedCapsule() && !sharedInvalid() && domain() === 'music' && !queryTooShort();
+  const songRow = (item: CatalogItem) => <CatalogResultRow showLibraryStatus item={item} active={isPlayingItem(item)}
+    saving={saving().has(item.id)} onPlay={() => playItem(item)} onDownload={() => void saveItem(item)} />;
+
   return (
     <div class="view">
       {/* Suggestions and recent searches live as long as focus stays anywhere
@@ -758,6 +771,7 @@ export default function Search() {
           title={tr('nav.search')}
           onTitleTap={() => reselectPrimaryTab('/search')}
           barActions={refreshCommands()}
+          fieldWidth="measure"
           field={
             <SearchField
               placeholder={tr('search.placeholder')}
@@ -774,6 +788,10 @@ export default function Search() {
               }}
             />
           }
+          filters={showFilters() ? (
+            <ChipGroup label={tr('search.filterResults')} value={tab()} onChange={setActiveTab}
+              options={tabs.map((option) => ({ value: option.id, label: option.label() }))} />
+          ) : undefined}
         />
         <Show when={searchHistoryEnabled() && searchFocused() && !q().trim() && recents().length > 0}>
           <div class={styles.suggest} role="group" aria-labelledby="search-recents-heading">
@@ -815,23 +833,6 @@ export default function Search() {
         </div>
       </Show>
 
-      <Show when={!sharedCapsule() && !sharedInvalid() && domain() === 'music' && !queryTooShort()}>
-        <div class={styles.filters} role="group" aria-label={tr('search.filterResults')}>
-          <For each={tabs}>
-            {(t) => (
-              <button
-                classList={{ [styles.filter]: true, [styles.activeFilter]: tab() === t.id }}
-                type="button"
-                aria-pressed={tab() === t.id}
-                onClick={() => setActiveTab(t.id)}
-              >
-                {t.label()}
-              </button>
-            )}
-          </For>
-        </div>
-      </Show>
-
       <div
         ref={(element) => registerPrimaryScroll(
           element,
@@ -853,10 +854,7 @@ export default function Search() {
             <div class={styles.results}>
               <Show when={sharedLoading()}>
                 <SkeletonRegion>
-                  <div class={styles.section}>
-                    <SkeletonHeading class={styles.sectionTitle} />
-                    <SkeletonRows count={1} decorative />
-                  </div>
+                  <SongsSkeleton count={1} />
                 </SkeletonRegion>
               </Show>
               <Show when={!sharedLoading() && sharedError()}>
@@ -876,16 +874,9 @@ export default function Search() {
               </Show>
               <Show when={sharedItem()}>
                 {(item) => (
-                  <section class={styles.section}>
-                    <h2 class={styles.sectionTitle}>{tr('search.sharedSection')}</h2>
-                    <CatalogResultRow showLibraryStatus
-                      item={item()}
-                      active={isPlayingItem(item())}
-                      saving={saving().has(item().id)}
-                      onPlay={() => playItem(item())}
-                      onDownload={() => void saveItem(item())}
-                    />
-                  </section>
+                  <Section title={tr('search.sharedSection')}>
+                    <div class={sectionLayout.rows}>{songRow(item())}</div>
+                  </Section>
                 )}
               </Show>
             </div>
@@ -902,10 +893,7 @@ export default function Search() {
             <div class={styles.results}>
               <Show when={youtubeLoading() && youtubeResults().length === 0 && !youtubeDirect()}>
                 <SkeletonRegion>
-                  <div class={styles.section}>
-                    <SkeletonHeading class={styles.sectionTitle} />
-                    <SkeletonRows count={8} decorative />
-                  </div>
+                  <SongsSkeleton count={8} />
                 </SkeletonRegion>
               </Show>
 
@@ -930,30 +918,22 @@ export default function Search() {
 
               <Show when={youtubeDirect()}>
                 {(result) => (
-                  <section class={styles.section}>
-                    <h2 class={styles.sectionTitle}>{tr('search.ytDirectSection')}</h2>
-                    <SearchResultRow
-                      r={result()}
-                      active={isPlayingResult(result())}
-                      onPreview={() => previewYouTube(result())}
-                    />
-                  </section>
+                  <Section title={tr('search.ytDirectSection')}>
+                    <div class={sectionLayout.rows}>
+                      <SearchResultRow r={result()} active={isPlayingResult(result())} onPreview={() => previewYouTube(result())} />
+                    </div>
+                  </Section>
                 )}
               </Show>
 
               <Show when={youtubeResults().length > 0}>
-                <section class={styles.section}>
-                  <h2 class={styles.sectionTitle}>{tr('search.ytResultsSection')}</h2>
-                  <For each={youtubeResults()}>
-                    {(result) => (
-                      <SearchResultRow
-                        r={result}
-                        active={isPlayingResult(result)}
-                        onPreview={() => previewYouTube(result)}
-                      />
-                    )}
-                  </For>
-                </section>
+                <Section title={tr('search.ytResultsSection')}>
+                  <div class={sectionLayout.rows}>
+                    <For each={youtubeResults()}>
+                      {(result) => <SearchResultRow r={result} active={isPlayingResult(result)} onPreview={() => previewYouTube(result)} />}
+                    </For>
+                  </div>
+                </Section>
               </Show>
             </div>
           </Match>
@@ -999,48 +979,30 @@ export default function Search() {
                   </p>
                 )}
               </Show>
-              {/* Share the row when both sections are present and the results
-                  column has room, including when the player is docked. */}
+              {/* The answer and the songs it leads to share the row when the
+                  results column has room, including when the player is docked. */}
               <Show when={tab() === 'all' && (topResult() || songsPreview().length > 0)}>
                 <div class={styles.topBlock} data-search-top-block>
                   <Show when={topResult()}>
                     {(item) => (
-                      <section class={styles.section}>
-                        <h2 class={styles.sectionTitle}>{tr('search.topResultSection')}</h2>
+                      <Section title={tr('search.topResultSection')}>
                         <TopResultCard
                           item={item()}
                           active={isPlayingItem(item())}
                           coverStyle={itemCoverStyle}
                           onPick={() => playItem(item())}
                         />
-                      </section>
+                      </Section>
                     )}
                   </Show>
                   <Show when={songsPreview().length > 0}>
-                    <section class={styles.section}>
-                      <h2 class={styles.sectionTitle}>{tr('search.tabSongs')}</h2>
-                      <For each={songsPreview()}>
-                        {(item) => (
-                          <CatalogResultRow showLibraryStatus
-                            item={item}
-                            active={isPlayingItem(item)}
-                            saving={saving().has(item.id)}
-                            showSource
-                            onPlay={() => playItem(item)}
-                            onDownload={() => void saveItem(item)}
-                          />
-                        )}
-                      </For>
-                      <Show when={songsTotal() > songsPreview().length}>
-                        <button
-                          class={styles.seeAll}
-                          type="button"
-                          onClick={() => setActiveTab('track,library_track')}
-                        >
-                          {tr('search.seeAllSongs', { count: String(songsTotal()) })}
-                        </button>
-                      </Show>
-                    </section>
+                    <Section title={tr('search.tabSongs')} action={songsTotal() > songsPreview().length ? (
+                      <Control class={sectionLayout.action} onClick={() => setActiveTab('track,library_track')}>
+                        {tr('search.seeAllSongs', { count: String(songsTotal()) })}
+                      </Control>
+                    ) : undefined}>
+                      <div class={sectionLayout.rows}><For each={songsPreview()}>{songRow}</For></div>
+                    </Section>
                   </Show>
                 </div>
               </Show>
@@ -1052,28 +1014,17 @@ export default function Search() {
                 {(section) => (
                   <Switch>
                     <Match when={section.layout === 'rows'}>
-                      <section class={styles.section}>
-                        <h2 class={styles.sectionTitle}>{sectionTitle(section.id)}</h2>
-                        <For each={section.items}>
-                          {(item) => (
-                            <CatalogResultRow showLibraryStatus
-                              item={item}
-                              active={isPlayingItem(item)}
-                              saving={saving().has(item.id)}
-                              showSource
-                              onPlay={() => playItem(item)}
-                              onDownload={() => void saveItem(item)}
-                            />
-                          )}
-                        </For>
-                      </section>
+                      <Section title={sectionTitle(section.id)}>
+                        <div class={sectionLayout.rows}><For each={section.items}>{songRow}</For></div>
+                      </Section>
                     </Match>
                     <Match when={true}>
                       <EntitySection
                         title={sectionTitle(section.id)}
                         items={section.items}
                         round={section.layout === 'grid_round'}
-                        coverStyle={itemCoverStyle}
+                        expanded={tab() !== 'all'}
+                        onSeeAll={SECTION_TAB[section.id] ? () => setActiveTab(SECTION_TAB[section.id]!) : undefined}
                         onPick={playItem}
                       />
                     </Match>
@@ -1088,87 +1039,43 @@ export default function Search() {
   );
 }
 
-function SearchLoading(props: { tab: SearchTab }) {
-  return (
-    <SkeletonRegion class={styles.results}>
-      <Switch>
-        <Match when={props.tab === 'artist'}>
-          <div class={styles.section}>
-            <SkeletonHeading class={styles.sectionTitle} />
-            <SkeletonCards class={styles.entityGrid} count={12} shape="round" lines={2} decorative />
-          </div>
-        </Match>
-        <Match when={props.tab === 'album'}>
-          <div class={styles.section}>
-            <SkeletonHeading class={styles.sectionTitle} />
-            <SkeletonCards class={styles.entityGrid} count={12} lines={3} decorative />
-          </div>
-        </Match>
-        <Match when={props.tab === 'track,library_track'}>
-          <div class={styles.section}>
-            <SkeletonHeading class={styles.sectionTitle} />
-            <SkeletonRows count={10} decorative />
-          </div>
-        </Match>
-        <Match when={true}>
-          <SkeletonTopBlock />
-          <div class={styles.section}>
-            <SkeletonHeading class={styles.sectionTitle} />
-            <SkeletonCards class={styles.entityGrid} count={6} shape="round" lines={2} decorative />
-          </div>
-          <div class={styles.section}>
-            <SkeletonHeading class={styles.sectionTitle} />
-            <SkeletonCards class={styles.entityGrid} count={6} lines={3} decorative />
-          </div>
-        </Match>
-      </Switch>
-    </SkeletonRegion>
-  );
-}
-
+/** Artists, albums or playlists of a search: a rail in "All", whose "See all"
+ * switches to that kind; the browse grid once the search is filtered to it. */
 function EntitySection(props: {
   title: string;
   items: CatalogItem[];
   round?: boolean;
-  coverStyle: (item: CatalogItem, round?: boolean) => JSX.CSSProperties;
+  expanded: boolean;
+  onSeeAll?: () => void;
   onPick: (item: CatalogItem) => void;
 }) {
   return (
-    <section class={styles.section}>
-      <h2 class={styles.sectionTitle}>{props.title}</h2>
-      <div class={styles.entityGrid}>
+    <Section title={props.title} action={!props.expanded && props.onSeeAll && props.items.length > 2 ? (
+      <Control class={sectionLayout.action} aria-label={`${tr('searchHome.seeAll')}: ${props.title}`} onClick={() => props.onSeeAll?.()}>
+        {tr('searchHome.seeAll')}
+      </Control>
+    ) : undefined}>
+      <Rail expanded={props.expanded}>
         <For each={props.items}>
-          {(item) => (
-            <EntityCard
-              item={item}
-              round={props.round}
-              coverStyle={props.coverStyle}
-              onPick={() => props.onPick(item)}
-            />
-          )}
+          {(item) => <EntityCard item={item} round={props.round} onPick={() => props.onPick(item)} />}
         </For>
-      </div>
-    </section>
+      </Rail>
+    </Section>
   );
 }
 
-function EntityCard(props: {
-  item: CatalogItem;
-  round?: boolean;
-  coverStyle: (item: CatalogItem, round?: boolean) => JSX.CSSProperties;
-  onPick: () => void;
-}) {
+/** A card whose credit can hold artist links: its own link is laid over it. */
+function EntityCard(props: { item: CatalogItem; round?: boolean; onPick: () => void }) {
   const tap = createResponsiveTap({ onTap: props.onPick });
   return (
-    <div class={styles.entityCard}>
-      <Show when={catalogDestination(props.item)} fallback={<button class={styles.entityActivate} type="button" aria-label={props.item.title} data-pressable {...tap} />}>{(path) => <MusicLink class={styles.entityActivate} path={path()} label={props.item.title} onMenu={(event) => openCatalogEntityMenu(props.item, event)} />}</Show>
-      <span
-        classList={{ [styles.entityCover]: true, [styles.entityCoverRound]: props.round }}
-        style={{ position: 'relative', background: 'var(--bg-raised)' }}
-      ><CoverImage src={props.item.track_id ? coverUrl(props.item.track_id) : props.item.cover} /></span>
-      <span class={styles.entityTitle}>{props.item.title}</span>
-      <CatalogCollectionStatus item={props.item} />
-      <span class={styles.entitySub}><Show when={props.item.type === "album"} fallback={props.item.subtitle || itemArtist(props.item)}><ArtistLinks music={catalogMusic(props.item)} /></Show></span>
+    <div class={mediaCard.frame}>
+      <Show when={catalogDestination(props.item)} fallback={<Control class={mediaCard.overlay} aria-label={props.item.title} data-pressable {...tap} />}>
+        {(path) => <MusicLink class={mediaCard.overlay} path={path()} label={props.item.title} onMenu={(event) => openCatalogEntityMenu(props.item, event)} />}
+      </Show>
+      <MediaCardContent title={props.item.title} seed={props.item.id} round={props.round}
+        cover={props.item.track_id ? coverUrl(props.item.track_id) : props.item.cover}
+        subtitle={<Show when={props.item.type === 'album'} fallback={props.item.subtitle || itemArtist(props.item)}><ArtistLinks music={catalogMusic(props.item)} /></Show>}
+        extra={<CatalogCollectionStatus item={props.item} />} />
     </div>
   );
 }

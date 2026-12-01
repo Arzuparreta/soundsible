@@ -1,5 +1,11 @@
+/* The answer to a search (TopResultCard.tsx): larger than any card below
+   it, and labelled with what kind of thing it is. Beside the songs on a wide
+   results column it stands as tall as they do, artwork above its name. */
 .card {
+  position: relative;
+  isolation: isolate;
   display: flex;
+  flex: 1;
   align-items: center;
   gap: var(--space-lg);
   width: 100%;
@@ -33,14 +39,12 @@
 }
 
 .cover {
-  /* Deliberately larger than every other cover on the page: the card has to
-     read as the answer, not as the first item of a list. */
-  width: clamp(72px, 18vw, 104px);
-  height: clamp(72px, 18vw, 104px);
+  --top-art: clamp(72px, 18vw, 104px);
+  width: var(--top-art);
+  aspect-ratio: 1;
   flex: none;
-  border: 1px solid var(--hairline);
   border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-1);
+  box-shadow: 0 0 0 1px var(--hairline-soft), var(--shadow-2);
 }
 
 .coverRound {
@@ -50,14 +54,10 @@
 .meta {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  max-width: 100%;
   min-width: 0;
-  gap: var(--space-2xs, 2px);
-}
-
-.subtitle {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  gap: var(--space-2xs);
 }
 
 /* The answer's name is read whole: two lines before it gives way. */
@@ -68,25 +68,39 @@
   font-size: var(--text-h2);
   font-weight: var(--fw-bold);
   line-height: 1.2;
+  letter-spacing: -0.015em;
   overflow-wrap: anywhere;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
 
 .subtitle {
+  max-width: 100%;
+  overflow: hidden;
   color: var(--ink-secondary);
   font-size: var(--text-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* On a phone the card stacks above the songs list rather than beside it, so it
-   does not need to hold its own against a column of rows. */
-@media (max-width: 767px) {
+/* Laid out by the search page's results column (`search-results` in
+   routes/Search.module.css): beside the songs, the card stands as tall as they
+   do, its artwork above its name. */
+@container search-results (min-width: 768px) {
   .card {
-    padding: var(--space-md);
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: var(--space-md);
+    padding: var(--space-xl);
+  }
+
+  .cover {
+    --top-art: clamp(88px, 10cqi, 128px);
   }
 
   .title {
-    font-size: var(--text-h3);
+    font-size: clamp(var(--text-h2), 2.6cqi, var(--text-display));
   }
 }
 
@@ -95,7 +109,6 @@
    layer-less overlay and takes the tap — the album cards lost their artwork
    that way (#233). The artist credit rises above the link, and the card
    keeps both layers to itself. */
-.card { position: relative; isolation: isolate; }
 .activate { position: absolute; inset: 0; z-index: 1; background: transparent; border: 0; border-radius: inherit; cursor: pointer; }
-.activate:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.activate:focus-visible { outline: var(--focus-ring); outline-offset: calc(-1 * var(--focus-ring-width)); }
 .card a:not(.activate) { position: relative; z-index: 2; }

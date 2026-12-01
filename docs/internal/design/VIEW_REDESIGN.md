@@ -162,6 +162,11 @@ composition and information hierarchy. No PR or rollout is ready at this stage.
 
 ## Final detail composition after user feedback
 
+Superseded by [VIEW_LAYOUT_REWORK.md](VIEW_LAYOUT_REWORK.md) (2026-12): the
+native selector is now a "My library" filter chip in the command row, the
+bookmark joined the commands and the desktop filter field moved to the row of
+Back.
+
 Two independent GPT 6.1 Sol high reviewers completed the quota-interrupted
 review. The chosen composition is identity followed by one explicit grid row:
 current content, primary command, options. Album and Artist replace the separate

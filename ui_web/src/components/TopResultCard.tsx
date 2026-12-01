@@ -7,6 +7,7 @@ import { itemArtist } from '../lib/catalogItem';
 import { createResponsiveTap } from '../lib/responsiveTap';
 import { t } from '../lib/i18n';
 import type { CatalogItem } from '../types/music';
+import { entityLayout } from './EntityHero';
 import styles from './TopResultCard.module.css';
 
 const TYPE_LABEL: Record<string, () => string> = {
@@ -49,8 +50,12 @@ export function TopResultCard(props: TopResultCardProps) {
         style={props.coverStyle(props.item, round())}
       />
       <span class={styles.meta}>
+        {/* The same kind line an entity page puts over its name. */}
+        <span class={entityLayout.kind}>{label()}</span>
         <span class={styles.title}>{props.item.title}</span>
-        <span class={styles.subtitle}>{label()}<Show when={!round() && itemArtist(props.item)}> · <ArtistLinks music={catalogMusic(props.item)} fallback={itemArtist(props.item)} /></Show></span>
+        <Show when={!round() && itemArtist(props.item)}>
+          <span class={styles.subtitle}><ArtistLinks music={catalogMusic(props.item)} fallback={itemArtist(props.item)} /></span>
+        </Show>
         <CatalogCollectionStatus item={props.item} />
       </span>
     </div>

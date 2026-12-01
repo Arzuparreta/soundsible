@@ -24,6 +24,38 @@ Existing imports from `components/Button`, `components/CoverImage` and
   the accessibility tree, the way a scrollbar is, because keyboard focus
   scrolls cards into view. Placeholders use `railLayout.rail` or
   `railLayout.grid` so they share the loaded geometry.
+- `Section` is every titled block of a browse or entity page: one heading
+  size, an optional note under it, and the section's command at the far end
+  of the heading line, drawn with `sectionLayout.action`; the command moves
+  under the heading rather than break a word. `ExpandAction` is the "See all"
+  / "Show less" of a section that folds part of its content away in place.
+  `sectionLayout.stack` spaces a page's sections; `sectionLayout.rows` keeps a
+  list's text on the heading's edge while the rows' hover surface reaches past
+  it. A placeholder that stands where a section will be is a `SkeletonSection`.
+- `MediaCardContent` is the inside of every artwork-first card in a `Rail` or
+  the browse grid: cover (square, or round for artists), two lines of title,
+  one of credit, an optional line of why and a badge. The host element (a
+  link on the web, a button on Android) wears `mediaCard.card`; a card whose
+  credit holds links of its own lays its link over the card with
+  `mediaCard.frame` and `mediaCard.overlay`.
+- `Chip` and `ChipGroup` are pressed buttons, not tabs: they slice what the
+  page already holds. `ChipGroup` chooses one view among a few (a search's
+  result kinds) and wraps onto a second line rather than scroll; a lone `Chip`
+  is a filter that toggles (a show's downloaded episodes, the songs of an
+  artist or album you own) and shows a check while on. On is the same tint a
+  pressed bookmark wears; the accent fill stays with Play.
+- `ActionButton`, `IconAction` and `ActionBar` are a page subject's commands:
+  primary playback first, then secondary commands, bookmark and options, in
+  one row that wraps a closing filter chip under it when full. The bar
+  measures itself, so a docked player narrows it as a phone does: secondary
+  labels fold into the accessible name below 32em, the primary label below
+  21em, in ems of the label size so the thresholds follow the interface size.
+  Outside a bar a command keeps its label.
+- Every keyboard focus ring is `outline: var(--focus-ring)`, offset by
+  `var(--focus-ring-width)` outside the control or its negative inside it.
+- A slot (`JSX.Element` prop) that a component both tests and draws is drawn
+  through the `Show` callback (`{slot => …slot()}`): reading the prop twice
+  builds a second, hidden copy whose effects keep running.
 - Row height, artwork and controls follow `--row-h`, `--cover-sm` and
   `--control-h`. Panel fields follow the same density recipe. Loaded browse
   grids and skeleton grids use `--browse-grid-columns` and the browse gap tokens.
@@ -37,8 +69,20 @@ Existing imports from `components/Button`, `components/CoverImage` and
   `PageToolbar` (via `ViewHeader` for route roots) for list and page placement.
   The field comes first and grows into the space left by metadata and controls.
   Trailing items wrap when the pane is too narrow. Use the default page gutter,
-  or `contained` when the section supplies its own inset. Entity sections put
-  the field between the hero and the list it filters.
+  or `contained` when the section supplies its own inset. A search with its
+  own filters passes them as `filters`, right after the field, with
+  `fieldWidth="measure"`: the field keeps a readable width and the filters
+  sit beside it, or wrap under it as a whole on a narrow pane.
+- Entity pages (artist, album, playlist, podcast) use `EntityHero` and its
+  `entityLayout` classes. The header reads in one order: the kind, the name,
+  who made it, the facts, then one `ActionBar`. A filter of the page's list
+  closes that bar as a `Chip` and wraps under it when the bar is full. Back
+  and the filter field are chrome: the touch top bar draws them; on desktop
+  they share the row above the artwork, Back at one end and the field at the
+  other. The header measures its own width (container queries), never the
+  window's. An album's rows leave out the sleeve and the album's own artist
+  (`artwork={false}`, `credit` from `albumRowCredit`); an artist's rows name
+  the album.
 - Routine routes show one page name. On touch it sits left-aligned after the
   leading top-bar control. On desktop the page indicator sits at the foot of
   the pane. Entity pages keep their heading next to their artwork.

@@ -1,4 +1,4 @@
-import { createEffect, createUniqueId, For, on, onCleanup, Show, type JSX } from 'solid-js';
+import { createEffect, For, on, onCleanup, Show, type JSX } from 'solid-js';
 import type { DiscoveryBrowseItem, DiscoveryBrowseSection } from '../lib/api';
 import type { CatalogItem } from '../types/music';
 import { t } from '../lib/i18n';
@@ -11,10 +11,11 @@ import {
   discoveryShelfTitle,
   type DiscoveryTrackShelf,
 } from '../lib/searchDiscovery';
-import { CoverImage } from './CoverImage';
 import { BackIcon } from './icons';
 import { Rail, railLayout } from '../design/Rail';
-import { SkeletonCards, SkeletonHeading, SkeletonRegion, SkeletonRows } from '../design/Skeleton';
+import { Section, sectionLayout, SkeletonSection } from '../design/Section';
+import { mediaCard, MediaCardContent } from '../design/MediaCard';
+import { SkeletonCards, SkeletonRegion, SkeletonRows } from '../design/Skeleton';
 import styles from './SearchDiscovery.module.css';
 
 export interface DiscoveryLink {
@@ -54,39 +55,35 @@ export function SearchDiscoveryView(props: {
   // whatever the rest of the feed holds.
   const hasVisible = () => discoveryHasVisible(props.sections, props.trackShelves, props.expanded);
   const title = (id: string, popular = false) => discoveryBrowseSectionTitle(id, popular);
-  const more = (id: string, name: string) => <span data-discovery-more={id}>{props.renderMore(id, { label: `${t('searchHome.seeAll')}: ${name}`, class: styles.more, children: t('searchHome.seeAll') })}</span>;
+  const more = (id: string, name: string) => <span data-discovery-more={id}>{props.renderMore(id, { label: `${t('searchHome.seeAll')}: ${name}`, class: sectionLayout.action, children: t('searchHome.seeAll') })}</span>;
   const isEntityExpanded = () => props.expanded === 'new_releases' || props.expanded === 'release_radar' || props.expanded === 'artists' || props.expanded === 'albums';
   const isReleaseSection = (id: string) => id === 'new_releases' || id === 'release_radar';
-  return <div ref={root} class={styles.home} data-testid="search-discovery">
+  return <div ref={root} class={`${sectionLayout.stack} ${styles.home}`} data-testid="search-discovery">
     <Show when={props.expanded}><button class={styles.back} type="button" onClick={props.onBack}>
       <BackIcon />{t('searchHome.back')}
     </button></Show>
     <Show when={props.loading && !hasVisible()}>
-      <SkeletonRegion class={styles.loadingStack}>
+      <SkeletonRegion class={sectionLayout.stack}>
         <Show when={props.expanded} fallback={<>
-          <div class={styles.section}>
-            <SkeletonHeading action />
-            <SkeletonCards class={railLayout.rail} cardClass={styles.entity} layout="rail" shape="round" lines={2} decorative />
-          </div>
-          <div class={styles.section}>
-            <SkeletonHeading action />
-            <SkeletonCards class={railLayout.rail} cardClass={styles.entity} layout="rail" shape="square" lines={3} decorative />
-          </div>
-          <div class={styles.section}>
-            <SkeletonHeading subtitle action />
-            <div class={styles.songs}>
+          <SkeletonSection action>
+            <SkeletonCards class={railLayout.rail} cardClass={mediaCard.card} layout="rail" shape="round" lines={2} decorative />
+          </SkeletonSection>
+          <SkeletonSection action>
+            <SkeletonCards class={railLayout.rail} cardClass={mediaCard.card} layout="rail" shape="square" lines={3} decorative />
+          </SkeletonSection>
+          <SkeletonSection subtitle action>
+            <div class={sectionLayout.rows}>
               <SkeletonRows count={5} decorative />
             </div>
-          </div>
+          </SkeletonSection>
         </>}>
-          <div class={styles.section}>
-            <SkeletonHeading />
+          <SkeletonSection>
             <Show when={!isEntityExpanded()} fallback={<SkeletonCards class={railLayout.grid} layout="grid" count={12} shape={props.expanded === 'artists' ? 'round' : 'square'} lines={props.expanded === 'artists' ? 2 : 3} decorative />}>
-              <div class={styles.songs}>
+              <div class={sectionLayout.rows}>
                 <SkeletonRows count={10} decorative />
               </div>
             </Show>
-          </div>
+          </SkeletonSection>
         </Show>
       </SkeletonRegion>
     </Show>
@@ -100,10 +97,10 @@ export function SearchDiscoveryView(props: {
     <For each={trackShelves()}>{shelf => {
       const shelfTitle = () => discoveryShelfTitle(shelf);
       const shelfReason = () => discoveryShelfReason(shelf);
-      return <DiscoverySection title={shelfTitle()} subtitle={shelfReason() || undefined}
-        actions={!props.expanded && shelf.items.length > SONGS_PREVIEW ? more(shelf.id, shelfTitle()) : undefined}>
-        <div class={styles.songs}><For each={props.expanded ? shelf.items : shelf.items.slice(0, SONGS_PREVIEW)}>{props.renderSong}</For></div>
-      </DiscoverySection>;
+      return <Section title={shelfTitle()} note={shelfReason() || undefined}
+        action={!props.expanded && shelf.items.length > SONGS_PREVIEW ? more(shelf.id, shelfTitle()) : undefined}>
+        <div class={sectionLayout.rows}><For each={props.expanded ? shelf.items : shelf.items.slice(0, SONGS_PREVIEW)}>{props.renderSong}</For></div>
+      </Section>;
     }}</For>
     <Show when={!props.loading && !hasVisible() && !props.error}>
       <p class={styles.notice} role="status">{t(props.preparing ? 'searchHome.preparing' : props.expanded ? 'searchHome.sectionEmpty' : 'searchHome.empty')}</p>
@@ -114,40 +111,19 @@ export function SearchDiscoveryView(props: {
   </div>;
 }
 
-/** A titled block: heading on the left, its own commands on the right. */
-function DiscoverySection(props: { title: string; subtitle?: string; actions?: JSX.Element; children: JSX.Element }) {
-  const id = createUniqueId();
-  return <section class={styles.section} aria-labelledby={id}>
-    <div class={styles.heading}>
-      <div class={styles.headingText}>
-        <h2 id={id} tabindex="-1">{props.title}</h2>
-        <Show when={props.subtitle}><p class={styles.sectionReason}>{props.subtitle}</p></Show>
-      </div>
-      <div class={styles.actions}>{props.actions}</div>
-    </div>
-    {props.children}
-  </section>;
-}
-
 function DiscoveryEntitySection(props: {
   title: string; items: DiscoveryBrowseItem[]; round: boolean; isNewReleases?: boolean; expanded: boolean; more?: JSX.Element;
   renderEntity: (item: DiscoveryBrowseItem, link: DiscoveryLink) => JSX.Element;
   renderStatus: (item: DiscoveryBrowseItem) => JSX.Element;
 }) {
-  return <DiscoverySection title={props.title} actions={props.more}>
+  return <Section title={props.title} action={props.more}>
     <Rail expanded={props.expanded}>
-      <For each={props.items}>{item => props.renderEntity(item, { label: item.title, class: styles.entity, children: <>
-        <span classList={{ [styles.cover]: true, [styles.round]: props.round }}>
-          <CoverImage src={item.cover} />
-          <Show when={props.isNewReleases && item.is_new}><span class={styles.newBadge}>{t('searchHome.badgeNew')}</span></Show>
-        </span>
-        <span class={styles.meta}>
-          <span class={styles.name}>{item.title}</span>
-          <Show when={discoveryEntitySubtitle(item, props.round, { showReleaseDate: props.isNewReleases })}>{subtitle => <span class={styles.subtitle}>{subtitle()}</span>}</Show>
-          <Show when={discoveryEntityReason(item, props.round)}>{reason => <span class={styles.reason}>{reason()}</span>}</Show>
-          {props.renderStatus(item)}
-        </span>
-      </> })}</For>
+      <For each={props.items}>{item => props.renderEntity(item, { label: item.title, class: mediaCard.card, children:
+        <MediaCardContent title={item.title} cover={item.cover} round={props.round}
+          badge={props.isNewReleases && item.is_new ? t('searchHome.badgeNew') : undefined}
+          subtitle={discoveryEntitySubtitle(item, props.round, { showReleaseDate: props.isNewReleases }) || undefined}
+          note={discoveryEntityReason(item, props.round) || undefined}
+          extra={props.renderStatus(item)} /> })}</For>
     </Rail>
-  </DiscoverySection>;
+  </Section>;
 }

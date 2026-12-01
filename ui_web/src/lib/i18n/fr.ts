@@ -801,16 +801,15 @@ export const fr: Dict = {
   migrate: {
     title: 'Importer la bibliothèque',
   },
-  entityView: { label: 'Contenu affiché' },
 
   artist: {
     ariaBack: 'Retour',
     play: 'Lire',
     shuffle: 'Aléatoire',
     empty: "Vous n'avez aucun titre de cet artiste dans votre bibliothèque.",
-    discover: 'Discographie complète',
     library: 'Ma bibliothèque',
     topTracks: 'Titres populaires',
+    filterTopTracks: 'Filtrer les titres populaires',
     latestRelease: 'Dernière sortie',
     albums: 'Albums',
     singlesEps: 'Singles & EPs',
@@ -823,7 +822,6 @@ export const fr: Dict = {
     ariaBack: 'Retour',
     play: 'Lire',
     shuffle: 'Aléatoire',
-    discover: 'Album complet',
     library: 'Ma bibliothèque',
     empty: "Aucun titre de cet album dans votre bibliothèque.",
     noTracklist: 'Aucune liste de pistes pour cet album.',

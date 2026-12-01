@@ -1,0 +1,131 @@
+/* Browse card (MediaCard.tsx). Width comes from the Rail or the browse grid. */
+.card,
+.frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+  padding: 0;
+  color: var(--ink-primary);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-md);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.card:focus-visible,
+.overlay:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 3px;
+}
+
+/* A card whose credit holds links: the card's own link is laid over it, the
+   credit links rise above that, and the card keeps both layers to itself. A
+   positioned cover painted after a layer-less overlay would take its taps. */
+.frame {
+  position: relative;
+  isolation: isolate;
+  cursor: default;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+
+.frame a:not(.overlay) {
+  position: relative;
+  z-index: 2;
+}
+
+.cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 1px var(--hairline-soft), var(--shadow-1);
+  transition: box-shadow var(--dur-short) var(--ease-out);
+}
+
+.round {
+  border-radius: var(--radius-full);
+}
+
+.badge {
+  position: absolute;
+  top: var(--space-xs);
+  left: var(--space-xs);
+  z-index: 1;
+  padding: var(--space-2xs) var(--space-sm);
+  color: var(--ink-on-accent);
+  font-size: var(--text-tiny);
+  font-weight: var(--fw-bold);
+  line-height: 1.3;
+  background: var(--accent);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-1);
+  pointer-events: none;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+  /* Room a host keeps for a control laid beside the text. */
+  padding-inline-end: var(--media-card-text-end, 0);
+}
+
+/* Two lines for the name, one for the credit: cards in a row keep one rhythm. */
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--text-label);
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.subtitle,
+.note {
+  overflow: hidden;
+  font-size: var(--text-caption);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subtitle {
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  color: var(--ink-tertiary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card:hover .cover,
+  .frame:hover .cover {
+    box-shadow: 0 0 0 1px var(--hairline), var(--shadow-2);
+  }
+
+  .card:hover .title,
+  .frame:hover .title {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}

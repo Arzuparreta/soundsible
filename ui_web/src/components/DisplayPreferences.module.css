@@ -151,7 +151,7 @@
 }
 
 .range:focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: var(--focus-ring);
   outline-offset: 3px;
   border-radius: var(--radius-full);
 }

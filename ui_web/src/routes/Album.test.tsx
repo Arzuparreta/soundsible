@@ -86,6 +86,17 @@ function navigateTo(path: string) {
 
 const headerCover = () => document.querySelector('[data-testid="collection-header-cover"] img');
 
+/** The library filter chip: pressed while the page shows the songs you own. */
+function libraryChip() {
+  return screen.getByRole('button', { name: /^My library/ });
+}
+function shownScope() {
+  return libraryChip().getAttribute('aria-pressed') === 'true' ? 'library' : 'discover';
+}
+function showScope(view: 'library' | 'discover') {
+  if (shownScope() !== view) fireEvent.click(libraryChip());
+}
+
 describe('Album route', () => {
   beforeEach(() => {
     setLocale('en');
@@ -103,7 +114,7 @@ describe('Album route', () => {
     renderAt('/album/Record?artist=Band&view=library&album_id=al-1');
 
     const retry = await screen.findByRole('button', { name: 'Retry' });
-    expect(screen.getByRole('combobox', { name: 'Shown content' })).toHaveValue('library');
+    expect(shownScope()).toBe('library');
     expect(screen.queryByText('Catalog song 1')).toBeNull();
     // A matching title is not evidence of membership when the link named the record.
     expect(screen.queryByText('Owned one')).toBeNull();
@@ -125,10 +136,10 @@ describe('Album route', () => {
     expect(screen.getByText(trackCount(2))).toBeInTheDocument();
     expect(screen.queryByText(trackCount(12))).toBeNull();
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'Shown content' }), { target: { value: 'discover' } });
+    showScope('discover');
     expect(await screen.findByText(trackCount(12))).toBeInTheDocument();
     expect(screen.getByText('Catalog song 1')).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Shown content' })).toHaveValue('discover');
+    expect(shownScope()).toBe('discover');
     // Changing the shown mode is not a reason to ask the catalogue again.
     expect(apiMock.getAlbumProfile).toHaveBeenCalledTimes(1);
   });
@@ -219,7 +230,7 @@ describe('Album route', () => {
     expect(screen.getByRole('heading', { name: 'More by Band' })).toBeInTheDocument();
     expect(screen.getByText('Earlier LP')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'Shown content' }), { target: { value: 'library' } });
+    showScope('library');
     await screen.findByText('Owned one');
     expect(screen.queryByText('℗ Virgin Records')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'More by Band' })).toBeNull();

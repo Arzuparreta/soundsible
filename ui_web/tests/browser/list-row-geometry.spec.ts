@@ -109,9 +109,10 @@ test('mounted mixed results follow live density and desktop/mobile breakpoint ch
 
 test('collection search uses the full toolbar on desktop and opens from the app bar on phones', async ({ page, isMobile }) => {
   await mockLists(page);
-  const routes = ['/favourites', '/playlists', '/playlists/Halo',
+  const entities = ['/playlists/Halo',
     '/artist/Halo%20artista%200?view=library',
     '/album/Halo%20%C3%A1lbum?artist=Halo%20artista%200&view=library'];
+  const routes = ['/favourites', '/playlists', ...entities];
   if (!isMobile) routes.unshift('/songs');
   for (const route of routes) await test.step(route, async () => {
     await page.goto(`/player/#${route}`);
@@ -123,6 +124,24 @@ test('collection search uses the full toolbar on desktop and opens from the app 
       await command.tap();
       await expect(field).toBeFocused();
       await expect(command).toHaveAttribute('aria-expanded', 'true');
+      return;
+    }
+    if (entities.includes(route)) {
+      // An entity page keeps its field where the touch bar keeps search: on the
+      // row of Back, at the other end, on the page gutter.
+      const header = page.locator('main header').filter({ has: page.getByRole('searchbox') });
+      const field = header.getByRole('searchbox');
+      await expect(field).toBeVisible();
+      expect(await header.evaluate(element => {
+        const box = element.getBoundingClientRect();
+        const gutter = parseFloat(getComputedStyle(element).getPropertyValue('--gutter'));
+        const search = element.querySelector('input[type="search"]')!.closest('div')!.getBoundingClientRect();
+        const back = element.querySelector('button')!.getBoundingClientRect();
+        return {
+          end: Math.abs(search.right - (box.right - gutter)) <= 1,
+          row: Math.abs((search.top + search.bottom) / 2 - (back.top + back.bottom) / 2) <= 1,
+        };
+      })).toEqual({ end: true, row: true });
       return;
     }
     const toolbar = page.locator('main [data-page-toolbar]').filter({ has: page.getByRole('searchbox') });

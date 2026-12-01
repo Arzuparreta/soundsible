@@ -1,0 +1,110 @@
+/* Section (Section.tsx): every titled block of a browse or entity page. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xl);
+  min-width: 0;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+/* The command shares the heading's line while the heading keeps 12rem; past
+   that it moves under the heading rather than breaking a word. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs) var(--space-md);
+  min-height: var(--pill-h);
+}
+
+.headText {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--ink-primary);
+  font-size: var(--text-h2);
+  font-weight: var(--fw-bold);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.icon {
+  display: inline-flex;
+  margin-inline-end: var(--space-sm);
+  color: var(--ink-secondary);
+  vertical-align: -0.1em;
+}
+
+.title:focus { outline: none; }
+.title:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-width); border-radius: var(--radius-xs); }
+
+.note {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: var(--text-caption);
+  line-height: 1.4;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-xs);
+  /* The command's own padding, not the text, lines up with the column edge. */
+  margin-inline-end: calc(-1 * var(--space-sm));
+}
+
+/* Rows keep their text on the heading's edge; their hover surface reaches
+   past it by the same amount on both sides. */
+.rows {
+  --list-inline-padding: var(--space-sm);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-inline: calc(-1 * var(--space-sm));
+}
+
+/* An `a` on the web, a `button` on Android: both wear the same reset. */
+.action {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--pill-h);
+  padding: 0 var(--space-sm);
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: var(--text-label);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: color var(--dur-short) var(--ease-out), background var(--dur-short) var(--ease-out);
+}
+
+.action:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .action:hover {
+    color: var(--ink-primary);
+    background: var(--bg-hover);
+  }
+}

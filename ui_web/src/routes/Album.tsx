@@ -1,12 +1,13 @@
-import { CollectionToolbar } from '../components/CollectionToolbar';
 import { NoCollectionMatches, createCollectionSearch, type CollectionSearchState } from '../components/CollectionSearch';
 import { trackSearchFields } from '../lib/librarySearch';
-import { EntityHero, EntityMenuCover } from '../components/EntityHero';
+import { EntityHero, EntityMenuCover, entityLayout } from '../components/EntityHero';
 import { CollectionControl, EntityBookmarkButton } from '../components/CollectionControl';
 import Button from '../components/Button';
 import { CollectionActions } from '../components/CollectionActions';
 import { PlayIcon, menuIcons } from '../components/icons';
-import { EntityViewSelect } from '../components/EntityViewSelect';
+import { ActionButton } from '../design/ActionButton';
+import { Chip } from '../design/ChipGroup';
+import { sectionLayout } from '../design/Section';
 import { ArtistLinks, MusicLink } from '../components/MusicLinks';
 import { createEffect, createMemo, createResource, createSignal, For, on, Show, onCleanup } from 'solid-js';
 import { useParams, useNavigate, useSearchParams } from '@solidjs/router';
@@ -16,18 +17,18 @@ import { api } from '../lib/api';
 import { coverUrl, hasCoverArt, trackCoverUrl } from '../lib/media';
 import { createCatalogDownload } from '../lib/catalogDownload';
 import { trackCount } from '../lib/format';
-import { formatReleaseDate, formatTotalDuration } from '../lib/releaseFormat';
+import { formatRecordType, formatReleaseDate, formatTotalDuration } from '../lib/releaseFormat';
+import { albumRowCredit } from '../lib/rowCredit';
 import { shuffled } from '../lib/shuffle';
 import { albumPath, artistKey, artistPath, decodeArtistName, parseViewParams } from '../lib/artistRoute';
 import { t } from '../lib/i18n';
 import type { AlbumProfile, AlbumSummary, CatalogAlbum, CatalogItem, Track } from '../types/music';
 import type { PlaybackContextDescriptor } from '../lib/playbackQueue';
-import { useCatalogCollection, playCatalogItem, cancelCatalogResolve } from '../lib/catalogItem';
+import { useCatalogCollection, playCatalogItem, cancelCatalogResolve, itemArtist } from '../lib/catalogItem';
 import { startDjFromCatalog, startDjFromTracks } from '../lib/djStart';
 import { tracksByIds } from '../lib/catalogTracks';
 import styles from './Album.module.css';
-import hero from '../components/EntityHero.module.css';
-import { SkeletonRegion, SkeletonRows, SkeletonToolbar } from '../design/Skeleton';
+import { SkeletonRegion, SkeletonRows } from '../design/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 import { CatalogResultRow } from '../components/CatalogResultRow';
 import { ReleaseShelf } from '../components/ArtistDiscoveryView';
@@ -294,50 +295,32 @@ export default function Album() {
     destination: albumPath(title(), artistName(), { view: view(), albumId: viewParams().albumId, deezerId: viewParams().deezerId }),
   });
 
+  const libraryCount = () => membership.loading || membershipFailed() ? undefined : libraryTrackList().length;
+
   return (
     <div class="view">
       <div
         ref={(element) => registerPrimaryScroll(element, () => view() === 'library' ? !membership.loading : !profile.loading)}
-        class={hero.page}
+        class={entityLayout.page}
         data-primary-scroll
       >
-        <EntityHero name={displayTitle()} back={back} backLabel={t('album.ariaBack')} search={canSearch() ? search.reveal : undefined}
+        <EntityHero name={displayTitle()} kind={formatRecordType(currentProfile()?.record_type) || t('nowPlaying.contextKind.album')}
+          back={back} backLabel={t('album.ariaBack')} search={canSearch() ? search.reveal : undefined}
           openMenu={() => openCollectionMenu()}
-          corner={<EntityBookmarkButton entity={entity()} />}
           art={<EntityMenuCover name={displayTitle()} cover={cover()} onOpen={() => openCollectionMenu()} />}
-          metadata={<>
-            <ArtistLinks class={hero.credit} music={{ artist: displayArtist(), artists: displayArtists(), view: view(), artistId: membershipRead()?.album.album_artist_id ?? undefined }} />
-            <span class={hero.meta}>
-              <For each={metaParts()}>
-                {(part, idx) => (
-                  <>
-                    <Show when={idx() > 0}><span aria-hidden="true">·</span></Show>
-                    <span>{part}</span>
-                  </>
-                )}
-              </For>
-            </span>
-          </>}>
-          <div class={hero.toolbar} data-entity-toolbar>
-            <Show when={showToggle()} fallback={<span class={hero.context}>{t('album.discover')}</span>}>
-              <EntityViewSelect label={t('entityView.label')} value={view()} onChange={value => switchView(value as ViewMode)}
-                options={[
-                  { value: 'discover', label: t('album.discover') },
-                  { value: 'library', label: `${t('album.library')}${membership.loading || membershipFailed() ? '' : ` (${libraryTrackList().length})`}` },
-                ]} />
-            </Show>
+          credit={<ArtistLinks music={{ artist: displayArtist(), artists: displayArtists(), view: view(), artistId: membershipRead()?.album.album_artist_id ?? undefined }} />}
+          meta={metaParts()}
+          actions={<>
             <Show when={player().autoMode.active} fallback={
-              <button class={hero.play} type="button" aria-label={t('album.play')} title={t('album.play')} disabled={!playable()} onClick={playAll}>
-                <PlayIcon size={16} />
-                <span class={hero.primaryLabel}>{t('album.play')}</span>
-              </button>
+              <ActionButton tone="primary" icon={<PlayIcon size={16} />} label={t('album.play')} disabled={!playable()} onClick={playAll} />
             }>
-              <CollectionActions title={title()} iconOnlyOnMobile buttonClass={hero.play}
+              <CollectionActions title={title()}
                 tracks={view() === 'library' ? libraryTrackList() : undefined}
                 items={view() === 'library' ? undefined : tracklist()} />
             </Show>
+            <EntityBookmarkButton entity={entity()} />
             <CollectionControl
-              compact menuActions={() => [
+              menuActions={() => [
                 ...(!player().autoMode.active ? [
                   { icon: menuIcons.shuffle(), label: t('album.shuffle'), disabled: !playable(), onSelect: shuffle },
                   { icon: menuIcons.changeSession(), label: t('autoMode.startDj'), disabled: !playable(), onSelect: startAlbumDj },
@@ -348,54 +331,60 @@ export default function Album() {
               entity={entity()}
               tracklist={tracklist()}
               deezerId={viewParams().deezerId ?? currentProfile()?.deezer_id ?? undefined} />
-          </div>
-        </EntityHero>
-
-        <Show
-          when={view() === 'discover' && profile.loading && !currentProfile()}
-          fallback={
-            <Show
-              when={view() === 'library' || currentProfile()}
-              fallback={<EmptyState tone={profileError() ? 'danger' : undefined}>{profileError() ? t('common.loadFailed') : t('album.noTracklist')} <Show when={profileError()}><Button class={hero.retry} variant="secondary" size="sm" onClick={() => void retryProfile()}>{t('common.retry')}</Button></Show></EmptyState>}
-            >
-              <Show when={view() === 'discover'} fallback={
-                <Show when={!membershipFailed()} fallback={
-                  <EmptyState tone="danger">{t('common.loadFailed')} <Button class={hero.retry} variant="secondary" size="sm" onClick={() => void retryMembership()}>{t('common.retry')}</Button></EmptyState>
-                }>
-                  <Show when={!membership.loading && !state.loading} fallback={<SkeletonRegion><SkeletonToolbar /><SkeletonRows count={8} indexed decorative /></SkeletonRegion>}><LibraryView search={search} tracks={libraryTrackList()} context={albumContext('library')} /></Show>
-                </Show>
-              }>
-                <DiscoverView
-                  search={search}
-                  tracklist={tracklist()}
-                  label={currentProfile()?.label || ''}
-                  artistName={displayArtist()}
-                  moreByArtist={currentProfile()?.more_by_artist ?? []}
-                  saving={saving()}
-                  onPlayItem={(item, queue) => void playCatalogItem(item, queue, albumContext('discover'))}
-                  onSaveItem={saveItem}
-                />
-              </Show>
+            {/* Filters the page to the songs you own; off, it is the whole catalogue. */}
+            <Show when={showToggle()}>
+              <Chip pressed={view() === 'library'} count={libraryCount()}
+                onClick={() => switchView(view() === 'library' ? 'discover' : 'library')}>{t('album.library')}</Chip>
             </Show>
-          }
-        >
-          <SkeletonRegion>
-            <SkeletonToolbar />
-            <SkeletonRows count={8} indexed decorative />
-          </SkeletonRegion>
-        </Show>
+          </>}
+        />
+
+        <div class={entityLayout.body}>
+          <Show
+            when={view() === 'discover' && profile.loading && !currentProfile()}
+            fallback={
+              <Show
+                when={view() === 'library' || currentProfile()}
+                fallback={<EmptyState tone={profileError() ? 'danger' : undefined}>{profileError() ? t('common.loadFailed') : t('album.noTracklist')} <Show when={profileError()}><Button class={entityLayout.retry} variant="secondary" size="sm" onClick={() => void retryProfile()}>{t('common.retry')}</Button></Show></EmptyState>}
+              >
+                <Show when={view() === 'discover'} fallback={
+                  <Show when={!membershipFailed()} fallback={
+                    <EmptyState tone="danger">{t('common.loadFailed')} <Button class={entityLayout.retry} variant="secondary" size="sm" onClick={() => void retryMembership()}>{t('common.retry')}</Button></EmptyState>
+                  }>
+                    <Show when={!membership.loading && !state.loading} fallback={<SkeletonRegion><div class={sectionLayout.rows}><SkeletonRows count={8} indexed decorative /></div></SkeletonRegion>}>
+                      <LibraryView search={search} tracks={libraryTrackList()} albumArtist={displayArtist()} context={albumContext('library')} />
+                    </Show>
+                  </Show>
+                }>
+                  <DiscoverView
+                    search={search}
+                    tracklist={tracklist()}
+                    label={currentProfile()?.label || ''}
+                    artistName={displayArtist()}
+                    moreByArtist={currentProfile()?.more_by_artist ?? []}
+                    saving={saving()}
+                    onPlayItem={(item, queue) => void playCatalogItem(item, queue, albumContext('discover'))}
+                    onSaveItem={saveItem}
+                  />
+                </Show>
+              </Show>
+            }
+          >
+            <SkeletonRegion>
+              <div class={sectionLayout.rows}><SkeletonRows count={8} indexed decorative /></div>
+            </SkeletonRegion>
+          </Show>
+        </div>
       </div>
     </div>
   );
 }
 
-function LibraryView(props: { search: CollectionSearchState; tracks: Track[]; context: PlaybackContextDescriptor }) {
+function LibraryView(props: { search: CollectionSearchState; tracks: Track[]; albumArtist: string; context: PlaybackContextDescriptor }) {
   return (
-    <div class={styles.contentView}>
-      <Show when={props.tracks.length > 0} fallback={<EmptyState>{t('album.empty')}</EmptyState>}>
-        <EntityTrackList search={props.search} tracks={props.tracks} context={props.context} />
-      </Show>
-    </div>
+    <Show when={props.tracks.length > 0} fallback={<EmptyState>{t('album.empty')}</EmptyState>}>
+      <EntityTrackList search={props.search} tracks={props.tracks} albumArtist={props.albumArtist} context={props.context} />
+    </Show>
   );
 }
 
@@ -413,28 +402,31 @@ function DiscoverView(props: {
   const tracks = search.filter(() => props.tracklist, trackSearchFields);
   const position = search.positions(() => props.tracklist);
   return (
-    <div class={styles.contentView}>
+    <div class={sectionLayout.stack}>
       <Show when={props.tracklist.length > 0} fallback={<EmptyState>{t('album.noTracklist')}</EmptyState>}>
-        <CollectionToolbar search={search} />
-        <Show when={tracks().length} fallback={<NoCollectionMatches />}>
-        <div class={styles.trackList}>
-          <For each={tracks()}>
-            {(item) => (
-              <CatalogResultRow
-                item={item}
-                index={position(item)}
-                active={isPlayingItem(item)}
-                saving={props.saving.has(item.id)}
-                onPlay={() => props.onPlayItem(item, tracks())}
-                onDownload={() => props.onSaveItem(item)}
-              />
-            )}
-          </For>
+        <div>
+          <Show when={tracks().length} fallback={<NoCollectionMatches />}>
+            <div class={sectionLayout.rows}>
+              <For each={tracks()}>
+                {(item) => (
+                  <CatalogResultRow
+                    item={item}
+                    index={position(item)}
+                    artwork={false}
+                    credit={albumRowCredit(itemArtist(item), props.artistName)}
+                    active={isPlayingItem(item)}
+                    saving={props.saving.has(item.id)}
+                    onPlay={() => props.onPlayItem(item, tracks())}
+                    onDownload={() => props.onSaveItem(item)}
+                  />
+                )}
+              </For>
+            </div>
+          </Show>
+          <Show when={props.label}>
+            <p class={styles.labelCredit}>℗ {props.label}</p>
+          </Show>
         </div>
-        </Show>
-      </Show>
-      <Show when={props.label}>
-        <p class={styles.labelCredit}>℗ {props.label}</p>
       </Show>
       <Show when={props.moreByArtist.length > 0 && props.artistName}>
         <ReleaseShelf

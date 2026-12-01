@@ -7,6 +7,7 @@ import { navigationItems, libraryViews } from '../components/primaryNavigation';
 import { registerPrimaryScroll } from '../lib/scrollHistory';
 import { reselectPrimaryTab } from '../lib/tabNavigation';
 import { t } from '../lib/i18n';
+import { Section, sectionLayout } from '../design/Section';
 import styles from './Home.module.css';
 
 const HomeNewReleases = lazy(() => import('../components/HomeNewReleases'));
@@ -35,13 +36,12 @@ export default function Home() {
     <Show when={!redirectTo()}>
       <div class="view">
         <ViewHeader title={t('nav.home')} onTitleTap={() => reselectPrimaryTab('/')} />
-        <div class={styles.body} ref={element => registerPrimaryScroll(element)} data-primary-scroll>
-          <section aria-label={t('savedEntities.library')} class={styles.library}>
-            <h2>{t('savedEntities.library')}</h2>
+        <div class={`${styles.body} ${sectionLayout.stack}`} ref={element => registerPrimaryScroll(element)} data-primary-scroll>
+          <Section title={t('savedEntities.library')}>
             <div class={styles.shortcuts}><For each={shortcuts}>{item =>
               <MusicLink path={item.href} class={styles.shortcut}><span aria-hidden="true">{item.icon()}</span>{item.label()}</MusicLink>
             }</For></div>
-          </section>
+          </Section>
           <SavedEntities />
           <HomeNewReleases />
         </div>

@@ -795,16 +795,15 @@ export const en = {
   migrate: {
     title: 'Import library',
   },
-  entityView: { label: 'Shown content' },
 
   artist: {
     ariaBack: 'Back',
     play: 'Play',
     shuffle: 'Shuffle',
     empty: 'You have no tracks by this artist in your library.',
-    discover: 'Full discography',
     library: 'My library',
     topTracks: 'Top tracks',
+    filterTopTracks: 'Filter top tracks',
     latestRelease: 'Latest release',
     albums: 'Albums',
     singlesEps: 'Singles & EPs',
@@ -817,7 +816,6 @@ export const en = {
     ariaBack: 'Back',
     play: 'Play',
     shuffle: 'Shuffle',
-    discover: 'Full album',
     library: 'My library',
     empty: 'No tracks from this album in your library.',
     noTracklist: 'No tracklist available for this album.',

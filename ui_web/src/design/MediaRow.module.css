@@ -102,12 +102,12 @@
   cursor: pointer;
 }
 .primary[aria-disabled='true'] { color: var(--ink-secondary); cursor: default; }
-.primary:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.primary:focus-visible { outline: var(--focus-ring); outline-offset: calc(-1 * var(--focus-ring-width)); }
 .edit { display: flex; gap: 4px; }
 .row[data-editing] { flex-wrap: wrap; height: auto; }
 .row[data-editing] .main { flex-basis: 100%; height: var(--row-h, 56px); }
 .row[data-editing] .edit { width: 100%; justify-content: flex-end; }
-.main:focus-visible, .menu:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.main:focus-visible, .menu:focus-visible { outline: var(--focus-ring); outline-offset: calc(-1 * var(--focus-ring-width)); }
 @media (hover: hover) and (pointer: fine) {
   .row:hover { background: var(--bg-hover); }
   .menu:hover, .primary:hover { background: var(--bg-elevated); }
@@ -117,8 +117,11 @@
 .titleButton { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; min-width: 0; }
 .titleButton::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-xs); }
 .titleButton:focus-visible { outline: none; }
-.titleButton:focus-visible::after { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.titleButton:focus-visible::after { outline: var(--focus-ring); outline-offset: calc(-1 * var(--focus-ring-width)); }
 .titleButton[aria-disabled="true"] { cursor: default; }
 .titleButton .title { display: block; }
 .meta { flex: none; pointer-events: none; }
 .meta a { position: relative; z-index: 1; pointer-events: auto; }
+
+/* A row without artwork shows its marks on their own. */
+.status { flex: none; display: grid; place-items: center; color: var(--accent-ink); }

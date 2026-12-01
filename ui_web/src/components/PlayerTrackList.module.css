@@ -498,8 +498,8 @@
 .cardExpand:focus-visible,
 .cardRemove:focus-visible,
 .switch:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-width);
 }
 
 .switch {
@@ -667,7 +667,7 @@
    those layers to themselves. */
 .main { position: relative; isolation: isolate; }
 .playButton { position: absolute; inset: 0; z-index: 1; border: 0; border-radius: inherit; background: transparent; color: inherit; cursor: pointer; }
-.playButton:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.playButton:focus-visible { outline: var(--focus-ring); outline-offset: calc(-1 * var(--focus-ring-width)); }
 .main a { position: relative; z-index: 2; }
 
 .trailing .menuButton {

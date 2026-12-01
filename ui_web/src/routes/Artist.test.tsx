@@ -125,6 +125,17 @@ async function navigateTo(path: string) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
+/** The library filter chip: pressed while the page shows the songs you own. */
+function libraryChip() {
+  return screen.getByRole('button', { name: /^My library/ });
+}
+function shownScope() {
+  return libraryChip().getAttribute('aria-pressed') === 'true' ? 'library' : 'discover';
+}
+function showScope(view: 'library' | 'discover') {
+  if (shownScope() !== view) fireEvent.click(libraryChip());
+}
+
 describe('Artist route view mode', () => {
   beforeEach(() => {
     setLocale('en');
@@ -214,7 +225,7 @@ describe('Artist route view mode', () => {
     renderAt('/artist/Stranger?view=library');
 
     await screen.findByText('You have no tracks by this artist in your library.');
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'discover' } });
+    showScope('discover');
     await screen.findByText('Stranger Hit');
   });
 
@@ -229,7 +240,7 @@ describe('Artist route view mode', () => {
     renderAt('/artist/Owned%20Artist?view=library&artist_id=ar-1');
 
     const retry = await screen.findByRole('button', { name: 'Retry' });
-    expect(screen.getByRole('combobox', { name: 'Shown content' })).toHaveValue('library');
+    expect(shownScope()).toBe('library');
     // Neither the catalogue listing nor a guess by name stands in for the answer.
     expect(screen.queryByText('Owned Artist Hit')).toBeNull();
     expect(screen.queryByText('Owned')).toBeNull();
@@ -237,7 +248,8 @@ describe('Artist route view mode', () => {
     fireEvent.click(retry);
     await screen.findByText('Owned');
     expect(apiMock.getLibraryArtist.mock.calls.map(([id]) => id)).toEqual(['ar-1', 'ar-1']);
-    expect(screen.getByRole('option', { name: 'My library (1)' })).toHaveProperty('selected', true);
+    expect(shownScope()).toBe('library');
+    expect(libraryChip()).toHaveTextContent('My library 1');
   });
 
   it('does not carry a failed catalog read into a name-only library link', async () => {
@@ -261,7 +273,7 @@ describe('Artist route view mode', () => {
     renderAt('/artist/Former?view=library&artist_id=ar-2');
 
     await screen.findByText('You have no tracks by this artist in your library.');
-    expect(screen.getByRole('combobox')).toHaveValue('library');
+    expect(shownScope()).toBe('library');
   });
 
   it('puts listening first and offers other matches in the shared sheet', async () => {
@@ -298,7 +310,7 @@ describe('Artist route view mode', () => {
 
     renderAt('/artist/Owned%20Artist?view=library');
     await screen.findByText('Owned');
-    fireEvent.change(screen.getByRole('combobox', { name: 'Shown content' }), { target: { value: 'discover' } });
+    showScope('discover');
 
     await screen.findByText('Owned Artist Hit');
     expect(screen.queryByRole('status', { name: 'Loading…' })).toBeNull();

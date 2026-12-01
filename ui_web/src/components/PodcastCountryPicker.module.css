@@ -12,6 +12,6 @@
 }
 .picker svg { width: var(--icon-md); height: var(--icon-md); pointer-events: none; }
 .picker select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.picker:focus-within { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.picker:focus-within { outline: var(--focus-ring); outline-offset: calc(-1 * var(--focus-ring-width)); }
 .picker:has(select:disabled) { opacity: 0.4; }
 @media (hover: hover) and (pointer: fine) { .picker:hover { background: var(--bg-hover); } }

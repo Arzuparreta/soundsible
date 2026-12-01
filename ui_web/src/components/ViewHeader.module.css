@@ -24,13 +24,10 @@
   white-space: nowrap;
 }
 
-.header { container-type: inline-size; padding: 4px 0 12px; background: none; gap: 8px; flex-wrap: wrap; }
+.header { padding: 4px 0 12px; background: none; gap: 8px; flex-wrap: wrap; }
 .header .heading { flex: 1; gap: 4px; align-items: flex-start; flex-direction: column; }
 .header .title { font-size: var(--text-title); }
 .header .actions { flex-wrap: wrap; gap: 4px; }
 .header button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 8px; border: 0; color: var(--ink-secondary); background: none; font: inherit; font-size: var(--text-caption); cursor: pointer; }
 .header button:disabled { opacity: .4; }
 .header button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
-/* A worded command's glyph gives way before the title does. Icon-only buttons
- * keep theirs; only the ones marked as carrying a label drop it. */
-@container (max-width: 360px) { .header [data-glyph-label] svg { display: none; } }

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, Match, on, onCleanup, onMount, Show, Switch, untrack } from 'solid-js';
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, untrack } from 'solid-js';
 import {
   collectionStep, discographyOf, jobMissingCount, jobReviewCount, jobRunning, saveCollection,
 } from '../lib/collection';
@@ -12,11 +12,9 @@ import { entitiesBusy, fillEntityCover, isEntitySaved, setEntitySaved, syncSaved
 import { toast } from '../lib/toast';
 import { ownedTrackForItem } from '../stores';
 import type { CatalogItem } from '../types/music';
-import { IconButton } from '../design/Control';
-import { CheckIcon, MoreIcon, PinIcon, menuIcons } from './icons';
-import { Spinner } from './Spinner';
+import { IconAction } from '../design/ActionButton';
+import { MoreIcon, PinIcon, menuIcons } from './icons';
 import { openActionMenu, type MenuAction } from './ActionMenu';
-import hero from './EntityHero.module.css';
 import styles from './CollectionControl.module.css';
 import { collectionArrivedCount as arrivedOf } from '../lib/collectionState';
 import { CollectionDownloadView } from './CollectionDownloadView';
@@ -31,7 +29,7 @@ const downloads = {
   artist: { get: api.getArtistDownload, start: api.startArtistDownload },
 };
 
-/** Icon-only bookmark toggle for the top-right corner of artist and album heroes. */
+/** The bookmark toggle among an artist's or an album's commands. */
 export function EntityBookmarkButton(props: { entity: SavedEntity }) {
   onMount(() => void syncSavedEntities());
   const saved = () => isEntitySaved(props.entity);
@@ -56,22 +54,22 @@ export function EntityBookmarkButton(props: { entity: SavedEntity }) {
     }
   };
   return (
-    <IconButton
-      class={hero.pin}
+    <IconAction
       label={label()}
-      title={label()}
       aria-pressed={saved()}
       aria-busy={changing() || undefined}
       disabled={entitiesBusy() || changing()}
       onClick={() => void toggleSaved()}
     >
       <PinIcon size={18} filled={saved()} />
-    </IconButton>
+    </IconAction>
   );
 }
 
-/** Overflow actions and active download status; bookmarking lives in EntityBookmarkButton. */
-export function CollectionControl(props: { entity: SavedEntity; deezerId?: string; tracklist?: CatalogItem[]; onMenuReady?: (open: () => void) => void; compact?: boolean; menuActions?: () => MenuAction[] }) {
+/** The options of an artist or an album, and the state of a download of it:
+ * a running download marks the button and opens its progress from the menu.
+ * Bookmarking lives in EntityBookmarkButton. */
+export function CollectionControl(props: { entity: SavedEntity; deezerId?: string; tracklist?: CatalogItem[]; onMenuReady?: (open: () => void) => void; menuActions?: () => MenuAction[] }) {
   onMount(() => {
     void syncSavedEntities();
     props.onMenuReady?.(openMenu);
@@ -186,13 +184,13 @@ export function CollectionControl(props: { entity: SavedEntity; deezerId?: strin
     : step() === 'review' ? t('collectionControl.review', { n: jobReviewCount(job()) })
       : step() === 'missing' ? t('collectionControl.missing', { n: jobMissingCount(job()) })
         : t('collectionControl.owned');
-  const menuLabel = () => props.compact && job()
+  const menuLabel = () => job()
     ? `${t('savedEntities.options')}: ${statusLabel()}` : t('savedEntities.options');
   const openMenu = () => openActionMenu({
     title: props.entity.name,
     actions: [
       ...(props.menuActions?.() ?? []),
-      ...(props.compact && job() ? [{ icon: menuIcons.download(), label: statusLabel(), onSelect: details }] : []),
+      ...(job() ? [{ icon: menuIcons.download(), label: statusLabel(), onSelect: details }] : []),
       ...(props.deezerId || (props.tracklist?.length ?? 0) > 0 ? [
         { icon: menuIcons.save(), label: t('collectionControl.addSongs'),
           disabled: starting() || changing(), onSelect: () => void addSongs() },
@@ -203,39 +201,13 @@ export function CollectionControl(props: { entity: SavedEntity; deezerId?: strin
   });
 
   return (
-    <span class={styles.control}>
-      <button type="button" class={styles.step} aria-label={menuLabel()} title={menuLabel()}
-        aria-haspopup="dialog" onClick={openMenu}><MoreIcon size={18} />
-        <Show when={props.compact && job() && step() !== 'owned'}><span class={styles.activity} aria-hidden="true" /></Show>
-      </button>
-      <Show when={props.compact && job()}><span class={styles.statusAnnouncement} role="status">{statusLabel()}</span></Show>
-      <Show when={!props.compact && job()}>
-        <Switch>
-          <Match when={step() === 'owned'}>
-            <span class={styles.step} data-step="owned" role="status" title={t('collectionControl.owned')}>
-              <CheckIcon size={18} /><span class={styles.label}>{t('collectionControl.owned')}</span>
-            </span>
-          </Match>
-          <Match when={step() === 'downloading'}>
-            <button type="button" class={styles.step} data-step="downloading" onClick={details}
-              aria-label={t('collectionControl.downloading', { done: arrived(), total: job()?.selected_track_count ?? total() })}>
-              <Spinner size={18} tone="download" />
-              <span class={styles.label}>{arrived()}/{job()?.selected_track_count ?? total()}</span>
-            </button>
-          </Match>
-          <Match when={step() === 'review'}>
-            <button type="button" class={styles.step} data-step="review" onClick={details}>
-              {t('collectionControl.review', { n: jobReviewCount(job()) })}
-            </button>
-          </Match>
-          <Match when={step() === 'missing'}>
-            <button type="button" class={styles.step} data-step="missing" onClick={details}>
-              {t('collectionControl.missing', { n: jobMissingCount(job()) })}
-            </button>
-          </Match>
-        </Switch>
-      </Show>
-    </span>
+    <>
+      <IconAction label={menuLabel()} aria-haspopup="dialog" onClick={openMenu}>
+        <MoreIcon size={18} />
+        <Show when={job() && step() !== 'owned'}><span class={styles.activity} aria-hidden="true" /></Show>
+      </IconAction>
+      <Show when={job()}><span class={styles.statusAnnouncement} role="status">{statusLabel()}</span></Show>
+    </>
   );
 }
 

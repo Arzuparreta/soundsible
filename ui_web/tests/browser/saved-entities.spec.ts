@@ -43,9 +43,10 @@ test('save artist and album, reload, browse, remove and undo without changing so
   const artistMore = page.locator('[data-entity-toolbar]').getByRole('button', { name: 'Opciones', exact: true });
   const artistCover = page.getByTestId('collection-header-cover');
   const [pinBox, moreBox, coverBox] = await Promise.all([artistPin.boundingBox(), artistMore.boundingBox(), artistCover.boundingBox()]);
-  expect(Math.abs((pinBox!.x + pinBox!.width / 2) - (moreBox!.x + moreBox!.width / 2))).toBeLessThanOrEqual(1);
+  // The bookmark is one of the page's commands: on their row, just before the options.
+  expect(Math.abs((pinBox!.y + pinBox!.height / 2) - (moreBox!.y + moreBox!.height / 2))).toBeLessThanOrEqual(1);
+  expect(pinBox!.x + pinBox!.width).toBeLessThanOrEqual(moreBox!.x);
   expect(pinBox!.y).toBeGreaterThan(coverBox!.y);
-  expect(pinBox!.y).toBeLessThan(moreBox!.y);
   await artistMore.click();
   await expect(page.getByRole('dialog').getByRole('button', { name: /marcadores/i })).toHaveCount(0);
   await page.keyboard.press('Escape');
@@ -75,7 +76,7 @@ test('save artist and album, reload, browse, remove and undo without changing so
   await saved.getByRole('link', { name: 'Ver todos: Álbumes', exact: true }).click();
   await expect(page.locator('[data-primary-scroll]')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  expect((await new AxeBuilder({ page }).include('section[aria-label="Álbumes"]').analyze()).violations).toEqual([]);
+  expect((await new AxeBuilder({ page }).include(`section[aria-labelledby="${await saved.getAttribute('aria-labelledby')}"]`).analyze()).violations).toEqual([]);
   await saved.getByRole('button', { name: 'Opciones: In Rainbows', exact: true }).click();
   // A button in the phone's sheet, a menu item in the desktop popover.
   const remove = page.locator('button').filter({ hasText: /^Quitar de marcadores/ });
@@ -166,7 +167,7 @@ test('every saved card is the same size, whatever the length of its name', async
     { kind: 'album', name: `${name} Live`, artist: name, destination: `/album/${encodeURIComponent(name)}?deezer_id=${index + 10}` },
   ]);
   await page.route('**/api/library/saved-entities', (route) => route.fulfill({ json: { entities } }));
-  const coverSizes = (region: string) => page.getByRole('region', { name: region, exact: true }).locator('article > a > div').evaluateAll(
+  const coverSizes = (region: string) => page.getByRole('region', { name: region, exact: true }).locator('article > a > :first-child').evaluateAll(
     (covers) => covers.map((cover) => `${Math.round(cover.getBoundingClientRect().width)}x${Math.round(cover.getBoundingClientRect().height)}`));
   await page.goto('/player/#/');
   for (const region of ['Artistas', 'Álbumes']) {

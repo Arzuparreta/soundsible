@@ -18,6 +18,17 @@
   min-width: 0;
 }
 
+.field[data-measure] {
+  flex-basis: 16rem;
+  max-width: 36rem;
+}
+
+.filters {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .meta {
   composes: count from '../design/CollectionMetadata.module.css';
   font-family: var(--font-mono);

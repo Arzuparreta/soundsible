@@ -1,18 +1,8 @@
-/* Album page content. The header lives in components/EntityHero.module.css. */
+/* The album page. Its header is EntityHero's. */
 
-.contentView {
-  min-width: 0;
-  overflow: visible;
-  padding-bottom: var(--space-md);
-}
-
-.trackList {
-  display: flex;
-  flex-direction: column;
-}
-
+/* The label, under the songs it published. */
 .labelCredit {
-  margin: var(--space-md) var(--gutter) 0;
+  margin: var(--space-md) 0 0;
   font-size: var(--text-caption);
   color: var(--ink-tertiary);
 }

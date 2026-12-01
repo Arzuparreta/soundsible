@@ -85,10 +85,10 @@ it('filters only the top tracks on screen and keeps their rank', () => {
   }));
   const view = render(() => {
     const search = createCollectionSearch();
-    return <ArtistDiscoveryView search={search} toolbar={search.reveal.desktopField()} artistName="Artist" topTracks={topTracks} loading={false}
+    return <>{search.reveal.desktopField()}<ArtistDiscoveryView search={search} artistName="Artist" topTracks={topTracks} loading={false}
     albums={[]} singlesEps={[]} related={[]}
     renderSong={(item, _index, _queue, rank) => <span data-rank={rank}>{item.title}</span>}
-    renderLink={link => <a href={link.entity.destination}>{link.children}</a>} />;
+    renderLink={link => <a href={link.entity.destination}>{link.children}</a>} /></>;
   });
   fireEvent.input(view.getByRole('searchbox'), { target: { value: 'echo' } });
   expect(view.getByText('Echo 9').getAttribute('data-rank')).toBe('9');

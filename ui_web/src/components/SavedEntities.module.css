@@ -1,9 +1,6 @@
-.section { min-width: 0; margin-bottom: var(--space-xl); }
-.header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-height: var(--control-h); }
-.header h2 { display: inline-flex; align-items: center; gap: var(--space-sm); margin: 0; font-size: var(--text-h2); }
-.pin { flex-shrink: 0; color: var(--ink-secondary); }
-.empty { color: var(--ink-secondary); font-size: var(--text-body); }
-.more { display: inline-flex; align-items: center; min-height: var(--control-h); color: var(--ink-secondary); flex-shrink: 0; }
+/* Bookmarked artists and albums (SavedEntityList.tsx). Sections, rails and
+   cards come from the design system; what is here is the card's options. */
+.empty { margin: 0; color: var(--ink-secondary); font-size: var(--text-body); }
 
 /* A failed read, said once for the whole collection. */
 .status {
@@ -12,7 +9,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-xs) var(--space-md);
-  margin: 0 0 var(--space-xl);
+  margin: 0;
   padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md);
   color: var(--ink-secondary);
   font-size: var(--text-body);
@@ -22,41 +19,10 @@
 }
 .status strong { color: var(--ink-primary); font-weight: var(--fw-semibold); }
 
-/* Laid out by the shared Rail; the options button hangs 10px below the card,
-   which the rail's padding covers. */
+/* The options button sits beside the card's text, which keeps clear of it.
+   It hangs 10px below the card; the rail's padding covers that. */
 .card { position: relative; min-width: 0; }
-/* A link shrinks to its name by default, and the cover's 100% with it: every
- * card would size to its title. */
-.card .link { display: block; color: inherit; text-decoration: none; }
-.cover {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 1;
-  margin-bottom: var(--space-xs);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-1);
-  overflow: hidden;
-  transition: box-shadow var(--dur-short) var(--ease-out), border-color var(--dur-short) var(--ease-out);
-}
-.round { border-radius: var(--radius-full); }
-@media (hover: hover) and (pointer: fine) {
-  .card .link:hover .cover { box-shadow: var(--shadow-2); border-color: var(--hairline-strong); }
-}
-
-/* Two lines of title and one of credit. The options button sits beside the
-   text, so the text keeps clear of it rather than of a wide reserved band. */
-.name, .credit { display: block; padding-right: 36px; overflow: hidden; overflow-wrap: anywhere; line-height: 1.3; }
-.name {
-  display: -webkit-box;
-  font-size: var(--text-label);
-  font-weight: var(--fw-semibold);
-  color: var(--ink-primary);
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-.credit { color: var(--ink-secondary); font-size: var(--text-caption); text-overflow: ellipsis; white-space: nowrap; }
+.withMenu { --media-card-text-end: 36px; }
 
 .menu {
   position: absolute;
@@ -76,6 +42,7 @@
 }
 /* The 44px touch target without a larger visual circle. */
 .menu::before { content: ''; position: absolute; inset: -4px; }
+.menu:focus-visible { outline: var(--focus-ring); outline-offset: calc(-1 * var(--focus-ring-width)); }
 @media (hover: hover) and (pointer: fine) {
   .menu:hover { color: var(--ink-primary); background: var(--bg-raised); }
 }

@@ -1,5 +1,4 @@
-import { CollectionToolbar } from '../components/CollectionToolbar';
-import { EntityHero } from '../components/EntityHero';
+import { EntityHero, entityLayout } from '../components/EntityHero';
 import { CollectionEmpty, createCollectionSearch } from '../components/CollectionSearch';
 import { trackSearchFields } from '../lib/librarySearch';
 import { collectionId, collectionIndex, resolveCollectionTracks } from '../lib/collectionIdentity';
@@ -8,19 +7,18 @@ import { useParams, useNavigate } from '@solidjs/router';
 import { actions, state, musicLibrary } from '../stores';
 import { player } from '../stores/player';
 import TrackList from '../components/TrackList';
-import { MoreIcon, PlayIcon } from '../components/icons';
+import { CheckIcon, MoreIcon, PlayIcon } from '../components/icons';
 import { CoverImage } from '../components/CoverImage';
 import { openPlaylistMenu } from '../components/playlistActions';
 import { trackCount } from '../lib/format';
+import { formatTotalDuration } from '../lib/releaseFormat';
 import { trackCoverUrl } from '../lib/media';
 import { pickPlaylistCoverTrack } from '../lib/playlists';
 import { NEUTRAL_COVER } from '../lib/cover';
 import { t } from '../lib/i18n';
-import hero from '../components/EntityHero.module.css';
 import { EmptyState } from '../components/EmptyState';
-import { SkeletonToolbar } from '../design/Skeleton';
 import { MusicReorderList } from '../components/MusicReorderList';
-import { Control } from '../design/Control';
+import { ActionButton, IconAction } from '../design/ActionButton';
 import { navigateBackOr } from '../lib/scrollHistory';
 import { playlistContext } from '../lib/playbackContext';
 
@@ -68,30 +66,26 @@ export default function PlaylistDetail() {
     });
 
   const back = () => navigateBackOr(navigate, '/playlists');
+  const duration = () => formatTotalDuration(tracks().reduce((sum, track) => sum + (track.duration ?? 0), 0));
   return (
-    <div class={`view ${hero.collection}`}>
-      <EntityHero name={name()} back={back} backLabel={t('playlistDetail.ariaBack')} variant="compact" search={canSearch() ? search.reveal : undefined}
-        art={<div class={hero.art} style={{ background: NEUTRAL_COVER }} aria-hidden="true">
+    <div class={`view ${entityLayout.collection}`}>
+      <EntityHero name={name()} kind={t('nowPlaying.contextKind.playlist')} compact back={back} backLabel={t('playlistDetail.ariaBack')}
+        search={canSearch() ? search.reveal : undefined}
+        art={<div class={entityLayout.art} style={{ background: NEUTRAL_COVER }} aria-hidden="true">
           <CoverImage src={cover()} eager />
-        </div>}>
-          <div class={hero.toolbar} data-entity-toolbar>
-            <Show when={editing() || !tracks().length}><span class={hero.context}>{trackCount(trackIds().length)}</span></Show>
-            <div class={hero.primaryActions}>
-              <button class={hero.play} type="button" onClick={playAll} disabled={tracks().length === 0}
-                aria-label={player().autoMode.active ? t('autoMode.startDj') : t('playlistDetail.play')}>
-                <PlayIcon size={16} />
-                <span class={hero.primaryLabel}>{player().autoMode.active ? t('autoMode.startDj') : t('playlistDetail.play')}</span>
-              </button>
-              <Show when={editing()}>
-                <Control class={hero.secondary} onClick={() => setEditing(false)}>{t('musicExplorer.done')}</Control>
-              </Show>
-            </div>
-              <button class={hero.options} type="button" aria-label={t('playlistDetail.ariaOptions')} aria-haspopup="dialog" onClick={openMenu}>
-                <MoreIcon size={20} />
-              </button>
-          </div>
-      </EntityHero>
-      <Show when={canSearch()} fallback={<Show when={!editing() && state.loading && !tracks().length}><SkeletonToolbar meta /></Show>}><CollectionToolbar search={search} meta={trackCount(trackIds().length)} /></Show>
+        </div>}
+        meta={[trackCount(trackIds().length), duration()]}
+        actions={<>
+          <ActionButton tone="primary" icon={<PlayIcon size={16} />} disabled={tracks().length === 0} onClick={playAll}
+            label={player().autoMode.active ? t('autoMode.startDj') : t('playlistDetail.play')} />
+          <Show when={editing()}>
+            <ActionButton icon={<CheckIcon size={16} />} label={t('musicExplorer.done')} onClick={() => setEditing(false)} />
+          </Show>
+          <IconAction label={t('playlistDetail.ariaOptions')} aria-haspopup="dialog" onClick={openMenu}>
+            <MoreIcon size={20} />
+          </IconAction>
+        </>}
+      />
       <Show when={editing()} fallback={<TrackList
         tracks={filteredTracks()}
         context={context()}

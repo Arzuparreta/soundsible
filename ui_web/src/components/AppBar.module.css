@@ -61,8 +61,8 @@
 .icon:focus-visible,
 .prominent:focus-visible,
 .titleButton:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .title {
@@ -212,8 +212,8 @@
 
 .command:focus-visible,
 .indicatorButton:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .command[data-command-tone='danger'] {
