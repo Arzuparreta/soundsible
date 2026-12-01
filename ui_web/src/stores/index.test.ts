@@ -3715,6 +3715,38 @@ describe('library folder scan', () => {
 });
 
 describe('download queue writes', () => {
+  it('keeps a row the socket updated while a queue snapshot was in flight', async () => {
+    let respond: (value: unknown) => void = () => {};
+    const { actions, state, applyDownloadEvent, api } = await loadStore({
+      getDownloadQueue: vi.fn().mockResolvedValue({ queue: [], is_processing: false }),
+    });
+    api.getDownloadQueue.mockReturnValueOnce(new Promise((resolve) => { respond = resolve; }));
+
+    // The reload an enqueue starts; the engine answers it before the job fails.
+    const reload = actions.loadDownloads();
+    applyDownloadEvent({ id: 'episode', status: 'failed', error: 'HTTP 503' });
+    applyDownloadEvent({ id: 'song', status: 'completed', track: { title: 'Song', artist: 'Artist' } } as never);
+    applyDownloadEvent({ id: 'late', status: 'pending' });
+    respond({ queue: [
+      { id: 'episode', status: 'pending' },
+      { id: 'song', status: 'downloading', progress_percent: 90 },
+      { id: 'other', status: 'downloading', progress_percent: 10 },
+    ], is_processing: true });
+    await reload;
+
+    expect(state.downloads.queue.map((item) => [item.id, item.status])).toEqual([
+      ['episode', 'failed'],
+      ['other', 'downloading'],
+      ['late', 'pending'],
+    ]);
+    expect(state.downloads.queue[0].error).toBe('HTTP 503');
+
+    // The next snapshot is not filtered by events that came before it.
+    api.getDownloadQueue.mockResolvedValueOnce({ queue: [{ id: 'other', status: 'failed' }], is_processing: false });
+    await actions.loadDownloads();
+    expect(state.downloads.queue.map((item) => [item.id, item.status])).toEqual([['other', 'failed']]);
+  });
+
   it('patches the retried row without disturbing its neighbours', async () => {
     const { actions, state, api } = await loadStore({
       getDownloadQueue: vi.fn().mockResolvedValue({
