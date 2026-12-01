@@ -1268,6 +1268,10 @@ export const en = {
     unsupported: 'This installation is updated by hand.',
     modified: 'This checkout has local changes, so it is updated by hand.',
     failed: 'Updating to {version} failed. The previous version is still running.',
+    check: 'Check for updates',
+    checking: 'Checking for updates…',
+    upToDate: 'You have the latest version.',
+    checkFailed: 'Could not reach GitHub. Try again later.',
   },
   djErrand: {
     route: 'Choose a song for this point in the route',

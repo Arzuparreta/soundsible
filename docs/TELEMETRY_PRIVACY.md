@@ -41,11 +41,11 @@ Unsent plays wait in `users/<account>/scrobble.sqlite3` under the
 
 To tell you about a newer release, the engine asks GitHub's public API
 (`api.github.com/repos/Arzuparreta/soundsible/releases/latest`) when it starts
-and again when someone opens **Settings → About**, at most once an hour,
-without credentials. GitHub sees the server's IP address and a
-`User-Agent: Soundsible` header, and nothing else: no account, library or
-listening data is sent. An `edge` image, which has no
-release number, also asks GitHub to compare the commit it was built from with
+and again when someone opens **Settings → About**, at most once every 8 hours,
+or at once when someone presses **Check for updates** there. It asks without
+credentials. GitHub sees the server's IP address and a `User-Agent: Soundsible`
+header, and nothing else: no account, library or listening data is sent. An
+`edge` image, which has no release number, also asks GitHub to compare the commit it was built from with
 that release (`api.github.com/repos/Arzuparreta/soundsible/compare/…`); that
 commit is public already. Updating from **Settings → About** also fetches the
 release tag from the checkout's own `origin`. The apps never ask GitHub: they

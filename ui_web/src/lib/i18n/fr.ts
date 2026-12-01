@@ -1275,6 +1275,10 @@ export const fr: Dict = {
     unsupported: "Cette installation se met à jour à la main.",
     modified: "Cette copie a des modifications locales : elle se met à jour à la main.",
     failed: "La mise à jour vers {version} a échoué. La version précédente fonctionne toujours.",
+    check: "Rechercher des mises à jour",
+    checking: "Recherche de mises à jour…",
+    upToDate: "Vous avez la dernière version.",
+    checkFailed: "Impossible de joindre GitHub. Réessayez plus tard.",
   },
   djErrand: {
     route: 'Choisissez un titre pour cette place du parcours',

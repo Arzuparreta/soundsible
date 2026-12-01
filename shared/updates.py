@@ -1,9 +1,9 @@
 """Tell the owner about a newer release, and install it where that is safe.
 
 The running engine asks GitHub for the newest release in the background when
-it starts and then at most once an hour, when the player asks (`status`).
-Releases often come out the same day; a longer interval left an engine
-started shortly before one silent until the next day. Every installation
+it starts and then at most once every 8 hours, when the player asks
+(`status`). **Check for updates** in Settings → About asks at once
+(`check_now`). Every installation
 shows that notice. Only one kind of installation installs the release itself:
 a git checkout without local changes, started by `run.py --daemon` on Linux or
 macOS. That covers a terminal, tmux, the menu and the systemd unit, because the
@@ -64,9 +64,13 @@ RELEASES_URL = f"{REPOSITORY_API}/releases/latest"
 #: Where the player sends an installation that is updated by hand.
 INSTALL_GUIDE = "https://github.com/Arzuparreta/soundsible/blob/main/docs/INSTALL.md#9-updating"
 DOCKER_GUIDE = "https://github.com/Arzuparreta/soundsible/blob/main/docs/DOCKER.md#update-or-restart-soundsible"
-CHECK_INTERVAL_SEC = 3600
+CHECK_INTERVAL_SEC = 8 * 3600
 #: After a failed check, try again sooner than the full interval.
-RETRY_INTERVAL_SEC = 600
+RETRY_INTERVAL_SEC = 3600
+#: A check asked for by hand waits this long after the previous one, so that
+#: pressing the button again and again stays inside GitHub's limit of 60
+#: unauthenticated requests an hour.
+MANUAL_GAP_SEC = 60
 JOURNAL_NAME = "soundsible-update.json"
 GIT_TIMEOUT_SEC = 120
 NPM_TIMEOUT_SEC = 900
@@ -77,6 +81,8 @@ _EDGE = re.compile(r"0\.0\.0-edge\+([0-9a-f]{7,40})")
 
 _latest: dict | None = None
 _next_check = 0.0
+_checked_at = 0.0
+_check_failed = False
 _checking = False
 _restart_supported = False
 _restart_requested = False
@@ -148,14 +154,17 @@ def _edge_lacks_release(tag: str, revision: str) -> bool:
 
 
 def _refresh() -> None:
-    global _latest, _next_check, _checking
+    global _latest, _next_check, _checked_at, _check_failed, _checking
     try:
         _latest = _fetch_latest()
+        _check_failed = False
         _next_check = time.time() + CHECK_INTERVAL_SEC
     except Exception as error:
         logger.info("Update check failed: %s", error)
+        _check_failed = True
         _next_check = time.time() + RETRY_INTERVAL_SEC
     finally:
+        _checked_at = time.time()
         _checking = False
 
 
@@ -166,6 +175,18 @@ def check_in_background() -> None:
         return
     _checking = True
     threading.Thread(target=_refresh, name="update-check", daemon=True).start()
+
+
+def check_now() -> dict:
+    """**Check for updates**: ask GitHub now instead of when the next check is due.
+
+    Within `MANUAL_GAP_SEC` of the previous check its answer stands. The answer
+    has `checking` set while GitHub has not replied yet.
+    """
+    global _next_check
+    if time.time() - _checked_at >= MANUAL_GAP_SEC:
+        _next_check = 0.0
+    return status()
 
 
 # ── The checkout ────────────────────────────────────────────────────────
@@ -270,6 +291,10 @@ def status() -> dict:
         "reason": reason,
         "error": error,
         "guide": DOCKER_GUIDE if _in_container() else INSTALL_GUIDE,
+        # `SOUNDSIBLE_UPDATE_CHECK` is off: the player offers no check.
+        "enabled": check_enabled(),
+        # The last attempt to reach GitHub failed; `latest` is older than it.
+        "check_failed": _check_failed,
         # The first answer after a start can come before GitHub's: ask again.
         "checking": _checking,
     }
