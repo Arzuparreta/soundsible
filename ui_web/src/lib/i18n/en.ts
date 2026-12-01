@@ -668,7 +668,6 @@ export const en = {
     tvUrlHint: 'Open {url} in your TV browser (click to copy)',
     tvApprove: 'Approve a TV sign-in code',
     tvApproveHint: 'Confirm a code shown on your TV to sign it into your account',
-    tvConnectHint: 'Opening Soundsible on a TV? Bookmark /tv/ on this station in your TV browser.',
     purgeTitle: 'Purge missing files',
     purgeMsg: 'Removes library tracks whose files no longer exist on disk.',
     purgeConfirm: 'Purge',

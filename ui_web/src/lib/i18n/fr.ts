@@ -669,7 +669,6 @@ export const fr: Dict = {
     tvUrlHint: 'Ouvrez {url} dans le navigateur TV (cliquer pour copier)',
     tvApprove: 'Approuver un code d’accès TV',
     tvApproveHint: 'Confirmez un code affiché sur votre téléviseur pour y connecter votre compte',
-    tvConnectHint: 'Vous ouvrez Soundsible sur une TV ? Ajoutez /tv/ aux favoris du navigateur TV.',
     purgeTitle: 'Purger les fichiers manquants',
     purgeMsg:
       'Retire de la bibliothèque les pistes dont les fichiers n’existent plus sur le disque.',

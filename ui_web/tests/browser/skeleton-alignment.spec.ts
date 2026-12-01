@@ -563,12 +563,18 @@ test.describe('skeleton alignment and scaling', () => {
 
     // 1. /downloads
     await page.goto('/player/#/downloads');
+    const dlScroll = page.locator('[data-primary-scroll]');
     const dlSkel = page.locator('[data-primary-scroll] [data-variant="download"] [data-skeleton-row]').first();
     await expect(dlSkel).toBeVisible();
     await settleFrames(page);
     await expectNoHorizontalOverflow(page);
+    const dlScrollBox = await measureBox(dlScroll);
     const dlSkelBox = await measureBox(dlSkel);
     expect(dlSkelBox.width).toBeLessThanOrEqual(722);
+    expect(dlSkelBox.top).toBeGreaterThan(dlScrollBox.top);
+    const scrollCenter = dlScrollBox.left + dlScrollBox.width / 2;
+    const skelCenter = dlSkelBox.left + dlSkelBox.width / 2;
+    expect(Math.abs(skelCenter - scrollCenter)).toBeLessThanOrEqual(2);
     dlGate.release();
     const dlLoaded = page.getByText('Downloading One', { exact: true });
     await expect(dlLoaded).toBeVisible();
@@ -582,7 +588,8 @@ test.describe('skeleton alignment and scaling', () => {
       }
       return (node ?? el).getBoundingClientRect();
     });
-    expect(Math.abs(dlSkelBox.left - dlLoadedRow.left)).toBeLessThanOrEqual(8);
+    expect(Math.abs(dlSkelBox.left - dlLoadedRow.left)).toBeLessThanOrEqual(2);
+    expect(Math.abs(dlSkelBox.width - dlLoadedRow.width)).toBeLessThanOrEqual(2);
 
     // 2. /settings/playback (no track cover bones!)
     await page.goto('/player/#/settings/playback');
@@ -659,6 +666,31 @@ test.describe('skeleton alignment and scaling', () => {
     await expect(albumLoaded).toBeVisible();
     await settleFrames(page);
     expectBoxClose(albumSkelBox, await measureBox(albumLoaded), ['left', 'top', 'width'], 4);
+  });
+
+  test('/downloads loading skeleton shares its horizontal centre with the empty state', async ({ page }) => {
+    await mockMusicEngine(page);
+    const dlGate = createGate();
+    await page.route((url) => url.pathname === '/api/downloader/queue' || url.pathname === '/api/downloader/queue/status', async (route) => {
+      await dlGate.wait();
+      await route.fulfill({ json: { queue: [], is_processing: false, logs: [] } });
+    });
+
+    await page.goto('/player/#/downloads');
+    const dlSkel = page.locator('[data-primary-scroll] [data-variant="download"] [data-skeleton-row]').first();
+    await expect(dlSkel).toBeVisible();
+    await settleFrames(page);
+    const skelBox = await measureBox(dlSkel);
+
+    dlGate.release();
+    const empty = page.locator('[data-primary-scroll] [role="status"]').first();
+    await expect(empty).toBeVisible();
+    await settleFrames(page);
+    const emptyBox = await measureBox(empty);
+
+    const skelCenter = skelBox.left + skelBox.width / 2;
+    const emptyCenter = emptyBox.left + emptyBox.width / 2;
+    expect(Math.abs(skelCenter - emptyCenter)).toBeLessThanOrEqual(2);
   });
 
   test('themes apply distinct skeleton tones and loading states pass WCAG 2 AA axe checks', async ({ page }) => {
