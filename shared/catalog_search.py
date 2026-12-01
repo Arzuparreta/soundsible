@@ -10,7 +10,7 @@ import logging
 import re
 import sqlite3
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextvars import copy_context
 from functools import lru_cache
 from heapq import nsmallest
@@ -80,6 +80,12 @@ _MUSICBRAINZ_HEADERS = {
     "Accept": "application/json",
 }
 _SEARCH_WORKERS = 5
+# Soft and hard budgets for the provider fan-out. Once at least one provider
+# has answered with results (typically library + Deezer in ~250 ms), stragglers
+# like MusicBrainz or a relayed YouTube search get up to the soft budget so a
+# single slow upstream never freezes the search bar for 7+ seconds.
+_SEARCH_PROVIDER_BUDGET_SEC = 2.5
+_SEARCH_PROVIDER_HARD_TIMEOUT_SEC = 6.0
 # Two rows that agree on artist and title but disagree on length by more than
 # this are different cuts, not duplicates.
 _DEDUPE_DURATION_TOLERANCE_SEC = 10
@@ -1236,19 +1242,41 @@ def _search_uncached(query: str, types: set[str], limit: int) -> dict[str, Any]:
         providers.append(("youtube", lambda: _youtube_search(query, limit)))
 
     provider_rows: dict[str, list[dict[str, Any]]] = {}
-    with ThreadPoolExecutor(max_workers=_SEARCH_WORKERS, thread_name_prefix="catalog-search") as executor:
+    executor = ThreadPoolExecutor(max_workers=_SEARCH_WORKERS, thread_name_prefix="catalog-search")
+    try:
         futures = {
             executor.submit(copy_context().run, fn): name
             for name, fn in providers
         }
-        for future in as_completed(futures):
+        pending = set(futures)
+        started = time.monotonic()
+        soft_deadline = started + _SEARCH_PROVIDER_BUDGET_SEC
+        hard_deadline = started + _SEARCH_PROVIDER_HARD_TIMEOUT_SEC
+        while pending:
+            has_results = any(provider_rows.values())
+            deadline = soft_deadline if has_results else hard_deadline
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            done, pending = wait(pending, timeout=remaining, return_when=FIRST_COMPLETED)
+            if not done:
+                if any(provider_rows.values()) or time.monotonic() >= hard_deadline:
+                    break
+                continue
+            for future in done:
+                name = futures[future]
+                try:
+                    provider_rows[name] = future.result()
+                except Exception as exc:
+                    logger.info("Catalog provider %s failed: %s", name, exc)
+                    failures.append({"source": name, "error": sanitize_cli_message(str(exc))})
+        for future in pending:
             name = futures[future]
-            try:
-                rows = future.result()
-                provider_rows[name] = rows
-            except Exception as exc:
-                logger.info("Catalog provider %s failed: %s", name, exc)
-                failures.append({"source": name, "error": sanitize_cli_message(str(exc))})
+            future.cancel()
+            logger.info("Catalog provider %s timed out after %.1fs", name, time.monotonic() - started)
+            failures.append({"source": name, "error": "timed out"})
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
 
     # Provider completion order is timing-dependent. Merge in a fixed public
     # order so even exact score ties cannot become account/device dependent.

@@ -204,6 +204,8 @@ def _resolve_probe(proxy: str, video_id: str) -> dict:
         import yt_dlp
     except ImportError as exc:
         return {"video_id": video_id, "status": "dependency_error", "error": str(exc)}
+    from shared.downloader.youtube.ytdlp import js_runtimes
+
     opts = {
         "quiet": True,
         "no_warnings": True,
@@ -213,6 +215,9 @@ def _resolve_probe(proxy: str, video_id: str) -> dict:
         "proxy": proxy,
         "extractor_args": {"youtube": {"player_client": ["default", "android", "ios"]}},
     }
+    runtimes = js_runtimes()
+    if runtimes:
+        opts["js_runtimes"] = runtimes
     started = time.monotonic()
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:

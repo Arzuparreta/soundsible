@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from typing import Any, Dict, Optional
 
@@ -12,9 +13,33 @@ from shared.stream_resolution import ResolvedStream, resolved_stream
 
 from .ids import watch_url
 from .web import reject_visitor_data, visitor_data
-from .ytdlp import YDL_FORMAT_AUDIO_PREVIEW, Cookies, apply_network_options, force_ipv4, yt_proxy
+from .ytdlp import YDL_FORMAT_AUDIO_PREVIEW, Cookies, apply_network_options, force_ipv4, js_runtimes, yt_proxy
 
 logger = logging.getLogger(__name__)
+
+# When `android_vr` degrades to a muxed format (itag 18) because yt-dlp skips
+# audio-only HTTPS formats without a PO token, retrying it on every track burns
+# ~2 s per click. Cool down the fast path per egress so subsequent resolutions
+# go straight to the audio-only fallback until the window elapses.
+_FAST_PATH_DEGRADED_COOLDOWN_SEC = 900.0
+_fast_path_cooldown_lock = threading.Lock()
+_fast_path_cooldown_until: Dict[str, float] = {}
+
+
+def _fast_path_in_cooldown(egress_key: str) -> bool:
+    with _fast_path_cooldown_lock:
+        return time.monotonic() < _fast_path_cooldown_until.get(egress_key, 0.0)
+
+
+def _mark_fast_path_degraded(egress_key: str) -> None:
+    with _fast_path_cooldown_lock:
+        _fast_path_cooldown_until[egress_key] = time.monotonic() + _FAST_PATH_DEGRADED_COOLDOWN_SEC
+
+
+def reset_fast_path_cooldown() -> None:
+    """Clear the fast-path degradation cooldown (for tests and explicit resets)."""
+    with _fast_path_cooldown_lock:
+        _fast_path_cooldown_until.clear()
 
 
 def _extract(
@@ -24,11 +49,12 @@ def _extract(
     egress: str,
     proxy_url: Optional[str] = None,
     require_audio_only: bool = False,
-) -> tuple[Optional[ResolvedStream], bool]:
-    """One extraction: the stream, or None and whether the failure was hard.
+) -> tuple[Optional[ResolvedStream], bool, bool]:
+    """One extraction: `(stream, hard_error, degraded_muxed)`.
 
     A hard failure is one no other client or cookie can fix, so the caller
-    stops instead of trying the next attempt.
+    stops instead of trying the next attempt. `degraded_muxed` signals that
+    `require_audio_only` rejected a muxed fallback (typically itag 18).
     """
     started = time.monotonic()
     try:
@@ -37,11 +63,11 @@ def _extract(
     except Exception as exc:
         msg = str(exc) or exc.__class__.__name__
         if "Requested format is not available" in msg or "Sign in to confirm" in msg:
-            return None, False
+            return None, False, False
         logger.warning("[Preview] yt-dlp extract failed for %s: %s", video_id, msg[:300])
-        return None, True
+        return None, True, False
     if not isinstance(info, dict) or not info:
-        return None, False
+        return None, False, False
     # Optional references survive the signed URL's shorter cache lifetime.
     try:
         from .artwork import candidates
@@ -62,14 +88,14 @@ def _extract(
             if isinstance(url, str) and url:
                 break
     if not isinstance(url, str) or not url:
-        return None, False
+        return None, False, False
     if require_audio_only and selected.get("vcodec") != "none":
         logger.info(
             "[Preview] Fast path for %s degraded to muxed format %s; using fallback clients",
             video_id,
             selected.get("format_id") or info.get("format_id") or "unknown",
         )
-        return None, False
+        return None, False, True
     return (
         resolved_stream(
             url,
@@ -77,6 +103,7 @@ def _extract(
             proxy_url=proxy_url,
             resolution_ms=round((time.monotonic() - started) * 1000),
         ),
+        False,
         False,
     )
 
@@ -107,6 +134,9 @@ def get_resolved_stream(
         "format": YDL_FORMAT_AUDIO_PREVIEW,
         "extractor_args": {"youtube": {"player_client": ["default", "android", "ios"]}},
     }
+    runtimes = js_runtimes()
+    if runtimes:
+        base_opts["js_runtimes"] = runtimes
     proxy = yt_proxy()
 
     # Fast path first. `android_vr` is the only client of the three below
@@ -118,7 +148,11 @@ def get_resolved_stream(
     #
     # Everything below stays as the fallback: this path leans on a session
     # identifier and a single client, and both are YouTube's to break.
-    visitor = visitor_data() if not skip_fast_path else None
+    visitor = (
+        visitor_data()
+        if not skip_fast_path and not _fast_path_in_cooldown(proxy)
+        else None
+    )
     if visitor:
         fast_opts: Dict[str, Any] = {
             **base_opts,
@@ -134,7 +168,7 @@ def get_resolved_stream(
             fast_opts["proxy"] = proxy
         elif force_ipv4():
             fast_opts["source_address"] = "0.0.0.0"
-        result, _hard_error = _extract(
+        result, _hard_error, degraded_muxed = _extract(
             video_id,
             fast_opts,
             egress="relay" if proxy else "direct",
@@ -146,6 +180,8 @@ def get_resolved_stream(
         # A rejected identifier looks like a hard error; drop it so the next
         # resolution fetches a fresh one instead of failing the same way.
         reject_visitor_data(visitor)
+        if degraded_muxed:
+            _mark_fast_path_degraded(proxy)
 
     def direct(**extra: Any) -> Dict[str, Any]:
         # Not `apply_network_options`: that injects the configured relay and
@@ -167,7 +203,7 @@ def get_resolved_stream(
         attempts.append((direct(cookiefile=cookie_file, source_address="0.0.0.0"), "direct", None))
 
     for opts, egress, proxy_url in attempts:
-        result, hard_error = _extract(video_id, opts, egress=egress, proxy_url=proxy_url)
+        result, hard_error, _degraded = _extract(video_id, opts, egress=egress, proxy_url=proxy_url)
         if hard_error:
             return None
         if result:

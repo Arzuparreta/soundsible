@@ -72,9 +72,11 @@ def downloader(monkeypatch, tmp_path):
     monkeypatch.setattr(yt_dlp, "YoutubeDL", _RecordingYDL)
     monkeypatch.delenv("SOUNDSIBLE_YT_PROXY", raising=False)
     web.reset_visitor_data()
+    streams.reset_fast_path_cooldown()
     dl = yd.YouTubeDownloader(output_dir=tmp_path)
     yield dl
     web.reset_visitor_data()
+    streams.reset_fast_path_cooldown()
 
 
 def _clients(opts):
@@ -244,3 +246,72 @@ def test_a_failed_identifier_lookup_is_not_fatal(monkeypatch):
     monkeypatch.setattr(web.requests, "get", boom)
 
     assert web.visitor_data() is None
+
+
+def test_muxed_degradation_cools_down_fast_path_for_subsequent_resolutions(downloader, monkeypatch):
+    """When android_vr degrades to muxed itag 18, subsequent resolutions on the
+    same egress should skip android_vr instead of burning ~2 s on every track."""
+    monkeypatch.setattr(streams, "visitor_data", lambda: "CgtEZWdyYWRlZA")
+    _RecordingYDL.responses = [
+        {"url": "https://cdn.invalid/itag18?expire=99999999999", "format_id": "18", "vcodec": "avc1.42001E"},
+        {"url": STREAM_URL, "format_id": "140", "vcodec": "none"},
+        {"url": STREAM_URL, "format_id": "140", "vcodec": "none"},
+    ]
+
+    first = downloader.get_resolved_stream(VID)
+    second = downloader.get_resolved_stream("kJQP7kiw5Fk")
+
+    assert first is not None and second is not None
+    assert len(_RecordingYDL.instances) == 3
+    assert _clients(_RecordingYDL.instances[0]) == ["android_vr"]
+    assert _clients(_RecordingYDL.instances[1]) == ["default", "android", "ios"]
+    assert _clients(_RecordingYDL.instances[2]) == ["default", "android", "ios"]
+
+
+def test_installed_js_runtimes_are_forwarded_to_ytdlp(downloader, monkeypatch):
+    from shared.downloader.youtube import ytdlp
+
+    monkeypatch.setattr(streams, "visitor_data", lambda: None)
+    monkeypatch.setattr(ytdlp.shutil, "which", lambda name: "/usr/bin/node" if name == "node" else None)
+
+    resolved = downloader.get_resolved_stream(VID)
+
+    assert resolved is not None
+    assert _RecordingYDL.instances[0].get("js_runtimes") == {"node": {}}
+
+
+def test_catalog_search_soft_deadline_does_not_block_on_stalled_provider(monkeypatch):
+    import threading
+    import time
+    from shared import catalog_search
+
+    release = threading.Event()
+    monkeypatch.setattr(catalog_search, "_SEARCH_PROVIDER_BUDGET_SEC", 0.15)
+    monkeypatch.setattr(catalog_search, "_SEARCH_PROVIDER_HARD_TIMEOUT_SEC", 1.0)
+    monkeypatch.setattr(catalog_search, "local_catalog", lambda q, limit: [])
+    monkeypatch.setattr(
+        catalog_search,
+        "_deezer_search",
+        lambda q, limit: [{
+            "id": "deezer:track:1",
+            "type": "track",
+            "title": "Lotus",
+            "artist": "Soen",
+            "source": "deezer",
+            "score": 100.0,
+        }],
+    )
+    monkeypatch.setattr(catalog_search, "_deezer_album_search", lambda q, limit: [])
+    monkeypatch.setattr(catalog_search, "_musicbrainz_search", lambda q, limit: (release.wait(2.0) and []) or [])
+    monkeypatch.setattr(catalog_search, "_youtube_search", lambda q, limit: [])
+
+    started = time.monotonic()
+    try:
+        body = catalog_search._search_uncached("soen lotus", {"all"}, 20)
+        elapsed = time.monotonic() - started
+    finally:
+        release.set()
+
+    assert elapsed < 0.8
+    assert any(item["id"] == "deezer:track:1" for item in body["items"])
+    assert {"source": "musicbrainz", "error": "timed out"} in body["partial_failures"]
