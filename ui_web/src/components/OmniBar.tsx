@@ -12,6 +12,7 @@ import { OmniSeek } from './OmniSeek';
 import { t } from '../lib/i18n';
 import { linkFits, linkReading, mbps, trackKbps } from '../lib/linkQuality';
 import { gainToVolumePosition, nudgeVolumeGain, volumePositionToGain } from '../lib/volumeScale';
+import { VOLUME_STEP } from '../lib/shortcuts';
 import { Control } from '../design/Control';
 import { connectLabel, openConnect } from './DeviceSheet';
 import { NextFilledIcon, OutputDeviceIcon, PauseFilledIcon, PlayFilledIcon, RefreshIcon, VolumeIcon } from './icons';
@@ -143,7 +144,7 @@ export function OmniBar() {
 
   const adjustVolumeByWheel = (e: WheelEvent) => {
     e.preventDefault();
-    const step = e.deltaY < 0 ? 0.05 : -0.05;
+    const step = e.deltaY < 0 ? VOLUME_STEP : -VOLUME_STEP;
     player().actions.setVolume(nudgeVolumeGain(audibleVolume(), step));
   };
 
@@ -254,7 +255,7 @@ export function OmniBar() {
       </Control>
 
       <Show when={player().can('transport.set_volume')}>
-        <div class={styles.soundBlade} style={volumeStyle()} onWheel={adjustVolumeByWheel}>
+        <div class={styles.soundBlade} style={volumeStyle()} onWheel={adjustVolumeByWheel} data-volume-control="">
           <Show when={player().can('transport.set_muted')}>
             <button
               class={styles.soundBtn}

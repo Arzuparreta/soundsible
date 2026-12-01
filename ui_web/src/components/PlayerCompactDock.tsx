@@ -184,6 +184,7 @@ export function PlayerCompactDock(props: {
             class={styles.dockVolume}
             ref={volumeRoot}
             data-no-surface-swipe=""
+            data-volume-control=""
           >
             <Control
               class={styles.dockIconBtn}

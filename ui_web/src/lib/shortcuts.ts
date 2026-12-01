@@ -17,7 +17,11 @@
 
 /** Seconds per arrow-key seek. */
 export const SEEK_STEP_SEC = 5;
-/** Volume delta per Shift+Arrow, as a fraction of perceptual slider travel. */
+/**
+ * Volume delta per Shift+Arrow (or bare Up/Down over a volume control), as a
+ * fraction of perceptual slider travel. The wheel over OmniBar's volume uses
+ * the same step.
+ */
 export const VOLUME_STEP = 0.05;
 
 /** What the shortcut table needs to know about the app right now. */
@@ -28,7 +32,15 @@ export interface ShortcutContext {
   nowPlayingOpen: boolean;
   /** Auto Mode can be toggled: a music track (not a podcast) is loaded. */
   autoModeAvailable: boolean;
+  /** The mouse pointer rests on a volume control (`VOLUME_CONTROL_SELECTOR`). */
+  volumeHovered: boolean;
 }
+
+/**
+ * Marks the element that counts as "the volume control" for hover keys: the
+ * whole badge (mute button, slider and value), not only the slider.
+ */
+export const VOLUME_CONTROL_SELECTOR = '[data-volume-control]';
 
 /** Everything a shortcut can do. The store binds these to real actions. */
 export interface ShortcutActions {
@@ -164,14 +176,16 @@ export function createShortcutHandler(
         else actions.seekBy(-SEEK_STEP_SEC);
         return;
       // Volume rides Shift+Arrow so the bare Up/Down keys still scroll the
-      // list the user is looking at.
+      // list the user is looking at — unless the pointer rests on a volume
+      // control, which says what the user means to change. Left/Right keep
+      // seeking either way.
       case 'ArrowUp':
-        if (!e.shiftKey) return;
+        if (!e.shiftKey && !ctx.volumeHovered) return;
         e.preventDefault();
         actions.nudgeVolume(VOLUME_STEP);
         return;
       case 'ArrowDown':
-        if (!e.shiftKey) return;
+        if (!e.shiftKey && !ctx.volumeHovered) return;
         e.preventDefault();
         actions.nudgeVolume(-VOLUME_STEP);
         return;

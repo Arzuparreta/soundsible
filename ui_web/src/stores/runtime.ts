@@ -14,7 +14,7 @@ import { takeConnectionFailures } from '../lib/connectionEvidence';
 import { recoverConnection } from '../lib/connectionRecovery';
 import { bustCovers } from "../lib/media";
 import { isPodcastTrack } from "../lib/track";
-import { createShortcutHandler } from "../lib/shortcuts";
+import { createShortcutHandler, VOLUME_CONTROL_SELECTOR } from "../lib/shortcuts";
 import { nudgeVolumeGain } from "../lib/volumeScale";
 import { ListeningLearning } from "../lib/listeningLearning";
 import { liveHandoffPending } from "../lib/liveHandoff";
@@ -608,7 +608,11 @@ export function createRuntime(ports: RuntimePorts, lifetime: RuntimeLifetime) {
       lifetime.listen(window, 'keydown', createShortcutHandler(() => ({
         autoModeActive: shown().autoMode.active,
         nowPlayingOpen: nowPlayingOpen(),
-        autoModeAvailable: !shown().playback.currentTrack || !isPodcastTrack(shown().playback.currentTrack!)
+        autoModeAvailable: !shown().playback.currentTrack || !isPodcastTrack(shown().playback.currentTrack!),
+        // Asked of the browser per key rather than tracked with pointer events:
+        // a control removed under the cursor, or a window left and re-entered,
+        // can never leave a stale "hovered" behind.
+        volumeHovered: document.querySelector(`${VOLUME_CONTROL_SELECTOR}:hover`) !== null
       }), {
         togglePlay: () => shown().actions.togglePlay(),
         // Auto Mode owns the queue: skipping has to go through the generated
