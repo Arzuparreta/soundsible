@@ -7,6 +7,7 @@ import { trackKeys } from "../lib/playbackIdentity";
 import { t as tr } from "../lib/i18n";
 import type { Track, SavedEntry } from "../types/music";
 import { state, setState } from "./core";
+import { beginQueueSnapshot } from "./downloads";
 import type { PlayerActions } from "./contracts";
 export interface DownloadActionsPorts {
   actions: Pick<PlayerActions, 'downloadTrack' | 'loadDownloads'>;
@@ -131,13 +132,14 @@ export function createDownloadActions(ports: DownloadActionsPorts, lifetime: Run
     },
     async loadDownloads(): Promise<boolean> {
       const isCurrent = lifetime.capture();
+      const snapshot = beginQueueSnapshot();
       try {
         const d = await api.getDownloadQueue();
         if (!isCurrent()) {
           return false;
         }
         setState('downloads', {
-          queue: d.queue ?? [],
+          queue: snapshot.apply(d.queue ?? []),
           isProcessing: !!d.is_processing
         });
         return true;
@@ -148,6 +150,8 @@ export function createDownloadActions(ports: DownloadActionsPorts, lifetime: Run
 
         // Engine down or unauthorized — leave whatever we have.
         return false;
+      } finally {
+        snapshot.end();
       }
     },
     retryDownload: (id: string) => changeAndReloadQueue(() => api.retryDownload(id)),

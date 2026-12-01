@@ -6,6 +6,7 @@
  * rather than rebuilding the queue array.
  */
 
+import { unwrap } from 'solid-js/store';
 import { setState, state } from './core';
 import { syncLibrarySoon } from './library';
 import { t as tr } from '../lib/i18n';
@@ -28,12 +29,48 @@ export function addRecentCompleted(entry: CompletedDownload): void {
   recentTimers.add(timer);
 }
 
+/** Ids the socket changed, one set per queue snapshot still in flight. */
+const snapshotsInFlight = new Set<Set<string>>();
+
+/**
+ * Start fetching a whole-queue snapshot. The engine computes it when the
+ * request arrives, so a row the socket updates before the response lands is
+ * newer in the store than in the snapshot: an episode whose download failed
+ * at once had its `failed` event overwritten by the `pending` row of the
+ * reload its own enqueue had started, and stayed "Downloading" until the
+ * page was reloaded. `apply` keeps those rows as the socket left them.
+ */
+export function beginQueueSnapshot(): { apply(queue: DownloadQueueItem[]): DownloadQueueItem[]; end(): void } {
+  const touched = new Set<string>();
+  snapshotsInFlight.add(touched);
+  return {
+    apply(queue) {
+      if (!touched.size) return queue;
+      const live = new Map(unwrap(state.downloads.queue).map((item) => [item.id, item]));
+      const merged: DownloadQueueItem[] = [];
+      for (const item of queue) {
+        if (!touched.has(item.id)) merged.push(item);
+        // Absent from the live queue: the socket reported it completed.
+        else if (live.has(item.id)) merged.push({ ...item, ...live.get(item.id) });
+      }
+      const listed = new Set(queue.map((item) => item.id));
+      for (const id of touched) {
+        const row = live.get(id);
+        if (row && !listed.has(id)) merged.push({ ...row });
+      }
+      return merged;
+    },
+    end() { snapshotsInFlight.delete(touched); },
+  };
+}
+
 /** Merge one `downloader_update` socket payload into the live queue. Mirrors the
  * legacy `mergeDownloaderEvent`: completed items leave the queue; unknown ids are
  * appended (covers events that arrive before the initial seed). */
 export function applyDownloadEvent(detail: DownloadEvent): void {
   const { id, status, track, ...rest } = detail;
   if (!id) return;
+  for (const touched of snapshotsInFlight) touched.add(id);
   if (status === 'completed') {
     const finished = state.downloads.queue.find((i) => i.id === id);
     setState('downloads', 'queue', (q) => q.filter((i) => i.id !== id));
