@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
@@ -10,6 +11,7 @@ _FALSE_ENV_VALUES = {"0", "false", "no", "off"}
 _SOCKET_TIMEOUT_DEFAULT = "30"
 _HTTP_CHUNK_SIZE_DEFAULT = "10M"
 _RETRY_SLEEP_DEFAULT = "exp=1:20"
+_JS_RUNTIME_CANDIDATES = ("deno", "node", "bun", "quickjs")
 
 # Prefer audio-only streams. If YouTube exposes only a progressive stream, choose
 # the smallest audio-bearing fallback instead of an unnecessarily large video.
@@ -36,6 +38,16 @@ def force_ipv4() -> bool:
     return (os.getenv("SOUNDSIBLE_YTDLP_FORCE_IPV4", "true") or "").strip().lower() not in _FALSE_ENV_VALUES
 
 
+def js_runtimes() -> Dict[str, Dict[str, Any]]:
+    """JS runtimes available on PATH for yt-dlp's YouTube JS challenge solver.
+
+    yt-dlp enables only `deno` by default; on servers that already ship `node`
+    (or `bun` / `quickjs`), exposing them lets yt-dlp solve YouTube's n-sig
+    challenge and select audio-only streams instead of degrading to muxed 360p.
+    """
+    return {name: {} for name in _JS_RUNTIME_CANDIDATES if shutil.which(name)}
+
+
 def apply_network_options(opts: Dict[str, Any]) -> Dict[str, Any]:
     """Route an in-process yt-dlp call through the relay, or over IPv4."""
     from shared.ffmpeg_runtime import apply_ytdlp_ffmpeg_options
@@ -45,6 +57,9 @@ def apply_network_options(opts: Dict[str, Any]) -> Dict[str, Any]:
         opts["proxy"] = proxy
     elif force_ipv4():
         opts["source_address"] = "0.0.0.0"
+    runtimes = js_runtimes()
+    if runtimes and "js_runtimes" not in opts:
+        opts["js_runtimes"] = runtimes
     apply_ytdlp_ffmpeg_options(opts)
     return opts
 
@@ -56,6 +71,8 @@ def add_cli_network_args(args: List[str]) -> None:
         args.extend(["--proxy", proxy])
     elif force_ipv4():
         args.append("--force-ipv4")
+    for runtime in js_runtimes():
+        args.extend(["--js-runtimes", runtime])
 
 
 def download_resilience_args() -> List[str]:

@@ -20,22 +20,33 @@ preview audio stays on the VPS and no longer needs the relay.
 Verified v1 requirements:
 
 - Linux and systemd on the relay and Station machines.
-- Tailscale connected on both machines.
+- Tailscale connected on both machines (signed into the same tailnet, with **key expiry disabled** on both machines in the Tailscale admin console so the VPS does not log out after 180 days).
+- A JavaScript runtime (`node` or `deno`) on `PATH` on the VPS so `yt-dlp` can solve YouTube's JS challenge and select audio-only streams instead of degrading to larger muxed 360p video streams.
 - The relay is bound only to its Tailscale IPv4.
 - The Station's Tailscale IPv4 is the relay's only allowed client.
 
 ## Install
 
-On the home PC, from its Soundsible checkout:
+1. **Connect both machines to Tailscale and disable key expiry**
+
+   Run `tailscale status` on both the VPS and the home PC to confirm both appear in the same tailnet and note their `100.x.y.z` IPv4 addresses. In the [Tailscale Machines console](https://login.tailscale.com/admin/machines), open the menu on both machines and select **Disable key expiry**. Without this, Tailscale logs out headless servers every 180 days and the relay stops working silently.
+
+2. **Install the relay on the home PC**
+
+   From the home PC's Soundsible checkout:
 
 ```bash
 sudo python3 run.py --relay install --station 100.x.y.z
 python3 run.py --relay status
 ```
 
-Replace `100.x.y.z` with the VPS Tailscale IPv4. The installer creates and
-enables `soundsible-relay.service`. It waits for `tailscaled.service` and for a
-usable tailnet address instead of failing repeatedly during boot.
+Replace `100.x.y.z` with the VPS Tailscale IPv4. If the VPS ever gets a new Tailscale IP (for example after re-authenticating Tailscale), re-run the installer with `--force` and the new IP:
+
+```bash
+sudo python3 run.py --relay install --station 100.new.vps.ip --force
+```
+
+The installer creates and enables `soundsible-relay.service`. It waits for `tailscaled.service` and for a usable tailnet address instead of failing repeatedly during boot.
 
 The installer inspects the machine before it writes anything, so it cannot take
 something another project already owns:
@@ -79,7 +90,7 @@ internet firewall.
 
 ## Verify
 
-Run the verifier on the VPS, where the relay sees the expected Station IP:
+Run the verifier on the VPS, where the relay sees the expected Station IP (use the Station's virtualenv Python if Soundsible is installed in a venv, e.g. `/root/soundsible/venv/bin/python`):
 
 ```bash
 python3 run.py --relay verify --proxy http://100.a.b.c:8888
@@ -123,11 +134,23 @@ operational counters. It contains no credentials.
 Check both ends separately:
 
 ```bash
+# On both machines: confirm Tailscale is logged in (not NeedsLogin / key expired)
+tailscale status
+
+# On the home PC:
 systemctl status soundsible-relay.service
 journalctl -u soundsible-relay.service -n 100 --no-pager
-tailscale ping 100.x.y.z
+
+# On the VPS:
+tailscale ping 100.a.b.c
+curl -s http://100.a.b.c:8888/healthz
 python3 run.py --relay verify --proxy http://100.a.b.c:8888
 ```
+
+Common causes:
+
+- **Tailscale `NeedsLogin` / key expired on the VPS:** Run `sudo tailscale up` on the VPS, complete login in the same tailnet, disable key expiry in the Tailscale console, and if the VPS received a new `100.x.y.z` IP, re-run `sudo python3 run.py --relay install --station <new-vps-ip> --force` on the home PC.
+- **Slow stream resolution or muxed 360p fallback:** Confirm `node --version` or `deno --version` succeeds on the VPS. Soundsible automatically passes installed JS runtimes (`deno`, `node`, `bun`, `quickjs`) to `yt-dlp` so it can resolve audio-only streams quickly.
 
 If an upgrade fails, restore the previous relay service or remove
 `SOUNDSIBLE_YT_PROXY` and restart the Station. Direct datacenter extraction may
