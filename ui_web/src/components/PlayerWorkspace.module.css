@@ -249,8 +249,8 @@
   }
 
   .panelGrip:focus-visible {
-    outline: 2px solid var(--accent-ink);
-    outline-offset: -2px;
+    outline: var(--focus-ring);
+    outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
   .panelGrip:active {

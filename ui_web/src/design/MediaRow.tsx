@@ -11,6 +11,9 @@ import { Spinner } from '../components/Spinner';
 import styles from './MediaRow.module.css';
 
 // Selection acknowledges a request; it does not claim that audio is audible.
+/** A fresh node per use: one element can only sit in one row. */
+const heart = () => <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M12 21s-7-4.35-9.5-8.5C.9 9.6 2.2 6 5.5 6 7.6 6 9 7.5 12 10c3-2.5 4.4-4 6.5-4 3.3 0 4.6 3.6 3 6.5C19 16.65 12 21 12 21z" /></svg>;
+
 const [requestedRow, setRequestedRow] = createSignal<symbol | null>(null);
 
 export interface MediaRowProps {
@@ -25,6 +28,8 @@ export interface MediaRowProps {
   music?: MusicLinkIntent;
   seed: string;
   cover?: string | null;
+  /** False where every row would show the same picture: an album's songs. */
+  artwork?: boolean;
   round?: boolean;
   index?: string | number;
   /** Functional metadata (e.g. cued), never another independent control. */
@@ -130,6 +135,11 @@ export function MediaRow(props: MediaRowProps) {
           aria-disabled={props.disabled || busy() || undefined}
           {...primaryTap}>{action().label}</Control>
       )}</Show>
+      {/* Without artwork the marks it would carry stand before the menu, so
+        * the menus still line up down the list. */}
+      <Show when={props.artwork === false && (busy() || favourite())}>
+        <span class={styles.status} aria-hidden="true">{busy() ? <span data-row-busy><Spinner size={18} /></span> : <span data-row-favourite>{heart()}</span>}</span>
+      </Show>
       <Show when={props.editing && props.editControls} fallback={<Show when={props.onMenu}>
         <IconButton class={styles.menu} data-row-menu data-pressable
           label={`${t('songRow.ariaMore')}: ${props.title}`} aria-haspopup="dialog" {...menuTap}>
@@ -140,16 +150,16 @@ export function MediaRow(props: MediaRowProps) {
       </Show>
       {/* Last in the row and hard against the screen edge, so the covers line
         * up as one column down the list. */}
-      <ArtworkSurface class={styles.cover} data-row-cover data-round={props.round ? '' : undefined}
-        seed={props.seed} src={props.cover} aria-hidden="true" {...coverTap}>
-        <Show when={busy()} fallback={<Show when={favourite()}>
-          <span class={styles.mark} data-row-favourite>
-            <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M12 21s-7-4.35-9.5-8.5C.9 9.6 2.2 6 5.5 6 7.6 6 9 7.5 12 10c3-2.5 4.4-4 6.5-4 3.3 0 4.6 3.6 3 6.5C19 16.65 12 21 12 21z" /></svg>
-          </span>
-        </Show>}>
-          <span class={styles.busy} data-row-busy><Spinner size={18} /></span>
-        </Show>
-      </ArtworkSurface>
+      <Show when={props.artwork !== false}>
+        <ArtworkSurface class={styles.cover} data-row-cover data-round={props.round ? '' : undefined}
+          seed={props.seed} src={props.cover} aria-hidden="true" {...coverTap}>
+          <Show when={busy()} fallback={<Show when={favourite()}>
+            <span class={styles.mark} data-row-favourite>{heart()}</span>
+          </Show>}>
+            <span class={styles.busy} data-row-busy><Spinner size={18} /></span>
+          </Show>
+        </ArtworkSurface>
+      </Show>
     </div>
   );
 }

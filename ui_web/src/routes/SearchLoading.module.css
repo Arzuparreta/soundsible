@@ -1,3 +1,4 @@
+/* Search placeholders (SearchLoading.tsx): the bones of the top result card. */
 .bone {
   display: block;
   overflow: hidden;
@@ -8,12 +9,12 @@
 .copy { flex: 1; }
 
 .title {
-  width: min(74%, 220px);
+  width: min(74%, 13.75rem);
   height: calc(var(--text-h2) * 0.8);
 }
 
 .sub {
-  width: min(48%, 140px);
+  width: min(48%, 8.75rem);
   height: calc(var(--text-label) * 0.72);
 }
 

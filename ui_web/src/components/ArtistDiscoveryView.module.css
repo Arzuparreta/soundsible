@@ -1,0 +1,108 @@
+/* An artist's discography (ArtistDiscoveryView.tsx), drawn by the web page
+   and by Android alike. Shelves and cards come from the design system; what
+   is here is the lead: the top tracks, and beside them on a wide pane the
+   latest release. */
+.lead {
+  container: artist-lead / inline-size;
+  min-width: 0;
+}
+
+.leadGrid {
+  display: grid;
+  gap: var(--space-2xl) var(--space-xl);
+  min-width: 0;
+}
+
+.popular,
+.latest {
+  min-width: 0;
+}
+
+/* The latest release, as a spotlight: a row card where it stacks under the
+   songs, the release's own column beside them where the pane is wide. */
+.latestCard {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  width: min(100%, 28rem);
+  padding: var(--space-sm);
+  color: inherit;
+  background: var(--bg-raised);
+  border: 1px solid var(--hairline-soft);
+  border-radius: var(--radius-md);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--dur-short) var(--ease-out), border-color var(--dur-short) var(--ease-out);
+}
+
+.latestCard:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-width);
+}
+
+.latestCover {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 4.5rem;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 1px var(--hairline-soft);
+}
+
+.latestBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.latestTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-primary);
+  font-size: var(--text-body);
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.latestMeta {
+  color: var(--ink-secondary);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .latestCard:hover {
+    background: var(--bg-hover);
+    border-color: var(--hairline);
+  }
+}
+
+/* A wide pane gives the latest release its own column beside the songs. */
+@container artist-lead (min-width: 46rem) {
+  .leadGrid:has(> .popular + .latest) {
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, 15rem);
+    align-items: start;
+  }
+
+  .popular + .latest .latestCard {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-md);
+    width: 100%;
+    padding: var(--space-md);
+  }
+
+  .popular + .latest .latestCover {
+    width: 100%;
+    border-radius: var(--radius-md);
+  }
+}

@@ -31,7 +31,8 @@ test('cached search returns fully painted without re-querying or fading', async 
     requests++;
     return route.fulfill({ json: { items: Array.from({ length: 40 }, (_, index) => ({ id: `artist:${index}`, type: 'artist', source: 'deezer', title: `Resultado estable ${index}`, external_ids: { deezer_artist_id: String(index) } })), sections: [] } });
   });
-  await page.goto('/player/#/search?q=stable');
+  // Filtered to artists, the forty results fill the browse grid, tall enough to scroll.
+  await page.goto('/player/#/search?q=stable&tab=artist');
   await expect(page.getByText('Resultado estable').first()).toBeVisible();
   const savedTop = await page.locator('[data-primary-scroll]').evaluate(async element => {
     element.scrollTop = 400;

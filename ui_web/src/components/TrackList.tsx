@@ -20,6 +20,20 @@ import { SkeletonRows } from './Skeleton';
 import { EmptyState } from './EmptyState';
 import { registerPrimaryScroll } from '../lib/scrollHistory';
 
+/** The menu of a song in the library, wherever a list of them shows it: the
+ * dialogs it can open, and a way to the song's artist and album. A list adds
+ * its own entries through `extra`, e.g. a playlist's "Remove from playlist". */
+export function openLibraryTrackMenu(track: Track, navigate: (path: string) => void, extra?: Partial<TrackMenuContext>, event?: MenuEvent) {
+  openTrackMenu(track, {
+    navigate,
+    music: trackMusic(track, 'library'),
+    onAddToPlaylist: openPlaylistPicker,
+    onEditMetadata: openMetadataEditor,
+    onPlayOnDevice: openPlayOnDevice,
+    ...extra,
+  }, event);
+}
+
 /**
  * Reusable virtualized song list. Shared by Library, Favourites and Search.
  * Reads playback/favourites/actions from the single store; only visible rows
@@ -41,19 +55,7 @@ export default function TrackList(props: {
 }) {
   let scrollRef: HTMLDivElement | undefined;
   const navigate = useNavigate();
-  const openMenu = (track: Track, ev?: MenuEvent) =>
-    openTrackMenu(
-      track,
-      {
-        navigate,
-        music: trackMusic(track, 'library'),
-        onAddToPlaylist: openPlaylistPicker,
-        onEditMetadata: openMetadataEditor,
-        onPlayOnDevice: openPlayOnDevice,
-        ...props.menu,
-      },
-      ev,
-    );
+  const openMenu = (track: Track, ev?: MenuEvent) => openLibraryTrackMenu(track, navigate, props.menu, ev);
 
   return (
     <div

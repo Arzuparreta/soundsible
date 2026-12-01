@@ -11,6 +11,7 @@ import { openMetadataEditor } from './MetadataEditor';
 import { openPlayOnDevice } from './DeviceSheet';
 import { createMemo, Show } from 'solid-js';
 import type { Track } from '../types/music';
+import { rowSubtitle, type RowCredit } from '../lib/rowCredit';
 import { t } from '../lib/i18n';
 import styles from './SongRow.module.css';
 import { ArtworkSurface } from '../design/Artwork';
@@ -31,6 +32,10 @@ export interface SongRowProps {
   index?: number;
   /** Resolved cover URL; falls back to track.cover, then a gradient placeholder. */
   cover?: string;
+  /** False where every row would show the same picture: an album's songs. */
+  artwork?: boolean;
+  /** What the second line names; the artist unless the page already says it. */
+  credit?: RowCredit;
   /** Optional compact type marker used by mixed result lists. */
   badge?: string;
   active?: boolean;
@@ -63,6 +68,7 @@ export default function SongRow(props: SongRowProps) {
   const keys = createMemo(() => trackKeys(props.track));
   const resolveEntry = () => savedFromTrack(props.track);
   const music = createMemo(() => props.music ?? trackMusic(props.track));
+  const credit = () => props.credit ?? 'artist';
 
   const onRowClick = () => {
     if (props.track.unavailable) return;
@@ -113,8 +119,10 @@ export default function SongRow(props: SongRowProps) {
       : props.track.title);
 
   return (
-    <Show when={!mobileListLayout()} fallback={<MusicListRow playback title={props.track.title} subtitle={props.track.artist} music={music()} seed={props.track.id}
-      cover={props.cover ?? props.track.cover} index={props.index} annotation={props.compact ? undefined : props.badge}
+    <Show when={!mobileListLayout()} fallback={<MusicListRow playback title={props.track.title}
+      subtitle={rowSubtitle(credit(), props.track)}
+      music={credit() === 'artist' ? music() : undefined} seed={props.track.id}
+      cover={props.cover ?? props.track.cover} artwork={props.artwork} index={props.index} annotation={props.compact ? undefined : props.badge}
       active={props.active} disabled={props.track.unavailable} busy={props.busy || (props.active && player().playback.isLoading)}
       // A compact row carries no collection marks — the same trim the desktop
       // row makes — so the shared row is told there is no entry to mark.
@@ -138,7 +146,9 @@ export default function SongRow(props: SongRowProps) {
       <Show when={props.index != null}>
         <span class={styles.index}>{props.index}</span>
       </Show>
-      <ArtworkSurface class={styles.cover} seed={props.track.id} src={props.cover ?? props.track.cover} aria-hidden="true" />
+      <Show when={props.artwork !== false}>
+        <ArtworkSurface class={styles.cover} seed={props.track.id} src={props.cover ?? props.track.cover} aria-hidden="true" />
+      </Show>
       <div class={styles.meta}>
         {/* WebKit suppresses text selection inside native buttons. Keep this
           * selectable title keyboard-operable, separate from the artist links. */}
@@ -150,7 +160,8 @@ export default function SongRow(props: SongRowProps) {
           {...tap}
           onKeyDown={onKeyDown}
           ><span class={styles.title}>{props.track.title}</span></span>
-        <ArtistLinks class={styles.artist} music={music()} />
+        <Show when={credit() === 'artist'}><ArtistLinks class={styles.artist} music={music()} /></Show>
+        <Show when={credit() === 'album' && props.track.album}><span class={styles.artist}>{props.track.album}</span></Show>
       </div>
       <Show when={props.badge && !props.compact}>
         <span class={styles.badge}>{props.badge}</span>

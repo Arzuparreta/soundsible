@@ -71,8 +71,7 @@
 }
 
 .title,
-.subtitle,
-.source {
+.subtitle {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -89,16 +88,10 @@
   font-size: var(--text-label);
 }
 
-.source,
 .duration {
   flex: none;
   color: var(--ink-tertiary);
   font-size: var(--text-caption);
-}
-
-.source {
-  max-width: 84px;
-  text-transform: capitalize;
 }
 
 .duration {
@@ -109,7 +102,6 @@
 }
 
 @media (max-width: 1023px) {
-  .source,
   .duration {
     display: none;
   }
@@ -117,7 +109,7 @@
 
 .titleButton { min-height: min(25px, calc(var(--row-h) - 28px)); display: block; width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .titleButton .title { display: block; }
-.titleButton:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.titleButton:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-width); }
 
 @media (hover: hover) and (pointer: fine) {
   .titleButton, .titleButton .title { -webkit-user-select: text; user-select: text; }

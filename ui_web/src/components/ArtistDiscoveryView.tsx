@@ -4,13 +4,15 @@ import { createMemo, createSignal, createUniqueId, For, Show, type JSX } from 's
 import type { AlbumSummary, ArtistSummary, CatalogItem } from '../types/music';
 import type { SavedEntity } from '../lib/savedEntityIdentity';
 import { albumPath, artistPath } from '../lib/artistRoute';
-import { coverGradient } from '../lib/cover';
 import { formatRecordType, formatReleaseDate } from '../lib/releaseFormat';
 import { t } from '../lib/i18n';
-import { CoverImage } from './CoverImage';
 import { EmptyState } from './EmptyState';
+import { CoverImage } from './CoverImage';
+import { coverGradient } from '../lib/cover';
 import { Rail } from '../design/Rail';
-import styles from '../routes/Artist.module.css';
+import { ExpandAction, Section, sectionLayout } from '../design/Section';
+import { mediaCard, MediaCardContent } from '../design/MediaCard';
+import styles from './ArtistDiscoveryView.module.css';
 
 export function formatFans(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
@@ -26,26 +28,24 @@ export function fansLabel(n: number): string {
 export interface ArtistDiscoveryLink { entity: SavedEntity; class: string; children: JSX.Element }
 
 /** Shelves longer than this offer "See all", which lays every card out in a grid. */
-export const SHELF_PEEK = 4;
+const SHELF_PEEK = 4;
+/** Top tracks shown before "See all" opens the rest. */
+const TOP_TRACKS_PEEK = 5;
 
 /** One discography shelf: a rail that "See all" opens into the browse grid. */
 function Shelf(props: { title: string; count: number; children: JSX.Element }) {
   const [open, setOpen] = createSignal(false);
   const id = createUniqueId();
-  return <section class={styles.section}>
-    <div class={styles.sectionHead}>
-      <h2 class={styles.sectionTitle}>{props.title}</h2>
-      <Show when={props.count > SHELF_PEEK}>
-        <button type="button" class={styles.shelfToggle} aria-expanded={open()} aria-controls={id}
-          aria-label={`${open() ? t('savedEntities.showLess') : t('searchHome.seeAll')}: ${props.title}`}
-          onClick={() => setOpen(value => !value)}>
-          {open() ? t('savedEntities.showLess') : t('searchHome.seeAll')}
-        </button>
-      </Show>
-    </div>
+  return <Section title={props.title}
+    action={props.count > SHELF_PEEK ? <ExpandAction open={open()} controls={id} section={props.title} onToggle={() => setOpen(value => !value)} /> : undefined}>
     <Rail id={id} expanded={open()}>{props.children}</Rail>
-  </section>;
+  </Section>;
 }
+
+const releaseEntity = (release: AlbumSummary, artistName: string): SavedEntity => ({
+  kind: 'album', name: release.title, artist: artistName, cover: release.cover,
+  destination: albumPath(release.title, artistName, { view: 'discover', deezerId: release.deezer_id }),
+});
 
 /** Reusable release shelf (Albums, Singles & EPs, More by artist) shared across web and Android. */
 export function ReleaseShelf(props: {
@@ -56,16 +56,9 @@ export function ReleaseShelf(props: {
 }) {
   return <Shelf title={props.title} count={props.releases.length}>
     <For each={props.releases}>{album => props.renderLink({
-      class: styles.albumCard,
-      entity: {
-        kind: 'album', name: album.title, artist: props.artistName, cover: album.cover,
-        destination: albumPath(album.title, props.artistName, { view: 'discover', deezerId: album.deezer_id }),
-      },
-      children: <>
-        <span class={styles.albumCover} style={{ background: coverGradient(album.title) }}><CoverImage src={album.cover} /></span>
-        <span class={styles.albumName}>{album.title}</span>
-        <span class={styles.albumCount}>{album.year ? `${album.year}` : ''}</span>
-      </>,
+      class: mediaCard.card,
+      entity: releaseEntity(album, props.artistName),
+      children: <MediaCardContent title={album.title} cover={album.cover} subtitle={album.year ? String(album.year) : undefined} />,
     })}</For>
   </Shelf>;
 }
@@ -74,7 +67,7 @@ export function ReleaseShelf(props: {
 export function ArtistDiscoveryView(props: {
   topTracks: CatalogItem[]; albums: AlbumSummary[]; singlesEps: AlbumSummary[]; related: ArtistSummary[];
   latestRelease?: AlbumSummary | null;
-  loading: boolean; artistName: string; search: CollectionSearchState; toolbar?: JSX.Element;
+  loading: boolean; artistName: string; search: CollectionSearchState;
   /** `index` is the row's 1-based place in `queue`, the rows on screen; `rank`
    * is its place among the top tracks, which filtering does not change. */
   renderSong: (item: CatalogItem, index: () => number, queue: () => CatalogItem[], rank: number) => JSX.Element;
@@ -82,51 +75,52 @@ export function ArtistDiscoveryView(props: {
 }) {
   const search = props.search;
   const topTracks = createMemo(() => props.topTracks.slice(0, 10));
-  const shown = search.filter(topTracks, trackSearchFields);
+  const matches = search.filter(topTracks, trackSearchFields);
   const rank = search.positions(topTracks);
+  const [allTracks, setAllTracks] = createSignal(false);
+  const tracksId = createUniqueId();
+  // A filter looks through all ten; otherwise the first five, until asked.
+  const shown = createMemo(() => allTracks() || search.query() ? matches() : matches().slice(0, TOP_TRACKS_PEEK));
   // One honest empty state for the whole profile rather than a "nothing here"
   // line under every heading.
   const nothing = () => !props.loading && !props.latestRelease && !props.topTracks.length && !props.albums.length
     && !props.singlesEps.length && !props.related.length;
   const latestMeta = (release: AlbumSummary) =>
     [formatRecordType(release.record_type || 'album'), formatReleaseDate(release.release_date, release.year)].filter(Boolean).join(' · ');
-  return <div class={styles.discoverView}>
-    <Show when={nothing()}><div class={styles.section}><EmptyState compact>{t('artist.noCatalogData')}</EmptyState></div></Show>
-    <Show when={props.latestRelease}>
-      {(latest) => (
-        <section class={styles.section} data-testid="artist-latest-release">
-          <div class={styles.sectionHead}>
-            <h2 class={styles.sectionTitle}>{t('artist.latestRelease')}</h2>
-          </div>
-          {props.renderLink({
-            class: styles.latestCard,
-            entity: {
-              kind: 'album', name: latest().title, artist: props.artistName, cover: latest().cover,
-              destination: albumPath(latest().title, props.artistName, { view: 'discover', deezerId: latest().deezer_id }),
-            },
-            children: <>
-              <span class={styles.latestCover} style={{ background: coverGradient(latest().title) }}>
-                <CoverImage src={latest().cover} />
-              </span>
-              <span class={styles.latestBody}>
-                <span class={styles.latestTitle}>{latest().title}</span>
-                <Show when={latestMeta(latest())}>{(meta) => <span class={styles.latestMeta}>{meta()}</span>}</Show>
-              </span>
-            </>,
-          })}
-        </section>
-      )}
-    </Show>
-    <Show when={topTracks().length > 0}>
-      <section class={`${styles.section} ${styles.topSection}`}>
-        <h2 class={styles.topTitle}>{t('artist.topTracks')}</h2>
-        {props.toolbar}
-        <Show when={shown().length} fallback={<NoCollectionMatches />}>
-          <div class={styles.trackList}>
-            <For each={shown()}>{(item, index) => props.renderSong(item, () => index() + 1, shown, rank(item))}</For>
-          </div>
+  return <div class={sectionLayout.stack}>
+    <Show when={nothing()}><EmptyState compact>{t('artist.noCatalogData')}</EmptyState></Show>
+    <Show when={topTracks().length || props.latestRelease}>
+      <div class={styles.lead}><div class={styles.leadGrid}>
+        <Show when={topTracks().length > 0}>
+          <Section title={t('artist.topTracks')} class={styles.popular}
+            action={topTracks().length > TOP_TRACKS_PEEK && !search.query()
+              ? <ExpandAction open={allTracks()} controls={tracksId} section={t('artist.topTracks')} onToggle={() => setAllTracks(value => !value)} />
+              : undefined}>
+            <Show when={shown().length} fallback={<NoCollectionMatches />}>
+              <div id={tracksId} class={sectionLayout.rows}>
+                <For each={shown()}>{(item, index) => props.renderSong(item, () => index() + 1, shown, rank(item))}</For>
+              </div>
+            </Show>
+          </Section>
         </Show>
-      </section>
+        <Show when={props.latestRelease}>
+          {(latest) => (
+            <Section title={t('artist.latestRelease')} class={styles.latest} data-testid="artist-latest-release">
+              {props.renderLink({
+                class: styles.latestCard,
+                entity: releaseEntity(latest(), props.artistName),
+                children: <>
+                  <span class={styles.latestCover} style={{ background: coverGradient(latest().title) }}><CoverImage src={latest().cover} /></span>
+                  <span class={styles.latestBody}>
+                    <span class={styles.latestTitle}>{latest().title}</span>
+                    <Show when={latestMeta(latest())}>{(meta) => <span class={styles.latestMeta}>{meta()}</span>}</Show>
+                  </span>
+                </>,
+              })}
+            </Section>
+          )}
+        </Show>
+      </div></div>
     </Show>
     <Show when={props.albums.length > 0}>
       <ReleaseShelf title={t('artist.albums')} artistName={props.artistName} releases={props.albums} renderLink={props.renderLink} />
@@ -136,10 +130,9 @@ export function ArtistDiscoveryView(props: {
     </Show>
     <Show when={props.related.length > 0}>
       <Shelf title={t('artist.related')} count={props.related.length}>
-        <For each={props.related}>{artist => props.renderLink({ class: styles.albumCard,
+        <For each={props.related}>{artist => props.renderLink({ class: mediaCard.card,
           entity: { kind: 'artist', name: artist.name, cover: artist.picture, destination: artistPath(artist.name, { view: 'discover', deezerId: artist.deezer_id }) },
-          children: <><span classList={{ [styles.albumCover]: true, [styles.roundCover]: true }} style={{ background: coverGradient(artist.name) }}><CoverImage src={artist.picture} /></span>
-            <span class={styles.albumName}>{artist.name}</span><span class={styles.albumCount}>{fansLabel(artist.nb_fans)}</span></> })}</For>
+          children: <MediaCardContent title={artist.name} cover={artist.picture} round subtitle={fansLabel(artist.nb_fans)} /> })}</For>
       </Shelf>
     </Show>
   </div>;

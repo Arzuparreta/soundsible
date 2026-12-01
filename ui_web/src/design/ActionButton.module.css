@@ -1,0 +1,146 @@
+/* A subject's commands (ActionButton.tsx): one row, one height, left to right
+   in order of importance; a filter chip that closes the row wraps under it
+   when the row is full. The bar measures itself, so a docked player that
+   narrows the pane folds the labels exactly as a phone does. Its thresholds
+   are in em of the label size, so they follow the interface size. */
+.bar {
+  container: action-bar / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  min-height: var(--control-h);
+  font-size: var(--text-label);
+}
+
+.action,
+.icon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  height: var(--control-h);
+  min-width: var(--control-h);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  font: inherit;
+  font-size: var(--text-label);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dur-short) var(--ease-out),
+    border-color var(--dur-short) var(--ease-out),
+    color var(--dur-short) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
+}
+
+.glyph {
+  display: inline-flex;
+  flex: none;
+}
+
+.glyph svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.primary {
+  color: var(--ink-on-accent);
+  background: var(--accent);
+}
+
+.secondary {
+  color: var(--ink-primary);
+  background: var(--bg-raised);
+  border-color: var(--hairline);
+}
+
+.icon {
+  color: var(--ink-secondary);
+  background: transparent;
+  border-color: var(--hairline);
+}
+
+.icon svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+/* A toggle that is on: a bookmarked page. A pressed chip (ChipGroup) wears
+   the same three colours. */
+.icon[aria-pressed='true'] {
+  color: var(--accent-ink);
+  background: var(--accent-faint);
+  border-color: var(--accent-soft);
+}
+
+.action:disabled,
+.icon:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.action:not(:disabled):active,
+.icon:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.action:focus-visible,
+.icon:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-width);
+}
+
+.primary,
+.secondary {
+  padding-inline: var(--space-lg);
+}
+
+/* Inside a narrow bar the labels fold away, the least important first; the
+   accessible name keeps them. Outside a bar a command keeps its label. */
+@container action-bar (max-width: 32em) {
+  .secondary {
+    padding-inline: 0;
+  }
+
+  .secondary .label {
+    display: none;
+  }
+}
+
+@container action-bar (max-width: 21em) {
+  .primary {
+    padding-inline: 0;
+  }
+
+  .primary .label {
+    display: none;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+
+  .secondary:hover:not(:disabled) {
+    background: var(--bg-hover);
+    border-color: var(--hairline-strong);
+  }
+
+  .icon:hover:not(:disabled) {
+    color: var(--ink-primary);
+    background: var(--bg-hover);
+  }
+
+  .icon[aria-pressed='true']:hover:not(:disabled) {
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+}

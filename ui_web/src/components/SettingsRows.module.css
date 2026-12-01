@@ -221,7 +221,7 @@
 }
 
 .switchInput:focus-visible + .switch {
-  outline: 2px solid var(--accent-ink);
+  outline: var(--focus-ring);
   outline-offset: 3px;
 }
 
@@ -259,7 +259,7 @@
 }
 
 .choiceInput:focus-visible ~ .radio {
-  outline: 2px solid var(--accent-ink);
+  outline: var(--focus-ring);
   outline-offset: 3px;
 }
 

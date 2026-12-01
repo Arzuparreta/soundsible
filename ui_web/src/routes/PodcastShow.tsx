@@ -1,14 +1,15 @@
-import { CollectionToolbar } from '../components/CollectionToolbar';
 import { desktopShell } from '../lib/shellLayout';
 import { NoCollectionMatches, createCollectionSearch } from '../components/CollectionSearch';
-import { EntityHero } from '../components/EntityHero';
+import { EntityHero, entityLayout } from '../components/EntityHero';
+import { ActionButton, IconAction } from '../design/ActionButton';
+import { Chip } from '../design/ChipGroup';
 import Button from '../components/Button';
 import { mobileListLayout } from '../lib/listLayout';
 import { MusicListRow } from '../components/MusicListRow';
 import { openContextMenu } from '../lib/contextMenu';
 import { openPlayOnDevice } from '../components/DeviceSheet';
 import { podcastEpisodeToTrack } from '../lib/track';
-import { CheckIcon, DownloadIcon, MoreIcon, RefreshIcon, menuIcons } from '../components/icons';
+import { CheckIcon, DownloadIcon, MoreIcon, RefreshIcon, SubscribeIcon, menuIcons } from '../components/icons';
 import { createEffect, createMemo, createResource, createSignal, on, onCleanup, Show } from 'solid-js';
 import { useParams, useNavigate, useSearchParams } from '@solidjs/router';
 import { api } from '../lib/api';
@@ -17,9 +18,8 @@ import { player } from '../stores/player';
 import { t } from '../lib/i18n';
 import type { PodcastEpisode, PodcastShowInfo, PodcastSubscription } from '../types/podcast';
 import styles from './PodcastShow.module.css';
-import hero from '../components/EntityHero.module.css';
 import { neutralCoverStyle } from '../lib/cover';
-import { SkeletonRegion, SkeletonRows, SkeletonToolbar } from '../design/Skeleton';
+import { SkeletonRegion, SkeletonRows } from '../design/Skeleton';
 import { SkeletonSurfaceRows } from '../design/SkeletonSurfaceRows';
 import { EmptyState } from '../components/EmptyState';
 import { CollectionRows } from '../components/CollectionView';
@@ -311,38 +311,27 @@ export default function PodcastShow() {
         {/* The show's header scrolls away with its episodes, as an album's
           * does, so a long feed gets the whole height once you are reading. */}
         <div ref={measureHeader}>
-        <EntityHero name={title()} back={back} backLabel={t('podcastShow.ariaBack')} variant="podcast" search={episodes().length ? search.reveal : undefined}
-          headerClass={styles.header}
-          art={<div class={hero.art} style={neutralCoverStyle(podcastArtwork(image(), HEADER_ARTWORK))} />}
-          metadata={<Show when={show()?.author}><span class={hero.credit}>{show()?.author}</span></Show>}>
-          <div class={`${hero.toolbar} ${styles.toolbar}`} data-entity-toolbar classList={{ [styles.followed]: !!sub() || !feedUrl() }}>
-            <button
-              class={styles.filter}
-              type="button"
-              aria-pressed={onlyDownloaded()}
-              onClick={() => setOnlyDownloaded((v) => !v)}
-            >
-              <Show when={onlyDownloaded()}><CheckIcon size={14} /></Show>
-              {t('podcastShow.downloadedOnly')}
-            </button>
+        <EntityHero name={title()} kind={t('nowPlaying.contextKind.podcast')} compact back={back} backLabel={t('podcastShow.ariaBack')}
+          search={episodes().length ? search.reveal : undefined}
+          class={styles.header}
+          art={<div class={entityLayout.art} style={neutralCoverStyle(podcastArtwork(image(), HEADER_ARTWORK))} />}
+          credit={show()?.author}
+          actions={<>
             <Show when={!sub() && feedUrl()}>
-              <button class={styles.follow} type="button" disabled={following()} aria-busy={following() || undefined} onClick={() => void follow()}>
-                {following() ? t('podcasts.subscribing') : t('podcasts.subscribe')}
-              </button>
+              <ActionButton tone="primary" icon={<SubscribeIcon size={16} />} busy={following()} disabled={following()}
+                label={following() ? t('podcasts.subscribing') : t('podcasts.subscribe')} onClick={() => void follow()} />
             </Show>
-            <button class={hero.options} type="button" aria-label={t('songRow.ariaMore')} aria-haspopup="dialog"
-              aria-busy={refreshing() || leaving() || undefined} onClick={showMenu}><MoreIcon size={20} /></button>
-          </div>
-        </EntityHero>
-        <Show when={episodes().length}>
-          <CollectionToolbar search={search} />
-        </Show>
+            <IconAction label={t('songRow.ariaMore')} aria-haspopup="dialog" aria-busy={refreshing() || leaving() || undefined} onClick={showMenu}>
+              <MoreIcon size={20} />
+            </IconAction>
+            <Chip pressed={onlyDownloaded()} onClick={() => setOnlyDownloaded((v) => !v)}>{t('podcastShow.downloadedOnly')}</Chip>
+          </>}
+        />
         </div>
         <Show
           when={!data.loading}
           fallback={
             <SkeletonRegion>
-              <SkeletonToolbar />
               <Show when={!mobileListLayout()} fallback={<SkeletonRows count={8} variant="media" decorative />}>
                 <SkeletonSurfaceRows coverClass={styles.epCover} rowClass={styles.ep} count={8} variant="episode" decorative />
               </Show>

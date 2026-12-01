@@ -19,8 +19,8 @@
 }
 
 .btn:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-width);
 }
 
 .btn:disabled {

@@ -789,16 +789,15 @@ export const zh: Dict = {
   migrate: {
     title: '导入资料库',
   },
-  entityView: { label: '显示内容' },
 
   artist: {
     ariaBack: '返回',
     play: '播放',
     shuffle: '随机播放',
     empty: '你的资料库中没有这位艺人的曲目。',
-    discover: '完整作品',
     library: '我的资料库',
     topTracks: '热门曲目',
+    filterTopTracks: '筛选热门曲目',
     latestRelease: '最新发布',
     albums: '专辑',
     singlesEps: '单曲和EP',
@@ -811,7 +810,6 @@ export const zh: Dict = {
     ariaBack: '返回',
     play: '播放',
     shuffle: '随机播放',
-    discover: '完整专辑',
     library: '我的资料库',
     empty: '你的资料库中没有这张专辑的曲目。',
     noTracklist: '没有这张专辑的曲目列表。',

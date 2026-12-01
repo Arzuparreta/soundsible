@@ -51,14 +51,15 @@ test('artist and album details stay neutral and leave tab memory intact', async 
   const homeTab = page.locator('[data-nav-href="/"]').filter({ visible: true });
   await expect(activeNav).toHaveCount(0);
 
-  const scope = page.getByRole('combobox', { name: 'Contenido mostrado' });
-  await scope.selectOption('discover');
+  const library = page.locator('[data-entity-toolbar]').getByRole('button', { name: /^Mi biblioteca/ });
+  await expect(library).toHaveAttribute('aria-pressed', 'true');
+  await library.click();
   await activate(page, page.getByRole('link', { name: 'Disco del catálogo', exact: true }), isMobile);
   await expect(page.getByRole('heading', { name: 'Disco del catálogo', exact: true })).toBeVisible();
   await expect(activeNav).toHaveCount(0);
 
   await page.goBack();
-  await expect(scope).toHaveValue('discover');
+  await expect(library).toHaveAttribute('aria-pressed', 'false');
   await expect(activeNav).toHaveCount(0);
 
   await activate(page, searchTab, isMobile);

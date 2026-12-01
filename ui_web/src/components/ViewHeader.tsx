@@ -11,6 +11,9 @@ export function ViewHeader(props: {
   title: string;
   meta?: JSX.Element;
   field?: JSX.Element;
+  /** Choices beside the field that narrow what it found; on every layout. */
+  filters?: JSX.Element;
+  fieldWidth?: 'fill' | 'measure';
   search?: SearchRevealState;
   actions?: JSX.Element;
   barActions?: AppBarAction[];
@@ -57,6 +60,7 @@ export function ViewHeader(props: {
   }
 
   return <Show when={field() || meta() || hasActions()}>
-    <PageToolbar field={field()} meta={meta()} actions={hasActions() ? actions() : undefined} />
+    <PageToolbar field={field()} filters={props.filters} fieldWidth={props.fieldWidth} meta={meta()}
+      actions={hasActions() ? actions() : undefined} />
   </Show>;
 }

@@ -6,7 +6,7 @@ import { createSearchReveal } from './SearchReveal';
 import { collectionSearchField } from './collectionSearchField';
 
 /** Filters available rows in place. The source array still owns their order and identity. */
-export function createCollectionSearch(placeholder?: Accessor<string>) {
+export function createCollectionSearch(placeholder?: Accessor<string | undefined>) {
   const [value, setValue] = createSignal('');
   const query = createMemo(() => normalizeLibraryQuery(value()));
 

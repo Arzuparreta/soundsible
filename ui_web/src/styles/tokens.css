@@ -121,6 +121,11 @@
   --radius-md: 14px;
   --radius-lg: 20px;
   --radius-full: 999px;
+
+  /* The keyboard focus ring: one width for every control, drawn in
+     --accent-ink, outside the control by the same distance. */
+  --focus-ring-width: 2px;
+  --focus-ring: var(--focus-ring-width) solid var(--accent-ink);
   /* Compatibility alias used by older player modules. */
   --radius-pill: var(--radius-full);
   /* The corner a panel gets: the player's workspace tiles, and the floating
@@ -169,9 +174,6 @@
   --glass-line: rgba(255, 255, 255, 0.09);
   --glass-rim: rgba(255, 255, 255, 0.08);
   --glass-filter: blur(22px) saturate(1.2);
-
-  /* Compatibility alias retained for modules authored before tokens.css settled. */
-  --accent-primary: var(--accent);
 
   /* ── Z-index scale (replaces legacy hard-coded chaos: 9999/1280/220…) ── */
   --z-base: 1;

@@ -1,19 +1,16 @@
-import { createSignal, Show } from 'solid-js';
+import { createSignal } from 'solid-js';
 import { player } from '../stores/player';
 import { useCatalogCollection } from '../lib/catalogItem';
 import { t } from '../lib/i18n';
 import type { CatalogItem, Track } from '../types/music';
+import { ActionButton } from '../design/ActionButton';
 import { PlayIcon } from './icons';
-import styles from './CollectionActions.module.css';
-import { Spinner } from './Spinner';
 
 /** A collection page's primary button during a DJ session: a collection is one
  * source for the DJ, so pressing it starts a new session from that collection.
  * Catalog songs are matched first, with the same resolver song rows use. */
 export function CollectionActions(props: {
   title: string;
-  buttonClass?: string;
-  iconOnlyOnMobile?: boolean;
   tracks?: Track[];
   items?: CatalogItem[];
 }) {
@@ -28,14 +25,8 @@ export function CollectionActions(props: {
       else player().actions.startDjSelection(props.tracks ?? [], props.title);
     } finally { setBusy(false); }
   };
-  const label = () => busy() ? t('collection.resolving') : t('autoMode.startDj');
   return (
-    <button class={props.buttonClass} classList={{ [styles.iconOnMobile]: props.iconOnlyOnMobile }} type="button" data-glyph-label disabled={busy() || !count()} aria-busy={busy()}
-      aria-label={label()} title={t('autoMode.startDj')} onClick={() => void start()}>
-      <span class={styles.content}>
-        <Show when={!busy()} fallback={<Spinner size={18} />}><PlayIcon size={16} /></Show>
-        <span class={styles.label}>{label()}</span>
-      </span>
-    </button>
+    <ActionButton tone="primary" icon={<PlayIcon size={16} />} busy={busy()} disabled={busy() || !count()}
+      label={busy() ? t('collection.resolving') : t('autoMode.startDj')} onClick={() => void start()} />
   );
 }

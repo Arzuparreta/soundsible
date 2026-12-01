@@ -176,8 +176,8 @@
   opacity: 0.72;
 }
 .item:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 /* Desktop rows keep the same icon axis and height at either rail width. */

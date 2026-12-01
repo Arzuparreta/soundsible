@@ -526,7 +526,7 @@
    overlay only ever received the taps that fell on the unpositioned title, which
    is why pressing the artwork did nothing at all. */
 .openButton { position: absolute; inset: 0; z-index: 1; border: 0; border-radius: inherit; background: transparent; color: inherit; cursor: pointer; }
-.openButton:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.openButton:focus-visible { outline: var(--focus-ring); outline-offset: calc(-1 * var(--focus-ring-width)); }
 /* One step above the overlay, so an artist link still wins where there is one.
    On touch there is none: OmniBar renders the artist as plain text below the
    desktop breakpoint, because the whole pill is one press to open the player. */
@@ -563,7 +563,7 @@
   inset: -4px 0 auto;
   height: 8px;
   border-radius: var(--radius-full);
-  outline: 2px solid var(--accent-ink);
+  outline: var(--focus-ring);
   pointer-events: none;
 }
 .seekControl[data-seeking] .progress { height: 3px; }

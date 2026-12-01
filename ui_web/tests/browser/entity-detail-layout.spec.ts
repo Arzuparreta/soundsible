@@ -17,6 +17,10 @@ const subscription = {
   author: 'Soundsible Sessions', rss_url: 'https://example.test/episodes.xml', image_url: null,
 };
 const rowSelector = '[data-music-list-row], [data-song-row], [data-catalog-row]';
+/** Where the first song may start at 360px, Spanish, Large: under the app
+ * bar, the artwork beside the name, the row of commands and, owned, the
+ * library chip wrapped under it. An artist's top tracks carry their heading. */
+const FIRST_ROW = { album: 340, artist: 425 };
 
 async function mockEntities(page: Page, albumTitle = ALBUM) {
   await mockMusicEngine(page);
@@ -69,6 +73,8 @@ async function mockEntities(page: Page, albumTitle = ALBUM) {
   return { reads, playbackRequests };
 }
 
+/** The commands share one row; a filter chip closes it, or wraps under it
+ * when the row has no room left. Nothing overflows the toolbar or the page. */
 async function expectSingleToolbar(page: Page) {
   const toolbar = page.locator('[data-app-outlet] [data-entity-toolbar]');
   await expect(toolbar).toHaveCount(1);
@@ -78,14 +84,26 @@ async function expectSingleToolbar(page: Page) {
     const box = element.getBoundingClientRect();
     const controlHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--control-h'));
     const errors: string[] = [];
-    if (box.height > controlHeight + 2) errors.push(`toolbar ${box.height}px exceeds one ${controlHeight}px row`);
-    const controls = [...element.querySelectorAll<HTMLElement>('button, select')]
+    const visible = [...element.querySelectorAll<HTMLElement>('button, select')]
       .filter(control => control.getBoundingClientRect().width > 0);
-    for (const control of controls) {
+    const commands = visible.filter(control => !control.hasAttribute('data-chip'));
+    const chips = visible.filter(control => control.hasAttribute('data-chip'));
+    const row = commands[0]?.getBoundingClientRect();
+    for (const control of commands) {
       const rect = control.getBoundingClientRect();
-      if (Math.abs((rect.top + rect.bottom) / 2 - (box.top + box.bottom) / 2) > 2) {
-        errors.push(`${control.getAttribute('aria-label') || control.textContent} is not on the toolbar row`);
+      if (row && Math.abs((rect.top + rect.bottom) / 2 - (row.top + row.bottom) / 2) > 2) {
+        errors.push(`${control.getAttribute('aria-label') || control.textContent} is not on the command row`);
       }
+      if (rect.height > controlHeight + 2) errors.push(`${control.getAttribute('aria-label')} is taller than one row`);
+    }
+    for (const chip of chips) {
+      const rect = chip.getBoundingClientRect();
+      const onRow = row && Math.abs((rect.top + rect.bottom) / 2 - (row.top + row.bottom) / 2) <= 2;
+      const under = row && rect.top >= row.bottom && Math.abs(rect.left - box.left) <= 1;
+      if (!onRow && !under) errors.push(`${chip.textContent} is neither on the command row nor first under it`);
+    }
+    for (const control of visible) {
+      const rect = control.getBoundingClientRect();
       if (rect.left < box.left - 1 || rect.right > box.right + 1) errors.push('control overflows toolbar');
     }
     if (document.documentElement.scrollWidth > innerWidth + 1) errors.push('horizontal document overflow');
@@ -121,24 +139,26 @@ for (const kind of ['album', 'artist'] as const) {
     await page.goto(`/player/#${path}`);
     const outlet = page.locator('[data-app-outlet]');
     await expect(outlet).toHaveCount(1);
-    await expect(outlet.locator(rowSelector)).toHaveCount(6);
+    // An artist leads with its first five top tracks; "Ver todos" opens the rest.
+    const shown = kind === 'album' ? 6 : 5;
+    await expect(outlet.locator(rowSelector)).toHaveCount(shown);
     const toolbar = await expectSingleToolbar(page);
     await expect(toolbar.getByRole('button', { name: 'Reproducir', exact: true })).toBeVisible();
     await expect(toolbar.getByRole('button', { name: /^Opciones/ })).toBeVisible();
-    const mode = toolbar.getByRole('combobox', { name: 'Contenido mostrado', exact: true });
-    await expect(mode).toHaveValue('discover');
-    await expect(mode.locator('option')).toHaveCount(2);
-    await expect(mode.locator('option[value="library"]')).toContainText('3');
-    // A second segment bar would recreate the rejected three-layer header.
+    // The songs you own are one filter chip that closes the command row; off,
+    // the page is the whole catalogue.
     const header = outlet.locator('header');
-    await expect(header.getByRole('button', { name: 'Descubrir', exact: true })).toHaveCount(0);
-    await expect(header.getByRole('button', { name: /^Mi biblioteca/ })).toHaveCount(0);
+    const library = toolbar.getByRole('button', { name: /^Mi biblioteca/ });
+    await expect(library).toHaveAttribute('aria-pressed', 'false');
+    await expect(library).toHaveText(/3/);
     const first = outlet.locator(rowSelector).first();
-    const field = page.getByRole('searchbox', { name: 'Filtrar esta lista' });
-    const search = page.locator('[data-app-bar]').getByRole('button', { name: 'Filtrar esta lista' });
+    // An artist's catalogue view filters its top tracks only, and says so.
+    const filterName = kind === 'album' ? 'Filtrar esta lista' : 'Filtrar canciones populares';
+    const field = page.getByRole('searchbox', { name: filterName });
+    const search = page.locator('[data-app-bar]').getByRole('button', { name: filterName });
     await expect(field).toHaveCount(0);
     await expect(first).toBeInViewport();
-    expect((await first.boundingBox())!.y).toBeLessThanOrEqual(kind === 'album' ? 280 : 320);
+    expect((await first.boundingBox())!.y).toBeLessThanOrEqual(kind === 'album' ? FIRST_ROW.album : FIRST_ROW.artist);
 
     await search.click();
     await expect(field).toBeFocused();
@@ -146,27 +166,25 @@ for (const kind of ['album', 'artist'] as const) {
     await expect(outlet.locator(rowSelector)).toHaveCount(1);
     await expect(outlet.getByText('Catalog song 3', { exact: true })).toBeVisible();
 
-    await mode.selectOption('library');
+    await library.click();
+    await expect(library).toHaveAttribute('aria-pressed', 'true');
     await expect(field).toHaveCount(0);
     await expect(page).toHaveURL(/view=library/);
     await expect(outlet.locator(rowSelector)).toHaveCount(3);
     await expect(outlet.getByText('Local song 1', { exact: true })).toBeVisible();
-    await mode.selectOption('discover');
+    await library.click();
+    await expect(library).toHaveAttribute('aria-pressed', 'false');
     await expect(page).toHaveURL(/view=discover/);
-    await expect(outlet.locator(rowSelector)).toHaveCount(6);
+    await expect(outlet.locator(rowSelector)).toHaveCount(shown);
     expect(fixture.reads[kind]).toBe(1);
     expect(fixture.playbackRequests).toEqual([]);
 
-    const pin = header.getByRole('button', { name: 'Añadir a marcadores', exact: true });
+    // The bookmark is one of the commands, just before the options.
+    const pin = toolbar.getByRole('button', { name: 'Añadir a marcadores', exact: true });
     await expect(pin).toBeVisible();
     const moreBtn = toolbar.getByRole('button', { name: /^Opciones/ });
-    const [pinBox, moreBox, artBox] = await Promise.all([
-      pin.boundingBox(),
-      moreBtn.boundingBox(),
-      header.getByTestId('collection-header-cover').boundingBox(),
-    ]);
-    expect(Math.abs((pinBox!.x + pinBox!.width / 2) - (moreBox!.x + moreBox!.width / 2))).toBeLessThanOrEqual(1);
-    expect(pinBox!.y).toBeGreaterThan(artBox!.y);
+    const [pinBox, moreBox] = await Promise.all([pin.boundingBox(), moreBtn.boundingBox()]);
+    expect(pinBox!.x + pinBox!.width).toBeLessThanOrEqual(moreBox!.x + 1);
 
     await moreBtn.click();
     const menu = page.getByRole('dialog');

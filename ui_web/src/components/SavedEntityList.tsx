@@ -3,11 +3,11 @@ import type { SavedEntity } from '../lib/savedEntityIdentity';
 import { t } from '../lib/i18n';
 import type { MenuEvent } from '../lib/menuEvent';
 import { MusicLink } from './MusicLinks';
-import { CoverImage } from './CoverImage';
-import { coverGradient } from '../lib/cover';
 import { IconButton } from '../design/Control';
-import { SkeletonCards, SkeletonHeading, SkeletonRegion } from '../design/Skeleton';
+import { SkeletonCards, SkeletonRegion } from '../design/Skeleton';
 import { Rail, railLayout } from '../design/Rail';
+import { Section, sectionLayout, SkeletonSection } from '../design/Section';
+import { mediaCard, MediaCardContent } from '../design/MediaCard';
 import { MoreIcon, PinIcon } from './icons';
 import Button from './Button';
 import styles from './SavedEntities.module.css';
@@ -30,7 +30,7 @@ export function SavedEntityList(props: SavedEntitiesProps & {
   const entries = createMemo(() => props.match ? props.entries.filter(props.match) : props.entries);
   const heading = (kind: SavedEntity['kind']) => t(kind === 'album' ? 'savedEntities.albums' : 'savedEntities.artists');
   const unifiedExpanded = () => Boolean(props.expanded && !props.kind);
-  return <div aria-busy={props.loading}>
+  return <div class={sectionLayout.stack} aria-busy={props.loading}>
     {/* One line for the whole collection, whichever rows are shown: a failed
       * read is said once, with its retry, and never mistaken for "nothing bookmarked". */}
     <Show when={props.failed}>
@@ -40,15 +40,13 @@ export function SavedEntityList(props: SavedEntitiesProps & {
       </p>
     </Show>
     <Show when={unifiedExpanded() && props.loading && !props.entries.length}>
-      <SkeletonRegion>
-        <div class={styles.section}>
-          <div class={styles.header}><SkeletonHeading size="h2" /></div>
+      <SkeletonRegion class={sectionLayout.stack}>
+        <SkeletonSection>
           <SkeletonCards count={6} shape="round" lines={1} class={railLayout.grid} decorative />
-        </div>
-        <div class={styles.section}>
-          <div class={styles.header}><SkeletonHeading size="h2" /></div>
+        </SkeletonSection>
+        <SkeletonSection>
           <SkeletonCards count={6} lines={2} class={railLayout.grid} decorative />
-        </div>
+        </SkeletonSection>
       </SkeletonRegion>
     </Show>
     <Show when={unifiedExpanded() && !entries().length && !props.loading && !props.failed}>
@@ -57,13 +55,9 @@ export function SavedEntityList(props: SavedEntitiesProps & {
     <For each={props.kind ? [props.kind] : ['artist', 'album'] as const}>{kind => {
       const matches = createMemo(() => entries().filter(entry => entry.kind === kind));
       return <Show when={(props.expanded && Boolean(props.kind)) || matches().length}>
-        <section class={styles.section} aria-label={heading(kind)}>
-          <div class={styles.header}>
-            <h2><PinIcon size={18} class={styles.pin} /><span>{heading(kind)}</span></h2>
-            <Show when={!props.expanded && !props.match && matches().length}>
-              <MusicLink class={styles.more} path={`/bookmarks/${kind === 'album' ? 'albums' : 'artists'}`} label={`${t('searchHome.seeAll')}: ${heading(kind)}`}>{t('searchHome.seeAll')}</MusicLink>
-            </Show>
-          </div>
+        <Section title={heading(kind)} icon={<PinIcon size={18} />} action={!props.expanded && !props.match && matches().length ? (
+          <MusicLink class={sectionLayout.action} path={`/bookmarks/${kind === 'album' ? 'albums' : 'artists'}`} label={`${t('searchHome.seeAll')}: ${heading(kind)}`}>{t('searchHome.seeAll')}</MusicLink>
+        ) : undefined}>
           <Show when={matches().length} fallback={<Show when={!props.loading && !props.failed} fallback={
             <Show when={props.expanded && props.loading && !props.entries.length}>
               <SkeletonCards count={12} shape={kind === 'artist' ? 'round' : 'square'} lines={kind === 'album' ? 2 : 1} class={railLayout.grid} />
@@ -74,18 +68,17 @@ export function SavedEntityList(props: SavedEntitiesProps & {
             <Rail expanded={props.expanded || !!props.match}>
               <For each={matches()}>{entry => {
                 const menu = props.onMenu ? (event?: MenuEvent) => props.onMenu?.(entry, event) : undefined;
-                return <article class={styles.card}>
-                  <MusicLink class={styles.link} path={entry.destination} label={entry.name} onOpen={props.onOpen} onMenu={menu}>
-                    <div class={styles.cover} classList={{ [styles.round]: entry.kind === 'artist' }} style={{ background: coverGradient(entry.name) }}><CoverImage src={entry.cover} /></div>
-                    <span class={styles.name}>{entry.name}</span>
-                    <Show when={entry.kind === 'album' && entry.artist}><span class={styles.credit}>{entry.artist}</span></Show>
+                return <article class={styles.card} classList={{ [styles.withMenu]: Boolean(menu) }}>
+                  <MusicLink class={mediaCard.card} path={entry.destination} label={entry.name} onOpen={props.onOpen} onMenu={menu}>
+                    <MediaCardContent title={entry.name} cover={entry.cover} round={entry.kind === 'artist'}
+                      subtitle={entry.kind === 'album' && entry.artist ? entry.artist : undefined} />
                   </MusicLink>
                   <Show when={menu}><IconButton class={styles.menu} label={`${t('savedEntities.options')}: ${entry.name}`} aria-haspopup="dialog" onClick={menu}><MoreIcon size={18} /></IconButton></Show>
                 </article>;
               }}</For>
             </Rail>
           </Show>
-        </section>
+        </Section>
       </Show>
     }}</For>
   </div>;

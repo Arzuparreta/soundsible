@@ -61,7 +61,8 @@ test('rail arrows appear near an edge with more that way and page by whole cards
   await expect(next).toBeVisible();
   await expect(prev).toBeHidden();
   // Out of the accessibility tree and the tab order, like a scrollbar.
-  expect((await new AxeBuilder({ page }).include('section[aria-label="Álbumes"]').analyze()).violations).toEqual([]);
+  const shelfId = await shelf.getAttribute('aria-labelledby');
+  expect((await new AxeBuilder({ page }).include(`section[aria-labelledby="${shelfId}"]`).analyze()).violations).toEqual([]);
 
   await nearStart();
   await expect(prev).toBeVisible();
