@@ -23,6 +23,7 @@ const idle: ShortcutContext = {
   autoModeActive: false,
   nowPlayingOpen: false,
   autoModeAvailable: true,
+  volumeHovered: false,
 };
 
 let actions: ReturnType<typeof makeActions>;
@@ -79,6 +80,34 @@ describe('transport keys', () => {
     const scroll = press({ code: 'ArrowUp' });
     expect(actions.nudgeVolume).toHaveBeenCalledTimes(2);
     expect(scroll.defaultPrevented).toBe(false);
+  });
+
+  it('gives bare Up/Down to the volume while the pointer rests on a volume control', () => {
+    context = { ...idle, volumeHovered: true };
+    const up = press({ code: 'ArrowUp' });
+    const down = press({ code: 'ArrowDown' });
+    expect(actions.nudgeVolume).toHaveBeenNthCalledWith(1, VOLUME_STEP);
+    expect(actions.nudgeVolume).toHaveBeenNthCalledWith(2, -VOLUME_STEP);
+    // The page must not scroll under the volume change.
+    expect(up.defaultPrevented).toBe(true);
+    expect(down.defaultPrevented).toBe(true);
+
+    // Left/Right keep seeking: hovering the volume never takes the seek keys.
+    press({ code: 'ArrowRight' });
+    expect(actions.seekBy).toHaveBeenCalledWith(SEEK_STEP_SEC);
+    expect(actions.nudgeVolume).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves Up/Down to a focused input even while a volume control is hovered', () => {
+    context = { ...idle, volumeHovered: true };
+    const search = document.createElement('input');
+    const range = Object.assign(document.createElement('input'), { type: 'range' });
+    const typed = press({ code: 'ArrowUp', target: search });
+    // A focused slider moves itself; a second, global step would double it.
+    const slid = press({ code: 'ArrowDown', target: range });
+    expect(actions.nudgeVolume).not.toHaveBeenCalled();
+    expect(typed.defaultPrevented).toBe(false);
+    expect(slid.defaultPrevented).toBe(false);
   });
 
   it('maps the letter shortcuts', () => {

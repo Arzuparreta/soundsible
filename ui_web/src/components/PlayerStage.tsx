@@ -439,6 +439,7 @@ export function PlayerStage(props: {
                     <div
                       class={styles.volume}
                       data-no-surface-swipe=""
+                      data-volume-control=""
                     >
                       {muteButton()}
                       <Show when={!mobileWeb}>
