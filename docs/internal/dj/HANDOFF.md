@@ -18,6 +18,11 @@ progress (1.5–2.9 s at the first rate write, page hidden), and the songs
 without a steady pulse are off a straight grid by an independent measure too,
 with at most 16 % in doubt. It also closes no point of the table.
 
+Ideal design (2026-12-01): [IDEAL_DESIGN](IDEAL_DESIGN.md) describes, from
+the feature's intent and without reference to the current code, the
+primitives, components, contracts and rules a DJ could be built on. It closes
+no point of the table below.
+
 ## Musical identity and sources (PR #423)
 
 The collection assigns a stable `item_id` to library, saved items and playlists. DJ
