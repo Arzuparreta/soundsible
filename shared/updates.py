@@ -1,7 +1,9 @@
 """Tell the owner about a newer release, and install it where that is safe.
 
 The running engine asks GitHub for the newest release in the background when
-it starts and then at most once every 12 hours (`status`). Every installation
+it starts and then at most once an hour, when the player asks (`status`).
+Releases often come out the same day; a longer interval left an engine
+started shortly before one silent until the next day. Every installation
 shows that notice. Only one kind of installation installs the release itself:
 a git checkout without local changes, started by `run.py --daemon` on Linux or
 macOS. That covers a terminal, tmux, the menu and the systemd unit, because the
@@ -62,9 +64,9 @@ RELEASES_URL = f"{REPOSITORY_API}/releases/latest"
 #: Where the player sends an installation that is updated by hand.
 INSTALL_GUIDE = "https://github.com/Arzuparreta/soundsible/blob/main/docs/INSTALL.md#9-updating"
 DOCKER_GUIDE = "https://github.com/Arzuparreta/soundsible/blob/main/docs/DOCKER.md#update-or-restart-soundsible"
-CHECK_INTERVAL_SEC = 12 * 3600
+CHECK_INTERVAL_SEC = 3600
 #: After a failed check, try again sooner than the full interval.
-RETRY_INTERVAL_SEC = 3600
+RETRY_INTERVAL_SEC = 600
 JOURNAL_NAME = "soundsible-update.json"
 GIT_TIMEOUT_SEC = 120
 NPM_TIMEOUT_SEC = 900
