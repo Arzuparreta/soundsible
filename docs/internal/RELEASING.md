@@ -110,7 +110,10 @@ no run on the tag yet. `python scripts/release.py finish` is the manual
 fallback for when it did not run at all: it tags the merge commit from a
 checkout, and its push starts the same workflows.
 
-Or `/release` in Claude Code, which runs the three steps and waits in between.
+Or `/release` in Claude Code (`.claude/commands/release.md`), which runs the
+three steps and waits in between. Before them it retakes the showcase
+screenshots; after the release it rebuilds the Soundsible website and copies
+the new docked-player screenshot to the maintainer's personal landing.
 
 `prepare` opens a pull request instead of pushing to `main` because the branch
 ruleset forbids direct pushes — the release goes through the same gate as
