@@ -71,6 +71,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Beside the checkout, never at a fixed drive letter. actions/cache
+          # records a path relative to the workspace and restores it under the
+          # workspace it finds: a cache saved from C:/openssl-arm64 on a runner
+          # whose workspace was on C: came back as D:/openssl-arm64 on one whose
+          # workspace was on D:, and release 0.45.0's ARM64 build failed twice
+          # on an apparently restored cache (1 Dec 2026). A path next to the
+          # workspace lands next to it whichever drive that is.
+          $dir = (Join-Path (Split-Path -Parent $env:GITHUB_WORKSPACE) "openssl-arm64") -replace '\\', '/'
+          "OPENSSL_ARM64_DIR=$dir" >> $env:GITHUB_ENV
           $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = "application/vnd.github+json" }
           $api = "https://api.github.com/repos/pyca/infra/actions"
           try {
@@ -96,7 +105,9 @@ jobs:
         if: matrix.arch == 'arm64'
         uses: actions/cache/restore@v6.1.0
         with:
-          path: C:/openssl-arm64
+          # Relative, so the restore follows the workspace (see above), and
+          # one string, so the cache version is the same on every runner.
+          path: ../openssl-arm64
           key: openssl-arm64-${{ steps.openssl_build.outputs.id || 'unavailable' }}
           restore-keys: openssl-arm64-
 
@@ -110,29 +121,30 @@ jobs:
           Invoke-WebRequest -MaximumRetryCount 3 -RetryIntervalSec 5 -OutFile $zip `
             -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } `
             "https://api.github.com/repos/pyca/infra/actions/artifacts/${{ steps.openssl_build.outputs.id }}/zip"
-          if (Test-Path C:/openssl-arm64) { Remove-Item -Recurse -Force C:/openssl-arm64 }
-          Expand-Archive -Path $zip -DestinationPath C:/openssl-arm64
+          if (Test-Path $env:OPENSSL_ARM64_DIR) { Remove-Item -Recurse -Force $env:OPENSSL_ARM64_DIR }
+          Expand-Archive -Path $zip -DestinationPath $env:OPENSSL_ARM64_DIR
 
       - name: Save OpenSSL (Windows ARM64)
         if: matrix.arch == 'arm64' && steps.openssl_build.outputs.id && steps.openssl_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6.1.0
         with:
-          path: C:/openssl-arm64
+          path: ../openssl-arm64
           key: openssl-arm64-${{ steps.openssl_build.outputs.id }}
 
       - name: Check OpenSSL (Windows ARM64)
         if: matrix.arch == 'arm64'
         shell: pwsh
         run: |
-          if (-not (Test-Path C:/openssl-arm64/include/openssl/ssl.h) -or -not (Get-ChildItem C:/openssl-arm64/lib -Filter *.lib -ErrorAction SilentlyContinue)) {
-            throw "No OpenSSL for the ARM64 cryptography build: pyca/infra had none to download and the cache was empty."
+          $dir = $env:OPENSSL_ARM64_DIR
+          if (-not (Test-Path "$dir/include/openssl/ssl.h") -or -not (Get-ChildItem "$dir/lib" -Filter *.lib -ErrorAction SilentlyContinue)) {
+            throw "No OpenSSL headers and libraries in $dir for the ARM64 cryptography build: neither the download from pyca/infra nor the cache restore put them there."
           }
 
       - name: Configure OpenSSL for Python cryptography (Windows ARM64)
         if: matrix.arch == 'arm64'
         shell: bash
         run: |
-          echo "OPENSSL_DIR=C:/openssl-arm64" >> "$GITHUB_ENV"
+          echo "OPENSSL_DIR=$OPENSSL_ARM64_DIR" >> "$GITHUB_ENV"
           echo "OPENSSL_STATIC=1" >> "$GITHUB_ENV"
 
       - uses: Swatinem/rust-cache@v2.9.2
