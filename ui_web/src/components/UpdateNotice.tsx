@@ -16,6 +16,10 @@ export interface UpdateStatus {
   guide: string;
   /** The engine is still asking GitHub: its answer is not in `latest` yet. */
   checking: boolean;
+  /** `false` when the engine never asks GitHub. Absent on older engines. */
+  enabled?: boolean;
+  /** The engine's last attempt to reach GitHub failed. */
+  check_failed?: boolean;
 }
 
 const POLL_MS = 3000;
@@ -38,26 +42,42 @@ export function isNewerRelease(candidate: string, current: string): boolean {
 }
 
 /**
- * A newer Soundsible release, and nothing at all when there is none.
+ * A newer Soundsible release, and **Check for updates**.
  *
  * The station's admin (`admin`) is offered the station's update: installed from
  * here when the engine can do it itself, otherwise a link to the manual steps.
  * A native app passes its own version (`appVersion`), and a newer release is a
- * link to its download.
+ * link to its download. Anyone else sees nothing: there is nothing they could do.
  */
 export function UpdateNotice(props: { admin: boolean; appVersion?: string }) {
   const [status, setStatus] = createSignal<UpdateStatus | null>(null);
   const [installing, setInstalling] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
+  /** What pressing **Check for updates** has done so far. */
+  const [check, setCheck] = createSignal<'idle' | 'checking' | 'done' | 'failed'>('idle');
   let timer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(timer));
 
-  const load = (tries = CHECK_TRIES) =>
-    request<UpdateStatus>('/api/updates').then((next) => {
-      setStatus(next);
-      if (next.checking && tries > 1) timer = setTimeout(() => void load(tries - 1), POLL_MS);
-    }, () => {});
+  /** Show `next`, and ask again until the engine has GitHub's answer. */
+  const settle = (next: UpdateStatus, tries = CHECK_TRIES): Promise<void> => {
+    setStatus(next);
+    if (!next.checking || tries <= 1) return Promise.resolve();
+    return new Promise((resolve) => {
+      timer = setTimeout(() => resolve(request<UpdateStatus>('/api/updates').then((again) => settle(again, tries - 1))), POLL_MS);
+    });
+  };
+  const load = () => request<UpdateStatus>('/api/updates').then((next) => settle(next)).catch(() => {});
   onMount(() => void load());
+
+  const checkNow = async () => {
+    setCheck('checking');
+    try {
+      await settle(await request<UpdateStatus>('/api/updates/check', { method: 'POST' }));
+      setCheck(status()?.check_failed || status()?.checking ? 'failed' : 'done');
+    } catch {
+      setCheck('failed');
+    }
+  };
 
   /** The engine restarts under us: wait until it answers with the new version. */
   const waitFor = (version: string, started: number) => {
@@ -105,8 +125,19 @@ export function UpdateNotice(props: { admin: boolean; appVersion?: string }) {
     return undefined;
   };
 
+  /** The answer to a press of **Check for updates**, once nothing newer is shown. */
+  const checkHint = () => {
+    if (check() === 'failed') return t('updates.checkFailed');
+    if (check() === 'done' && !station() && !app()) return t('updates.upToDate');
+    return undefined;
+  };
+  const shown = () => {
+    const current = status();
+    return current && current.enabled !== false && (props.admin || props.appVersion) ? current : null;
+  };
+
   return (
-    <Show when={station() ?? app()}>
+    <Show when={shown()}>
       {(current) => (
         <SettingsGroup label={t('updates.title')}>
           <Show when={station()}>
@@ -126,9 +157,16 @@ export function UpdateNotice(props: { admin: boolean; appVersion?: string }) {
           <Show when={app()}>
             {(own) => <SettingRow label={t('updates.app', { version: own().latest ?? '' })} />}
           </Show>
-          <Show when={current().notes_url}>
+          <Show when={(station() || app()) && current().notes_url}>
             {(url) => <ExternalLinkRow href={url()} label={t('updates.notes')} />}
           </Show>
+          <ActionRow
+            anchor="check-updates"
+            label={check() === 'checking' ? t('updates.checking') : t('updates.check')}
+            hint={checkHint()}
+            disabled={check() === 'checking' || installing()}
+            onClick={() => void checkNow()}
+          />
         </SettingsGroup>
       )}
     </Show>

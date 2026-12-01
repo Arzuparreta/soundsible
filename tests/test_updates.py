@@ -157,6 +157,54 @@ def test_the_check_can_be_turned_off(monkeypatch):
     assert asked == []
 
 
+def test_check_for_updates_asks_github_at_once(monkeypatch):
+    monkeypatch.setenv("SOUNDSIBLE_UPDATE_CHECK", "on")
+    monkeypatch.setattr(updates, "resolve_version", lambda: "0.43.0")
+    monkeypatch.setattr(updates, "_latest", None)
+    monkeypatch.setattr(updates, "_next_check", float("inf"))
+    monkeypatch.setattr(updates, "_checked_at", 0.0)
+    monkeypatch.setattr(updates, "_checking", False)
+    monkeypatch.setattr(updates, "_check_failed", False)
+    monkeypatch.setattr(updates, "_github", lambda url: {"tag_name": "v0.44.0", "html_url": None})
+    # Run the check in this thread, so its answer is there when the test reads it.
+    monkeypatch.setattr(updates, "threading", SimpleNamespace(Thread=lambda target, **_: SimpleNamespace(start=target)))
+
+    # The scheduled check is hours away; opening About keeps the old answer.
+    assert updates.status()["latest"] is None
+    answer = updates.check_now()
+    assert (answer["latest"], answer["available"], answer["check_failed"]) == ("0.44.0", True, False)
+    assert updates._next_check > updates._checked_at + updates.CHECK_INTERVAL_SEC - 5
+
+
+def test_check_for_updates_pressed_again_reuses_the_last_answer(monkeypatch):
+    monkeypatch.setattr(updates, "_next_check", float("inf"))
+    monkeypatch.setattr(updates, "_checked_at", updates.time.time())
+    asked = []
+    monkeypatch.setattr(updates, "_fetch_latest", lambda: asked.append(True))
+    updates.check_now()
+    assert asked == []
+    assert updates._next_check == float("inf")
+
+
+def test_a_failed_check_is_reported_and_retried_sooner(monkeypatch):
+    monkeypatch.setenv("SOUNDSIBLE_UPDATE_CHECK", "on")
+    monkeypatch.setattr(updates, "_checked_at", 0.0)
+    monkeypatch.setattr(updates, "_check_failed", False)
+
+    def offline(url):
+        raise OSError("no network")
+
+    monkeypatch.setattr(updates, "_github", offline)
+    monkeypatch.setattr(updates, "threading", SimpleNamespace(Thread=lambda target, **_: SimpleNamespace(start=target)))
+    assert updates.check_now()["check_failed"] is True
+    assert updates._next_check <= updates.time.time() + updates.RETRY_INTERVAL_SEC
+
+
+def test_the_player_hides_the_check_when_it_is_turned_off(monkeypatch):
+    monkeypatch.setenv("SOUNDSIBLE_UPDATE_CHECK", "off")
+    assert updates.status()["enabled"] is False
+
+
 def test_an_update_fetches_the_tag_moves_on_restart_and_completes(checkout, monkeypatch):
     previous = _git(checkout.path, "rev-parse", "HEAD")
     assert updates.request_update() == "0.2.0"
@@ -265,6 +313,13 @@ def test_any_client_reads_the_status_but_only_an_admin_installs(checkout, client
     assert response.status_code == 202
     assert response.get_json() == {"status": "restarting", "version": "0.2.0"}
     assert stops == [True]
+
+
+def test_any_client_may_ask_for_a_check(checkout, client, monkeypatch):
+    monkeypatch.setattr(updates, "_checked_at", updates.time.time())
+    response = client.post("/api/updates/check")
+    assert response.status_code == 200
+    assert response.get_json()["latest"] == "0.2.0"
 
 
 def test_a_refused_update_says_why(checkout, client, monkeypatch):

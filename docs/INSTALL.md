@@ -507,7 +507,8 @@ Soundsible is designed for trusted **LAN / Tailscale** use. For anything beyond 
 
 When a newer release is out, **Settings → About** says so to the admin. The
 Android and iPhone apps say so in their own settings when the app itself is
-older than that release.
+older than that release. The engine asks GitHub when it starts and then at most
+once every 8 hours; **Check for updates** in the same place asks at once.
 
 ### From the player
 
