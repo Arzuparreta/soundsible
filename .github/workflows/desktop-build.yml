@@ -71,14 +71,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Beside the checkout, never at a fixed drive letter. actions/cache
+          # Inside the checkout, never at a fixed drive letter. actions/cache
           # records a path relative to the workspace and restores it under the
           # workspace it finds: a cache saved from C:/openssl-arm64 on a runner
           # whose workspace was on C: came back as D:/openssl-arm64 on one whose
           # workspace was on D:, and release 0.45.0's ARM64 build failed twice
-          # on an apparently restored cache (1 Dec 2026). A path next to the
-          # workspace lands next to it whichever drive that is.
-          $dir = (Join-Path (Split-Path -Parent $env:GITHUB_WORKSPACE) "openssl-arm64") -replace '\\', '/'
+          # on an apparently restored cache (1 Dec 2026). A directory in the
+          # workspace lands in it whichever drive that is. (Beside it would
+          # need `..`, which actions/cache refuses as a pattern.)
+          $dir = (Join-Path $env:GITHUB_WORKSPACE ".openssl-arm64") -replace '\\', '/'
           "OPENSSL_ARM64_DIR=$dir" >> $env:GITHUB_ENV
           $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = "application/vnd.github+json" }
           $api = "https://api.github.com/repos/pyca/infra/actions"
@@ -107,7 +108,7 @@ jobs:
         with:
           # Relative, so the restore follows the workspace (see above), and
           # one string, so the cache version is the same on every runner.
-          path: ../openssl-arm64
+          path: .openssl-arm64
           key: openssl-arm64-${{ steps.openssl_build.outputs.id || 'unavailable' }}
           restore-keys: openssl-arm64-
 
@@ -128,7 +129,7 @@ jobs:
         if: matrix.arch == 'arm64' && steps.openssl_build.outputs.id && steps.openssl_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6.1.0
         with:
-          path: ../openssl-arm64
+          path: .openssl-arm64
           key: openssl-arm64-${{ steps.openssl_build.outputs.id }}
 
       - name: Check OpenSSL (Windows ARM64)
