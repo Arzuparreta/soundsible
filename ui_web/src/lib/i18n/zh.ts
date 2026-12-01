@@ -662,7 +662,6 @@ export const zh: Dict = {
     tvUrlHint: '在电视浏览器中打开 {url}（点击复制）',
     tvApprove: '批准电视登录代码',
     tvApproveHint: '确认电视上显示的代码，将其登录到你的账户',
-    tvConnectHint: '要在电视上使用 Soundsible？请在电视浏览器中打开并收藏 /tv/。',
     purgeTitle: '清理丢失文件',
     purgeMsg: '从资料库中移除磁盘上已不存在的曲目。',
     purgeConfirm: '清理',

@@ -20,10 +20,6 @@
   border-radius: var(--radius-xs);
 }
 
-.rows[data-variant='download'] {
-  gap: var(--space-sm);
-}
-
 .rows[data-variant='download'] .bone {
   background: var(--skeleton-on-raised);
 }
