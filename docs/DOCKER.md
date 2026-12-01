@@ -228,8 +228,10 @@ curl --fail http://localhost:5005/api/health
 
 **Settings → About** tells the admin when a newer release is out. On `edge`
 it says so only when the image was built before that release: a newer `edge`
-image already contains it. A container cannot replace its own image, so the
-update itself is the command below.
+image already contains it. **Check for updates** there asks GitHub at once
+instead of waiting for the next check, which runs at most once every 8 hours. A
+container cannot replace its own image, so the update itself is the command
+below.
 
 Run these commands from the folder where you saved `compose.yaml`.
 

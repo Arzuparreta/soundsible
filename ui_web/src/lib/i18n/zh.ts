@@ -1261,6 +1261,10 @@ export const zh: Dict = {
     unsupported: "此安装需要手动更新。",
     modified: "此副本有本地更改，需要手动更新。",
     failed: "更新到 {version} 失败。仍在运行之前的版本。",
+    check: "检查更新",
+    checking: "正在检查更新…",
+    upToDate: "已是最新版本。",
+    checkFailed: "无法连接 GitHub，请稍后再试。",
   },
   djErrand: {
     route: '为路线中的这个位置选择一首歌',

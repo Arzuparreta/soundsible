@@ -70,3 +70,27 @@ test('the notice appears once the engine has finished asking GitHub', async ({ p
   await expect(page.getByText('Soundsible 0.44.0 está disponible')).toBeVisible();
   expect(asked).toBeGreaterThan(1);
 });
+
+test('Check for updates asks the engine at once and shows what GitHub answered', async ({ page }) => {
+  await mockMusicEngine(page);
+  let checked = false;
+  await page.route((url) => url.pathname.startsWith('/api/updates'), async (route) => {
+    if (route.request().method() === 'POST') checked = true;
+    const available = checked;
+    await route.fulfill({
+      json: {
+        current: '0.43.0', latest: available ? '0.44.0' : '0.43.0', notes_url: 'https://example.invalid/v0.44.0',
+        available, can_apply: false, reason: available ? 'unsupported' : null, error: null,
+        guide: 'https://example.invalid/DOCKER.md#update-or-restart-soundsible', checking: false,
+        enabled: true, check_failed: false,
+      },
+    });
+  });
+
+  await page.goto('/player/#/settings/about');
+  await expect(page.getByText('Soundsible 0.44.0 está disponible')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Buscar actualizaciones' }).click();
+  await expect(page.getByText('Soundsible 0.44.0 está disponible')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Cómo actualizar' })).toBeVisible();
+  expect(checked).toBe(true);
+});

@@ -361,6 +361,7 @@ export const SETTINGS_CATALOG = {
     settings: [
       { id: 'engine-status', label: 'settings.engineLabel', aliases: ['settings.connection'] },
       { id: 'version', label: 'brand.soundsible', aliases: ['settings.searchAliases.version'] },
+      { id: 'check-updates', label: 'updates.check' },
       { id: 'design-system', label: 'settings.viewDesign' },
     ],
   },

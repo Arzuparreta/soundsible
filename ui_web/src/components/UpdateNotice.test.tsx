@@ -35,11 +35,51 @@ describe('UpdateNotice', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('shows nothing when no newer release exists', async () => {
+  it('offers only the check when no newer release exists', async () => {
     requestMock.mockResolvedValue(status({ latest: '0.43.0', available: false, can_apply: false }));
+    render(() => <UpdateNotice admin={true} />);
+    expect(await screen.findByText('Check for updates')).toBeTruthy();
+    expect(screen.queryByText("What's new")).toBeNull();
+    expect(screen.queryByText('Download and restart')).toBeNull();
+  });
+
+  it('offers no check when the engine never asks GitHub', async () => {
+    requestMock.mockResolvedValue(status({ latest: null, available: false, can_apply: false, enabled: false }));
     const { container } = render(() => <UpdateNotice admin={true} />);
     await waitFor(() => expect(requestMock).toHaveBeenCalled());
     expect(container.textContent).toBe('');
+  });
+
+  it('checks at once and shows the release GitHub names', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    requestMock.mockImplementation(async (path: string) => {
+      if (path === '/api/updates/check') return status({ latest: '0.43.0', available: false, can_apply: false, checking: true });
+      return requestMock.mock.calls.length > 2 ? status() : status({ latest: '0.43.0', available: false, can_apply: false });
+    });
+    render(() => <UpdateNotice admin={true} />);
+    fireEvent.click(await screen.findByText('Check for updates'));
+    expect(requestMock).toHaveBeenCalledWith('/api/updates/check', expect.objectContaining({ method: 'POST' }));
+    expect(await screen.findByText('Checking for updates…')).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await screen.findByText('Soundsible 0.44.0 is available')).toBeTruthy();
+    expect(screen.getByText('Check for updates')).toBeTruthy();
+    expect(screen.queryByText('You have the latest version.')).toBeNull();
+  });
+
+  it('says so when the check finds nothing newer', async () => {
+    requestMock.mockResolvedValue(status({ latest: '0.43.0', available: false, can_apply: false }));
+    render(() => <UpdateNotice admin={true} />);
+    fireEvent.click(await screen.findByText('Check for updates'));
+    expect(await screen.findByText('You have the latest version.')).toBeTruthy();
+  });
+
+  it('says so when GitHub could not be reached', async () => {
+    requestMock.mockImplementation(async (path: string) => path === '/api/updates/check'
+      ? status({ latest: '0.43.0', available: false, can_apply: false, check_failed: true })
+      : status({ latest: '0.43.0', available: false, can_apply: false }));
+    render(() => <UpdateNotice admin={true} />);
+    fireEvent.click(await screen.findByText('Check for updates'));
+    expect(await screen.findByText('Could not reach GitHub. Try again later.')).toBeTruthy();
   });
 
   it('keeps the station update from accounts that cannot install it', async () => {

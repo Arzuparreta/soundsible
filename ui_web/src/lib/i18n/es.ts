@@ -1269,6 +1269,10 @@ export const es: Dict = {
     unsupported: "Esta instalación se actualiza a mano.",
     modified: "Esta copia tiene cambios locales, así que se actualiza a mano.",
     failed: "No se pudo actualizar a {version}. Sigue funcionando la versión anterior.",
+    check: "Buscar actualizaciones",
+    checking: "Buscando actualizaciones…",
+    upToDate: "Tienes la última versión.",
+    checkFailed: "No se pudo contactar con GitHub. Inténtalo más tarde.",
   },
   djErrand: {
     route: 'Elige una canción para esta posición de la ruta',
