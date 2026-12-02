@@ -15,7 +15,7 @@ export function MusicLink(props: { path: string; class?: string; label?: string;
     event.preventDefault();
     if (props.onOpen) props.onOpen(props.path);
     else navigateMusic(props.path);
-  }, onLongPress: props.onMenu ? () => props.onMenu?.() : undefined });
+  }, get onLongPress() { return props.onMenu ? () => props.onMenu?.() : undefined; } });
   return <a href={`#${props.path}`} class={`${styles.link} ${props.class ?? ''}`} draggable={false} aria-label={props.label}
     {...tap} onKeyDown={(event) => event.stopPropagation()}
     onContextMenu={(event) => { event.stopPropagation(); if (props.onMenu) { event.preventDefault(); props.onMenu(event); } }} onAuxClick={(event) => event.stopPropagation()}

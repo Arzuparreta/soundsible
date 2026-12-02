@@ -243,4 +243,17 @@ describe('PodcastShow header', () => {
     await vi.waitFor(() => expect(apiMock.getPodcastEpisodes).toHaveBeenCalledWith('feed', 'refresh'));
     expect(apiMock.getPodcastEpisodes.mock.calls.length).toBe(before + 1);
   });
+
+  it('renders episode row artwork through ArtworkSurface rather than CSS background images', async () => {
+    apiMock.getPodcastEpisodes.mockResolvedValue({
+      episodes: [{ ...episode(1), image: 'https://cdn.example.com/ep1.jpg' }],
+      next: null,
+    });
+    const { container } = render(() => <PodcastShow />);
+    await screen.findByText('Episode 1');
+    const coverImg = container.querySelector('[data-artwork-surface] img') as HTMLImageElement | null;
+    expect(coverImg).not.toBeNull();
+    expect(coverImg?.getAttribute('src')).toContain('/api/podcasts/artwork');
+    expect(coverImg?.getAttribute('src')).toContain('size=160');
+  });
 });

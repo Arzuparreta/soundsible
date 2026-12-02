@@ -1,6 +1,7 @@
 import { OverflowIcon } from '../design/OverflowIcon';
 import type { MenuEvent } from '../lib/menuEvent';
 import { Control, IconButton } from '../design/Control';
+import { ListRow } from '../design/ListRow';
 import { ArtistLinks } from './MusicLinks';
 import { trackMusic, type MusicLinkIntent } from '../lib/musicNavigation';
 import { mobileListLayout } from '../lib/listLayout';
@@ -14,9 +15,7 @@ import type { Track } from '../types/music';
 import { rowSubtitle, type RowCredit } from '../lib/rowCredit';
 import { t } from '../lib/i18n';
 import styles from './SongRow.module.css';
-import { ArtworkSurface } from '../design/Artwork';
 import { formatDuration } from '../lib/format';
-import { createResponsiveTap } from '../lib/responsiveTap';
 import { savedFromTrack } from '../lib/saved';
 import { trackKeys } from '../lib/playbackIdentity';
 import { isSavedKeys } from '../stores';
@@ -74,42 +73,6 @@ export default function SongRow(props: SongRowProps) {
     if (props.track.unavailable) return;
     props.onPlay?.(props.track);
   };
-  const tap = createResponsiveTap({
-    onTap: (event) => { event.stopPropagation(); onRowClick(); },
-    onLongPress: props.onMenu ? () => openMenu() : undefined,
-  });
-
-  const rowTap = createResponsiveTap({
-    onTap: (event) => {
-      if ((event.target as Element).closest('a, button, input, [role="button"]')) return;
-      onRowClick();
-    },
-    onLongPress: props.onMenu ? () => openMenu() : undefined,
-  });
-
-  const onContext = (e: MouseEvent) => {
-    if (!props.onMenu) return;
-    e.preventDefault();
-    openMenu(e);
-  };
-
-  /** The row is the play button, so it has to answer the keys a button answers.
-   * Without this the whole library was mouse-only: nothing in a list of
-   * thousands of songs could be reached, let alone played, from the keyboard. */
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.target !== e.currentTarget) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault(); // Space would scroll the list out from under the user
-      props.onPlay?.(props.track);
-      return;
-    }
-    // Preserve the control for keyboard anchoring; a touch hold has no event
-    // and continues to open the sheet.
-    if (props.onMenu && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
-      e.preventDefault();
-      openMenu(e);
-    }
-  };
 
   /** What a screen reader announces for the row: what it is, then what
    * activating it does. The nested artist/menu buttons name themselves. */
@@ -132,73 +95,78 @@ export default function SongRow(props: SongRowProps) {
         ? props.onMenu(props.track, event)
         : openTrackMenu(props.track, { music: props.music, onAddToPlaylist: openPlaylistPicker, onEditMetadata: openMetadataEditor,
             onPlayOnDevice: openPlayOnDevice }, event)} />}>
-    <div
-      class={styles.row}
-      data-song-row
-      data-compact={props.compact ? '' : undefined}
-      draggable={Boolean(props.onDragStart)}
-      onDragStart={props.onDragStart}
-      data-pressable
-      data-now-playing={props.active ? '' : undefined}
-      onContextMenu={onContext}
-      {...rowTap}
-    >
-      <Show when={props.index != null}>
-        <span class={styles.index}>{props.index}</span>
-      </Show>
-      <Show when={props.artwork !== false}>
-        <ArtworkSurface class={styles.cover} seed={props.track.id} src={props.cover ?? props.track.cover} aria-hidden="true" />
-      </Show>
-      <div class={styles.meta}>
-        {/* WebKit suppresses text selection inside native buttons. Keep this
-          * selectable title keyboard-operable, separate from the artist links. */}
-        <span class={styles.titleButton} role="button" tabindex="0"
-          aria-label={label()}
-          // Announces which row is the one currently playing, so a screen-reader
-          // user can find "where am I" without listening through the whole list.
-          aria-current={props.active ? 'true' : undefined}
-          {...tap}
-          onKeyDown={onKeyDown}
-          ><span class={styles.title}>{props.track.title}</span></span>
-        <Show when={credit() === 'artist'}><ArtistLinks class={styles.artist} music={music()} /></Show>
-        <Show when={credit() === 'album' && props.track.album}><span class={styles.artist}>{props.track.album}</span></Show>
-      </div>
-      <Show when={props.badge && !props.compact}>
-        <span class={styles.badge}>{props.badge}</span>
-      </Show>
-      {/* The one row control that changes state: an arrow while the song has no
-        * file, a spinner while it lands, nothing once it is on disk. Its
-        * presence is how a streamed song announces itself — there is no second
-        * badge saying the same thing. It deliberately sits before the stable
-        * duration/heart/menu stripe, so appearing never shifts those controls. */}
-      <Show when={!props.compact && props.favouritable !== false}>
-        <CollectionButton keys={keys()} resolveEntry={resolveEntry} class={styles.rowCollect} hideOwned />
-      </Show>
-      <div class={styles.actionStripe}>
-        <Show when={props.busy}><Spinner size={14} /></Show>
-        <Show when={props.primaryAction}>{(action) => <Control type="button" class={styles.primaryAction} disabled={props.busy} onClick={(event) => { event.stopPropagation(); action().onSelect(); }}>{action().label}</Control>}</Show>
-        <Show when={!props.compact}><span class={styles.duration}>{formatDuration(props.track.duration)}</span></Show>
-        {/* Downloaded or not, a song in the library gets a heart — the mark is
-          * about which of your songs stand out, not about where they live. What
-          * it never gets is a heart before it is yours: `entry()` is only saved
-          * once the row is part of the collection. */}
-        <Show when={!props.compact && props.favouritable !== false && isSavedKeys(keys())}>
-          <FavouriteButton keys={keys()} resolveEntry={resolveEntry} class={styles.rowHeart} />
-        </Show>
-        <Show when={props.onMenu}>
-          <IconButton
-            class={styles.iconBtn}
-            label={t('songRow.ariaMore')}
-            onClick={(e) => {
-              e.stopPropagation();
-              openMenu(e);
-            }}
-          >
-            <OverflowIcon />
-          </IconButton>
-        </Show>
-      </div>
-    </div>
+      <ListRow
+        data-song-row
+        class={styles.row}
+        coverClass={styles.cover}
+        metaClass={styles.meta}
+        titleButtonClass={styles.titleButton}
+        titleClass={styles.title}
+        compact={props.compact}
+        active={props.active}
+        disabled={props.track.unavailable}
+        draggable={Boolean(props.onDragStart)}
+        onDragStart={props.onDragStart}
+        title={props.track.title}
+        actionLabel={label()}
+        onActivate={onRowClick}
+        onMenu={props.onMenu ? openMenu : undefined}
+        leading={
+          <Show when={props.index != null}>
+            <span class={styles.index}>{props.index}</span>
+          </Show>
+        }
+        artwork={props.artwork}
+        seed={props.track.id}
+        cover={props.cover ?? props.track.cover}
+        subtitle={
+          <>
+            <Show when={credit() === 'artist'}><ArtistLinks class={styles.artist} music={music()} /></Show>
+            <Show when={credit() === 'album' && props.track.album}><span class={styles.artist}>{props.track.album}</span></Show>
+          </>
+        }
+        badge={
+          <Show when={props.badge && !props.compact}>
+            <span class={styles.badge}>{props.badge}</span>
+          </Show>
+        }
+        trailing={
+          <>
+            {/* The one row control that changes state: an arrow while the song has no
+              * file, a spinner while it lands, nothing once it is on disk. Its
+              * presence is how a streamed song announces itself — there is no second
+              * badge saying the same thing. It deliberately sits before the stable
+              * duration/heart/menu stripe, so appearing never shifts those controls. */}
+            <Show when={!props.compact && props.favouritable !== false}>
+              <CollectionButton keys={keys()} resolveEntry={resolveEntry} class={styles.rowCollect} hideOwned />
+            </Show>
+            <div class={styles.actionStripe}>
+              <Show when={props.busy}><Spinner size={14} /></Show>
+              <Show when={props.primaryAction}>{(action) => <Control type="button" class={styles.primaryAction} disabled={props.busy} onClick={(event) => { event.stopPropagation(); action().onSelect(); }}>{action().label}</Control>}</Show>
+              <Show when={!props.compact}><span class={styles.duration}>{formatDuration(props.track.duration)}</span></Show>
+              {/* Downloaded or not, a song in the library gets a heart — the mark is
+                * about which of your songs stand out, not about where they live. What
+                * it never gets is a heart before it is yours: `entry()` is only saved
+                * once the row is part of the collection. */}
+              <Show when={!props.compact && props.favouritable !== false && isSavedKeys(keys())}>
+                <FavouriteButton keys={keys()} resolveEntry={resolveEntry} class={styles.rowHeart} />
+              </Show>
+              <Show when={props.onMenu}>
+                <IconButton
+                  class={styles.iconBtn}
+                  label={t('songRow.ariaMore')}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openMenu(e);
+                  }}
+                >
+                  <OverflowIcon />
+                </IconButton>
+              </Show>
+            </div>
+          </>
+        }
+      />
     </Show>
   );
 }

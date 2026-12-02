@@ -1,0 +1,91 @@
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  height: var(--row-h);
+  padding: 0 var(--list-inline-padding, var(--space-md));
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition:
+    background var(--dur-micro) var(--ease-out),
+    border-color var(--dur-short) var(--ease-out);
+}
+
+.row:active {
+  transform: scale(0.997);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .row:hover {
+    background: var(--bg-hover);
+    border-color: var(--hairline-soft);
+  }
+}
+
+[data-now-playing] .title {
+  color: var(--accent-ink);
+}
+
+.cover {
+  position: relative;
+  width: var(--cover-sm);
+  height: var(--cover-sm);
+  flex: none;
+  border-radius: var(--radius-xs);
+  box-shadow: 0 0 0 1px var(--hairline-soft);
+}
+
+.round {
+  border-radius: var(--radius-full);
+}
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+}
+
+.titleButton {
+  min-height: min(25px, calc(var(--row-h) - 28px));
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.titleButton .title {
+  display: block;
+}
+
+.titleButton:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-width);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .titleButton,
+  .titleButton .title {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
+.title {
+  font-size: var(--text-body);
+  font-weight: var(--fw-medium);
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

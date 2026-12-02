@@ -66,6 +66,8 @@
 }
 
 .cover {
+  position: relative;
+  overflow: hidden;
   aspect-ratio: 1;
   width: 100%;
   border-radius: var(--radius-md);

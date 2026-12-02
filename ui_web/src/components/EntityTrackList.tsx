@@ -1,6 +1,6 @@
 import { NoCollectionMatches, type CollectionSearchState } from './CollectionSearch';
 import { trackSearchFields } from '../lib/librarySearch';
-import { For, Show } from 'solid-js';
+import { Show } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import { player } from '../stores/player';
 import { trackMusic } from '../lib/musicNavigation';
@@ -10,13 +10,8 @@ import type { PlaybackContextDescriptor } from '../lib/playbackQueue';
 import type { Track } from '../types/music';
 import { sectionLayout } from '../design/Section';
 import SongRow from './SongRow';
-import { CollectionRows } from './CollectionView';
+import { CollectionRows, WHOLE_LIST_ROWS } from './CollectionView';
 import { openLibraryTrackMenu } from './TrackList';
-
-/** Up to this many rows the list is built whole. Measured on the rendering
- * bench: a list this short costs less to build once than to keep bounded, and
- * it then scrolls without running any script. Most albums are under it. */
-const WHOLE_LIST_ROWS = 60;
 
 /**
  * The numbered songs of an album or an artist, under the page's header and in
@@ -53,9 +48,7 @@ export function EntityTrackList(props: {
   );
   return <Show when={tracks().length} fallback={<NoCollectionMatches />}>
     <div class={sectionLayout.rows}>
-      <Show when={tracks().length > WHOLE_LIST_ROWS} fallback={<For each={tracks()}>{(track, index) => row(() => track, index)}</For>}>
-        <CollectionRows items={tracks()}>{row}</CollectionRows>
-      </Show>
+      <CollectionRows items={tracks()} threshold={WHOLE_LIST_ROWS}>{row}</CollectionRows>
     </div>
   </Show>;
 }

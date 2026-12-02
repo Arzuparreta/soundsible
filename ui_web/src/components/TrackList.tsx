@@ -1,11 +1,11 @@
 import type { MenuEvent } from '../lib/menuEvent';
 import { trackMusic } from '../lib/musicNavigation';
-import { Show, type JSX } from 'solid-js';
+import type { JSX } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import { isPlayingTrack } from '../stores';
 import { player } from '../stores/player';
 import SongRow from './SongRow';
-import { CollectionRows } from './CollectionView';
+import { CollectionRows, CollectionSurface } from './CollectionView';
 import { openTrackMenu, type TrackMenuContext } from './trackActions';
 import { openPlaylistPicker } from './PlaylistPicker';
 import { openMetadataEditor } from './MetadataEditor';
@@ -18,7 +18,6 @@ import type { PlaybackContextDescriptor } from '../lib/playbackQueue';
 import styles from './TrackList.module.css';
 import { SkeletonRows } from './Skeleton';
 import { EmptyState } from './EmptyState';
-import { registerPrimaryScroll } from '../lib/scrollHistory';
 
 /** The menu of a song in the library, wherever a list of them shows it: the
  * dialogs it can open, and a way to the song's artist and album. A list adds
@@ -53,51 +52,42 @@ export default function TrackList(props: {
    * source attached yet before handing it to the queue. */
   onPlay?: (tracks: Track[], index: number) => void;
 }) {
-  let scrollRef: HTMLDivElement | undefined;
   const navigate = useNavigate();
   const openMenu = (track: Track, ev?: MenuEvent) => openLibraryTrackMenu(track, navigate, props.menu, ev);
 
   return (
-    <div
-      ref={(element) => {
-        scrollRef = element;
-        registerPrimaryScroll(element, () => !props.loading || props.tracks.length > 0);
-      }}
+    <CollectionSurface
       class={styles.scroll}
-      tabIndex={props.loading && props.tracks.length === 0 ? 0 : undefined}
-      data-library-scroll
-      data-primary-scroll
+      libraryScroll
+      ready={() => !props.loading || props.tracks.length > 0}
+      loading={Boolean(props.loading && props.tracks.length === 0)}
+      focusableWhileLoading
+      skeleton={<SkeletonRows count={12} />}
+      isEmpty={props.tracks.length === 0}
+      empty={props.empty ?? <EmptyState>{tr('trackList.defaultEmpty')}</EmptyState>}
     >
-      <Show
-        when={!(props.loading && props.tracks.length === 0)}
-        fallback={<SkeletonRows count={12} />}
-      >
-        <Show
-          when={props.tracks.length > 0}
-          fallback={props.empty ?? <EmptyState>{tr('trackList.defaultEmpty')}</EmptyState>}
-        >
-          {/* The slot outlives the track it shows (see CollectionRows), so
-              everything a row needs is read through the accessors. */}
-          <CollectionRows items={props.tracks} scrollElement={() => scrollRef ?? null}>
-            {(track, index) => (
-              <SongRow
-                track={track()}
-                favouritesKnown={props.context?.kind === 'favourites'}
-                cover={trackCoverUrl(track(), 'thumb')}
-                favouritable={!isPodcastTrack(track())}
-                active={isPlayingTrack(track())}
-                onPlay={() =>
-                  props.onPlay
-                    ? props.onPlay(props.tracks, index())
-                    : player().actions.playFrom(props.tracks, index(), { context: props.context })
-                }
-                music={trackMusic(track(), 'library')}
-                onMenu={openMenu}
-              />
-            )}
-          </CollectionRows>
-        </Show>
-      </Show>
-    </div>
+      {(scrollEl) => (
+        /* The slot outlives the track it shows (see CollectionRows), so
+           everything a row needs is read through the accessors. */
+        <CollectionRows items={props.tracks} scrollElement={scrollEl}>
+          {(track, index) => (
+            <SongRow
+              track={track()}
+              favouritesKnown={props.context?.kind === 'favourites'}
+              cover={trackCoverUrl(track(), 'thumb')}
+              favouritable={!isPodcastTrack(track())}
+              active={isPlayingTrack(track())}
+              onPlay={() =>
+                props.onPlay
+                  ? props.onPlay(props.tracks, index())
+                  : player().actions.playFrom(props.tracks, index(), { context: props.context })
+              }
+              music={trackMusic(track(), 'library')}
+              onMenu={openMenu}
+            />
+          )}
+        </CollectionRows>
+      )}
+    </CollectionSurface>
   );
 }

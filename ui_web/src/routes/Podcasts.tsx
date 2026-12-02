@@ -16,8 +16,9 @@ import { ensureDiscover, refreshDiscover, topPodcasts, topEpisodes, chartsCountr
 import { t } from '../lib/i18n';
 import type { PodcastSearchResult, PopularPodcastEpisode, PodcastEpisode } from '../types/podcast';
 import styles from './Podcasts.module.css';
-import { CollectionGrid } from '../components/CollectionGrid';
-import { neutralCoverStyle } from '../lib/cover';
+import { CollectionGrid } from '../components/CollectionView';
+import { CoverImage } from '../components/CoverImage';
+import { NEUTRAL_COVER } from '../lib/cover';
 import type { ActionMenuOptions } from '../components/ActionMenu';
 import { followPodcast, podcastPath } from '../lib/podcasts';
 import { menuIcons } from '../components/icons';
@@ -199,7 +200,9 @@ export default function Podcasts() {
                     const href = () => `/podcasts/${encodeURIComponent(s().id)}`;
                     return (
                       <A href={href()} class={styles.card} data-pressable {...openTap(href)}>
-                        <div class={styles.cover} style={neutralCoverStyle(podcastArtwork(s().image_url, CARD_ARTWORK))} />
+                        <div class={styles.cover} style={{ position: 'relative', background: NEUTRAL_COVER }}>
+                          <CoverImage src={podcastArtwork(s().image_url, CARD_ARTWORK)} />
+                        </div>
                         <span class={styles.name}>{s().title}</span>
                         <span class={styles.author}>{s().author}</span>
                       </A>
@@ -225,7 +228,9 @@ export default function Podcasts() {
                     {(p) => (
                       <A href={podcastPath(p)} class={styles.card} data-pressable
                         {...openTap(() => podcastPath(p), () => recommendationMenu(p))}>
-                        <div class={styles.cover} style={neutralCoverStyle(podcastArtwork(p.image_url, CARD_ARTWORK))} />
+                        <div class={styles.cover} style={{ position: 'relative', background: NEUTRAL_COVER }}>
+                          <CoverImage src={podcastArtwork(p.image_url, CARD_ARTWORK)} />
+                        </div>
                         <span class={styles.name}>{p.title}</span>
                         <span class={styles.author}>{p.author}</span>
                       </A>

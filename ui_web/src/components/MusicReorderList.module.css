@@ -1,3 +1,9 @@
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .editRow {
   display: flex;
   align-items: center;

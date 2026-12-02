@@ -65,9 +65,6 @@
   "src/components/DisplayPreferencesView.tsx": {
     "controls": 4
   },
-  "src/components/DownloadRowView.tsx": {
-    "controls": 2
-  },
   "src/components/EmptyState.module.css": {
     "styles": 13
   },
@@ -97,9 +94,6 @@
   },
   "src/components/MusicLinks.module.css": {
     "styles": 3
-  },
-  "src/components/MusicReorderList.tsx": {
-    "controls": 2
   },
   "src/components/NavigationMenu.module.css": {
     "styles": 5
@@ -187,9 +181,6 @@
   },
   "src/components/SearchResultRow.module.css": {
     "styles": 3
-  },
-  "src/components/SearchResultRow.tsx": {
-    "controls": 1
   },
   "src/components/SettingsRows.module.css": {
     "styles": 21
@@ -320,14 +311,8 @@
   "src/routes/Playlists.module.css": {
     "styles": 5
   },
-  "src/routes/Playlists.tsx": {
-    "controls": 1
-  },
   "src/routes/PodcastShow.module.css": {
     "styles": 4
-  },
-  "src/routes/PodcastShow.tsx": {
-    "controls": 2
   },
   "src/routes/Podcasts.module.css": {
     "styles": 1

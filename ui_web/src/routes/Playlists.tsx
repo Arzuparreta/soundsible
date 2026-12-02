@@ -1,9 +1,11 @@
 import { NoCollectionMatches, createCollectionSearch } from '../components/CollectionSearch';
+import { CollectionGrid } from '../components/CollectionView';
+import { IconButton } from '../design/Control';
 import { playlistNames } from '../lib/playlistOrder';
 import { collectionIndex } from '../lib/collectionIdentity';
 import { SkeletonCards } from '../components/Skeleton';
 import { NEUTRAL_COVER } from '../lib/cover';
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, Show } from 'solid-js';
 import { A, useNavigate } from '@solidjs/router';
 import { actions, state, musicLibrary } from '../stores';
 import { ViewHeader } from '../components/ViewHeader';
@@ -67,42 +69,39 @@ export default function Playlists() {
         }>
         <Show when={names().length > 0} fallback={<Show when={state.loading} fallback={<EmptyState>{t('playlists.empty')}</EmptyState>}><SkeletonCards class={styles.grid} count={12} lines={2} /></Show>}>
           <Show when={filteredNames().length} fallback={<NoCollectionMatches />}>
-          <div class={styles.grid}>
-            <For each={filteredNames()}>
-              {(name) => {
-                const ids = () => state.playlists[name] ?? [];
-                const href = `/playlists/${encodeURIComponent(name)}`;
-                const tap = createResponsiveTap({
-                  onTap: (event) => {
-                    event.preventDefault();
-                    navigate(href);
-                  },
-                });
-                return (
-                  <div class={styles.cardWrap} ref={(el) => attachContextMenu(el, () => playlistMenuOptions(name))}>
-                    <A href={href} class={styles.card} data-pressable {...tap}>
-                      <div class={styles.cover} style={{ position: 'relative', background: NEUTRAL_COVER }}><CoverImage src={cover(name, ids())} /></div>
-                      <span class={styles.name}>{name}</span>
-                      <span class={metadata.count}>{trackCount(ids().length)}</span>
-                    </A>
-                    <button
-                      class={styles.cardMenu}
-                      type="button"
-                      aria-label={`${t('playlists.ariaOptions')}: ${name}`}
-                      aria-haspopup="dialog"
-                      onClick={(e) => menu(e, name)}
-                    >
-                      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
-                        <circle cx="5" cy="12" r="2" />
-                        <circle cx="12" cy="12" r="2" />
-                        <circle cx="19" cy="12" r="2" />
-                      </svg>
-                    </button>
-                  </div>
-                );
-              }}
-            </For>
-          </div>
+          <CollectionGrid items={filteredNames()} class={styles.grid}>
+            {(name) => {
+              const ids = () => state.playlists[name()] ?? [];
+              const href = () => `/playlists/${encodeURIComponent(name())}`;
+              const tap = createResponsiveTap({
+                onTap: (event) => {
+                  event.preventDefault();
+                  navigate(href());
+                },
+              });
+              return (
+                <div class={styles.cardWrap} ref={(el) => attachContextMenu(el, () => playlistMenuOptions(name()))}>
+                  <A href={href()} class={styles.card} data-pressable {...tap}>
+                    <div class={styles.cover} style={{ position: 'relative', background: NEUTRAL_COVER }}><CoverImage src={cover(name(), ids())} /></div>
+                    <span class={styles.name}>{name()}</span>
+                    <span class={metadata.count}>{trackCount(ids().length)}</span>
+                  </A>
+                  <IconButton
+                    class={styles.cardMenu}
+                    label={`${t('playlists.ariaOptions')}: ${name()}`}
+                    aria-haspopup="dialog"
+                    onClick={(e) => menu(e, name())}
+                  >
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+                      <circle cx="5" cy="12" r="2" />
+                      <circle cx="12" cy="12" r="2" />
+                      <circle cx="19" cy="12" r="2" />
+                    </svg>
+                  </IconButton>
+                </div>
+              );
+            }}
+          </CollectionGrid>
           </Show>
         </Show>
         </Show>

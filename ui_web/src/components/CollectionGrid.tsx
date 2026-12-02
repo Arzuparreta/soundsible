@@ -1,14 +1,10 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, untrack, type Accessor, type JSX } from 'solid-js';
-import { createVirtualizer, defaultRangeExtractor } from '@tanstack/solid-virtual';
+import { createVirtualizer, type Range } from '@tanstack/solid-virtual';
 import { createScrollOrigin } from '../lib/scrollOrigin';
-import {
-  createScrollSettled,
-  createSlots,
-  gridSlotClass,
-  hiddenSlotClass,
-  scrollingFastClass,
-} from './CollectionView';
+import { createScrollSettled, createSlots } from '../lib/collectionSlots';
+import { createQuantizedRangeExtractor } from '../lib/virtualRange';
 import { ArtworkWidthContext, ScrollActivityContext } from '../lib/artworkSlot';
+import styles from './CollectionView.module.css';
 
 interface Tracks { columns: number; columnWidth: number; rowGap: number }
 
@@ -17,6 +13,23 @@ function readTracks(grid: HTMLElement): Tracks {
   const style = getComputedStyle(grid);
   const widths = style.gridTemplateColumns.split(' ').map(parseFloat).filter((value) => Number.isFinite(value) && value > 0);
   return { columns: Math.max(1, widths.length), columnWidth: widths[0] ?? 160, rowGap: parseFloat(style.rowGap) || 0 };
+}
+
+export interface CollectionGridProps<T> {
+  items: readonly T[];
+  /** The CSS grid: columns, gaps and padding. */
+  class: string;
+  /** The scrolling ancestor; defaults to the route's primary scrollport. */
+  scrollElement?: () => HTMLElement | null;
+  /** Rows kept beyond each edge of the scrollport. */
+  overscan?: number;
+  /** Text and controls under the artwork, in pixels: the estimate for a row
+   * that has not been measured yet. */
+  captionHeight?: number;
+  /** Up to this many items, render directly without virtualizing. Defaults to 0 (always virtualize). */
+  threshold?: number;
+  /** A card is reused for the next item: read the accessors where used. */
+  children: (item: Accessor<T>, index: Accessor<number>) => JSX.Element;
 }
 
 /**
@@ -29,20 +42,24 @@ function readTracks(grid: HTMLElement): Tracks {
  * columns is read back from the browser, so the stylesheet remains the only
  * place that knows the card recipe.
  */
-export function CollectionGrid<T>(props: {
-  items: readonly T[];
-  /** The CSS grid: columns, gaps and padding. */
-  class: string;
-  /** The scrolling ancestor; defaults to the route's primary scrollport. */
-  scrollElement?: () => HTMLElement | null;
-  /** Rows kept beyond each edge of the scrollport. */
-  overscan?: number;
-  /** Text and controls under the artwork, in pixels: the estimate for a row
-   * that has not been measured yet. */
-  captionHeight?: number;
-  /** A card is reused for the next item: read the accessors where used. */
-  children: (item: Accessor<T>, index: Accessor<number>) => JSX.Element;
-}) {
+export function CollectionGrid<T>(props: CollectionGridProps<T>) {
+  return (
+    <Show
+      when={!(props.threshold && props.items.length <= props.threshold)}
+      fallback={
+        <div class={props.class} data-collection-grid>
+          <For each={props.items}>
+            {(item, index) => props.children(() => item, index)}
+          </For>
+        </div>
+      }
+    >
+      <VirtualCollectionGrid {...props} />
+    </Show>
+  );
+}
+
+function VirtualCollectionGrid<T>(props: CollectionGridProps<T>) {
   let grid: HTMLDivElement | undefined;
   let lastWidth = -1;
   const [tracks, setTracks] = createSignal<Tracks>({ columns: 1, columnWidth: 160, rowGap: 0 }, {
@@ -83,7 +100,12 @@ export function CollectionGrid<T>(props: {
   const { scrolling, fast } = createScrollSettled(scroller);
   const rowCount = () => Math.ceil(props.items.length / tracks().columns);
 
-  let previousGridRange: number[] = [];
+  const extractRange = createQuantizedRangeExtractor({
+    count: rowCount,
+    shouldQuantize: () => rowCount() > 8 && (scroller()?.clientHeight ?? 0) > 700,
+    step: 2,
+  });
+
   const virtualizer = createVirtualizer({
     get count() { return rowCount(); },
     getScrollElement: () => scroller(),
@@ -91,22 +113,10 @@ export function CollectionGrid<T>(props: {
     get gap() { return tracks().rowGap; },
     get scrollMargin() { return margin(); },
     get overscan() { return props.overscan ?? 2; },
-    rangeExtractor: (range) => {
-      if (rowCount() > 8 && (scroller()?.clientHeight ?? 0) > 700) {
-        const step = 2;
-        const qStart = Math.floor(range.startIndex / step) * step;
-        const qEnd = Math.ceil((range.endIndex + 1) / step) * step - 1;
-        const start = Math.max(0, qStart - range.overscan);
-        const end = Math.min(range.count - 1, qEnd + range.overscan);
-        const next: number[] = [];
-        for (let index = start; index <= end; index += 1) next.push(index);
-        if (previousGridRange.length === next.length && previousGridRange.every((v, i) => v === next[i])) {
-          return previousGridRange;
-        }
-        previousGridRange = next;
-        return next;
-      }
-      return defaultRangeExtractor(range);
+    get rangeExtractor() {
+      rowCount();
+      scroller()?.clientHeight;
+      return (range: Range) => extractRange(range);
     },
   });
   // A different column count, card width or measured caption height changes row heights once per layout pass.
@@ -136,22 +146,22 @@ export function CollectionGrid<T>(props: {
   const firstLine = () => (before() > 0 ? 2 : 1);
 
   return (
-    <div ref={grid} class={props.class} classList={{ [scrollingFastClass]: fast() }} data-collection-grid>
+    <div ref={grid} class={props.class} classList={{ [styles.scrollingFast]: fast() }} data-collection-grid>
       <Show when={before() > 0}>
         <div data-grid-spacer aria-hidden="true" style={{ 'grid-area': '1 / 1 / 2 / -1', height: `${before()}px` }} />
       </Show>
       <ScrollActivityContext.Provider value={fast}>
         <For each={slots()}>
           {(slot) => {
-            const index = () => slot.place().index;
-            const item = () => props.items[index()];
+            const index = createMemo(() => slot.place().index);
+            const item = createMemo(() => props.items[index()]);
             return (
               // Placed by line, not by document order, so a reused slot does not
               // have to move in the document while the grid scrolls.
               <div
                 ref={(element) => { slot.element = element; }}
-                class={gridSlotClass}
-                classList={{ [hiddenSlotClass]: !slot.active() }}
+                class={styles.gridSlot}
+                classList={{ [styles.slotHidden]: !slot.active() }}
                 aria-hidden={!slot.active() ? 'true' : undefined}
                 style={{
                   'grid-row': Math.floor(index() / tracks().columns) - (first()?.index ?? 0) + firstLine(),
