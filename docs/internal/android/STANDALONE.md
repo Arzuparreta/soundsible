@@ -38,3 +38,8 @@ With the connected port's toolchain and UI dependencies installed, run
 `android/app/build/outputs/standalone/Soundsible-Android-Standalone-Dev.apk`.
 The Android CI also attaches this APK as its own development artifact.
 Public signing and distribution stay separate from the connected release.
+
+Use `python scripts/android.py standalone-test --serial <emulator>` to
+exercise the packaged UI on a disposable device. The test imports a generated
+audio fixture, checks duplicate handling and the playlist dialog, and verifies
+native playback and the saved position without a fixture server.
