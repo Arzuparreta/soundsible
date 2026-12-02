@@ -1,13 +1,10 @@
-import { prioritizeDiscoveries } from '../lib/catalogCollection';
 import { CatalogCollectionStatus } from './CatalogCollectionStatus';
 import { openCatalogEntityMenu } from './savedEntityActions';
-import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from 'solid-js';
+import { createEffect, onCleanup, untrack } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
-import { api, type DiscoveryMusicFeed } from '../lib/api';
+import { api } from '../lib/api';
 import {
   discoveryBrowseSections,
-  discoveryDismissed,
-  discoveryDismissedArtists,
   discoveryError,
   discoveryFeed,
   discoveryLoading,
@@ -15,8 +12,6 @@ import {
   discoveryTrackShelves,
   dismissDiscoveryArtist,
   dismissDiscoveryItem,
-  filterDiscoveryBrowseSections,
-  filterDiscoveryTrackShelves,
   refreshDiscoveryFeed,
   restoreDiscoveryArtist,
   restoreDiscoveryItem,
@@ -24,7 +19,7 @@ import {
 } from '../lib/discoveryFeedStore';
 import { prefetchPreviews } from '../lib/prefetch';
 import { catalogPreviewId, itemArtist } from '../lib/catalogItem';
-import { discoveryHasVisible, isColdDiscoveryFeed, resolveDiscoveryTrackShelves } from '../lib/searchDiscovery';
+import { discoveryHasVisible, isColdDiscoveryFeed } from '../lib/searchDiscovery';
 import { catalogDestination } from '../lib/musicNavigation';
 import { navigateBackOr } from '../lib/scrollHistory';
 import { MusicLink } from './MusicLinks';
@@ -44,67 +39,16 @@ export function SearchDiscovery(props: {
   const navigate = useNavigate();
   let disposed = false;
   const expanded = () => props.section?.trim() || undefined;
-  const [snapshot, setSnapshot] = createSignal<DiscoveryMusicFeed | null>(null);
-
-  // Keep the opened section's visible list stable across background pushes.
-  createEffect(() => {
-    const exp = expanded();
-    if (!exp) {
-      setSnapshot(null);
-      return;
-    }
-    const current = discoveryFeed();
-    if (!untrack(snapshot)) {
-      const snapSections = filterDiscoveryBrowseSections(
-        (current.browse_sections ?? []).map(section => ({
-          ...section,
-          items: prioritizeDiscoveries(section.items),
-        })),
-        untrack(discoveryDismissedArtists),
-      );
-      const snapShelves = filterDiscoveryTrackShelves(
-        resolveDiscoveryTrackShelves(current, prioritizeDiscoveries),
-        untrack(discoveryDismissed),
-        untrack(discoveryDismissedArtists),
-      );
-      if (discoveryHasVisible(snapSections, snapShelves, exp)) {
-        setSnapshot(current);
-      }
-    }
-  });
-
-  const sections = createMemo(() => {
-    const frozen = snapshot();
-    if (frozen && expanded()) {
-      return filterDiscoveryBrowseSections(
-        (frozen.browse_sections ?? []).map(section => ({
-          ...section,
-          items: prioritizeDiscoveries(section.items),
-        })),
-        discoveryDismissedArtists(),
-      );
-    }
-    return discoveryBrowseSections();
-  });
-  const trackShelves = createMemo(() => {
-    const frozen = snapshot();
-    if (frozen && expanded()) {
-      return filterDiscoveryTrackShelves(
-        resolveDiscoveryTrackShelves(frozen, prioritizeDiscoveries),
-        discoveryDismissed(),
-        discoveryDismissedArtists(),
-      );
-    }
-    return discoveryTrackShelves();
-  });
+  // The store never swaps a feed the listener is looking at, so an opened
+  // section shows the same items its rail did.
+  const sections = discoveryBrowseSections;
+  const trackShelves = discoveryTrackShelves;
   // What the listener is looking at: the opened section alone, or the home.
   const hasVisibleContent = () => discoveryHasVisible(sections(), trackShelves(), expanded());
   const cold = () => isColdDiscoveryFeed(discoveryFeed(), sections(), trackShelves());
 
-  onMount(() => {
-    const release = retainDiscoveryFeed();
-    onCleanup(release);
-  });
+  // Before the first render, so a new visit paints its feed directly.
+  onCleanup(retainDiscoveryFeed());
   createEffect(() => props.onReady(!discoveryLoading() || hasVisibleContent()));
 
   // Speculative warm-up: prefetch the first visible Discover songs so tapping
@@ -140,14 +84,11 @@ export function SearchDiscovery(props: {
     });
   });
 
-  const refresh = () => {
-    setSnapshot(null);
-    refreshDiscoveryFeed();
-  };
+  const refresh = () => refreshDiscoveryFeed();
   createEffect(() => {
     props.onRefreshControl?.({
       canRefresh: !expanded() && hasVisibleContent(),
-      refreshing: discoveryRefreshing() || !!discoveryFeed().revalidating || discoveryLoading(),
+      refreshing: discoveryRefreshing() || discoveryLoading(),
       refresh,
     });
   });
@@ -155,9 +96,9 @@ export function SearchDiscovery(props: {
   onCleanup(() => { disposed = true; props.onRefreshControl?.(null); });
 
   return <SearchDiscoveryView sections={sections()} trackShelves={trackShelves()} expanded={expanded()}
-    loading={discoveryLoading()} error={discoveryError()} preparing={!!discoveryFeed().revalidating} cold={cold()}
+    loading={discoveryLoading()} error={discoveryError()} preparing={discoveryRefreshing()} cold={cold()}
     onBack={() => navigateBackOr(navigate, '/search')}
-    onRetry={() => { setSnapshot(null); refreshDiscoveryFeed({ resetLoading: true }); }}
+    onRetry={() => refreshDiscoveryFeed({ resetLoading: true })}
     renderMore={(section, link) => <MusicLink path={`/search?browse=${encodeURIComponent(section)}`} label={link.label} class={link.class}>{link.children}</MusicLink>}
     renderEntity={(item, link) => <MusicLink path={catalogDestination(item)!} class={link.class} label={link.label} onMenu={event => openCatalogEntityMenu(item, event)}>{link.children}</MusicLink>}
     renderStatus={item => <CatalogCollectionStatus item={item} />}
