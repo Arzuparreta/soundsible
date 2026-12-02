@@ -313,27 +313,46 @@ test.describe('player motion', () => {
     }
   });
 
-  test('the docked player rises above the footer before taking up its column', async ({ page }) => {
+  test('the docked shell reserves and releases its column symmetrically on open and close', async ({ page }) => {
     await openMusicPlayer(page);
     const surface = page.locator('[data-player-stage]');
     const miniPlayer = page.locator('[data-omni-player]');
+    const library = page.locator('#app [data-primary-scroll]:visible').first();
+    const dockedWidth = (await library.boundingBox())!.width;
+
     await surface.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(surface).toBeHidden();
-    const library = page.locator('#app [data-primary-scroll]:visible').first();
     const undockedWidth = (await library.boundingBox())!.width;
+    expect(dockedWidth).toBeLessThan(undockedWidth);
 
+    // Mid-enter: the navigation column already matches its docked width and the
+    // footer has already stepped aside, matching the timing of close.
     await miniPlayer.getByRole('button', { name: /^NORMAL:/ }).evaluate((button) => {
       button.click();
       const [entrance] = document.querySelector('[data-player-stage]')!.getAnimations();
       entrance.pause();
       entrance.currentTime = Number(entrance.effect!.getTiming().duration) / 4;
     });
+    await expect(miniPlayer).toBeHidden();
+    expect((await library.boundingBox())!.width).toBeCloseTo(dockedWidth, 0);
+
+    await surface.evaluate((panel) => panel.getAnimations()[0].play());
+    await expect(surface).not.toHaveAttribute('data-surface-animating', '');
+    expect((await library.boundingBox())!.width).toBeCloseTo(dockedWidth, 0);
+
+    // Mid-exit: the navigation column and footer already match the undocked state.
+    await surface.getByRole('button', { name: 'Cerrar', exact: true }).evaluate((button) => {
+      button.click();
+      const [exit] = document.querySelector('[data-player-stage]')!.getAnimations();
+      exit.pause();
+      exit.currentTime = Number(exit.effect!.getTiming().duration) / 4;
+    });
     await expect(miniPlayer).toBeVisible();
     expect((await library.boundingBox())!.width).toBeCloseTo(undockedWidth, 0);
 
     await surface.evaluate((panel) => panel.getAnimations()[0].play());
-    await expect(miniPlayer).toBeHidden();
-    expect((await library.boundingBox())!.width).toBeLessThan(undockedWidth);
+    await expect(surface).toBeHidden();
+    expect((await library.boundingBox())!.width).toBeCloseTo(undockedWidth, 0);
   });
 
   test('reopening reverses the exit from the current position and reduced motion settles immediately', async ({ page }) => {

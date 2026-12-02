@@ -3,7 +3,7 @@ import { Portal } from 'solid-js/web';
 import { nowPlayingOpen, setNowPlayingOpen } from '../stores';
 import { isCurrentTrackPodcast, player } from '../stores/player';
 import { upcomingQueueEntries } from '../lib/playbackQueue';
-import { moveSurface, type SurfaceRelease } from '../design/motion/surfaceMotion';
+import { createEdgeSurface } from '../design/motion/edgeSurface';
 import { isEditableTextControl } from '../lib/shortcuts';
 import { t } from '../lib/i18n';
 import { type AutoModePanelId } from '../lib/autoModeLayout';
@@ -22,7 +22,6 @@ import {
 } from '../lib/playerDock';
 import { desktopShell } from '../lib/shellLayout';
 import { SeamReset } from './SeamReset';
-import { attachSurfaceSwipe } from '../lib/surfaceSwipe';
 import { Control } from '../design/Control';
 import { connectLabel, openConnect } from './DeviceSheet';
 import { ChevronDownIcon, OutputDeviceIcon } from './icons';
@@ -78,20 +77,12 @@ export function PlayerSurface() {
   const autoAvailable = createMemo(() => !podcast());
   const [mobilePanel, setMobilePanel] = createSignal<PlayerPanel>('stage');
   const [compactLyrics, setCompactLyrics] = createSignal(false);
-  const [closing, setClosing] = createSignal(false);
-  const [surfaceSettled, setSurfaceSettled] = createSignal(untrack(nowPlayingOpen));
   const docked = playerDocked;
   let surfaceEl: HTMLDivElement | undefined;
   let lyricsToggleEl: HTMLButtonElement | undefined;
   let restoreFocus: HTMLElement | null = null;
-  let wasOpen = untrack(nowPlayingOpen);
   let wasAuto = auto();
-  let swipe: ReturnType<typeof attachSurfaceSwipe> | undefined;
-  let cancelMotion: (() => void) | undefined;
   let focusFrame: number | undefined;
-  let pendingRelease: SurfaceRelease | undefined;
-
-  const animating = () => closing() || (nowPlayingOpen() && !surfaceSettled());
 
   const listPanel = createMemo<PlayerPanel>(() => (auto() ? 'route' : 'queue'));
   const isListPanel = createMemo(() => mobilePanel() === listPanel());
@@ -170,69 +161,57 @@ export function PlayerSurface() {
     wasAuto = active;
   });
 
-  const finishOpening = () => {
-    cancelMotion = undefined;
-    const active = document.activeElement;
-    // Transfer focus before the fullscreen player stops painting the app.
-    // Keep focus in the player, in a portal or next to a docked player.
-    const covered = !docked() && active?.closest('#app');
-    if (!active || active === document.body || active === restoreFocus || covered) {
-      surfaceEl?.focus({ preventScroll: true });
+  const closeSurface = () => {
+    if (!nowPlayingOpen()) return;
+    setNowPlayingOpen(false);
+  };
+
+  const cancelFocusFrame = () => {
+    if (focusFrame !== undefined) {
+      cancelAnimationFrame(focusFrame);
+      focusFrame = undefined;
     }
-    setSurfaceSettled(true);
   };
 
-  const finishClosing = () => {
-    cancelMotion = undefined;
-    setClosing(false);
-    setPanel('stage');
-    focusFrame = requestAnimationFrame(() => {
-      if (nowPlayingOpen()) return;
+  const surface = createEdgeSurface({
+    edge: 'down',
+    open: nowPlayingOpen,
+    swipeExcluded: SWIPE_EXCLUDED,
+    swipeDistance: 80,
+    onEnterStart: () => {
+      cancelFocusFrame();
       const active = document.activeElement;
-      if (active && active !== document.body && !surfaceEl?.contains(active)) return;
-      restoreFocus?.focus({ preventScroll: true });
-    });
-  };
-
-  createEffect(() => {
-    const open = nowPlayingOpen();
-    if (open === wasOpen) return;
-    wasOpen = open;
-    if (focusFrame !== undefined) cancelAnimationFrame(focusFrame);
-
-    const element = surfaceEl;
-    // Keep the current position when reversing an in-flight transition.
-    const from = element && (cancelMotion || element.dataset.swiping !== undefined)
-      ? getComputedStyle(element).transform
-      : undefined;
-    cancelMotion?.();
-    cancelMotion = undefined;
-    swipe?.reset();
-
-    if (open) {
-      const active = document.activeElement;
-      if (active instanceof HTMLElement && !element?.contains(active) && active !== document.body) {
+      if (active instanceof HTMLElement && !surfaceEl?.contains(active) && active !== document.body) {
         restoreFocus = active;
       }
       setPanel('stage');
-      setClosing(false);
-      if (element) cancelMotion = moveSurface(element, 'down', 'enter', { from }, finishOpening);
-      else finishOpening();
-    } else {
-      const release = pendingRelease;
-      pendingRelease = undefined;
-      setSurfaceSettled(false);
-      setClosing(true);
-      if (element) cancelMotion = moveSurface(element, 'down', 'exit', { release, from }, finishClosing);
-      else finishClosing();
-    }
+    },
+    onEntered: () => {
+      const active = document.activeElement;
+      // Transfer focus before the fullscreen player stops painting the app.
+      // Keep focus in the player, in a portal or next to a docked player.
+      const covered = !docked() && active?.closest('#app');
+      if (!active || active === document.body || active === restoreFocus || covered) {
+        surfaceEl?.focus({ preventScroll: true });
+      }
+    },
+    onExitStart: cancelFocusFrame,
+    onExited: () => {
+      setPanel('stage');
+      focusFrame = requestAnimationFrame(() => {
+        focusFrame = undefined;
+        if (nowPlayingOpen()) return;
+        const active = document.activeElement;
+        if (active && active !== document.body && !surfaceEl?.contains(active)) return;
+        restoreFocus?.focus({ preventScroll: true });
+      });
+    },
+    onDragChange: (dragging) => {
+      // Reveal the app before a fullscreen drag uncovers it.
+      document.documentElement.toggleAttribute('data-player-swiping', dragging);
+    },
+    onDismiss: closeSurface,
   });
-
-  const closeSurface = (release?: SurfaceRelease) => {
-    if (!nowPlayingOpen()) return;
-    pendingRelease = release;
-    setNowPlayingOpen(false);
-  };
 
   const showNowPlaying = () => {
     if (auto()) player().actions.exitAutoMode();
@@ -296,25 +275,6 @@ export function PlayerSurface() {
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     observer?.observe(surfaceEl);
     measure();
-    swipe = attachSurfaceSwipe(surfaceEl, {
-      edge: 'down',
-      enabled: nowPlayingOpen,
-      excluded: SWIPE_EXCLUDED,
-      scrollBoundary: () => surfaceEl,
-      distance: 80,
-      onDragChange: (dragging) => {
-        // Reveal the app before the drag uncovers it.
-        document.documentElement.toggleAttribute('data-player-swiping', dragging);
-        if (dragging) {
-          cancelMotion?.();
-          cancelMotion = undefined;
-        }
-      },
-      onSettled: () => {
-        if (nowPlayingOpen() && !surfaceSettled()) finishOpening();
-      },
-      dismiss: closeSurface,
-    });
     // See lib/shortcuts.ts for player Escape layering; external editable text controls keep Escape.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || isEditableTextControl(event.target as HTMLElement | null)) return;
@@ -326,9 +286,7 @@ export function PlayerSurface() {
     };
     document.addEventListener('keydown', onKeyDown);
     onCleanup(() => {
-      if (focusFrame !== undefined) cancelAnimationFrame(focusFrame);
-      cancelMotion?.();
-      swipe?.dispose();
+      cancelFocusFrame();
       document.removeEventListener('keydown', onKeyDown);
       observer?.disconnect();
       delete document.documentElement.dataset.playerDocked;
@@ -346,7 +304,7 @@ export function PlayerSurface() {
     const open = nowPlayingOpen();
     if (open) root.dataset.playerSurface = auto() ? 'auto' : 'now-playing';
     else delete root.dataset.playerSurface;
-    root.toggleAttribute('data-player-settled', open && surfaceSettled());
+    root.toggleAttribute('data-player-settled', open && surface.settled());
     root.toggleAttribute('data-player-docked', open && docked());
     root.style.setProperty('--player-dock-width', `${playerDockWidth()}px`);
   });
@@ -361,17 +319,20 @@ export function PlayerSurface() {
           --stage-* tokens, which flip with the theme (tokens.css). Now Playing,
           Auto and the browser panel are descendants, so they inherit it. */}
       <div
-        ref={surfaceEl}
+        ref={(el) => {
+          surfaceEl = el;
+          surface.ref(el);
+        }}
         classList={{
           [styles.surface]: true,
           [styles.open]: nowPlayingOpen(),
-          [styles.closing]: closing() && !nowPlayingOpen(),
+          [styles.closing]: surface.closing() && !nowPlayingOpen(),
           [styles.auto]: auto(),
         }}
         data-player-surface-open={nowPlayingOpen() ? '' : undefined}
         data-docked={docked() ? '' : undefined}
         data-compact={playerCompact() ? '' : undefined}
-        data-surface-animating={animating() ? '' : undefined}
+        data-surface-animating={surface.animating() ? '' : undefined}
         data-remote={player().remote ? '' : undefined}
         data-player-stage=""
         inert={!nowPlayingOpen()}
@@ -395,9 +356,9 @@ export function PlayerSurface() {
           />
         </Show>
         <StageBackdrop
-          visible={pageVisible() && (nowPlayingOpen() || closing())}
+          visible={pageVisible() && (nowPlayingOpen() || surface.closing())}
           drift={nowPlayingOpen()}
-          hideLayers={!nowPlayingOpen() && !closing()}
+          hideLayers={!nowPlayingOpen() && !surface.closing()}
           auto={auto()}
           autoWide={auto() && !docked()}
           playerMarks
@@ -518,8 +479,8 @@ export function PlayerSurface() {
               mobilePanel={mobilePanel() as NowPlayingMobilePanel}
               onMobilePanelChange={setPanel}
               surfaceOpen={!normalHidden()}
-              panelsReady={surfaceSettled()}
-              onCloseSurface={() => closeSurface()}
+              panelsReady={surface.settled()}
+              onCloseSurface={closeSurface}
             />
           </Show>
         </div>
@@ -537,7 +498,7 @@ export function PlayerSurface() {
               panel={mobilePanel() as AutoModePanelId}
               onPanelChange={setPanel}
               surfaceOpen={!autoHidden()}
-              panelsReady={surfaceSettled()}
+              panelsReady={surface.settled()}
             />
           </Show>
         </div>

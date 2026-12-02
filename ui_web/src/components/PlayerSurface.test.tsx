@@ -611,6 +611,46 @@ describe('PlayerSurface', () => {
     expect(surface).not.toHaveAttribute('data-player-surface-open');
   });
 
+  it('reserves and releases the docked column symmetrically before enter and exit settle', async () => {
+    harness.desktop = true;
+    harness.setOpen?.(false);
+    render(() => <PlayerSurface />);
+    const surface = document.querySelector<HTMLElement>('[data-player-stage]')!;
+    surface.style.setProperty('--motion-surface-enter-duration', '300ms');
+    surface.style.setProperty('--motion-surface-enter-easing', 'ease-out');
+    surface.style.setProperty('--motion-surface-exit-duration', '260ms');
+    surface.style.setProperty('--motion-surface-exit-easing', 'ease-out');
+    const finishes: Array<() => void> = [];
+    surface.animate = vi.fn(() => {
+      let finish!: () => void;
+      const finished = new Promise<void>((resolve) => { finish = resolve; });
+      finishes.push(finish);
+      return { cancel: vi.fn(), finished };
+    }) as unknown as typeof surface.animate;
+
+    // Opening reserves the docked column immediately while entrance is still animating.
+    harness.setOpen?.(true);
+    expect(document.documentElement).toHaveAttribute('data-player-docked');
+    expect(document.documentElement).not.toHaveAttribute('data-player-settled');
+    expect(surface).toHaveAttribute('data-surface-animating');
+
+    finishes[0]();
+    await Promise.resolve();
+    expect(document.documentElement).toHaveAttribute('data-player-docked');
+    expect(document.documentElement).toHaveAttribute('data-player-settled');
+    expect(surface).not.toHaveAttribute('data-surface-animating');
+
+    // Closing releases the docked column immediately at the start of the exit too.
+    harness.setOpen?.(false);
+    expect(document.documentElement).not.toHaveAttribute('data-player-docked');
+    expect(document.documentElement).not.toHaveAttribute('data-player-settled');
+    expect(surface).toHaveAttribute('data-surface-animating');
+
+    finishes[1]();
+    await Promise.resolve();
+    expect(surface).not.toHaveAttribute('data-surface-animating');
+  });
+
   it('never offers the docked or full-screen choice on a phone', () => {
     render(() => <PlayerSurface />);
     expect(screen.queryByRole('button', { name: 'nowPlaying.fillScreen' })).toBeNull();

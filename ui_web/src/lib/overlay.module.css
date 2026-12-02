@@ -26,8 +26,6 @@
   border: 1px solid var(--hairline);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   box-shadow: var(--shadow-3);
-  --motion-enter-from: translateY(16px);
-  animation: soundsible-enter var(--motion-surface-enter-duration) var(--motion-surface-enter-easing);
   overscroll-behavior: contain;
   padding-bottom: max(var(--space-xl), env(safe-area-inset-bottom, 0));
 }
@@ -80,6 +78,7 @@
   border: none;
   border-radius: 0;
   box-shadow: none;
+  animation: soundsible-enter var(--dur-short) var(--ease-out);
 }
 
 .sheet[data-variant='window']::before {
@@ -166,18 +165,12 @@
   height: 100%;
   padding: 0;
   border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
-  --motion-enter-from: translateX(-100%);
-  --motion-enter-opacity: 1;
-  animation: soundsible-enter var(--motion-surface-enter-duration) var(--motion-surface-enter-easing);
+  /* Entrance, drag, settle and exit belong to createEdgeSurface. */
+  animation: none;
 }
 
 .sheet[data-variant='drawer']::before {
   display: none;
-}
-
-/* Once a finger takes over, releasing it must not replay the entrance. */
-.sheet[data-dragged] {
-  animation: none;
 }
 
 .scrim[data-dismissing] {
@@ -186,8 +179,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .scrim,
-  .sheet,
-  .sheet[data-variant='drawer'] {
+  .sheet {
     animation: none;
   }
 }
