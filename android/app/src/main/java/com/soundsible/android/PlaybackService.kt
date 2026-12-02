@@ -47,10 +47,13 @@ class PlaybackService : MediaLibraryService() {
     private fun publishesStation() = connection.permitsStation(activeGeneration)
     private fun playbackReady() = activeGeneration == connection.generation && !restoringDevice
 
-    private fun <T : Any> stationLibrary(read: () -> ListenableFuture<androidx.media3.session.LibraryResult<T>>):
+    private fun stationLibraryError(): Int =
+        if (connection.station) SessionError.ERROR_SESSION_DISCONNECTED else SessionError.ERROR_NOT_SUPPORTED
+
+    private fun <T : Any> stationLibrary(read: (Long) -> ListenableFuture<androidx.media3.session.LibraryResult<T>>):
         ListenableFuture<androidx.media3.session.LibraryResult<T>> =
-        if (publishesStation()) read()
-        else Futures.immediateFuture(androidx.media3.session.LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED))
+        if (publishesStation()) read(activeGeneration)
+        else Futures.immediateFuture(androidx.media3.session.LibraryResult.ofError(stationLibraryError()))
 
     private fun publishDeviceReady() {
         session?.let { active -> active.setSessionExtras(Bundle(active.sessionExtras).apply {
@@ -554,17 +557,17 @@ class PlaybackService : MediaLibraryService() {
             }
             override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?) =
                 stationLibrary { carLibrary.root(params) }
-            override fun onGetChildren(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: LibraryParams?) = stationLibrary {
+            override fun onGetChildren(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: LibraryParams?) = stationLibrary { epoch ->
                 Futures.transform(carLibrary.children(parentId, page, pageSize, params), { result ->
-                    if (!publishesStation()) return@transform androidx.media3.session.LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED)
                     if (result!!.resultCode != SessionResult.RESULT_SUCCESS) result
+                    else if (!connection.permitsStation(epoch)) androidx.media3.session.LibraryResult.ofError(stationLibraryError())
                     else androidx.media3.session.LibraryResult.ofItemList(result.value!!.map { item -> carLibrary.decorate(item, browser.packageName, carArt) }, params)
                 }, { task -> main.post(task) })
             }
-            override fun onSubscribe(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, params: LibraryParams?): ListenableFuture<androidx.media3.session.LibraryResult<Void>> = stationLibrary {
+            override fun onSubscribe(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, params: LibraryParams?): ListenableFuture<androidx.media3.session.LibraryResult<Void>> = stationLibrary { epoch ->
                 Futures.transform(carLibrary.children(parentId, 0, 200, params), { result ->
-                    if (!publishesStation()) return@transform androidx.media3.session.LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED)
                     if (result!!.resultCode == SessionResult.RESULT_SUCCESS) {
+                        if (!connection.permitsStation(epoch)) return@transform androidx.media3.session.LibraryResult.ofError(stationLibraryError())
                         if (!carSubscriptions.add(browser, parentId, params)) return@transform androidx.media3.session.LibraryResult.ofError(SessionError.ERROR_IO)
                         session.notifyChildrenChanged(browser, parentId, carLibrary.childCount(parentId), params)
                         androidx.media3.session.LibraryResult.ofVoid(params)
@@ -578,26 +581,26 @@ class PlaybackService : MediaLibraryService() {
             override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
                 carSubscriptions.remove(controller)
             }
-            override fun onGetItem(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String) = stationLibrary {
+            override fun onGetItem(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String) = stationLibrary { epoch ->
                 Futures.transform(carLibrary.item(mediaId), { result ->
-                    if (!publishesStation()) return@transform androidx.media3.session.LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED)
                     if (result!!.resultCode != SessionResult.RESULT_SUCCESS) result
+                    else if (!connection.permitsStation(epoch)) androidx.media3.session.LibraryResult.ofError(stationLibraryError())
                     else androidx.media3.session.LibraryResult.ofItem(carLibrary.decorate(result.value!!, browser.packageName, carArt), result.params)
                 }, { task -> main.post(task) })
             }
-            override fun onSearch(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?): ListenableFuture<androidx.media3.session.LibraryResult<Void>> = stationLibrary {
+            override fun onSearch(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?): ListenableFuture<androidx.media3.session.LibraryResult<Void>> = stationLibrary { epoch ->
                 Futures.transform(carLibrary.search(query, 0, 200, params), { result ->
-                    if (!publishesStation()) return@transform androidx.media3.session.LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED)
                     if (result!!.resultCode == SessionResult.RESULT_SUCCESS) {
+                        if (!connection.permitsStation(epoch)) return@transform androidx.media3.session.LibraryResult.ofError(stationLibraryError())
                         session.notifySearchResultChanged(browser, query, carLibrary.searchCount(query), params)
                         androidx.media3.session.LibraryResult.ofVoid(params)
                     } else androidx.media3.session.LibraryResult.ofError(result.sessionError!!)
                 }, { task -> main.post(task) })
             }
-            override fun onGetSearchResult(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, page: Int, pageSize: Int, params: LibraryParams?) = stationLibrary {
+            override fun onGetSearchResult(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, page: Int, pageSize: Int, params: LibraryParams?) = stationLibrary { epoch ->
                 Futures.transform(carLibrary.search(query, page, pageSize, params), { result ->
-                    if (!publishesStation()) return@transform androidx.media3.session.LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED)
                     if (result!!.resultCode != SessionResult.RESULT_SUCCESS) result
+                    else if (!connection.permitsStation(epoch)) androidx.media3.session.LibraryResult.ofError(stationLibraryError())
                     else androidx.media3.session.LibraryResult.ofItemList(result.value!!.map { item -> carLibrary.decorate(item, browser.packageName, carArt) }, params)
                 }, { task -> main.post(task) })
             }
