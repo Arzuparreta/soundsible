@@ -68,8 +68,8 @@ async function openNowPlaying(page: Page) {
   });
 }
 
-async function swipeSurfaceDown(page: Page, targetSelector: string) {
-  await page.locator(targetSelector).evaluate((target) => {
+async function swipeSurfaceDown(page: Page, targetSelector: string, offsets = [150]) {
+  await page.locator(targetSelector).evaluate((target, moves) => {
     const dispatch = (
       type: 'touchstart' | 'touchmove' | 'touchend',
       x: number,
@@ -97,10 +97,9 @@ async function swipeSurfaceDown(page: Page, targetSelector: string) {
       target.dispatchEvent(event);
     };
     dispatch('touchstart', 180, 180);
-    dispatch('touchmove', 180, 225);
-    dispatch('touchmove', 180, 330);
-    dispatch('touchend', 180, 330);
-  });
+    for (const offset of moves) dispatch('touchmove', 180, 180 + offset);
+    dispatch('touchend', 180, 180 + moves.at(-1)!);
+  }, offsets);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -226,6 +225,93 @@ test('DJ reuses the compact workspace, pager and touch lifecycle', async ({ page
 
   await swipeSurfaceDown(page, '[data-auto-tile="stage"]');
   await expect(surface).not.toHaveAttribute('data-player-surface-open');
+});
+
+test.describe('player drag return', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  test('keeps the app painted until a short drag settles back in place', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'the phone player covers the app');
+    await openNowPlaying(page);
+    const surface = page.locator('[data-player-surface-open]');
+    const app = page.locator('#app');
+    await expect(app).toBeHidden();
+
+    // Pause on the first frame of the return so the assertion does not depend
+    // on how much of the animation elapses between Playwright calls.
+    await surface.evaluate((panel) => {
+      const animate = panel.animate.bind(panel);
+      panel.animate = (...args) => {
+        const animation = animate(...args);
+        animation.pause();
+        animation.currentTime = 0;
+        return animation;
+      };
+    });
+    await swipeSurfaceDown(page, '[data-now-playing-tile="stage"]', [20]);
+    await expect(surface).toHaveAttribute('data-swiping', '');
+    await expect(app).toBeVisible();
+    expect((await surface.boundingBox())!.y).toBeCloseTo(20, 0);
+
+    const halfway = await surface.evaluate((panel) => {
+      const [motion] = panel.getAnimations();
+      motion.currentTime = Number(motion.effect!.getTiming().duration) / 2;
+      return panel.getBoundingClientRect().y;
+    });
+    expect(halfway).toBeGreaterThan(0);
+    expect(halfway).toBeLessThan(20);
+
+    // A second pull can catch the player at the in-between position.
+    await swipeSurfaceDown(page, '[data-now-playing-tile="stage"]', [20]);
+    await expect(app).toBeVisible();
+    expect((await surface.boundingBox())!.y).toBeCloseTo(halfway + 20, 0);
+
+    await surface.evaluate((panel) => panel.getAnimations()[0].play());
+    await expect(surface).not.toHaveAttribute('data-swiping', '');
+    await expect(app).toBeHidden();
+    expect((await surface.boundingBox())!.y).toBeCloseTo(0, 0);
+
+    // Returning the finger to the origin needs no animation and leaves the
+    // app covered in the same step as the release.
+    await swipeSurfaceDown(page, '[data-now-playing-tile="stage"]', [20, 0]);
+    await expect(surface).not.toHaveAttribute('data-swiping', '');
+    await expect(app).toBeHidden();
+    expect(await surface.evaluate((panel) => panel.getAnimations().length)).toBe(0);
+  });
+
+  test('a drag can take over while the player is still entering', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'uses the phone player');
+    await page.goto('/player/#/songs');
+    await page.getByRole('button', { name: /Reproducir Una canción/ }).click();
+    const surface = page.locator('[data-player-stage]');
+    await expect(surface).toBeAttached();
+    const before = await page.locator('[data-omni-player] button[aria-label^="NORMAL:"]').evaluate((button) => {
+      button.click();
+      const panel = document.querySelector<HTMLElement>('[data-player-stage]')!;
+      const [entrance] = panel.getAnimations();
+      entrance.pause();
+      entrance.currentTime = Number(entrance.effect!.getTiming().duration) / 3;
+      const animate = panel.animate.bind(panel);
+      panel.animate = (...args) => {
+        const motion = animate(...args);
+        motion.pause();
+        motion.currentTime = 0;
+        return motion;
+      };
+      return panel.getBoundingClientRect().y;
+    });
+    expect(before).toBeGreaterThan(0);
+
+    await swipeSurfaceDown(page, '[data-now-playing-tile="stage"]', [20]);
+    await expect(surface).toHaveAttribute('data-swiping', '');
+    expect((await surface.boundingBox())!.y).toBeCloseTo(before + 20, 0);
+    await expect(page.locator('#app')).toBeVisible();
+
+    await surface.evaluate((panel) => panel.getAnimations()[0].play());
+    await expect(surface).not.toHaveAttribute('data-surface-animating', '');
+    await expect(surface).not.toHaveAttribute('data-swiping', '');
+    await expect(page.locator('#app')).toBeHidden();
+  });
 });
 
 test('the compact mini-player overlays DJ state without taking title width', async ({ page }) => {

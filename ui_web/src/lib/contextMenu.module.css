@@ -15,14 +15,8 @@
   border: 1px solid var(--hairline);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);
-  animation: ctx-in var(--dur-short) var(--ease-out);
+  --motion-enter-from: scale(0.96);
+  animation: soundsible-enter var(--dur-short) var(--ease-out);
   transform-origin: top left;
 }
 .popover:focus { outline: none; }
-
-@keyframes ctx-in {
-  from {
-    transform: scale(0.96);
-    opacity: 0;
-  }
-}

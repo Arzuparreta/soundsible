@@ -23,7 +23,7 @@
   height: 100%;
   content: '';
   background: var(--accent);
-  animation: podcast-loading 1s var(--ease-in-out) infinite;
+  animation: soundsible-sweep 1s var(--ease-in-out) infinite;
   animation-play-state: var(--decorative-animation-state, running);
 }
 
@@ -33,11 +33,6 @@
   height: 1px;
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
-}
-
-@keyframes podcast-loading {
-  from { transform: translateX(-110%); }
-  to { transform: translateX(270%); }
 }
 
 .sectionTitle {

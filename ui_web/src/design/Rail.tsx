@@ -1,6 +1,6 @@
 import { createSignal, Show, type JSX, type ParentProps } from 'solid-js';
 import { ChevronLeftIcon, ChevronRightIcon } from '../components/icons';
-import { prefersReducedMotion } from '../lib/prefersReducedMotion';
+import { scrollMotion } from '../design/motion/preferences';
 import { Control } from './Control';
 import styles from './Rail.module.css';
 
@@ -71,7 +71,7 @@ export function Rail(props: ParentProps<{ expanded?: boolean; id?: string }>) {
     const cards = boxes.map(box => ({ start: box.left - origin, end: box.right - origin }));
     track.scrollTo({
       left: railTarget(cards, track.scrollLeft, track.clientWidth - 2 * inset, side),
-      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      behavior: scrollMotion(),
     });
   };
 

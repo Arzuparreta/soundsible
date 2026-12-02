@@ -75,39 +75,16 @@ html[data-page-hidden] {
 
 #app {
   height: 100%;
-  transition: visibility 0s linear 0s;
 }
 
-/* The player surface is a portal onto <body>: full viewport, fixed, and opaque
-   (--stage-base). Once it has finished opening there is not one pixel of the app
-   shell left on screen — yet the browser kept rendering all of it, including a
-   dock that repaints whenever the progress line moves, and, under Auto, kept
-   re-running the blur below over that invisible tree every frame.
-   `visibility` because it preserves layout and scroll offsets: reopening is free
-   and scroll restoration still reads the right numbers. The flip waits out the
-   handoff, then the shell simply stops existing for the renderer — and for
-   screen readers, which could previously still walk the library underneath. */
+/* The opaque fullscreen player covers the app after it settles. Keep the
+   underlying layout for scroll restoration and reveal it as the drag begins. */
 html[data-player-surface]:not([data-player-docked]) #app {
   pointer-events: none;
 }
 
-/* Not while a close gesture is dragging the surface off: that uncovers the shell
-   progressively, so it has to be there. PlayerSurface sets the flag in the same
-   step that claims the drag, before the surface has moved a pixel. */
-/* A docked player is a column beside the app, which stays in use. */
-html[data-player-surface]:not([data-player-swiping], [data-player-docked]) #app {
+html[data-player-settled]:not([data-player-swiping], [data-player-docked]) #app {
   visibility: hidden;
-  /* Hide late (after the surface has landed), reveal immediately on the way back
-     — the base rule's 0s delay handles the return. */
-  transition-delay: 520ms;
-}
-
-/* Reduced motion collapses the durations (tokens.css) but not the delays, and a
-   handoff that no longer animates has nothing to wait out. */
-@media (prefers-reduced-motion: reduce) {
-  html[data-player-surface]:not([data-player-swiping], [data-player-docked]) #app {
-    transition-delay: 0s;
-  }
 }
 
 /* A command to another device is in flight (stores/remote). An answer within

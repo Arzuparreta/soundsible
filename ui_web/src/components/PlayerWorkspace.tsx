@@ -11,8 +11,8 @@ import {
 import { openActionMenu } from './ActionMenu';
 import { SeamReset } from './SeamReset';
 import { playerCompact } from '../lib/playerDock';
-import { animateLayoutRects, captureLayoutRects } from '../lib/layoutMotion';
-import { prefersReducedMotion } from '../lib/prefersReducedMotion';
+import { createLayoutMotion } from '../design/motion/layoutMotion';
+import { prefersReducedMotion } from '../design/motion/preferences';
 import { t } from '../lib/i18n';
 import { dropTarget } from '../lib/dragReorder';
 import {
@@ -245,12 +245,10 @@ export function PlayerWorkspace<PanelId extends string>(props: {
     });
   });
 
-  const layoutElements = () => rootEl?.querySelectorAll<HTMLElement>('[data-player-tile]') ?? [];
+  const animateLayout = createLayoutMotion(() => rootEl?.querySelectorAll<HTMLElement>('[data-player-tile]') ?? []);
 
   const updateLayout = (next: PlayerPanelLayout<PanelId>) => {
-    const before = captureLayoutRects(layoutElements());
-    props.onLayoutChange(next);
-    animateLayoutRects(before, layoutElements);
+    animateLayout(() => props.onLayoutChange(next));
   };
 
   const resetLayout = () => {

@@ -26,6 +26,5 @@
 .refreshBtn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--control-h); height: var(--control-h); padding: 0; border: 1px solid var(--hairline); border-radius: var(--radius-full); background: var(--bg-raised); color: var(--ink-secondary); cursor: pointer; }
 .refreshBtn:disabled { opacity: 0.6; cursor: default; }
 .refreshBtn svg { width: var(--icon-sm); height: var(--icon-sm); }
-.spinning { animation: android-spin 0.8s linear infinite; }
-@keyframes android-spin { to { transform: rotate(360deg); } }
+.spinning { animation: soundsible-spin 0.8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .spinning { animation: none; } }

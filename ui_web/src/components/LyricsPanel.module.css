@@ -76,14 +76,8 @@
   border: 2px solid var(--stage-line);
   border-top-color: var(--accent);
   border-radius: var(--radius-full);
-  animation: lyricsSpin 0.8s linear infinite;
+  animation: soundsible-spin 0.8s linear infinite;
   animation-play-state: var(--decorative-animation-state, running);
-}
-
-@keyframes lyricsSpin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 .plain {

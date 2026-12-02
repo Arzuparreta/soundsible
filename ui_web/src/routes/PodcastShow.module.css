@@ -26,10 +26,7 @@
 }
 
 .spinning svg {
-  animation: refresh-spin 0.9s linear infinite;
-}
-@keyframes refresh-spin {
-  to { transform: rotate(360deg); }
+  animation: soundsible-spin 0.9s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .pull {

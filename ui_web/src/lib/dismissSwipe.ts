@@ -1,5 +1,4 @@
-/** Which way a surface leaves when it is dismissed by hand. */
-export type DismissAxis = 'down' | 'left';
+import type { SurfaceEdge } from '../design/motion/surfaceMotion';
 
 /** How far a deliberate drag must travel before it counts as a dismissal. */
 const DISTANCE = 72;
@@ -18,13 +17,6 @@ const ACTIVATE = 2;
 const CROSS_CANCEL = 6;
 /** How much longer along the axis than across it a drag must be to count. */
 const AXIS_BIAS = 1.5;
-/* Time a full exit is worth end to end; a partial travel is scaled down from
-   it. Under the entrance (--dur-medium, 300ms): leaving reads better a step
-   quicker than arriving. */
-const EXIT_DURATION = 220;
-/** Floor for the last sliver, so a release near the edge still moves visibly. */
-const EXIT_DURATION_MIN = 110;
-
 export interface DismissSwipeFrame {
   captured: boolean;
   /** Travel along the dismiss direction, never negative. */
@@ -55,7 +47,7 @@ export interface DismissSwipeBegin {
  * from growing a fourth private copy of these thresholds.
  */
 export function createDismissSwipe(
-  axis: DismissAxis,
+  axis: SurfaceEdge,
   limits: { distance?: number } = {},
 ) {
   const commitDistance = limits.distance ?? DISTANCE;
@@ -63,7 +55,8 @@ export function createDismissSwipe(
   let captured = false;
   let startMain = 0;
   let startCross = 0;
-  let startTime = 0;
+  let previousMain = 0;
+  let previousTime = 0;
   let lastMain = 0;
   let lastTime = 0;
   let offset = 0;
@@ -79,7 +72,8 @@ export function createDismissSwipe(
     captured = false;
     startMain = main;
     startCross = cross;
-    startTime = time;
+    previousMain = main;
+    previousTime = time;
     lastMain = main;
     lastTime = time;
     offset = 0;
@@ -108,14 +102,18 @@ export function createDismissSwipe(
     }
 
     offset = Math.max(0, travel);
+    previousMain = lastMain;
+    previousTime = lastTime;
     lastMain = main;
     lastTime = time;
     return { captured, offset };
   };
 
   const end = (time: number): DismissSwipeEnd => {
-    const duration = Math.max(1, time - Math.max(startTime, lastTime - 80));
-    const velocity = captured ? Math.max(0, (lastMain - startMain) / duration) : 0;
+    // Measure the last segment, including any pause before the finger lifts.
+    // Dividing the entire drag by a short window made a slow drag read as a flick.
+    const duration = Math.max(1, time - previousTime);
+    const velocity = captured ? Math.max(0, (lastMain - previousMain) / duration) : 0;
     const dismiss = captured
       && (offset > commitDistance || (offset > FLICK_DISTANCE && velocity > FLICK_VELOCITY));
     const result = { captured, offset, dismiss, velocity };
@@ -135,29 +133,6 @@ export function createDismissSwipe(
   return { begin, move, end, cancel, isTracking: () => tracking };
 }
 
-/**
- * How the exit should finish the move the finger started.
- *
- * `offset` is where the surface already is and `velocity` the speed it had when
- * the finger left. The exit covers the distance that is actually left, in the
- * time that distance is worth: a sheet released halfway out does not restart a
- * full-height animation, and a flick keeps its speed instead of dropping into a
- * slow settle. The floor is what stops a release near the edge from finishing
- * in a single frame — an exit too short to see is one nobody believes happened.
- */
-export function dismissExitTiming(
-  offset: number,
-  extent: number,
-  velocity: number,
-): { from: number; duration: number } {
-  const span = Math.max(1, extent);
-  const from = Math.min(Math.max(0, offset), span);
-  const remaining = span - from;
-  const paced = velocity > 0 ? remaining / velocity : Number.POSITIVE_INFINITY;
-  const scaled = Math.min(EXIT_DURATION * (remaining / span), paced);
-  return { from, duration: Math.max(EXIT_DURATION_MIN, Math.round(scaled)) };
-}
-
 export const dismissSwipeConstants = {
   DISTANCE,
   FLICK_DISTANCE,
@@ -165,6 +140,4 @@ export const dismissSwipeConstants = {
   ACTIVATE,
   CROSS_CANCEL,
   AXIS_BIAS,
-  EXIT_DURATION,
-  EXIT_DURATION_MIN,
 } as const;
