@@ -3,6 +3,8 @@ import { t } from '../lib/i18n';
 import { openOverlay } from '../lib/overlay';
 import type { MenuAction } from '../components/ActionMenu';
 import type { Track } from '../types/music';
+import { DownloadRing } from '../components/DownloadRing';
+import { countedFraction } from '../lib/downloadProgress';
 import styles from './OfflineManager.module.css';
 import { acquiredMusic, type OfflineState, type OfflineCommand } from './offline';
 
@@ -32,9 +34,8 @@ export function openOfflineManager(state: () => OfflineState | null, execute: (c
       <p>{state()?.items.filter(item => item.state === 'ready').length} / {state()?.items.length} · {t('android.offlineReady')}</p>
       <For each={state()?.items}>{item => <div class={styles.item}><p>{item.track.title} · {item.track.artist}</p>
         <Show when={item.state === 'queued' || item.state === 'downloading'}>
-          <Show when={item.total > 0} fallback={<progress aria-label={t('android.offlinePreparing')} />}>
-            <progress aria-label={t('android.offlinePreparing')} max={item.total} value={item.bytes} />
-          </Show>
+          <DownloadRing class={styles.ring} label={t('android.offlinePreparing')}
+            progress={item.state === 'downloading' ? countedFraction(item.bytes, item.total) : null} />
         </Show>
         <Show when={item.state === 'ready'}><small>{t('android.offlineAvailable')}</small></Show>
         <Show when={item.state === 'error'}><p role="status">{t(item.error === 'storage' ? 'android.offlineRemovalFailed' : item.error === 'space' ? 'android.offlineNoSpace' : item.error === 'permission' ? 'android.permissionDenied' : item.error === 'integrity' ? 'android.offlineIntegrity' : 'android.offlineFailed')}</p><Show when={item.error !== 'storage'}><button onClick={() => void execute({ action: 'prepare', tracks: [item.track], playlists: state()?.playlists ?? {} })}>{t('common.retry')}</button></Show></Show>

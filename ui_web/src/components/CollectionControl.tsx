@@ -16,7 +16,8 @@ import { IconAction } from '../design/ActionButton';
 import { MoreIcon, PinIcon, menuIcons } from './icons';
 import { openActionMenu, type MenuAction } from './ActionMenu';
 import styles from './CollectionControl.module.css';
-import { collectionArrivedCount as arrivedOf } from '../lib/collectionState';
+import { collectionArrivedCount as arrivedOf, collectionDownloadFraction } from '../lib/collectionState';
+import { DownloadRing } from './DownloadRing';
 import { CollectionDownloadView } from './CollectionDownloadView';
 
 /** How often a running download is looked at again. */
@@ -204,7 +205,12 @@ export function CollectionControl(props: { entity: SavedEntity; deezerId?: strin
     <>
       <IconAction label={menuLabel()} aria-haspopup="dialog" onClick={openMenu}>
         <MoreIcon size={18} />
-        <Show when={job() && step() !== 'owned'}><span class={styles.activity} aria-hidden="true" /></Show>
+        {/* Running: the ring around the button fills as songs arrive. Waiting
+          * on you (a version to choose, songs not found): a dot. */}
+        <Show when={step() === 'downloading'}>
+          <DownloadRing class={styles.ring} size="var(--control-h)" progress={collectionDownloadFraction(job())} />
+        </Show>
+        <Show when={step() === 'review' || step() === 'missing'}><span class={styles.activity} aria-hidden="true" /></Show>
       </IconAction>
       <Show when={job()}><span class={styles.statusAnnouncement} role="status">{statusLabel()}</span></Show>
     </>

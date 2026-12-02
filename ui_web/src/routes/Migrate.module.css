@@ -535,19 +535,7 @@
 }
 
 .progress {
-  height: 7px;
   margin: var(--space-xl) 0 var(--space-lg);
-  overflow: hidden;
-  background: var(--bg-inset);
-  border-radius: var(--radius-full);
-}
-
-.progress span {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-  border-radius: inherit;
-  transition: width var(--dur-medium) var(--ease-out);
 }
 
 .progressCard .actions {

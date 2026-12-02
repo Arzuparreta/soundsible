@@ -103,12 +103,6 @@
   cursor: default;
 }
 
-/* Only the row's own spacing — the ring comes from <Spinner>, which occupies
-   the same box as the ＋ button it replaces. */
-.spinner {
-  margin: 0 9px;
-}
-
 @media (min-width: 1024px) {
   .iconBtn,
   .done {

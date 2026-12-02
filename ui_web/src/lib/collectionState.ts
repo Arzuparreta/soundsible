@@ -1,4 +1,5 @@
 import type { MigrationJob } from './migrationApi';
+import { countedFraction } from './downloadProgress';
 
 /** The current download state, independent of the navigation bookmark. */
 export type CollectionStep = 'download' | 'downloading' | 'review' | 'missing' | 'owned';
@@ -24,3 +25,7 @@ export function collectionStep(opts: { total: number; owned: number; job: Migrat
 }
 
 export const collectionArrivedCount = (job: MigrationJob | null | undefined) => (job?.selected_counts?.completed ?? 0) + (job?.selected_counts?.existing ?? 0);
+
+/** How much of an album's or an artist's download has arrived, for its ring. */
+export const collectionDownloadFraction = (job: MigrationJob | null | undefined): number | null =>
+  countedFraction(collectionArrivedCount(job), job?.selected_track_count ?? 0);

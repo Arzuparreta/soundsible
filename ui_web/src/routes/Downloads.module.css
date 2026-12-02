@@ -129,35 +129,6 @@
   text-overflow: ellipsis;
 }
 
-.track {
-  position: relative;
-  height: 4px;
-  border-radius: var(--radius-full);
-  background: var(--bg-inset);
-  overflow: hidden;
-}
-
-.fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  height: 100%;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  transition: width var(--dur-short) var(--ease-out);
-}
-
-.fillFailed {
-  background: var(--danger);
-}
-
-.indeterminate {
-  width: 40% !important;
-  --motion-sweep-from: -100%;
-  --motion-sweep-to: 350%;
-  animation: soundsible-sweep 1.2s var(--ease-in-out) infinite;
-  animation-play-state: var(--decorative-animation-state, running);
-}
-
 .status {
   display: flex;
   align-items: baseline;

@@ -9,8 +9,7 @@ import { t } from '../lib/i18n';
 import type { SavedEntry } from '../types/music';
 import { Spinner } from '../components/Spinner';
 import { DownloadRing } from '../components/DownloadRing';
-import { downloadFraction } from '../lib/downloadProgress';
-import type { DownloadQueueItem } from '../types/download';
+import { downloadFraction, type DownloadState } from '../lib/downloadProgress';
 import styles from './MediaRow.module.css';
 
 // Selection acknowledges a request; it does not claim that audio is audible.
@@ -24,7 +23,7 @@ export interface MediaRowProps {
   playbackTrack?: unknown;
   /** The download this row's item is waiting on; its ring takes the busy
    * mark's place and fills with the download's progress. */
-  download?: DownloadQueueItem | null;
+  download?: DownloadState | null;
   title: string;
   titlePath?: string;
   titleLink?: (label: string) => JSX.Element;
@@ -82,8 +81,7 @@ export function MediaRow(props: MediaRowProps) {
   const favourite = () => !props.favouritesKnown
     && Boolean(props.favourite);
   const busyLabel = () => props.busyLabel ?? (downloading() ? t('collection.downloading') : t('common.loading'));
-  /** A fresh node per use, like the heart: the mark sits in one slot or the other. */
-  const busyMark = () => (props.download ? <DownloadRing progress={downloadFraction(props.download)} size={18} /> : <Spinner size={18} />);
+  const progress = () => (props.download ? downloadFraction(props.download) : null);
   const label = () => [props.actionLabel ?? [props.title, props.subtitle].filter(Boolean).join(' — '),
     props.annotation, busy() ? busyLabel() : favourite() ? t('nav.favourites') : undefined].filter(Boolean).join(' · ');
   const tap = createResponsiveTap({
@@ -145,7 +143,8 @@ export function MediaRow(props: MediaRowProps) {
       {/* Without artwork the marks it would carry stand before the menu, so
         * the menus still line up down the list. */}
       <Show when={props.artwork === false && (busy() || favourite())}>
-        <span class={styles.status} aria-hidden="true">{busy() ? <span data-row-busy>{busyMark()}</span> : <span data-row-favourite>{heart()}</span>}</span>
+        <span class={styles.status} aria-hidden="true">{busy() ? <span data-row-busy>{props.download
+          ? <DownloadRing progress={progress()} size={18} /> : <Spinner size={18} />}</span> : <span data-row-favourite>{heart()}</span>}</span>
       </Show>
       <Show when={props.editing && props.editControls} fallback={<Show when={props.onMenu}>
         <IconButton class={styles.menu} data-row-menu data-pressable
@@ -163,7 +162,9 @@ export function MediaRow(props: MediaRowProps) {
           <Show when={busy()} fallback={<Show when={favourite()}>
             <span class={styles.mark} data-row-favourite>{heart()}</span>
           </Show>}>
-            <span class={styles.busy} data-row-busy>{busyMark()}</span>
+            <Show when={props.download} fallback={<span class={styles.busy} data-row-busy><Spinner size={18} /></span>}>
+              <span data-row-busy><DownloadRing overlay progress={progress()} size={18} /></span>
+            </Show>
           </Show>
         </ArtworkSurface>
       </Show>

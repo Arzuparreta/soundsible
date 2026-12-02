@@ -2,9 +2,8 @@ import { createMemo, Match, Show, Switch } from 'solid-js';
 import { actions } from '../stores';
 import { t } from '../lib/i18n';
 import { songStatus, type SongHolding } from '../lib/songStatus';
-import type { DownloadQueueItem } from '../types/download';
 import type { SavedEntry } from '../types/music';
-import { downloadFraction } from '../lib/downloadProgress';
+import { ARRANGING_DOWNLOAD, downloadFraction, type DownloadState } from '../lib/downloadProgress';
 import { DownloadRing } from './DownloadRing';
 import { CheckIcon, DownloadIcon, SaveIcon } from './icons';
 import styles from './CollectionButton.module.css';
@@ -73,7 +72,7 @@ export function CollectionButton(props: CollectionButtonProps) {
   return (
     <HoldingButton
       holding={holding()}
-      download={holding() === 'downloading' ? song.download : null}
+      download={holding() === 'downloading' ? song.download ?? ARRANGING_DOWNLOAD : null}
       compact={props.compact}
       class={props.class}
       hideOwned={props.hideOwned}
@@ -93,7 +92,7 @@ const HOLDING_LABELS: Record<SongHolding, string> = {
 export interface HoldingButtonProps {
   holding: SongHolding;
   /** The queue row behind `downloading`, for the ring's percent. */
-  download?: DownloadQueueItem | null;
+  download?: DownloadState | null;
   /** Per-state names for a surface whose item is not a song (an episode). */
   labels?: Partial<Record<SongHolding, string>>;
   compact?: boolean;
