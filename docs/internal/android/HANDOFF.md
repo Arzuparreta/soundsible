@@ -35,6 +35,9 @@ Current state and way of working. What has been superseded is in
 
 The separately packaged, single-device edition and its on-demand catalog
 and playback boundaries are described in [STANDALONE](STANDALONE.md).
+A proposed rework replaces the separate package with one APK that runs
+either as the station client or as the on-device library, chosen at runtime:
+[SINGLE_APK_REWORK](SINGLE_APK_REWORK.md). Read it before continuing PR #584.
 
 ## WebView compatibility floor (web UI step 9)
 

@@ -5,6 +5,10 @@ It starts in the shared Solid UI and requires no account, instance address,
 server process or network permission. It has its own Android application ID
 and storage. This is a development artifact for review.
 
+[SINGLE_APK_REWORK](SINGLE_APK_REWORK.md) proposes folding this edition into
+the main APK as a runtime mode. Its catalog, checkpoint and import rules below
+stay; the separate application ID, manifest and playback service go.
+
 ## Boundaries
 
 - The application picks its composition at build time. The standalone host
