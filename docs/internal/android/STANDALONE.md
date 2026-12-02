@@ -15,12 +15,14 @@ copies remain available on return. A device-only collection has no account.
   downloads in progress; completed copies remain available.
 - `NativePlayerShell` mounts the shared Solid UI, creates the native-backed
   player store and owns its disposal. Station authentication, events and
-  offline copies live in the station adapter. The phone adapter uses the typed
+  offline copies live in the station adapter. Installation preferences and the
+  shared feature checks are independent of either catalog. The phone adapter uses the typed
   `SoundsibleLibrary` bridge and does not create an HTTP session.
 - The package declares Internet access for the station library. Device mode
   rejects engine transport and artwork proxy requests, does not create the
-  station presence session, and resolves media through private files. Shared
-  UI requests cannot fall back to browser fetch in the Android host.
+  station presence session, and resolves media through private files. Public
+  Live relay and artwork transport use the same station generation fence.
+  Shared UI requests cannot fall back to browser fetch in the Android host.
 - `DeviceLibrary` owns its SQLite catalog and managed audio. The picker grants
   access to selected documents during import. Each completed file is keyed by
   its digest, tagged and committed independently. Duplicate bytes resolve to one

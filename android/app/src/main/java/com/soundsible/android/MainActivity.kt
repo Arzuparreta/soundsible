@@ -7,10 +7,8 @@ import android.webkit.WebView
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.BridgeWebViewClient
 import java.io.ByteArrayInputStream
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Dns
-import okhttp3.Call
 import okhttp3.Response
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
@@ -21,11 +19,8 @@ class MainActivity : BridgeActivity() {
         mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(ByteArray(0)))
 
     private val connection by lazy { EngineConnection.shared(applicationContext) }
-    private val publicArtwork = java.util.concurrent.ConcurrentHashMap.newKeySet<Call>()
-    private val cancelArtwork: () -> Unit = { publicArtwork.forEach(Call::cancel) }
-
     private fun <T> publicArtwork(epoch: Long, request: Request, read: (Response) -> T): T {
-        val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+        val client = connection.externalClient(epoch)
             .dns(object : Dns {
                 override fun lookup(hostname: String): List<InetAddress> {
                     val addresses = Dns.SYSTEM.lookup(hostname)
@@ -34,20 +29,12 @@ class MainActivity : BridgeActivity() {
                 }
             }).callTimeout(8, TimeUnit.SECONDS).build()
         val call = client.newCall(request)
-        publicArtwork.add(call)
         try {
             require(connection.station && epoch == connection.generation)
             return call.execute().use(read)
         } finally {
-            publicArtwork.remove(call)
             client.connectionPool.evictAll()
         }
-    }
-
-    override fun onDestroy() {
-        connection.resetListeners.remove(cancelArtwork)
-        cancelArtwork()
-        super.onDestroy()
     }
 
     var restoredInstance = false; private set
@@ -64,7 +51,6 @@ class MainActivity : BridgeActivity() {
         registerPlugin(ImportPlugin::class.java)
         registerPlugin(OfflinePlugin::class.java)
         super.onCreate(savedInstanceState)
-        connection.resetListeners.add(cancelArtwork)
         bridge.setWebViewClient(object : BridgeWebViewClient(bridge) {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val uri = request.url
@@ -79,7 +65,7 @@ class MainActivity : BridgeActivity() {
                     val stream = runCatching { library.artwork(parts[1])?.inputStream() }.getOrNull()
                     return if (stream == null) WebResourceResponse("text/plain", "UTF-8", 404,
                         "Not Found", emptyMap(), ByteArrayInputStream(byteArrayOf()))
-                    else WebResourceResponse("image/jpeg", null, stream)
+                    else WebResourceResponse("image/jpeg", null, 200, "OK", mapOf("Cache-Control" to "no-store"), stream)
                 }
                 // Authenticated artwork is served at a generation-bound local URL;
                 // it is never installed in the WebView cookie jar or disk cache.

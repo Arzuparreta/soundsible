@@ -1,4 +1,4 @@
-import { localCollection } from './playerPlatform';
+import { playerPlatform } from './playerPlatform';
 import { batch, createSignal } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { apiOrigin, mediaOrigin, artworkUrl } from './config';
@@ -117,7 +117,8 @@ export const bustCovers = (): void => {
  * of the (often multi-MB) embedded original — full size stays the default for
  * now-playing/edit views. */
 export const coverUrl = (id: string, size?: 'thumb'): string => {
-  if (localCollection()) return `${window.location.origin}/__local-artwork/${encodeURIComponent(id)}`;
+  const deviceCover = import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY && playerPlatform()?.coverUrl;
+  if (deviceCover) return deviceCover(id);
   const v = coverVersion();
   const origin = mediaOrigin();
   const cacheKey = `${origin}|${v}|${id}|${size ?? ''}`;

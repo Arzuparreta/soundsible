@@ -32,9 +32,10 @@ private copy and saves phone playlists and favourites on the device. Playback
 works without a network connection. The phone library restores its queue and
 position paused when you return.
 
-Choose **Connect to a station** in **Settings → Library source** to switch back.
-Switching stops playback and keeps both libraries, your station sign-in and
-completed offline copies. The phone library covers imported music. Discovery,
+Choose **Use the station library** in **Settings → Library source** to switch
+back, or **Connect to a station** to set one up for the first time. Switching
+stops playback and keeps both libraries, your station sign-in and completed
+offline copies. The phone library covers imported music. Discovery,
 acquisition, podcasts, Radio, DJ, Live and Android Auto browsing are station
 features.
 

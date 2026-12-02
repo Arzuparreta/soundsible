@@ -1,4 +1,4 @@
-import { localCollection } from '../lib/playerPlatform';
+import { hasPlayerFeature } from '../lib/playerPlatform';
 import type { MenuEvent } from '../lib/menuEvent';
 import { collectionIndex, resolveCollectionTracks } from '../lib/collectionIdentity';
 import { type ActionMenuOptions } from './ActionMenu';
@@ -54,7 +54,7 @@ export function playlistMenuOptions(name: string, hooks: PlaylistMenuHooks = {})
         },
       },
       { icon: menuIcons.duplicate(), label: t('playlistActions.duplicate'), onSelect: () => void actions.duplicatePlaylist(name) },
-      ...(!localCollection() ? [{ icon: menuIcons.cover(), label: t('playlistActions.changeCover'), onSelect: () => openPlaylistCoverPicker(name) }] : []),
+      ...(hasPlayerFeature('playlistCover') ? [{ icon: menuIcons.cover(), label: t('playlistActions.changeCover'), onSelect: () => openPlaylistCoverPicker(name) }] : []),
       {
         icon: menuIcons.trash(),
         label: t('playlistActions.deleteList'),

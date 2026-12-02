@@ -9,7 +9,7 @@ import { nativeCopy } from './clipboard';
 import { chooseNativeImport } from './import';
 import SharedPlayer from './SharedPlayer';
 import NativeSettingsAbout from './SettingsAbout';
-import { actions as sharedActions, applyDownloadEvent, collectionItemId, state as sharedState, setState as setSharedState } from '../stores';
+import { actions as sharedActions, applyDownloadEvent, collectionItemId, state as sharedState } from '../stores';
 import { savedFromTrack } from '../lib/saved';
 import { syncLibrary } from '../stores/library';
 import type { DownloadEvent } from '../types/download';
@@ -24,8 +24,7 @@ import { createRemoteProgramTransport } from '../lib/program/remoteTransport';
 import { openConnectSheet } from '../components/ConnectSheet';
 import { createNativeResume } from './resume';
 import { claimPairing, pairingCode, pairingPayload, PairingError, type PairingTarget } from './pairing';
-import type { createNativeAppearance } from './appearance';
-import type { createNativeFeedback } from './feedback';
+import type { NativeInstallation } from './NativePlayerShell';
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from 'solid-js';
 import { t } from '../lib/i18n';
 import { createAccountRefresh } from './accountRefresh';
@@ -50,7 +49,7 @@ import { offline, availableProgram, type OfflineState, type OfflineCommand } fro
 import { offlineActions, openOfflineManager } from './OfflineManager';
 import styles from './AndroidStart.module.css';
 
-export default function AndroidStart(props: { appearance: ReturnType<typeof createNativeAppearance>; feedback: ReturnType<typeof createNativeFeedback>; switchLibrary: () => Promise<void> }) {
+export default function AndroidStart(props: { installation: NativeInstallation; switchLibrary: () => Promise<void> }) {
   const [program, setProgram] = createSignal<ProgramState | null>(null);
   const [programPending, setProgramPending] = createSignal(false);
   let generation = -1;
@@ -204,6 +203,7 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
     setNeedsLogin(!state.user);
     if (!state.user) { await expireSession(); return; }
     if (user() && user()!.id !== state.user.id) { await expireSession(); return; }
+    setStale(false);
     setUser(state.user);
     await refreshAccount();
     if (current !== epoch || !user()) return;
@@ -253,6 +253,7 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
     try {
       const invitation = nativeInviteLink(origin().trim());
       const next = await engine.configure({ origin: invitation?.origin ?? origin().trim() });
+      if (owner !== epoch) return;
       generation = next.generation; bindPrograms(); useEngine(next); setServer(next.origin); setOrigin(next.origin);
       if (invitation) { setNeedsLogin(false); setInviteToken(invitation.token); }
       else await resolveIdentity();
@@ -385,12 +386,16 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
     void engine.state().then(async state => {
       if (disposed) return;
       generation = state.generation; useEngine(state); bindPrograms(); setOrigin(state.origin); setServer(state.origin);
+      window.__SOUNDSIBLE_BOOT__?.complete();
       if (state.origin) {
         const owner = epoch;
-        await revalidateIdentity();
-        if (owner === epoch) await restoreOffline().catch(() => {});
+        setStale(true);
+        await Promise.all([revalidateIdentity(), restoreOffline().catch(() => {})]);
+        if (owner === epoch && user() && !stale() && !sharedState.libraryReady) await sync();
       }
-    }).catch(() => setError(t('android.connectFailed'))).finally(() => window.__SOUNDSIBLE_BOOT__?.complete());
+    }).catch(() => {
+      if (!disposed) { setError(t('android.connectFailed')); window.__SOUNDSIBLE_BOOT__?.complete(); }
+    });
     const refreshOffline = createAccountRefresh(async () => {
       await restoreOffline().catch(() => {});
     }, () => epoch, () => generation >= 0 && !!server());
@@ -465,7 +470,7 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
             <Button type="submit" disabled={busy()}>{t('android.connect')}</Button>
           </form>
           <Pairing />
-          <Button type="button" variant="secondary" disabled={busy()} onClick={props.switchLibrary}>{t('standalone.switchToDevice')}</Button>
+          <Button type="button" variant="secondary" onClick={props.switchLibrary}>{t('standalone.switchToDevice')}</Button>
           <Show when={inviteToken()}>{token => {
             const captured = epoch;
             return <NativeInvite token={token()} current={() => captured === epoch && !user()} onCancel={() => { setInviteToken(null); setNeedsLogin(true); }}
@@ -481,7 +486,7 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
             setNeedsLogin(false);
           }}>{t('android.changeServer')}</Button>
           <Pairing />
-          <Button type="button" variant="secondary" disabled={busy()} onClick={props.switchLibrary}>{t('standalone.switchToDevice')}</Button>
+          <Button type="button" variant="secondary" onClick={props.switchLibrary}>{t('standalone.switchToDevice')}</Button>
           <Show when={error()}><p class={loginStyles.error} role="alert">{error()}</p></Show>
         </Login>
       </Show>
@@ -498,7 +503,7 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
         if (captured !== epoch) throw new Error('Account changed');
       }} />
     <Show when={controlling() && remote.control.held()?.live?.phase === 'needs_gesture'}><p role="status">{t('deviceSheet.needsGesture', { device: remote.control.controlledName() })}</p></Show>
-    <Show when={user()?.id} keyed>{_accountId => <SharedPlayer account={user()!}
+    <Show when={user()?.id} keyed>{_accountId => <SharedPlayer account={user()!} installation={props.installation}
       program={shown} execute={execute} connected={eventsOnline} offline={offlineState} disconnected={stale}
       device={device} resumeOffer={resumeOffer.offer} leave={() => leave(false)} live={LivePage}
       accountChanged={async updated => {
@@ -532,7 +537,7 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
         },
         offlineActions: tracks => offlineActions(tracks, offlineState, offlineCommand, () => generation),
         chooseImport: signal => chooseNativeImport(generation, signal),
-        origin: server, offlineOnly: stale,
+        origin: server,
         share(track) {
           const captured = generation;
           return nativeShareTrack(track, () => generation, () => captured === generation && !!user());
@@ -552,13 +557,6 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
         async setDjMixing(enabled) {
           return runtime.execute({ action: 'mixing', enabled }).then(() => true, () => false);
         },
-        setTheme(theme, colors) {
-          props.appearance.setTheme(theme, colors);
-          setSharedState({ theme: props.appearance.theme(), customColors: props.appearance.colors() });
-        },
-        setInterfaceSize(value) { props.appearance.setInterfaceSize(value); setSharedState('interfaceSize', value); },
-        setHighContrast(value) { props.appearance.setHighContrast(value); setSharedState('highContrast', value); },
-        setHaptics(value) { props.feedback.setEnabled(value); setSharedState('haptics', value); },
         // A reload from the shared views checks the account and the station
         // first, as the native Refresh did: if the station does not answer,
         // the app turns to its offline copies instead of an empty error.

@@ -1,16 +1,17 @@
 import { registerPlugin } from '@capacitor/core';
-import { batch, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
+import { batch, createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import { reconcile } from 'solid-js/store';
 import { t } from '../lib/i18n';
+import { confirmDialog } from '../lib/confirm';
+import { createIncomingLinks } from './incoming';
 import type { PlayerPlatform } from '../lib/playerPlatform';
 import { createProgramRuntime, type ProgramState } from '../lib/program/runtime';
 import { toast } from '../lib/toast';
 import { actions, setState } from '../stores';
 import type { PlayerActions } from '../stores/contracts';
 import type { PlaylistMap, Track } from '../types/music';
-import type { createNativeAppearance } from './appearance';
 import { nativeProgramTransport } from './playback';
-import NativePlayerShell from './NativePlayerShell';
+import NativePlayerShell, { type NativeInstallation } from './NativePlayerShell';
 import NativeSettingsAbout from './SettingsAbout';
 import { offlineCatalog } from './offline';
 
@@ -29,7 +30,7 @@ const deviceBridge = registerPlugin<{
   chooseAudio(options: DeviceScope): Promise<(Collection & { imported: number; skipped: number; failed: number }) | { cancelled: true }>;
 }>('SoundsibleLibrary');
 
-export default function DevicePlayer(props: { appearance: ReturnType<typeof createNativeAppearance>; generation: number; switchLibrary: () => Promise<void> }) {
+export default function DevicePlayer(props: { installation: NativeInstallation; generation: number; stationConfigured: boolean; switchLibrary: () => Promise<void> }) {
   const scope = { generation: props.generation };
   const [collection, setCollection] = createSignal<Collection>({ tracks: [], favourites: [], playlists: {} });
   const catalog = createMemo(() => offlineCatalog(collection().tracks));
@@ -89,11 +90,6 @@ export default function DevicePlayer(props: { appearance: ReturnType<typeof crea
 
   const libraryActions: Partial<PlayerActions> = {
     syncLibrary: () => update(() => deviceBridge.snapshot(scope)).then(() => {}),
-    setTheme(theme, colors) {
-      props.appearance.setTheme(theme, colors);
-      setState('theme', props.appearance.theme());
-      setState('customColors', props.appearance.colors());
-    },
     toggleFavouriteTrack(track) {
       void update(() => deviceBridge.favourite({ ...scope, id: track.id, favourite: !collection().favourites.includes(track.id) }));
     },
@@ -132,21 +128,47 @@ export default function DevicePlayer(props: { appearance: ReturnType<typeof crea
     reorderPlaylistTracks: (name, tracks) => update(() => deviceBridge.playlist({ ...scope, previous: name, name, tracks })),
   };
   const platform: PlayerPlatform = {
-    librarySwitch: { label: () => t('standalone.switchToStation'), hint: () => t('standalone.deviceActive'), select: props.switchLibrary },
-    localCollection: { albums: () => catalog().albums, importAudio },
-    offlineActions: () => [], offlineOnly: () => false, offlineAlbums: () => [],
+    librarySwitch: { label: () => t(props.stationConfigured ? 'standalone.returnToStation' : 'standalone.switchToStation'), hint: () => t('standalone.deviceActive'), select: props.switchLibrary },
+    features: new Set(),
+    bottomDestinations: ['/', '/songs', '/playlists', '/settings'],
+    clientAlbums: () => catalog().albums,
+    importAudio,
+    coverUrl: id => `${window.location.origin}/__local-artwork/${encodeURIComponent(id)}`,
+    offlineActions: () => [],
     origin: () => '', remote: () => false, remoteName: () => '', remoteUnreachable: () => false,
     can: command => !['transport.set_volume', 'transport.set_muted'].includes(command),
     pending, about: () => <NativeSettingsAbout />, share: async () => false, copy: async () => false,
   };
-  onMount(() => {
-    setState('theme', props.appearance.theme());
-    setState('customColors', props.appearance.colors());
-    void runtime.bind(props.generation);
+  const incoming = createIncomingLinks();
+  const link = () => incoming.invitation.selection() ?? incoming.song.selection();
+  let prompted: string | undefined;
+  createEffect(() => {
+    const target = link();
+    if (!target || target.token === prompted) return;
+    prompted = target.token;
+    void confirmDialog({
+      title: t('standalone.stationLink'),
+      message: t('standalone.stationLinkHint'),
+      confirmLabel: t('common.continue'),
+    }).then(open => {
+      if (!active || link()?.token !== target.token) return;
+      if (open) return props.switchLibrary();
+      const source = incoming.invitation.selection() ? incoming.invitation : incoming.song;
+      return source.dismiss(target.token);
+    }).catch(() => { if (active) toast.error(t('common.loadFailed')); });
+  });
+
+  let initialCatalogRequested = false;
+  createEffect(() => {
+    if (!program()?.ready || initialCatalogRequested) return;
+    initialCatalogRequested = true;
     void update(() => deviceBridge.snapshot(scope)).then(ok => { if (!ok && active) setState({ loading: false, libraryError: true }); });
+  });
+  onMount(() => {
+    void runtime.bind(props.generation);
     window.__SOUNDSIBLE_BOOT__?.complete();
   });
   onCleanup(() => { active = false; runtime.unbind(); });
-  return <NativePlayerShell platform={platform} actions={libraryActions}
+  return <NativePlayerShell installation={props.installation} platform={platform} actions={libraryActions}
     program={{ program, execute: runtime.execute, available: (tracks, index) => ({ tracks, index }) }} />;
 }

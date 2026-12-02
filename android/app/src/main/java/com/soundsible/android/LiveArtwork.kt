@@ -14,13 +14,18 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 
 /** Public room thumbnails use a separate origin-bound client without Core credentials. */
-internal class LiveArtwork(origin: String, private val roomId: String) : AutoCloseable {
+internal class LiveArtwork(origin: String, private val roomId: String,
+    connection: EngineConnection? = null, epoch: Long = connection?.generation ?: -1,
+) : AutoCloseable {
     private val origin = origin.toHttpUrl().also { require(it.isHttps && it.username.isEmpty() && it.password.isEmpty()) }
-    private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-        .callTimeout(8, TimeUnit.SECONDS).addInterceptor { chain ->
-            requireOrigin(chain.request().url)
-            chain.proceed(chain.request())
-        }.build()
+    private val transport = lazy {
+        (connection?.externalClient(epoch) ?: OkHttpClient.Builder().followRedirects(false).followSslRedirects(false))
+            .callTimeout(8, TimeUnit.SECONDS).addInterceptor { chain ->
+                requireOrigin(chain.request().url)
+                chain.proceed(chain.request())
+            }.build()
+    }
+    private val client by transport
     private fun requireOrigin(url: HttpUrl) {
         require(url.isHttps && url.host == origin.host && url.port == origin.port && url.username.isEmpty() && url.password.isEmpty())
     }
@@ -66,6 +71,9 @@ internal class LiveArtwork(origin: String, private val roomId: String) : AutoClo
         require(bounds.outWidth in 1..512 && bounds.outHeight in 1..512)
         bytes
     }
-    override fun close() { client.dispatcher.cancelAll(); client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown() }
+    override fun close() {
+        if (!transport.isInitialized()) return
+        client.dispatcher.cancelAll(); client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown()
+    }
     companion object { const val MAX_BYTES = 256 * 1024 }
 }

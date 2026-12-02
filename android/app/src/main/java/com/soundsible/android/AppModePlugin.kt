@@ -14,10 +14,15 @@ class AppModePlugin : Plugin() {
     private val main = Handler(Looper.getMainLooper())
     private val connection get() = EngineConnection.shared(context)
 
-    private fun snapshot() = JSObject().put("mode", connection.mode.name.lowercase())
+    private fun snapshot(activity: Boolean = false) = JSObject().put("mode", connection.mode.name.lowercase())
         .put("generation", connection.generation)
+        .put("stationConfigured", connection.origin.isNotEmpty())
+        .put("downloading", activity && connection.station && connection.origin.isNotEmpty() &&
+            runCatching { !connection.offline.idle() }.getOrDefault(false))
 
-    @PluginMethod fun state(call: PluginCall) { main.post { call.resolve(snapshot()) } }
+    @PluginMethod fun state(call: PluginCall) {
+        main.post { call.resolve(snapshot(call.getBoolean("activity", false) == true)) }
+    }
 
     @PluginMethod fun select(call: PluginCall) {
         main.post {

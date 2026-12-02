@@ -43,6 +43,20 @@ class PlaybackService : MediaLibraryService() {
     private lateinit var connection: EngineConnection
     @Volatile private var deviceProgram: DeviceProgram? = null
     private var restoringDevice = false
+    private var activeGeneration = -1L
+    private fun publishesStation() = connection.permitsStation(activeGeneration)
+    private fun playbackReady() = activeGeneration == connection.generation && !restoringDevice
+
+    private fun <T : Any> stationLibrary(read: () -> ListenableFuture<androidx.media3.session.LibraryResult<T>>):
+        ListenableFuture<androidx.media3.session.LibraryResult<T>> =
+        if (publishesStation()) read()
+        else Futures.immediateFuture(androidx.media3.session.LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED))
+
+    private fun publishDeviceReady() {
+        session?.let { active -> active.setSessionExtras(Bundle(active.sessionExtras).apply {
+            putLong(DeviceProgram.READY_GENERATION, activeGeneration)
+        }) }
+    }
 
     private fun queueItems(rows: org.json.JSONArray, token: String, kind: String?, id: String?, lane: String): List<MediaItem> =
         deviceProgram?.items(rows, token, lane) ?: ProgramQueue.items(connection, rows, token, kind, id, lane)
@@ -59,21 +73,22 @@ class PlaybackService : MediaLibraryService() {
         deviceProgram = program
         restoringDevice = true
         program.restore(main) { saved ->
-            if (deviceProgram !== program || saved == null || !restoringDevice) {
-                if (deviceProgram === program) restoringDevice = false
-                return@restore
+            if (deviceProgram !== program || activeGeneration != connection.generation) return@restore
+            if (saved != null) {
+                player.pause()
+                player.shuffleModeEnabled = saved.shuffle
+                player.repeatMode = saved.repeat
+                queueContinuation = saved.pages.takeIf { it.isNotEmpty() }?.let {
+                    QueueContinuation(program.generation, saved.owner, null, null, it, saved.retired)
+                }
+                player.setMediaItems(saved.items, saved.index, saved.position)
+                player.prepare()
             }
-            player.pause()
-            player.shuffleModeEnabled = saved.shuffle
-            player.repeatMode = saved.repeat
-            queueContinuation = saved.pages.takeIf { it.isNotEmpty() }?.let {
-                QueueContinuation(program.generation, saved.owner, null, null, it, saved.retired)
-            }
-            player.setMediaItems(saved.items, saved.index, saved.position)
-            player.prepare()
             restoringDevice = false
+            publishDeviceReady()
         }
     }
+
     private lateinit var leveling: ProgramAudioPreference
     private lateinit var mixing: ProgramAudioPreference
     private val pcmTap = ProgramPcmTap()
@@ -151,8 +166,8 @@ class PlaybackService : MediaLibraryService() {
     private val progressTicker = object : Runnable {
         override fun run() {
             if (session == null) return
-            if (connection.station) { savePodcast(); maybeRefill() }
-            else if (player.isPlaying) saveDevice()
+            if (publishesStation()) { savePodcast(); maybeRefill() }
+            else if (playbackReady() && player.isPlaying) saveDevice()
             main.postDelayed(this, 5000)
         }
     }
@@ -161,7 +176,7 @@ class PlaybackService : MediaLibraryService() {
     private lateinit var installDj: (List<ProgramDjSession.Row>, Long, Int, Set<String>) -> Unit
     private var deviceSession: NativeDeviceSession? = null
     private var pendingImport: (() -> Unit)? = null
-    private lateinit var liveHost: NativeLiveHost
+    private var liveHost: NativeLiveHost? = null
     private lateinit var carArt: ProgramCarArtwork
     private lateinit var carLibrary: ProgramCarLibrary
     private lateinit var carSubscriptions: ProgramCarSubscriptions
@@ -188,15 +203,19 @@ class PlaybackService : MediaLibraryService() {
         cancelAudio()
         retireTransport()
         main.post {
-            if (session == null) return@post
+            if (session == null || activeGeneration == connection.generation) return@post
             saveDevice()
             restoringDevice = false
             deviceProgram = null
             carSubscriptions.reset(); carArt.clear(); carLibrary.reset()
-            if (!connection.station) { deviceSession?.close(); deviceSession = null }
+            if (!connection.station) {
+                deviceSession?.close(); deviceSession = null
+                liveHost?.close(); liveHost = null
+            }
             closeProgram()
+            activeGeneration = connection.generation
             if (connection.station) {
-                if (deviceSession == null) deviceSession = newDeviceSession()
+                if (deviceSession == null) openStation()
             } else openDevice()
         }
     }
@@ -288,7 +307,8 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         connection = EngineConnection.shared(this)
-        artwork = ProgramArtwork(connection)
+        activeGeneration = connection.generation
+        artwork = ProgramArtwork(connection) { id -> DeviceLibrary.shared(this).artwork(id) }
         podcasts = PodcastProgressStore(this)
         val factory = androidx.media3.datasource.DataSource.Factory {
             // Each source pins the selected account; every HTTP request revalidates it.
@@ -457,7 +477,7 @@ class PlaybackService : MediaLibraryService() {
             }
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 if (item?.mediaMetadata?.extras?.getString(ProgramQueue.SOURCE) == "preview") artwork.clear()
-                if (!connection.station) return
+                if (!publishesStation()) return
                 previews.sync()
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && item?.mediaMetadata?.extras?.getBoolean(ProgramQueue.PODCAST) == true) {
                     val resume = podcasts.position(item); if (resume > 0) player.seekTo(resume)
@@ -468,6 +488,7 @@ class PlaybackService : MediaLibraryService() {
             }
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { leveling.shuffle = shuffleModeEnabled }
             override fun onEvents(player: Player, events: Player.Events) {
+                if (!playbackReady()) return
                 if (queueContinuation != null && events.containsAny(
                         Player.EVENT_MEDIA_ITEM_TRANSITION,
                         Player.EVENT_POSITION_DISCONTINUITY,
@@ -507,10 +528,7 @@ class PlaybackService : MediaLibraryService() {
                 podcastSources.entries.filter { it.value !in keys }.forEach { it.key.cancel() }
             }
         })
-        liveHost = NativeLiveHost(this, connection, main, { player }, artwork, { dj?.liveSnapshot() }) { state ->
-            session?.let { active -> active.setSessionExtras(Bundle(active.sessionExtras).apply { putString("nativeLiveHost", state.toString()) }) }
-        }
-        if (connection.station) deviceSession = newDeviceSession()
+        if (connection.station) openStation()
         carArt = ProgramCarArtwork(this, connection)
         carLibrary = ProgramCarLibrary(connection, main, getString(R.string.offline_title))
         carSubscriptions = ProgramCarSubscriptions(connection, carLibrary, main) { browser, parent, count, params ->
@@ -535,15 +553,17 @@ class PlaybackService : MediaLibraryService() {
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller).setSessionExtras(session.sessionExtras).setAvailablePlayerCommands(commands.build()).setAvailableSessionCommands(sessions.build()).build()
             }
             override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?) =
-                if (connection.station) carLibrary.root(params)
-                else Futures.immediateFuture(androidx.media3.session.LibraryResult.ofError<MediaItem>(SessionError.ERROR_NOT_SUPPORTED))
-            override fun onGetChildren(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: LibraryParams?) =
+                stationLibrary { carLibrary.root(params) }
+            override fun onGetChildren(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: LibraryParams?) = stationLibrary {
                 Futures.transform(carLibrary.children(parentId, page, pageSize, params), { result ->
+                    if (!publishesStation()) return@transform androidx.media3.session.LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED)
                     if (result!!.resultCode != SessionResult.RESULT_SUCCESS) result
                     else androidx.media3.session.LibraryResult.ofItemList(result.value!!.map { item -> carLibrary.decorate(item, browser.packageName, carArt) }, params)
                 }, { task -> main.post(task) })
-            override fun onSubscribe(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, params: LibraryParams?): ListenableFuture<androidx.media3.session.LibraryResult<Void>> {
-                return Futures.transform(carLibrary.children(parentId, 0, 200, params), { result ->
+            }
+            override fun onSubscribe(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, params: LibraryParams?): ListenableFuture<androidx.media3.session.LibraryResult<Void>> = stationLibrary {
+                Futures.transform(carLibrary.children(parentId, 0, 200, params), { result ->
+                    if (!publishesStation()) return@transform androidx.media3.session.LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED)
                     if (result!!.resultCode == SessionResult.RESULT_SUCCESS) {
                         if (!carSubscriptions.add(browser, parentId, params)) return@transform androidx.media3.session.LibraryResult.ofError(SessionError.ERROR_IO)
                         session.notifyChildrenChanged(browser, parentId, carLibrary.childCount(parentId), params)
@@ -558,28 +578,34 @@ class PlaybackService : MediaLibraryService() {
             override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
                 carSubscriptions.remove(controller)
             }
-            override fun onGetItem(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String) =
+            override fun onGetItem(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String) = stationLibrary {
                 Futures.transform(carLibrary.item(mediaId), { result ->
+                    if (!publishesStation()) return@transform androidx.media3.session.LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED)
                     if (result!!.resultCode != SessionResult.RESULT_SUCCESS) result
                     else androidx.media3.session.LibraryResult.ofItem(carLibrary.decorate(result.value!!, browser.packageName, carArt), result.params)
                 }, { task -> main.post(task) })
-            override fun onSearch(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?): ListenableFuture<androidx.media3.session.LibraryResult<Void>> =
+            }
+            override fun onSearch(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?): ListenableFuture<androidx.media3.session.LibraryResult<Void>> = stationLibrary {
                 Futures.transform(carLibrary.search(query, 0, 200, params), { result ->
+                    if (!publishesStation()) return@transform androidx.media3.session.LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED)
                     if (result!!.resultCode == SessionResult.RESULT_SUCCESS) {
                         session.notifySearchResultChanged(browser, query, carLibrary.searchCount(query), params)
                         androidx.media3.session.LibraryResult.ofVoid(params)
                     } else androidx.media3.session.LibraryResult.ofError(result.sessionError!!)
                 }, { task -> main.post(task) })
-            override fun onGetSearchResult(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, page: Int, pageSize: Int, params: LibraryParams?) =
+            }
+            override fun onGetSearchResult(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, page: Int, pageSize: Int, params: LibraryParams?) = stationLibrary {
                 Futures.transform(carLibrary.search(query, page, pageSize, params), { result ->
+                    if (!publishesStation()) return@transform androidx.media3.session.LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED)
                     if (result!!.resultCode != SessionResult.RESULT_SUCCESS) result
                     else androidx.media3.session.LibraryResult.ofItemList(result.value!!.map { item -> carLibrary.decorate(item, browser.packageName, carArt) }, params)
                 }, { task -> main.post(task) })
+            }
             override fun onSetMediaItems(session: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
                 val query = mediaItems.singleOrNull()?.requestMetadata?.searchQuery
                 val carSelection = query != null || controller.uid != android.os.Process.myUid() || mediaItems.any { it.mediaId.startsWith("soundsible:track:") || it.mediaId.startsWith("soundsible:radio:") }
                 if (!carSelection) return super.onSetMediaItems(session, controller, mediaItems, startIndex, startPositionMs)
-                if (!connection.station) return Futures.immediateFailedFuture(IllegalArgumentException("Station library is inactive"))
+                if (!publishesStation()) return Futures.immediateFailedFuture(IllegalArgumentException("Station library is inactive"))
                 fun resolve(items: List<MediaItem>): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = try {
                     val selected = carLibrary.select(items)
                     require(startIndex == C.INDEX_UNSET || startIndex in selected.items.indices)
@@ -609,6 +635,7 @@ class PlaybackService : MediaLibraryService() {
                 return resolve(mediaItems)
             }
             override fun onPlayerCommandRequest(session: MediaSession, controller: MediaSession.ControllerInfo, command: Int): Int {
+                if (!playbackReady()) return SessionError.ERROR_INVALID_STATE
                 val recovers = command == Player.COMMAND_PREPARE || command == Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM || command == Player.COMMAND_SEEK_TO_DEFAULT_POSITION || command == Player.COMMAND_SEEK_TO_MEDIA_ITEM || (command == Player.COMMAND_PLAY_PAUSE && !player.playWhenReady)
                 if (recovers && player.playerError != null && !previews.canPrepare()) return SessionError.ERROR_BAD_VALUE
                 if (command == Player.COMMAND_PREPARE && player.playerError != null) previews.manualRetry()
@@ -621,6 +648,7 @@ class PlaybackService : MediaLibraryService() {
             }
             override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
                 if (customCommand.customAction != ProgramQueue.command.customAction || controller.uid != android.os.Process.myUid()) return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
+                if (!playbackReady()) return Futures.immediateFuture(SessionResult(SessionError.ERROR_INVALID_STATE))
                 if (!connection.station && args.getString("action") !in DeviceProgram.commands)
                     return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
                 if (args.getString("action") == "deviceRename") {
@@ -669,11 +697,12 @@ class PlaybackService : MediaLibraryService() {
                 }
                 if (args.getString("action") in listOf("liveStart", "liveStop", "liveTitle", "liveChat")) {
                     if (args.getLong("generation", -1) != connection.generation) return Futures.immediateFuture(SessionResult(SessionError.ERROR_SESSION_DISCONNECTED))
+                    val host = liveHost ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
                     return when (args.getString("action")) {
-                        "liveStart" -> liveHost.start(args.getString("title").orEmpty())
-                        "liveTitle" -> liveHost.title(args.getString("title").orEmpty())
-                        "liveChat" -> liveListener?.chat(args.getString("text").orEmpty()) ?: liveHost.chat(args.getString("text").orEmpty())
-                        else -> liveHost.stop()
+                        "liveStart" -> host.start(args.getString("title").orEmpty())
+                        "liveTitle" -> host.title(args.getString("title").orEmpty())
+                        "liveChat" -> liveListener?.chat(args.getString("text").orEmpty()) ?: host.chat(args.getString("text").orEmpty())
+                        else -> host.stop()
                     }
                 }
                 return Futures.immediateFuture(try {
@@ -689,6 +718,13 @@ class PlaybackService : MediaLibraryService() {
         main.post(progressTicker)
     }
 
+    private fun openStation() {
+        liveHost = NativeLiveHost(this, connection, main, { player }, artwork, { dj?.liveSnapshot() }) { state ->
+            session?.let { active -> active.setSessionExtras(Bundle(active.sessionExtras).apply { putString("nativeLiveHost", state.toString()) }) }
+        }
+        deviceSession = newDeviceSession()
+    }
+
     private fun newDeviceSession() = NativeDeviceSession(this, connection, main, {
             val activeDj = dj
             if (activeDj != null) ProgramDeviceState.snapshotDj(player, activeDj, djPlanner, djPhase, mixing.active())
@@ -700,12 +736,8 @@ class PlaybackService : MediaLibraryService() {
     /** Shared by MediaSession commands from the Android UI and remote commands from other devices. */
     private fun applyProgramCommand(args: Bundle) {
         require(args.getLong("generation", -1) == connection.generation)
-        require(connection.station || deviceProgram?.generation == connection.generation)
-        if (!connection.station) {
-            require(args.getString("action") in DeviceProgram.commands)
-            if (args.getString("action") == "queue" || args.getString("action") == "stop") restoringDevice = false
-            else require(!restoringDevice)
-        }
+        require(playbackReady())
+        if (!connection.station) require(args.getString("action") in DeviceProgram.commands)
         if (args.getString("action") == "djStop") {
             require(args.getLong("generation", -1) == connection.generation)
             exitDj(keepUserRequests = true)
@@ -779,9 +811,10 @@ class PlaybackService : MediaLibraryService() {
                 startDjSelection(listOf(items[index]), items[index].mediaMetadata.title?.toString().orEmpty())
                 return
             }
-            djRouteEditor?.clear(); djPlanner.clear(); restoreNormal(); publishDj("idle", 0)
-            autoplay.clear()
-            radio.clear()
+            if (publishesStation()) {
+                djRouteEditor?.clear(); djPlanner.clear(); restoreNormal(); publishDj("idle", 0)
+                autoplay.clear(); radio.clear()
+            }
             player.shuffleModeEnabled = args.getBoolean("shuffle")
             queueContinuation = pages?.let { QueueContinuation(connection.generation, replacement, kind, id, it) }
             player.setMediaItems(items, index, if (position >= 0) position else podcasts.position(items[index])); player.prepare(); player.play()
@@ -1118,7 +1151,7 @@ class PlaybackService : MediaLibraryService() {
         saveDevice()
         deviceProgram = null
         connection.resetListeners.remove(reset)
-        liveHost.close()
+        liveHost?.close()
         deviceSession?.close()
         carSubscriptions.close()
         carArt.close()

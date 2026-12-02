@@ -52,7 +52,7 @@ class PlaybackPlugin : Plugin() {
                 .put("album_artist", item.mediaMetadata.albumArtist?.toString()).put("track_number", item.mediaMetadata.trackNumber)
                 .put("disc_number", item.mediaMetadata.discNumber).put("year", item.mediaMetadata.releaseYear))
         }
-        val extras = p?.sessionExtras
+        val extras = p?.sessionExtras?.takeIf { connection.station }
         val preview = if (hasItems && extras?.getString("previewKey") == ProgramQueue.key(p!!, p.currentMediaItemIndex) && extras.getLong("previewGeneration") == generation()) {
             JSObject().put("key", extras.getString("previewKey"))
                 .put("preparation", extras.getString("previewPreparation")?.let { JSObject(it) })
@@ -71,9 +71,8 @@ class PlaybackPlugin : Plugin() {
         val mixing = if (extras?.getLong("mixingGeneration", -1L) == generation()) JSObject().put("enabled", if (extras.getBoolean("mixingKnown")) extras.getBoolean("mixingEnabled") else null).put("settingsPhase", extras.getString("mixingSettingsPhase")) else null
         val dj = if (extras?.getLong("djGeneration", -1L) == generation()) JSObject().put("active", extras.getBoolean("djActive")).put("phase", extras.getString("djPhase")).put("editRevision", extras.getLong("djEditRevision")).put("editableFrom", extras.getInt("djEditableFrom")).put("protectedKeys", extras.getString("djProtectedKeys")?.let { JSArray(it) }).put("editOutcome", extras.getString("djEditOutcome")).put("requestTitle", extras.getString("djRequestTitle")).put("sources", extras.getString("djSources")?.let { JSArray(it) }) else null
         return JSObject().put("dj", dj).put("leveling", leveling).put("mixing", mixing).put("autoplay", autoplay).put("radio", radio).put("preview", preview).put("sequence", ++sequence).put("generation", generation())
-            .put("controls", if (!connection.station) JSArray(DeviceProgram.controls) else null)
             .put("items", items).put("queueToken", if (p != null) ProgramQueue.token(p) else "").put("programToken", if (p != null) ProgramQueue.programToken(p) else "")
-            .put("ready", p != null).put("playing", p?.isPlaying ?: false)
+            .put("ready", ready(p)).put("playing", p?.isPlaying ?: false)
             .put("volume", p?.takeIf { it.isCommandAvailable(Player.COMMAND_GET_VOLUME) && it.isCommandAvailable(Player.COMMAND_SET_VOLUME) }?.volume)
             .put("playWhenReady", p?.playWhenReady ?: false).put("errorKind", if (authFailure) "auth" else if (plannerError == 403) "permission" else PlaybackRecovery.kind(p?.playerError))
             .put("shuffle", p?.shuffleModeEnabled ?: false).put("repeat", p?.repeatMode ?: Player.REPEAT_MODE_OFF)
@@ -85,6 +84,9 @@ class PlaybackPlugin : Plugin() {
             .put("error", p?.playerError?.errorCode ?: 0)
             .put("errorStatus", if (authFailure) 401 else if (plannerError == 403) 403 else generateSequence(p?.playerError as Throwable?) { it.cause }.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode ?: 0)
     }
+    private fun ready(p: MediaController?): Boolean = p != null &&
+        (connection.station || p.sessionExtras.getLong(DeviceProgram.READY_GENERATION, -1) == generation())
+
     private fun liveSnapshot(): JSObject {
         val generation = EngineConnection.shared(context).generation
         fun scoped(key: String): JSObject? = controller?.sessionExtras?.getString(key)?.let { value ->
@@ -212,7 +214,7 @@ class PlaybackPlugin : Plugin() {
     @PluginMethod fun command(call: PluginCall) { main.post {
         try {
             require((call.getInt("generation")?.toLong() ?: -1L) == generation())
-            val p = controller ?: error("NOT_READY")
+            val p = controller?.takeIf(::ready) ?: error("NOT_READY")
             when (call.getString("action")) {
                 "djSelection", "djContext", "djRequest", "djRepair", "djSettings", "dj", "djStop", "queue", "play", "select", "move", "remove", "append", "insertAfter", "clearManual", "clearContext", "retry", "stop", "skip", "radio", "autoplay", "leveling", "mixing", "metadata", "retireSource" -> {
                     val queue = call.getString("action") == "queue"

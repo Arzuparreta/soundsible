@@ -106,6 +106,7 @@ class DeviceLibraryTest {
                 val ui = SharedUi(scenario)
                 ui.signIn(origin)
                 val before = connection.generation
+                val publicTransport = connection.externalClient(before).build()
                 val identity = connection.sessionIdentity(before)
                 assertNotNull(identity)
                 ui.go("/playlists")
@@ -128,13 +129,16 @@ class DeviceLibraryTest {
                 assertEquals(AppMode.DEVICE, connection.mode)
                 assertEquals(origin, connection.origin)
                 assertFalse(runCatching { connection.client }.isSuccess)
+                val retiredPublicCall = publicTransport.newCall(okhttp3.Request.Builder().url(origin!!).build())
+                assertFalse(runCatching { retiredPublicCall.execute().close() }.isSuccess)
+                assertTrue(retiredPublicCall.isCanceled())
                 assertFalse(runCatching { connection.execute("/api/auth/state", "GET", null, emptyMap(),
                     connection.generation, "inactive-mode", 1000).close() }.isSuccess)
                 ui.eval("fetch(location.origin+'/__engine/' + ${connection.generation} + '/api/static/cover/member-track')" +
                     ".then(r=>window.__inactiveArtworkStatus=r.status)")
                 ui.waitFor("window.__inactiveArtworkStatus===403")
                 ui.go("/settings/library-mode")
-                ui.tap("Connect to a station")
+                ui.tap("Use the station library")
                 ui.waitFor("document.querySelector('[data-testid=android-configured] nav [data-nav-href]')")
                 ui.go("/songs")
                 ui.reveal("member private song")

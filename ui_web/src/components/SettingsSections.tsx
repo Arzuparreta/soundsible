@@ -31,7 +31,7 @@ import {
 } from '../lib/settingsCatalog';
 import { PairedDevicesPanel } from './PairDevice';
 import { openConnect } from './DeviceSheet';
-import { localCollection, playerPlatform } from '../lib/playerPlatform';
+import { hasPlayerFeature, playerPlatform } from '../lib/playerPlatform';
 import { DisplayPreferences } from './DisplayPreferences';
 import { LibrarySettingsView } from './LibrarySettingsView';
 import { DownloadsSettingsView, type DownloadQuality } from './DownloadsSettingsView';
@@ -177,7 +177,7 @@ function AccessibilitySection() {
     <SettingsGroup>
       <DisplayPreferences />
       <HapticSettingsView enabled={state.haptics} onChange={actions.setHaptics} />
-      <BottomNavigationSettings />
+      <Show when={hasPlayerFeature('stationCatalog')}><BottomNavigationSettings /></Show>
     </SettingsGroup>
   );
 }
@@ -722,7 +722,7 @@ export const SETTINGS_GROUPS: { label: () => string; ids: string[] }[] = [
 
 /** Which conditional rows this account and install actually draw. */
 export function settingsCapabilities(): SettingCapabilities {
-  return { admin: isAdmin(), sharedLinks: associationUrl() != null, station: !localCollection() };
+  return { admin: isAdmin(), sharedLinks: associationUrl() != null, station: hasPlayerFeature('stationCatalog') };
 }
 
 /** Sections the signed-in account is actually allowed to open. */
@@ -730,7 +730,7 @@ export function visibleSections(): SettingsSection[] {
   const sections = accessibleSections(SETTINGS_SECTIONS, isAdmin());
   return sections.filter(section => {
     if (section.id === 'library-mode') return !!playerPlatform()?.librarySwitch;
-    return !localCollection() || section.id === 'appearance' || section.id === 'about';
+    return hasPlayerFeature('stationCatalog') || ['appearance', 'accessibility', 'about'].includes(section.id);
   });
 }
 

@@ -2,6 +2,12 @@ import type { Dict } from './en';
 
 export const fr: Dict = {
   standalone: {
+    switchLibraryAction: 'Changer de bibliothèque',
+    stationLink: 'Ouvrir dans la bibliothèque de la station',
+    stationLinkHint: 'Passez à la bibliothèque de la station pour utiliser ce lien Soundsible.',
+    returnToStation: 'Utiliser la bibliothèque de la station',
+    switchStationConfirm: 'La lecture, le direct et les téléchargements en cours sur ce téléphone s’arrêteront. La connexion et les copies terminées seront conservées.',
+    emptyLibrary: 'Importez des fichiers audio pour créer votre bibliothèque sur ce téléphone.',
     libraryMode: 'Source de la bibliothèque',
     libraryModeHint: 'Passer de la station à la musique de ce téléphone',
     stationActive: 'Bibliothèque de la station active',

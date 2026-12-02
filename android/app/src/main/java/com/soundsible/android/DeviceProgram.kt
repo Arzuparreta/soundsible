@@ -21,7 +21,7 @@ internal class DeviceProgram(private val library: DeviceLibrary, val generation:
         // Shared by successive service instances so the final write precedes a new restore.
         private val journal = Executors.newSingleThreadExecutor()
 
-        val controls = listOf("stop", "seek", "shuffle", "repeat", "queueAdd", "queueEdit")
+        const val READY_GENERATION = "deviceReadyGeneration"
         val commands = setOf("queue", "play", "select", "move", "remove", "append", "insertAfter",
             "clearManual", "clearContext", "retry", "stop", "skip", "retireSource")
     }
@@ -52,6 +52,7 @@ internal class DeviceProgram(private val library: DeviceLibrary, val generation:
                 .setArtist(row.optString("artist").take(512))
                 .setAlbumTitle(row.optString("album").take(512))
                 .setAlbumArtist(release.albumArtist)
+                .setArtworkUri(library.artwork(id)?.let { ProgramArtwork.deviceUri(generation, id) })
                 .setTrackNumber(release.trackNumber).setDiscNumber(release.discNumber).setReleaseYear(release.year)
                 .setExtras(Bundle().apply {
                     putString(ProgramQueue.KEY, row.optString("key").ifBlank { UUID.randomUUID().toString() })

@@ -4,6 +4,9 @@ import type { CatalogAlbum, Track } from '../types/music';
 import type { ShareableTrack } from './share';
 import type { MigrationJob } from './migrationApi';
 
+type PlayerFeature = 'stationCatalog' | 'podcasts' | 'downloads' | 'live' | 'dj' | 'radio' | 'autoplay'
+  | 'lyrics' | 'remote' | 'share' | 'metadata' | 'playlistCover' | 'playlistOrder';
+
 export interface PlayerPlatform {
   openDevices?(): void;
   changeServer?(): void;
@@ -12,10 +15,13 @@ export interface PlayerPlatform {
   offlineActions(tracks: Track[]): MenuAction[];
   chooseImport?(signal: AbortSignal): Promise<{ job: MigrationJob; created: boolean } | undefined>;
   origin(): string;
-  offlineOnly(): boolean;
-  offlineAlbums(): CatalogAlbum[];
-  /** A device-owned collection, independent of the connected client's offline cache. */
-  localCollection?: { albums(): CatalogAlbum[]; importAudio(): void };
+  /** A client-side catalog, either the phone's collection or the station's offline view. */
+  clientAlbums(): CatalogAlbum[] | undefined;
+  /** Missing means the full station experience. Capabilities are independent of connectivity. */
+  features?: ReadonlySet<PlayerFeature>;
+  bottomDestinations?: readonly string[];
+  importAudio?(): void;
+  coverUrl?(id: string): string;
   librarySwitch?: { label: () => string; hint: () => string; select: () => Promise<void> };
   share(track: ShareableTrack): Promise<boolean>;
   copy(value: string, sensitive?: boolean): Promise<boolean>;
@@ -30,8 +36,16 @@ export interface PlayerPlatform {
 
 export const [playerPlatform, setPlayerPlatform] = createSignal<PlayerPlatform>();
 
-// Only hosts that bundle a private catalog can supply this adapter.
-export const localCollection = () => import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY ? playerPlatform()?.localCollection : undefined;
+export const hasPlayerFeature: (feature: PlayerFeature) => boolean = import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY
+  ? feature => playerPlatform()?.features?.has(feature) ?? true
+  : () => true;
+
+const destinationFeatures: Record<string, PlayerFeature> = {
+  '/bookmarks': 'stationCatalog', '/search': 'stationCatalog',
+  '/podcasts': 'podcasts', '/live': 'live', '/downloads': 'downloads',
+};
 export function supportsDestination(href: string): boolean {
-  return !localCollection() || ['/', '/songs', '/albums', '/artists', '/favourites', '/playlists', '/settings'].includes(href);
+  if (!import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY) return true;
+  const feature = destinationFeatures[href];
+  return !feature || hasPlayerFeature(feature);
 }

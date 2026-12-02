@@ -1,3 +1,4 @@
+import { hasPlayerFeature } from '../lib/playerPlatform';
 import { openPlaylistPicker } from './PlaylistPicker';
 import { openMetadataEditor } from './MetadataEditor';
 import { openPlayOnDevice } from './DeviceSheet';
@@ -252,7 +253,7 @@ export function NowPlaying(props: {
   const autoplayCard = (): PlayerTrackListCard | null => {
     const current = player().playback.currentTrack;
     // This device's setting; the controlled device does not publish its own.
-    if (player().remote || player().playback.radioMode || !current || isPodcastTrack(current)) return null;
+    if (!hasPlayerFeature('autoplay') || player().remote || player().playback.radioMode || !current || isPodcastTrack(current)) return null;
     const label = t('nowPlaying.autoplayQueue');
     const enabled = () => player().playback.autoplayEnabled;
     return {

@@ -22,7 +22,7 @@ import { t } from '../lib/i18n';
 import type { CatalogItem, Track } from '../types/music';
 import type { MenuAction } from './ActionMenu';
 import { menuIcons } from './icons';
-import { localCollection, playerPlatform } from '../lib/playerPlatform';
+import { hasPlayerFeature, playerPlatform } from '../lib/playerPlatform';
 
 type Maybe<T> = T | Promise<T>;
 
@@ -83,7 +83,7 @@ export function collectionActions(collection: MusicCollection): MenuAction[] {
   return [
     { icon: menuIcons.play(), label: t('collection.play'), onSelect: () => void playCollection(collection) },
     { icon: menuIcons.shuffle(), label: t('collection.shuffle'), onSelect: () => void playCollection(collection, true) },
-    ...(!localCollection() ? [{ icon: menuIcons.changeSession(), label: t('autoMode.startDj'), onSelect: () => void startDjFromCollection(collection) }] : []),
+    ...(hasPlayerFeature('dj') ? [{ icon: menuIcons.changeSession(), label: t('autoMode.startDj'), onSelect: () => void startDjFromCollection(collection) }] : []),
     ...offline,
   ];
 }

@@ -215,6 +215,31 @@ Each step ends green on its own; steps 1–3 can be one block.
 | One playback service, queue continuation and device checkpoint | Implemented |
 | One plugin registration, package, Android build and test matrix | Implemented |
 | Shared Android player composition and library source setting | Implemented |
-| Capabilities | Mode and actual playback state stay independent. The device collection adapter supplies its available operations. |
+| Capabilities | Shared feature gates and one client catalog adapter. Station connectivity stays independent. |
 | Device Android Auto catalog | Deferred. The station's Android Auto browse and playback contract is preserved. |
 | Distribution | One APK. Publication follows the standard Android alpha gates. |
+
+## Independent review disposition
+
+Two Gemini 4 Neon reviews examined the initial implementation in `5497075f`.
+The follow-up consolidates native installation preferences and catalog adapters,
+gates station features by capability, waits for the device checkpoint before
+accepting player commands, and fences station and public relay transports by
+generation. Android Auto returns an unsupported result for all station browse
+commands in phone mode. Phone mode adds accessible import actions, station-link
+confirmation and local artwork for system media controls. Configured stations
+can restore ready offline copies while checking the saved session.
+
+The station's existing native planners still share the Media3 service lifetime.
+They perform work only in the active station generation. Presence and Live
+hosts are created only in station mode. A larger rewrite of the remaining Core
+planners would change station transport, DJ and Radio lifecycles without a
+verified defect in that boundary. Existing engine reset callbacks were checked
+for the reported artwork lock inversion: their blocking engine operations are
+outside the artwork lock, and mode plus generation now move atomically.
+
+The shared store still exposes the full player action interface to callers.
+The phone adapter supplies its catalog operations and removes station-only
+entry points through the feature contract. The native bridge independently
+refuses station I/O in phone mode. Bottom navigation editing remains available
+for the station layout. A separate local catalog for Android Auto is deferred.

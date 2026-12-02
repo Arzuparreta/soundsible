@@ -12,11 +12,12 @@ import { syncSavedEntities } from '../lib/savedEntities';
 import { cancelCatalogResolve } from '../lib/catalogItem';
 import { endDjErrand } from '../lib/djErrand';
 import { availableLibrary, availableProgram, offlineCatalog, type OfflineState } from './offline';
-import NativePlayerShell from './NativePlayerShell';
+import NativePlayerShell, { type NativeInstallation } from './NativePlayerShell';
 import type { NativeDeviceState } from './devices';
 
 export default function SharedPlayer(props: {
   account: User;
+  installation: NativeInstallation;
   program: Accessor<ProgramState | null>;
   execute(command: ProgramCommand): Promise<void>;
   connected: Accessor<boolean>;
@@ -25,7 +26,7 @@ export default function SharedPlayer(props: {
   device: Accessor<NativeDeviceState | null>;
   resumeOffer: Accessor<RemotePlaybackState | null>;
   overrides: Partial<PlayerActions>;
-  platform: Omit<NonNullable<ReturnType<typeof playerPlatform>>, 'offlineAlbums'>;
+  platform: Omit<NonNullable<ReturnType<typeof playerPlatform>>, 'clientAlbums'>;
   live: Component;
   leave(): Promise<void>;
   /** The account changed its name, username or password. */
@@ -85,5 +86,6 @@ export default function SharedPlayer(props: {
     void syncSavedEntities();
   });
   return <NativePlayerShell program={program} actions={props.overrides}
-    platform={{ ...props.platform, offlineAlbums }} live={props.live} />;
+    platform={{ ...props.platform, clientAlbums: () => props.disconnected() ? offlineAlbums() : undefined }}
+    installation={props.installation} live={props.live} />;
 }

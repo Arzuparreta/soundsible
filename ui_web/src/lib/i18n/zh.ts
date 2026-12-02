@@ -2,6 +2,12 @@ import type { Dict } from './en';
 
 export const zh: Dict = {
   standalone: {
+    switchLibraryAction: '切换音乐库',
+    stationLink: '在音乐站媒体库中打开',
+    stationLinkHint: '切换到音乐站媒体库以使用此 Soundsible 链接。',
+    returnToStation: '使用音乐站媒体库',
+    switchStationConfirm: '此手机上正在进行的播放、直播和下载将停止。登录状态和已完成的离线副本会保留。',
+    emptyLibrary: '导入音频以开始使用手机音乐库。',
     libraryMode: '音乐库来源',
     libraryModeHint: '在音乐站和此手机的音乐之间切换',
     stationActive: '正在使用音乐站媒体库',

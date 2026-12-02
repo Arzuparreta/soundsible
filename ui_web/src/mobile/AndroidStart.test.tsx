@@ -20,7 +20,7 @@ afterEach(cleanup);
 it('signs out while the startup account check is still running', async () => {
   mocks.request.mockImplementation(async (path: string) => path === '/api/auth/state' ? { requires_login: true, user: account } : {});
   mocks.clear.mockResolvedValue({ generation: 2, origin: 'https://music.example' });
-  render(() => <AndroidStart appearance={{} as never} feedback={{} as never} switchLibrary={async () => {}} />);
+  render(() => <AndroidStart installation={{} as never} switchLibrary={async () => {}} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
   await waitFor(() => expect(mocks.clear).toHaveBeenCalledWith({ forget: false }));
   expect(mocks.request).toHaveBeenCalledWith('/api/auth/logout', expect.anything());

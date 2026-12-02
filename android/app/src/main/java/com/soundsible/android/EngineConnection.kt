@@ -21,16 +21,35 @@ class EngineConnection(private val context: Context) {
     val offline: OfflineStore get() = OfflineStore.shared(context)
     private val prefs = context.getSharedPreferences("engine", Context.MODE_PRIVATE)
     private val lock = Any()
+    private data class Scope(val mode: AppMode, val generation: Long)
     // An existing installation and a fresh station form both use the station path.
-    @Volatile internal var mode = if (prefs.getString("mode", null) == "device") AppMode.DEVICE else AppMode.STATION
-        private set
+    @Volatile private var scope = Scope(
+        if (prefs.getString("mode", null) == "device") AppMode.DEVICE else AppMode.STATION, 0,
+    )
+    internal val mode get() = scope.mode
     internal val station get() = mode == AppMode.STATION
-    @Volatile var generation = 0L
-        private set
+    val generation get() = scope.generation
     @Volatile var origin = prefs.getString("origin", "") ?: ""
         private set
     private var cookie: Cookie? = null
     private val cancelled = ConcurrentHashMap<String, Long>()
+    private val externalCalls = ConcurrentHashMap.newKeySet<Call>()
+    internal fun permitsStation(epoch: Long): Boolean = scope.let { it.mode == AppMode.STATION && it.generation == epoch }
+
+    /** Public media and relay transport never inherits credentials from Core. */
+    internal fun externalClient(epoch: Long): OkHttpClient.Builder = OkHttpClient.Builder()
+        .followRedirects(false).followSslRedirects(false)
+        .addInterceptor { chain ->
+            if (!permitsStation(epoch)) throw java.io.IOException("STALE_SESSION")
+            chain.proceed(chain.request())
+        }.eventListener(object : okhttp3.EventListener() {
+            override fun callStart(call: Call) {
+                externalCalls.add(call)
+                if (!permitsStation(epoch)) call.cancel()
+            }
+            override fun callEnd(call: Call) { externalCalls.remove(call) }
+            override fun callFailed(call: Call, ioe: java.io.IOException) { externalCalls.remove(call) }
+        })
     private val calls = ConcurrentHashMap<String, Call>()
     var onReset: () -> Unit = {}
     val resetListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
@@ -64,7 +83,7 @@ class EngineConnection(private val context: Context) {
                 // unchecked exceptions here can terminate the application.
                 if (req.url.scheme != target.scheme || req.url.host != target.host || req.url.port != target.port)
                     throw java.io.IOException("ENGINE_ORIGIN_ONLY")
-                if (!station || origin != selected || generation != epoch) throw java.io.IOException("STALE_SESSION")
+                if (!permitsStation(epoch) || origin != selected) throw java.io.IOException("STALE_SESSION")
                 // Android denies general cleartext. Only this reserved routing
                 // alias has an OS exception; DNS below pins it to private addresses
                 // of the explicitly selected engine. Host remains the real server.
@@ -94,8 +113,7 @@ class EngineConnection(private val context: Context) {
         val changed = synchronized(lock) {
             if (mode == next) return@synchronized false
             check(prefs.edit().putString("mode", next.name.lowercase()).commit()) { "APP_MODE_STORAGE" }
-            mode = next
-            resetLocked()
+            resetLocked(next)
             true
         }
         if (changed && next == AppMode.DEVICE) {
@@ -136,10 +154,11 @@ class EngineConnection(private val context: Context) {
         if (forget) { origin = ""; prefs.edit().remove("origin").apply() }
     }; offline.clear() }
 
-    private fun resetLocked() {
-        generation++
+    private fun resetLocked(next: AppMode = mode) {
+        scope = Scope(next, generation + 1)
         activeTransport?.client?.let(::retireTransport)
         activeTransport = null
+        externalCalls.forEach(Call::cancel)
         calls.values.forEach { it.cancel() }
         calls.clear()
         onReset()

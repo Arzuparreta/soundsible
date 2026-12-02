@@ -2,7 +2,6 @@ package com.soundsible.android
 
 import com.getcapacitor.JSObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -22,7 +21,7 @@ internal object NativeLiveDirectory {
         if (config.optString("state") != "available") return JSObject().put("config", config).put("sessions", org.json.JSONArray())
         val origin = config.getString("api_url").toHttpUrl()
         require(origin.isHttps && origin.username.isEmpty() && origin.password.isEmpty())
-        val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(10, TimeUnit.SECONDS).build()
+        val client = connection.externalClient(epoch).callTimeout(10, TimeUnit.SECONDS).build()
         try {
             val sessions = client.newCall(Request.Builder().url(origin.resolve("/v1/sessions")!!).build()).execute().use {
                 check(it.isSuccessful) { "LIVE_DIRECTORY_${it.code}" }

@@ -45,6 +45,7 @@ const Placeholder = asyncPage(() =>
 );
 import { initStore, disposeStore } from './stores';
 import { t } from './lib/i18n';
+import { hasPlayerFeature } from './lib/playerPlatform';
 
 function DiscoverRedirect() {
   const navigate = useNavigate();
@@ -67,7 +68,7 @@ function LegacyLibraryRedirect() {
   return null;
 }
 
-export function PlayerRoutes(props: { live?: Component; local?: boolean } = {}) {
+export function PlayerRoutes(props: { live?: Component } = {}) {
   return (
     <HashRouter root={Shell}>
       <Route path="/" component={Home} />
@@ -81,22 +82,26 @@ export function PlayerRoutes(props: { live?: Component; local?: boolean } = {}) 
       <Route path="/playlists/:name" component={PlaylistDetail} />
       <Route path="/artist/:name" component={Artist} />
       <Route path="/album/:name" component={Album} />
-      {(!import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY || !props.local) && (
+      {(!import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY || hasPlayerFeature('stationCatalog')) && (
         <>
           <Route path="/bookmarks" component={Bookmarks} />
           <Route path="/bookmarks/albums" component={BookmarksAlbums} />
           <Route path="/bookmarks/artists" component={BookmarksArtists} />
           <Route path="/search" component={Search} />
           <Route path="/discover" component={DiscoverRedirect} />
-          <Route path="/podcasts" component={Podcasts} />
-          <Route path={["/podcasts/feed", "/podcasts/:id"]} component={PodcastShow} />
-          <Route path="/live" component={props.live ?? Live} />
-          <Route path="/downloads" component={Downloads} />
           <Route path="/import" component={Migrate} />
           <Route path="/tv-approve" component={TvApprove} />
           <Route path="/preview" component={DesignPreview} />
         </>
       )}
+      {(!import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY || hasPlayerFeature('podcasts')) && (
+        <>
+          <Route path="/podcasts" component={Podcasts} />
+          <Route path={["/podcasts/feed", "/podcasts/:id"]} component={PodcastShow} />
+        </>
+      )}
+      {(!import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY || hasPlayerFeature('live')) && <Route path="/live" component={props.live ?? Live} />}
+      {(!import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY || hasPlayerFeature('downloads')) && <Route path="/downloads" component={Downloads} />}
       <Route path="*" component={Placeholder} />
     </HashRouter>
   );

@@ -45,7 +45,7 @@ export const SETTINGS_CATALOG = {
   'library-mode': {
     title: 'standalone.libraryMode',
     blurb: 'standalone.libraryModeHint',
-    settings: [{ id: 'switch-library', label: 'standalone.libraryMode' }],
+    settings: [{ id: 'switch-library', label: 'standalone.switchLibraryAction', aliases: ['standalone.libraryModeHint'] }],
   },
   account: {
     title: 'account.title',

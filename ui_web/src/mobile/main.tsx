@@ -21,6 +21,6 @@ async function start() {
   root.dataset.nativeVersion = info.version;
   root.dataset.nativeBuild = info.build;
   root.dataset.nativeRevision = __ANDROID_SOURCE_REVISION__;
-  render(() => createComponent(AndroidRoot, { initial: mode, appearance: nativeAppearance, feedback: nativeFeedback }), root);
+  render(() => createComponent(AndroidRoot, { initial: mode, installation: { appearance: nativeAppearance, feedback: nativeFeedback } }), root);
 }
 void start().catch(() => window.__SOUNDSIBLE_BOOT__?.fail());

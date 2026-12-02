@@ -16,7 +16,7 @@ import { useParams, useNavigate, useSearchParams } from '@solidjs/router';
 import { musicLibrary, isPlayingItem, state } from '../stores';
 import { player } from '../stores/player';
 import { api } from '../lib/api';
-import { localCollection, playerPlatform } from '../lib/playerPlatform';
+import { hasPlayerFeature, playerPlatform } from '../lib/playerPlatform';
 import { hasCoverArt, trackCoverUrl } from '../lib/media';
 import { createCatalogDownload } from '../lib/catalogDownload';
 import { shuffled } from '../lib/shuffle';
@@ -55,7 +55,7 @@ export default function Artist() {
   const navigate = useNavigate();
   const name = createMemo(() => decodeArtistName(params.name));
   const viewParams = createMemo(() => parseViewParams(searchParams as Record<string, string | undefined>));
-  const offline = () => Boolean(localCollection() || playerPlatform()?.offlineOnly());
+  const offline = () => playerPlatform()?.clientAlbums() !== undefined;
 
   let aborter: AbortController | undefined;
 
@@ -156,7 +156,7 @@ export default function Artist() {
     return currentProfile()?.in_library ?? libraryTrackList().length > 0;
   });
 
-  const showToggle = createMemo(() => !localCollection() && (inLibrary() || viewParams().view === 'library'));
+  const showToggle = createMemo(() => hasPlayerFeature('stationCatalog') && (inLibrary() || viewParams().view === 'library'));
 
   createEffect(
     on(
@@ -171,7 +171,7 @@ export default function Artist() {
       { defer: true },
     ),
   );
-  const view = () => localCollection() ? 'library' : viewParams().view;
+  const view = () => !hasPlayerFeature('stationCatalog') ? 'library' : viewParams().view;
 
   /** The catalogue picture, or the artwork of a song the user owns when the
    * catalogue has none or could not be reached. */
@@ -332,8 +332,8 @@ export default function Artist() {
       >
         <EntityHero name={name()} kind={t('nowPlaying.contextKind.artist')} back={back} backLabel={t('artist.ariaBack')}
           search={canSearch() ? search.reveal : undefined}
-          openMenu={() => openCollectionMenu()}
-          art={<EntityMenuCover name={name()} cover={cover()} round onOpen={() => openCollectionMenu()} />}
+          openMenu={hasPlayerFeature('stationCatalog') ? () => openCollectionMenu() : undefined}
+          art={<EntityMenuCover name={name()} cover={cover()} round onOpen={hasPlayerFeature('stationCatalog') ? () => openCollectionMenu() : undefined} />}
           meta={[currentProfile()?.metadata?.nb_fans ? fansLabel(currentProfile()!.metadata!.nb_fans) : '']}
           actions={<>
             <Show when={player().autoMode.active} fallback={
@@ -343,9 +343,9 @@ export default function Artist() {
                 tracks={view() === 'library' ? libraryTrackList() : undefined}
                 items={view() === 'library' ? undefined : topTracks()} />
             </Show>
-            <Show when={!localCollection()}><ActionButton icon={<RadioIcon size={16} />} label={radioLabel()} busy={radioBusy()}
+            <Show when={hasPlayerFeature('radio')}><ActionButton icon={<RadioIcon size={16} />} label={radioLabel()} busy={radioBusy()}
               disabled={!playable() || radioBusy()} onClick={() => void startArtistRadio()} /></Show>
-            <Show when={!localCollection()} fallback={
+            <Show when={hasPlayerFeature('stationCatalog')} fallback={
               <ActionButton icon={menuIcons.shuffle()} label={t('artist.shuffle')} disabled={!playable()} onClick={shuffle} />
             }>
               <EntityBookmarkButton entity={entity()} />
@@ -353,7 +353,7 @@ export default function Artist() {
                 menuActions={() => [
                   ...(!player().autoMode.active ? [
                     { icon: menuIcons.shuffle(), label: t('artist.shuffle'), disabled: !playable(), onSelect: shuffle },
-                    { icon: menuIcons.changeSession(), label: t('autoMode.startDj'), disabled: !playable() || djBusy() || podcastPlaying(), onSelect: () => void startArtistDj() },
+                    ...(hasPlayerFeature('dj') ? [{ icon: menuIcons.changeSession(), label: t('autoMode.startDj'), disabled: !playable() || djBusy() || podcastPlaying(), onSelect: () => void startArtistDj() }] : []),
                   ] : []),
                   ...(candidates().length ? [{ icon: menuIcons.artist(), label: t('artist.notThisArtist'), onSelect: chooseCandidate }] : []),
                   ...(playerPlatform()?.offlineActions(libraryTrackList()) ?? []),

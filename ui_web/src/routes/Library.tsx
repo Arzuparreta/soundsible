@@ -39,13 +39,13 @@ import {
 import { normalizeLibraryQuery, searchLibrary } from '../lib/librarySearch';
 import styles from './Library.module.css';
 import { EmptyState } from '../components/EmptyState';
-import { DownloadIcon, SortIcon } from '../components/icons';
+import { DownloadIcon, PlusIcon, SortIcon } from '../components/icons';
 import type { AppBarAction } from '../lib/appBar';
 import { PageCommands } from '../components/PageCommands';
 import { registerPrimaryScroll } from '../lib/scrollHistory';
 import { reselectPrimaryTab } from '../lib/tabNavigation';
 import { libraryContext } from '../lib/playbackContext';
-import { localCollection, playerPlatform } from '../lib/playerPlatform';
+import { hasPlayerFeature, playerPlatform } from '../lib/playerPlatform';
 
 export type LibraryCollectionView = 'songs' | 'albums' | 'artists';
 
@@ -57,7 +57,7 @@ export default function Library(props: { view: LibraryCollectionView }) {
   // Keyed off the resolved rows rather than library ids, so "favourites first"
   // also lifts the marked songs that have no file — they are in this list too.
   const favSet = createMemo(() => new Set(favouriteRows().map((row) => row.track.id)));
-  const songs = createMemo(() => filterTracks(musicLibrary(), libraryFilter()));
+  const songs = createMemo(() => filterTracks(musicLibrary(), hasPlayerFeature('stationCatalog') ? libraryFilter() : 'all'));
   const sorted = createMemo(() => sortTracks(songs(), librarySort(), favSet()));
   const artists = createMemo(() => catalogArtists(state.catalog.artists));
 
@@ -67,7 +67,8 @@ export default function Library(props: { view: LibraryCollectionView }) {
   // paging a filtered list in the browser would mean filtering it there first.
   const gridReady = afterPaint(view);
   const [albumError, setAlbumError] = createSignal(false);
-  const offline = () => Boolean(localCollection() || playerPlatform()?.offlineOnly());
+  const importAudio = () => playerPlatform()?.importAudio;
+  const offline = () => playerPlatform()?.clientAlbums() !== undefined;
   const [albums, { refetch: retryAlbums }] = createResource(
     () =>
       view() === 'albums' && !offline()
@@ -84,7 +85,7 @@ export default function Library(props: { view: LibraryCollectionView }) {
   const albumRows = createMemo(() => {
     if (!offline()) return collateAlbums(albums() ?? [], albumSort());
     const filter = albumFilter();
-    const rows = (localCollection()?.albums() ?? playerPlatform()?.offlineAlbums()) ?? [];
+    const rows = playerPlatform()?.clientAlbums() ?? [];
     return collateAlbums(rows.filter(album => filter.kind === 'none' ||
       (filter.kind === 'year' ? album.year === filter.value : album.genre === filter.value)), albumSort());
   });
@@ -106,9 +107,9 @@ export default function Library(props: { view: LibraryCollectionView }) {
   /** Empty-state copy that tells the truth about *why* the list is empty, and
    * offers the only useful next step when the engine is the reason. */
   const emptyState = (emptyMessage: string) => (
-    <Show when={unreachable()} fallback={<EmptyState>{emptyMessage}</EmptyState>}>
+    <Show when={unreachable()} fallback={<EmptyState>{importAudio() && songs().length === 0 ? t('standalone.emptyLibrary') : emptyMessage}</EmptyState>}>
       <EmptyState tone="danger">
-        {t('library.unreachableEmpty')}{' '}
+        {t(importAudio() ? 'standalone.libraryFailed' : 'library.unreachableEmpty')}{' '}
         <button class={styles.retry} type="button" onClick={() => void actions.syncLibrary()}>
           {t('library.retry')}
         </button>
@@ -152,7 +153,7 @@ export default function Library(props: { view: LibraryCollectionView }) {
             onSelect: () => setLibrarySort(value),
           })),
         },
-        {
+        ...(hasPlayerFeature('stationCatalog') ? [{
           label: t('library.filterTitle'),
           actions: [
             {
@@ -160,15 +161,19 @@ export default function Library(props: { view: LibraryCollectionView }) {
               onSelect: () => setLibraryFilter(libraryFilter() === 'downloaded' ? 'all' : 'downloaded'),
             },
           ],
-        },
+        }] : []),
       ],
     });
 
   const sortCommands = (): AppBarAction[] => {
     const tab = view();
-    if (searching() || tab === 'artists') return [];
+    if (searching()) return [];
+    const commands: AppBarAction[] = [];
+    const add = importAudio();
+    if (add) commands.push({ label: t('standalone.import'), icon: () => <PlusIcon />, prominent: true, onSelect: add });
+    if (tab === 'artists') return commands;
     const albums = tab === 'albums';
-    return [{
+    return [...commands, {
       label: t(albums ? 'library.albumSortTitle' : 'library.sortTitle'),
       desktopLabel: albums ? sortLabel(albumSort())
         : librarySort() === 'az' ? t('library.sortAZ') : librarySort() === 'fav' ? t('library.sortFavFirst') : t('library.sortRecent'),
@@ -194,7 +199,7 @@ export default function Library(props: { view: LibraryCollectionView }) {
                 <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8Z" />
               </svg>
             </A>
-            <Show when={!localCollection()}>
+            <Show when={hasPlayerFeature('stationCatalog')}>
               <A class={styles.headerAction} href="/podcasts" aria-label={t('nav.podcasts')} data-pressable>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <circle cx="12" cy="11" r="1" />
@@ -213,7 +218,7 @@ export default function Library(props: { view: LibraryCollectionView }) {
         }
       />
 
-      <Show when={!searching() && view() === 'songs' && libraryFilter() === 'downloaded'}>
+      <Show when={!searching() && view() === 'songs' && hasPlayerFeature('stationCatalog') && libraryFilter() === 'downloaded'}>
         <div class={styles.filterChips}>
           <button class={styles.chip} type="button" onClick={() => setLibraryFilter('all')} data-pressable>
             {t('library.filterDownloaded')} <span aria-hidden="true">×</span>

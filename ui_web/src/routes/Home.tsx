@@ -6,7 +6,7 @@ import { MusicLink } from '../components/MusicLinks';
 import { navigationItems, libraryViews } from '../components/primaryNavigation';
 import { registerPrimaryScroll } from '../lib/scrollHistory';
 import { reselectPrimaryTab } from '../lib/tabNavigation';
-import { localCollection, supportsDestination } from '../lib/playerPlatform';
+import { hasPlayerFeature, playerPlatform, supportsDestination } from '../lib/playerPlatform';
 import { PlusIcon } from '../components/icons';
 import { t } from '../lib/i18n';
 import { Section, sectionLayout } from '../design/Section';
@@ -25,7 +25,7 @@ function legacySavedTarget(saved: unknown): string | undefined {
 export default function Home() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const redirectTo = () => localCollection() ? undefined : legacySavedTarget(params.saved);
+  const redirectTo = () => !hasPlayerFeature('stationCatalog') ? undefined : legacySavedTarget(params.saved);
   createEffect(() => {
     const target = redirectTo();
     if (target) navigate(target, { replace: true });
@@ -38,15 +38,15 @@ export default function Home() {
     <Show when={!redirectTo()}>
       <div class="view">
         <ViewHeader title={t('nav.home')} onTitleTap={() => reselectPrimaryTab('/')}
-          barActions={localCollection() ? [{ label: t('standalone.import'), icon: () => <PlusIcon />,
-            prominent: true, onSelect: () => localCollection()?.importAudio() }] : undefined} />
+          barActions={playerPlatform()?.importAudio ? [{ label: t('standalone.import'), icon: () => <PlusIcon />,
+            prominent: true, onSelect: () => playerPlatform()?.importAudio?.() }] : undefined} />
         <div class={`${styles.body} ${sectionLayout.stack}`} ref={element => registerPrimaryScroll(element)} data-primary-scroll>
           <Section title={t('savedEntities.library')}>
             <div class={styles.shortcuts}><For each={shortcuts.filter(item => supportsDestination(item.href))}>{item =>
               <MusicLink path={item.href} class={styles.shortcut}><span aria-hidden="true">{item.icon()}</span>{item.label()}</MusicLink>
             }</For></div>
           </Section>
-          <Show when={!localCollection()}><SavedEntities /><HomeNewReleases /></Show>
+          <Show when={hasPlayerFeature('stationCatalog')}><SavedEntities /><HomeNewReleases /></Show>
         </div>
       </div>
     </Show>

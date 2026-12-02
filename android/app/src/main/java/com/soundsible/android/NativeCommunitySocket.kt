@@ -20,6 +20,7 @@ internal class NativeCommunitySocket(
     private val authorization = java.util.concurrent.CompletableFuture<Boolean>()
     private val endpoint = origin.toHttpUrl().also { require(it.isHttps && it.username.isEmpty() && it.password.isEmpty()) }
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).readTimeout(40, TimeUnit.SECONDS).callTimeout(40, TimeUnit.SECONDS).addInterceptor { chain ->
+        if (closed.get() || cancelled.get() || !owns()) throw java.io.IOException("STALE_SESSION")
         val url = chain.request().url
         if (url.scheme != endpoint.scheme || url.host != endpoint.host || url.port != endpoint.port) throw java.io.IOException("LIVE_SOCKET_ORIGIN")
         chain.proceed(chain.request())
@@ -41,7 +42,7 @@ internal class NativeCommunitySocket(
             }
         }
     }
-    fun connect() { check(!closed.get() && !cancelled.get()); socket.connect() }
+    fun connect() { check(!closed.get() && !cancelled.get() && owns()); socket.connect() }
     fun awaitConnected() { check(authorization.get(10, TimeUnit.SECONDS) && connected() && owns()) { "LIVE_SOCKET_UNAUTHORIZED" } }
     fun connected() = !closed.get() && !cancelled.get() && socket.connected()
     fun cancel() { cancelled.set(true); authorization.cancel(false); java.util.concurrent.CompletableFuture.runAsync { client.dispatcher.cancelAll() } }

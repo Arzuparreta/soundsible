@@ -1,12 +1,13 @@
-import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { expect, it, vi } from 'vitest';
 import AndroidRoot from './AndroidRoot';
 
-const bridge = vi.hoisted(() => ({ select: vi.fn(), lifecycle: [] as string[] }));
+const bridge = vi.hoisted(() => ({ select: vi.fn(), state: async () => ({}), lifecycle: [] as string[] }));
 vi.mock('@capacitor/core', () => ({ registerPlugin: () => bridge }));
 vi.mock('./back', () => ({ attachNativeBack: () => () => {} }));
 vi.mock('./engine', () => ({ disableEngine: () => {} }));
-vi.mock('../stores', () => ({ state: { playback: { isPlaying: false } } }));
+vi.mock('./playback', () => ({ playback: { state: async () => ({ items: [] }) } }));
+vi.mock('./live', () => ({ nativeLive: { liveState: async () => ({}) } }));
 vi.mock('./AndroidStart', async () => {
   const { onCleanup } = await import('solid-js');
   return { default: (props: { switchLibrary(): Promise<void> }) => {
@@ -31,10 +32,11 @@ it('keeps the active shell until the native mode is ready and disposes it before
   })).mockResolvedValueOnce({ mode: 'station', generation: 5 });
 
   render(() => <AndroidRoot initial={{ mode: 'station', generation: 3 }}
-    appearance={{} as never} feedback={{} as never} />);
+    installation={{} as never} />);
   const station = await screen.findByRole('button', { name: 'Open phone library' });
   fireEvent.click(station);
   expect(bridge.lifecycle).toEqual(['station opened']);
+  await waitFor(() => expect(bridge.select).toHaveBeenCalledWith({ mode: 'device' }));
   selected();
 
   fireEvent.click(await screen.findByRole('button', { name: 'Open station library' }));

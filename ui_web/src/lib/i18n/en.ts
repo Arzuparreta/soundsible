@@ -1,6 +1,12 @@
 /** Canonical English dictionary — also the source of the `Dict` type. */
 export const en = {
   standalone: {
+    switchLibraryAction: 'Switch library',
+    stationLink: 'Open in the station library',
+    stationLinkHint: 'Switch to the station library to use this Soundsible link.',
+    returnToStation: 'Use the station library',
+    switchStationConfirm: 'Playback, Live and downloads in progress on this phone will stop. Your sign-in and completed copies stay available.',
+    emptyLibrary: 'Import audio to start your phone library.',
     libraryMode: 'Library source',
     libraryModeHint: 'Switch between the station and music on this phone',
     stationActive: 'Using the station library',
