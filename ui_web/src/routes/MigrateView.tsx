@@ -17,6 +17,7 @@ import {
 } from '../lib/migrationApi';
 import { migrateCopy } from '../lib/migrateCopy';
 import { ViewHeader } from '../components/ViewHeader';
+import { DownloadRing } from '../components/DownloadRing';
 import Button from '../components/Button';
 import { toast } from '../lib/toast';
 import { copyText } from '../lib/clipboard';
@@ -757,15 +758,7 @@ function JobStep(props: {
                 : c().completed(props.ready, props.job.selected_track_count)}
         </p>
         <Show when={!finished()}>
-          <div
-            class={styles.progress}
-            role="progressbar"
-            aria-valuenow={props.progress}
-            aria-valuemin="0"
-            aria-valuemax="100"
-          >
-            <span style={{ width: `${props.progress}%` }} />
-          </div>
+          <DownloadRing class={styles.progress} size={56} label={c().moving} progress={props.progress / 100} />
         </Show>
         <div class={styles.actions}>
           <Show when={props.job.state === 'running' || props.job.state === 'queued'}>

@@ -126,6 +126,10 @@
      --accent-ink, outside the control by the same distance. */
   --focus-ring-width: 2px;
   --focus-ring: var(--focus-ring-width) solid var(--accent-ink);
+  /* The download ring's line, the same at every diameter. */
+  --progress-ring-width: 2px;
+  /* Dims artwork under a mark drawn on it (a download ring, a busy spinner). */
+  --artwork-scrim: rgba(0, 0, 0, 0.55);
   /* Compatibility alias used by older player modules. */
   --radius-pill: var(--radius-full);
   /* The corner a panel gets: the player's workspace tiles, and the floating

@@ -128,33 +128,6 @@
   text-overflow: ellipsis;
 }
 
-.track {
-  position: relative;
-  height: 4px;
-  border-radius: var(--radius-full);
-  background: var(--bg-inset);
-  overflow: hidden;
-}
-
-.fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  height: 100%;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  transition: width var(--dur-short) var(--ease-out);
-}
-
-.fillFailed {
-  background: var(--danger);
-}
-
-.indeterminate {
-  width: 40% !important;
-  animation: slide 1.2s var(--ease-in-out) infinite;
-  animation-play-state: var(--decorative-animation-state, running);
-}
-
 .status {
   display: flex;
   align-items: baseline;
@@ -239,15 +212,6 @@
   font-size: var(--text-title);
   font-weight: var(--fw-semibold);
   color: var(--ink-primary);
-}
-
-@keyframes slide {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(350%);
-  }
 }
 
 @keyframes fadeIn {

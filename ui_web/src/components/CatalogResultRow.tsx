@@ -9,6 +9,7 @@ import { itemArtist, itemBusy, itemToTrack } from '../lib/catalogItem';
 import { coverUrl } from '../lib/media';
 import { savedFromCatalogItem } from '../lib/saved';
 import { formatDuration } from '../lib/format';
+import { ARRANGING_DOWNLOAD } from '../lib/downloadProgress';
 import { t } from '../lib/i18n';
 import type { MenuEvent } from '../lib/menuEvent';
 import { IconButton } from '../design/Control';
@@ -65,7 +66,8 @@ export function CatalogResultRow(props: CatalogResultRowProps) {
       subtitle={rowSubtitle(credit(), { ...props.item, artist: props.item.subtitle || itemArtist(props.item) })}
       music={credit() === 'artist' ? catalogMusic(props.item) : undefined} seed={props.item.id} cover={cover()} artwork={props.artwork}
       annotation={props.showLibraryStatus ? catalogCollectionLabel(props.item) : undefined}
-      index={props.index} active={props.active} busy={busy() || props.saving} entry={entry()}
+      index={props.index} active={props.active} busy={busy()} entry={entry()}
+      download={props.saving ? ARRANGING_DOWNLOAD : undefined}
       onActivate={props.onPlay} onMenu={openMenu} />}>
       <ListRow
         data-catalog-row
