@@ -4,6 +4,7 @@ import { entitiesLoading, savedEntities } from '../lib/savedEntities';
 import { matchesSavedEntity, normalizeLibraryQuery } from '../lib/librarySearch';
 import { trackMusic } from '../lib/musicNavigation';
 import { mobileListLayout } from '../lib/listLayout';
+import { ListRow } from '../design/ListRow';
 import { MusicListRow } from './MusicListRow';
 import { openArtistMenu } from './artistActions';
 import { createMemo, Show } from 'solid-js';
@@ -15,57 +16,52 @@ import { openPlaylistPicker } from './PlaylistPicker';
 import { openMetadataEditor } from './MetadataEditor';
 import { openPlayOnDevice } from './DeviceSheet';
 import SongRow from './SongRow';
-import { CollectionRows } from './CollectionView';
+import { CollectionRows, CollectionSurface } from './CollectionView';
 import { EmptyState } from './EmptyState';
 import { artistPath } from '../lib/artistRoute';
-import { coverBackground } from '../lib/cover';
 import { coverUrl, trackCoverUrl } from '../lib/media';
-import { createResponsiveTap } from '../lib/responsiveTap';
 import { t } from '../lib/i18n';
 import type { LibrarySearchResult } from '../lib/librarySearch';
 import styles from './LibrarySearchResults.module.css';
-import { registerPrimaryScroll } from '../lib/scrollHistory';
 
 function ArtistResult(props: { result: Extract<LibrarySearchResult, { kind: 'artist' }>; onOpen: () => void }) {
-  const tap = createResponsiveTap({ onTap: props.onOpen });
+  const openMenu = (event?: MenuEvent) =>
+    openArtistMenu(props.result.artist.name, { artistId: props.result.artist.id }, event);
+
   return (
     <Show when={!mobileListLayout()} fallback={<MusicListRow title={props.result.artist.name}
       subtitle={t('library.artistTrackCount', { count: props.result.artist.count })} seed={props.result.artist.name}
       cover={coverUrl(props.result.artist.coverId, 'thumb')} round onActivate={props.onOpen}
-      onMenu={(event) => openArtistMenu(props.result.artist.name, { artistId: props.result.artist.id }, event)} />}>
-    <div
-      class={styles.artistRow}
-      data-library-artist-row
-      data-pressable
-      role="button"
-      tabindex="0"
-      aria-label={t('library.openArtist', { artist: props.result.artist.name })}
-      {...tap}
-      onKeyDown={(event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        event.preventDefault();
-        props.onOpen();
-      }}
-    >
-      <div
-        class={styles.avatar}
-        style={{ background: coverBackground(props.result.artist.name, coverUrl(props.result.artist.coverId, 'thumb')) }}
+      onMenu={openMenu} />}>
+      <ListRow
+        trigger="row"
+        data-library-artist-row
+        class={styles.artistRow}
+        metaClass={styles.artistMeta}
+        titleClass={styles.artistName}
+        title={props.result.artist.name}
+        actionLabel={t('library.openArtist', { artist: props.result.artist.name })}
+        seed={props.result.artist.name}
+        cover={coverUrl(props.result.artist.coverId, 'thumb')}
+        round
+        coverClass={styles.avatar}
+        subtitle={
+          <span class={styles.artistCount}>{t('library.artistTrackCount', { count: props.result.artist.count })}</span>
+        }
+        badge={<span class={styles.badge}>{t('library.resultArtist')}</span>}
+        trailing={
+          <svg class={styles.chevron} viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        }
+        onActivate={props.onOpen}
+        onMenu={openMenu}
       />
-      <div class={styles.artistMeta}>
-        <span class={styles.artistName}>{props.result.artist.name}</span>
-        <span class={styles.artistCount}>{t('library.artistTrackCount', { count: props.result.artist.count })}</span>
-      </div>
-      <span class={styles.badge}>{t('library.resultArtist')}</span>
-      <svg class={styles.chevron} viewBox="0 0 24 24" aria-hidden="true">
-        <path d="m9 18 6-6-6-6" />
-      </svg>
-    </div>
     </Show>
   );
 }
 
 export default function LibrarySearchResults(props: { results: LibrarySearchResult[]; query?: string }) {
-  let scrollRef: HTMLDivElement | undefined;
   const navigate = useNavigate();
   const openMenu = (track: Extract<LibrarySearchResult, { kind: 'track' }>['track'], event?: MenuEvent) =>
     openTrackMenu(
@@ -86,18 +82,19 @@ export default function LibrarySearchResults(props: { results: LibrarySearchResu
   });
 
   return (
-    <div
-      ref={(element) => {
-        scrollRef = element;
-        registerPrimaryScroll(element);
-      }}
+    <CollectionSurface
       class={styles.scroll}
-      data-library-scroll
-      data-primary-scroll
+      libraryScroll
+      before={<Show when={props.query}><SavedEntities match={entry => matchesSavedEntity(entry, normalizedQuery())} /></Show>}
+      isEmpty={props.results.length === 0}
+      empty={
+        <Show when={!props.query || (!hasBookmarkMatch() && !(entitiesLoading() && !savedEntities().length))}>
+          <EmptyState>{t('library.noSearchResults')}</EmptyState>
+        </Show>
+      }
     >
-      <Show when={props.query}><SavedEntities match={entry => matchesSavedEntity(entry, normalizedQuery())} /></Show>
-      <Show when={props.results.length > 0} fallback={<Show when={!props.query || (!hasBookmarkMatch() && !(entitiesLoading() && !savedEntities().length))}><EmptyState>{t('library.noSearchResults')}</EmptyState></Show>}>
-        <CollectionRows items={props.results} scrollElement={() => scrollRef ?? null}>
+      {(scrollEl) => (
+        <CollectionRows items={props.results} scrollElement={scrollEl}>
           {(result) => {
             const track = () => (result() as Extract<LibrarySearchResult, { kind: 'track' }>).track;
             return (
@@ -127,7 +124,7 @@ export default function LibrarySearchResults(props: { results: LibrarySearchResu
             );
           }}
         </CollectionRows>
-      </Show>
-    </div>
+      )}
+    </CollectionSurface>
   );
 }

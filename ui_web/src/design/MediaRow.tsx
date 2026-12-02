@@ -82,7 +82,7 @@ export function MediaRow(props: MediaRowProps) {
   const tap = createResponsiveTap({
     onTap: (event) => { event.stopPropagation(); activate(); },
     onPressChange: pressChanged,
-    onLongPress: props.onMenu ? () => props.onMenu?.() : undefined,
+    get onLongPress() { return props.onMenu ? () => props.onMenu?.() : undefined; },
   });
   const menuTap = createResponsiveTap({ onTap: (event) => { event.stopPropagation(); props.onMenu?.(); } });
   // The cover sits outside the main button so the menu can come between them,
@@ -94,7 +94,7 @@ export function MediaRow(props: MediaRowProps) {
   const coverTap = createResponsiveTap({
     onTap: (event) => { event.stopPropagation(); activate(); },
     onPressChange: pressChanged,
-    onLongPress: props.onMenu ? () => props.onMenu?.() : undefined,
+    get onLongPress() { return props.onMenu ? () => props.onMenu?.() : undefined; },
   });
   const primaryTap = createResponsiveTap({
     onTap: (event) => { event.stopPropagation(); if (!props.disabled && !busy()) props.primaryAction?.onSelect(); },

@@ -1,6 +1,7 @@
-import { createMemo, Show, type JSX } from 'solid-js';
+import { createMemo, Show } from 'solid-js';
 import { t } from '../lib/i18n';
-import { coverStyle } from '../lib/cover';
+import { ArtworkSurface } from '../design/Artwork';
+import { IconButton } from '../design/Control';
 import { ROW_ARTWORK, podcastArtwork } from '../lib/podcastArtwork';
 import type { DownloadQueueItem } from '../types/download';
 import styles from '../routes/Downloads.module.css';
@@ -56,12 +57,12 @@ export function DownloadRowView(props: { item: DownloadQueueItem; disabled?: boo
   const v = createMemo(() => progressView(props.item));
   // A podcast episode's artwork is the feed's: fetched by the engine, as
   // everywhere else, since some feed hosts refuse a page's request for it.
-  const coverBg = (): JSX.CSSProperties => coverStyle(props.item.id, props.item.source_type === 'podcast_enclosure'
+  const coverSrc = () => (props.item.source_type === 'podcast_enclosure'
     ? podcastArtwork(props.item.thumbnail_url, ROW_ARTWORK) : props.item.thumbnail_url);
 
   return (
     <div classList={{ [styles.row]: true, [styles.rowFailed]: v().failed }}>
-      <div class={styles.cover} style={coverBg()} />
+      <ArtworkSurface class={styles.cover} seed={props.item.id} src={coverSrc()} aria-hidden="true" />
       <div class={styles.body}>
         <div class={styles.meta}>
           <span class={styles.rowTitle}>{titleOf(props.item)}</span>
@@ -87,29 +88,27 @@ export function DownloadRowView(props: { item: DownloadQueueItem; disabled?: boo
 
       <div class={styles.actions}>
         <Show when={v().failed}>
-          <button
+          <IconButton
             class={styles.iconBtn}
-            type="button"
-            aria-label={t('downloads.ariaRetry')}
+            label={t('downloads.ariaRetry')}
             disabled={props.disabled}
             onClick={() => props.retry(props.item.id)}
           >
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 12a9 9 0 11-3-6.7L21 8M21 3v5h-5" />
             </svg>
-          </button>
+          </IconButton>
         </Show>
-        <button
+        <IconButton
           class={styles.iconBtn}
-          type="button"
-          aria-label={v().failed ? t('downloads.ariaRemove') : t('downloads.ariaCancel')}
+          label={v().failed ? t('downloads.ariaRemove') : t('downloads.ariaCancel')}
           disabled={props.disabled}
           onClick={() => props.remove(props.item.id)}
         >
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
-        </button>
+        </IconButton>
       </div>
     </div>
   );

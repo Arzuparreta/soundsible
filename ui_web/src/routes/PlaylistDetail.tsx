@@ -96,7 +96,7 @@ export default function PlaylistDetail() {
         }}
         empty={<CollectionEmpty source={tracks().length}><EmptyState>{t('playlistDetail.empty')}</EmptyState></CollectionEmpty>}
       />}>
-        <MusicReorderList items={trackIds()} label={(id) => byId().get(id)?.title ?? id}
+        <MusicReorderList class={entityLayout.body} items={trackIds()} label={(id) => byId().get(id)?.title ?? id}
           render={(id) => <span>{byId().get(id)?.title ?? id}</span>}
           onChange={(ids) => actions.reorderPlaylistTracks(name(), ids)} />
       </Show>

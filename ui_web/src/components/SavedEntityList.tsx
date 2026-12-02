@@ -3,6 +3,7 @@ import type { SavedEntity } from '../lib/savedEntityIdentity';
 import { t } from '../lib/i18n';
 import type { MenuEvent } from '../lib/menuEvent';
 import { MusicLink } from './MusicLinks';
+import { CollectionGrid } from './CollectionView';
 import { IconButton } from '../design/Control';
 import { SkeletonCards, SkeletonRegion } from '../design/Skeleton';
 import { Rail, railLayout } from '../design/Rail';
@@ -30,6 +31,16 @@ export function SavedEntityList(props: SavedEntitiesProps & {
   const entries = createMemo(() => props.match ? props.entries.filter(props.match) : props.entries);
   const heading = (kind: SavedEntity['kind']) => t(kind === 'album' ? 'savedEntities.albums' : 'savedEntities.artists');
   const unifiedExpanded = () => Boolean(props.expanded && !props.kind);
+  const renderCard = (entry: () => SavedEntity) => {
+    const menu = (event?: MenuEvent) => props.onMenu?.(entry(), event);
+    return <article class={styles.card} classList={{ [styles.withMenu]: Boolean(props.onMenu) }}>
+      <MusicLink class={mediaCard.card} path={entry().destination} label={entry().name} onOpen={props.onOpen} onMenu={props.onMenu ? menu : undefined}>
+        <MediaCardContent title={entry().name} cover={entry().cover} round={entry().kind === 'artist'}
+          subtitle={entry().kind === 'album' && entry().artist ? entry().artist : undefined} />
+      </MusicLink>
+      <Show when={props.onMenu}><IconButton class={styles.menu} label={`${t('savedEntities.options')}: ${entry().name}`} aria-haspopup="dialog" onClick={menu}><MoreIcon size={18} /></IconButton></Show>
+    </article>;
+  };
   return <div class={sectionLayout.stack} aria-busy={props.loading}>
     {/* One line for the whole collection, whichever rows are shown: a failed
       * read is said once, with its retry, and never mistaken for "nothing bookmarked". */}
@@ -65,18 +76,14 @@ export function SavedEntityList(props: SavedEntitiesProps & {
           }>
             <p class={styles.empty}>{t(source(kind).length > 0 ? 'library.noCollectionMatches' : 'savedEntities.empty')}</p>
           </Show>}>
-            <Rail expanded={props.expanded || !!props.match}>
-              <For each={matches()}>{entry => {
-                const menu = props.onMenu ? (event?: MenuEvent) => props.onMenu?.(entry, event) : undefined;
-                return <article class={styles.card} classList={{ [styles.withMenu]: Boolean(menu) }}>
-                  <MusicLink class={mediaCard.card} path={entry.destination} label={entry.name} onOpen={props.onOpen} onMenu={menu}>
-                    <MediaCardContent title={entry.name} cover={entry.cover} round={entry.kind === 'artist'}
-                      subtitle={entry.kind === 'album' && entry.artist ? entry.artist : undefined} />
-                  </MusicLink>
-                  <Show when={menu}><IconButton class={styles.menu} label={`${t('savedEntities.options')}: ${entry.name}`} aria-haspopup="dialog" onClick={menu}><MoreIcon size={18} /></IconButton></Show>
-                </article>;
-              }}</For>
-            </Rail>
+            <Show
+              when={props.expanded || !!props.match}
+              fallback={<Rail><For each={matches()}>{entry => renderCard(() => entry)}</For></Rail>}
+            >
+              <CollectionGrid items={matches()} class={railLayout.grid} threshold={24}>
+                {entry => renderCard(entry)}
+              </CollectionGrid>
+            </Show>
           </Show>
         </Section>
       </Show>

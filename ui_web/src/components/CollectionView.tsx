@@ -1,170 +1,82 @@
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack, type Accessor, type JSX, type Setter } from 'solid-js';
-import { createVirtualizer, defaultRangeExtractor } from '@tanstack/solid-virtual';
+import { batch, createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack, type Accessor, type JSX } from 'solid-js';
+import { createVirtualizer, type Range } from '@tanstack/solid-virtual';
 import { ScrollActivityContext } from '../lib/artworkSlot';
+import { createScrollSettled, createSlots, type Slot } from '../lib/collectionSlots';
 import { createRowHeight, type RowHeight } from '../lib/rowHeight';
 import { createScrollOrigin } from '../lib/scrollOrigin';
+import { registerPrimaryScroll } from '../lib/scrollHistory';
+import { createQuantizedRangeExtractor } from '../lib/virtualRange';
+import { CollectionGrid, type CollectionGridProps } from './CollectionGrid';
 import styles from './CollectionView.module.css';
 
-export interface Place { index: number; start: number; size: number; key?: string | number | bigint }
-export interface Slot {
-  place: Accessor<Place>;
-  setPlace: Setter<Place>;
-  active: Accessor<boolean>;
-  setActive: Setter<boolean>;
-  element?: HTMLElement;
-}
+export { CollectionGrid, type CollectionGridProps };
+export { ScrollActivityContext } from '../lib/artworkSlot';
+export { createScrollSettled, createSlots, type Place, type Slot } from '../lib/collectionSlots';
 
-const samePlace = (a: Place, b: Place) => a.index === b.index && a.start === b.start && a.size === b.size && a.key === b.key;
-const placeKey = (place: Place) => place.key ?? place.index;
-const sameNumbers = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+/** Up to this many rows a track list is cheaper built whole once than kept
+ * bounded: most albums sit below it and scroll without running any script. */
+export const WHOLE_LIST_ROWS = 60;
 
 export const gridSlotClass = styles.gridSlot;
 export const hiddenSlotClass = styles.slotHidden;
 export const scrollingFastClass = styles.scrollingFast;
-export { ScrollActivityContext } from '../lib/artworkSlot';
 
-/** Passive scroll-activity and fling-velocity tracker. */
-export function createScrollSettled(
-  scroller: Accessor<HTMLElement | null>,
-  delay = 180,
-  fastDelay = 150,
-): { scrolling: Accessor<boolean>; fast: Accessor<boolean> } {
-  const [scrolling, setScrolling] = createSignal(false);
-  const [fast, setFast] = createSignal(false);
-  createEffect(() => {
-    const el = scroller();
-    if (!el) return;
-    let scrollTimer: ReturnType<typeof setTimeout> | undefined;
-    let fastTimer: ReturnType<typeof setTimeout> | undefined;
-    let prevTop = el.scrollTop;
-    let prevTime = performance.now();
-    const onScroll = () => {
-      setScrolling(true);
-      clearTimeout(scrollTimer);
-      scrollTimer = setTimeout(() => setScrolling(false), delay);
-      const now = performance.now();
-      const top = el.scrollTop;
-      const dt = Math.max(1, now - prevTime);
-      const velocity = Math.abs(top - prevTop) / dt;
-      prevTop = top;
-      prevTime = now;
-      if (velocity > 1.5) {
-        setFast(true);
-        clearTimeout(fastTimer);
-        fastTimer = setTimeout(() => setFast(false), fastDelay);
-      }
-    };
-    el.addEventListener('scroll', onScroll, { passive: true });
-    onCleanup(() => {
-      el.removeEventListener('scroll', onScroll);
-      clearTimeout(scrollTimer);
-      clearTimeout(fastTimer);
-      setScrolling(false);
-      setFast(false);
-    });
-  });
-  return { scrolling, fast };
+function readSlotHeight(element: HTMLElement): number {
+  const rect = element.getBoundingClientRect().height;
+  return rect > 0 ? Math.ceil(rect) : element.offsetHeight;
 }
 
-/**
- * The slots that show `places`, reusing the slot of a place that left for a
- * place that arrived.
- *
- * Moving a node in the document makes the browser restyle and lay out its
- * whole subtree again, which costs as much as building it. While the
- * collection moves, slots keep their document position and unused slots stay
- * parked in the pool (hidden rather than removed) so transient range-size
- * dips never tear down or rebuild row subtrees. Once scrolling settles, slots
- * return to list order and excess parked slots are trimmed.
- */
-export function createSlots(
-  places: () => readonly Place[],
-  scrolling: Accessor<boolean>,
-  canvas: () => HTMLElement | undefined,
-): Accessor<Slot[]> {
-  let wasMoving = false;
-  const slots = createMemo<Slot[]>((previous) => {
-    const wanted = places();
-    const moving = scrolling();
-    if (
-      previous.length === wanted.length
-      && moving === wasMoving
-      && previous.every((slot, idx) => untrack(slot.active) && samePlace(untrack(slot.place), wanted[idx]))
-    ) {
-      return previous;
-    }
-    wasMoving = moving;
-    // Capture before Solid moves nodes into document order: by the time an
-    // effect runs, moving the focused node may already have blurred it.
-    const focused = document.activeElement;
-    const focusedSlot = focused instanceof HTMLElement
-      ? previous.find(slot => untrack(slot.active) && slot.element?.contains(focused)) : undefined;
-    if (focusedSlot) {
-      const key = placeKey(untrack(focusedSlot.place));
-      queueMicrotask(() => {
-        if (focused instanceof HTMLElement && focused.isConnected && document.activeElement === document.body
-            && placeKey(untrack(focusedSlot.place)) === key && canvas()?.contains(focused)) focused.focus({ preventScroll: true });
-      });
-    }
-    const held = new Map(previous.map((slot) => [placeKey(untrack(slot.place)), slot]));
-    const keep = new Set(wanted.map(placeKey));
-    const free = previous.filter((slot) => !keep.has(placeKey(untrack(slot.place))));
-    const used = new Set<Slot>();
-    const fresh: Slot[] = [];
-    const ordered = wanted.map((item) => {
-      const place = { index: item.index, start: item.start, size: item.size, key: item.key };
-      let slot = held.get(placeKey(item));
-      if (!slot && (slot = free.pop())) {
-        // Focus belongs to the item that had it, not to whichever item is
-        // shown next in the same slot.
-        const focusedEl = document.activeElement;
-        if (focusedEl instanceof HTMLElement && slot.element?.contains(focusedEl)) focusedEl.blur();
-      }
-      if (slot) {
-        slot.setPlace(place);
-        slot.setActive(true);
-      } else {
-        const [get, set] = createSignal<Place>(place, { equals: samePlace });
-        const [active, setActive] = createSignal(true);
-        slot = { place: get, setPlace: set, active, setActive };
-        fresh.push(slot);
-      }
-      used.add(slot);
-      return slot;
-    });
-    if (!moving) return ordered;
-    for (const slot of previous) {
-      if (!used.has(slot)) slot.setActive(false);
-    }
-    return fresh.length ? [...previous, ...fresh] : previous;
-  }, []);
-
-  return slots;
-}
-
-/**
- * The rows of a fixed-row collection: only the ones the scrollport can show,
- * and none of them built twice.
- */
-export function CollectionRows<T>(props: {
+export interface CollectionRowsProps<T> {
   items: readonly T[];
   /** The scrolling ancestor; defaults to the route's primary scrollport. May
    * return null until the caller's ref is set. */
   scrollElement?: () => HTMLElement | null;
   /** Row height in pixels, or the CSS custom property to read it from. */
   rowHeight?: RowHeight;
+  /** Vertical gap between rows in pixels when virtualized. */
+  gap?: number;
   overscan?: number;
   /** Height of the content before the rows inside the scrollport. Measured
    * when omitted. */
   scrollMargin?: number;
   /** Stable occurrence identity for reorderable queues. */
   itemKey?: (item: T) => string;
-  /** Queue edit controls can make a row taller than the density estimate. */
+  /** Variable-height rows (wrapped titles, queue edit controls) measure their
+   * actual box instead of locking to the estimate. */
   measureRows?: boolean;
   keepMountedIndex?: number;
+  /** Render directly without virtualizing when item count is at or below this
+   * threshold. Defaults to 0 (always virtualize). */
+  threshold?: number;
   class?: string;
   children: (item: Accessor<T>, index: Accessor<number>) => JSX.Element;
-}) {
+}
+
+/**
+ * The rows of a collection: bounded to the scrollport above `threshold`, and
+ * reusing DOM slots instead of destroying and rebuilding rows while scrolling.
+ */
+export function CollectionRows<T>(props: CollectionRowsProps<T>) {
+  const direct = () => (
+    <For each={props.items}>
+      {(item, index) => props.children(() => item, index)}
+    </For>
+  );
+  return (
+    <Show
+      when={!(props.threshold && props.items.length <= props.threshold)}
+      fallback={
+        <Show when={props.class} fallback={direct()}>
+          <div class={props.class}>{direct()}</div>
+        </Show>
+      }
+    >
+      <VirtualCollectionRows {...props} />
+    </Show>
+  );
+}
+
+function VirtualCollectionRows<T>(props: CollectionRowsProps<T>) {
   const rowH = createRowHeight(() => props.rowHeight ?? { cssVar: '--row-h', fallback: 56 });
   let canvas: HTMLDivElement | undefined;
   const { scroller, origin } = createScrollOrigin(() => canvas, { scrollElement: props.scrollElement });
@@ -177,45 +89,163 @@ export function CollectionRows<T>(props: {
     const current = keys();
     return (index: number) => current?.[index] ?? index;
   });
-  let previousRange: number[] = [];
+
+  const extractRange = createQuantizedRangeExtractor({
+    count: () => props.items.length,
+    shouldQuantize: () => props.items.length > 40,
+    step: () => ((scroller()?.clientHeight ?? 0) > 700 ? 8 : 4),
+    keepMountedIndex: () => props.keepMountedIndex,
+  });
+
   const virtualizer = createVirtualizer({
     get count() { return props.items.length; },
     getScrollElement: () => scroller(),
     estimateSize: () => rowH(),
+    get gap() { return props.gap ?? 0; },
     get getItemKey() { return itemKey(); },
     get rangeExtractor() {
-      const pinned = props.keepMountedIndex;
-      const count = props.items.length;
-      const tall = (scroller()?.clientHeight ?? 0) > 700;
-      const step = tall ? 8 : 4;
-      return (range: Parameters<typeof defaultRangeExtractor>[0]) => {
-        let indexes: number[];
-        if (count > 40) {
-          const qStart = Math.floor(range.startIndex / step) * step;
-          const qEnd = Math.ceil((range.endIndex + 1) / step) * step - 1;
-          const start = Math.max(0, qStart - range.overscan);
-          const end = Math.min(range.count - 1, qEnd + range.overscan);
-          indexes = [];
-          for (let index = start; index <= end; index += 1) indexes.push(index);
-        } else {
-          indexes = defaultRangeExtractor(range);
-        }
-        if (pinned != null && pinned >= 0 && pinned < count && !indexes.includes(pinned)) {
-          indexes.push(pinned);
-          indexes.sort((a, b) => a - b);
-        }
-        if (sameNumbers(previousRange, indexes)) return previousRange;
-        previousRange = indexes;
-        return indexes;
-      };
+      props.keepMountedIndex;
+      props.items.length;
+      scroller()?.clientHeight;
+      return (range: Range) => extractRange(range);
     },
     get scrollMargin() { return margin(); },
     get overscan() { return props.overscan ?? ((scroller()?.clientHeight ?? 0) > 700 ? 12 : 8); },
   });
-  // `estimateSize` is only consulted when the virtualizer measures.
-  createEffect(on(rowH, () => virtualizer.measure(), { defer: true }));
 
   const slots = createSlots(() => virtualizer.getVirtualItems(), scrolling, () => canvas);
+
+  // Measure recycled variable-height slots directly via `resizeItem` instead of
+  // `virtualizer.measureElement`: TanStack skips `measureElement` during active
+  // scrolling and caches `key -> node`, which breaks when one DOM node is
+  // reused across different item keys.
+  const dirty = new Set<Slot>();
+  const slotByElement = new WeakMap<HTMLElement, Slot>();
+  let flushScheduled = false;
+  let disposed = false;
+  let activeObserver: ResizeObserver | undefined;
+  onCleanup(() => {
+    disposed = true;
+    dirty.clear();
+  });
+
+  const flushMeasurements = () => {
+    flushScheduled = false;
+    if (disposed || !props.measureRows) {
+      dirty.clear();
+      return;
+    }
+    const pending = [...dirty];
+    dirty.clear();
+    const measured: Array<[number, number]> = [];
+    for (const slot of pending) {
+      if (!untrack(slot.active) || !slot.element?.isConnected) continue;
+      const idx = untrack(slot.place).index;
+      if (idx < 0 || idx >= props.items.length) continue;
+      const height = readSlotHeight(slot.element);
+      if (height > 0) measured.push([idx, height]);
+    }
+    if (!measured.length) return;
+    // Top-down order keeps cumulative `start` offsets and scroll anchoring consistent.
+    measured.sort((a, b) => a[0] - b[0]);
+    batch(() => {
+      for (const [idx, height] of measured) {
+        virtualizer.resizeItem(idx, height);
+      }
+    });
+  };
+
+  const scheduleMeasure = (slot: Slot) => {
+    if (!props.measureRows) return;
+    dirty.add(slot);
+    if (!flushScheduled) {
+      flushScheduled = true;
+      queueMicrotask(flushMeasurements);
+    }
+  };
+
+  const remeasureActive = () => {
+    if (!props.measureRows) return;
+    for (const slot of untrack(slots)) {
+      if (untrack(slot.active)) scheduleMeasure(slot);
+    }
+  };
+
+  createEffect(() => {
+    const enabled = Boolean(props.measureRows);
+    if (!enabled || typeof ResizeObserver === 'undefined') {
+      activeObserver = undefined;
+      return;
+    }
+    let lastCanvasWidth = canvas?.clientWidth ?? 0;
+    const observer = new ResizeObserver((entries) => {
+      if (disposed || !props.measureRows) return;
+      let widthChanged = false;
+      const resized: Array<[number, number]> = [];
+      for (const entry of entries) {
+        const target = entry.target as HTMLElement;
+        if (target === canvas) {
+          const width = canvas.clientWidth;
+          if (width > 0 && width !== lastCanvasWidth) {
+            lastCanvasWidth = width;
+            widthChanged = true;
+          }
+          continue;
+        }
+        const slot = slotByElement.get(target);
+        if (!slot || !untrack(slot.active)) continue;
+        const idx = untrack(slot.place).index;
+        if (idx < 0 || idx >= props.items.length) continue;
+        const blockSize = entry.borderBoxSize?.[0]?.blockSize;
+        const height = blockSize && blockSize > 0 ? Math.ceil(blockSize) : readSlotHeight(target);
+        if (height > 0) resized.push([idx, height]);
+      }
+      if (widthChanged) {
+        virtualizer.measure();
+        remeasureActive();
+        return;
+      }
+      if (resized.length) {
+        resized.sort((a, b) => a[0] - b[0]);
+        batch(() => {
+          for (const [idx, height] of resized) {
+            virtualizer.resizeItem(idx, height);
+          }
+        });
+      }
+    });
+    activeObserver = observer;
+    if (canvas) observer.observe(canvas);
+    for (const slot of untrack(slots)) {
+      if (slot.element && untrack(slot.active)) {
+        slotByElement.set(slot.element, slot);
+        observer.observe(slot.element);
+        scheduleMeasure(slot);
+      }
+    }
+    onCleanup(() => {
+      observer.disconnect();
+      if (activeObserver === observer) activeObserver = undefined;
+    });
+  });
+
+  // `estimateSize` is only consulted when the virtualizer measures.
+  createEffect(on(rowH, () => {
+    virtualizer.measure();
+    remeasureActive();
+  }, { defer: true }));
+
+  createEffect(on(() => Boolean(props.measureRows), (measuring) => {
+    virtualizer.measure();
+    if (measuring) remeasureActive();
+  }, { defer: true }));
+
+  createEffect(on(() => props.items, () => {
+    if (props.measureRows && !props.itemKey) {
+      virtualizer.measure();
+      remeasureActive();
+    }
+  }, { defer: true }));
 
   return (
     <div
@@ -228,12 +258,19 @@ export function CollectionRows<T>(props: {
       <ScrollActivityContext.Provider value={fast}>
         <For each={slots()}>
           {(slot) => {
-            const index = () => slot.place().index;
+            const index = createMemo(() => slot.place().index);
             // A shrinking list empties its last slots before the window follows.
-            const item = () => props.items[index()];
+            const item = createMemo(() => props.items[index()]);
             createEffect(() => {
+              const measuring = Boolean(props.measureRows);
+              const active = slot.active();
               index();
-              if (props.measureRows && slot.active() && slot.element) virtualizer.measureElement(slot.element);
+              item();
+              const element = slot.element;
+              if (!measuring || !active || !element) return;
+              slotByElement.set(element, slot);
+              activeObserver?.observe(element);
+              scheduleMeasure(slot);
             });
             return (
               <div
@@ -253,6 +290,49 @@ export function CollectionRows<T>(props: {
           }}
         </For>
       </ScrollActivityContext.Provider>
+    </div>
+  );
+}
+
+/**
+ * Primary collection scrollport owner: handles scroll history registration,
+ * loading skeleton, empty fallback and optional leading/trailing blocks around
+ * a `CollectionRows` or `CollectionGrid`.
+ */
+export function CollectionSurface(props: {
+  class?: string;
+  libraryScroll?: boolean;
+  ready?: () => boolean;
+  loading?: boolean;
+  focusableWhileLoading?: boolean;
+  skeleton?: JSX.Element;
+  isEmpty?: boolean;
+  empty?: JSX.Element;
+  before?: JSX.Element;
+  after?: JSX.Element;
+  setScrollElement?: (element: HTMLDivElement) => void;
+  children: (scrollElement: Accessor<HTMLDivElement | null>) => JSX.Element;
+}) {
+  const [scrollEl, setScrollEl] = createSignal<HTMLDivElement | null>(null);
+  return (
+    <div
+      ref={(element) => {
+        setScrollEl(element);
+        props.setScrollElement?.(element);
+        registerPrimaryScroll(element, props.ready);
+      }}
+      class={props.class}
+      tabIndex={props.focusableWhileLoading && props.loading ? 0 : undefined}
+      data-library-scroll={props.libraryScroll ? '' : undefined}
+      data-primary-scroll
+    >
+      {props.before}
+      <Show when={!props.loading} fallback={props.skeleton}>
+        <Show when={!props.isEmpty} fallback={props.empty}>
+          {props.children(scrollEl)}
+        </Show>
+      </Show>
+      {props.after}
     </div>
   );
 }

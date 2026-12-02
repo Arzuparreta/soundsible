@@ -5,6 +5,7 @@ import button from '../design/Button.module.css';
 import { registerPrimaryScroll } from '../lib/scrollHistory';
 import { ViewHeader } from '../components/ViewHeader';
 import { EmptyState } from '../components/EmptyState';
+import { CollectionRows, WHOLE_LIST_ROWS } from '../components/CollectionView';
 import { TrashIcon } from '../components/icons';
 import { createMemo, createSignal, For, Show, onMount } from 'solid-js';
 import { state, actions, downloadCounts } from '../stores';
@@ -102,7 +103,9 @@ export default function Downloads() {
               )}
             </For>
 
-            <For each={filteredItems()}>{(i) => <DownloadRow item={i} />}</For>
+            <CollectionRows items={filteredItems()} itemKey={i => i.id} threshold={WHOLE_LIST_ROWS} rowHeight={96} measureRows gap={8}>
+              {(i) => <DownloadRow item={i()} />}
+            </CollectionRows>
 
             <Show when={hasClearable()}>
               <button class={styles.clearAll} type="button" onClick={() => actions.clearDownloads()}>

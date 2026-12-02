@@ -1,6 +1,6 @@
 import { render, screen } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { createSignal, Show } from 'solid-js';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { CollectionRows } from './CollectionView';
 
 beforeAll(() => {
@@ -70,5 +70,39 @@ describe('CollectionRows', () => {
     const spacer = container.querySelector('[data-collection-rows]') as HTMLElement;
     expect(spacer.style.height).toBe(`${100 * 56}px`);
     expect(spacer.querySelector<HTMLElement>('[data-index="0"]')?.style.transform).toBe('translateY(0px)');
+  });
+
+  it('re-reads scrollMargin when a sibling mounts dynamically above the list', async () => {
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute('data-collection-rows')) {
+        const hasBanner = Boolean(this.parentElement?.querySelector('[data-banner]'));
+        const top = hasBanner ? 120 : 0;
+        return { top, left: 0, right: 400, bottom: top + 560, width: 400, height: 560, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+      }
+      return originalRect.call(this);
+    });
+
+    try {
+      const [showBanner, setShowBanner] = createSignal(false);
+      const [scrollRef, setScrollRef] = createSignal<HTMLElement | null>(null);
+      const { container } = render(() => (
+        <div ref={setScrollRef}>
+          <Show when={showBanner()}><div data-banner style={{ height: '120px' }}>Banner</div></Show>
+          <CollectionRows items={Array.from({ length: 100 }, (_, i) => i)} scrollElement={scrollRef} rowHeight={56}>
+            {(item) => <div>{item()}</div>}
+          </CollectionRows>
+        </div>
+      ));
+
+      setShowBanner(true);
+      await Promise.resolve();
+      await new Promise((done) => setTimeout(done, 20));
+      // With updated scrollMargin = 120, row 0 has start = 120, so `start - margin()` stays 0px.
+      expect(container.querySelector<HTMLElement>('[data-index="0"]')?.style.transform).toBe('translateY(0px)');
+      expect(container.querySelector<HTMLElement>('[data-index="1"]')?.style.transform).toBe('translateY(56px)');
+    } finally {
+      rectSpy.mockRestore();
+    }
   });
 });

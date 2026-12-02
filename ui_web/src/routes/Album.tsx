@@ -9,7 +9,7 @@ import { ActionButton } from '../design/ActionButton';
 import { Chip } from '../design/ChipGroup';
 import { sectionLayout } from '../design/Section';
 import { ArtistLinks, MusicLink } from '../components/MusicLinks';
-import { createEffect, createMemo, createResource, createSignal, For, on, Show, onCleanup } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal, on, Show, onCleanup } from 'solid-js';
 import { useParams, useNavigate, useSearchParams } from '@solidjs/router';
 import { musicLibrary, isPlayingItem, state } from '../stores';
 import { player } from '../stores/player';
@@ -34,6 +34,7 @@ import { CatalogResultRow } from '../components/CatalogResultRow';
 import { ReleaseShelf } from '../components/ArtistDiscoveryView';
 import { openSavedEntityMenu } from '../components/savedEntityActions';
 import { navigateBackOr, registerPrimaryScroll } from '../lib/scrollHistory';
+import { CollectionRows, WHOLE_LIST_ROWS } from '../components/CollectionView';
 import { EntityTrackList } from '../components/EntityTrackList';
 import { tabRoot } from '../lib/tabMemory';
 import { playerPlatform } from '../lib/playerPlatform';
@@ -407,20 +408,20 @@ function DiscoverView(props: {
         <div>
           <Show when={tracks().length} fallback={<NoCollectionMatches />}>
             <div class={sectionLayout.rows}>
-              <For each={tracks()}>
+              <CollectionRows items={tracks()} threshold={WHOLE_LIST_ROWS}>
                 {(item) => (
                   <CatalogResultRow
-                    item={item}
-                    index={position(item)}
+                    item={item()}
+                    index={position(item())}
                     artwork={false}
-                    credit={albumRowCredit(itemArtist(item), props.artistName)}
-                    active={isPlayingItem(item)}
-                    saving={props.saving.has(item.id)}
-                    onPlay={() => props.onPlayItem(item, tracks())}
-                    onDownload={() => props.onSaveItem(item)}
+                    credit={albumRowCredit(itemArtist(item()), props.artistName)}
+                    active={isPlayingItem(item())}
+                    saving={props.saving.has(item().id)}
+                    onPlay={() => props.onPlayItem(item(), tracks())}
+                    onDownload={() => props.onSaveItem(item())}
                   />
                 )}
-              </For>
+              </CollectionRows>
             </div>
           </Show>
           <Show when={props.label}>

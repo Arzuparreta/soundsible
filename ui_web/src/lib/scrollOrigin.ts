@@ -30,15 +30,46 @@ export function createScrollOrigin(
     // After the origin: the virtualizer takes its first sample when it is
     // handed the scrollport.
     setScroller(port);
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(read);
-    observer.observe(element);
-    // Whatever grows above the collection is an earlier sibling of it or of
-    // one of its ancestors inside the scrollport.
-    for (let node: HTMLElement | null = element; node && node !== port; node = node.parentElement) {
-      for (let before = node.previousElementSibling; before; before = before.previousElementSibling) observer.observe(before);
+    const resizeObserver = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(read);
+    resizeObserver?.observe(element);
+    const observedSiblings = new Set<Element>();
+    const syncSiblings = () => {
+      const nextSiblings = new Set<Element>();
+      // Whatever grows above the collection is an earlier sibling of it or of
+      // one of its ancestors inside the scrollport.
+      for (let node: HTMLElement | null = element; node && node !== port; node = node.parentElement) {
+        for (let before = node.previousElementSibling; before; before = before.previousElementSibling) {
+          nextSiblings.add(before);
+        }
+      }
+      for (const prev of observedSiblings) {
+        if (!nextSiblings.has(prev)) {
+          resizeObserver?.unobserve(prev);
+          observedSiblings.delete(prev);
+        }
+      }
+      for (const next of nextSiblings) {
+        if (!observedSiblings.has(next)) {
+          resizeObserver?.observe(next);
+          observedSiblings.add(next);
+        }
+      }
+    };
+    syncSiblings();
+    let mutationObserver: MutationObserver | undefined;
+    if (typeof MutationObserver !== 'undefined' && element !== port) {
+      mutationObserver = new MutationObserver(() => {
+        syncSiblings();
+        read();
+      });
+      for (let node: HTMLElement | null = element; node && node !== port; node = node.parentElement) {
+        if (node.parentElement) mutationObserver.observe(node.parentElement, { childList: true });
+      }
     }
-    onCleanup(() => observer.disconnect());
+    onCleanup(() => {
+      resizeObserver?.disconnect();
+      mutationObserver?.disconnect();
+    });
   });
   return { scroller, origin };
 }

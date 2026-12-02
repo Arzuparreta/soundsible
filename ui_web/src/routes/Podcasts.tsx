@@ -3,7 +3,7 @@ import { mobileListLayout } from '../lib/listLayout';
 import { MusicListRow } from '../components/MusicListRow';
 import { openContextMenu } from '../lib/contextMenu';
 import { openPlayOnDevice } from '../components/DeviceSheet';
-import { podcastEpisodeToTrack } from '../lib/track';
+import { podcastEpisodeToTrack, withPodcastEnclosure } from '../lib/track';
 import { createEffect, on, createMemo, createSignal, For, Show, onMount, onCleanup } from 'solid-js';
 import { A, useNavigate, useSearchParams } from '@solidjs/router';
 import { podcastCountry, countryName } from '../lib/podcastCountry';
@@ -16,8 +16,9 @@ import { ensureDiscover, refreshDiscover, topPodcasts, topEpisodes, chartsCountr
 import { t } from '../lib/i18n';
 import type { PodcastSearchResult, PopularPodcastEpisode, PodcastEpisode } from '../types/podcast';
 import styles from './Podcasts.module.css';
-import { CollectionGrid } from '../components/CollectionGrid';
-import { neutralCoverStyle } from '../lib/cover';
+import { CollectionGrid } from '../components/CollectionView';
+import { CoverImage } from '../components/CoverImage';
+import { NEUTRAL_COVER } from '../lib/cover';
 import type { ActionMenuOptions } from '../components/ActionMenu';
 import { followPodcast, podcastPath } from '../lib/podcasts';
 import { menuIcons } from '../components/icons';
@@ -94,8 +95,9 @@ export default function Podcasts() {
       const feedId = state.podcastSubscriptions.find(show => show.rss_url === data.feed_url)?.id ?? data.feed_url;
       const local = state.library.find(track => track.podcast_episode_guid === data.episode.guid
         && (track.podcast_feed_id === feedId || track.podcast_feed_id === data.feed_url || track.podcast_rss_url === data.feed_url));
-      if (remote) openPlayOnDevice(local ?? podcastEpisodeToTrack(data.episode, data.show_title, feedId, data.episode.image ?? episode.image_url));
-      else if (local) player().actions.playTrack(local);
+      const localTrack = local ? withPodcastEnclosure(local, data.episode.enclosure_url) : undefined;
+      if (remote) openPlayOnDevice(localTrack ?? podcastEpisodeToTrack(data.episode, data.show_title, feedId, data.episode.image ?? episode.image_url));
+      else if (localTrack) player().actions.playTrack(localTrack);
       else await player().actions.playEpisode(data.episode, data.show_title, feedId, data.episode.image ?? episode.image_url);
     } catch { if (!disposed && !controller.signal.aborted && user()?.id === account && podcastCountry() === country) toast.error(t('podcasts.episodeUnavailable')); }
     finally { if (episodeRequest === controller) { episodeRequest = undefined; setPlayingEpisode(undefined); } }
@@ -199,7 +201,9 @@ export default function Podcasts() {
                     const href = () => `/podcasts/${encodeURIComponent(s().id)}`;
                     return (
                       <A href={href()} class={styles.card} data-pressable {...openTap(href)}>
-                        <div class={styles.cover} style={neutralCoverStyle(podcastArtwork(s().image_url, CARD_ARTWORK))} />
+                        <div class={styles.cover} style={{ position: 'relative', background: NEUTRAL_COVER }}>
+                          <CoverImage src={podcastArtwork(s().image_url, CARD_ARTWORK)} />
+                        </div>
                         <span class={styles.name}>{s().title}</span>
                         <span class={styles.author}>{s().author}</span>
                       </A>
@@ -225,7 +229,9 @@ export default function Podcasts() {
                     {(p) => (
                       <A href={podcastPath(p)} class={styles.card} data-pressable
                         {...openTap(() => podcastPath(p), () => recommendationMenu(p))}>
-                        <div class={styles.cover} style={neutralCoverStyle(podcastArtwork(p.image_url, CARD_ARTWORK))} />
+                        <div class={styles.cover} style={{ position: 'relative', background: NEUTRAL_COVER }}>
+                          <CoverImage src={podcastArtwork(p.image_url, CARD_ARTWORK)} />
+                        </div>
                         <span class={styles.name}>{p.title}</span>
                         <span class={styles.author}>{p.author}</span>
                       </A>

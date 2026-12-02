@@ -54,6 +54,26 @@ export function podcastEpisodeToTrack(
   };
 }
 
+/**
+ * Attach a safe feed enclosure URL to a downloaded podcast track when the
+ * library row lacks one, so resume progress recorded while streaming the
+ * episode (including before subscribing) joins the local copy on web and
+ * Android.
+ */
+export function withPodcastEnclosure(track: Track, enclosureUrl?: string | null): Track {
+  const candidate = track.podcast_enclosure_url || enclosureUrl;
+  if (!candidate || candidate === track.podcast_enclosure_url || candidate.length > 4096) return track;
+  try {
+    const parsed = new URL(candidate);
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.username || parsed.password) {
+      return track;
+    }
+  } catch {
+    return track;
+  }
+  return { ...track, podcast_enclosure_url: candidate };
+}
+
 /** What a download is told about a preview beyond its title and artist. */
 export interface DownloadEvidence {
   album: string;

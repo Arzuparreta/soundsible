@@ -23,6 +23,7 @@ const storeMock = vi.hoisted(() => ({
     downloads: { queue: [] },
   },
   syncLibrary: vi.fn(),
+  playTrack: vi.fn(),
 }));
 const toastMock = vi.hoisted(() => ({ error: vi.fn() }));
 
@@ -34,7 +35,7 @@ vi.mock('@solidjs/router', () => ({
 vi.mock('../lib/api', () => ({ api: apiMock }));
 vi.mock('../stores', () => ({
   state: storeMock.state,
-  actions: { syncLibrary: storeMock.syncLibrary, playTrack: vi.fn(), playEpisode: vi.fn(), downloadEpisode: vi.fn() },
+  actions: { syncLibrary: storeMock.syncLibrary, playTrack: storeMock.playTrack, playEpisode: vi.fn(), downloadEpisode: vi.fn() },
   isPlayingEpisode: () => false,
 }));
 vi.mock('../lib/appBar', () => ({ useAppBar: vi.fn() }));
@@ -242,5 +243,37 @@ describe('PodcastShow header', () => {
     selectShowAction('Refresh episodes');
     await vi.waitFor(() => expect(apiMock.getPodcastEpisodes).toHaveBeenCalledWith('feed', 'refresh'));
     expect(apiMock.getPodcastEpisodes.mock.calls.length).toBe(before + 1);
+  });
+
+  it('renders episode row artwork through ArtworkSurface rather than CSS background images', async () => {
+    apiMock.getPodcastEpisodes.mockResolvedValue({
+      episodes: [{ ...episode(1), image: 'https://cdn.example.com/ep1.jpg' }],
+      next: null,
+    });
+    const { container } = render(() => <PodcastShow />);
+    await screen.findByText('Episode 1');
+    const coverImg = container.querySelector('[data-artwork-surface] img') as HTMLImageElement | null;
+    expect(coverImg).not.toBeNull();
+    expect(coverImg?.getAttribute('src')).toContain('/api/podcasts/artwork');
+    expect(coverImg?.getAttribute('src')).toContain('size=160');
+  });
+
+  it('attaches the feed enclosure URL when playing a downloaded episode so resume progress carries over', async () => {
+    const localTrack = {
+      id: 'local-1',
+      title: 'Episode 1',
+      artist: 'Show',
+      media_kind: 'podcast_episode',
+      podcast_episode_guid: 'ep1',
+      podcast_feed_id: 'feed',
+    };
+    storeMock.state.library = [localTrack];
+    render(() => <PodcastShow />);
+    const title = await screen.findByText('Episode 1');
+    fireEvent.click(title);
+    expect(storeMock.playTrack).toHaveBeenCalledWith({
+      ...localTrack,
+      podcast_enclosure_url: 'https://cdn.example.com/ep1.mp3',
+    });
   });
 });

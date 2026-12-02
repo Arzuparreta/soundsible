@@ -114,4 +114,18 @@ describe('CollectionGrid', () => {
       computedSpy.mockRestore();
     }
   });
+
+  it('renders directly without spacers or slot wrappers when at or below threshold', () => {
+    const items = ['One', 'Two', 'Three'];
+    const view = render(() => (
+      <div data-primary-scroll>
+        <CollectionGrid items={items} class="grid" threshold={4}>
+          {(item) => <a data-card>{item()}</a>}
+        </CollectionGrid>
+      </div>
+    ));
+    expect(view.container.querySelectorAll('[data-grid-spacer]')).toHaveLength(0);
+    expect(view.container.querySelectorAll('[data-card]')).toHaveLength(3);
+    expect(view.container.querySelector('[data-collection-grid]')?.firstElementChild?.tagName).toBe('A');
+  });
 });

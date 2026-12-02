@@ -484,3 +484,102 @@ test('one podcast search combines followed and directory shows and keeps local m
   await expect(page).toHaveURL(/#\/podcasts\/show-1$/);
   expect(followed).toEqual([]);
 });
+
+test('multi-line podcast episode rows never overlap when scrolling or narrowing on desktop', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'desktop podcast episode rows wrap to multi-line heights');
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await mockPodcasts(page);
+  const pageErrors: string[] = [];
+  const dataIndexWarnings: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('console', (msg) => {
+    if (msg.type() === 'warning' && msg.text().includes('data-index')) dataIndexWarnings.push(msg.text());
+  });
+
+  const episodes = Array.from({ length: 150 }, (_, i) => ({
+    guid: `wild-${380 - i}`,
+    title: i % 2 === 0
+      ? `The Wild Project #${380 - i} - Jordi Sabaté | 12.000€ al mes para mantenerlo con vida, Pedro Sánchez y ELA`
+      : `The Wild Project #${380 - i} - Juan Ignacio Cirac | Alucinante charla con un Genio de la Física Cuántica`,
+    enclosure_url: `https://cdn.example.com/wild-${380 - i}.mp3`,
+    published: '2025-12-04T10:00:00Z',
+    duration_sec: 9060,
+    image: 'https://images.example.com/wild.jpg',
+  }));
+  const subscription = { ...FOLLOWED, title: 'The Wild Project', image_url: 'https://images.example.com/wild.jpg' };
+  await page.route((url) => url.pathname === '/api/library', (route) => route.fulfill({ json: {
+    tracks: TRACKS, playlists: {}, settings: {}, podcast_subscriptions: [subscription],
+  } }));
+  await page.route('**/api/podcasts/feeds/**', (route) => route.fulfill({ json: {
+    subscription, episodes, changed: false,
+  } }));
+  await page.route('**/api/podcasts/artwork?**', (route) => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect width="160" height="160" fill="#ff9f0a"/><circle cx="80" cy="80" r="50" fill="#18181c"/></svg>',
+  }));
+
+  await page.goto('/player/#/podcasts/show-1');
+  const firstRow = page.locator('[data-collection-rows] > [data-index="0"]');
+  await expect(firstRow).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  const assertGeometry = async () => {
+    await expect.poll(async () => {
+      return page.locator('[data-collection-rows] > [data-index]').evaluateAll((elements) => {
+        const rows = elements
+          .map((el) => ({
+            index: Number((el as HTMLElement).dataset.index),
+            rect: el.getBoundingClientRect(),
+            visible: getComputedStyle(el).display !== 'none',
+          }))
+          .filter((row) => row.visible && Number.isFinite(row.index))
+          .sort((a, b) => a.index - b.index);
+        if (rows.length < 4) return ['too few rows mounted'];
+        const errors: string[] = [];
+        for (let i = 0; i < rows.length; i += 1) {
+          const curr = rows[i];
+          if (curr.rect.height <= 64) {
+            errors.push(`row ${curr.index}: height ${curr.rect.height} <= 64 (expected 2-line height)`);
+          }
+          const next = rows[i + 1];
+          if (next && next.index === curr.index + 1) {
+            if (next.rect.top < curr.rect.bottom - 1) {
+              errors.push(`row ${curr.index} overlaps row ${next.index} by ${curr.rect.bottom - next.rect.top}px`);
+            }
+            if (next.rect.top - curr.rect.bottom > 4) {
+              errors.push(`row ${curr.index} to ${next.index} gap ${next.rect.top - curr.rect.bottom}px > 4px`);
+            }
+          }
+        }
+        return errors;
+      });
+    }).toEqual([]);
+  };
+
+  await assertGeometry();
+
+  // Wheel bursts down through unmeasured 2-line recycled slots, jump mid-list, and scroll back up.
+  const scroller = page.locator('[data-primary-scroll]');
+  const box = (await scroller.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let burst = 0; burst < 4; burst += 1) {
+    await page.mouse.wheel(0, 620);
+    await page.waitForTimeout(60);
+  }
+  await assertGeometry();
+
+  await scroller.evaluate((el) => { el.scrollTop = Math.round(el.scrollHeight * 0.55); });
+  await assertGeometry();
+
+  await page.mouse.wheel(0, -480);
+  await page.waitForTimeout(80);
+  await page.mouse.wheel(0, -480);
+  await assertGeometry();
+
+  // Narrow width within desktop breakpoint so titles re-wrap without dropping below 1024px.
+  await page.setViewportSize({ width: 1040, height: 768 });
+  await assertGeometry();
+
+  expect(pageErrors).toEqual([]);
+  expect(dataIndexWarnings).toEqual([]);
+});

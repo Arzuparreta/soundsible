@@ -3,12 +3,14 @@ import { NoCollectionMatches, createCollectionSearch } from '../components/Colle
 import { EntityHero, entityLayout } from '../components/EntityHero';
 import { ActionButton, IconAction } from '../design/ActionButton';
 import { Chip } from '../design/ChipGroup';
+import { Control, IconButton } from '../design/Control';
+import { ListRow } from '../design/ListRow';
 import Button from '../components/Button';
 import { mobileListLayout } from '../lib/listLayout';
 import { MusicListRow } from '../components/MusicListRow';
 import { openContextMenu } from '../lib/contextMenu';
 import { openPlayOnDevice } from '../components/DeviceSheet';
-import { podcastEpisodeToTrack } from '../lib/track';
+import { podcastEpisodeToTrack, withPodcastEnclosure } from '../lib/track';
 import { CheckIcon, DownloadIcon, MoreIcon, RefreshIcon, SubscribeIcon, menuIcons } from '../components/icons';
 import { createEffect, createMemo, createResource, createSignal, on, onCleanup, Show } from 'solid-js';
 import { useParams, useNavigate, useSearchParams } from '@solidjs/router';
@@ -25,7 +27,6 @@ import { EmptyState } from '../components/EmptyState';
 import { CollectionRows } from '../components/CollectionView';
 import type { MenuEvent } from '../lib/menuEvent';
 import { navigateBackOr, registerPrimaryScroll } from '../lib/scrollHistory';
-import { createResponsiveTap } from '../lib/responsiveTap';
 import { followPodcast, shownPodcast } from '../lib/podcasts';
 import { toast } from '../lib/toast';
 import { attachPullToRefresh, PULL_ARMED, type PullFrame } from '../lib/pullToRefresh';
@@ -151,15 +152,11 @@ export default function PodcastShow() {
 
   const [onlyDownloaded, setOnlyDownloaded] = createSignal(false);
   const [scroller, setScroller] = createSignal<HTMLDivElement | null>(null);
-  const [headerHeight, setHeaderHeight] = createSignal(0);
-  const measureHeader = (element: HTMLElement) => {
-    const update = () => setHeaderHeight(element.getBoundingClientRect().height);
-    update();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
-    onCleanup(() => observer.disconnect());
-  };
+  const downloadingUrls = createMemo(() => new Set(
+    state.downloads.queue
+      .filter((item) => item.status === 'pending' || item.status === 'downloading')
+      .map((item) => item.song_str),
+  ));
   const localByGuid = createMemo(
     () =>
       new Map(
@@ -206,9 +203,14 @@ export default function PodcastShow() {
     return onlyDownloaded() ? eps.filter((e) => localByGuid().has(e.guid)) : eps;
   });
 
+  const localTrackFor = (ep: PodcastEpisode) => {
+    const local = localByGuid().get(ep.guid);
+    return local ? withPodcastEnclosure(local, ep.enclosure_url) : undefined;
+  };
+
   /** Play the downloaded local copy when present, else stream via token. */
   const playEp = (ep: PodcastEpisode) => {
-    const local = localByGuid().get(ep.guid);
+    const local = localTrackFor(ep);
     if (local) player().actions.playTrack(local);
     else void player().actions.playEpisode(ep, show()?.title, show()?.id, image());
   };
@@ -218,7 +220,7 @@ export default function PodcastShow() {
       && (item.status === 'pending' || item.status === 'downloading'));
     openContextMenu({ title: ep.title, subtitle: title(), actions: [
       { icon: menuIcons.play(), label: t('podcastShow.ariaPlay'), onSelect: () => playEp(ep) },
-      { icon: menuIcons.device(), label: t('trackActions.playOnDevice'), onSelect: () => openPlayOnDevice(localByGuid().get(ep.guid) ?? podcastEpisodeToTrack(ep, show()?.title, show()?.id, image())) },
+      { icon: menuIcons.device(), label: t('trackActions.playOnDevice'), onSelect: () => openPlayOnDevice(localTrackFor(ep) ?? podcastEpisodeToTrack(ep, show()?.title, show()?.id, image())) },
       { icon: downloaded ? menuIcons.check() : menuIcons.download(), label: t(downloaded ? 'podcastShow.ariaDownloaded' : downloading ? 'collection.downloading' : 'podcastShow.ariaDownload'), disabled: downloaded || downloading,
         onSelect: () => void actions.downloadEpisode(ep, show()) },
     ] }, event);
@@ -310,7 +312,6 @@ export default function PodcastShow() {
       >
         {/* The show's header scrolls away with its episodes, as an album's
           * does, so a long feed gets the whole height once you are reading. */}
-        <div ref={measureHeader}>
         <EntityHero name={title()} kind={t('nowPlaying.contextKind.podcast')} compact back={back} backLabel={t('podcastShow.ariaBack')}
           search={episodes().length ? search.reveal : undefined}
           class={styles.header}
@@ -327,7 +328,6 @@ export default function PodcastShow() {
             <Chip pressed={onlyDownloaded()} onClick={() => setOnlyDownloaded((v) => !v)}>{t('podcastShow.downloadedOnly')}</Chip>
           </>}
         />
-        </div>
         <Show
           when={!data.loading}
           fallback={
@@ -350,83 +350,79 @@ export default function PodcastShow() {
           }>
           {/* Only the rows in view are built. A show that has run for years
             * lists thousands of episodes, most with artwork of their own, and
-            * a cover is a background image the browser downloads the moment
-            * its row exists: a whole feed's worth was a gigabyte of 3000px
-            * JPEGs that took the connection from playback for minutes (#250). */}
+            * an async <img> only decodes while mounted in the window (#250). */}
           <Show when={matchingEpisodes().length} fallback={<NoCollectionMatches />}>
-          <CollectionRows items={matchingEpisodes()} scrollElement={scroller} scrollMargin={headerHeight()} rowHeight={{ cssVar: '--row-h', fallback: 56 }} measureRows>
+          <CollectionRows
+            items={matchingEpisodes()}
+            scrollElement={scroller}
+            rowHeight={mobileListLayout() ? { cssVar: '--row-h', fallback: 56 } : 84}
+            measureRows={!mobileListLayout()}
+          >
             {(ep) => {
               const id = () => ep().guid || ep().enclosure_url;
               const downloaded = () => isDownloaded(ep());
-              const downloading = () => state.downloads.queue.some((item) => item.song_str === ep().enclosure_url
-                && (item.status === 'pending' || item.status === 'downloading'));
-              const tap = createResponsiveTap({ onTap: () => playEp(ep()) });
+              const downloading = () => downloadingUrls().has(ep().enclosure_url);
+              const art = () => podcastArtwork(ep().image || image(), ROW_ARTWORK);
               return (
                 <Show when={!mobileListLayout()} fallback={<MusicListRow playback title={ep().title}
                   subtitle={[fmtDate(ep().published), fmtDur(ep().duration_sec)].filter(Boolean).join(' · ')}
-                  seed={id()} cover={podcastArtwork(ep().image || image(), ROW_ARTWORK)} active={isPlayingEpisode(id())} busy={downloading()} busyLabel={t('collection.downloading')}
+                  seed={id()} cover={art()} active={isPlayingEpisode(id())} busy={downloading()} busyLabel={t('collection.downloading')}
                   actionLabel={`${t('podcastShow.ariaPlay')}: ${ep().title}`} onActivate={() => playEp(ep())}
                   onMenu={event => openEpisodeMenu(ep(), event)} />}>
-                <div
+                <ListRow
+                  trigger="row"
                   class={styles.ep}
-                  data-now-playing={isPlayingEpisode(id()) ? '' : undefined}
-                  data-pressable
-                  role="button"
-                  tabindex="0"
-                  aria-label={`${t('podcastShow.ariaPlay')}: ${ep().title}`}
-                  {...tap}
-                  onKeyDown={(event) => {
-                    if (event.target !== event.currentTarget) return;
-                    if (event.key !== 'Enter' && event.key !== ' ') return;
-                    event.preventDefault();
-                    playEp(ep());
-                  }}
-                >
-                  <button
-                    class={styles.epPlay}
-                    type="button"
-                    aria-label={t('podcastShow.ariaPlay')}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      playEp(ep());
-                    }}
-                  >
-                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                      <path fill="currentColor" d="M8 5v14l11-7z" />
-                    </svg>
-                  </button>
-                  {/* The same artwork the mobile row draws. Every other desktop
-                    * list in the app shows a thumbnail beside the title; this
-                    * row was the one that did not, so a show's episodes read as
-                    * a wall of text next to an album of the same length. */}
-                  <div class={styles.epCover} style={neutralCoverStyle(podcastArtwork(ep().image || image(), ROW_ARTWORK))} />
-                  <div class={styles.epMeta}>
-                    <span class={styles.epTitle}>{ep().title}</span>
+                  coverClass={styles.epCover}
+                  metaClass={styles.epMeta}
+                  titleClass={styles.epTitle}
+                  title={ep().title}
+                  actionLabel={`${t('podcastShow.ariaPlay')}: ${ep().title}`}
+                  seed={id()}
+                  cover={art()}
+                  active={isPlayingEpisode(id())}
+                  onActivate={() => playEp(ep())}
+                  onMenu={(event) => openEpisodeMenu(ep(), event)}
+                  leading={
+                    <Control
+                      class={styles.epPlay}
+                      aria-label={t('podcastShow.ariaPlay')}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        playEp(ep());
+                      }}
+                    >
+                      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                        <path fill="currentColor" d="M8 5v14l11-7z" />
+                      </svg>
+                    </Control>
+                  }
+                  subtitle={
                     <span class={styles.epSub}>
                       {[fmtDate(ep().published), fmtDur(ep().duration_sec)].filter(Boolean).join(' · ')}
                     </span>
-                  </div>
-                  <Show
-                    when={downloaded()}
-                    fallback={
-                      <button
-                        class={styles.epDownload}
-                        type="button"
-                        aria-label={t('podcastShow.ariaDownload')}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void actions.downloadEpisode(ep(), show());
-                        }}
-                      >
-                        <DownloadIcon size={18} />
-                      </button>
-                    }
-                  >
-                    <span class={styles.epDownloaded} aria-label={t('podcastShow.ariaDownloaded')}>
-                      <CheckIcon size={16} />
-                    </span>
-                  </Show>
-                </div>
+                  }
+                  trailing={
+                    <Show
+                      when={downloaded()}
+                      fallback={
+                        <IconButton
+                          class={styles.epDownload}
+                          label={t('podcastShow.ariaDownload')}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void actions.downloadEpisode(ep(), show());
+                          }}
+                        >
+                          <DownloadIcon size={18} />
+                        </IconButton>
+                      }
+                    >
+                      <span class={styles.epDownloaded} aria-label={t('podcastShow.ariaDownloaded')}>
+                        <CheckIcon size={16} />
+                      </span>
+                    </Show>
+                  }
+                />
                 </Show>
               );
             }}

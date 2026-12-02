@@ -37,6 +37,9 @@ vi.mock('@solidjs/router', () => ({
 
 import Playlists from './Playlists';
 import { NEUTRAL_COVER } from '../lib/cover';
+import { mockScrollportLayout } from '../testLayout';
+
+mockScrollportLayout();
 
 const lib = (id: string): Track => ({ id, title: id, artist: 'A' });
 const preview = (id: string, cover?: string): Track =>
@@ -135,5 +138,16 @@ describe('the playlists grid follows the stored order', () => {
     expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual([
       expect.stringContaining('Third'), expect.stringContaining('First'), expect.stringContaining('Second'),
     ]);
+  });
+
+  it('virtualizes large playlist collections via CollectionGrid', () => {
+    const playlists: Record<string, string[]> = {};
+    for (let i = 0; i < 120; i += 1) playlists[`Playlist ${i}`] = [];
+    store.state.playlists = playlists;
+    store.state.librarySettings = {};
+    store.library = [];
+    const { container } = render(() => <Playlists />);
+    expect(container.querySelector('[data-collection-grid]')).not.toBeNull();
+    expect(screen.getAllByRole('link').length).toBeLessThan(40);
   });
 });
