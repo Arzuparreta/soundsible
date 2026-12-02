@@ -65,15 +65,10 @@ export function identityMock(read: {
       !!owned(catalogItemKeys(item)) || keysMatch(catalogItemKeys(item), savedKeys(), links()),
     isSavedResult: (result: SearchResult) =>
       !!owned(searchResultKeys(result)) || keysMatch(searchResultKeys(result), savedKeys(), links()),
-    isDownloadingKeys: (keys: string[]) => {
+    downloadForKeys: (keys: string[]) => {
       const inFlight = new Set(read.downloading?.() ?? []);
-      if (!inFlight.size) return false;
-      return keys.some((key) => key.startsWith('yt:') && inFlight.has(key.slice(3)));
-    },
-    isDownloadingTrack: (track: Track) => {
-      const inFlight = new Set(read.downloading?.() ?? []);
-      if (!inFlight.size) return false;
-      return trackKeys(track).some((key) => key.startsWith('yt:') && inFlight.has(key.slice(3)));
+      const key = keys.find((k) => k.startsWith('yt:') && inFlight.has(k.slice(3)));
+      return key ? { id: `dl-${key}`, status: 'downloading' as const, video_id: key.slice(3) } : null;
     },
     savedEntryForKeys: (keys: string[]) =>
       saved().find((entry) => entry.keys.some((key) => keys.includes(key))) ?? null,

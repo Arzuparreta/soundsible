@@ -1,6 +1,7 @@
 import type { MenuEvent } from '../lib/menuEvent';
 import type { MusicLinkIntent } from '../lib/musicNavigation';
-import { actions, isDownloadingKeys, isFavouriteKeys, isSavedKeys, ownedTrackForKeys, savedEntryForKeys } from '../stores';
+import { actions, savedEntryForKeys } from '../stores';
+import { songStatus } from '../lib/songStatus';
 import { player } from '../stores/player';
 import { catalogContextTrack, resolveCatalogTrack } from '../lib/catalogItem';
 import { guardDjPick } from '../lib/djErrand';
@@ -119,9 +120,10 @@ function pendingEntryTrack(entry: SavedEntry, item?: CatalogItem): ContextTrack 
 /** Collection operations use the original saved keys, including unresolved
  * catalogue identities. Merely opening a sheet never resolves or saves it. */
 export function buildEntryMenu(entry: SavedEntry, ctx: EntryMenuContext = {}): MenuAction[] {
-  const owned = ownedTrackForKeys(entry.keys);
-  const saved = Boolean(owned) || isSavedKeys(entry.keys);
-  const downloading = ctx.busy || isDownloadingKeys(entry.keys);
+  const song = songStatus(() => entry.keys);
+  const owned = song.owned;
+  const saved = Boolean(owned) || song.saved;
+  const downloading = ctx.busy || song.holding === 'downloading';
   const baseTrack = owned ?? ctx.track ?? (savedVideoId(entry) ? savedToTrack(entry, new Map()) : null);
   const track = baseTrack
     ? (!baseTrack.recommendation && ctx.recommendation ? { ...baseTrack, recommendation: ctx.recommendation } : baseTrack)
@@ -129,7 +131,7 @@ export function buildEntryMenu(entry: SavedEntry, ctx: EntryMenuContext = {}): M
   const list: MenuAction[] = [];
   if (saved) list.push({
     icon: menuIcons.heart(),
-    label: t(isFavouriteKeys(entry.keys) ? 'trackActions.removeFav' : 'trackActions.addFav'),
+    label: t(song.favourite ? 'trackActions.removeFav' : 'trackActions.addFav'),
     onSelect: () => actions.toggleFavourite(entry),
   });
   else list.push({ icon: menuIcons.save(), label: t('collection.save'), onSelect: () => actions.toggleSaved(entry) });

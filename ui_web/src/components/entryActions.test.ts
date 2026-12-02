@@ -18,7 +18,7 @@ vi.mock('../stores', () => ({
   state: store.state,
   actions: store.actions,
   isSavedKeys: () => store.saved, isFavouriteKeys: () => store.favourite,
-  isDownloadingKeys: () => store.downloading, ownedTrackForKeys: () => store.owned, ownedTrackForItem: () => store.owned,
+  downloadForKeys: () => (store.downloading ? { id: 'dl', status: 'pending' } : null), ownedTrackForKeys: () => store.owned, ownedTrackForItem: () => store.owned,
   savedEntryForKeys: () => undefined,
 }));
 vi.mock('../lib/i18n', () => ({ t: (key: string) => key }));

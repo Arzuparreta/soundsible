@@ -4,14 +4,15 @@ import { render, fireEvent } from '@solidjs/testing-library';
 
 const { actions, held } = vi.hoisted(() => ({
   actions: { toggleSaved: vi.fn(), downloadSaved: vi.fn() },
-  held: { saved: false, owned: false, downloading: false },
+  held: { saved: false, owned: false, downloading: false, percent: null as number | null },
 }));
 
 vi.mock('../stores', () => ({
   actions,
   isSavedKeys: () => held.saved,
   ownedTrackForKeys: () => (held.owned ? { id: 'lib1', title: 'Song', artist: 'A' } : null),
-  isDownloadingKeys: () => held.downloading,
+  isFavouriteKeys: () => false,
+  downloadForKeys: () => (held.downloading ? { id: 'dl', status: 'downloading', video_id: 'vid', progress_percent: held.percent } : null),
 }));
 vi.mock('../lib/i18n', () => ({ t: (key: string) => key }));
 
@@ -24,6 +25,7 @@ beforeEach(() => {
   held.saved = false;
   held.owned = false;
   held.downloading = false;
+  held.percent = null;
 });
 
 describe('CollectionButton — the two halves of having a song', () => {
@@ -85,12 +87,23 @@ describe('CollectionButton — the two halves of having a song', () => {
     expect(container.firstElementChild).toBeNull();
   });
 
-  it('spins while the download is in flight, offering nothing to press', () => {
+  it('shows the download filling while it is in flight, offering nothing to press', () => {
     held.saved = true;
     held.downloading = true;
-    const { queryByRole } = render(() => <CollectionButton entry={entry} />);
+    held.percent = 42;
+    const { queryByRole, getByRole } = render(() => <CollectionButton entry={entry} />);
 
     expect(queryByRole('button')).toBeNull();
+    const ring = getByRole('progressbar', { name: 'collection.downloading' });
+    expect(ring).toHaveAttribute('aria-valuenow', '42');
+  });
+
+  it('turns without a percent while the engine has not reported one', () => {
+    held.saved = true;
+    held.downloading = true;
+    const { getByRole } = render(() => <CollectionButton entry={entry} />);
+
+    expect(getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
   });
 
   it('spins for a surface arranging its own download, before any queue exists', () => {

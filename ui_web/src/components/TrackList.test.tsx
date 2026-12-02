@@ -19,7 +19,7 @@ vi.mock('../stores', () => ({
   isFavouriteKeys: () => false,
   isSavedTrack: () => true,
   isSavedKeys: () => true,
-  isDownloadingKeys: () => false,
+  downloadForKeys: () => null,
   ownedTrackForKeys: () => null,
 }));
 

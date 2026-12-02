@@ -6,6 +6,7 @@
  * rather than rebuilding the queue array.
  */
 
+import { batch, createMemo, createRoot } from 'solid-js';
 import { unwrap } from 'solid-js/store';
 import { setState, state } from './core';
 import { syncLibrarySoon } from './library';
@@ -73,7 +74,16 @@ export function applyDownloadEvent(detail: DownloadEvent): void {
   for (const touched of snapshotsInFlight) touched.add(id);
   if (status === 'completed') {
     const finished = state.downloads.queue.find((i) => i.id === id);
-    setState('downloads', 'queue', (q) => q.filter((i) => i.id !== id));
+    const videoId = finished?.video_id ?? (typeof track?.youtube_id === 'string' ? track.youtube_id : undefined);
+    const landing = !!(videoId || finished?.song_str) && !state.downloads.landing.some((i) => i.id === id);
+    batch(() => {
+      setState('downloads', 'queue', (q) => q.filter((i) => i.id !== id));
+      if (landing) {
+        setState('downloads', 'landing', (l) => [...l, {
+          id, status: 'completed' as const, video_id: videoId, song_str: finished?.song_str, progress_percent: 100,
+        }]);
+      }
+    });
     addRecentCompleted({
       id,
       title: track?.title ?? finished?.display_title ?? finished?.podcast_title ?? tr('toast.trackFallback'),
@@ -89,7 +99,9 @@ export function applyDownloadEvent(detail: DownloadEvent): void {
     // Coalesced: `syncLibrary` alone allows one in-flight plus one queued, so a
     // twelve-track album still issued several full-library round trips while
     // the device was decoding audio.
-    syncLibrarySoon();
+    void syncLibrarySoon().then(() => {
+      setState('downloads', 'landing', (l) => l.filter((i) => i.id !== id));
+    });
     return;
   }
   const index = state.downloads.queue.findIndex((item) => item.id === id);
@@ -110,6 +122,35 @@ export function applyDownloadEvent(detail: DownloadEvent): void {
   });
 }
 
+/**
+ * Every download a song or an episode can be waiting on, by the identity the
+ * queue speaks: `yt:<video id>` for music, `url:<enclosure>` for an episode.
+ * Queued, downloading and landing items only — a failed or interrupted one is
+ * not in flight, so its song offers the arrow again rather than spinning.
+ *
+ * The values are the store's own rows, so a progress write reaches only the
+ * controls that read that row's percent. The index itself rebuilds when an
+ * item joins, leaves or changes status, not on every progress frame.
+ */
+const inFlightIndex = createRoot(() => createMemo(() => {
+  const index = new Map<string, DownloadQueueItem>();
+  const add = (item: DownloadQueueItem) => {
+    if (item.video_id) index.set(`yt:${item.video_id}`, item);
+    if (item.song_str) index.set(`url:${item.song_str}`, item);
+  };
+  for (const item of state.downloads.landing) add(item);
+  for (const item of state.downloads.queue) {
+    if (item.status === 'pending' || item.status === 'downloading') add(item);
+  }
+  return index;
+}));
+
+/** The download in flight for a queue identity (`yt:` or `url:` key), if any. */
+export const downloadInFlight = (key: string): DownloadQueueItem | null => inFlightIndex().get(key) ?? null;
+
+/** The download in flight for a podcast episode, by its enclosure URL. */
+export const downloadForEpisode = (enclosureUrl: string | undefined): DownloadQueueItem | null =>
+  enclosureUrl ? downloadInFlight(`url:${enclosureUrl}`) : null;
 
 /** Reactive download tallies — call inside a tracking scope (createMemo). */
 export function downloadCounts(): { active: number; failed: number } {

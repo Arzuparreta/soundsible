@@ -3,7 +3,7 @@ import { NoCollectionMatches, createCollectionSearch } from '../components/Colle
 import { EntityHero, entityLayout } from '../components/EntityHero';
 import { ActionButton, IconAction } from '../design/ActionButton';
 import { Chip } from '../design/ChipGroup';
-import { Control, IconButton } from '../design/Control';
+import { Control } from '../design/Control';
 import { ListRow } from '../design/ListRow';
 import Button from '../components/Button';
 import { mobileListLayout } from '../lib/listLayout';
@@ -11,11 +11,12 @@ import { MusicListRow } from '../components/MusicListRow';
 import { openContextMenu } from '../lib/contextMenu';
 import { openPlayOnDevice } from '../components/DeviceSheet';
 import { podcastEpisodeToTrack, withPodcastEnclosure } from '../lib/track';
-import { CheckIcon, DownloadIcon, MoreIcon, RefreshIcon, SubscribeIcon, menuIcons } from '../components/icons';
+import { MoreIcon, RefreshIcon, SubscribeIcon, menuIcons } from '../components/icons';
+import { HoldingButton } from '../components/CollectionButton';
 import { createEffect, createMemo, createResource, createSignal, on, onCleanup, Show } from 'solid-js';
 import { useParams, useNavigate, useSearchParams } from '@solidjs/router';
 import { api } from '../lib/api';
-import { state, actions, isPlayingEpisode } from '../stores';
+import { state, actions, downloadForEpisode, isPlayingEpisode } from '../stores';
 import { player } from '../stores/player';
 import { t } from '../lib/i18n';
 import type { PodcastEpisode, PodcastShowInfo, PodcastSubscription } from '../types/podcast';
@@ -152,11 +153,6 @@ export default function PodcastShow() {
 
   const [onlyDownloaded, setOnlyDownloaded] = createSignal(false);
   const [scroller, setScroller] = createSignal<HTMLDivElement | null>(null);
-  const downloadingUrls = createMemo(() => new Set(
-    state.downloads.queue
-      .filter((item) => item.status === 'pending' || item.status === 'downloading')
-      .map((item) => item.song_str),
-  ));
   const localByGuid = createMemo(
     () =>
       new Map(
@@ -216,8 +212,7 @@ export default function PodcastShow() {
   };
   const openEpisodeMenu = (ep: PodcastEpisode, event?: MenuEvent) => {
     const downloaded = isDownloaded(ep);
-    const downloading = state.downloads.queue.some(item => item.song_str === ep.enclosure_url
-      && (item.status === 'pending' || item.status === 'downloading'));
+    const downloading = !downloaded && !!downloadForEpisode(ep.enclosure_url);
     openContextMenu({ title: ep.title, subtitle: title(), actions: [
       { icon: menuIcons.play(), label: t('podcastShow.ariaPlay'), onSelect: () => playEp(ep) },
       { icon: menuIcons.device(), label: t('trackActions.playOnDevice'), onSelect: () => openPlayOnDevice(localTrackFor(ep) ?? podcastEpisodeToTrack(ep, show()?.title, show()?.id, image())) },
@@ -361,12 +356,12 @@ export default function PodcastShow() {
             {(ep) => {
               const id = () => ep().guid || ep().enclosure_url;
               const downloaded = () => isDownloaded(ep());
-              const downloading = () => downloadingUrls().has(ep().enclosure_url);
+              const download = () => (downloaded() ? null : downloadForEpisode(ep().enclosure_url));
               const art = () => podcastArtwork(ep().image || image(), ROW_ARTWORK);
               return (
                 <Show when={!mobileListLayout()} fallback={<MusicListRow playback title={ep().title}
                   subtitle={[fmtDate(ep().published), fmtDur(ep().duration_sec)].filter(Boolean).join(' · ')}
-                  seed={id()} cover={art()} active={isPlayingEpisode(id())} busy={downloading()} busyLabel={t('collection.downloading')}
+                  seed={id()} cover={art()} active={isPlayingEpisode(id())} download={download()}
                   actionLabel={`${t('podcastShow.ariaPlay')}: ${ep().title}`} onActivate={() => playEp(ep())}
                   onMenu={event => openEpisodeMenu(ep(), event)} />}>
                 <ListRow
@@ -402,25 +397,13 @@ export default function PodcastShow() {
                     </span>
                   }
                   trailing={
-                    <Show
-                      when={downloaded()}
-                      fallback={
-                        <IconButton
-                          class={styles.epDownload}
-                          label={t('podcastShow.ariaDownload')}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void actions.downloadEpisode(ep(), show());
-                          }}
-                        >
-                          <DownloadIcon size={18} />
-                        </IconButton>
-                      }
-                    >
-                      <span class={styles.epDownloaded} aria-label={t('podcastShow.ariaDownloaded')}>
-                        <CheckIcon size={16} />
-                      </span>
-                    </Show>
+                    <HoldingButton
+                      class={styles.epDownload}
+                      holding={downloaded() ? 'owned' : download() ? 'downloading' : 'streaming'}
+                      download={download()}
+                      labels={{ streaming: t('podcastShow.ariaDownload'), owned: t('podcastShow.ariaDownloaded') }}
+                      onAct={() => void actions.downloadEpisode(ep(), show())}
+                    />
                   }
                 />
                 </Show>

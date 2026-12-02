@@ -40,30 +40,6 @@
   }
 }
 
-.epDownload,
-.epDownloaded {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-h);
-  height: var(--control-h);
-  flex-shrink: 0;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-full);
-}
-.epDownload {
-  color: var(--ink-tertiary);
-  cursor: pointer;
-}
-@media (hover: hover) and (pointer: fine) {
-.epDownload:hover {
-  color: var(--accent-ink);
-}
-}
-.epDownloaded {
-  color: var(--success);
-}
 .scroll {
   flex: 1;
   min-height: 0;
@@ -119,14 +95,12 @@
 @media (min-width: 1024px) {
 
 .epDownload,
-.epDownloaded,
 .epPlay {
     min-height: 36px;
     height: 36px;
   }
 
 .epDownload,
-.epDownloaded,
 .epPlay {
     width: 36px;
   }

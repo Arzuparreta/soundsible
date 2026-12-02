@@ -1,12 +1,13 @@
-import { createMemo, Show } from 'solid-js';
-import { actions, isDownloadingKeys, isSavedKeys, ownedTrackForKeys } from '../stores';
+import { createMemo, Match, Show, Switch } from 'solid-js';
+import { actions } from '../stores';
 import { t } from '../lib/i18n';
+import { songStatus, type SongHolding } from '../lib/songStatus';
+import type { DownloadQueueItem } from '../types/download';
 import type { SavedEntry } from '../types/music';
-import { Spinner } from './Spinner';
+import { downloadFraction } from '../lib/downloadProgress';
+import { DownloadRing } from './DownloadRing';
 import { CheckIcon, DownloadIcon, SaveIcon } from './icons';
 import styles from './CollectionButton.module.css';
-
-export type CollectionState = 'unsaved' | 'streaming' | 'downloading' | 'owned';
 
 export interface CollectionButtonProps {
   /** The song this control acts on — identity plus snapshot, from `lib/saved`. */
@@ -29,7 +30,8 @@ export interface CollectionButtonProps {
    * rows pass their own: a Deezer row has to be matched to a video first, and
    * the server may come back asking which version the user meant. */
   onDownload?: () => void;
-  /** Force the spinner while a surface-owned download is being arranged. */
+  /** A surface-owned download is being arranged: the ring turns before the
+   * queue has an item to fill it from. */
   busy?: boolean;
   /** Show a pointer tooltip. Worth it on the player surfaces, noise on rows. */
   tooltip?: boolean;
@@ -38,7 +40,7 @@ export interface CollectionButtonProps {
 /**
  * How a song is held, as one control that always offers the next step.
  *
- * ＋ → ⬇ → spinner → ✓, and nothing else. The state *is* the affordance: a
+ * ＋ → ⬇ → ring → ✓, and nothing else. The state *is* the affordance: a
  * download arrow on a row says "this one has no file" without a second icon
  * saying the same thing more quietly, which is why there is no cloud badge
  * anywhere in the app.
@@ -47,67 +49,102 @@ export interface CollectionButtonProps {
  * visible: ＋ claims the song (instant, costs nothing, streams), ⬇ makes it
  * yours on disk. The heart is not here at all — it lives on `FavouriteButton`
  * and only appears once a song has passed the first step.
+ *
+ * The state comes from `songStatus`; this component only adds the surface's
+ * own pending work (`busy`) and decides what a press does.
  */
 export function CollectionButton(props: CollectionButtonProps) {
-  const keys = createMemo(() => props.keys ?? props.entry?.keys ?? []);
-  const state = createMemo<CollectionState>(() => {
-    if (ownedTrackForKeys(keys())) return 'owned';
-    if (props.busy || isDownloadingKeys(keys())) return 'downloading';
-    return isSavedKeys(keys()) ? 'streaming' : 'unsaved';
+  const song = songStatus(() => props.keys ?? props.entry?.keys ?? []);
+  const holding = createMemo<SongHolding>(() => {
+    const held = song.holding;
+    return props.busy && held !== 'owned' ? 'downloading' : held;
   });
 
-  const label = () => {
-    switch (state()) {
-      case 'owned':
-        return t('collection.owned');
-      case 'downloading':
-        return t('collection.downloading');
-      case 'streaming':
-        return t('collection.download');
-      default:
-        return t('collection.save');
-    }
-  };
-
-  const act = (event: MouseEvent) => {
-    // Rows are buttons themselves; acting on one must not also play it.
-    event.stopPropagation();
+  const act = () => {
     const resolved = props.entry ?? props.resolveEntry?.();
     if (!resolved) return;
-    if (state() === 'unsaved') actions.toggleSaved(resolved);
-    else if (state() === 'streaming') {
+    if (holding() === 'unsaved') actions.toggleSaved(resolved);
+    else if (holding() === 'streaming') {
       if (props.onDownload) props.onDownload();
       else void actions.downloadSaved(resolved);
     }
   };
 
+  return (
+    <HoldingButton
+      holding={holding()}
+      download={holding() === 'downloading' ? song.download : null}
+      compact={props.compact}
+      class={props.class}
+      hideOwned={props.hideOwned}
+      tooltip={props.tooltip}
+      onAct={act}
+    />
+  );
+}
+
+const HOLDING_LABELS: Record<SongHolding, string> = {
+  unsaved: 'collection.save',
+  streaming: 'collection.download',
+  downloading: 'collection.downloading',
+  owned: 'collection.owned',
+};
+
+export interface HoldingButtonProps {
+  holding: SongHolding;
+  /** The queue row behind `downloading`, for the ring's percent. */
+  download?: DownloadQueueItem | null;
+  /** Per-state names for a surface whose item is not a song (an episode). */
+  labels?: Partial<Record<SongHolding, string>>;
+  compact?: boolean;
+  class?: string;
+  hideOwned?: boolean;
+  tooltip?: boolean;
+  /** Pressed while `unsaved` or `streaming`; the other two offer nothing. */
+  onAct: () => void;
+}
+
+/**
+ * The drawing of a holding, shared by every item that can be downloaded: a
+ * song through `CollectionButton`, a podcast episode directly. One slot, so
+ * the arrow, the ring and the tick replace each other in place and the row
+ * never reflows as a download moves through them.
+ */
+export function HoldingButton(props: HoldingButtonProps) {
+  const label = () => props.labels?.[props.holding] ?? t(HOLDING_LABELS[props.holding]);
   const slotClass = () =>
     `${styles.slot}${props.compact ? ` ${styles.compact}` : ''}${props.class ? ` ${props.class}` : ''}`;
 
   return (
-    <Show when={!(props.hideOwned && state() === 'owned')}>
+    <Show when={!(props.hideOwned && props.holding === 'owned')}>
       <Show
-        when={state() !== 'downloading'}
+        when={props.holding !== 'downloading'}
         fallback={
-          <span class={slotClass()}>
-            <Spinner size={props.compact ? 17 : 20} tone="download" label={t('collection.downloading')} />
+          <span class={slotClass()} data-state="downloading">
+            <DownloadRing progress={props.download ? downloadFraction(props.download) : null} size={props.compact ? 17 : 20} label={label()} />
           </span>
         }
       >
         <button
           class={slotClass()}
           type="button"
-          data-state={state()}
+          data-state={props.holding}
           // The ✓ is a statement, not an offer — deleting a file is the track
           // menu's job, and a tappable tick would be a trap next to it.
-          disabled={state() === 'owned'}
+          disabled={props.holding === 'owned'}
           aria-label={label()}
           title={props.tooltip ? label() : undefined}
-          onClick={act}
+          onClick={(event) => {
+            // Rows are buttons themselves; acting on one must not also play it.
+            event.stopPropagation();
+            props.onAct();
+          }}
         >
-          <Show when={state() === 'unsaved'}><SaveIcon /></Show>
-          <Show when={state() === 'streaming'}><DownloadIcon /></Show>
-          <Show when={state() === 'owned'}><CheckIcon /></Show>
+          <Switch>
+            <Match when={props.holding === 'unsaved'}><SaveIcon /></Match>
+            <Match when={props.holding === 'streaming'}><DownloadIcon /></Match>
+            <Match when={props.holding === 'owned'}><CheckIcon /></Match>
+          </Switch>
         </button>
       </Show>
     </Show>

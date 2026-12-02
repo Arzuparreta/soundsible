@@ -37,6 +37,7 @@ vi.mock('../stores', () => ({
   state: storeMock.state,
   actions: { syncLibrary: storeMock.syncLibrary, playTrack: storeMock.playTrack, playEpisode: vi.fn(), downloadEpisode: vi.fn() },
   isPlayingEpisode: () => false,
+  downloadForEpisode: () => null,
 }));
 vi.mock('../lib/appBar', () => ({ useAppBar: vi.fn() }));
 vi.mock('../lib/podcasts', () => ({ followPodcast: vi.fn(), shownPodcast: () => undefined }));

@@ -3715,6 +3715,41 @@ describe('library folder scan', () => {
 });
 
 describe('download queue writes', () => {
+  it('keeps a finished song downloading until the library lists its file', async () => {
+    vi.useFakeTimers();
+    try {
+      const { actions, state, applyDownloadEvent, downloadForKeys, ownedTrackForKeys, api } = await loadStore({
+        getDownloadQueue: vi.fn().mockResolvedValue({
+          queue: [{ id: 'job', status: 'downloading', video_id: 'vid', progress_percent: 80 }],
+          is_processing: true,
+        }),
+      });
+      await actions.syncLibrary();
+      await actions.loadDownloads();
+      expect(downloadForKeys(['yt:vid'])?.progress_percent).toBe(80);
+
+      api.getLibrary.mockResolvedValue({
+        tracks: [{ id: 'sha', title: 'Song', artist: 'Artist', youtube_id: 'vid' }],
+        playlists: {}, settings: {}, podcast_subscriptions: [],
+      });
+      applyDownloadEvent({ id: 'job', status: 'completed', track: { id: 'sha', title: 'Song', artist: 'Artist' } } as never);
+
+      // The engine has the file; this tab has not listed it yet. Neither the
+      // queue nor the library holds the song, and it must not offer ⬇ again.
+      expect(state.downloads.queue).toEqual([]);
+      expect(ownedTrackForKeys(['yt:vid'])).toBeNull();
+      expect(downloadForKeys(['yt:vid'])?.status).toBe('completed');
+
+      await vi.advanceTimersByTimeAsync(2000);
+
+      expect(ownedTrackForKeys(['yt:vid'])?.id).toBe('sha');
+      expect(downloadForKeys(['yt:vid'])).toBeNull();
+      expect(state.downloads.landing).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps a row the socket updated while a queue snapshot was in flight', async () => {
     let respond: (value: unknown) => void = () => {};
     const { actions, state, applyDownloadEvent, api } = await loadStore({
