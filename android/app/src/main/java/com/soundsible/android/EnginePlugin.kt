@@ -39,6 +39,7 @@ class EnginePlugin : Plugin() {
     @PluginMethod fun deviceName(call: PluginCall) { call.resolve(JSObject().put("name", DeviceName.get(context))) }
     /** Opens the camera for a pairing code; the scanned text goes back to the WebView, which validates it before any request. */
     @PluginMethod fun scanPairing(call: PluginCall) {
+        if (!connection.station) { call.reject("Station library is inactive.", "STATION_ONLY"); return }
         val intent = android.content.Intent(context, PairingScanActivity::class.java)
             .putExtra(PairingScanActivity.EXTRA_HINT, call.getString("hint")).putExtra(PairingScanActivity.EXTRA_CLOSE, call.getString("close"))
         try { startActivityForResult(call, intent, "pairingScanned") }
@@ -61,8 +62,12 @@ class EnginePlugin : Plugin() {
         }
     }
     @PluginMethod fun clear(call: PluginCall) {
-        connection.clearSession(call.getBoolean("forget", false) == true)
-        call.resolve(result())
+        try {
+            connection.clearSession(call.getBoolean("forget", false) == true)
+            call.resolve(result())
+        } catch (_: IllegalArgumentException) {
+            call.reject("Station library is inactive.", "STATION_ONLY")
+        }
     }
     @PluginMethod fun cancel(call: PluginCall) { val id = namespace + ":" + (call.getString("id") ?: ""); ImportFiles.cancel(id); connection.cancel(id); call.resolve() }
     @PluginMethod fun request(call: PluginCall) {
@@ -137,6 +142,30 @@ class EnginePlugin : Plugin() {
                             (payload?.opt("reason") as? String)?.let { data.put("reason", it) }
                             for (key in listOf("generated_at", "limit")) (payload?.opt(key) as? Number)?.let { data.put(key, it) }
                             for (key in listOf("browse_error", "error")) (payload?.opt(key) as? Boolean)?.let { data.put(key, it) }
+                            message.put("data", data)
+                        }
+                        if (event == "downloader_update") {
+                            val payload = args.firstOrNull() as? org.json.JSONObject ?: return@on
+                            val id = payload.opt("id") as? String ?: return@on
+                            val data = JSObject().put("id", id)
+                            for (key in listOf("status", "source_type", "song_str", "video_id", "display_title",
+                                "display_artist", "thumbnail_url", "podcast_title", "podcast_show_title", "speed",
+                                "eta", "phase", "error", "error_kind", "error_message")) {
+                                (payload.opt(key) as? String)?.let { data.put(key, it) }
+                            }
+                            for (key in listOf("duration_sec", "progress_percent", "total_bytes")) {
+                                (payload.opt(key) as? Number)?.let { data.put(key, it) }
+                            }
+                            if (payload.has("progress_percent") && payload.isNull("progress_percent")) {
+                                data.put("progress_percent", org.json.JSONObject.NULL)
+                            }
+                            payload.optJSONObject("track")?.let { row ->
+                                val track = JSObject()
+                                for (key in listOf("id", "title", "artist", "youtube_id")) {
+                                    (row.opt(key) as? String)?.let { track.put(key, it) }
+                                }
+                                data.put("track", track)
+                            }
                             message.put("data", data)
                         }
                         bridge.execute { if (epoch == connection.generation && socket === next) notifyListeners("engineEvent", message) }

@@ -6,6 +6,8 @@ import { MusicLink } from '../components/MusicLinks';
 import { navigationItems, libraryViews } from '../components/primaryNavigation';
 import { registerPrimaryScroll } from '../lib/scrollHistory';
 import { reselectPrimaryTab } from '../lib/tabNavigation';
+import { hasPlayerFeature, playerPlatform, supportsDestination } from '../lib/playerPlatform';
+import { PlusIcon } from '../components/icons';
 import { t } from '../lib/i18n';
 import { Section, sectionLayout } from '../design/Section';
 import styles from './Home.module.css';
@@ -23,7 +25,7 @@ function legacySavedTarget(saved: unknown): string | undefined {
 export default function Home() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const redirectTo = () => legacySavedTarget(params.saved);
+  const redirectTo = () => !hasPlayerFeature('stationCatalog') ? undefined : legacySavedTarget(params.saved);
   createEffect(() => {
     const target = redirectTo();
     if (target) navigate(target, { replace: true });
@@ -35,15 +37,16 @@ export default function Home() {
   return (
     <Show when={!redirectTo()}>
       <div class="view">
-        <ViewHeader title={t('nav.home')} onTitleTap={() => reselectPrimaryTab('/')} />
+        <ViewHeader title={t('nav.home')} onTitleTap={() => reselectPrimaryTab('/')}
+          barActions={playerPlatform()?.importAudio ? [{ label: t('standalone.import'), icon: () => <PlusIcon />,
+            prominent: true, onSelect: () => playerPlatform()?.importAudio?.() }] : undefined} />
         <div class={`${styles.body} ${sectionLayout.stack}`} ref={element => registerPrimaryScroll(element)} data-primary-scroll>
           <Section title={t('savedEntities.library')}>
-            <div class={styles.shortcuts}><For each={shortcuts}>{item =>
+            <div class={styles.shortcuts}><For each={shortcuts.filter(item => supportsDestination(item.href))}>{item =>
               <MusicLink path={item.href} class={styles.shortcut}><span aria-hidden="true">{item.icon()}</span>{item.label()}</MusicLink>
             }</For></div>
           </Section>
-          <SavedEntities />
-          <HomeNewReleases />
+          <Show when={hasPlayerFeature('stationCatalog')}><SavedEntities /><HomeNewReleases /></Show>
         </div>
       </div>
     </Show>

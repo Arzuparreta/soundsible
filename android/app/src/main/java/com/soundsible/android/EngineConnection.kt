@@ -21,12 +21,35 @@ class EngineConnection(private val context: Context) {
     val offline: OfflineStore get() = OfflineStore.shared(context)
     private val prefs = context.getSharedPreferences("engine", Context.MODE_PRIVATE)
     private val lock = Any()
-    @Volatile var generation = 0L
-        private set
+    private data class Scope(val mode: AppMode, val generation: Long)
+    // An existing installation and a fresh station form both use the station path.
+    @Volatile private var scope = Scope(
+        if (prefs.getString("mode", null) == "device") AppMode.DEVICE else AppMode.STATION, 0,
+    )
+    internal val mode get() = scope.mode
+    internal val station get() = mode == AppMode.STATION
+    val generation get() = scope.generation
     @Volatile var origin = prefs.getString("origin", "") ?: ""
         private set
     private var cookie: Cookie? = null
     private val cancelled = ConcurrentHashMap<String, Long>()
+    private val externalCalls = ConcurrentHashMap.newKeySet<Call>()
+    internal fun permitsStation(epoch: Long): Boolean = scope.let { it.mode == AppMode.STATION && it.generation == epoch }
+
+    /** Public media and relay transport never inherits credentials from Core. */
+    internal fun externalClient(epoch: Long): OkHttpClient.Builder = OkHttpClient.Builder()
+        .followRedirects(false).followSslRedirects(false)
+        .addInterceptor { chain ->
+            if (!permitsStation(epoch)) throw java.io.IOException("STALE_SESSION")
+            chain.proceed(chain.request())
+        }.eventListener(object : okhttp3.EventListener() {
+            override fun callStart(call: Call) {
+                externalCalls.add(call)
+                if (!permitsStation(epoch)) call.cancel()
+            }
+            override fun callEnd(call: Call) { externalCalls.remove(call) }
+            override fun callFailed(call: Call, ioe: java.io.IOException) { externalCalls.remove(call) }
+        })
     private val calls = ConcurrentHashMap<String, Call>()
     var onReset: () -> Unit = {}
     val resetListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
@@ -43,7 +66,7 @@ class EngineConnection(private val context: Context) {
     }
     val client: OkHttpClient get() = synchronized(lock) { transport(origin, generation) }
     private fun transport(selected: String, epoch: Long): OkHttpClient = synchronized(lock) {
-        require(selected == origin && epoch == generation) { "STALE_SESSION" }
+        require(station && selected == origin && epoch == generation) { "STALE_SESSION" }
         activeTransport?.takeIf { it.origin == selected && it.generation == epoch }?.let { return@synchronized it.client }
         activeTransport?.client?.let(::retireTransport)
         buildTransport(selected, epoch).also { activeTransport = Transport(selected, epoch, it) }
@@ -60,7 +83,7 @@ class EngineConnection(private val context: Context) {
                 // unchecked exceptions here can terminate the application.
                 if (req.url.scheme != target.scheme || req.url.host != target.host || req.url.port != target.port)
                     throw java.io.IOException("ENGINE_ORIGIN_ONLY")
-                if (origin != selected || generation != epoch) throw java.io.IOException("STALE_SESSION")
+                if (!permitsStation(epoch) || origin != selected) throw java.io.IOException("STALE_SESSION")
                 // Android denies general cleartext. Only this reserved routing
                 // alias has an OS exception; DNS below pins it to private addresses
                 // of the explicitly selected engine. Host remains the real server.
@@ -85,7 +108,26 @@ class EngineConnection(private val context: Context) {
         }
     }
 
+    /** Invalidate work without changing the configured origin, cookie or completed copies. */
+    internal fun selectMode(next: AppMode) {
+        val changed = synchronized(lock) {
+            if (mode == next) return@synchronized false
+            check(prefs.edit().putString("mode", next.name.lowercase()).commit()) { "APP_MODE_STORAGE" }
+            resetLocked(next)
+            true
+        }
+        if (changed && next == AppMode.DEVICE) {
+            // The mode is already durable and the transport is fenced. A storage
+            // failure here must not leave the UI mounted to the inactive station.
+            runCatching { offline.interrupt() }.onFailure {
+                android.util.Log.w("SoundsibleMode", "Could not mark interrupted downloads", it)
+            }
+        }
+    }
+
     fun configure(input: String): Long {
+        require(station) { "STATION_ONLY" }
+        val epoch = generation
         val url = input.toHttpUrlOrNull() ?: error("INVALID_SERVER")
         require(url.encodedUsername.isEmpty() && url.encodedPassword.isEmpty() && url.encodedPath == "/" &&
             url.query == null && url.fragment == null) { "ORIGIN_ONLY" }
@@ -93,6 +135,7 @@ class EngineConnection(private val context: Context) {
         val next = url.toString().removeSuffix("/")
         val previous = origin
         val result = synchronized(lock) {
+            require(station && epoch == generation) { "STALE_SESSION" }
             resetLocked()
             if (next != origin) { cookie = null; prefs.edit().remove("session").apply() }
             origin = next
@@ -104,16 +147,18 @@ class EngineConnection(private val context: Context) {
     }
 
     fun clearSession(forget: Boolean = false) { synchronized(lock) {
+        require(station) { "STATION_ONLY" }
         resetLocked()
         cookie = null
         prefs.edit().remove("session").apply()
         if (forget) { origin = ""; prefs.edit().remove("origin").apply() }
     }; offline.clear() }
 
-    private fun resetLocked() {
-        generation++
+    private fun resetLocked(next: AppMode = mode) {
+        scope = Scope(next, generation + 1)
         activeTransport?.client?.let(::retireTransport)
         activeTransport = null
+        externalCalls.forEach(Call::cancel)
         calls.values.forEach { it.cancel() }
         calls.clear()
         onReset()
@@ -131,7 +176,7 @@ class EngineConnection(private val context: Context) {
 
     fun cookieHeader(epoch: Long): String? = synchronized(lock) {
         require(epoch == generation) { "STALE_SESSION" }
-        cookie?.takeIf { it.expiresAt > System.currentTimeMillis() && (!it.secure || origin.startsWith("https://")) }?.let { "${it.name}=${it.value}" }
+        cookie?.takeIf { station && it.expiresAt > System.currentTimeMillis() && (!it.secure || origin.startsWith("https://")) }?.let { "${it.name}=${it.value}" }
     }
 
     /** Native-only session identity: binds transient file grants even before a profile response arrives. */
@@ -141,12 +186,21 @@ class EngineConnection(private val context: Context) {
 
     fun execute(path: String, method: String, body: RequestBody?, headers: Map<String, String>,
                 epoch: Long, id: String, timeout: Long): Response {
+        return perform(path, method, body, headers, epoch, id, timeout) { it }
+    }
+
+    /** Keep the call registered while a WebView resource body is read. */
+    fun <T> readResource(path: String, epoch: Long, read: (Response) -> T): T =
+        perform(path, "GET", null, emptyMap(), epoch, "cover-${System.nanoTime()}", 8000) { it.use(read) }
+
+    private fun <T> perform(path: String, method: String, body: RequestBody?, headers: Map<String, String>,
+                            epoch: Long, id: String, timeout: Long, consume: (Response) -> T): T {
         require(path.startsWith("/api/") && !path.contains('\\')) { "API_PATH_ONLY" }
         require(method in setOf("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"))
         val request: Request
         val selected: String
         synchronized(lock) {
-            require(epoch == generation && origin.isNotEmpty()) { "STALE_SESSION" }
+            require(station && epoch == generation && origin.isNotEmpty()) { "STALE_SESSION" }
             selected = origin
             val url = (selected + path).toHttpUrl()
             require(url.encodedPath.startsWith("/api/"))
@@ -180,7 +234,7 @@ class EngineConnection(private val context: Context) {
                         editor.apply()
                     }
             }
-            return response
+            return consume(response)
         } finally { calls.remove(id, call); cancelled.remove(id) }
     }
 

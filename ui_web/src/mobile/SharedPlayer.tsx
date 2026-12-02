@@ -1,10 +1,9 @@
 import { batch, createEffect, createSignal, onCleanup, type Accessor, type Component } from 'solid-js';
 import { reconcile } from 'solid-js/store';
-import { PlayerRoutes } from '../AuthenticatedPlayer';
 import { bindNativeSession, type User } from '../lib/session';
-import { playerPlatform, setPlayerPlatform } from '../lib/playerPlatform';
+import { playerPlatform } from '../lib/playerPlatform';
 import { invalidateLibrarySync } from '../stores/library';
-import { actions, disposeStore, initNativeStore, nowPlayingOpen, setNowPlayingOpen, setResumeState, setState } from '../stores';
+import { actions, setResumeState, setState } from '../stores';
 import type { PlayerActions } from '../stores/contracts';
 import type { RemotePlaybackState } from '../lib/api';
 import type { ProgramCommand, ProgramState } from '../lib/program/runtime';
@@ -12,13 +11,13 @@ import type { CatalogAlbum, Track } from '../types/music';
 import { syncSavedEntities } from '../lib/savedEntities';
 import { cancelCatalogResolve } from '../lib/catalogItem';
 import { endDjErrand } from '../lib/djErrand';
-import { registerNativeBack } from './backNavigation';
 import { availableLibrary, availableProgram, offlineCatalog, type OfflineState } from './offline';
-import { createNativeProgramStore } from './programStore';
+import NativePlayerShell, { type NativeInstallation } from './NativePlayerShell';
 import type { NativeDeviceState } from './devices';
 
 export default function SharedPlayer(props: {
   account: User;
+  installation: NativeInstallation;
   program: Accessor<ProgramState | null>;
   execute(command: ProgramCommand): Promise<void>;
   connected: Accessor<boolean>;
@@ -27,7 +26,7 @@ export default function SharedPlayer(props: {
   device: Accessor<NativeDeviceState | null>;
   resumeOffer: Accessor<RemotePlaybackState | null>;
   overrides: Partial<PlayerActions>;
-  platform: Omit<NonNullable<ReturnType<typeof playerPlatform>>, 'offlineAlbums'>;
+  platform: Omit<NonNullable<ReturnType<typeof playerPlatform>>, 'clientAlbums'>;
   live: Component;
   leave(): Promise<void>;
   /** The account changed its name, username or password. */
@@ -35,15 +34,12 @@ export default function SharedPlayer(props: {
 }) {
   onCleanup(bindNativeSession(props.account, props.leave, props.accountChanged));
   const [offlineAlbums, setOfflineAlbums] = createSignal<CatalogAlbum[]>([]);
-  setPlayerPlatform({ ...props.platform, offlineAlbums });
   onCleanup(() => {
     cancelCatalogResolve();
     endDjErrand(false);
-    setPlayerPlatform(undefined);
-    disposeStore();
   });
 
-  const program = createNativeProgramStore({
+  const program = {
     program: props.program,
     execute: props.execute,
     available(tracks: Track[], index: number) {
@@ -51,8 +47,7 @@ export default function SharedPlayer(props: {
       const copies = props.offline();
       return copies ? availableProgram(tracks, index, copies) : { tracks: [], index: -1 };
     },
-  });
-  initNativeStore({ ...program, ...props.overrides });
+  };
 
   let lastOffline = false;
   createEffect(() => {
@@ -90,16 +85,7 @@ export default function SharedPlayer(props: {
     void actions.loadDownloads();
     void syncSavedEntities();
   });
-  registerNativeBack(() => {
-    if (nowPlayingOpen()) {
-      setNowPlayingOpen(false);
-      return true;
-    }
-    if (window.location.hash && window.location.hash !== '#/') {
-      window.history.back();
-      return true;
-    }
-    return false;
-  });
-  return <PlayerRoutes live={props.live} />;
+  return <NativePlayerShell program={program} actions={props.overrides}
+    platform={{ ...props.platform, clientAlbums: () => props.disconnected() ? offlineAlbums() : undefined }}
+    installation={props.installation} live={props.live} />;
 }

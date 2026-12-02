@@ -110,6 +110,13 @@ object ProgramQueue {
     /** Called on the service's player looper: validate actual queue, then mutate it once. */
     fun edit(player: Player, connection: EngineConnection, args: Bundle, beforeRetry: () -> Unit = {}, resume: (MediaItem) -> Long = { 0 }, manualInsertion: Int? = null, protectedThrough: Int? = null, editBlock: ((String, Int, Int) -> Unit)? = null) {
         require(args.getLong("generation", -1) == connection.generation && (connection.cookieHeader(connection.generation) != null || connection.offline.canUse(connection.generation)))
+        edit(player, args, { rows -> items(connection, rows, programToken(player), lane = "manual") },
+            beforeRetry, resume, manualInsertion, protectedThrough, editBlock)
+    }
+
+    fun edit(player: Player, args: Bundle, additionsFor: (JSONArray) -> List<MediaItem>,
+        beforeRetry: () -> Unit = {}, resume: (MediaItem) -> Long = { 0 }, manualInsertion: Int? = null,
+        protectedThrough: Int? = null, editBlock: ((String, Int, Int) -> Unit)? = null) {
         require(args.getString("queueToken") == token(player))
         val action = args.getString("action")
         if (action == "clearManual" || action == "clearContext") {
@@ -134,7 +141,7 @@ object ProgramQueue {
             }
             val rows = JSONArray(args.getString("tracks") ?: error("NO_TRACKS"))
             require(rows.length() in 1..(LIMIT - player.mediaItemCount))
-            val additions = items(connection, rows, programToken(player), lane = "manual") // Validate the entire payload before changing the player.
+            val additions = additionsFor(rows) // Validate the entire payload before changing the player.
             if (empty) player.pause() // stop/clear can leave playWhenReady set; adding must never autoplay.
             player.addMediaItems(insertion, additions)
             if (empty) player.prepare()

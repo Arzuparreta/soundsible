@@ -15,7 +15,7 @@ import { LOCALES } from './i18n';
  */
 
 /** What an account or install must have for a setting to be offered at all. */
-export type SettingRequirement = 'admin' | 'sharedLinks';
+export type SettingRequirement = 'admin' | 'sharedLinks' | 'station';
 
 export interface SettingDescriptor {
   /** The row's anchor: `data-setting` in the DOM, unique across the catalog. */
@@ -42,6 +42,11 @@ export interface SectionCatalog {
 }
 
 export const SETTINGS_CATALOG = {
+  'library-mode': {
+    title: 'standalone.libraryMode',
+    blurb: 'standalone.libraryModeHint',
+    settings: [{ id: 'switch-library', label: 'standalone.switchLibraryAction', aliases: ['standalone.libraryModeHint'] }],
+  },
   account: {
     title: 'account.title',
     blurb: 'settings.blurb.account',
@@ -359,10 +364,10 @@ export const SETTINGS_CATALOG = {
     title: 'settings.about',
     blurb: 'settings.blurb.about',
     settings: [
-      { id: 'engine-status', label: 'settings.engineLabel', aliases: ['settings.connection'] },
+      { id: 'engine-status', requires: 'station', label: 'settings.engineLabel', aliases: ['settings.connection'] },
       { id: 'version', label: 'brand.soundsible', aliases: ['settings.searchAliases.version'] },
-      { id: 'check-updates', label: 'updates.check' },
-      { id: 'design-system', label: 'settings.viewDesign' },
+      { id: 'check-updates', requires: 'station', label: 'updates.check' },
+      { id: 'design-system', requires: 'station', label: 'settings.viewDesign' },
     ],
   },
 } as const satisfies Record<string, SectionCatalog>;
@@ -374,7 +379,7 @@ export type SettingAnchor =
   (typeof SETTINGS_CATALOG)[SettingsSectionId]['settings'][number]['id'];
 
 /** Which requirements the signed-in account and this install meet. */
-export type SettingCapabilities = Record<SettingRequirement, boolean>;
+export type SettingCapabilities = Record<Exclude<SettingRequirement, 'station'>, boolean> & { station?: boolean };
 
 export function sectionCatalog(
   id: string,

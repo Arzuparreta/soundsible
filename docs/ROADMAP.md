@@ -135,8 +135,9 @@ Soundsible's own device roadmap.
 
 ## Product boundaries
 
-- **Server-based service.** A standalone client that needs no Soundsible server
-  is outside scope. The server may run on the same machine as the player.
+- **Self-hosted station and Android phone library.** The station may run on
+  the same machine as the player. Android can also play a private collection
+  imported on the phone without a station.
 - **Self-hosted.** A hosted Soundsible subscription service is not planned.
 - **Music and existing podcast support.** Video is outside scope.
 - **Metadata-led organisation.** Folder-tree browsing is not planned.

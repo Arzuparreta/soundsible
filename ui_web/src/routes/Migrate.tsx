@@ -6,7 +6,7 @@ export default function Migrate() {
   const navigate = useNavigate();
   const native = playerPlatform();
   return <MigrateView onOpenPlaylists={() => navigate('/playlists')}
-    available={native ? () => !native.offlineOnly() : undefined}
+    available={native ? () => native.clientAlbums() === undefined : undefined}
     stationAddress={native ? () => new URL('/migrate', native.origin()).href : undefined}
     chooseUpload={native?.chooseImport} />;
 }

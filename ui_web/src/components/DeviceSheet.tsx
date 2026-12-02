@@ -106,7 +106,7 @@ export function openPlayOnDevice(track: Track): void {
 /** The device sheet (control another device, move the music) is loaded on use. */
 export function openConnect(): void {
   const native = playerPlatform();
-  if (native) native.openDevices();
+  if (native) native.openDevices?.();
   else void import('./webConnect').then(m => m.openWebConnectSheet());
 }
 

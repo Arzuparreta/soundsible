@@ -1,3 +1,4 @@
+import { hasPlayerFeature } from '../lib/playerPlatform';
 import { PodcastSkipIcon } from './PodcastSkipIcon';
 import { AlbumLink, ArtistLinks } from './MusicLinks';
 import { trackMusic } from '../lib/musicNavigation';
@@ -88,7 +89,7 @@ export function PlayerStage(props: {
     }
   };
   const [desktopLyrics, setDesktopLyrics] = createSignal(readDesktopLyrics());
-  const desktopLyricsActive = createMemo(() => desktopLyrics() && !podcast());
+  const desktopLyricsActive = createMemo(() => hasPlayerFeature('lyrics') && desktopLyrics() && !podcast());
   const loading = createMemo(() => player().playback.isLoading);
   const loadFailed = createMemo(() => player().playback.loadError);
   // Seeking another device is one command on release; until then the bar holds the drag.
@@ -177,11 +178,11 @@ export function PlayerStage(props: {
             selected: player().playback.repeat !== 'off',
             onSelect: () => player().actions.cycleRepeat(),
           },
-          {
+          ...(hasPlayerFeature('radio') ? [{
             icon: menuIcons.radio(),
             label: player().playback.radioMode ? t('nowPlaying.stopRadioTitle') : t('trackActions.startRadio'),
             onSelect: () => player().playback.radioMode ? void onStopRadio() : void player().actions.startRadio(current),
-          },
+          }] : []),
         ] : []),
         ...buildTrackMenu(current, {
           music: trackMusic(current, 'discover'),
@@ -400,7 +401,7 @@ export function PlayerStage(props: {
                     queue/route, radio and volume in PlayerSurface's persistent
                     bottom dock so they stay reachable across every view. */}
                 <div class={styles.actionsBar} data-stage-actions="" data-lyrics-morph="">
-                  <Show when={!podcast()}>
+                  <Show when={hasPlayerFeature('lyrics') && !podcast()}>
                     <Control
                       class={`${styles.actBtn} ${styles.desktopLyricsToggle}`}
                       classList={{ [styles.actOn]: desktopLyricsActive() }}
@@ -413,7 +414,7 @@ export function PlayerStage(props: {
                     </Control>
                   </Show>
 
-                  <Show when={props.mode === 'now-playing' && !podcast()}>
+                  <Show when={hasPlayerFeature('radio') && props.mode === 'now-playing' && !podcast()}>
                     <Control
                       class={`${styles.actBtn} ${styles.radioAction}`}
                       classList={{

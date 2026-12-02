@@ -1,6 +1,27 @@
 import type { Dict } from './en';
 
 export const es: Dict = {
+  standalone: {
+    switchLibraryAction: 'Cambiar de biblioteca',
+    stationLink: 'Abrir en la biblioteca de la estación',
+    stationLinkHint: 'Cambia a la biblioteca de la estación para usar este enlace de Soundsible.',
+    returnToStation: 'Usar la biblioteca de la estación',
+    switchStationConfirm: 'Se detendrán la reproducción, las sesiones en directo y las descargas en curso en este teléfono. Se conservan la sesión y las copias completadas.',
+    emptyLibrary: 'Importa audio para empezar tu biblioteca del teléfono.',
+    libraryMode: 'Origen de la biblioteca',
+    libraryModeHint: 'Cambia entre la estación y la música de este teléfono',
+    stationActive: 'Biblioteca de la estación activa',
+    deviceActive: 'Música de este teléfono activa',
+    switchToDevice: 'Usar la música de este teléfono',
+    switchToStation: 'Conectar a una estación',
+    switchConfirm: 'Al cambiar de biblioteca se detiene la reproducción.',
+    import: "Importar audio",
+    imported: "Archivos de audio importados: {count}",
+    importFailed: "No se pudieron importar {count} archivos de audio",
+    alreadyImported: "Esos archivos ya están en tu biblioteca",
+    libraryFailed: "No se pudo actualizar la biblioteca local",
+    playbackFailed: "Reproducción no disponible",
+  },
   android: {
     offlineAvailable: "Disponible sin conexión",
     offlineRemove: "Quitar de este dispositivo",

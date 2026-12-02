@@ -22,7 +22,7 @@ class OfflinePlugin : Plugin() {
     @PluginMethod fun command(call: PluginCall) {
         if (closed) { unavailable(call); return }
         activity.runOnUiThread {
-            if (closed) { unavailable(call); return@runOnUiThread }
+            if (closed || !EngineConnection.shared(context).station) { unavailable(call); return@runOnUiThread }
             val prefs = context.getSharedPreferences("soundsible-notifications", android.content.Context.MODE_PRIVATE)
             if (call.getString("action") == "prepare" && android.os.Build.VERSION.SDK_INT >= 33 &&
                 getPermissionState("notifications") != PermissionState.GRANTED && !prefs.getBoolean("asked", false)) {
@@ -36,12 +36,12 @@ class OfflinePlugin : Plugin() {
     }
     // Grant or denial only changes notification visibility, never the copy operation.
     @PermissionCallback private fun notificationsAnswered(call: PluginCall) { execute(call) }
-    private fun unavailable(call: PluginCall) { call.reject("Offline bridge closed.", "OFFLINE_FAILED") }
+    private fun unavailable(call: PluginCall) { call.reject("Station downloads are unavailable.", "OFFLINE_FAILED") }
     private fun execute(call: PluginCall) {
         if (closed) { unavailable(call); return }
         try {
             executor.execute work@{
-                if (closed) { unavailable(call); return@work }
+                if (closed || !EngineConnection.shared(context).station) { unavailable(call); return@work }
                 try {
                     val store=OfflineStore.shared(context)
                     if (observed == null) {
@@ -53,6 +53,7 @@ class OfflinePlugin : Plugin() {
                     when(call.getString("action")) {
                         "prepare" -> {
                             store.prepare(epoch,call.getArray("tracks") ?: error("tracks"),call.getObject("playlists") ?: JSONObject())
+                            require(EngineConnection.shared(context).station)
                             try { ContextCompat.startForegroundService(context,Intent(context,OfflineService::class.java)) }
                             catch (error: Exception) { store.interrupt(); throw error }
                         }

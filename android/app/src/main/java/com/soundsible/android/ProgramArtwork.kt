@@ -16,11 +16,14 @@ import java.util.concurrent.TimeUnit
 
 /** Private, generation-bound artwork. No public fetch fallback or disk cache or cache across accounts. */
 @UnstableApi
-class ProgramArtwork(private val connection: EngineConnection) : BitmapLoader, AutoCloseable {
+class ProgramArtwork @JvmOverloads constructor(private val connection: EngineConnection, private val deviceArtwork: ((String) -> java.io.File?)? = null) : BitmapLoader, AutoCloseable {
     companion object {
         const val MAX_BYTES = 2 * 1024 * 1024
         const val MAX_PIXELS = 16L * 1024 * 1024
         const val MAX_EDGE = 640
+        const val DEVICE_SCHEME = "soundsible-device-artwork"
+        fun deviceUri(epoch: Long, id: String): Uri =
+            Uri.Builder().scheme(DEVICE_SCHEME).authority(epoch.toString()).appendPath(id).build()
         @JvmOverloads fun uri(epoch: Long, id: String, revision: String? = null): Uri = Uri.Builder().scheme("soundsible-artwork")
             .authority(epoch.toString()).appendPath(id).apply { if (revision != null) { require(Regex("^[a-f0-9-]{36}$").matches(revision)); appendQueryParameter("revision", revision) } }.build()
     }
@@ -42,7 +45,7 @@ class ProgramArtwork(private val connection: EngineConnection) : BitmapLoader, A
         // Sidecars override embedded art without rewriting the audio file.
         // An expired private URI must fail rather than expose stale embedded art.
         val uri = metadata.artworkUri
-        if (uri?.scheme == "soundsible-artwork") return loadBitmap(uri)
+        if (uri != null && (uri.scheme == "soundsible-artwork" || uri.scheme == DEVICE_SCHEME)) return loadBitmap(uri)
         return metadata.artworkData?.let(::decodeBitmap) ?: uri?.let(::loadBitmap)
     }
     override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> = synchronized(lock) {
@@ -50,6 +53,12 @@ class ProgramArtwork(private val connection: EngineConnection) : BitmapLoader, A
         val epoch = uri.authority?.toLongOrNull() ?: -1
         val id = uri.pathSegments.singleOrNull() ?: ""
         val result = submit(epoch) { future ->
+            if (uri.scheme == DEVICE_SCHEME) {
+                require(!connection.station && uri.query == null && uri.fragment == null)
+                val file = requireNotNull(deviceArtwork?.invoke(id))
+                require(file.length() in 1..MAX_BYTES.toLong())
+                return@submit decode(file.readBytes())
+            }
             val validRevision = uri.query == null || (uri.queryParameterNames == setOf("revision") && uri.getQueryParameters("revision").size == 1 && Regex("^[a-f0-9-]{36}$").matches(uri.getQueryParameter("revision") ?: ""))
             require(uri.scheme == "soundsible-artwork" && validRevision && uri.fragment == null && id.isNotBlank() && id.length <= 512)
             val selected = connection.origin

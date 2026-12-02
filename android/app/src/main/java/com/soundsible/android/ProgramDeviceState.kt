@@ -119,9 +119,10 @@ internal object ProgramDeviceState {
         djPhase: String = "idle",
         mixing: Boolean = true,
     ): JSONObject? {
+        val routeSnapshot = dj.routeSnapshotOrNull() ?: return null
         val body = snapshot(player) ?: return null
         val session = body.getJSONObject("session"); val queue = session.getJSONArray("queue")
-        val route = dj.routeSnapshot().rows.associateBy { it.item.mediaMetadata.extras?.getString(ProgramQueue.KEY) }
+        val route = routeSnapshot.rows.associateBy { it.item.mediaMetadata.extras?.getString(ProgramQueue.KEY) }
         val plan = JSONObject()
         for (i in 0 until queue.length()) {
             val entry = queue.getJSONObject(i); val key = entry.getString("queueId"); val native = route[key] ?: continue

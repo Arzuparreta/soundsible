@@ -14,6 +14,7 @@ import { reselectPrimaryTab } from './tabNavigation';
  * signing out reloads the page.
  */
 const visited = new Map<string, { last: string; root?: string }>();
+export function clearTabMemory() { visited.clear(); }
 
 export function rememberTabLocation(pathname: string, search: string): void {
   const group = primaryDestination(pathname);

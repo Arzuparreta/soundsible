@@ -2,7 +2,7 @@
 
 [Back to guides](README.md)
 
-Android client for your Soundsible server: library, search/acquisition,
+The station library connects to your Soundsible server and offers library, search/acquisition,
 playlists, podcasts, Radio/Autoplay, NORMAL, DJ with native mixing, Live,
 Android Auto and explicit offline copies of music.
 
@@ -24,6 +24,21 @@ for that account and can be revoked from Devices. To listen offline,
 choose “Available offline” in the menu of acquired music and check that
 the copies are ready before disconnecting. Logging out removes those copies.
 
+## Music on this phone
+
+Choose “Use music on this phone” from the connection screen or **Settings →
+Library source**. Use **Import audio** to select music. Soundsible keeps a
+private copy and saves phone playlists and favourites on the device. Playback
+works without a network connection. The phone library restores its queue and
+position paused when you return.
+
+Choose **Use the station library** in **Settings → Library source** to switch
+back, or **Connect to a station** to set one up for the first time. Switching
+stops playback and keeps both libraries, your station sign-in and completed
+offline copies. The phone library covers imported music. Discovery,
+acquisition, podcasts, Radio, DJ, Live and Android Auto browsing are station
+features.
+
 ## Compatibility and limits
 
 Requires Android 8 (API 26) or later and Android System WebView 120 or later.
@@ -34,8 +49,8 @@ provider), then close and reopen Soundsible. The initial evidence is from an
 API 36 emulator; other Android versions are not presented as physically verified.
 Services, transport, PCM, controls, restarts and updates are validated.
 Physical listening, Bluetooth and specific cars remain pending for beta.
-The fixtures do not test all public providers. A Soundsible server is
-required; there is no server embedded in the phone.
+The fixtures do not test all public providers. The app connects to an
+existing server when using the station library.
 
 ## Permissions
 

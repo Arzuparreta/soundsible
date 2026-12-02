@@ -1,5 +1,26 @@
 /** Canonical English dictionary — also the source of the `Dict` type. */
 export const en = {
+  standalone: {
+    switchLibraryAction: 'Switch library',
+    stationLink: 'Open in the station library',
+    stationLinkHint: 'Switch to the station library to use this Soundsible link.',
+    returnToStation: 'Use the station library',
+    switchStationConfirm: 'Playback, Live and downloads in progress on this phone will stop. Your sign-in and completed copies stay available.',
+    emptyLibrary: 'Import audio to start your phone library.',
+    libraryMode: 'Library source',
+    libraryModeHint: 'Switch between the station and music on this phone',
+    stationActive: 'Using the station library',
+    deviceActive: 'Using music on this phone',
+    switchToDevice: 'Use music on this phone',
+    switchToStation: 'Connect to a station',
+    switchConfirm: 'Switching libraries stops the current playback.',
+    import: "Import audio",
+    imported: "Imported {count} audio files",
+    importFailed: "Could not import {count} audio files",
+    alreadyImported: "Those files are already in your library",
+    libraryFailed: "Could not update the local library",
+    playbackFailed: "Playback unavailable",
+  },
   android: {
     offlineAvailable: "Available offline",
     offlineRemove: "Remove from this device",

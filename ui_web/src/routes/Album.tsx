@@ -37,7 +37,7 @@ import { navigateBackOr, registerPrimaryScroll } from '../lib/scrollHistory';
 import { CollectionRows, WHOLE_LIST_ROWS } from '../components/CollectionView';
 import { EntityTrackList } from '../components/EntityTrackList';
 import { tabRoot } from '../lib/tabMemory';
-import { playerPlatform } from '../lib/playerPlatform';
+import { hasPlayerFeature, playerPlatform } from '../lib/playerPlatform';
 
 type ViewMode = 'discover' | 'library';
 
@@ -54,7 +54,7 @@ export default function Album() {
   const title = createMemo(() => decodeArtistName(params.name));
   const viewParams = createMemo(() => parseViewParams(searchParams as Record<string, string | undefined>));
   const artistName = createMemo(() => (searchParams as Record<string, string | undefined>).artist || '');
-  const offline = () => playerPlatform()?.offlineOnly() ?? false;
+  const offline = () => playerPlatform()?.clientAlbums() !== undefined;
 
   let aborter: AbortController | undefined;
 
@@ -110,7 +110,7 @@ export default function Album() {
   const membershipRead = () => {
     if (offline()) {
       const id = viewParams().albumId;
-      const album = playerPlatform()?.offlineAlbums().find(row => row.id === id);
+      const album = playerPlatform()?.clientAlbums()?.find(row => row.id === id);
       if (!album) return undefined;
       const trackIds = musicLibrary().filter(track =>
         (track.album_id || `offline:${track.album_artist || track.artist}:${track.album}`) === id,
@@ -150,9 +150,9 @@ export default function Album() {
     }
     return currentProfile()?.in_library ?? libraryTrackList().length > 0;
   });
-  const showToggle = createMemo(() => inLibrary() || viewParams().view === 'library');
+  const showToggle = createMemo(() => hasPlayerFeature('stationCatalog') && (inLibrary() || viewParams().view === 'library'));
 
-  const view = () => viewParams().view;
+  const view = () => !hasPlayerFeature('stationCatalog') ? 'library' : viewParams().view;
 
   /** The sleeve the user owns: the catalog's cover track, else the first owned
    * song with artwork. */
@@ -307,8 +307,8 @@ export default function Album() {
       >
         <EntityHero name={displayTitle()} kind={formatRecordType(currentProfile()?.record_type) || t('nowPlaying.contextKind.album')}
           back={back} backLabel={t('album.ariaBack')} search={canSearch() ? search.reveal : undefined}
-          openMenu={() => openCollectionMenu()}
-          art={<EntityMenuCover name={displayTitle()} cover={cover()} onOpen={() => openCollectionMenu()} />}
+          openMenu={hasPlayerFeature('stationCatalog') ? () => openCollectionMenu() : undefined}
+          art={<EntityMenuCover name={displayTitle()} cover={cover()} onOpen={hasPlayerFeature('stationCatalog') ? () => openCollectionMenu() : undefined} />}
           credit={<ArtistLinks music={{ artist: displayArtist(), artists: displayArtists(), view: view(), artistId: membershipRead()?.album.album_artist_id ?? undefined }} />}
           meta={metaParts()}
           actions={<>
@@ -319,19 +319,23 @@ export default function Album() {
                 tracks={view() === 'library' ? libraryTrackList() : undefined}
                 items={view() === 'library' ? undefined : tracklist()} />
             </Show>
-            <EntityBookmarkButton entity={entity()} />
-            <CollectionControl
-              menuActions={() => [
-                ...(!player().autoMode.active ? [
-                  { icon: menuIcons.shuffle(), label: t('album.shuffle'), disabled: !playable(), onSelect: shuffle },
-                  { icon: menuIcons.changeSession(), label: t('autoMode.startDj'), disabled: !playable(), onSelect: startAlbumDj },
-                ] : []),
-                ...(playerPlatform()?.offlineActions(libraryTrackList()) ?? []),
-              ]}
-              onMenuReady={(open) => { openCollectionMenu = open; }}
-              entity={entity()}
-              tracklist={tracklist()}
-              deezerId={viewParams().deezerId ?? currentProfile()?.deezer_id ?? undefined} />
+            <Show when={hasPlayerFeature('stationCatalog')} fallback={
+              <ActionButton icon={menuIcons.shuffle()} label={t('album.shuffle')} disabled={!playable()} onClick={shuffle} />
+            }>
+              <EntityBookmarkButton entity={entity()} />
+              <CollectionControl
+                menuActions={() => [
+                  ...(!player().autoMode.active ? [
+                    { icon: menuIcons.shuffle(), label: t('album.shuffle'), disabled: !playable(), onSelect: shuffle },
+                    ...(hasPlayerFeature('dj') ? [{ icon: menuIcons.changeSession(), label: t('autoMode.startDj'), disabled: !playable(), onSelect: startAlbumDj }] : []),
+                  ] : []),
+                  ...(playerPlatform()?.offlineActions(libraryTrackList()) ?? []),
+                ]}
+                onMenuReady={(open) => { openCollectionMenu = open; }}
+                entity={entity()}
+                tracklist={tracklist()}
+                deezerId={viewParams().deezerId ?? currentProfile()?.deezer_id ?? undefined} />
+            </Show>
             {/* Filters the page to the songs you own; off, it is the whole catalogue. */}
             <Show when={showToggle()}>
               <Chip pressed={view() === 'library'} count={libraryCount()}

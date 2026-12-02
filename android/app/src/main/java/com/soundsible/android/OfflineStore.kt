@@ -60,12 +60,12 @@ class OfflineStore private constructor(private val context: Context) {
         changed()
     }
     @Synchronized private fun requireProfile(epoch: Long) {
-        require(epoch == connection.generation && prefs.getString("origin", "") == connection.origin && prefs.contains("user")) { "STALE_PROFILE" }
+        require(connection.station && epoch == connection.generation && prefs.getString("origin", "") == connection.origin && prefs.contains("user")) { "STALE_PROFILE" }
     }
     @Synchronized fun profileKey(epoch: Long): String { requireProfile(epoch); return prefs.getString("profile", "") ?: error("NO_PROFILE") }
-    @Synchronized fun canUse(epoch: Long): Boolean = epoch == connection.generation && prefs.getString("origin", "") == connection.origin && prefs.contains("user")
+    @Synchronized fun canUse(epoch: Long): Boolean = connection.station && epoch == connection.generation && prefs.getString("origin", "") == connection.origin && prefs.contains("user")
     @Synchronized fun state(epoch: Long): JSONObject {
-        require(epoch == connection.generation)
+        require(connection.station && epoch == connection.generation)
         if (prefs.getString("origin", "") != connection.origin) return JSONObject().put("items", JSONArray()).put("user", JSONObject.NULL)
         val items = JSONArray(); var used = 0L
         database.rawQuery("SELECT id,metadata,state,bytes,total,error,digest FROM copies ORDER BY rowid", null).use { cursor ->

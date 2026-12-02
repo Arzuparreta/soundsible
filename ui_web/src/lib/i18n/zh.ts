@@ -1,6 +1,27 @@
 import type { Dict } from './en';
 
 export const zh: Dict = {
+  standalone: {
+    switchLibraryAction: '切换音乐库',
+    stationLink: '在音乐站媒体库中打开',
+    stationLinkHint: '切换到音乐站媒体库以使用此 Soundsible 链接。',
+    returnToStation: '使用音乐站媒体库',
+    switchStationConfirm: '此手机上正在进行的播放、直播和下载将停止。登录状态和已完成的离线副本会保留。',
+    emptyLibrary: '导入音频以开始使用手机音乐库。',
+    libraryMode: '音乐库来源',
+    libraryModeHint: '在音乐站和此手机的音乐之间切换',
+    stationActive: '正在使用音乐站媒体库',
+    deviceActive: '正在使用此手机的音乐',
+    switchToDevice: '使用此手机上的音乐',
+    switchToStation: '连接到音乐站',
+    switchConfirm: '切换音乐库将停止当前播放。',
+    import: "导入音频",
+    imported: "已导入 {count} 个音频文件",
+    importFailed: "无法导入 {count} 个音频文件",
+    alreadyImported: "这些文件已在资料库中",
+    libraryFailed: "无法更新本地资料库",
+    playbackFailed: "无法播放",
+  },
   android: {
     offlineAvailable: "离线可用",
     offlineRemove: "从此设备移除",

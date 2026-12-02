@@ -3,6 +3,7 @@ import { A, useLocation, useNavigate } from '@solidjs/router';
 import { t } from '../lib/i18n';
 import { createResponsiveTap } from '../lib/responsiveTap';
 import { openPrimaryDestination } from '../lib/tabMemory';
+import { playerPlatform } from '../lib/playerPlatform';
 import { bottomNavigation } from '../lib/bottomNavigation';
 import { downloadCounts } from '../stores';
 import { navigationItems, primaryDestination } from './primaryNavigation';
@@ -11,10 +12,11 @@ import styles from './TabBar.module.css';
 export function TabBar() {
   const location = useLocation();
   const navigate = useNavigate();
+  const destinations = (): readonly string[] => (import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY && playerPlatform()?.bottomDestinations) || bottomNavigation();
   const active = () => downloadCounts().active;
   return (
-    <nav style={{ "grid-template-columns": `repeat(${bottomNavigation().length}, minmax(0, 1fr))` }} class={styles.bar} aria-label={t('nav.mobile')}>
-      <For each={bottomNavigation().map(href => navigationItems.find(item => item.href === href)!)}>
+    <nav style={{ "grid-template-columns": `repeat(${destinations().length}, minmax(0, 1fr))` }} class={styles.bar} aria-label={t('nav.mobile')}>
+      <For each={destinations().map(href => navigationItems.find(item => item.href === href)!)}>
         {(tab) => {
           const href = () => tab.href;
           const selected = () => primaryDestination(location.pathname) === tab.href;

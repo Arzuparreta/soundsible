@@ -5,7 +5,6 @@ import androidx.media3.common.util.UnstableApi
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.webrtc.*
@@ -51,14 +50,14 @@ internal class LivePeer(
     private val mediaSamplePending = AtomicBoolean()
     private var resource: HttpUrl? = null
     private val selected = endpoint.toHttpUrl().also { require(it.isHttps && it.username.isEmpty() && it.password.isEmpty()) }
-    private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+    private val client = connection.externalClient(epoch)
         .callTimeout(20, TimeUnit.SECONDS).addInterceptor { chain ->
             val url = chain.request().url
             if (url.scheme != selected.scheme || url.host != selected.host || url.port != selected.port) throw java.io.IOException("LIVE_ORIGIN_ONLY")
             // This transport has no cookie jar, Core authentication or redirects.
             chain.proceed(chain.request())
         }.build()
-    private fun owns() = !closed.get() && !cancelled.get() && epoch == connection.generation
+    private fun owns() = !closed.get() && !cancelled.get() && connection.permitsStation(epoch)
     internal fun diagnostic(event: String, values: () -> JSONObject = { JSONObject() }) {
         LiveDiagnostics.emit(event) { values().put("peer", diagnosticId).put("publishing", publishing) }
     }
@@ -197,7 +196,7 @@ internal class LivePeer(
         factory?.dispose(); factory = null; adm?.release(); adm = null
         input?.let { WebRtcAudioRecord.detach(it); (it as? AutoCloseable)?.close() }; input = null
         publisher.compareAndSet(this, null)
-        resource?.let { url -> runCatching {
+        resource?.takeIf { connection.permitsStation(epoch) }?.let { url -> runCatching {
             val builder = Request.Builder().url(url).delete()
             token?.let { builder.header("Authorization", "Bearer $it") }
             client.newBuilder().callTimeout(2, TimeUnit.SECONDS).build().newCall(builder.build()).execute().close()

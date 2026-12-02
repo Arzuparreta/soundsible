@@ -48,7 +48,7 @@ internal class NativeLiveHost(
     private var programme: JSONObject? = null
     private var sequence = 0L
     private var pausedSince: Long? = null
-    private val reconnect = LiveReconnect(main, { !closed && room != null && epoch == connection.generation }, ::retryMedia, { stop(false) })
+    private val reconnect = LiveReconnect(main, { !closed && room != null && connection.permitsStation(epoch) }, ::retryMedia, { stop(false) })
     private val leaseExpired = Runnable { if (!closed && room != null && socket?.connected() != true) stop(false) }
     private fun publisher(selected: JSONObject, token: Long): LivePeer {
         lateinit var next: LivePeer
@@ -146,9 +146,9 @@ internal class NativeLiveHost(
             main.postDelayed(this, 1000)
         }
     }
-    private val reset: () -> Unit = { main.post { stop(false) } }
+    private val reset: () -> Unit = { main.post { if (!closed) stop(false) } }
     init { connection.resetListeners.add(reset) }
-    private fun current(token: Long) = !closed && revision.get() == token && epoch == connection.generation
+    private fun current(token: Long) = !closed && revision.get() == token && connection.permitsStation(epoch)
     private class CoreFailure(val status: Int, val payload: JSONObject) : java.io.IOException("LIVE_CORE_$status")
     private fun core(path: String, method: String, body: JSONObject? = null): JSONObject =
         connection.execute(path, method, (body ?: if (method == "POST") JSONObject() else null)?.toString()?.toRequestBody("application/json".toMediaType()), emptyMap(), epoch, "live-host-${System.nanoTime()}", 15000).use {
@@ -189,10 +189,10 @@ internal class NativeLiveHost(
                 room = created
                 sequence = maxOf(0, created.optJSONObject("program")?.optLong("seq", 0) ?: 0)
                 check(current(token)) { "STALE_LIVE" }
-                publicArtwork = LiveArtwork(created.getString("socket_url"), created.getString("id"))
+                publicArtwork = LiveArtwork(created.getString("socket_url"), created.getString("id"), connection, epoch)
                 val endpoint = created.getString("socket_url").toHttpUrl()
                 require(endpoint.isHttps && endpoint.username.isEmpty() && endpoint.password.isEmpty())
-                val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+                val client = connection.externalClient(epoch)
                     .readTimeout(40, TimeUnit.SECONDS).callTimeout(40, TimeUnit.SECONDS).addInterceptor { chain ->
                         val url = chain.request().url
                         if (url.scheme != endpoint.scheme || url.host != endpoint.host || url.port != endpoint.port) throw java.io.IOException("LIVE_SOCKET_ORIGIN")
@@ -238,6 +238,7 @@ internal class NativeLiveHost(
                     } }
                 }
                 next.on("session_ended") { main.post { if (current(token)) stop(false) } }
+                check(current(token))
                 next.connect()
                 try { check(authorized.get(10, TimeUnit.SECONDS) && current(token) && next.connected()) { "LIVE_SOCKET_UNAUTHORIZED" } }
                 finally { pendingSocketAuth.compareAndSet(authorized, null) }
@@ -301,7 +302,7 @@ internal class NativeLiveHost(
         socket?.off(); socket?.disconnect(); socket = null
         peer?.close(); peer = null
         val previous = room; room = null; connected = false
-        if (endRoom && previous != null && epoch == connection.generation) runCatching {
+        if (endRoom && previous != null && connection.permitsStation(epoch)) runCatching {
             core("/api/community/sessions/${previous.getString("id")}", "DELETE", JSONObject().put("if_host_token", previous.getString("host_token")))
         }
         transport?.let { it.dispatcher.cancelAll(); it.connectionPool.evictAll(); it.dispatcher.executorService.shutdown() }; transport = null

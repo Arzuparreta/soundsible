@@ -1,3 +1,4 @@
+import { hasPlayerFeature } from '../lib/playerPlatform';
 import { PodcastSkipIcon } from './PodcastSkipIcon';
 import { isPodcastTrack } from '../lib/track';
 import { ArtistLinks } from './MusicLinks';
@@ -74,7 +75,7 @@ export function OmniBar() {
       return;
     }
     if (current() || player().autoMode.active) setNowPlayingOpen(true);
-    else player().actions.enterAutoMode();
+    else if (hasPlayerFeature('dj')) player().actions.enterAutoMode();
   };
   /** What the second line says: the artist normally, the playback state when
    * there is something more urgent to report. */
@@ -150,7 +151,10 @@ export function OmniBar() {
 
   return (
     <div classList={{ [styles.omni]: true, [styles.empty]: !current() && !isRemote() }} data-omni-player=""
-      style={{ transform: swipeOffset() ? `translateX(${swipeOffset()}px)` : undefined }}
+      style={{
+        display: import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY && !hasPlayerFeature('dj') && !current() && !isRemote() ? 'none' : undefined,
+        transform: swipeOffset() ? `translateX(${swipeOffset()}px)` : undefined,
+      }}
       onPointerDown={startSwipe} onPointerMove={moveSwipe} onPointerUp={endSwipe}
       onPointerCancel={resetSwipe}
       onLostPointerCapture={event => {
@@ -240,6 +244,7 @@ export function OmniBar() {
         </Show>
       </button>
 
+      <Show when={hasPlayerFeature('remote')}>
       <Control
         class={styles.deviceBtn}
         classList={{ [styles.deviceBtnActive]: isRemote(), [styles.deviceBtnError]: isRemote() && unreachable() }}
@@ -253,6 +258,7 @@ export function OmniBar() {
           <span class={styles.deviceLabel}>{player().deviceName}</span>
         </Show>
       </Control>
+      </Show>
 
       <Show when={player().can('transport.set_volume')}>
         <div class={styles.soundBlade} style={volumeStyle()} onWheel={adjustVolumeByWheel} data-volume-control="">

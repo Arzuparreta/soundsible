@@ -84,7 +84,7 @@ internal class NativeLivePlayer(
         }
     }
     private val artWorker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.MILLISECONDS, java.util.concurrent.ArrayBlockingQueue<Runnable>(1))
-    private val publicArtwork = LiveArtwork(room.optString("api_url").ifBlank { room.getString("socket_url") }, room.getString("id"))
+    private val publicArtwork = LiveArtwork(room.optString("api_url").ifBlank { room.getString("socket_url") }, room.getString("id"), connection, epoch)
     private var artworkUrl: String? = null
     private var artworkRevision = 0L
     private val attributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
@@ -159,7 +159,7 @@ internal class NativeLivePlayer(
         if (!current() || socket?.connected() != true || clean.isEmpty() || clean.length > 500) return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
         socket?.emit("chat_message", JSONObject().put("text", clean)); return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
     }
-    private fun current() = !closed && epoch == connection.generation
+    private fun current() = !closed && connection.permitsStation(epoch)
     private fun audible() = requested && !suppressed && state == Player.STATE_READY && current()
     private fun gain() {
         peer?.diagnostic("listener.gain") { JSONObject().put("requested", requested).put("suppressed", suppressed)
@@ -231,10 +231,13 @@ internal class NativeLivePlayer(
             try {
                 val origin = room.optString("api_url").ifBlank { room.optString("socket_url") }
                 require(origin.isNotBlank()) { "LIVE_COMMUNITY_ORIGIN" }
+                check(current() && peer === next)
                 val roomSocket = NativeCommunitySocket(origin, mapOf("session_id" to room.getString("id"),
                     "guest_id" to java.util.UUID.randomUUID().toString().replace("-", ""),
                     "guest_name" to room.optString("guest_name", "Listener").take(32)), main, { current() && peer === next }, ::socketEvent)
-                socketPeer = next; socket = roomSocket; roomSocket.connect()
+                socketPeer = next; socket = roomSocket
+                check(current() && peer === next)
+                roomSocket.connect()
                 roomSocket.awaitConnected()
                 check(current() && peer === next) { "STALE_LIVE_LISTENER" }
                 next.start()

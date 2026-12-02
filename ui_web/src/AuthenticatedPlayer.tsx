@@ -1,5 +1,5 @@
 import { createEffect, onMount, onCleanup, type Component } from 'solid-js';
-import { HashRouter, Route, useNavigate, useSearchParams } from '@solidjs/router';
+import { HashRouter, Route, useLocation, useNavigate } from '@solidjs/router';
 import Shell from './app';
 import { asyncPage } from './components/AsyncPage';
 
@@ -45,6 +45,7 @@ const Placeholder = asyncPage(() =>
 );
 import { initStore, disposeStore } from './stores';
 import { t } from './lib/i18n';
+import { hasPlayerFeature } from './lib/playerPlatform';
 
 function DiscoverRedirect() {
   const navigate = useNavigate();
@@ -54,20 +55,16 @@ function DiscoverRedirect() {
 
 function LegacyLibraryRedirect() {
   const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const target = () => {
-    const view = String(params.view ?? '');
-    const rest = new URLSearchParams();
-    for (const [key, value] of Object.entries(params)) {
-      if (key === 'view' || value == null) continue;
-      if (Array.isArray(value)) value.forEach((entry) => rest.append(key, entry));
-      else rest.set(key, String(value));
-    }
-    const base = view === 'songs' || view === 'albums' || view === 'artists' ? `/${view}` : '/';
-    const query = rest.toString();
-    return query ? `${base}?${query}` : base;
-  };
-  createEffect(() => navigate(target(), { replace: true }));
+  const location = useLocation();
+  createEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const views = params.getAll('view');
+    params.delete('view');
+    const view = views.length === 1 ? views[0] : '';
+    const path = view === 'songs' || view === 'albums' || view === 'artists' ? `/${view}` : '/';
+    const query = params.toString();
+    navigate(query ? `${path}?${query}` : path, { replace: true });
+  });
   return null;
 }
 
@@ -78,27 +75,33 @@ export function PlayerRoutes(props: { live?: Component } = {}) {
       <Route path="/songs" component={Songs} />
       <Route path="/albums" component={Albums} />
       <Route path="/artists" component={Artists} />
-      <Route path="/bookmarks" component={Bookmarks} />
-      <Route path="/bookmarks/albums" component={BookmarksAlbums} />
-      <Route path="/bookmarks/artists" component={BookmarksArtists} />
       <Route path="/library" component={LegacyLibraryRedirect} />
       <Route path="/favourites" component={Favourites} />
-      <Route path="/search" component={Search} />
-      <Route path="/settings" component={Settings} />
-      <Route path="/settings/:section" component={Settings} />
-      <Route path="/discover" component={DiscoverRedirect} />
+      <Route path="/settings/:section?" component={Settings} />
       <Route path="/playlists" component={Playlists} />
       <Route path="/playlists/:name" component={PlaylistDetail} />
-      <Route path="/podcasts" component={Podcasts} />
-      <Route path="/podcasts/feed" component={PodcastShow} />
-      <Route path="/podcasts/:id" component={PodcastShow} />
-      <Route path="/live" component={props.live ?? Live} />
-      <Route path="/downloads" component={Downloads} />
-      <Route path="/import" component={Migrate} />
       <Route path="/artist/:name" component={Artist} />
       <Route path="/album/:name" component={Album} />
-      <Route path="/tv-approve" component={TvApprove} />
-      <Route path="/preview" component={DesignPreview} />
+      {(!import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY || hasPlayerFeature('stationCatalog')) && (
+        <>
+          <Route path="/bookmarks" component={Bookmarks} />
+          <Route path="/bookmarks/albums" component={BookmarksAlbums} />
+          <Route path="/bookmarks/artists" component={BookmarksArtists} />
+          <Route path="/search" component={Search} />
+          <Route path="/discover" component={DiscoverRedirect} />
+          <Route path="/import" component={Migrate} />
+          <Route path="/tv-approve" component={TvApprove} />
+          <Route path="/preview" component={DesignPreview} />
+        </>
+      )}
+      {(!import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY || hasPlayerFeature('podcasts')) && (
+        <>
+          <Route path="/podcasts" component={Podcasts} />
+          <Route path={["/podcasts/feed", "/podcasts/:id"]} component={PodcastShow} />
+        </>
+      )}
+      {(!import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY || hasPlayerFeature('live')) && <Route path="/live" component={props.live ?? Live} />}
+      {(!import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY || hasPlayerFeature('downloads')) && <Route path="/downloads" component={Downloads} />}
       <Route path="*" component={Placeholder} />
     </HashRouter>
   );

@@ -1,5 +1,5 @@
 import { useLocation, useNavigate, type RouteSectionProps } from '@solidjs/router';
-import { createEffect, createSignal, onCleanup, onMount, Show, type Component } from 'solid-js';
+import { createEffect, createSignal, lazy, onCleanup, onMount, Show, Suspense, type Component } from 'solid-js';
 import { rememberTabLocation } from './lib/tabMemory';
 import { registerMusicNavigator } from './lib/musicNavigation';
 import { nowPlayingOpen } from './stores';
@@ -8,13 +8,17 @@ import { ToastOutlet } from './lib/toast';
 import { TabBar } from './components/TabBar';
 import { Sidebar } from './components/Sidebar';
 import { OmniBar } from './components/OmniBar';
-import { DjErrandBanner } from './components/DjErrandBanner';
+import { djErrand } from './lib/djErrand';
 import { AppBar, PageIndicator } from './components/AppBar';
 import { ResumeBanner } from './components/ResumeBanner';
 import { ContextMenuOutlet } from './lib/contextMenu';
 import { ScrollHistoryManager } from './lib/scrollHistory';
 import { communityInUse } from './lib/communityGate';
+import { hasPlayerFeature } from './lib/playerPlatform';
 import styles from './app.module.css';
+
+const DjErrandBanner = lazy(() => import('./components/DjErrandBanner')
+  .then(module => ({ default: module.DjErrandBanner })));
 
 /**
  * App shell. Mobile: top bar + scrollable outlet + bottom dock (player + tab
@@ -45,7 +49,7 @@ export default function Shell(props: RouteSectionProps) {
   // Live is in use (lib/communityGate), not with the first library paint.
   const [bridge, setBridge] = createSignal<Component>();
   createEffect(() => {
-    if (!communityInUse() || bridge()) return;
+    if ((import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY && !hasPlayerFeature('live')) || !communityInUse() || bridge()) return;
     void import('./components/CommunityBridge').then((module) => setBridge(() => module.CommunityBridge), () => {});
   });
   return (
@@ -59,7 +63,7 @@ export default function Shell(props: RouteSectionProps) {
       <Sidebar />
       <main class={styles.content}>
         <AppBar />
-        <DjErrandBanner />
+        <Show when={djErrand()}><Suspense><DjErrandBanner /></Suspense></Show>
         {/* Overlaid at the foot of the view, but first in reading order: it is
             the page's h1, so assistive tech meets it before the content. */}
         <PageIndicator />
