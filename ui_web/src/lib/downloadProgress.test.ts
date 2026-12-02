@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { downloadFraction, downloadPercent } from './downloadProgress';
+import { countedFraction, downloadFraction, downloadPercent } from './downloadProgress';
 
 describe('download progress', () => {
   it('fills with the percent the engine reports while downloading', () => {
@@ -21,5 +21,13 @@ describe('download progress', () => {
   it('keeps the percent a failure stopped at for the downloads page', () => {
     expect(downloadPercent({ progress_percent: 61 })).toBe(61);
     expect(downloadPercent({})).toBeNull();
+  });
+});
+
+describe('counted downloads', () => {
+  it('fills with what has arrived out of the total, and turns while there is no total', () => {
+    expect(countedFraction(3, 12)).toBe(0.25);
+    expect(countedFraction(14, 12)).toBe(1);
+    expect(countedFraction(0, 0)).toBeNull();
   });
 });

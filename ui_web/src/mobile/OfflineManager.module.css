@@ -4,4 +4,4 @@
 .item { border-top: 1px solid var(--hairline); padding: 12px 0; }
 .item p { margin: 4px 0; }
 .item small { color: var(--ink-secondary); }
-.item progress { display: block; width: 100%; margin: 8px 0; }
+.ring { margin: 8px 0; }

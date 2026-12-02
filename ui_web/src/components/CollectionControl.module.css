@@ -1,9 +1,13 @@
-/* A download in progress marks the options button that opens it. */
+/* A running download rings the options button that opens it. */
+.ring { position: absolute; inset: -1px; pointer-events: none; }
+/* A download waiting on the listener marks the same button. */
 .activity { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-ink); box-shadow: 0 0 0 2px var(--bg-base); }
 .statusAnnouncement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .sheet { display: flex; flex-direction: column; gap: var(--space-md); }
-.head { display: flex; flex-direction: column; gap: var(--space-2xs); padding-bottom: var(--space-sm); border-bottom: 1px solid var(--hairline); }
+.head { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: var(--space-md); row-gap: var(--space-2xs); padding-bottom: var(--space-sm); border-bottom: 1px solid var(--hairline); }
+.head > :not(.headRing) { grid-column: 1; }
+.headRing { grid-column: 2; grid-row: 1 / span 2; }
 .title { font-size: var(--text-title); font-weight: var(--fw-semibold); color: var(--ink-primary); }
 .status { font-size: var(--text-caption); color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
 

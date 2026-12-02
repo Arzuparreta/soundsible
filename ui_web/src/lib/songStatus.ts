@@ -1,4 +1,4 @@
-import { downloadForKeys, isFavouriteKeys, isSavedKeys, ownedTrackForKeys } from '../stores';
+import { downloadForEpisode, downloadForKeys, isFavouriteKeys, isSavedKeys, ownedTrackForKeys } from '../stores';
 import type { DownloadQueueItem } from '../types/download';
 import type { Track } from '../types/music';
 
@@ -44,5 +44,21 @@ export function songStatus(keys: () => readonly string[]): SongStatus {
     get favourite() { return isFavouriteKeys(read()); },
     get owned() { return ownedTrackForKeys(read()); },
     get download() { return downloadForKeys(read()); },
+  };
+}
+
+/** How a podcast episode is held: the same ladder from its second step, since
+ * an episode is followed with its show rather than saved on its own. */
+export type EpisodeStatus = Pick<SongStatus, 'holding' | 'download'>;
+
+export function episodeStatus(episode: () => { enclosureUrl?: string; downloaded: boolean }): EpisodeStatus {
+  return {
+    get holding() {
+      if (episode().downloaded) return 'owned';
+      return downloadForEpisode(episode().enclosureUrl) ? 'downloading' : 'streaming';
+    },
+    get download() {
+      return episode().downloaded ? null : downloadForEpisode(episode().enclosureUrl);
+    },
   };
 }

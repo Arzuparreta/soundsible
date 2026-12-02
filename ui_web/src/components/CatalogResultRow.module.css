@@ -59,7 +59,7 @@
   align-items: center;
   justify-content: center;
   border-radius: inherit;
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--artwork-scrim);
 }
 
 .meta {

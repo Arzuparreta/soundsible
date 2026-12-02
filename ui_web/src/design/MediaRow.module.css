@@ -64,7 +64,7 @@
 }
 .cover[data-round] { border-radius: 50%; }
 .mark { position: absolute; bottom: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--bg-base); color: var(--accent-ink); }
-.busy { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .55); color: white; }
+.busy { position: absolute; inset: 0; display: grid; place-items: center; background: var(--artwork-scrim); color: white; }
 .menu, .edit button {
   flex: none;
   display: inline-flex;

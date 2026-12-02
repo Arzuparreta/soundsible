@@ -1,48 +1,40 @@
-/* The download ring: a hairline track and an arc that fills with the percent.
-   Sized through --size like the spinner it replaces on download surfaces. */
+/* The download ring. A conic fill from twelve o'clock, masked to a line of
+   --progress-ring-width at any --size; --progress (0–1) is set per element. */
+@property --progress {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
 .ring {
-  --size: 20px;
-  display: inline-flex;
+  --size: var(--icon-md);
+  display: inline-block;
+  flex: none;
   width: var(--size);
   height: var(--size);
-  flex: none;
+  border-radius: var(--radius-full);
+  background: conic-gradient(var(--download-ink) calc(var(--progress) * 1turn), var(--hairline-strong) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - var(--progress-ring-width)), black calc(100% - var(--progress-ring-width)));
+  /* Progress frames arrive about three times a second; the transition joins
+     them into one movement. */
+  transition: --progress 0.3s linear;
 }
 
-.ring svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.track,
-.arc {
-  fill: none;
-  stroke-width: 2.5;
-}
-
-.track {
-  stroke: var(--hairline-strong);
-}
-
-/* Starts at twelve o'clock and fills clockwise. Progress frames arrive about
-   three times a second; the transition joins them into one movement. */
-.arc {
-  stroke: var(--download-ink);
-  stroke-linecap: round;
-  stroke-dasharray: 100;
-  transform: rotate(-90deg);
-  transform-origin: center;
-  transition: stroke-dashoffset 0.3s linear;
+/* Over artwork: the scrim keeps the ring legible on any picture. */
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: var(--artwork-scrim);
 }
 
 /* No percent yet: the quarter arc turns, as the spinner does. */
-.ring[data-indeterminate] svg {
+.ring[data-indeterminate] {
+  transition: none;
   animation: spin 0.9s linear infinite;
   animation-play-state: var(--decorative-animation-state, running);
-}
-
-.ring[data-indeterminate] .arc {
-  transition: none;
 }
 
 @keyframes spin {
@@ -52,11 +44,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ring[data-indeterminate] svg {
-    animation: none;
+  .ring {
+    transition: none;
   }
 
-  .arc {
-    transition: none;
+  .ring[data-indeterminate] {
+    animation: none;
   }
 }

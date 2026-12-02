@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render, fireEvent, cleanup, screen } from '@solidjs/testing-library';
 import { offlineActions, openOfflineManager } from './OfflineManager';
@@ -5,7 +6,7 @@ import { openContextMenu, ContextMenuOutlet } from '../lib/contextMenu';
 import { OverlayOutlet } from '../lib/overlay';
 import { ActionMenuList } from '../components/ActionMenu';
 import { setLocale } from '../lib/i18n';
-import type { OfflineState } from './offline';
+import type { OfflineItem, OfflineState } from './offline';
 const track = { id: 'one', title: 'One', artist: 'Artist' };
 const state: OfflineState = { items: [], user: null, usedBytes: 0, limitBytes: 1000, playlists: {} };
 beforeEach(() => { cleanup(); setLocale('en'); });
@@ -51,17 +52,11 @@ it('a failed removal keeps a removal action without retrying preparation of the 
   fireEvent.click(screen.getByRole('button', { name: 'Remove from this device' }));
   expect(execute).toHaveBeenCalledExactlyOnceWith({ action: 'remove', ids: ['one'] });
 });
-it('renders unknown-length preparation without assigning a non-finite native progress value', () => {
-  const setter = Object.getOwnPropertyDescriptor(HTMLProgressElement.prototype, 'value')!.set!;
-  const values: number[] = [];
-  const guard = vi.spyOn(HTMLProgressElement.prototype, 'value', 'set').mockImplementation(function (this: HTMLProgressElement, value: number) {
-    if (!Number.isFinite(Number(value))) throw new TypeError('Non-finite progress value');
-    values.push(value); setter.call(this, value);
-  });
-  try {
-    render(() => <OverlayOutlet />);
-    openOfflineManager(() => ({ ...state, items: [{ track, state: 'queued', bytes: 0, total: 0, error: '' }] }), vi.fn());
-    expect(screen.getByRole('progressbar').hasAttribute('value')).toBe(false);
-    expect(values).toEqual([]);
-  } finally { guard.mockRestore(); }
+it('shows an offline copy arriving on the shared download ring, turning until its size is known', () => {
+  render(() => <OverlayOutlet />);
+  const [items, setItems] = createSignal<OfflineItem[]>([{ track, state: 'queued' as const, bytes: 0, total: 0, error: '' }]);
+  openOfflineManager(() => ({ ...state, items: items() }), vi.fn());
+  expect(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
+  setItems([{ track, state: 'downloading' as const, bytes: 25, total: 100, error: '' }]);
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
 });

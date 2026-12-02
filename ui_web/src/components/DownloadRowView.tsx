@@ -4,7 +4,8 @@ import { ArtworkSurface } from '../design/Artwork';
 import { IconButton } from '../design/Control';
 import { ROW_ARTWORK, podcastArtwork } from '../lib/podcastArtwork';
 import type { DownloadQueueItem } from '../types/download';
-import { downloadPercent } from '../lib/downloadProgress';
+import { downloadFraction, downloadPercent } from '../lib/downloadProgress';
+import { DownloadRing } from './DownloadRing';
 import styles from '../routes/Downloads.module.css';
 
 function titleOf(i: DownloadQueueItem): string {
@@ -20,8 +21,6 @@ export function downloadSearchFields(item: DownloadQueueItem): string[] {
 
 interface ProgressView {
   failed: boolean;
-  percent: number | null;
-  indeterminate: boolean;
   phaseLabel: string;
   detailLabel: string;
 }
@@ -30,7 +29,6 @@ interface ProgressView {
 function progressView(i: DownloadQueueItem): ProgressView {
   const failed = i.status === 'failed' || i.status === 'interrupted';
   const percent = downloadPercent(i);
-  const indeterminate = i.status === 'downloading' && percent == null;
 
   let phaseLabel: string;
   if (failed) {
@@ -49,7 +47,7 @@ function progressView(i: DownloadQueueItem): ProgressView {
     ? i.error_message || t('downloads.failedDetail')
     : [i.speed, i.eta].filter(Boolean).join(' · ');
 
-  return { failed, percent, indeterminate, phaseLabel, detailLabel };
+  return { failed, phaseLabel, detailLabel };
 }
 
 export function DownloadRowView(props: { item: DownloadQueueItem; disabled?: boolean; retry(id: string): void; remove(id: string): void }) {
@@ -61,20 +59,15 @@ export function DownloadRowView(props: { item: DownloadQueueItem; disabled?: boo
 
   return (
     <div classList={{ [styles.row]: true, [styles.rowFailed]: v().failed }}>
-      <ArtworkSurface class={styles.cover} seed={props.item.id} src={coverSrc()} aria-hidden="true" />
+      <ArtworkSurface class={styles.cover} seed={props.item.id} src={coverSrc()} aria-hidden="true">
+        <Show when={!v().failed}><DownloadRing overlay size={22} progress={downloadFraction(props.item)} /></Show>
+      </ArtworkSurface>
       <div class={styles.body}>
         <div class={styles.meta}>
           <span class={styles.rowTitle}>{titleOf(props.item)}</span>
           <Show when={artistOf(props.item)}>
             <span class={styles.rowArtist}>{artistOf(props.item)}</span>
           </Show>
-        </div>
-
-        <div class={styles.track}>
-          <div
-            classList={{ [styles.fill]: true, [styles.indeterminate]: v().indeterminate, [styles.fillFailed]: v().failed }}
-            style={{ width: v().indeterminate ? '100%' : `${v().percent ?? (v().failed ? 100 : 0)}%` }}
-          />
         </div>
 
         <div class={styles.status}>

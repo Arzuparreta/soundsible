@@ -16,7 +16,8 @@ import { HoldingButton } from '../components/CollectionButton';
 import { createEffect, createMemo, createResource, createSignal, on, onCleanup, Show } from 'solid-js';
 import { useParams, useNavigate, useSearchParams } from '@solidjs/router';
 import { api } from '../lib/api';
-import { state, actions, downloadForEpisode, isPlayingEpisode } from '../stores';
+import { state, actions, isPlayingEpisode } from '../stores';
+import { episodeStatus } from '../lib/songStatus';
 import { player } from '../stores/player';
 import { t } from '../lib/i18n';
 import type { PodcastEpisode, PodcastShowInfo, PodcastSubscription } from '../types/podcast';
@@ -211,8 +212,9 @@ export default function PodcastShow() {
     else void player().actions.playEpisode(ep, show()?.title, show()?.id, image());
   };
   const openEpisodeMenu = (ep: PodcastEpisode, event?: MenuEvent) => {
-    const downloaded = isDownloaded(ep);
-    const downloading = !downloaded && !!downloadForEpisode(ep.enclosure_url);
+    const { holding } = episodeStatus(() => ({ enclosureUrl: ep.enclosure_url, downloaded: isDownloaded(ep) }));
+    const downloaded = holding === 'owned';
+    const downloading = holding === 'downloading';
     openContextMenu({ title: ep.title, subtitle: title(), actions: [
       { icon: menuIcons.play(), label: t('podcastShow.ariaPlay'), onSelect: () => playEp(ep) },
       { icon: menuIcons.device(), label: t('trackActions.playOnDevice'), onSelect: () => openPlayOnDevice(localTrackFor(ep) ?? podcastEpisodeToTrack(ep, show()?.title, show()?.id, image())) },
@@ -355,13 +357,12 @@ export default function PodcastShow() {
           >
             {(ep) => {
               const id = () => ep().guid || ep().enclosure_url;
-              const downloaded = () => isDownloaded(ep());
-              const download = () => (downloaded() ? null : downloadForEpisode(ep().enclosure_url));
+              const episode = episodeStatus(() => ({ enclosureUrl: ep().enclosure_url, downloaded: isDownloaded(ep()) }));
               const art = () => podcastArtwork(ep().image || image(), ROW_ARTWORK);
               return (
                 <Show when={!mobileListLayout()} fallback={<MusicListRow playback title={ep().title}
                   subtitle={[fmtDate(ep().published), fmtDur(ep().duration_sec)].filter(Boolean).join(' · ')}
-                  seed={id()} cover={art()} active={isPlayingEpisode(id())} download={download()}
+                  seed={id()} cover={art()} active={isPlayingEpisode(id())} download={episode.download}
                   actionLabel={`${t('podcastShow.ariaPlay')}: ${ep().title}`} onActivate={() => playEp(ep())}
                   onMenu={event => openEpisodeMenu(ep(), event)} />}>
                 <ListRow
@@ -399,8 +400,8 @@ export default function PodcastShow() {
                   trailing={
                     <HoldingButton
                       class={styles.epDownload}
-                      holding={downloaded() ? 'owned' : download() ? 'downloading' : 'streaming'}
-                      download={download()}
+                      holding={episode.holding}
+                      download={episode.download}
                       labels={{ streaming: t('podcastShow.ariaDownload'), owned: t('podcastShow.ariaDownloaded') }}
                       onAct={() => void actions.downloadEpisode(ep(), show())}
                     />
