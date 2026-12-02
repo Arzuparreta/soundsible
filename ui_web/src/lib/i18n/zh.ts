@@ -2,6 +2,13 @@ import type { Dict } from './en';
 
 export const zh: Dict = {
   standalone: {
+    libraryMode: '音乐库来源',
+    libraryModeHint: '在音乐站和此手机的音乐之间切换',
+    stationActive: '正在使用音乐站媒体库',
+    deviceActive: '正在使用此手机的音乐',
+    switchToDevice: '使用此手机上的音乐',
+    switchToStation: '连接到音乐站',
+    switchConfirm: '切换音乐库将停止当前播放。',
     import: "导入音频",
     imported: "已导入 {count} 个音频文件",
     importFailed: "无法导入 {count} 个音频文件",

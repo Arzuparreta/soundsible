@@ -26,6 +26,12 @@ export function useEngine(next: EngineState): void {
   setResourceOrigin(`${window.location.origin}/__engine/${next.generation}`, next.origin);
   setRequestTransport(nativeFetch);
 }
+/** Invalidate pending REST responses and keep the WebView from falling back to browser fetch. */
+export function disableEngine(): void {
+  active = { origin: '', generation: -1 };
+  setResourceOrigin(null);
+  setRequestTransport(nativeFetch);
+}
 const importBodies = new WeakMap<FormData, string>();
 /** Only an OS-selected native token can bypass the ordinary File/base64 adapter. */
 export function nativeImportBody(token: string): FormData {

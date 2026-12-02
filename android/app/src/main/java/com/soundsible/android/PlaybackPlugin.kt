@@ -31,11 +31,12 @@ class PlaybackPlugin : Plugin() {
         if (alive && forwarded != null) bridge.execute { notifyListeners(event, forwarded) }
     }
     private val ticker = object : Runnable { override fun run() { if (alive && visible) { publish(); main.postDelayed(this, 500) } } }
-    private fun generation() = if (BuildConfig.STANDALONE) 0L else EngineConnection.shared(context).generation
+    private val connection get() = EngineConnection.shared(context)
+    private fun generation() = connection.generation
 
     override fun load() {
-        if (!BuildConfig.STANDALONE) NativeDeviceEvents.listeners.add(deviceEvents)
-        pending = MediaController.Builder(context, SessionToken(context, ComponentName(context, if (BuildConfig.STANDALONE) StandalonePlaybackService::class.java else PlaybackService::class.java))).setListener(object : MediaController.Listener { override fun onExtrasChanged(controller: MediaController, extras: Bundle) { publish() } }).buildAsync().also { future ->
+        NativeDeviceEvents.listeners.add(deviceEvents)
+        pending = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).setListener(object : MediaController.Listener { override fun onExtrasChanged(controller: MediaController, extras: Bundle) { publish() } }).buildAsync().also { future ->
             future.addListener({ try { if (alive) { controller = future.get(); controller?.addListener(listener); if (visible) main.post(ticker) } } catch (_: Exception) {} }, java.util.concurrent.Executor { task -> main.post(task) })
         }
     }
@@ -70,7 +71,7 @@ class PlaybackPlugin : Plugin() {
         val mixing = if (extras?.getLong("mixingGeneration", -1L) == generation()) JSObject().put("enabled", if (extras.getBoolean("mixingKnown")) extras.getBoolean("mixingEnabled") else null).put("settingsPhase", extras.getString("mixingSettingsPhase")) else null
         val dj = if (extras?.getLong("djGeneration", -1L) == generation()) JSObject().put("active", extras.getBoolean("djActive")).put("phase", extras.getString("djPhase")).put("editRevision", extras.getLong("djEditRevision")).put("editableFrom", extras.getInt("djEditableFrom")).put("protectedKeys", extras.getString("djProtectedKeys")?.let { JSArray(it) }).put("editOutcome", extras.getString("djEditOutcome")).put("requestTitle", extras.getString("djRequestTitle")).put("sources", extras.getString("djSources")?.let { JSArray(it) }) else null
         return JSObject().put("dj", dj).put("leveling", leveling).put("mixing", mixing).put("autoplay", autoplay).put("radio", radio).put("preview", preview).put("sequence", ++sequence).put("generation", generation())
-            .put("controls", if (BuildConfig.STANDALONE) JSArray(listOf("stop", "seek", "shuffle", "repeat", "queueAdd", "queueEdit")) else null)
+            .put("controls", if (!connection.station) JSArray(DeviceProgram.controls) else null)
             .put("items", items).put("queueToken", if (p != null) ProgramQueue.token(p) else "").put("programToken", if (p != null) ProgramQueue.programToken(p) else "")
             .put("ready", p != null).put("playing", p?.isPlaying ?: false)
             .put("volume", p?.takeIf { it.isCommandAvailable(Player.COMMAND_GET_VOLUME) && it.isCommandAvailable(Player.COMMAND_SET_VOLUME) }?.volume)
@@ -100,8 +101,8 @@ class PlaybackPlugin : Plugin() {
         return state ?: JSObject().put("generation", generation).put("device_id", org.json.JSONObject.NULL).put("connected", false)
     }
     private fun rejectConnectedOnly(call: PluginCall): Boolean {
-        if (!BuildConfig.STANDALONE) return false
-        call.reject("Not available in the standalone edition", "UNAVAILABLE")
+        if (connection.station) return false
+        call.reject("Requires the station library", "UNAVAILABLE")
         return true
     }
 
@@ -149,7 +150,7 @@ class PlaybackPlugin : Plugin() {
     private fun publish() {
         if (!alive || !visible) return
         val playback = snapshot()
-        if (BuildConfig.STANDALONE) {
+        if (!connection.station) {
             bridge.execute { notifyListeners("playbackState", playback) }
             return
         }

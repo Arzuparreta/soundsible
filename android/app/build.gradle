@@ -7,12 +7,6 @@ def metadataFile = rootProject.file('build-info.json')
 if (!metadataFile.exists()) throw new GradleException('Run python scripts/android.py prepare first')
 def metadata = new JsonSlurper().parse(metadataFile)
 
-def standalone = providers.gradleProperty("soundsibleStandalone").orNull == "true"
-
-if ((metadata.standalone == true) != standalone) {
-    throw new GradleException('Android bundle and APK editions differ; use scripts/android.py to prepare the intended edition')
-}
-
 android {
     testBuildType = System.getenv('SOUNDSIBLE_ANDROID_TEST_RELEASE') == '1' ? 'release' : 'debug'
     signingConfigs {
@@ -28,16 +22,10 @@ android {
         }
     }
     sourceSets { test.resources.srcDir('../../shared/contracts') }
-    if (standalone) {
-        sourceSets.debug.manifest.srcFile("src/standalone/AndroidManifest.xml")
-        sourceSets.androidTest.kotlin.srcDir("src/standaloneAndroidTest/java")
-        packaging.jniLibs.excludes.add("**/libjingle_peerconnection_so.so")
-    }
     namespace = "com.soundsible.android"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId = standalone ? "com.soundsible.android.standalone" : "com.soundsible.android"
-        buildConfigField "boolean", "STANDALONE", standalone.toString()
+        applicationId = "com.soundsible.android"
         minSdk = rootProject.ext.minSdkVersion
         targetSdk = rootProject.ext.targetSdkVersion
         versionCode = metadata.version_code as int
@@ -59,8 +47,8 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".dev"
-            resValue "string", "app_name", standalone ? "Soundsible Standalone" : "Soundsible Dev"
-            resValue "string", "title_activity_main", standalone ? "Soundsible Standalone" : "Soundsible Dev"
+            resValue "string", "app_name", "Soundsible Dev"
+            resValue "string", "title_activity_main", "Soundsible Dev"
         }
         release {
             signingConfig = signingConfigs.distribution
@@ -73,9 +61,6 @@ android {
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21 } }
 
 gradle.taskGraph.whenReady { graph ->
-    if (standalone && graph.allTasks.any { it.name == 'packageRelease' }) {
-        throw new GradleException('Standalone distribution signing is not configured')
-    }
     if (graph.allTasks.any { it.name == 'packageRelease' } &&
         (!System.getenv('ANDROID_KEYSTORE') || !System.getenv('ANDROID_KEYSTORE_PASSWORD_FILE'))) {
         throw new GradleException('Release signing requires ANDROID_KEYSTORE and ANDROID_KEYSTORE_PASSWORD_FILE')

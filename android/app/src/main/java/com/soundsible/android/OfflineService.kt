@@ -14,6 +14,10 @@ class OfflineService : Service() {
     private fun drain() { OfflineStore.shared(this).run { main.post { if(OfflineStore.shared(this).idle()) stopSelf() else drain() } } }
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!EngineConnection.shared(this).station) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         val manager = getSystemService(NotificationManager::class.java)
         if (android.os.Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel("offline", getString(R.string.offline_title), NotificationManager.IMPORTANCE_LOW))
         val activity = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

@@ -2,6 +2,13 @@ import type { Dict } from './en';
 
 export const fr: Dict = {
   standalone: {
+    libraryMode: 'Source de la bibliothèque',
+    libraryModeHint: 'Passer de la station à la musique de ce téléphone',
+    stationActive: 'Bibliothèque de la station active',
+    deviceActive: 'Musique de ce téléphone active',
+    switchToDevice: 'Utiliser la musique de ce téléphone',
+    switchToStation: 'Se connecter à une station',
+    switchConfirm: 'Changer de bibliothèque arrête la lecture en cours.',
     import: "Importer des fichiers audio",
     imported: "Fichiers audio importés : {count}",
     importFailed: "Impossible d’importer {count} fichiers audio",

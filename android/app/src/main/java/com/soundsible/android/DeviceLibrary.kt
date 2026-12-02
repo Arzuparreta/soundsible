@@ -19,19 +19,19 @@ import java.security.MessageDigest
 import java.time.Instant
 
 /** The single-device catalog owns its bytes. A picker grant is needed only during import. */
-internal class StandaloneLibrary(context: Context) : AutoCloseable {
+internal class DeviceLibrary(context: Context) : AutoCloseable {
     companion object {
-        private var instance: StandaloneLibrary? = null
+        private var instance: DeviceLibrary? = null
 
-        @Synchronized fun shared(context: Context): StandaloneLibrary =
-            instance ?: StandaloneLibrary(context).also { instance = it }
+        @Synchronized fun shared(context: Context): DeviceLibrary =
+            instance ?: DeviceLibrary(context).also { instance = it }
     }
 
     private val appContext = context.applicationContext
-    private val audio = File(appContext.filesDir, "library-audio")
-    private val artwork = File(appContext.filesDir, "library-artwork")
+    private val audio = File(appContext.filesDir, "device-audio")
+    private val artwork = File(appContext.filesDir, "device-artwork")
     private val validId = Regex("[a-f0-9]{64}")
-    private val database = object : SQLiteOpenHelper(appContext, "standalone-library.db", null, 2) {
+    private val database = object : SQLiteOpenHelper(appContext, "device-library.db", null, 2) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE tracks (id TEXT PRIMARY KEY, metadata TEXT NOT NULL, favourite INTEGER NOT NULL DEFAULT 0)")
             db.execSQL("CREATE TABLE playlists (name TEXT PRIMARY KEY, tracks TEXT NOT NULL)")

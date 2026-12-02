@@ -39,6 +39,7 @@ class EnginePlugin : Plugin() {
     @PluginMethod fun deviceName(call: PluginCall) { call.resolve(JSObject().put("name", DeviceName.get(context))) }
     /** Opens the camera for a pairing code; the scanned text goes back to the WebView, which validates it before any request. */
     @PluginMethod fun scanPairing(call: PluginCall) {
+        if (!connection.station) { call.reject("Station library is inactive.", "STATION_ONLY"); return }
         val intent = android.content.Intent(context, PairingScanActivity::class.java)
             .putExtra(PairingScanActivity.EXTRA_HINT, call.getString("hint")).putExtra(PairingScanActivity.EXTRA_CLOSE, call.getString("close"))
         try { startActivityForResult(call, intent, "pairingScanned") }
@@ -61,8 +62,12 @@ class EnginePlugin : Plugin() {
         }
     }
     @PluginMethod fun clear(call: PluginCall) {
-        connection.clearSession(call.getBoolean("forget", false) == true)
-        call.resolve(result())
+        try {
+            connection.clearSession(call.getBoolean("forget", false) == true)
+            call.resolve(result())
+        } catch (_: IllegalArgumentException) {
+            call.reject("Station library is inactive.", "STATION_ONLY")
+        }
     }
     @PluginMethod fun cancel(call: PluginCall) { val id = namespace + ":" + (call.getString("id") ?: ""); ImportFiles.cancel(id); connection.cancel(id); call.resolve() }
     @PluginMethod fun request(call: PluginCall) {

@@ -1,9 +1,7 @@
 # Single Android APK: rework handoff for PR #584
 
-Status: **proposal, nothing implemented.** Written 2026-12-02 against
-`feat/android-standalone` at `223523db`. Read [HANDOFF](HANDOFF.md) and
-[STANDALONE](STANDALONE.md) first; this file replaces the build-time edition
-split that STANDALONE describes, and keeps everything else it describes.
+Historical design proposal written against `223523db`. The current runtime
+and test entry points are in [STANDALONE](STANDALONE.md).
 
 ## The question
 
@@ -209,15 +207,14 @@ Each step ends green on its own; steps 1–3 can be one block.
 3. Whether to accept losing the install-time "no network" property.
 4. ROADMAP's product boundary: change it or drop the on-device mode.
 
-## Status
+## Implementation status
 
-| # | Item | Status |
-| --- | --- | --- |
-| R1 | Native mode and upgrade rule | Open |
-| R2 | One playback service with a device store | Open |
-| R3 | Single plugin registration, manifest, Gradle cleanup | Open |
-| R4 | UI mode root and `NativePlayerShell` | Open |
-| R5 | Feature set replaces `localCollection`/`offlineOnly` gates | Open |
-| R6 | Android Auto root in device mode | Open |
-| R7 | Tests, CI, user docs, ROADMAP | Open |
-| D1–D4 | Maintainer decisions above | Waiting |
+| Item | Status |
+| --- | --- |
+| Native mode, upgrade default, runtime command and transport isolation | Implemented |
+| One playback service, queue continuation and device checkpoint | Implemented |
+| One plugin registration, package, Android build and test matrix | Implemented |
+| Shared Android player composition and library source setting | Implemented |
+| Capabilities | Mode and actual playback state stay independent. The device collection adapter supplies its available operations. |
+| Device Android Auto catalog | Deferred. The station's Android Auto browse and playback contract is preserved. |
+| Distribution | One APK. Publication follows the standard Android alpha gates. |

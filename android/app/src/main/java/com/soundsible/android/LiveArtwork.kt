@@ -48,7 +48,9 @@ internal class LiveArtwork(origin: String, private val roomId: String) : AutoClo
         requireOrigin(it)
         require(it.encodedPath.startsWith("/v1/artwork/$roomId/") && it.pathSegments.size == 4 && it.query == null && it.fragment == null)
     }
-    fun download(value: String): ByteArray = client.newCall(Request.Builder().url(validatedUrl(value)).build()).execute().use {
+    fun download(value: String, read: (Request, (okhttp3.Response) -> ByteArray) -> ByteArray =
+        { request, consume -> client.newCall(request).execute().use(consume) },
+    ): ByteArray = read(Request.Builder().url(validatedUrl(value)).build()) {
         check(it.code == 200)
         require(it.header("Content-Type", "")!!.substringBefore(';') in setOf("image/jpeg", "image/png", "image/webp"))
         val body = it.body ?: error("LIVE_ARTWORK_EMPTY")

@@ -27,7 +27,4 @@ if [ "$code" = 0 ]; then python scripts/android.py integration --shard "$shard/$
 if [ "$code" = 0 ] && [ "$shard" = 0 ]; then
   python scripts/android.py install && adb exec-out screencap -p > android/build/startup.png || code=$?
 fi
-if [ "$code" = 0 ] && [ "$shard" = 0 ]; then
-  python scripts/android.py standalone-test || code=$?
-fi
 exit "$code"

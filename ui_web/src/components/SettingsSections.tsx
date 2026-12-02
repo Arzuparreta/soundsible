@@ -31,7 +31,7 @@ import {
 } from '../lib/settingsCatalog';
 import { PairedDevicesPanel } from './PairDevice';
 import { openConnect } from './DeviceSheet';
-import { playerPlatform } from '../lib/playerPlatform';
+import { localCollection, playerPlatform } from '../lib/playerPlatform';
 import { DisplayPreferences } from './DisplayPreferences';
 import { LibrarySettingsView } from './LibrarySettingsView';
 import { DownloadsSettingsView, type DownloadQuality } from './DownloadsSettingsView';
@@ -279,6 +279,13 @@ function PlaybackSection() {
 }
 
 /* ── Library ──────────────────────────────────────────────────────────── */
+
+function LibraryModeSection() {
+  const change = playerPlatform()?.librarySwitch;
+  return <Show when={change}>{mode => <SettingsGroup>
+    <ActionRow anchor="switch-library" label={mode().label()} hint={mode().hint()} onClick={mode().select} />
+  </SettingsGroup>}</Show>;
+}
 
 function LibrarySection() {
   const [busy, setBusy] = createSignal(false);
@@ -548,6 +555,12 @@ function described(id: SettingsSectionId): Pick<SettingsSection, 'id' | 'title' 
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
+    ...described('library-mode'),
+    tone: 'accent',
+    icon: () => svg(<><path d="M3 6h18M3 12h18M3 18h18" /><circle cx="7" cy="12" r="2" fill="currentColor" /></>),
+    content: () => <LibraryModeSection />,
+  },
+  {
     ...described('playback'),
     tone: 'accent',
     icon: () =>
@@ -702,19 +715,23 @@ export const SETTINGS_GROUPS: { label: () => string; ids: string[] }[] = [
   { label: () => t('settings.group.preferences'), ids: ['playback', 'appearance', 'accessibility'] },
   {
     label: () => t('settings.group.system'),
-    ids: ['library', 'downloads', 'devices', 'subsonic', 'scrobbling', 'community', 'about'],
+    ids: ['library-mode', 'library', 'downloads', 'devices', 'subsonic', 'scrobbling', 'community', 'about'],
   },
   { label: () => t('settings.group.you'), ids: ['account', 'users'] },
 ];
 
 /** Which conditional rows this account and install actually draw. */
 export function settingsCapabilities(): SettingCapabilities {
-  return { admin: isAdmin(), sharedLinks: associationUrl() != null };
+  return { admin: isAdmin(), sharedLinks: associationUrl() != null, station: !localCollection() };
 }
 
 /** Sections the signed-in account is actually allowed to open. */
 export function visibleSections(): SettingsSection[] {
-  return accessibleSections(SETTINGS_SECTIONS, isAdmin());
+  const sections = accessibleSections(SETTINGS_SECTIONS, isAdmin());
+  return sections.filter(section => {
+    if (section.id === 'library-mode') return !!playerPlatform()?.librarySwitch;
+    return !localCollection() || section.id === 'appearance' || section.id === 'about';
+  });
 }
 
 export function findSection(id: string | undefined): SettingsSection | undefined {

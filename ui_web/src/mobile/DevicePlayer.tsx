@@ -1,21 +1,17 @@
 import { registerPlugin } from '@capacitor/core';
 import { batch, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import { reconcile } from 'solid-js/store';
-import { PlayerRoutes } from '../AuthenticatedPlayer';
-import { AppearanceSettingsView } from '../components/AppearanceSettingsView';
-import { ViewHeader } from '../components/ViewHeader';
-import { discardOverlays, OverlayOutlet } from '../lib/overlay';
 import { t } from '../lib/i18n';
-import { setPlayerPlatform } from '../lib/playerPlatform';
+import type { PlayerPlatform } from '../lib/playerPlatform';
 import { createProgramRuntime, type ProgramState } from '../lib/program/runtime';
 import { toast } from '../lib/toast';
-import { actions, disposeStore, initNativeStore, nowPlayingOpen, setNowPlayingOpen, setState, state } from '../stores';
+import { actions, setState } from '../stores';
+import type { PlayerActions } from '../stores/contracts';
 import type { PlaylistMap, Track } from '../types/music';
 import type { createNativeAppearance } from './appearance';
-import { attachNativeBack } from './back';
-import { registerNativeBack } from './backNavigation';
 import { nativeProgramTransport } from './playback';
-import { createNativeProgramStore } from './programStore';
+import NativePlayerShell from './NativePlayerShell';
+import NativeSettingsAbout from './SettingsAbout';
 import { offlineCatalog } from './offline';
 
 interface Collection {
@@ -32,16 +28,7 @@ const library = registerPlugin<{
   chooseAudio(): Promise<(Collection & { imported: number; skipped: number; failed: number }) | { cancelled: true }>;
 }>('SoundsibleLibrary');
 
-function StandaloneSettings() {
-  return <div class="view">
-    <ViewHeader title={t('nav.settings')} />
-    <div class="view-body">
-      <AppearanceSettingsView theme={state.theme} colors={state.customColors} onTheme={actions.setTheme} />
-    </div>
-  </div>;
-}
-
-export default function Standalone(props: { appearance: ReturnType<typeof createNativeAppearance> }) {
+export default function DevicePlayer(props: { appearance: ReturnType<typeof createNativeAppearance>; generation: number; switchLibrary: () => Promise<void> }) {
   const [collection, setCollection] = createSignal<Collection>({ tracks: [], favourites: [], playlists: {} });
   const catalog = createMemo(() => offlineCatalog(collection().tracks));
   const [program, setProgram] = createSignal<ProgramState | null>(null);
@@ -51,7 +38,7 @@ export default function Standalone(props: { appearance: ReturnType<typeof create
     pending: setPending,
     error: () => { toast.error(t('standalone.playbackFailed')); },
   });
-  const controller = createNativeProgramStore({ program, execute: runtime.execute, available: (tracks, index) => ({ tracks, index }) });
+
   let active = true;
   let importing = false;
   let tail = Promise.resolve();
@@ -98,8 +85,7 @@ export default function Standalone(props: { appearance: ReturnType<typeof create
     }).finally(() => { importing = false; });
   }
 
-  initNativeStore({
-    ...controller,
+  const libraryActions: Partial<PlayerActions> = {
     syncLibrary: () => update(() => library.snapshot()).then(() => {}),
     setTheme(theme, colors) {
       props.appearance.setTheme(theme, colors);
@@ -142,39 +128,23 @@ export default function Standalone(props: { appearance: ReturnType<typeof create
       await update(() => library.playlist({ previous: name, name, tracks: collection().playlists[name]?.filter(track => track !== id) }));
     },
     reorderPlaylistTracks: (name, tracks) => update(() => library.playlist({ previous: name, name, tracks })),
-  });
-  setState('theme', props.appearance.theme());
-  setState('customColors', props.appearance.colors());
-  setPlayerPlatform({
+  };
+  const platform: PlayerPlatform = {
+    librarySwitch: { label: () => t('standalone.switchToStation'), hint: () => t('standalone.deviceActive'), select: props.switchLibrary },
     localCollection: { albums: () => catalog().albums, importAudio },
     offlineActions: () => [], offlineOnly: () => false, offlineAlbums: () => [],
     origin: () => '', remote: () => false, remoteName: () => '', remoteUnreachable: () => false,
     can: command => !['transport.set_volume', 'transport.set_muted'].includes(command),
-    pending, about: () => null, share: async () => false, copy: async () => false,
-  });
+    pending, about: () => <NativeSettingsAbout />, share: async () => false, copy: async () => false,
+  };
   onMount(() => {
-    void runtime.bind(0);
+    setState('theme', props.appearance.theme());
+    setState('customColors', props.appearance.colors());
+    void runtime.bind(props.generation);
     void update(() => library.snapshot()).then(ok => { if (!ok && active) setState({ loading: false, libraryError: true }); });
     window.__SOUNDSIBLE_BOOT__?.complete();
   });
-  const back = registerNativeBack(() => {
-    if (nowPlayingOpen()) {
-      setNowPlayingOpen(false);
-      return true;
-    }
-    if (!window.location.hash || window.location.hash === '#/') return false;
-    history.back();
-    return true;
-  });
-  const removeNativeBack = attachNativeBack(() => toast.error(t('common.loadFailed')));
-  onCleanup(() => {
-    active = false;
-    back();
-    removeNativeBack();
-    discardOverlays();
-    runtime.unbind();
-    setPlayerPlatform(undefined);
-    disposeStore();
-  });
-  return <><PlayerRoutes local settings={StandaloneSettings} /><OverlayOutlet /></>;
+  onCleanup(() => { active = false; runtime.unbind(); });
+  return <NativePlayerShell platform={platform} actions={libraryActions}
+    program={{ program, execute: runtime.execute, available: (tracks, index) => ({ tracks, index }) }} />;
 }

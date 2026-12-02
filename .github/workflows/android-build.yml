@@ -102,15 +102,6 @@ jobs:
             android/app/build/reports/
             android/build-info.json
 
-      - name: Build standalone development APK
-        run: python scripts/android.py standalone
-      - name: Upload standalone development APK
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: soundsible-android-standalone-development-${{ github.sha }}
-          retention-days: 14
-          if-no-files-found: error
-          path: android/app/build/outputs/standalone/*.apk
 
   # The instrumented suite is split across emulators that run in parallel, by
   # measured duration (scripts/android_shards.py): AndroidJUnitRunner's own

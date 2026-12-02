@@ -145,7 +145,7 @@ export function searchSettings<T extends SettingsEntry>(
   for (const section of sections) {
     const entry = sectionCatalog(section.id, catalog);
     for (const setting of entry?.settings ?? []) {
-      if (setting.requires && !capabilities[setting.requires]) continue;
+      if (setting.requires && !(capabilities[setting.requires] ?? (setting.requires === 'station'))) continue;
       docs.push(settingDoc(section, entry!, setting, english));
     }
   }

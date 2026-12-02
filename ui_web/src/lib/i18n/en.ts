@@ -1,6 +1,13 @@
 /** Canonical English dictionary — also the source of the `Dict` type. */
 export const en = {
   standalone: {
+    libraryMode: 'Library source',
+    libraryModeHint: 'Switch between the station and music on this phone',
+    stationActive: 'Using the station library',
+    deviceActive: 'Using music on this phone',
+    switchToDevice: 'Use music on this phone',
+    switchToStation: 'Connect to a station',
+    switchConfirm: 'Switching libraries stops the current playback.',
     import: "Import audio",
     imported: "Imported {count} audio files",
     importFailed: "Could not import {count} audio files",

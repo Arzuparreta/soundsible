@@ -37,21 +37,20 @@ import { createIncomingLinks } from './incoming';
 import IncomingSong from './IncomingSong';
 import { engine, useEngine, watchEngine } from './engine';
 import { dispatchDiscoveryFeedReady } from '../lib/discoveryEvents';
-import { attachNativeBack } from './back';
 import { createNativeFileDeletion } from './fileDeletion';
 import { openNativeMetadataEditor } from './metadataEditor';
 import { retireNativeSource } from './sourceRetirement';
 import { nativeProgramTransport, mixedProgram } from './playback';
 import { createProgramRuntime, type ProgramCommand, type ProgramState } from '../lib/program/runtime';
 import { ContextMenuOutlet, dismissContextMenu } from '../lib/contextMenu';
-import { OverlayOutlet, discardOverlays } from '../lib/overlay';
+import { discardOverlays } from '../lib/overlay';
 import { ToastOutlet } from '../lib/toast';
 import { queueTrack } from '../lib/program/tracks';
 import { offline, availableProgram, type OfflineState, type OfflineCommand } from './offline';
 import { offlineActions, openOfflineManager } from './OfflineManager';
 import styles from './AndroidStart.module.css';
 
-export default function AndroidStart(props: { appearance: ReturnType<typeof createNativeAppearance>; feedback: ReturnType<typeof createNativeFeedback> }) {
+export default function AndroidStart(props: { appearance: ReturnType<typeof createNativeAppearance>; feedback: ReturnType<typeof createNativeFeedback>; switchLibrary: () => Promise<void> }) {
   const [program, setProgram] = createSignal<ProgramState | null>(null);
   const [programPending, setProgramPending] = createSignal(false);
   let generation = -1;
@@ -382,10 +381,9 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
     } catch { setError(t('android.connectFailed')); }
   }
   onMount(() => {
-    const removeBack = attachNativeBack(() => setError(t('common.loadFailed')));
-    onCleanup(removeBack);
     setUnauthorizedHandler(() => { void expireSession(); });
     void engine.state().then(async state => {
+      if (disposed) return;
       generation = state.generation; useEngine(state); bindPrograms(); setOrigin(state.origin); setServer(state.origin);
       if (state.origin) {
         const owner = epoch;
@@ -467,6 +465,7 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
             <Button type="submit" disabled={busy()}>{t('android.connect')}</Button>
           </form>
           <Pairing />
+          <Button type="button" variant="secondary" disabled={busy()} onClick={props.switchLibrary}>{t('standalone.switchToDevice')}</Button>
           <Show when={inviteToken()}>{token => {
             const captured = epoch;
             return <NativeInvite token={token()} current={() => captured === epoch && !user()} onCancel={() => { setInviteToken(null); setNeedsLogin(true); }}
@@ -482,6 +481,7 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
             setNeedsLogin(false);
           }}>{t('android.changeServer')}</Button>
           <Pairing />
+          <Button type="button" variant="secondary" disabled={busy()} onClick={props.switchLibrary}>{t('standalone.switchToDevice')}</Button>
           <Show when={error()}><p class={loginStyles.error} role="alert">{error()}</p></Show>
         </Login>
       </Show>
@@ -512,8 +512,9 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
         if (owner === epoch && user()) await attachEvents(owner);
       }}
       platform={{
+        librarySwitch: { label: () => t('standalone.switchToDevice'), hint: () => t('standalone.stationActive'), select: props.switchLibrary },
         openDevices, editMetadata, changeServer: () => { void leave(true); },
-        about: () => <NativeSettingsAbout identity={() => generation} available={() => !stale()} online={eventsOnline} />,
+        about: () => <NativeSettingsAbout station={{ identity: () => generation, available: () => !stale(), online: eventsOnline }} />,
         openOffline() {
           const captured = generation, owner = epoch;
           openOfflineManager(offlineState, async command => {
@@ -582,6 +583,6 @@ export default function AndroidStart(props: { appearance: ReturnType<typeof crea
         dismissResume: resumeOffer.dismiss,
       }}
     />}</Show>
-    <OverlayOutlet /><Show when={!user()}><ContextMenuOutlet /><ToastOutlet /></Show>
+    <Show when={!user()}><ContextMenuOutlet /><ToastOutlet /></Show>
   </div>;
 }

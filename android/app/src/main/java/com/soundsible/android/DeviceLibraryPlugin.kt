@@ -13,22 +13,25 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import java.util.concurrent.Executors
 
 @CapacitorPlugin(name = "SoundsibleLibrary")
-class StandaloneLibraryPlugin : Plugin() {
+class DeviceLibraryPlugin : Plugin() {
     private val executor = Executors.newSingleThreadExecutor()
-    private lateinit var library: StandaloneLibrary
-
-    override fun load() {
-        library = StandaloneLibrary.shared(context)
-    }
+    private val library get() = DeviceLibrary.shared(context)
+    private val connection get() = EngineConnection.shared(context)
 
     private fun perform(call: PluginCall, operation: () -> JSObject) {
-        executor.execute {
-            try {
-                call.resolve(operation())
-            } catch (error: Exception) {
-                android.util.Log.w("SoundsibleLibrary", "Library operation failed", error)
-                call.reject("Library operation failed", "STANDALONE_LIBRARY")
+        val generation = connection.generation
+        try {
+            executor.execute {
+                try {
+                    require(!connection.station && connection.generation == generation)
+                    call.resolve(operation())
+                } catch (error: Exception) {
+                    android.util.Log.w("SoundsibleLibrary", "Library operation failed", error)
+                    call.reject("Library operation failed", "DEVICE_LIBRARY")
+                }
             }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            call.reject("Library bridge is closed", "DEVICE_LIBRARY")
         }
     }
 
@@ -52,6 +55,7 @@ class StandaloneLibraryPlugin : Plugin() {
     }
 
     @PluginMethod fun chooseAudio(call: PluginCall) {
+        if (connection.station) { call.reject("Phone library is inactive", "DEVICE_LIBRARY"); return }
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "audio/*"

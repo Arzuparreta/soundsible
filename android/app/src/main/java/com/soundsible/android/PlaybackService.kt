@@ -41,6 +41,36 @@ class PlaybackService : MediaLibraryService() {
     private var djRefiner: ProgramDjRefiner? = null
     private var refillAnchor = ""
     private lateinit var connection: EngineConnection
+    @Volatile private var deviceProgram: DeviceProgram? = null
+    private var restoringDevice = false
+
+    private fun queueItems(rows: org.json.JSONArray, token: String, kind: String?, id: String?, lane: String): List<MediaItem> =
+        deviceProgram?.items(rows, token, lane) ?: ProgramQueue.items(connection, rows, token, kind, id, lane)
+
+    private fun saveDevice() {
+        if (!restoringDevice) deviceProgram?.save(player, queueContinuation?.pages?.toList().orEmpty())
+    }
+
+    private fun openDevice() {
+        val program = DeviceProgram(DeviceLibrary.shared(this), connection.generation)
+        deviceProgram = program
+        restoringDevice = true
+        program.restore(main) { saved ->
+            if (deviceProgram !== program || saved == null || !restoringDevice) {
+                if (deviceProgram === program) restoringDevice = false
+                return@restore
+            }
+            player.pause()
+            player.shuffleModeEnabled = saved.shuffle
+            player.repeatMode = saved.repeat
+            queueContinuation = saved.pages.takeIf { it.isNotEmpty() }?.let {
+                QueueContinuation(program.generation, saved.owner, null, null, it)
+            }
+            player.setMediaItems(saved.items, saved.index, saved.position)
+            player.prepare()
+            restoringDevice = false
+        }
+    }
     private lateinit var leveling: ProgramAudioPreference
     private lateinit var mixing: ProgramAudioPreference
     private val pcmTap = ProgramPcmTap()
@@ -73,7 +103,7 @@ class PlaybackService : MediaLibraryService() {
         val removable = (0 until remove).count { ProgramQueue.lane(player, it) == "context" }
         if (!ended && player.mediaItemCount - removable + rows.length() > ProgramQueue.LIMIT) return
         val items = try {
-            ProgramQueue.items(connection, rows, next.token, next.kind, next.id, lane = "context")
+            queueItems(rows, next.token, next.kind, next.id, "context")
         } catch (_: Exception) {
             queueContinuation = null
             return
@@ -98,11 +128,13 @@ class PlaybackService : MediaLibraryService() {
     private fun nextRows(next: QueueContinuation): org.json.JSONArray? {
         while (next.pages.isNotEmpty()) {
             val rows = org.json.JSONArray(next.pages.first())
-            if (next.retiredSources.isEmpty()) return rows
+            if (next.retiredSources.isEmpty() && deviceProgram == null) return rows
             val playable = org.json.JSONArray()
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
-                if (row.optString("source") != "local" || row.optString("id") !in next.retiredSources) playable.put(row)
+                val id = row.optString("id")
+                val exists = deviceProgram == null || DeviceLibrary.shared(this).file(id) != null
+                if (exists && (row.optString("source") != "local" || id !in next.retiredSources)) playable.put(row)
             }
             if (playable.length() > 0) return playable
             next.pages.removeFirst()
@@ -112,11 +144,18 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private val refillQueue = Runnable(::continueQueue)
-    private val progressTicker = object : Runnable { override fun run() { if (session != null) { savePodcast(); maybeRefill(); main.postDelayed(this, 5000) } } }
+    private val progressTicker = object : Runnable {
+        override fun run() {
+            if (session == null) return
+            if (connection.station) { savePodcast(); maybeRefill() }
+            else if (player.isPlaying) saveDevice()
+            main.postDelayed(this, 5000)
+        }
+    }
     private fun savePodcast() { if (::player.isInitialized && ::podcasts.isInitialized) podcasts.save(player.currentMediaItem, player.currentPosition, player.duration, player.playbackState == Player.STATE_ENDED) }
     private val catalogCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     private lateinit var installDj: (List<ProgramDjSession.Row>, Long, Int, Set<String>) -> Unit
-    private lateinit var deviceSession: NativeDeviceSession
+    private var deviceSession: NativeDeviceSession? = null
     private var pendingImport: (() -> Unit)? = null
     private lateinit var liveHost: NativeLiveHost
     private lateinit var carArt: ProgramCarArtwork
@@ -144,7 +183,18 @@ class PlaybackService : MediaLibraryService() {
     private val reset: () -> Unit = {
         cancelAudio()
         retireTransport()
-        main.post { if (session != null) { carSubscriptions.reset(); carArt.clear(); carLibrary.reset(); closeProgram() } }
+        main.post {
+            if (session == null) return@post
+            saveDevice()
+            restoringDevice = false
+            deviceProgram = null
+            carSubscriptions.reset(); carArt.clear(); carLibrary.reset()
+            if (!connection.station) { deviceSession?.close(); deviceSession = null }
+            closeProgram()
+            if (connection.station) {
+                if (deviceSession == null) deviceSession = newDeviceSession()
+            } else openDevice()
+        }
     }
     /** On the player looper; does not touch account generation, cookie or library. */
     private fun closeProgram() {
@@ -175,9 +225,9 @@ class PlaybackService : MediaLibraryService() {
     private fun publishDj(phase: String, code: Int) {
         djPhase = phase; djError = code
         if (::djPlanner.isInitialized) dj?.let(djPlanner::syncWork)
-        if (::deviceSession.isInitialized) {
+        if (deviceSession != null) {
             val mixingNow = dj?.transitionState()?.optString("status") == "mixing"
-            deviceSession.changed(immediate = mixingNow)
+            deviceSession?.changed(immediate = mixingNow)
         }
         session?.let { owner -> owner.setSessionExtras(Bundle(owner.sessionExtras).apply {
             putLong("djGeneration", connection.generation); putBoolean("djActive", dj != null)
@@ -274,11 +324,20 @@ class PlaybackService : MediaLibraryService() {
         val localFactory = DefaultMediaSourceFactory(resolved).setLoadErrorHandlingPolicy(object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(0) {
             override fun getRetryDelayMsFor(loadErrorInfo: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long = C.TIME_UNSET
         })
+        val deviceFactory = DefaultMediaSourceFactory(androidx.media3.datasource.DataSource.Factory {
+            androidx.media3.datasource.ResolvingDataSource(
+                androidx.media3.datasource.FileDataSource(),
+            ) { spec ->
+                val program = deviceProgram?.takeIf { !connection.station } ?: throw java.io.FileNotFoundException()
+                spec.withUri(program.resolve(spec.uri))
+            }
+        }).setLoadErrorHandlingPolicy(androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(0))
         val sources = object : androidx.media3.exoplayer.source.MediaSource.Factory {
             override fun setDrmSessionManagerProvider(provider: androidx.media3.exoplayer.drm.DrmSessionManagerProvider) = apply { localFactory.setDrmSessionManagerProvider(provider) }
             override fun setLoadErrorHandlingPolicy(policy: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy) = apply { localFactory.setLoadErrorHandlingPolicy(policy) }
             override fun getSupportedTypes() = localFactory.supportedTypes
             override fun createMediaSource(item: MediaItem): androidx.media3.exoplayer.source.MediaSource {
+                if (item.localConfiguration?.uri?.scheme == DeviceProgram.SCHEME) return deviceFactory.createMediaSource(item)
                 val extras = item.mediaMetadata.extras
                 if (item.localConfiguration?.uri?.pathSegments?.take(2) == listOf("api", "native-pending")) {
                     val epoch = item.localConfiguration!!.uri.getQueryParameter("android_generation")?.toLongOrNull() ?: -1
@@ -321,7 +380,7 @@ class PlaybackService : MediaLibraryService() {
         NativeProgramOutput.bind(pcmTap) { connection.generation }
         leveling = ProgramAudioPreference(this, connection, main, "volume_leveling", "leveling", { session })
         mixing = ProgramAudioPreference(this, connection, main, "dj_mixing", "mixing", { session }) {
-            if (::deviceSession.isInitialized) deviceSession.changed(immediate = false)
+            if (deviceSession != null) deviceSession?.changed(immediate = false)
         }
         val processor = ProgramPcmProcessor({ connection.generation }, leveling::active, { leveling.shuffle }, pcmTap)
         val renderers = object : DefaultRenderersFactory(this) {
@@ -343,7 +402,7 @@ class PlaybackService : MediaLibraryService() {
         player = ProgramPlayerRouter(normalFactory())
         previews = PreviewProgram(connection, player, main, { session }) { key -> cancelAudio(key) }
         radio = RadioProgram(connection, player, main, session = { session }, onChanged = {
-            if (::deviceSession.isInitialized) deviceSession.changed(immediate = false)
+            if (deviceSession != null) deviceSession?.changed(immediate = false)
         })
         autoplay = AutoplayProgram(connection, player, main, { session }, { radio.active() || dj != null })
         installDj = { rows, position, index, heard ->
@@ -394,6 +453,7 @@ class PlaybackService : MediaLibraryService() {
             }
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 if (item?.mediaMetadata?.extras?.getString(ProgramQueue.SOURCE) == "preview") artwork.clear()
+                if (!connection.station) return
                 previews.sync()
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && item?.mediaMetadata?.extras?.getBoolean(ProgramQueue.PODCAST) == true) {
                     val resume = podcasts.position(item); if (resume > 0) player.seekTo(resume)
@@ -414,7 +474,13 @@ class PlaybackService : MediaLibraryService() {
                     main.post(refillQueue)
                 }
                 NativeProgramOutput.playbackChanged(player.isPlaying)
-                if (::deviceSession.isInitialized) {
+                if (!connection.station) {
+                    if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
+                            Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_POSITION_DISCONTINUITY,
+                            Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED)) saveDevice()
+                    return
+                }
+                if (deviceSession != null) {
                     val transport = events.containsAny(
                         Player.EVENT_IS_PLAYING_CHANGED,
                         Player.EVENT_PLAY_WHEN_READY_CHANGED,
@@ -423,7 +489,7 @@ class PlaybackService : MediaLibraryService() {
                         Player.EVENT_MEDIA_ITEM_TRANSITION,
                         Player.EVENT_PLAYER_ERROR,
                     )
-                    deviceSession.changed(immediate = transport)
+                    deviceSession?.changed(immediate = transport)
                 }
                 pendingCarRadio?.let { key ->
                     if (player.currentMediaItem?.mediaMetadata?.extras?.getString(ProgramQueue.KEY) == key) {
@@ -440,13 +506,7 @@ class PlaybackService : MediaLibraryService() {
         liveHost = NativeLiveHost(this, connection, main, { player }, artwork, { dj?.liveSnapshot() }) { state ->
             session?.let { active -> active.setSessionExtras(Bundle(active.sessionExtras).apply { putString("nativeLiveHost", state.toString()) }) }
         }
-        deviceSession = NativeDeviceSession(this, connection, main, {
-            val activeDj = dj
-            if (activeDj != null) ProgramDeviceState.snapshotDj(player, activeDj, djPlanner, djPhase, mixing.active())
-            else ProgramDeviceState.snapshot(player, radio)
-        }, ::executeRemoteCommand) { state ->
-            session?.let { active -> active.setSessionExtras(Bundle(active.sessionExtras).apply { putString("nativeDevice", state.toString()) }) }
-        }
+        if (connection.station) deviceSession = newDeviceSession()
         carArt = ProgramCarArtwork(this, connection)
         carLibrary = ProgramCarLibrary(connection, main, getString(R.string.offline_title))
         carSubscriptions = ProgramCarSubscriptions(connection, carLibrary, main) { browser, parent, count, params ->
@@ -470,7 +530,9 @@ class PlaybackService : MediaLibraryService() {
                 if (controller.uid == android.os.Process.myUid()) sessions.add(ProgramQueue.command)
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller).setSessionExtras(session.sessionExtras).setAvailablePlayerCommands(commands.build()).setAvailableSessionCommands(sessions.build()).build()
             }
-            override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?) = carLibrary.root(params)
+            override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?) =
+                if (connection.station) carLibrary.root(params)
+                else Futures.immediateFuture(androidx.media3.session.LibraryResult.ofError<MediaItem>(SessionError.ERROR_NOT_SUPPORTED))
             override fun onGetChildren(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: LibraryParams?) =
                 Futures.transform(carLibrary.children(parentId, page, pageSize, params), { result ->
                     if (result!!.resultCode != SessionResult.RESULT_SUCCESS) result
@@ -513,6 +575,7 @@ class PlaybackService : MediaLibraryService() {
                 val query = mediaItems.singleOrNull()?.requestMetadata?.searchQuery
                 val carSelection = query != null || controller.uid != android.os.Process.myUid() || mediaItems.any { it.mediaId.startsWith("soundsible:track:") || it.mediaId.startsWith("soundsible:radio:") }
                 if (!carSelection) return super.onSetMediaItems(session, controller, mediaItems, startIndex, startPositionMs)
+                if (!connection.station) return Futures.immediateFailedFuture(IllegalArgumentException("Station library is inactive"))
                 fun resolve(items: List<MediaItem>): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = try {
                     val selected = carLibrary.select(items)
                     require(startIndex == C.INDEX_UNSET || startIndex in selected.items.indices)
@@ -554,13 +617,16 @@ class PlaybackService : MediaLibraryService() {
             }
             override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
                 if (customCommand.customAction != ProgramQueue.command.customAction || controller.uid != android.os.Process.myUid()) return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
+                if (!connection.station && args.getString("action") !in DeviceProgram.commands)
+                    return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
                 if (args.getString("action") == "deviceRename") {
                     if (args.getLong("generation", -1) != connection.generation) return Futures.immediateFuture(SessionResult(SessionError.ERROR_SESSION_DISCONNECTED))
-                    return Futures.immediateFuture(SessionResult(if (deviceSession.rename(args.getString("name").orEmpty())) SessionResult.RESULT_SUCCESS else SessionError.ERROR_BAD_VALUE))
+                    return Futures.immediateFuture(SessionResult(if (deviceSession?.rename(args.getString("name").orEmpty()) == true) SessionResult.RESULT_SUCCESS else SessionError.ERROR_BAD_VALUE))
                 }
                 if (args.getString("action") == "deviceHandoff") {
                     if (args.getLong("generation", -1) != connection.generation) return Futures.immediateFuture(SessionResult(SessionError.ERROR_SESSION_DISCONNECTED))
-                    return deviceSession.handoff(args.getString("device_id").orEmpty())
+                    return deviceSession?.handoff(args.getString("device_id").orEmpty())
+                        ?: Futures.immediateFuture(SessionResult(SessionError.ERROR_SESSION_DISCONNECTED))
                 }
                 if (args.getString("action") == "retry" && liveListener != null) {
                     return Futures.immediateFuture(try {
@@ -615,11 +681,27 @@ class PlaybackService : MediaLibraryService() {
                 })
             }
         }).setBitmapLoader(artwork).setSessionActivity(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build()
+        if (!connection.station) openDevice()
         main.post(progressTicker)
     }
 
+    private fun newDeviceSession() = NativeDeviceSession(this, connection, main, {
+            val activeDj = dj
+            if (activeDj != null) ProgramDeviceState.snapshotDj(player, activeDj, djPlanner, djPhase, mixing.active())
+            else ProgramDeviceState.snapshot(player, radio)
+        }, ::executeRemoteCommand) { state ->
+            session?.let { active -> active.setSessionExtras(Bundle(active.sessionExtras).apply { putString("nativeDevice", state.toString()) }) }
+        }
+
     /** Shared by MediaSession commands from the Android UI and remote commands from other devices. */
     private fun applyProgramCommand(args: Bundle) {
+        require(args.getLong("generation", -1) == connection.generation)
+        require(connection.station || deviceProgram?.generation == connection.generation)
+        if (!connection.station) {
+            require(args.getString("action") in DeviceProgram.commands)
+            if (args.getString("action") == "queue" || args.getString("action") == "stop") restoringDevice = false
+            else require(!restoringDevice)
+        }
         if (args.getString("action") == "djStop") {
             require(args.getLong("generation", -1) == connection.generation)
             exitDj(keepUserRequests = true)
@@ -686,7 +768,7 @@ class PlaybackService : MediaLibraryService() {
             val kind = args.getString("contextKind")
             val id = args.getString("contextId")
             val pages = ProgramQueueWindow.staged.remove(replacement)
-            val items = ProgramQueue.items(connection, org.json.JSONArray(args.getString("tracks") ?: error("NO_TRACKS")), replacement, kind, id, lane = "context")
+            val items = queueItems(org.json.JSONArray(args.getString("tracks") ?: error("NO_TRACKS")), replacement, kind, id, "context")
             val index = args.getInt("index", -1); require(index in items.indices)
             val position = args.getLong("positionMs", -1)
             if (position < 0 && (dj != null || djPlanner.busy()) && items[index].mediaMetadata.extras?.getBoolean(ProgramQueue.PODCAST) != true) {
@@ -729,7 +811,9 @@ class PlaybackService : MediaLibraryService() {
             else require(args.getString("queueToken") == ProgramQueue.token(player))
             closeProgram()
         } else {
-            ProgramQueue.edit(player, connection, args, { previews.manualRetry() }, podcasts::position, (radio.manualInsertion() ?: autoplay.manualInsertion()), dj?.editableFrom()?.minus(1), dj?.let { owner -> { action, index, target -> owner.editBlock(action, index, target) } })
+            val local = deviceProgram
+            if (local != null) ProgramQueue.edit(player, args, { rows -> local.items(rows, ProgramQueue.programToken(player), "manual") })
+            else ProgramQueue.edit(player, connection, args, { previews.manualRetry() }, podcasts::position, (radio.manualInsertion() ?: autoplay.manualInsertion()), dj?.editableFrom()?.minus(1), dj?.let { owner -> { action, index, target -> owner.editBlock(action, index, target) } })
             if (args.getString("action") == "clearContext") queueContinuation = null
             if (args.getString("action") == "move") args.getString("key")?.let { dj?.pin(it) }
         }
@@ -1027,9 +1111,11 @@ class PlaybackService : MediaLibraryService() {
     override fun onDestroy() {
         pendingImport?.invoke(); pendingImport = null
         savePodcast()
+        saveDevice()
+        deviceProgram = null
         connection.resetListeners.remove(reset)
         liveHost.close()
-        deviceSession.close()
+        deviceSession?.close()
         carSubscriptions.close()
         carArt.close()
         carLibrary.close()

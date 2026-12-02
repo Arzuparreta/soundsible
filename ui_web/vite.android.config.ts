@@ -11,7 +11,6 @@ const metadata = JSON.parse(readFileSync(new URL('../android/build-info.json', i
 export default defineConfig({
   define: {
     __ANDROID_SOURCE_REVISION__: JSON.stringify(metadata.source_revision),
-    __ANDROID_STANDALONE__: JSON.stringify(metadata.standalone === true),
   },
   root: fileURLToPath(new URL('.', import.meta.url)),
   base: './',

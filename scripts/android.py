@@ -57,7 +57,7 @@ def doctor() -> None:
     print(f"SDK: {sdk()}")
 
 
-def prepare(*, channel: str = "development", version_code: int | None = None, standalone: bool = False) -> None:
+def prepare(*, channel: str = "development", version_code: int | None = None) -> None:
     from android_webrtc import prepare_webrtc
     prepare_webrtc(ROOT)
     version = run(sys.executable, "scripts/version_sync.py", "--print", capture=True)
@@ -80,7 +80,6 @@ def prepare(*, channel: str = "development", version_code: int | None = None, st
                 "source_revision": revision,
                 "dirty": dirty,
                 "channel": channel,
-                "standalone": standalone,
             },
             indent=2,
         )
@@ -127,22 +126,6 @@ def gradle(*tasks: str) -> None:
     wait_for_prebuild()
     wrapper = ANDROID / ("gradlew.bat" if os.name == "nt" else "gradlew")
     run(str(wrapper), "--no-daemon", *tasks, cwd=ANDROID)
-
-
-def build_standalone() -> None:
-    prepare(standalone=True)
-    gradle("-PsoundsibleStandalone=true", ":app:assembleDebug", ":app:lintDebug")
-    apk = ANDROID / "app/build/outputs/apk/debug/app-debug.apk"
-    aapt = sdk() / "build-tools/36.0.0" / ("aapt.exe" if os.name == "nt" else "aapt")
-    manifest = run(str(aapt), "dump", "badging", str(apk), capture=True)
-    if "package: name='com.soundsible.android.standalone.dev'" not in manifest:
-        raise RuntimeError("Standalone APK must have an independent package ID")
-    if any(f"name='android.permission.{permission}'" in manifest for permission in ("INTERNET", "CAMERA", "ACCESS_NETWORK_STATE")):
-        raise RuntimeError("Standalone APK declares a connected-client permission")
-    artifact = ANDROID / "app/build/outputs/standalone/Soundsible-Android-Standalone-Dev.apk"
-    artifact.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(apk, artifact)
-    print(artifact)
 
 
 def write_fixture_trust(ca_path: Path) -> None:
@@ -499,7 +482,7 @@ def integration(*, restart_only: bool = False, live_restart_only: bool = False, 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("doctor", "prepare", "build", "assemble", "fixture-tls", "install", "smoke",
-                                            "integration", "standalone", "standalone-test"))
+                                            "integration"))
     parser.add_argument("--serial", help="adb device serial (or set ANDROID_SERIAL)")
     restart = parser.add_mutually_exclusive_group()
     restart.add_argument(
@@ -538,12 +521,6 @@ def main() -> int:
         elif args.command == "build":
             prepare()
             gradle(":app:assembleDebug", ":app:assembleDebugAndroidTest", ":app:lintDebug")
-        elif args.command == "standalone":
-            build_standalone()
-        elif args.command == "standalone-test":
-            prepare(standalone=True)
-            gradle("-PsoundsibleStandalone=true", ":app:connectedDebugAndroidTest",
-                   "-Pandroid.testInstrumentationRunnerArguments.class=com.soundsible.android.StandaloneTest")
         elif args.command == "assemble":
             gradle(":app:assembleDebug", ":app:assembleDebugAndroidTest")
         elif args.command == "fixture-tls":

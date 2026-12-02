@@ -4,7 +4,7 @@ import type { CatalogAlbum, Track } from '../types/music';
 import type { ShareableTrack } from './share';
 import type { MigrationJob } from './migrationApi';
 
-interface PlayerPlatform {
+export interface PlayerPlatform {
   openDevices?(): void;
   changeServer?(): void;
   openOffline?(): void;
@@ -16,6 +16,7 @@ interface PlayerPlatform {
   offlineAlbums(): CatalogAlbum[];
   /** A device-owned collection, independent of the connected client's offline cache. */
   localCollection?: { albums(): CatalogAlbum[]; importAudio(): void };
+  librarySwitch?: { label: () => string; hint: () => string; select: () => Promise<void> };
   share(track: ShareableTrack): Promise<boolean>;
   copy(value: string, sensitive?: boolean): Promise<boolean>;
   remote(): boolean;
