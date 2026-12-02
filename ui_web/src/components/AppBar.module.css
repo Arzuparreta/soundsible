@@ -77,7 +77,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  animation: title-in var(--dur-short) var(--ease-out);
+  --motion-enter-from: translateY(3px);
+  animation: soundsible-enter var(--dur-short) var(--ease-out);
 }
 
 /* The echo of a page's own large title: there, but only once that title has
@@ -158,13 +159,6 @@
 
   .prominent:not(:disabled):hover {
     background: var(--accent-hover);
-  }
-}
-
-@keyframes title-in {
-  from {
-    opacity: 0;
-    transform: translateY(3px);
   }
 }
 

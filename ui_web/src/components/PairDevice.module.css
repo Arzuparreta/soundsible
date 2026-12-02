@@ -55,18 +55,10 @@
   height: 240px;
   border-radius: var(--radius-sm);
   background: var(--skeleton-base);
-  animation: pulse 1.65s var(--ease-in-out) infinite;
+  --motion-pulse-start: 1;
+  --motion-pulse-peak: 0.62;
+  animation: soundsible-pulse 1.65s var(--ease-in-out) infinite;
   animation-play-state: var(--decorative-animation-state, running);
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.62;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

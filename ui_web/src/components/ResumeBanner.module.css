@@ -16,7 +16,8 @@
   border: 1px solid var(--hairline);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-pop);
-  animation: drop-in var(--dur-medium) var(--ease-out);
+  --motion-enter-from: translate(-50%, -16px);
+  animation: soundsible-enter var(--dur-medium) var(--ease-out);
 }
 
 .icon {
@@ -105,11 +106,4 @@
 .yes:hover {
   background: var(--accent-hover);
 }
-}
-
-@keyframes drop-in {
-  from {
-    transform: translate(-50%, -16px);
-    opacity: 0;
-  }
 }

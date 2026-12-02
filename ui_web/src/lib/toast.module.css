@@ -25,7 +25,8 @@
   font-size: var(--text-label);
   font-weight: var(--fw-medium);
   pointer-events: auto;
-  animation: toast-in var(--dur-short) var(--ease-out);
+  --motion-enter-from: translateY(-8px);
+  animation: soundsible-enter var(--dur-short) var(--ease-out);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
@@ -92,11 +93,4 @@
 }
 .loading {
   --dot: var(--accent);
-}
-
-@keyframes toast-in {
-  from {
-    transform: translateY(-8px);
-    opacity: 0;
-  }
 }

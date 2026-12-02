@@ -11,7 +11,7 @@ import {
 } from '../lib/lrc';
 import { lookupLyrics } from '../lib/lyricsLookup';
 import { isPodcastTrack } from '../lib/track';
-import { prefersReducedMotion } from '../lib/prefersReducedMotion';
+import { prefersReducedMotion } from '../design/motion/preferences';
 import { createResponsiveTap } from '../lib/responsiveTap';
 import { t } from '../lib/i18n';
 import { toast } from '../lib/toast';

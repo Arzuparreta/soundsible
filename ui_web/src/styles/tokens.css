@@ -1,3 +1,5 @@
+@import '../design/motion/motion.css';
+
 /*
  * Design tokens — single source of truth for the new player UI.
  * Direction (locked 2026-06-16): DARK · DENSE · PRO, adaptive density
@@ -190,14 +192,6 @@
   --z-popover: 1200;
   --z-toast: 1300;
   --z-max: 9999;
-
-  /* ── Motion ── */
-  --dur-micro: 100ms;
-  --dur-short: 200ms;
-  --dur-medium: 300ms;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
 
   /* ── Density (ADAPTIVE) ──
      A touch target and a visible control are not the same thing. Mobile keeps
@@ -841,28 +835,6 @@
 
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --dur-micro: 0ms;
-    --dur-short: 0ms;
-    --dur-medium: 0ms;
-  }
-
-  /* Token durations cover tokenized transitions, but infinite loaders (shimmer,
-     pulse, spinners) hard-code their own. Neutralize all animation/transition
-     for users who asked for less motion. */
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    /* A nonzero blanket duration also transitions inherited visibility on
-       every descendant. WebKit can reveal a deep panel one layer per frame,
-       leaving DJ rows hidden under load. Reduced motion needs no transitions. */
-    transition: none !important;
-    scroll-behavior: auto !important;
-  }
-}
 
 /* ── Smart TV 10-foot tokens (1920x1080 baseline, Chromium 108 safe) ── */
 :root[data-surface='tv'] {

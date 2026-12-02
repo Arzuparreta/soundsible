@@ -125,13 +125,9 @@
 }
 
 .dockIconPulse {
-  animation: dockRadioPulse 1.2s var(--ease-out) infinite;
+  --motion-pulse-start: 0.55;
+  animation: soundsible-pulse var(--motion-live-pulse-duration) var(--ease-out) infinite;
   animation-play-state: var(--decorative-animation-state, running);
-}
-
-@keyframes dockRadioPulse {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 1; }
 }
 
 .dockVolume {

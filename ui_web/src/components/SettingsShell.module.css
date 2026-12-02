@@ -356,14 +356,8 @@
 /* The submenu arrives from the side it was pushed from. */
 @media (prefers-reduced-motion: no-preference) {
   .page[data-layout='stack'] .detail {
-    animation: submenu-enter var(--dur-short) var(--ease-out) both;
-  }
-}
-
-@keyframes submenu-enter {
-  from {
-    opacity: 0;
-    transform: translateX(14px);
+    --motion-enter-from: translateX(14px);
+    animation: soundsible-enter var(--dur-short) var(--ease-out) both;
   }
 }
 

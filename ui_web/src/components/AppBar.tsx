@@ -4,7 +4,7 @@ import { Control } from '../design/Control';
 import { currentAppBar } from '../lib/appBar';
 import { t } from '../lib/i18n';
 import { desktopShell } from '../lib/shellLayout';
-import { prefersReducedMotion } from '../lib/prefersReducedMotion';
+import { scrollMotion } from '../design/motion/preferences';
 import { BackIcon } from './icons';
 import { NavigationMenuButton } from './NavigationMenu';
 import { PageCommands } from './PageCommands';
@@ -24,7 +24,7 @@ function pageScroller(from: HTMLElement): HTMLElement | null {
 function returnToTop(from: HTMLElement) {
   const custom = currentAppBar()?.onTitleTap;
   if (custom) return custom();
-  pageScroller(from)?.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  pageScroller(from)?.scrollTo({ top: 0, behavior: scrollMotion() });
 }
 
 /**

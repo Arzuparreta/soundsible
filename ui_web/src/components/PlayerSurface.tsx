@@ -1,9 +1,9 @@
-import { createEffect, createMemo, createSignal, onCleanup, onMount, Show, Suspense, untrack } from 'solid-js';
+import { createEffect, createMemo, createRenderEffect, createSignal, onCleanup, onMount, Show, Suspense, untrack } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { nowPlayingOpen, setNowPlayingOpen } from '../stores';
 import { isCurrentTrackPodcast, player } from '../stores/player';
 import { upcomingQueueEntries } from '../lib/playbackQueue';
-import { prefersReducedMotion } from '../lib/prefersReducedMotion';
+import { moveSurface, type SurfaceRelease } from '../design/motion/surfaceMotion';
 import { isEditableTextControl } from '../lib/shortcuts';
 import { t } from '../lib/i18n';
 import { type AutoModePanelId } from '../lib/autoModeLayout';
@@ -22,11 +22,10 @@ import {
 } from '../lib/playerDock';
 import { desktopShell } from '../lib/shellLayout';
 import { SeamReset } from './SeamReset';
-import { scrollableAncestor } from '../lib/scrollableAncestor';
-import { createTouchMoveLease } from '../lib/touchMoveLease';
+import { attachSurfaceSwipe } from '../lib/surfaceSwipe';
 import { Control } from '../design/Control';
 import { connectLabel, openConnect } from './DeviceSheet';
-import { OutputDeviceIcon } from './icons';
+import { ChevronDownIcon, OutputDeviceIcon } from './icons';
 import { StageBackdrop } from './StageBackdrop';
 import { PlayerCompactDock } from './PlayerCompactDock';
 import { PlayerMiniHeader } from './PlayerMiniHeader';
@@ -55,26 +54,11 @@ const CompactLyrics = deferredComponent<NonNullable<Parameters<typeof import('./
   styles.autoLoading,
 );
 
-const SWIPE_CLOSE_THRESHOLD = 80;
-const SWIPE_FAST_CLOSE_THRESHOLD = 32;
-const SWIPE_CLOSE_VELOCITY = 0.45;
-const SWIPE_ACTIVATE_THRESHOLD = 2;
-const HORIZONTAL_CANCEL_THRESHOLD = 6;
-/** How much taller than wide a drag must be before it counts as a close. */
-const SWIPE_VERTICAL_BIAS = 1.5;
-/* Time the exit is worth end to end; a partial travel is scaled down from it.
-   Deliberately under the 300ms of the entrance (--dur-medium): leaving should
-   feel a step quicker than arriving. Kept in sync with the CSS fallback. */
-const EXIT_DURATION = 260;
-/** Floor for the last sliver, so a release near the bottom still moves visibly. */
-const EXIT_DURATION_MIN = 110;
-/** Grace on top of the exit before the fallback timer gives up on `animationend`. */
-const CLOSE_ANIMATION_GRACE = 140;
 /* Controls that own the touch themselves. Plain buttons are deliberately absent:
    in the mobile layout the queue rows *are* full-width buttons, so excluding
    them left most of the surface unswipeable. A tap never
    activates the gesture, and once it does the browser cancels the click. */
-const SWIPE_EXCLUDED = 'input, textarea, select, [data-rail], [data-lyrics-scroll], [data-no-surface-swipe]';
+const SWIPE_EXCLUDED = 'input, textarea, select, [data-rail], [data-lyrics-scroll], [role="slider"], [role="separator"], [data-no-surface-swipe]';
 /** Arrow keys move the docked column's edge by this much. */
 const DOCK_KEY_STEP = 24;
 type PlayerPanel = NowPlayingMobilePanel | AutoModePanelId;
@@ -96,23 +80,18 @@ export function PlayerSurface() {
   const [compactLyrics, setCompactLyrics] = createSignal(false);
   const [closing, setClosing] = createSignal(false);
   const [surfaceSettled, setSurfaceSettled] = createSignal(untrack(nowPlayingOpen));
-  const [surfaceAnimating, setSurfaceAnimating] = createSignal(false);
   const docked = playerDocked;
   let surfaceEl: HTMLDivElement | undefined;
   let lyricsToggleEl: HTMLButtonElement | undefined;
   let restoreFocus: HTMLElement | null = null;
   let wasOpen = untrack(nowPlayingOpen);
   let wasAuto = auto();
-  let swipeStart: { x: number; y: number; at: number; id: number; scroller: HTMLElement | null } | null = null;
-  let swipeActive = false;
-  let touchMove: ReturnType<typeof createTouchMoveLease> | undefined;
-  let closeTimer: number | undefined;
-  let openTimer: number | undefined;
-  let focusTimer: number | undefined;
-  /* Where the exit starts and how long it is worth, handed over by whatever
-     closed the surface. Null when the close came from somewhere that has no
-     gesture behind it — the keyboard shortcut — which then gets the full exit. */
-  let pendingExit: { from: number; duration: number } | null = null;
+  let swipe: ReturnType<typeof attachSurfaceSwipe> | undefined;
+  let cancelMotion: (() => void) | undefined;
+  let focusFrame: number | undefined;
+  let pendingRelease: SurfaceRelease | undefined;
+
+  const animating = () => closing() || (nowPlayingOpen() && !surfaceSettled());
 
   const listPanel = createMemo<PlayerPanel>(() => (auto() ? 'route' : 'queue'));
   const isListPanel = createMemo(() => mobilePanel() === listPanel());
@@ -191,159 +170,67 @@ export function PlayerSurface() {
     wasAuto = active;
   });
 
-  const clearOpenSettle = () => {
-    window.clearTimeout(openTimer);
-    openTimer = undefined;
-    window.clearTimeout(focusTimer);
-    focusTimer = undefined;
-    surfaceEl?.removeEventListener('transitionend', onOpenTransitionEnd);
-  };
-
-  const settleOpen = () => {
-    clearOpenSettle();
-    setSurfaceAnimating(false);
-    if (!untrack(nowPlayingOpen)) return;
+  const finishOpening = () => {
+    cancelMotion = undefined;
+    const active = document.activeElement;
+    // Transfer focus before the fullscreen player stops painting the app.
+    // Keep focus in the player, in a portal or next to a docked player.
+    const covered = !docked() && active?.closest('#app');
+    if (!active || active === document.body || active === restoreFocus || covered) {
+      surfaceEl?.focus({ preventScroll: true });
+    }
     setSurfaceSettled(true);
-    focusTimer = window.setTimeout(() => {
-      focusTimer = undefined;
-      if (!untrack(nowPlayingOpen) || !surfaceEl) return;
-      // Focus that already reached a control in the player stays there: a
-      // listener who tabbed in, or grabbed the docked column's edge, first.
-      if (surfaceEl.contains(document.activeElement)) return;
-      surfaceEl.focus({ preventScroll: true });
-    }, 60);
   };
 
-  const onOpenTransitionEnd = (event: TransitionEvent) => {
-    if (event.target === surfaceEl && event.propertyName === 'transform') settleOpen();
+  const finishClosing = () => {
+    cancelMotion = undefined;
+    setClosing(false);
+    setPanel('stage');
+    focusFrame = requestAnimationFrame(() => {
+      if (nowPlayingOpen()) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && !surfaceEl?.contains(active)) return;
+      restoreFocus?.focus({ preventScroll: true });
+    });
   };
 
   createEffect(() => {
     const open = nowPlayingOpen();
-    const activeAuto = open && auto();
-    if (typeof document !== 'undefined') {
-      // Which surface is up, not just whether it is Auto. The surface is a
-      // portal onto <body> at full viewport with an opaque base, so once it has
-      // finished opening the entire app shell behind it is unreachable and
-      // unseen — and app.css uses this to stop rendering it. Auto keeps its own
-      // value because it also owns the blurred handoff.
-      if (open) document.documentElement.dataset.playerSurface = activeAuto ? 'auto' : 'now-playing';
-      else delete document.documentElement.dataset.playerSurface;
-    }
-    if (open && !wasOpen) {
-      // Reopening mid-exit: drop the exit animation before it can fight the
-      // entrance, and land on the stage card.
-      endClose();
-      restoreFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setPanel('stage');
-      setSurfaceAnimating(true);
-      setSurfaceSettled(false);
-      clearOpenSettle();
-      const reduced = prefersReducedMotion();
-      if (surfaceEl) surfaceEl.addEventListener('transitionend', onOpenTransitionEnd);
-      openTimer = window.setTimeout(settleOpen, reduced ? 0 : 340);
-    } else if (!open && wasOpen) {
-      clearOpenSettle();
-      setSurfaceSettled(false);
-      setSurfaceAnimating(true);
-      beginClose();
-    }
+    if (open === wasOpen) return;
     wasOpen = open;
+    if (focusFrame !== undefined) cancelAnimationFrame(focusFrame);
+
+    const element = surfaceEl;
+    // Keep the current position when reversing an in-flight transition.
+    const from = element && (cancelMotion || element.dataset.swiping !== undefined)
+      ? getComputedStyle(element).transform
+      : undefined;
+    cancelMotion?.();
+    cancelMotion = undefined;
+    swipe?.reset();
+
+    if (open) {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && !element?.contains(active) && active !== document.body) {
+        restoreFocus = active;
+      }
+      setPanel('stage');
+      setClosing(false);
+      if (element) cancelMotion = moveSurface(element, 'down', 'enter', { from }, finishOpening);
+      else finishOpening();
+    } else {
+      const release = pendingRelease;
+      pendingRelease = undefined;
+      setSurfaceSettled(false);
+      setClosing(true);
+      if (element) cancelMotion = moveSurface(element, 'down', 'exit', { release, from }, finishClosing);
+      else finishClosing();
+    }
   });
 
-  /* The exit is a keyframe, not a transition. A transition needs the browser to
-     observe both the before and after value, and it loses to the inline
-     transform the swipe leaves behind; an animation is immune to both, so the
-     surface slides out even when a gesture or a layout flush lands mid-close. */
-  const beginClose = () => {
-    const exit = pendingExit ?? { from: 0, duration: EXIT_DURATION };
-    pendingExit = null;
-    if (surfaceEl) {
-      surfaceEl.style.setProperty('--surface-exit-from', `${exit.from}px`);
-      surfaceEl.style.setProperty('--surface-exit-duration', `${exit.duration}ms`);
-    }
-    setClosing(true);
-    window.clearTimeout(closeTimer);
-    closeTimer = window.setTimeout(endClose, exit.duration + CLOSE_ANIMATION_GRACE);
-    surfaceEl?.addEventListener('animationend', onCloseAnimationEnd);
-  };
-
-  const onCloseAnimationEnd = (event: AnimationEvent) => {
-    // Children animate too (the backdrop drifts on a loop); only the surface's
-    // own exit ends the close.
-    if (event.target === surfaceEl) endClose();
-  };
-
-  const endClose = () => {
-    window.clearTimeout(closeTimer);
-    closeTimer = undefined;
-    surfaceEl?.removeEventListener('animationend', onCloseAnimationEnd);
-    surfaceEl?.style.removeProperty('--surface-exit-from');
-    surfaceEl?.style.removeProperty('--surface-exit-duration');
-    // Untracked: the open/close effect calls this, and taking a dependency on
-    // `closing` there would make it re-run on its own state change.
-    if (!untrack(closing)) return;
-    setClosing(false);
-    setSurfaceAnimating(false);
-    // Reset while the surface is off screen so reopening never reveals the
-    // previous carousel card during a smooth snap back to the player.
-    setPanel('stage');
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => {
-        if (!untrack(nowPlayingOpen)) restoreFocus?.focus({ preventScroll: true });
-      });
-    } else if (!untrack(nowPlayingOpen)) {
-      restoreFocus?.focus({ preventScroll: true });
-    }
-  };
-
-  /**
-   * Claim or release the close gesture.
-   *
-   * Mirrored onto <html> because app.css stops rendering the app shell while the
-   * surface is up, and a drag uncovers it a few pixels at a time — the shell has
-   * to be back before the surface moves at all, or the gap behind it is blank.
-   */
-  const setSwiping = (on: boolean) => {
-    if (surfaceEl) {
-      if (on) surfaceEl.dataset.swiping = '';
-      else delete surfaceEl.dataset.swiping;
-    }
-    if (typeof document === 'undefined') return;
-    if (on) document.documentElement.dataset.playerSwiping = '';
-    else delete document.documentElement.dataset.playerSwiping;
-  };
-
-  /**
-   * Close the surface, continuing whatever movement brought it here.
-   *
-   * `fromY` is the offset the sheet is already at and `velocity` the speed it
-   * had (px/ms, downward) when the finger left — both zero for the close button,
-   * which starts the travel from rest. The exit covers the distance that is
-   * actually left, in the time that distance is worth: a sheet released halfway
-   * down does not restart a full-height animation, and a flick keeps its speed
-   * instead of dropping into a slow settle. The floor is what stops a release
-   * near the bottom from finishing in a single frame — which is the whole
-   * complaint: an exit too short to see is an exit nobody believes happened.
-   */
-  const closeSurface = (fromY = 0, velocity = 0) => {
+  const closeSurface = (release?: SurfaceRelease) => {
     if (!nowPlayingOpen()) return;
-    // Measured first, on purpose: this is a forced layout, and it has to land
-    // while the drag flags are still up. Between dropping `data-player-swiping`
-    // and dropping `data-player-surface` the app shell is momentarily styled
-    // hidden, and a flush in that gap is the one way it could be seen.
-    const height = surfaceEl?.getBoundingClientRect().height || window.innerHeight || 1;
-    const from = Math.min(Math.max(0, fromY), height);
-    const remaining = height - from;
-    const paced = velocity > 0 ? remaining / velocity : Number.POSITIVE_INFINITY;
-    const scaled = Math.min(EXIT_DURATION * (remaining / height), paced);
-    pendingExit = { from, duration: Math.max(EXIT_DURATION_MIN, Math.round(scaled)) };
-    if (surfaceEl) {
-      // Synchronously, before `.open` goes: an inline transform left over from
-      // the gesture would otherwise outrank the exit for a frame.
-      setSwiping(false);
-      surfaceEl.style.transform = '';
-    }
+    pendingRelease = release;
     setNowPlayingOpen(false);
   };
 
@@ -401,95 +288,6 @@ export function PlayerSurface() {
     setPlayerDockWidth(playerDockWidth() + (event.key === 'ArrowLeft' ? DOCK_KEY_STEP : -DOCK_KEY_STEP));
   };
 
-  /** Drop the gesture and every trace of it. Every bail-out goes through here:
-      a leftover `data-swiping` pins `transition: none` on the surface forever. */
-  const resetSwipe = () => {
-    touchMove?.release();
-    swipeStart = null;
-    swipeActive = false;
-    setSwiping(false);
-    if (!surfaceEl) return;
-    surfaceEl.style.transform = '';
-  };
-
-  const beginTouch = (event: TouchEvent) => {
-    resetSwipe();
-    // A docked column is closed from its header, never dragged off.
-    if (!nowPlayingOpen() || docked() || event.touches.length !== 1) return;
-    const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest(SWIPE_EXCLUDED)) return;
-    const touch = event.touches.item(0);
-    if (!touch) return;
-    // Resolved once: walking the ancestors with getComputedStyle on every move
-    // is a layout read per frame, mid-gesture.
-    const scroller = scrollableAncestor(event.target, surfaceEl);
-    if (scroller && scroller.scrollTop > 1) return;
-    swipeStart = { x: touch.clientX, y: touch.clientY, at: performance.now(), id: touch.identifier, scroller };
-    swipeActive = false;
-    touchMove?.arm();
-  };
-
-  const touchById = (touches: TouchList) => {
-    if (!swipeStart) return null;
-    for (let index = 0; index < touches.length; index += 1) {
-      const touch = touches.item(index);
-      if (touch?.identifier === swipeStart.id) return touch;
-    }
-    return null;
-  };
-
-  const moveTouch = (event: TouchEvent) => {
-    if (event.touches.length !== 1) { resetSwipe(); return; }
-    if (!swipeStart || !surfaceEl) return;
-    const touch = touchById(event.touches);
-    if (!touch) return;
-    const dx = touch.clientX - swipeStart.x;
-    const dy = touch.clientY - swipeStart.y;
-    if (!swipeActive) {
-      // The browser hands the touch to the nearest scroller the moment it sees
-      // an unprevented move, and every preventDefault after that is a silent
-      // no-op. So the first move that clearly reads as a downward drag has to
-      // claim the gesture outright — waiting for 8px was already too late.
-      if (Math.abs(dx) > Math.abs(dy)) {
-        if (Math.abs(dx) > HORIZONTAL_CANCEL_THRESHOLD) resetSwipe();
-        return;
-      }
-      if (dy < -SWIPE_ACTIVATE_THRESHOLD) {
-        // Upward: this belongs to the list, not to us.
-        resetSwipe();
-        return;
-      }
-      if (dy <= SWIPE_ACTIVATE_THRESHOLD || dy <= Math.abs(dx) * SWIPE_VERTICAL_BIAS) return;
-      if (swipeStart.scroller && swipeStart.scroller.scrollTop > 1) {
-        resetSwipe();
-        return;
-      }
-      swipeActive = true;
-      setSwiping(true);
-    }
-    if (event.cancelable) event.preventDefault();
-    surfaceEl.style.transform = `translateY(${Math.max(0, dy)}px)`;
-  };
-
-  const finishSwipe = (event: TouchEvent) => {
-    if (!swipeStart || !surfaceEl) return;
-    const touch = touchById(event.changedTouches);
-    if (!touch) return;
-    const dy = touch.clientY - swipeStart.y;
-    const elapsed = Math.max(1, performance.now() - swipeStart.at);
-    const velocity = dy / elapsed;
-    const close = swipeActive
-      && (dy > SWIPE_CLOSE_THRESHOLD || (dy > SWIPE_FAST_CLOSE_THRESHOLD && velocity > SWIPE_CLOSE_VELOCITY));
-    resetSwipe();
-    // Hand the exit the offset and the speed the finger let go at, so the
-    // surface carries on from where it was instead of snapping back up first.
-    if (close) closeSurface(Math.max(0, dy), Math.max(0, velocity));
-  };
-
-  const cancelSwipe = () => {
-    resetSwipe();
-  };
-
   onMount(() => {
     if (!surfaceEl) return;
     // The surface measures itself: its own width, not the window's, decides
@@ -498,10 +296,25 @@ export function PlayerSurface() {
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     observer?.observe(surfaceEl);
     measure();
-    touchMove = createTouchMoveLease(surfaceEl, moveTouch);
-    surfaceEl.addEventListener('touchstart', beginTouch, { passive: true });
-    surfaceEl.addEventListener('touchend', finishSwipe, { passive: true });
-    surfaceEl.addEventListener('touchcancel', cancelSwipe, { passive: true });
+    swipe = attachSurfaceSwipe(surfaceEl, {
+      edge: 'down',
+      enabled: nowPlayingOpen,
+      excluded: SWIPE_EXCLUDED,
+      scrollBoundary: () => surfaceEl,
+      distance: 80,
+      onDragChange: (dragging) => {
+        // Reveal the app before the drag uncovers it.
+        document.documentElement.toggleAttribute('data-player-swiping', dragging);
+        if (dragging) {
+          cancelMotion?.();
+          cancelMotion = undefined;
+        }
+      },
+      onSettled: () => {
+        if (nowPlayingOpen() && !surfaceSettled()) finishOpening();
+      },
+      dismiss: closeSurface,
+    });
     // See lib/shortcuts.ts for player Escape layering; external editable text controls keep Escape.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || isEditableTextControl(event.target as HTMLElement | null)) return;
@@ -513,31 +326,28 @@ export function PlayerSurface() {
     };
     document.addEventListener('keydown', onKeyDown);
     onCleanup(() => {
-      window.clearTimeout(openTimer);
-      window.clearTimeout(focusTimer);
-      window.clearTimeout(closeTimer);
+      if (focusFrame !== undefined) cancelAnimationFrame(focusFrame);
+      cancelMotion?.();
+      swipe?.dispose();
       document.removeEventListener('keydown', onKeyDown);
       observer?.disconnect();
       delete document.documentElement.dataset.playerDocked;
       document.documentElement.style.removeProperty('--player-dock-width');
-      surfaceEl?.removeEventListener('transitionend', onOpenTransitionEnd);
-      surfaceEl?.removeEventListener('animationend', onCloseAnimationEnd);
-      surfaceEl?.removeEventListener('touchstart', beginTouch);
-      touchMove?.release();
-      surfaceEl?.removeEventListener('touchend', finishSwipe);
-      surfaceEl?.removeEventListener('touchcancel', cancelSwipe);
       delete document.documentElement.dataset.playerSurface;
+      delete document.documentElement.dataset.playerSettled;
       delete document.documentElement.dataset.playerSwiping;
     });
   });
 
-  // The app makes room for a docked player (app.module.css) and stays in use
-  // beside it (app.css): both read these off the root.
-  createEffect(() => {
+  // Mirror the surface state onto the app before motion measures the page.
+  createRenderEffect(() => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
-    if (nowPlayingOpen() && docked()) root.dataset.playerDocked = '';
-    else delete root.dataset.playerDocked;
+    const open = nowPlayingOpen();
+    if (open) root.dataset.playerSurface = auto() ? 'auto' : 'now-playing';
+    else delete root.dataset.playerSurface;
+    root.toggleAttribute('data-player-settled', open && surfaceSettled());
+    root.toggleAttribute('data-player-docked', open && docked());
     root.style.setProperty('--player-dock-width', `${playerDockWidth()}px`);
   });
 
@@ -561,9 +371,10 @@ export function PlayerSurface() {
         data-player-surface-open={nowPlayingOpen() ? '' : undefined}
         data-docked={docked() ? '' : undefined}
         data-compact={playerCompact() ? '' : undefined}
-        data-surface-animating={surfaceAnimating() ? '' : undefined}
+        data-surface-animating={animating() ? '' : undefined}
         data-remote={player().remote ? '' : undefined}
         data-player-stage=""
+        inert={!nowPlayingOpen()}
         aria-hidden={!nowPlayingOpen()}
         tabIndex={-1}
       >
@@ -675,9 +486,7 @@ export function PlayerSurface() {
               aria-label={t('common.close')}
               onClick={() => closeSurface()}
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-                <path d={docked() ? 'm9 6 6 6-6 6' : 'm6 9 6 6 6-6'} />
-              </svg>
+              <ChevronDownIcon />
             </button>
           </div>
         </div>
