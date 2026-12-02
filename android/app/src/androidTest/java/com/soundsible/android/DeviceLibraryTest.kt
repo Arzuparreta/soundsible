@@ -60,7 +60,7 @@ class DeviceLibraryTest {
                 ui.eval("__ui.control('Pause').click()")
                 ui.waitFor("window.__deviceProgram?.playWhenReady === false")
                 ui.go("/settings/library-mode")
-                ui.tap("Connect to a station")
+                ui.tapPrefixed("Connect to a station")
                 ui.waitFor("document.querySelector('input[type=url]')")
                 ui.tap("Use music on this phone")
                 ui.awaitPlayer()
@@ -121,7 +121,7 @@ class DeviceLibraryTest {
                 ui.playRow("member private song")
                 ui.waitFor("__ui.control('Pause')")
                 ui.go("/settings/library-mode")
-                ui.tap("Use music on this phone")
+                ui.tapPrefixed("Use music on this phone")
                 ui.tap("Continue")
                 ui.awaitPlayer()
                 ui.waitFor("__ui.control('Import audio') && !__ui.control('Pause')")
@@ -138,7 +138,7 @@ class DeviceLibraryTest {
                     ".then(r=>window.__inactiveArtworkStatus=r.status)")
                 ui.waitFor("window.__inactiveArtworkStatus===403")
                 ui.go("/settings/library-mode")
-                ui.tap("Use the station library")
+                ui.tapPrefixed("Use the station library")
                 ui.waitFor("document.querySelector('[data-testid=android-configured] nav [data-nav-href]')")
                 ui.go("/songs")
                 ui.reveal("member private song")
@@ -153,7 +153,7 @@ class DeviceLibraryTest {
 
     private fun tone(): ByteArray {
         val rate = 8_000
-        val samples = rate * 8 + (System.nanoTime() % rate).toInt()
+        val samples = rate * 30 + (System.nanoTime() % rate).toInt()
         return ByteBuffer.allocate(44 + samples * 2).order(ByteOrder.LITTLE_ENDIAN).apply {
             put("RIFF".toByteArray()).putInt(capacity() - 8)
             put("WAVEfmt ".toByteArray()).putInt(16)

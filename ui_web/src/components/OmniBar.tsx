@@ -151,7 +151,10 @@ export function OmniBar() {
 
   return (
     <div classList={{ [styles.omni]: true, [styles.empty]: !current() && !isRemote() }} data-omni-player=""
-      style={{ transform: swipeOffset() ? `translateX(${swipeOffset()}px)` : undefined }}
+      style={{
+        display: import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY && !hasPlayerFeature('dj') && !current() && !isRemote() ? 'none' : undefined,
+        transform: swipeOffset() ? `translateX(${swipeOffset()}px)` : undefined,
+      }}
       onPointerDown={startSwipe} onPointerMove={moveSwipe} onPointerUp={endSwipe}
       onPointerCancel={resetSwipe}
       onLostPointerCapture={event => {

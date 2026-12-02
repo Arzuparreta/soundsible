@@ -144,6 +144,30 @@ class EnginePlugin : Plugin() {
                             for (key in listOf("browse_error", "error")) (payload?.opt(key) as? Boolean)?.let { data.put(key, it) }
                             message.put("data", data)
                         }
+                        if (event == "downloader_update") {
+                            val payload = args.firstOrNull() as? org.json.JSONObject ?: return@on
+                            val id = payload.opt("id") as? String ?: return@on
+                            val data = JSObject().put("id", id)
+                            for (key in listOf("status", "source_type", "song_str", "video_id", "display_title",
+                                "display_artist", "thumbnail_url", "podcast_title", "podcast_show_title", "speed",
+                                "eta", "phase", "error", "error_kind", "error_message")) {
+                                (payload.opt(key) as? String)?.let { data.put(key, it) }
+                            }
+                            for (key in listOf("duration_sec", "progress_percent", "total_bytes")) {
+                                (payload.opt(key) as? Number)?.let { data.put(key, it) }
+                            }
+                            if (payload.has("progress_percent") && payload.isNull("progress_percent")) {
+                                data.put("progress_percent", org.json.JSONObject.NULL)
+                            }
+                            payload.optJSONObject("track")?.let { row ->
+                                val track = JSObject()
+                                for (key in listOf("id", "title", "artist", "youtube_id")) {
+                                    (row.opt(key) as? String)?.let { track.put(key, it) }
+                                }
+                                data.put("track", track)
+                            }
+                            message.put("data", data)
+                        }
                         bridge.execute { if (epoch == connection.generation && socket === next) notifyListeners("engineEvent", message) }
                     }
                 }

@@ -108,7 +108,7 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
       }
     }
   }
-  async function restoreOffline(restoreLibrary = true) {
+  async function restoreOffline(restoreLibrary = true, duringStartup = false) {
     const current = epoch;
     const result = await offline.command({ action: 'state', generation });
     const account = user();
@@ -116,7 +116,10 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
     const lostProfile = !result.user && !!offlineState()?.user && !!account;
     if (JSON.stringify(result) !== JSON.stringify(offlineState())) setOfflineState(result);
     if (lostProfile) { await expireSession(); return; }
-    if (restoreLibrary && stale() && !user() && result.user && result.items.some(item => item.state === 'ready')) setUser(result.user);
+    if (restoreLibrary && (stale() || duringStartup) && !user() && result.user && result.items.some(item => item.state === 'ready')) {
+      setStale(true);
+      setUser(result.user);
+    }
   }
   const [inviteToken, setInviteToken] = createSignal<string | null>(null);
   let epoch = 0;
@@ -389,8 +392,8 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
       window.__SOUNDSIBLE_BOOT__?.complete();
       if (state.origin) {
         const owner = epoch;
-        setStale(true);
-        await Promise.all([revalidateIdentity(), restoreOffline().catch(() => {})]);
+        await Promise.all([revalidateIdentity(), restoreOffline(true, true).catch(() => {})]);
+        if (owner === epoch && !user() && stale()) await restoreOffline().catch(() => {});
         if (owner === epoch && user() && !stale() && !sharedState.libraryReady) await sync();
       }
     }).catch(() => {
@@ -457,7 +460,7 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
     <Show when={incomingInvite.selection()}>{invitation => <section class={styles.library} data-testid="android-incoming-invite">
       <h2>{t('invite.title')}</h2><p>{invitation().origin}</p><Show when={user()}><p>{t('android.inviteSignsOut')}</p></Show>
       <button data-invite-connect disabled={busy()} onClick={() => void useIncomingInvite(invitation())}>{t(user() ? 'android.useInvite' : 'android.connect')}</button>
-      <button data-invite-dismiss disabled={busy()} onClick={() => void incomingInvite.dismiss(invitation().token).catch(() => setError(t('common.loadFailed')))}>{t('common.close')}</button>
+      <button data-invite-dismiss onClick={() => void incomingInvite.dismiss(invitation().token).catch(() => setError(t('common.loadFailed')))}>{t('common.close')}</button>
     </section>}</Show>
     <Show when={!user()}>
       <Show when={needsLogin() && !inviteToken()} fallback={

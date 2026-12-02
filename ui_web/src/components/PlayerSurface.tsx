@@ -367,7 +367,7 @@ export function PlayerSurface() {
 
         <div class={styles.floatingChrome} data-no-surface-swipe="">
           <div class={styles.chromeLeft}>
-            <Show when={hasPlayerFeature('dj')}>
+            <Show when={hasPlayerFeature('remote')}>
             <Control
               class={styles.deviceButton}
               classList={{ [styles.deviceButtonActive]: player().remote, [styles.deviceButtonError]: player().unreachable }}

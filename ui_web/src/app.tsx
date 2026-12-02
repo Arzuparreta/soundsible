@@ -71,9 +71,7 @@ export default function Shell(props: RouteSectionProps) {
         <div class={styles.outlet} data-app-outlet>{props.children}</div>
       </main>
       <div class={styles.dock}>
-        <Show when={!import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY || hasPlayerFeature('dj') || player().playback.currentTrack || player().remote}>
-          <OmniBar />
-        </Show>
+        <OmniBar />
         <div class={styles.tabbar}>
           <TabBar />
         </div>
