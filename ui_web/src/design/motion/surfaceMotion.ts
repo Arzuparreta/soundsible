@@ -39,6 +39,6 @@ export function moveSurface(
   }
   return playMotion(element, [
     { transform: from },
-    { transform: phase === 'enter' ? resting : offscreen },
+    { transform: phase === 'exit' ? offscreen : resting },
   ], timing, complete);
 }

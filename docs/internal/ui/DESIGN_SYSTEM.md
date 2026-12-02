@@ -153,7 +153,8 @@ new position, and a loading indicator communicates work in progress.
 
 The player keeps the app painted while opening or while a drag exposes it.
 A fullscreen player hides the app only after it covers the viewport. The
-docked presentation reserves a column and lets the app stay interactive.
+docked presentation reserves a column after the player covers it and lets the
+app stay interactive. The footer is visible behind the entering column.
 Both share the gesture, timing, close affordance and animation lifecycle.
 
 Reduced motion settles spatial changes directly. CSS neutralizes delays

@@ -253,10 +253,52 @@ test.describe('player drag return', () => {
     await expect(app).toBeVisible();
     expect((await surface.boundingBox())!.y).toBeCloseTo(20, 0);
 
+    const halfway = await surface.evaluate((panel) => {
+      const [motion] = panel.getAnimations();
+      motion.currentTime = Number(motion.effect!.getTiming().duration) / 2;
+      return panel.getBoundingClientRect().y;
+    });
+    expect(halfway).toBeGreaterThan(0);
+    expect(halfway).toBeLessThan(20);
+
     await surface.evaluate((panel) => panel.getAnimations()[0].play());
     await expect(surface).not.toHaveAttribute('data-swiping', '');
     await expect(app).toBeHidden();
     expect((await surface.boundingBox())!.y).toBeCloseTo(0, 0);
+  });
+
+  test('a drag can take over while the player is still entering', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'uses the phone player');
+    await page.goto('/player/#/songs');
+    await page.getByRole('button', { name: /Reproducir Una canción/ }).click();
+    const surface = page.locator('[data-player-stage]');
+    await expect(surface).toBeAttached();
+    const before = await page.locator('[data-omni-player] button[aria-label^="NORMAL:"]').evaluate((button) => {
+      button.click();
+      const panel = document.querySelector<HTMLElement>('[data-player-stage]')!;
+      const [entrance] = panel.getAnimations();
+      entrance.pause();
+      entrance.currentTime = Number(entrance.effect!.getTiming().duration) / 3;
+      const animate = panel.animate.bind(panel);
+      panel.animate = (...args) => {
+        const motion = animate(...args);
+        motion.pause();
+        motion.currentTime = 0;
+        return motion;
+      };
+      return panel.getBoundingClientRect().y;
+    });
+    expect(before).toBeGreaterThan(0);
+
+    await swipeSurfaceDown(page, '[data-now-playing-tile="stage"]', 20);
+    await expect(surface).toHaveAttribute('data-swiping', '');
+    expect((await surface.boundingBox())!.y).toBeCloseTo(before + 20, 0);
+    await expect(page.locator('#app')).toBeVisible();
+
+    await surface.evaluate((panel) => panel.getAnimations()[0].play());
+    await expect(surface).not.toHaveAttribute('data-surface-animating', '');
+    await expect(surface).not.toHaveAttribute('data-swiping', '');
+    await expect(page.locator('#app')).toBeHidden();
   });
 });
 

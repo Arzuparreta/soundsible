@@ -118,10 +118,10 @@ describe('unified player geometry', () => {
       left: 'auto',
       width: 'var(--player-dock-width)',
     });
-    expect(scopedDeclarations(app, ':global(html[data-player-docked]) .app', 'min-width: 1024px')).toMatchObject({
+    expect(scopedDeclarations(app, ':global(html[data-player-docked][data-player-settled]) .app', 'min-width: 1024px')).toMatchObject({
       'padding-right': 'var(--player-dock-width)',
     });
-    expect(scopedDeclarations(app, ':global(html[data-player-docked]) .dock', 'min-width: 1024px')).toMatchObject({
+    expect(scopedDeclarations(app, ':global(html[data-player-docked][data-player-settled]) .dock', 'min-width: 1024px')).toMatchObject({
       display: 'none',
     });
 

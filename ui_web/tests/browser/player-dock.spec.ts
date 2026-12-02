@@ -313,6 +313,29 @@ test.describe('player motion', () => {
     }
   });
 
+  test('the docked player rises above the footer before taking up its column', async ({ page }) => {
+    await openMusicPlayer(page);
+    const surface = page.locator('[data-player-stage]');
+    const miniPlayer = page.locator('[data-omni-player]');
+    await surface.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(surface).toBeHidden();
+    const library = page.locator('#app [data-primary-scroll]:visible').first();
+    const undockedWidth = (await library.boundingBox())!.width;
+
+    await miniPlayer.getByRole('button', { name: /^NORMAL:/ }).evaluate((button) => {
+      button.click();
+      const [entrance] = document.querySelector('[data-player-stage]')!.getAnimations();
+      entrance.pause();
+      entrance.currentTime = Number(entrance.effect!.getTiming().duration) / 4;
+    });
+    await expect(miniPlayer).toBeVisible();
+    expect((await library.boundingBox())!.width).toBeCloseTo(undockedWidth, 0);
+
+    await surface.evaluate((panel) => panel.getAnimations()[0].play());
+    await expect(miniPlayer).toBeHidden();
+    expect((await library.boundingBox())!.width).toBeLessThan(undockedWidth);
+  });
+
   test('reopening reverses the exit from the current position and reduced motion settles immediately', async ({ page }) => {
     await openMusicPlayer(page);
     const surface = page.locator('[data-player-stage]');

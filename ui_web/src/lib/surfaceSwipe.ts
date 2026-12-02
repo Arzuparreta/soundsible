@@ -13,6 +13,7 @@ export function attachSurfaceSwipe(element: HTMLElement, options: {
   scrollBoundary: () => HTMLElement | undefined;
   distance?: number;
   onDragChange?: (active: boolean) => void;
+  onSettled?: () => void;
   dismiss: (release: SurfaceRelease) => void;
 }) {
   const gesture = createDismissSwipe(options.edge, { distance: options.distance });
@@ -20,6 +21,7 @@ export function attachSurfaceSwipe(element: HTMLElement, options: {
   let touchId: number | undefined;
   let scroller: HTMLElement | null = null;
   let dragging = false;
+  let entranceOffset = 0;
   let cancelSettle: (() => void) | undefined;
 
   const dropTouch = () => {
@@ -32,6 +34,7 @@ export function attachSurfaceSwipe(element: HTMLElement, options: {
   const clearDrag = () => {
     if (!dragging) return;
     dragging = false;
+    entranceOffset = 0;
     delete element.dataset.swiping;
     element.style.transform = '';
     options.onDragChange?.(false);
@@ -52,6 +55,7 @@ export function attachSurfaceSwipe(element: HTMLElement, options: {
     cancelSettle = moveSurface(element, options.edge, 'settle', { from }, () => {
       cancelSettle = undefined;
       clearDrag();
+      options.onSettled?.();
     });
   };
 
@@ -92,22 +96,29 @@ export function attachSurfaceSwipe(element: HTMLElement, options: {
     if (!frame.captured) return;
     if (!dragging) {
       if (scrollOffset(scroller, axis) > 1) { reset(); return; }
+      // Take over the painted position before the owner cancels its entrance.
+      const transform = getComputedStyle(element).transform;
+      if (transform && transform !== 'none') {
+        const matrix = new DOMMatrixReadOnly(transform);
+        entranceOffset = Math.max(0, axis === 'y' ? matrix.m42 : -matrix.m41);
+      }
       dragging = true;
       element.dataset.swiping = '';
       options.onDragChange?.(true);
     }
     if (event.cancelable) event.preventDefault();
-    element.style.transform = edgeTransform(options.edge, `${frame.offset}px`);
+    element.style.transform = edgeTransform(options.edge, `${entranceOffset + frame.offset}px`);
   };
 
   const end = (event: TouchEvent) => {
     if (!findTouch(event.changedTouches)) return;
     const result = gesture.end(event.timeStamp);
     if (!result.dismiss) { settle(); return; }
+    const release = { offset: entranceOffset + result.offset, velocity: result.velocity };
     reset();
     if (!options.enabled()) return;
     shieldGhostClicks();
-    options.dismiss(result);
+    options.dismiss(release);
   };
 
   const lease = createTouchMoveLease(element, move);

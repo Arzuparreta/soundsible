@@ -172,15 +172,13 @@ export function PlayerSurface() {
 
   const finishOpening = () => {
     cancelMotion = undefined;
+    const active = document.activeElement;
+    // Transfer focus before the fullscreen player stops painting the app.
+    // Keep focus that already moved to another control beside or in the player.
+    if (!active || active === document.body || active === restoreFocus) {
+      surfaceEl?.focus({ preventScroll: true });
+    }
     setSurfaceSettled(true);
-    focusFrame = requestAnimationFrame(() => {
-      if (!nowPlayingOpen() || !surfaceEl) return;
-      const active = document.activeElement;
-      // A listener can already have moved focus to a player control or to
-      // an app control beside the dock while the surface was arriving.
-      if (active && active !== document.body && active !== restoreFocus) return;
-      surfaceEl.focus({ preventScroll: true });
-    });
   };
 
   const finishClosing = () => {
@@ -299,13 +297,20 @@ export function PlayerSurface() {
     measure();
     swipe = attachSurfaceSwipe(surfaceEl, {
       edge: 'down',
-      enabled: () => nowPlayingOpen() && surfaceSettled(),
+      enabled: nowPlayingOpen,
       excluded: SWIPE_EXCLUDED,
       scrollBoundary: () => surfaceEl,
       distance: 80,
       onDragChange: (dragging) => {
         // Reveal the app before the drag uncovers it.
         document.documentElement.toggleAttribute('data-player-swiping', dragging);
+        if (dragging) {
+          cancelMotion?.();
+          cancelMotion = undefined;
+        }
+      },
+      onSettled: () => {
+        if (nowPlayingOpen() && !surfaceSettled()) finishOpening();
       },
       dismiss: closeSurface,
     });
