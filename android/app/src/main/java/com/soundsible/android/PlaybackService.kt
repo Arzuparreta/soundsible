@@ -441,8 +441,9 @@ class PlaybackService : MediaLibraryService() {
             session?.let { active -> active.setSessionExtras(Bundle(active.sessionExtras).apply { putString("nativeLiveHost", state.toString()) }) }
         }
         deviceSession = NativeDeviceSession(this, connection, main, {
-            dj?.takeIf { it.readable() }?.let { ProgramDeviceState.snapshotDj(player, it, djPlanner, djPhase, mixing.active()) }
-                ?: ProgramDeviceState.snapshot(player, radio)
+            val activeDj = dj
+            if (activeDj != null) ProgramDeviceState.snapshotDj(player, activeDj, djPlanner, djPhase, mixing.active())
+            else ProgramDeviceState.snapshot(player, radio)
         }, ::executeRemoteCommand) { state ->
             session?.let { active -> active.setSessionExtras(Bundle(active.sessionExtras).apply { putString("nativeDevice", state.toString()) }) }
         }

@@ -403,10 +403,13 @@ internal class ProgramDjSession(private val context: Context, private val genera
     }
     fun editableFrom(): Int = ProgramDjRoutePolicy.editableFrom(route, current, protectedIndex(), { itemKey(it.item) }, { it.ownerKey })
     private fun protectedIndex() = if (armed || recovering) maxOf(current, indices.maxOrNull() ?: current) else current
-    fun routeSnapshot(): RouteSnapshot {
-        check(Looper.myLooper() == main.looper && owns())
+    /** Non-throwing read for observers that may race an off-thread account reset before close runs on main. */
+    fun routeSnapshotOrNull(): RouteSnapshot? {
+        check(Looper.myLooper() == main.looper)
+        if (!owns()) return null
         return RouteSnapshot(output.epoch(), routeRevision, protectedIndex(), route.toList())
     }
+    fun routeSnapshot(): RouteSnapshot = checkNotNull(routeSnapshotOrNull())
     fun refinementSnapshot(): RouteSnapshot = RouteSnapshot(output.epoch(), routeRevision, current, route.toList())
     fun snapshotCurrent(snapshot: RouteSnapshot): Boolean = owns() && snapshot.epoch == output.epoch() &&
         snapshot.revision == routeRevision && snapshot.floor == protectedIndex()

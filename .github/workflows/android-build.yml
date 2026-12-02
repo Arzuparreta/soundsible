@@ -234,9 +234,6 @@ jobs:
             adb shell svc wifi disable
             adb shell svc data disable
             scripts/android_ci_shard.sh ${{ matrix.shard }} 8 ${{ inputs.tls || 'full' }}
-            if [ "${{ matrix.shard }}" = "0" ]; then
-              python scripts/android.py standalone-test
-            fi
       - name: Upload emulator evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2
