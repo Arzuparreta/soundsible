@@ -3,7 +3,7 @@ import { mobileListLayout } from '../lib/listLayout';
 import { MusicListRow } from '../components/MusicListRow';
 import { openContextMenu } from '../lib/contextMenu';
 import { openPlayOnDevice } from '../components/DeviceSheet';
-import { podcastEpisodeToTrack } from '../lib/track';
+import { podcastEpisodeToTrack, withPodcastEnclosure } from '../lib/track';
 import { createEffect, on, createMemo, createSignal, For, Show, onMount, onCleanup } from 'solid-js';
 import { A, useNavigate, useSearchParams } from '@solidjs/router';
 import { podcastCountry, countryName } from '../lib/podcastCountry';
@@ -95,8 +95,9 @@ export default function Podcasts() {
       const feedId = state.podcastSubscriptions.find(show => show.rss_url === data.feed_url)?.id ?? data.feed_url;
       const local = state.library.find(track => track.podcast_episode_guid === data.episode.guid
         && (track.podcast_feed_id === feedId || track.podcast_feed_id === data.feed_url || track.podcast_rss_url === data.feed_url));
-      if (remote) openPlayOnDevice(local ?? podcastEpisodeToTrack(data.episode, data.show_title, feedId, data.episode.image ?? episode.image_url));
-      else if (local) player().actions.playTrack(local);
+      const localTrack = local ? withPodcastEnclosure(local, data.episode.enclosure_url) : undefined;
+      if (remote) openPlayOnDevice(localTrack ?? podcastEpisodeToTrack(data.episode, data.show_title, feedId, data.episode.image ?? episode.image_url));
+      else if (localTrack) player().actions.playTrack(localTrack);
       else await player().actions.playEpisode(data.episode, data.show_title, feedId, data.episode.image ?? episode.image_url);
     } catch { if (!disposed && !controller.signal.aborted && user()?.id === account && podcastCountry() === country) toast.error(t('podcasts.episodeUnavailable')); }
     finally { if (episodeRequest === controller) { episodeRequest = undefined; setPlayingEpisode(undefined); } }

@@ -10,7 +10,7 @@ import { mobileListLayout } from '../lib/listLayout';
 import { MusicListRow } from '../components/MusicListRow';
 import { openContextMenu } from '../lib/contextMenu';
 import { openPlayOnDevice } from '../components/DeviceSheet';
-import { podcastEpisodeToTrack } from '../lib/track';
+import { podcastEpisodeToTrack, withPodcastEnclosure } from '../lib/track';
 import { CheckIcon, DownloadIcon, MoreIcon, RefreshIcon, SubscribeIcon, menuIcons } from '../components/icons';
 import { createEffect, createMemo, createResource, createSignal, on, onCleanup, Show } from 'solid-js';
 import { useParams, useNavigate, useSearchParams } from '@solidjs/router';
@@ -203,9 +203,14 @@ export default function PodcastShow() {
     return onlyDownloaded() ? eps.filter((e) => localByGuid().has(e.guid)) : eps;
   });
 
+  const localTrackFor = (ep: PodcastEpisode) => {
+    const local = localByGuid().get(ep.guid);
+    return local ? withPodcastEnclosure(local, ep.enclosure_url) : undefined;
+  };
+
   /** Play the downloaded local copy when present, else stream via token. */
   const playEp = (ep: PodcastEpisode) => {
-    const local = localByGuid().get(ep.guid);
+    const local = localTrackFor(ep);
     if (local) player().actions.playTrack(local);
     else void player().actions.playEpisode(ep, show()?.title, show()?.id, image());
   };
@@ -215,7 +220,7 @@ export default function PodcastShow() {
       && (item.status === 'pending' || item.status === 'downloading'));
     openContextMenu({ title: ep.title, subtitle: title(), actions: [
       { icon: menuIcons.play(), label: t('podcastShow.ariaPlay'), onSelect: () => playEp(ep) },
-      { icon: menuIcons.device(), label: t('trackActions.playOnDevice'), onSelect: () => openPlayOnDevice(localByGuid().get(ep.guid) ?? podcastEpisodeToTrack(ep, show()?.title, show()?.id, image())) },
+      { icon: menuIcons.device(), label: t('trackActions.playOnDevice'), onSelect: () => openPlayOnDevice(localTrackFor(ep) ?? podcastEpisodeToTrack(ep, show()?.title, show()?.id, image())) },
       { icon: downloaded ? menuIcons.check() : menuIcons.download(), label: t(downloaded ? 'podcastShow.ariaDownloaded' : downloading ? 'collection.downloading' : 'podcastShow.ariaDownload'), disabled: downloaded || downloading,
         onSelect: () => void actions.downloadEpisode(ep, show()) },
     ] }, event);

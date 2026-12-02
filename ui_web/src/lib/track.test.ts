@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { downloadEvidence, isPodcastTrack, isMusicTrack, podcastEpisodeToTrack } from './track';
+import { downloadEvidence, isPodcastTrack, isMusicTrack, podcastEpisodeToTrack, withPodcastEnclosure } from './track';
 import { podcastArtworkPath } from './podcastArtwork';
 import type { Track } from '../types/music';
 import type { PodcastEpisode } from '../types/podcast';
@@ -64,6 +64,44 @@ describe('podcastEpisodeToTrack', () => {
     expect(t.id).toBe(noGuid.enclosure_url);
     expect(t.podcast_episode_guid).toBe(noGuid.enclosure_url);
     expect(isPodcastTrack(t)).toBe(true);
+  });
+});
+
+describe('withPodcastEnclosure', () => {
+  const localEpisode: Track = {
+    id: 'local-ep-1',
+    title: 'Episode 1',
+    artist: 'My Show',
+    media_kind: 'podcast_episode',
+    podcast_episode_guid: 'ep-guid',
+    podcast_feed_id: 'feed-1',
+  };
+
+  it('attaches a safe HTTP(S) enclosure URL without mutating the source track', () => {
+    const httpsCopy = withPodcastEnclosure(localEpisode, 'https://cdn.example/ep1.mp3');
+    expect(httpsCopy).not.toBe(localEpisode);
+    expect(httpsCopy.podcast_enclosure_url).toBe('https://cdn.example/ep1.mp3');
+    expect(localEpisode.podcast_enclosure_url).toBeUndefined();
+
+    const httpCopy = withPodcastEnclosure(localEpisode, 'http://10.0.2.2:5097/directory/episode.mp4');
+    expect(httpCopy.podcast_enclosure_url).toBe('http://10.0.2.2:5097/directory/episode.mp4');
+  });
+
+  it('returns the original track reference when already set or empty', () => {
+    const withUrl: Track = { ...localEpisode, podcast_enclosure_url: 'https://cdn.example/existing.mp3' };
+    expect(withPodcastEnclosure(withUrl, 'https://cdn.example/other.mp3')).toBe(withUrl);
+    expect(withPodcastEnclosure(localEpisode, undefined)).toBe(localEpisode);
+    expect(withPodcastEnclosure(localEpisode, null)).toBe(localEpisode);
+    expect(withPodcastEnclosure(localEpisode, '')).toBe(localEpisode);
+  });
+
+  it('ignores unsafe, credentialed, invalid, or oversized URLs', () => {
+    expect(withPodcastEnclosure(localEpisode, 'file:///private/ep1.mp3')).toBe(localEpisode);
+    expect(withPodcastEnclosure(localEpisode, 'javascript:alert(1)')).toBe(localEpisode);
+    expect(withPodcastEnclosure(localEpisode, 'not a url')).toBe(localEpisode);
+    expect(withPodcastEnclosure(localEpisode, 'https://user:pass@cdn.example/ep1.mp3')).toBe(localEpisode);
+    expect(withPodcastEnclosure(localEpisode, 'https://user@cdn.example/ep1.mp3')).toBe(localEpisode);
+    expect(withPodcastEnclosure(localEpisode, `https://cdn.example/${'a'.repeat(4090)}`)).toBe(localEpisode);
   });
 });
 
