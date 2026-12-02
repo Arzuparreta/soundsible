@@ -69,9 +69,10 @@ afterEach(() => {
   cleanup();
 });
 
-it('reloads via discovery_feed_ready push, supports refresh, and speculatively prefetches top songs', async () => {
+it('replaces the quick first build on discovery_feed_ready, supports refresh, and speculatively prefetches top songs', async () => {
   mocks.getDiscoveryMusicFeed
     .mockResolvedValueOnce({
+      cached: false,
       revalidating: true,
       sections: [{ id: 'more_like_x', title: 'More like X', item_ids: ['deezer:1', 'youtube:yt1'] }],
       items: [

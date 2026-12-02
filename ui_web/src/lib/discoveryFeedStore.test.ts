@@ -16,7 +16,6 @@ vi.mock('./session', () => ({
 }));
 
 import { dispatchDiscoveryFeedReady } from './discoveryEvents';
-import { clearSearchCache } from './searchCache';
 import {
   discoveryBrowseSections,
   discoveryError,
@@ -26,7 +25,6 @@ import {
   discoveryTrackShelves,
   dismissDiscoveryArtist,
   dismissDiscoveryItem,
-  ensureDiscoveryFeed,
   refreshDiscoveryFeed,
   resetDiscoveryFeed,
   restoreDiscoveryArtist,
@@ -36,14 +34,27 @@ import {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const shelfItemIds = () => discoveryTrackShelves().flatMap((shelf) => shelf.items.map((item) => item.id));
+const VISIT_GAP_MS = 10 * 60_000;
+/** Let pending promises run without waiting on (fake) timers. */
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+/** A one-song feed; the song id doubles as what the assertions look for. */
+function feedOf(id: string, extra: Record<string, unknown> = {}) {
+  return {
+    cached: true,
+    revalidating: false,
+    generated_at: Number(id.replace(/\D/g, '')) || 1,
+    sections: [{ id: 's1', title: 'S1', item_ids: [id] }],
+    items: [{ id, type: 'track', source: 'deezer', title: id, artist: 'A' }],
+    ...extra,
+  };
+}
 
 describe('discoveryFeedStore', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    localStorage.clear();
     mocks.currentUserKey = 'u1';
     mocks.getDiscoveryMusicFeed.mockReset();
-    clearSearchCache();
     resetDiscoveryFeed();
   });
 
@@ -52,7 +63,7 @@ describe('discoveryFeedStore', () => {
     vi.useRealTimers();
   });
 
-  it('fetches once and shares cached sections across callers', async () => {
+  it('fetches once for screens mounted together and shares their sections', async () => {
     mocks.getDiscoveryMusicFeed.mockResolvedValueOnce({
       sections: [
         { id: 'more_like_a', title: 'More like A', item_ids: ['deezer:1', 'deezer:2', 'local:1'] },
@@ -69,9 +80,8 @@ describe('discoveryFeedStore', () => {
       ],
     });
 
-    ensureDiscoveryFeed();
-    ensureDiscoveryFeed();
-    await vi.runAllTimersAsync();
+    retainDiscoveryFeed();
+    retainDiscoveryFeed();
     await vi.waitFor(() => expect(discoveryLoading()).toBe(false));
 
     expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(1);
@@ -81,35 +91,164 @@ describe('discoveryFeedStore', () => {
     expect(discoveryFeed().sections).toHaveLength(2);
   });
 
-  it('reloads on discovery_feed_ready push events and supports refresh=1', async () => {
+  it('replaces the quick first build with the full build the engine pushes', async () => {
     mocks.getDiscoveryMusicFeed
-      .mockResolvedValueOnce({
-        revalidating: true,
-        sections: [{ id: 's1', title: 'S1', item_ids: ['deezer:1'] }],
-        items: [{ id: 'deezer:1', type: 'track', source: 'deezer', title: 'Warm', artist: 'A' }],
-      })
-      .mockResolvedValueOnce({
-        revalidating: false,
-        sections: [{ id: 's1', title: 'S1', item_ids: ['deezer:2'] }],
-        items: [{ id: 'deezer:2', type: 'track', source: 'deezer', title: 'Fresh', artist: 'B' }],
-      })
-      .mockResolvedValueOnce({
-        revalidating: false,
-        sections: [{ id: 's1', title: 'S1', item_ids: ['deezer:3'] }],
-        items: [{ id: 'deezer:3', type: 'track', source: 'deezer', title: 'Rotated', artist: 'C' }],
-      });
+      .mockResolvedValueOnce(feedOf('deezer:1', { cached: false, revalidating: true }))
+      .mockResolvedValueOnce(feedOf('deezer:2'));
 
-    ensureDiscoveryFeed();
+    retainDiscoveryFeed();
     await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:1']));
     expect(discoveryRefreshing()).toBe(true);
 
     dispatchDiscoveryFeedReady({ limit: 10 });
     await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:2']));
     expect(discoveryRefreshing()).toBe(false);
+  });
+
+  it('never replaces a shown feed with a pushed one; the next visit shows it', async () => {
+    mocks.getDiscoveryMusicFeed
+      .mockResolvedValueOnce(feedOf('deezer:1', { revalidating: true }))
+      .mockResolvedValueOnce(feedOf('deezer:2'))
+      .mockResolvedValue(feedOf('deezer:2'));
+
+    const release = retainDiscoveryFeed();
+    await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:1']));
+    // A stale feed is a complete feed: its rebuild is for the next visit.
+    expect(discoveryRefreshing()).toBe(false);
+
+    dispatchDiscoveryFeedReady({ limit: 10 });
+    await vi.waitFor(() => expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(2));
+    await settle();
+    expect(shelfItemIds()).toEqual(['deezer:1']);
+
+    // Back from an artist page: the same visit, the same feed.
+    release();
+    const back = retainDiscoveryFeed();
+    await vi.waitFor(() => expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(3));
+    expect(shelfItemIds()).toEqual(['deezer:1']);
+
+    // Opened again after the gap: a new visit, shown at once from the buffer.
+    back();
+    vi.advanceTimersByTime(VISIT_GAP_MS);
+    retainDiscoveryFeed();
+    expect(shelfItemIds()).toEqual(['deezer:2']);
+  });
+
+  it('keeps the feed pushed while Discover was closed for the next visit', async () => {
+    mocks.getDiscoveryMusicFeed
+      .mockResolvedValueOnce(feedOf('deezer:1'))
+      .mockResolvedValue(feedOf('deezer:2'));
+
+    const release = retainDiscoveryFeed();
+    await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:1']));
+    release();
+
+    dispatchDiscoveryFeedReady({ limit: 10 });
+    await vi.waitFor(() => expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(2));
+    await settle();
+    vi.advanceTimersByTime(VISIT_GAP_MS);
+    retainDiscoveryFeed();
+    expect(shelfItemIds()).toEqual(['deezer:2']);
+  });
+
+  it('shows a personalised feed on the next mount when the shown one was cold', async () => {
+    mocks.getDiscoveryMusicFeed
+      .mockResolvedValueOnce(feedOf('deezer:1', { needs_seed: true }))
+      .mockResolvedValue(feedOf('deezer:2'));
+
+    const release = retainDiscoveryFeed();
+    await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:1']));
+    dispatchDiscoveryFeedReady({ limit: 10 });
+    await vi.waitFor(() => expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(2));
+    await settle();
+    expect(shelfItemIds()).toEqual(['deezer:1']);
+
+    release();
+    retainDiscoveryFeed();
+    expect(shelfItemIds()).toEqual(['deezer:2']);
+  });
+
+  it('keeps the shown feed during Refresh until the engine pushes the rebuilt one', async () => {
+    mocks.getDiscoveryMusicFeed
+      .mockResolvedValueOnce(feedOf('deezer:1'))
+      .mockResolvedValueOnce(feedOf('deezer:1', { revalidating: true }))
+      .mockResolvedValueOnce(feedOf('deezer:3'));
+
+    retainDiscoveryFeed();
+    await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:1']));
 
     refreshDiscoveryFeed();
+    expect(discoveryRefreshing()).toBe(true);
+    await vi.waitFor(() => expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(2));
+    expect(mocks.getDiscoveryMusicFeed).toHaveBeenNthCalledWith(2, expect.any(AbortSignal), true);
+    await settle();
+    expect(shelfItemIds()).toEqual(['deezer:1']);
+    expect(discoveryRefreshing()).toBe(true);
+
+    dispatchDiscoveryFeedReady({ limit: 10 });
     await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:3']));
-    expect(mocks.getDiscoveryMusicFeed).toHaveBeenNthCalledWith(3, expect.any(AbortSignal), true);
+    expect(discoveryRefreshing()).toBe(false);
+  });
+
+  it('polls a few times when the push never comes, then shows the newest feed', async () => {
+    mocks.getDiscoveryMusicFeed
+      .mockResolvedValueOnce(feedOf('deezer:1'))
+      .mockResolvedValue(feedOf('deezer:2', { revalidating: true }));
+
+    retainDiscoveryFeed();
+    await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:1']));
+    refreshDiscoveryFeed();
+    await vi.waitFor(() => expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(2));
+
+    for (let poll = 0; poll < 3; poll += 1) {
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(shelfItemIds()).toEqual(['deezer:1']);
+    }
+    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.waitFor(() => expect(discoveryRefreshing()).toBe(false));
+    expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(6);
+    expect(shelfItemIds()).toEqual(['deezer:2']);
+    expect(discoveryError()).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(6);
+  });
+
+  it('ignores the Home New releases push', async () => {
+    mocks.getDiscoveryMusicFeed.mockResolvedValue(feedOf('deezer:1'));
+    retainDiscoveryFeed();
+    await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:1']));
+
+    dispatchDiscoveryFeedReady({ reason: 'new_releases', generated_at: 999 });
+    await settle();
+    expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not flag an error on the shown feed when a background fetch fails', async () => {
+    mocks.getDiscoveryMusicFeed
+      .mockResolvedValueOnce(feedOf('deezer:1'))
+      .mockRejectedValueOnce(new Error('offline'));
+
+    retainDiscoveryFeed();
+    await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:1']));
+    dispatchDiscoveryFeedReady({ limit: 10 });
+    await vi.waitFor(() => expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(2));
+    await settle();
+    expect(discoveryError()).toBe(false);
+    expect(shelfItemIds()).toEqual(['deezer:1']);
+  });
+
+  it('replaces a feed that failed to load with the next one', async () => {
+    mocks.getDiscoveryMusicFeed
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(feedOf('deezer:1'));
+
+    const release = retainDiscoveryFeed();
+    await vi.waitFor(() => expect(discoveryError()).toBe(true));
+    release();
+    retainDiscoveryFeed();
+    await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:1']));
+    expect(discoveryError()).toBe(false);
   });
 
   it('synchronizes dismiss and restore across track shelves', async () => {
@@ -121,7 +260,7 @@ describe('discoveryFeedStore', () => {
       ],
     });
 
-    ensureDiscoveryFeed();
+    retainDiscoveryFeed();
     await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:1', 'deezer:2']));
 
     dismissDiscoveryItem('deezer:1');
@@ -163,7 +302,7 @@ describe('discoveryFeedStore', () => {
       ],
     });
 
-    ensureDiscoveryFeed();
+    retainDiscoveryFeed();
     await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:1', 'deezer:2', 'deezer:3']));
 
     dismissDiscoveryArtist('Blue Oyster Cult');
@@ -196,189 +335,44 @@ describe('discoveryFeedStore', () => {
       ],
     });
 
-    ensureDiscoveryFeed();
+    retainDiscoveryFeed();
     await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:1', 'deezer:2']));
 
     dismissDiscoveryArtist('Daft Punk');
     expect(discoveryTrackShelves()[0].items.map((i) => i.id)).toEqual(['deezer:2']);
 
-    // refreshDiscoveryFeed clears dismissedArtists so refreshed feeds show everything returned by the server.
+    // A refreshed feed is rebuilt without what was dismissed, so the store stops hiding it.
     refreshDiscoveryFeed();
     await vi.waitFor(() => expect(discoveryTrackShelves()[0].items.map((i) => i.id)).toEqual(['deezer:1', 'deezer:2']));
 
     dismissDiscoveryArtist('Daft Punk');
     expect(discoveryTrackShelves()[0].items.map((i) => i.id)).toEqual(['deezer:2']);
     resetDiscoveryFeed();
-    ensureDiscoveryFeed();
+    retainDiscoveryFeed();
     await vi.waitFor(() => expect(discoveryTrackShelves()[0].items.map((i) => i.id)).toEqual(['deezer:1', 'deezer:2']));
 
     vi.useRealTimers();
     await flush();
   });
 
-  it('re-hydrates cleanly when the active user key changes', async () => {
+  it('starts from nothing when the active user key changes', async () => {
     mocks.getDiscoveryMusicFeed
-      .mockResolvedValueOnce({
-        sections: [{ id: 's1', title: 'S1', item_ids: ['deezer:u1'] }],
-        items: [{ id: 'deezer:u1', type: 'track', source: 'deezer', title: 'User 1', artist: 'A' }],
-      })
-      .mockResolvedValueOnce({
-        sections: [{ id: 's2', title: 'S2', item_ids: ['deezer:u2'] }],
-        items: [{ id: 'deezer:u2', type: 'track', source: 'deezer', title: 'User 2', artist: 'B' }],
-      });
-
-    ensureDiscoveryFeed();
-    await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:u1']));
-
-    mocks.currentUserKey = 'u2';
-    ensureDiscoveryFeed();
-    await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:u2']));
-    expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(2);
-  });
-
-  it('refcounts retainDiscoveryFeed consumers and aborts polling/fetches when none remain', async () => {
-    mocks.getDiscoveryMusicFeed.mockResolvedValue({
-      revalidating: true,
-      sections: [{ id: 's1', title: 'S1', item_ids: ['deezer:1'] }],
-      items: [{ id: 'deezer:1', type: 'track', source: 'deezer', title: 'Retained', artist: 'A' }],
-    });
-
-    const releaseOne = retainDiscoveryFeed();
-    const releaseTwo = retainDiscoveryFeed();
-    await vi.waitFor(() => expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(1));
-
-    // Releasing one consumer keeps the timer and push reload active.
-    releaseOne();
-    dispatchDiscoveryFeedReady({ limit: 10 });
-    await vi.waitFor(() => expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(2));
-
-    // Releasing the final consumer aborts the latest signal, stops fallback polling, and clears cache on push.
-    const latestSignal = mocks.getDiscoveryMusicFeed.mock.calls[1][0] as AbortSignal;
-    releaseTwo();
-    expect(latestSignal.aborted).toBe(true);
-
-    await vi.advanceTimersByTimeAsync(20_000);
-    dispatchDiscoveryFeedReady({ limit: 10 });
-    expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(2);
-  });
-
-  it('clears discoveryRefreshing when an in-flight refresh aborts on last consumer release and reloads on return', async () => {
-    let resolveRefresh!: (value: unknown) => void;
-    mocks.getDiscoveryMusicFeed
-      .mockResolvedValueOnce({
-        sections: [{ id: 's1', title: 'S1', item_ids: ['deezer:1'] }],
-        items: [{ id: 'deezer:1', type: 'track', source: 'deezer', title: 'Initial', artist: 'A' }],
-      })
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveRefresh = resolve;
-          }),
-      )
-      .mockResolvedValueOnce({
-        sections: [{ id: 's1', title: 'S1', item_ids: ['deezer:2'] }],
-        items: [{ id: 'deezer:2', type: 'track', source: 'deezer', title: 'Reloaded', artist: 'B' }],
-      });
-
-    const release = retainDiscoveryFeed();
-    await vi.waitFor(() => expect(discoveryLoading()).toBe(false));
-
-    refreshDiscoveryFeed();
-    expect(discoveryRefreshing()).toBe(true);
-    const refreshSignal = mocks.getDiscoveryMusicFeed.mock.calls[1][0] as AbortSignal;
-
-    // Aborting on navigation/unmount must stop the spinner and clear cache so
-    // returning within the 60s cache window triggers a fresh load.
-    release();
-    expect(refreshSignal.aborted).toBe(true);
-    expect(discoveryRefreshing()).toBe(false);
-    resolveRefresh({});
-
-    const releaseAgain = retainDiscoveryFeed();
-    await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:2']));
-    expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(3);
-    releaseAgain();
-  });
-
-  it('resets revalidation attempt budget after settling and fails after 4 consecutive revalidations', async () => {
-    const release = retainDiscoveryFeed();
-    // Complete 5 separate settled cycles in one session: attempts must reset each time.
-    for (let i = 0; i < 5; i += 1) {
-      mocks.getDiscoveryMusicFeed
-        .mockResolvedValueOnce({
-          revalidating: true,
-          generated_at: i * 10 + 1,
-          sections: [{ id: 's1', title: 'S1', item_ids: ['deezer:1'] }],
-          items: [{ id: 'deezer:1', type: 'track', source: 'deezer', title: 'Stale', artist: 'A' }],
-        })
-        .mockResolvedValueOnce({
-          revalidating: false,
-          generated_at: i * 10 + 2,
-          sections: [{ id: 's1', title: 'S1', item_ids: ['deezer:1'] }],
-          items: [{ id: 'deezer:1', type: 'track', source: 'deezer', title: 'Fresh', artist: 'A' }],
-        });
-      refreshDiscoveryFeed();
-      await vi.waitFor(() => expect(discoveryRefreshing()).toBe(true));
-      dispatchDiscoveryFeedReady({ limit: 10, generated_at: i * 10 + 2 });
-      await vi.waitFor(() => expect(discoveryRefreshing()).toBe(false));
-      expect(discoveryError()).toBe(false);
-    }
-
-    // Now exhaust MAX_REVALIDATE_ATTEMPTS (4) consecutively within one cycle.
-    mocks.getDiscoveryMusicFeed.mockResolvedValue({
-      revalidating: true,
-      generated_at: 999,
-      sections: [{ id: 's1', title: 'S1', item_ids: ['deezer:1'] }],
-      items: [{ id: 'deezer:1', type: 'track', source: 'deezer', title: 'Stuck', artist: 'A' }],
-    });
-    refreshDiscoveryFeed();
-    await vi.waitFor(() => expect(discoveryRefreshing()).toBe(true));
-    for (let step = 0; step < 4; step += 1) {
-      await vi.advanceTimersByTimeAsync(15_000);
-    }
-    await vi.waitFor(() => expect(discoveryError()).toBe(true));
-    expect(discoveryRefreshing()).toBe(false);
-    release();
-  });
-
-  it('reloads an already-settled active feed when discovery_feed_ready carries a newer generated_at', async () => {
-    mocks.getDiscoveryMusicFeed
-      .mockResolvedValueOnce({
-        revalidating: false,
-        generated_at: 100,
-        sections: [{ id: 's1', title: 'S1', item_ids: ['deezer:1'] }],
-        items: [{ id: 'deezer:1', type: 'track', source: 'deezer', title: 'Before Graph', artist: 'A' }],
-      })
-      .mockResolvedValueOnce({
-        revalidating: false,
-        generated_at: 200,
-        sections: [{ id: 's1', title: 'S1', item_ids: ['deezer:2'] }],
-        items: [{ id: 'deezer:2', type: 'track', source: 'deezer', title: 'After Graph', artist: 'B' }],
-      });
+      .mockResolvedValueOnce(feedOf('deezer:1'))
+      .mockResolvedValueOnce(feedOf('deezer:2'));
 
     const release = retainDiscoveryFeed();
     await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:1']));
+    release();
 
-    // Same timestamp is ignored when already settled.
-    dispatchDiscoveryFeedReady({ limit: 10, generated_at: 100 });
-    expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(1);
-
-    // Home New Releases background push must never clear or reload Search Discover.
-    dispatchDiscoveryFeedReady({ reason: 'new_releases', generated_at: 999 });
-    expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(1);
-
-    // Newer server timestamp triggers reload and cache invalidation.
-    dispatchDiscoveryFeedReady({ limit: 10, generated_at: 200 });
+    mocks.currentUserKey = 'u2';
+    retainDiscoveryFeed();
+    expect(shelfItemIds()).toEqual([]);
     await vi.waitFor(() => expect(shelfItemIds()).toEqual(['deezer:2']));
     expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(2);
-    release();
   });
 
-  it('ignores stale release callbacks after resetDiscoveryFeed and invalidates cache on restore', async () => {
-    mocks.getDiscoveryMusicFeed.mockResolvedValue({
-      sections: [{ id: 's1', title: 'S1', item_ids: ['deezer:1'] }],
-      items: [{ id: 'deezer:1', type: 'track', source: 'deezer', title: 'One', artist: 'A' }],
-    });
+  it('ignores a release from before resetDiscoveryFeed', async () => {
+    mocks.getDiscoveryMusicFeed.mockResolvedValue(feedOf('deezer:1'));
 
     const staleRelease = retainDiscoveryFeed();
     await vi.waitFor(() => expect(discoveryLoading()).toBe(false));
@@ -387,13 +381,10 @@ describe('discoveryFeedStore', () => {
     const freshRelease = retainDiscoveryFeed();
     await vi.waitFor(() => expect(discoveryLoading()).toBe(false));
 
-    // Pre-reset closure must not decrement or abort post-reset active consumers.
+    // The pre-reset closure must not end the post-reset visit.
     staleRelease();
-    expect(discoveryError()).toBe(false);
-
-    // Calling restoreDiscoveryItem invalidates search cache so subsequent fresh retains reload if needed.
-    restoreDiscoveryItem('deezer:1');
-    expect(localStorage.length).toBe(0);
+    retainDiscoveryFeed();
+    expect(mocks.getDiscoveryMusicFeed).toHaveBeenCalledTimes(2);
     freshRelease();
   });
 });
