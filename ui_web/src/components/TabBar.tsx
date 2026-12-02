@@ -12,7 +12,7 @@ import styles from './TabBar.module.css';
 export function TabBar() {
   const location = useLocation();
   const navigate = useNavigate();
-  const destinations = () => (import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY && playerPlatform()?.bottomDestinations) || bottomNavigation();
+  const destinations = (): readonly string[] => (import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY && playerPlatform()?.bottomDestinations) || bottomNavigation();
   const active = () => downloadCounts().active;
   return (
     <nav style={{ "grid-template-columns": `repeat(${destinations().length}, minmax(0, 1fr))` }} class={styles.bar} aria-label={t('nav.mobile')}>
