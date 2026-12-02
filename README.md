@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE) [![Release](https://img.shields.io/github/v/release/Arzuparreta/soundsible?style=flat-square)](https://github.com/Arzuparreta/soundsible/releases) [![Docker](https://img.shields.io/badge/docker-amd64%20%C2%B7%20arm64-2496ED?style=flat-square)](docs/DOCKER.md)
 
-A free, self-hosted music experience with everything baked into a single service. Stream or download from YouTube and YouTube Music, play your own FLACs, and get on-server discovery and automatic beat-matched DJ sets — with no subscription and no account on any third-party service.
+A free, self-hosted music experience with everything baked into a single service. Stream or download from YouTube and YouTube Music, with on-server discovery and automatic beat-matched DJ sets — no subscription and no account on any third-party service.
 
 **Learn more in the [documentation](docs/README.md) · [FAQ](docs/FAQ.md) · [Website](https://arzuparreta.github.io/soundsible.github.io)**
 
