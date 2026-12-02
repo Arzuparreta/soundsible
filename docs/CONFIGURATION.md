@@ -1,5 +1,7 @@
 # Configuration
 
+[Back to guides](README.md)
+
 Most of Soundsible is configured in the player: open **Settings**, or search
 for a setting from the box at its top. What the player cannot change — where
 the engine listens, where it keeps its files, how it reaches YouTube — comes
@@ -12,16 +14,16 @@ from environment variables. This page covers both.
 A source install asks a few questions once, on the setup page at
 `http://localhost:5099/setup` (see [First run](INSTALL.md#first-run)):
 
-- **Where your music is** — a folder on this computer, which can be a NAS or
+- **Where your music is** — a directory on this computer, which can be a NAS or
   Samba share the computer mounts, or a Cloudflare R2 or Backblaze B2 bucket.
-- **The folder or account** to use, and for cloud storage, the bucket.
+- **The directory or account** to use, and for cloud storage, the bucket.
 - **Optional settings** — download quality and where temporary copies are
   cached.
 
 Setup writes `config.json` to the
 [configuration directory](#7-where-soundsible-keeps-its-files). Reopen it with
 `python3 run.py --setup`. Docker and the desktop app skip this page: the
-container configures `/music` on its first boot, and the desktop app asks for a
+container configures `/music` on its first boot, and the Windows desktop app asks for a
 music folder on its own first-run screen.
 
 ### Settings
@@ -96,7 +98,7 @@ defaults are listed in [section 7](#7-where-soundsible-keeps-its-files).
 | `SOUNDSIBLE_CACHE_DIR` | Covers, preview audio and DJ analysis. Everything here is rebuildable. When Soundsible moves from the legacy `~/.cache/soundsible` to a platform cache directory it carries covers and DJ analysis across but **not** `previews/` or `media/`: those are bulk audio that re-downloads on demand. |
 | `SOUNDSIBLE_LOG_LEVEL` | Console logging level for native and container engines; defaults to `INFO`. DJ planning reports cache hits, pending fetches and route outcomes here. |
 | `SOUNDSIBLE_LOG_DIR` | The log directory the engine reports in `/api/health`. The engine itself logs to its terminal — the journal under systemd, `docker compose logs` in Docker. |
-| `SOUNDSIBLE_MUSIC_DIR` | The music folder, when it is not the one chosen during setup. |
+| `SOUNDSIBLE_MUSIC_DIR` | The music directory, when it is not the one chosen during setup. |
 | `SOUNDSIBLE_UI_DIST` | A prebuilt web player to serve instead of `ui_web/dist`. The container and the desktop app set it; a source install does not need it. |
 | `SOUNDSIBLE_OWNER_TOKEN_FILE` | Where the desktop app's owner token is written. |
 
@@ -141,7 +143,7 @@ Choose the download quality in **Settings → Downloads**; it applies to new
 downloads. The search source is the `SOUNDSIBLE_YT_SEARCH_SOURCE`
 [variable](#youtube-and-downloads).
 
-What Settings → Downloads saves — output folder, quality, cloud bucket
+What Settings → Downloads saves — output directory, quality, cloud bucket
 credentials and the yt-dlp / curl-cffi auto-updates — is kept in
 `downloader.env` in the
 [configuration directory](#7-where-soundsible-keeps-its-files). A real
@@ -193,7 +195,7 @@ Storage is chosen during [setup](#setup-page):
 - **Local disk** — the default; files are stored on the machine running
   Soundsible.
 - **NAS or shared storage** — a network path the machine mounts, used as the
-  library folder. Under systemd, make the service
+  library directory. Under systemd, make the service
   [wait for the mount](INSTALL.md#7-storage).
 - **Object storage** — Cloudflare R2 or Backblaze B2. Other S3-compatible
   services are not implemented.
@@ -219,7 +221,7 @@ network. From then on everyone signs in.
 | Setting | Who controls it |
 |---------|-----------------|
 | Library, playlists, favourites, queue, podcasts, history, theme, language | Each person, for themselves. On the desktop app the theme is also handed to the app's own first-run, loading and error screens, so the whole window matches |
-| Music folder, storage backend, download quality, yt-dlp cookies and auto-update, cloud sync, accounts | Admin only |
+| Music directory, storage backend, download quality, yt-dlp cookies and auto-update, cloud sync, accounts | Admin only |
 
 **Adding people remotely.** Settings → Account → People → *Create invite link*
 mints a single-use link valid for 7 days. Send it however you like; whoever opens

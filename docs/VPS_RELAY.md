@@ -1,5 +1,7 @@
 # Verified VPS relay
 
+[Back to guides](README.md)
+
 Some datacenter addresses are classified by YouTube as automated traffic. In
 that topology Soundsible can keep the Station Engine on a VPS while resolving
 and transferring YouTube media through a trusted Linux computer on the user's

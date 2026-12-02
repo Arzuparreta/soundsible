@@ -1,5 +1,7 @@
 # DJ mode
 
+[Back to guides](README.md)
+
 The player has two modes: **NORMAL** for ordinary playback and **DJ** for
 automatically mixed sets.
 

@@ -22,6 +22,19 @@ uses the dark image as its fallback, matching the screenshot gallery.
 The source captures retain their existing Jamendo music credits in
 `ui_web/showcase/CREDITS.md`.
 
+## README demo GIF
+
+`scripts/render_demo_gif.mjs` records `docs/images/demo-dark.gif` and
+`docs/images/demo-light.gif` directly from the live web player against the same
+offline Jamendo CC-BY catalog, showing search & instant play, endless autoplay,
+synced lyrics, Auto DJ mode, and the synced mobile view without overlaid labels.
+
+```sh
+node scripts/render_demo_gif.mjs
+```
+
+Pass `--theme dark` or `--theme light` to regenerate a single variant.
+
 ## Social card
 
 `ui_web/showcase/card.html` renders `docs/images/social-card.png` at 1280×640.

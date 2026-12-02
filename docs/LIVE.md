@@ -1,5 +1,7 @@
 # Live — broadcasting your Soundsible
 
+[Back to guides](README.md)
+
 Live turns your Soundsible into a radio station. Anyone with a browser can
 listen from the public hub — no account, no Soundsible, nothing to install:
 

@@ -3,7 +3,7 @@
 Tauri consumer wrapper for Soundsible on Windows. It uses the official native folder
 dialog, supervises the bundled engine, exposes tray controls, and hands the
 webview to `/player/desktop/`. It also connects to an existing station at
-`/player/` without starting a local engine; see [Desktop client](../docs/DESKTOP_CLIENT.md).
+`/player/` without starting a local engine; see [Desktop connection modes](../docs/DESKTOP_BETA.md#connection-modes).
 
 ## Dev workflow
 

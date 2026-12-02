@@ -1,4 +1,6 @@
-## Legal disclaimer and acceptable use
+# Legal disclaimer and acceptable use
+
+[Back to guides](README.md)
 
 Soundsible is a neutral tool for managing and streaming a self‑hosted music library.  
 It is intended for personal use with media you have the legal right to access.

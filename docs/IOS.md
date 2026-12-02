@@ -1,5 +1,7 @@
 # Soundsible for iOS
 
+[Back to guides](README.md)
+
 Native client code for your own Soundsible server.
 
 > **Never installed or run on a device.** Nobody has installed this iOS app

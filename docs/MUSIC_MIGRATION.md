@@ -1,5 +1,7 @@
 # Moving from Spotify or Apple Music to Soundsible
 
+[Back to guides](README.md)
+
 Soundsible imports account exports rather than requiring a paid streaming
 subscription or asking the Station owner to maintain third-party API keys.
 

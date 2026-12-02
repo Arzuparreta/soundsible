@@ -1,5 +1,7 @@
 # Podcast discovery by country
 
+[Back to guides](README.md)
+
 The account's `podcast_country` discovery setting selects an Apple storefront.
 Existing accounts default to `us`, preserving their previous market. The country
 is independent of interface language, music discovery, autoplay and DJ selection.

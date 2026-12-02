@@ -1,17 +1,20 @@
-# Desktop app (beta)
+# Windows desktop app (beta)
+
+[Back to guides](README.md)
 
 The Windows desktop app packages the Station Engine, the web player, FFmpeg and
 ffprobe into one installer. You do not need Python, Git, Node.js, FFmpeg or a
 terminal.
 
-The installer also offers **Connect to server** for a station you already run
-natively, in Docker or on another computer. See [Desktop client](DESKTOP_CLIENT.md)
-for connection modes.
+The installer supports two modes: running the server locally on that Windows PC
+(**Use this computer as server**), or acting as a client for a station you
+already run natively, in Docker, or on another computer (**Connect to server**).
+See [Connection modes](#connection-modes) below.
 
-In **Use this computer as server** mode, it serves the computer it is installed on: its engine listens on `127.0.0.1`
-on a random port, not on your network. To listen from a phone or another
-computer, run Soundsible as a server instead — [natively](INSTALL.md) or with
-[Docker](DOCKER.md).
+In **Use this computer as server** mode, it serves the computer it is installed
+on: its engine listens on `127.0.0.1` on a random port, not on your network. To
+listen from a phone or another computer, run Soundsible as a server instead —
+[natively](INSTALL.md) or with [Docker](DOCKER.md).
 
 ## Downloads
 
@@ -53,6 +56,46 @@ are **not code-signed**, so Windows warns about an unknown publisher; see
 The app carries the same version number as the rest of the release. "Beta"
 describes the desktop shell's maturity, not a separate version — see
 [Releasing](internal/RELEASING.md).
+
+## Connection modes
+
+The Windows installer bundles a Tauri shell with the optional local Station
+Engine. Audio plays on the computer running the client through the shared
+SolidJS/Web Audio player rendered by WebView2, so media keys and the Windows
+media overlay work through the player's Media Session just as in a browser.
+
+On first launch, enter a station's HTTP/HTTPS address and choose **Connect to
+server**, or choose **Use this computer as server** to pick a local music
+folder. Addresses such as `http://localhost:5005`, a LAN IP, or a domain work
+(including pasted `/player/` and `/player/desktop/` URLs). Soundsible must be
+served at the origin root; reverse-proxy subpaths are not supported, and TLS
+certificates must validate normally.
+
+The app remembers one server and the selected mode. **Change connection…** is
+available in the window menu and tray. Switching connections closes the current
+player window without stopping an external station. Engine controls and
+phone-pairing tray actions are disabled for external connections; use the
+station's own Settings for management and pairing.
+
+The station supplies the player and its existing sign-in. Cookies are persistent
+and isolated by station origin (including port). The app never saves passwords
+or obtains the local engine's owner credential for external stations.
+
+### Isolation and compatibility
+
+`desktop-client.json` stores connection preferences and
+`desktop-appearance.json` stores the client window palette in Soundsible's
+configuration directory without altering external station configuration. WebView
+session data lives under `desktop-webviews/`, partitioned by origin. Legacy
+local-mode restoration requires the desktop's `desktop-owner-token` marker and a
+valid saved music folder rather than a station's `config.json` or
+`music_dir.json` alone.
+
+The bundled configuration window has local desktop permissions, while each
+player window receives only handshake and appearance permissions for its
+selected origin and connection generation. Changing connections destroys the old
+window and rejects stale callers; all Tauri commands carry explicit ACLs in
+`build.rs`, and the supervisor stops only processes it spawned itself.
 
 ## Using it
 
