@@ -16,27 +16,26 @@ A free, self-hosted music experience with everything baked into a single service
 
 ## Get started
 
+**Docker** (recommended — Linux, macOS, NAS, Raspberry Pi):
+
+```bash
+curl -O https://raw.githubusercontent.com/Arzuparreta/soundsible/main/compose.yaml
+docker compose up -d
+```
+
+Then open **<http://localhost:5005/player/>** (or your server's address from any phone or browser on your network).
+
+**From source** (Python 3.11+, Node.js, FFmpeg):
+
+```bash
+git clone https://github.com/Arzuparreta/soundsible.git && cd soundsible
+cd ui_web && npm ci && cd ..
+python3 run.py
+```
+
+**Windows 11 desktop app** (beta): download the installer from [Releases](https://github.com/Arzuparreta/soundsible/releases) — runs the server locally or connects to one you already run ([details](docs/DESKTOP_BETA.md)).
+
 For `systemd` services, mounting an existing music directory, remote access over [Tailscale](docs/INSTALL.md#4-remote-access-over-tailscale), or VPS relays, see the [Docker](docs/DOCKER.md) and [native install](docs/INSTALL.md) guides.
-
-1. Start Soundsible:
-
-   **Docker (Recommended — Linux, macOS, NAS, Raspberry Pi):**
-   ```bash
-   curl -O https://raw.githubusercontent.com/Arzuparreta/soundsible/main/compose.yaml
-   docker compose up -d
-   ```
-
-   **Windows 11 (Desktop app — Beta):**
-   Download the installer from [Releases](https://github.com/Arzuparreta/soundsible/releases) — runs the server locally or connects to one you already run ([details](docs/DESKTOP_BETA.md)).
-
-   **From source (Python 3.11+, Node.js, FFmpeg):**
-   ```bash
-   git clone https://github.com/Arzuparreta/soundsible.git && cd soundsible
-   cd ui_web && npm ci && cd ..
-   python3 run.py
-   ```
-
-2. Open **<http://localhost:5005/player/>** — or connect from any browser or phone on your network.
 
 ## Beyond a music player
 
