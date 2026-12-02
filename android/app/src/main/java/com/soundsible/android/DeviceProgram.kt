@@ -26,9 +26,9 @@ internal class DeviceProgram(private val library: DeviceLibrary, val generation:
             "clearManual", "clearContext", "retry", "stop", "skip", "retireSource")
     }
 
-    private fun persist(program: String?) {
+    private fun persist(program: () -> String?) {
         journal.execute {
-            try { library.writeProgram(program) }
+            try { library.writeProgram(program()) }
             catch (error: Exception) { android.util.Log.w("SoundsibleDevice", "Playback checkpoint failed", error) }
         }
     }
@@ -64,9 +64,9 @@ internal class DeviceProgram(private val library: DeviceLibrary, val generation:
         }
     }
 
-    fun save(player: Player, pages: List<String>) {
+    fun save(player: Player, pages: List<String>, retired: List<String>) {
         if (player.mediaItemCount == 0) {
-            persist(null)
+            persist { null }
             return
         }
         val rows = JSONArray()
@@ -82,13 +82,13 @@ internal class DeviceProgram(private val library: DeviceLibrary, val generation:
         }
         val state = JSONObject().put("tracks", rows).put("index", player.currentMediaItemIndex)
             .put("position", player.currentPosition).put("shuffle", player.shuffleModeEnabled)
-            .put("repeat", player.repeatMode).put("next", JSONArray(pages))
-        persist(state.toString())
+            .put("repeat", player.repeatMode)
+        persist { state.put("next", JSONArray(pages)).put("retired", JSONArray(retired)).toString() }
     }
 
     data class Saved(
         val items: List<MediaItem>, val owner: String, val index: Int, val position: Long,
-        val shuffle: Boolean, val repeat: Int, val pages: ArrayDeque<String>,
+        val shuffle: Boolean, val repeat: Int, val pages: ArrayDeque<String>, val retired: MutableSet<String>,
     )
 
     fun restore(main: Handler, apply: (Saved?) -> Unit) {
@@ -112,9 +112,11 @@ internal class DeviceProgram(private val library: DeviceLibrary, val generation:
         if (kept.length() == 0) return null
         val owner = UUID.randomUUID().toString()
         val pending = state.optJSONArray("next") ?: JSONArray()
+        val retired = state.optJSONArray("retired") ?: JSONArray()
         return Saved(items(kept, owner, "context"), owner, selection.coerceAtLeast(0),
             if (selection < 0) 0 else state.optLong("position").coerceAtLeast(0),
             state.optBoolean("shuffle"), state.optInt("repeat").coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL),
-            ArrayDeque((0 until pending.length()).map { pending.getString(it) }))
+            ArrayDeque((0 until pending.length()).map { pending.getString(it) }),
+            (0 until retired.length()).mapTo(mutableSetOf()) { retired.getString(it) })
     }
 }

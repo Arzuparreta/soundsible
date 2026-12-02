@@ -99,8 +99,11 @@ class EngineConnection(private val context: Context) {
             true
         }
         if (changed && next == AppMode.DEVICE) {
-            offline.interrupt()
-            context.stopService(android.content.Intent(context, OfflineService::class.java))
+            // The mode is already durable and the transport is fenced. A storage
+            // failure here must not leave the UI mounted to the inactive station.
+            runCatching { offline.interrupt() }.onFailure {
+                android.util.Log.w("SoundsibleMode", "Could not mark interrupted downloads", it)
+            }
         }
     }
 

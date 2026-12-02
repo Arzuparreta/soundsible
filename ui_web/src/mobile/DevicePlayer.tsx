@@ -20,15 +20,17 @@ interface Collection {
   playlists: PlaylistMap;
 }
 
-const library = registerPlugin<{
-  snapshot(): Promise<Collection>;
-  favourite(options: { id: string; favourite: boolean }): Promise<Collection>;
-  playlist(options: { previous?: string; name?: string; tracks?: string[] }): Promise<Collection>;
-  remove(options: { id: string }): Promise<Collection>;
-  chooseAudio(): Promise<(Collection & { imported: number; skipped: number; failed: number }) | { cancelled: true }>;
+interface DeviceScope { generation: number }
+const deviceBridge = registerPlugin<{
+  snapshot(options: DeviceScope): Promise<Collection>;
+  favourite(options: DeviceScope & { id: string; favourite: boolean }): Promise<Collection>;
+  playlist(options: DeviceScope & { previous?: string; name?: string; tracks?: string[] }): Promise<Collection>;
+  remove(options: DeviceScope & { id: string }): Promise<Collection>;
+  chooseAudio(options: DeviceScope): Promise<(Collection & { imported: number; skipped: number; failed: number }) | { cancelled: true }>;
 }>('SoundsibleLibrary');
 
 export default function DevicePlayer(props: { appearance: ReturnType<typeof createNativeAppearance>; generation: number; switchLibrary: () => Promise<void> }) {
+  const scope = { generation: props.generation };
   const [collection, setCollection] = createSignal<Collection>({ tracks: [], favourites: [], playlists: {} });
   const catalog = createMemo(() => offlineCatalog(collection().tracks));
   const [program, setProgram] = createSignal<ProgramState | null>(null);
@@ -76,8 +78,8 @@ export default function DevicePlayer(props: { appearance: ReturnType<typeof crea
     if (importing) return;
     importing = true;
     void update(async () => {
-      const result = await library.chooseAudio();
-      if ('cancelled' in result) return;
+      const result = await deviceBridge.chooseAudio(scope);
+      if (!active || 'cancelled' in result) return;
       if (result.failed) toast.error(t('standalone.importFailed', { count: result.failed }));
       if (result.imported) toast.success(t('standalone.imported', { count: result.imported }));
       if (!result.imported && result.skipped && !result.failed) toast.info(t('standalone.alreadyImported'));
@@ -86,14 +88,14 @@ export default function DevicePlayer(props: { appearance: ReturnType<typeof crea
   }
 
   const libraryActions: Partial<PlayerActions> = {
-    syncLibrary: () => update(() => library.snapshot()).then(() => {}),
+    syncLibrary: () => update(() => deviceBridge.snapshot(scope)).then(() => {}),
     setTheme(theme, colors) {
       props.appearance.setTheme(theme, colors);
       setState('theme', props.appearance.theme());
       setState('customColors', props.appearance.colors());
     },
     toggleFavouriteTrack(track) {
-      void update(() => library.favourite({ id: track.id, favourite: !collection().favourites.includes(track.id) }));
+      void update(() => deviceBridge.favourite({ ...scope, id: track.id, favourite: !collection().favourites.includes(track.id) }));
     },
     toggleFavourite(entry) {
       const track = collection().tracks.find(row => row.item_id === entry.item_id);
@@ -103,31 +105,31 @@ export default function DevicePlayer(props: { appearance: ReturnType<typeof crea
     async deleteTrack(id) {
       await update(async () => {
         await runtime.execute({ action: 'retireSource', id });
-        return library.remove({ id });
+        return deviceBridge.remove({ ...scope, id });
       });
     },
-    createPlaylist: name => update(() => library.playlist({ name: name.trim(), tracks: [] })),
-    renamePlaylist: (previous, name) => update(() => library.playlist({ previous, name: name.trim(), tracks: collection().playlists[previous] })),
-    deletePlaylist: previous => update(() => library.playlist({ previous })),
+    createPlaylist: name => update(() => deviceBridge.playlist({ ...scope, name: name.trim(), tracks: [] })),
+    renamePlaylist: (previous, name) => update(() => deviceBridge.playlist({ ...scope, previous, name: name.trim(), tracks: collection().playlists[previous] })),
+    deletePlaylist: previous => update(() => deviceBridge.playlist({ ...scope, previous })),
     async duplicatePlaylist(previous) {
       await update(() => {
         const playlists = collection().playlists;
         let copy = `${previous} (2)`;
         for (let suffix = 3; Object.hasOwn(playlists, copy); suffix++) copy = `${previous} (${suffix})`;
-        return library.playlist({ name: copy, tracks: playlists[previous] });
+        return deviceBridge.playlist({ ...scope, name: copy, tracks: playlists[previous] });
       });
     },
     async addToPlaylist(name, track) {
       await update(() => {
         const tracks = collection().playlists[name];
         if (!tracks || tracks.includes(track.id)) return Promise.resolve(undefined);
-        return library.playlist({ previous: name, name, tracks: [...tracks, track.id] });
+        return deviceBridge.playlist({ ...scope, previous: name, name, tracks: [...tracks, track.id] });
       });
     },
     async removeFromPlaylist(name, id) {
-      await update(() => library.playlist({ previous: name, name, tracks: collection().playlists[name]?.filter(track => track !== id) }));
+      await update(() => deviceBridge.playlist({ ...scope, previous: name, name, tracks: collection().playlists[name]?.filter(track => track !== id) }));
     },
-    reorderPlaylistTracks: (name, tracks) => update(() => library.playlist({ previous: name, name, tracks })),
+    reorderPlaylistTracks: (name, tracks) => update(() => deviceBridge.playlist({ ...scope, previous: name, name, tracks })),
   };
   const platform: PlayerPlatform = {
     librarySwitch: { label: () => t('standalone.switchToStation'), hint: () => t('standalone.deviceActive'), select: props.switchLibrary },
@@ -141,7 +143,7 @@ export default function DevicePlayer(props: { appearance: ReturnType<typeof crea
     setState('theme', props.appearance.theme());
     setState('customColors', props.appearance.colors());
     void runtime.bind(props.generation);
-    void update(() => library.snapshot()).then(ok => { if (!ok && active) setState({ loading: false, libraryError: true }); });
+    void update(() => deviceBridge.snapshot(scope)).then(ok => { if (!ok && active) setState({ loading: false, libraryError: true }); });
     window.__SOUNDSIBLE_BOOT__?.complete();
   });
   onCleanup(() => { active = false; runtime.unbind(); });

@@ -50,9 +50,12 @@ internal class DeviceLibrary(context: Context) : AutoCloseable {
 
     override fun close() = database.close()
 
-    fun file(id: String): File? {
-        if (!validId.matches(id)) return null
-        return File(audio, id).takeIf { it.isFile }
+    private fun audioFile(id: String): File? =
+        if (validId.matches(id)) File(audio, id).takeIf { it.isFile } else null
+
+    /** A file left behind by a failed unlink is never a playable library entry. */
+    fun file(id: String): File? = audioFile(id)?.takeIf {
+        database.readableDatabase.rawQuery("SELECT 1 FROM tracks WHERE id = ?", arrayOf(id)).use { row -> row.moveToFirst() }
     }
 
     fun artwork(id: String): File? =
@@ -77,7 +80,7 @@ internal class DeviceLibrary(context: Context) : AutoCloseable {
         database.readableDatabase.rawQuery("SELECT id, metadata, favourite FROM tracks ORDER BY rowid", null).use {
             while (it.moveToNext()) {
                 val id = it.getString(0)
-                if (file(id) == null) continue
+                if (audioFile(id) == null) continue
                 tracks.put(JSONObject(it.getString(1)))
                 if (it.getInt(2) != 0) favourites.put(id)
             }
@@ -94,7 +97,7 @@ internal class DeviceLibrary(context: Context) : AutoCloseable {
         }, "id = ?", arrayOf(id)) == 1)
     }
 
-    fun remove(id: String) {
+    @Synchronized fun remove(id: String) {
         require(validId.matches(id))
         val db = database.writableDatabase
         db.beginTransaction()
@@ -119,7 +122,7 @@ internal class DeviceLibrary(context: Context) : AutoCloseable {
         } finally {
             db.endTransaction()
         }
-        file(id)?.delete()
+        audioFile(id)?.delete()
         artwork(id)?.delete()
     }
 
@@ -161,21 +164,26 @@ internal class DeviceLibrary(context: Context) : AutoCloseable {
                 }
             } ?: error("The selected document is unavailable")
             val id = digest.digest().joinToString("") { "%02x".format(it) }
-            val db = database.writableDatabase
-            val exists = db.rawQuery("SELECT 1 FROM tracks WHERE id = ?", arrayOf(id)).use { it.moveToFirst() }
-            val destination = File(audio, id)
-            if (exists && destination.isFile) return false
-            val metadata = readMetadata(pending, id, filename)
-            if (!destination.isFile) check(pending.renameTo(destination))
-            if (exists) return false
-            db.insertOrThrow("tracks", null, ContentValues().apply {
-                put("id", id)
-                put("metadata", metadata.toString())
-            })
-            return true
+            return commitImport(pending, id, filename)
         } finally {
             pending.delete()
         }
+    }
+
+    @Synchronized
+    private fun commitImport(pending: File, id: String, filename: String?): Boolean {
+        val db = database.writableDatabase
+        val exists = db.rawQuery("SELECT 1 FROM tracks WHERE id = ?", arrayOf(id)).use { it.moveToFirst() }
+        val destination = File(audio, id)
+        if (exists && destination.isFile) return false
+        val metadata = readMetadata(pending, id, filename)
+        if (!destination.isFile) check(pending.renameTo(destination))
+        if (exists) return false
+        db.insertOrThrow("tracks", null, ContentValues().apply {
+            put("id", id)
+            put("metadata", metadata.toString())
+        })
+        return true
     }
 
     private fun readMetadata(source: File, id: String, filename: String?): JSONObject {

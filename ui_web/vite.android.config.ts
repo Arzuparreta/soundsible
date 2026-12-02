@@ -10,6 +10,7 @@ const metadata = JSON.parse(readFileSync(new URL('../android/build-info.json', i
 
 export default defineConfig({
   define: {
+    'import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY': true,
     __ANDROID_SOURCE_REVISION__: JSON.stringify(metadata.source_revision),
   },
   root: fileURLToPath(new URL('.', import.meta.url)),

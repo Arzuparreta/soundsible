@@ -59,6 +59,16 @@ class DeviceLibraryTest {
                 ui.waitFor("__ui.control('Pause')")
                 ui.eval("__ui.control('Pause').click()")
                 ui.waitFor("window.__deviceProgram?.playWhenReady === false")
+                ui.go("/settings/library-mode")
+                ui.tap("Connect to a station")
+                ui.waitFor("document.querySelector('input[type=url]')")
+                ui.tap("Use music on this phone")
+                ui.awaitPlayer()
+                ui.waitFor("__ui.control('Import audio')")
+                ui.waitFor("window.__deviceProgram?.generation === ${connection.generation} && " +
+                    "window.__deviceProgram?.title === ${SharedUi.quote(title)} && " +
+                    "window.__deviceProgram?.positionMs > 0 && !window.__deviceProgram?.playWhenReady")
+                ui.eval("clearInterval(window.__deviceTimer)")
             }
             DeviceLibrary(context).use { catalog ->
                 val deadline = android.os.SystemClock.elapsedRealtime() + 5_000
@@ -105,10 +115,15 @@ class DeviceLibraryTest {
                     "{action:'state',generation:$before}).then(s=>window.__stationCopyReady=s.items.some(i=>i.state==='ready')).catch(()=>{}),150)")
                 ui.waitFor("window.__stationCopyReady")
                 ui.eval("clearInterval(window.__stationCopy)")
+                ui.go("/songs")
+                ui.reveal("member private song")
+                ui.playRow("member private song")
+                ui.waitFor("__ui.control('Pause')")
                 ui.go("/settings/library-mode")
                 ui.tap("Use music on this phone")
+                ui.tap("Continue")
                 ui.awaitPlayer()
-                ui.waitFor("__ui.control('Import audio')")
+                ui.waitFor("__ui.control('Import audio') && !__ui.control('Pause')")
                 assertTrue(connection.generation > before)
                 assertEquals(AppMode.DEVICE, connection.mode)
                 assertEquals(origin, connection.origin)
@@ -120,7 +135,7 @@ class DeviceLibraryTest {
                 ui.waitFor("window.__inactiveArtworkStatus===403")
                 ui.go("/settings/library-mode")
                 ui.tap("Connect to a station")
-                ui.awaitPlayer()
+                ui.waitFor("document.querySelector('[data-testid=android-configured] nav [data-nav-href]')")
                 ui.go("/songs")
                 ui.reveal("member private song")
                 assertEquals(identity, connection.sessionIdentity(connection.generation))

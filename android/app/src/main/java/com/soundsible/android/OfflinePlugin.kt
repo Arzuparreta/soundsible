@@ -53,6 +53,7 @@ class OfflinePlugin : Plugin() {
                     when(call.getString("action")) {
                         "prepare" -> {
                             store.prepare(epoch,call.getArray("tracks") ?: error("tracks"),call.getObject("playlists") ?: JSONObject())
+                            require(EngineConnection.shared(context).station)
                             try { ContextCompat.startForegroundService(context,Intent(context,OfflineService::class.java)) }
                             catch (error: Exception) { store.interrupt(); throw error }
                         }

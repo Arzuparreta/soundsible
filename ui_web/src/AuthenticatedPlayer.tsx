@@ -1,5 +1,5 @@
 import { createEffect, onMount, onCleanup, type Component } from 'solid-js';
-import { HashRouter, Route, useNavigate, useSearchParams } from '@solidjs/router';
+import { HashRouter, Route, useLocation, useNavigate } from '@solidjs/router';
 import Shell from './app';
 import { asyncPage } from './components/AsyncPage';
 
@@ -54,24 +54,20 @@ function DiscoverRedirect() {
 
 function LegacyLibraryRedirect() {
   const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const target = () => {
-    const view = String(params.view ?? '');
-    const rest = new URLSearchParams();
-    for (const [key, value] of Object.entries(params)) {
-      if (key === 'view' || value == null) continue;
-      if (Array.isArray(value)) value.forEach((entry) => rest.append(key, entry));
-      else rest.set(key, String(value));
-    }
-    const base = view === 'songs' || view === 'albums' || view === 'artists' ? `/${view}` : '/';
-    const query = rest.toString();
-    return query ? `${base}?${query}` : base;
-  };
-  createEffect(() => navigate(target(), { replace: true }));
+  const location = useLocation();
+  createEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const views = params.getAll('view');
+    params.delete('view');
+    const view = views.length === 1 ? views[0] : '';
+    const path = view === 'songs' || view === 'albums' || view === 'artists' ? `/${view}` : '/';
+    const query = params.toString();
+    navigate(query ? `${path}?${query}` : path, { replace: true });
+  });
   return null;
 }
 
-export function PlayerRoutes(props: { live?: Component; settings?: Component; local?: boolean } = {}) {
+export function PlayerRoutes(props: { live?: Component; local?: boolean } = {}) {
   return (
     <HashRouter root={Shell}>
       <Route path="/" component={Home} />
@@ -80,13 +76,12 @@ export function PlayerRoutes(props: { live?: Component; settings?: Component; lo
       <Route path="/artists" component={Artists} />
       <Route path="/library" component={LegacyLibraryRedirect} />
       <Route path="/favourites" component={Favourites} />
-      <Route path="/settings" component={props.settings ?? Settings} />
-      <Route path="/settings/:section" component={props.settings ?? Settings} />
+      <Route path="/settings/:section?" component={Settings} />
       <Route path="/playlists" component={Playlists} />
       <Route path="/playlists/:name" component={PlaylistDetail} />
       <Route path="/artist/:name" component={Artist} />
       <Route path="/album/:name" component={Album} />
-      {!props.local && (
+      {(!import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY || !props.local) && (
         <>
           <Route path="/bookmarks" component={Bookmarks} />
           <Route path="/bookmarks/albums" component={BookmarksAlbums} />
@@ -94,8 +89,7 @@ export function PlayerRoutes(props: { live?: Component; settings?: Component; lo
           <Route path="/search" component={Search} />
           <Route path="/discover" component={DiscoverRedirect} />
           <Route path="/podcasts" component={Podcasts} />
-          <Route path="/podcasts/feed" component={PodcastShow} />
-          <Route path="/podcasts/:id" component={PodcastShow} />
+          <Route path={["/podcasts/feed", "/podcasts/:id"]} component={PodcastShow} />
           <Route path="/live" component={props.live ?? Live} />
           <Route path="/downloads" component={Downloads} />
           <Route path="/import" component={Migrate} />

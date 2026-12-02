@@ -48,7 +48,10 @@ class PlaybackService : MediaLibraryService() {
         deviceProgram?.items(rows, token, lane) ?: ProgramQueue.items(connection, rows, token, kind, id, lane)
 
     private fun saveDevice() {
-        if (!restoringDevice) deviceProgram?.save(player, queueContinuation?.pages?.toList().orEmpty())
+        if (restoringDevice) return
+        val program = deviceProgram ?: return
+        val continuation = queueContinuation
+        program.save(player, continuation?.pages?.toList().orEmpty(), continuation?.retiredSources?.toList().orEmpty())
     }
 
     private fun openDevice() {
@@ -64,7 +67,7 @@ class PlaybackService : MediaLibraryService() {
             player.shuffleModeEnabled = saved.shuffle
             player.repeatMode = saved.repeat
             queueContinuation = saved.pages.takeIf { it.isNotEmpty() }?.let {
-                QueueContinuation(program.generation, saved.owner, null, null, it)
+                QueueContinuation(program.generation, saved.owner, null, null, it, saved.retired)
             }
             player.setMediaItems(saved.items, saved.index, saved.position)
             player.prepare()
@@ -126,14 +129,15 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun nextRows(next: QueueContinuation): org.json.JSONArray? {
+        val deviceLibrary = if (deviceProgram != null) DeviceLibrary.shared(this) else null
         while (next.pages.isNotEmpty()) {
             val rows = org.json.JSONArray(next.pages.first())
-            if (next.retiredSources.isEmpty() && deviceProgram == null) return rows
+            if (next.retiredSources.isEmpty() && deviceLibrary == null) return rows
             val playable = org.json.JSONArray()
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
                 val id = row.optString("id")
-                val exists = deviceProgram == null || DeviceLibrary.shared(this).file(id) != null
+                val exists = deviceLibrary == null || deviceLibrary.file(id) != null
                 if (exists && (row.optString("source") != "local" || id !in next.retiredSources)) playable.put(row)
             }
             if (playable.length() > 0) return playable

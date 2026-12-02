@@ -30,7 +30,8 @@ export interface PlayerPlatform {
 
 export const [playerPlatform, setPlayerPlatform] = createSignal<PlayerPlatform>();
 
-export const localCollection = () => playerPlatform()?.localCollection;
+// Only hosts that bundle a private catalog can supply this adapter.
+export const localCollection = () => import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY ? playerPlatform()?.localCollection : undefined;
 export function supportsDestination(href: string): boolean {
   return !localCollection() || ['/', '/songs', '/albums', '/artists', '/favourites', '/playlists', '/settings'].includes(href);
 }
