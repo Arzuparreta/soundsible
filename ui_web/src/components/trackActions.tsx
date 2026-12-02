@@ -18,7 +18,7 @@ import { api } from '../lib/api';
 import { toast } from '../lib/toast';
 import { menuIcons as icons } from './icons';
 import { canPlayOnDevice } from '../lib/remotePlayback';
-import { playerPlatform } from '../lib/playerPlatform';
+import { localCollection, playerPlatform } from '../lib/playerPlatform';
 
 /**
  * Context for building a track's action menu. Optional callbacks let later
@@ -103,7 +103,7 @@ export function buildTrackMenu(track: Track, ctx: TrackMenuContext = {}): MenuAc
   } else if (queueable) {
     list.push(...queueActions(track));
   }
-  if (!isPodcast && !inRoute)
+  if (!isPodcast && !inRoute && !localCollection())
     list.push({
       icon: icons.changeSession(),
       label: t(player().playback.currentTrack?.id === track.id ? 'musicExplorer.startDjFromCurrent' : 'musicExplorer.startDjFromSong'),
@@ -114,7 +114,7 @@ export function buildTrackMenu(track: Track, ctx: TrackMenuContext = {}): MenuAc
     });
   if (ctx.onAddToPlaylist && !isPodcast)
     list.push({ icon: icons.playlist(), label: t('trackActions.addToPlaylist'), onSelect: () => ctx.onAddToPlaylist!(track) });
-  if (!isPodcast && !inRoute)
+  if (!isPodcast && !inRoute && !localCollection())
     list.push({ icon: icons.radio(), label: inAuto ? t('modeChange.startRadio') : t('trackActions.startRadio'), onSelect: () => void player().actions.startRadio(track) });
   list.push(...musicLinkActions(ctx.music ?? trackMusic(track)));
   // The heart only makes sense over songs you have: it marks some of them out
@@ -125,9 +125,9 @@ export function buildTrackMenu(track: Track, ctx: TrackMenuContext = {}): MenuAc
       label: isFav ? t('trackActions.removeFav') : t('trackActions.addFav'),
       onSelect: () => actions.toggleFavouriteTrack(track),
     });
-  if (ctx.onEditMetadata && isLibrary)
+  if (ctx.onEditMetadata && isLibrary && !localCollection())
     list.push({ icon: icons.edit(), label: t('trackActions.editData'), onSelect: () => ctx.onEditMetadata!(track) });
-  list.push({ icon: icons.share(), label: t('trackActions.share'), onSelect: () => void shareTrack(track) });
+  if (!localCollection()) list.push({ icon: icons.share(), label: t('trackActions.share'), onSelect: () => void shareTrack(track) });
   if (track.recommendation) {
     if (track.recommendation.reason) {
       list.push({
@@ -184,7 +184,7 @@ export function buildTrackMenu(track: Track, ctx: TrackMenuContext = {}): MenuAc
       }
     }
   }
-  if (ctx.onPlayOnDevice && canPlayOnDevice(track) && !inRoute)
+  if (!localCollection() && ctx.onPlayOnDevice && canPlayOnDevice(track) && !inRoute)
     list.push({ icon: icons.device(), label: t('trackActions.playOnDevice'), onSelect: () => ctx.onPlayOnDevice!(track) });
   if (ctx.playlistName && ctx.onRemoveFromPlaylist)
     list.push({ icon: icons.remove(), label: t('trackActions.removeFromPlaylist'), danger: true, onSelect: () => ctx.onRemoveFromPlaylist!(track) });

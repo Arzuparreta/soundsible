@@ -9,7 +9,10 @@ import { startupScreen } from './src/boot/plugin';
 const metadata = JSON.parse(readFileSync(new URL('../android/build-info.json', import.meta.url), 'utf8'));
 
 export default defineConfig({
-  define: { __ANDROID_SOURCE_REVISION__: JSON.stringify(metadata.source_revision) },
+  define: {
+    __ANDROID_SOURCE_REVISION__: JSON.stringify(metadata.source_revision),
+    __ANDROID_STANDALONE__: JSON.stringify(metadata.standalone === true),
+  },
   root: fileURLToPath(new URL('.', import.meta.url)),
   base: './',
   publicDir: false,

@@ -1,3 +1,4 @@
+import { localCollection } from '../lib/playerPlatform';
 import { PodcastSkipIcon } from './PodcastSkipIcon';
 import { AlbumLink, ArtistLinks } from './MusicLinks';
 import { trackMusic } from '../lib/musicNavigation';
@@ -177,11 +178,11 @@ export function PlayerStage(props: {
             selected: player().playback.repeat !== 'off',
             onSelect: () => player().actions.cycleRepeat(),
           },
-          {
+          ...(!localCollection() ? [{
             icon: menuIcons.radio(),
             label: player().playback.radioMode ? t('nowPlaying.stopRadioTitle') : t('trackActions.startRadio'),
             onSelect: () => player().playback.radioMode ? void onStopRadio() : void player().actions.startRadio(current),
-          },
+          }] : []),
         ] : []),
         ...buildTrackMenu(current, {
           music: trackMusic(current, 'discover'),
@@ -413,7 +414,7 @@ export function PlayerStage(props: {
                     </Control>
                   </Show>
 
-                  <Show when={props.mode === 'now-playing' && !podcast()}>
+                  <Show when={!localCollection() && props.mode === 'now-playing' && !podcast()}>
                     <Control
                       class={`${styles.actBtn} ${styles.radioAction}`}
                       classList={{

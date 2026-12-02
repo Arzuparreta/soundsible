@@ -5,15 +5,17 @@ import type { ShareableTrack } from './share';
 import type { MigrationJob } from './migrationApi';
 
 interface PlayerPlatform {
-  openDevices(): void;
-  changeServer(): void;
-  openOffline(): void;
-  editMetadata(track: Track): void;
+  openDevices?(): void;
+  changeServer?(): void;
+  openOffline?(): void;
+  editMetadata?(track: Track): void;
   offlineActions(tracks: Track[]): MenuAction[];
-  chooseImport(signal: AbortSignal): Promise<{ job: MigrationJob; created: boolean } | undefined>;
+  chooseImport?(signal: AbortSignal): Promise<{ job: MigrationJob; created: boolean } | undefined>;
   origin(): string;
   offlineOnly(): boolean;
   offlineAlbums(): CatalogAlbum[];
+  /** A device-owned collection, independent of the connected client's offline cache. */
+  localCollection?: { albums(): CatalogAlbum[]; importAudio(): void };
   share(track: ShareableTrack): Promise<boolean>;
   copy(value: string, sensitive?: boolean): Promise<boolean>;
   remote(): boolean;
@@ -26,3 +28,8 @@ interface PlayerPlatform {
 }
 
 export const [playerPlatform, setPlayerPlatform] = createSignal<PlayerPlatform>();
+
+export const localCollection = () => playerPlatform()?.localCollection;
+export function supportsDestination(href: string): boolean {
+  return !localCollection() || ['/', '/songs', '/albums', '/artists', '/favourites', '/playlists', '/settings'].includes(href);
+}

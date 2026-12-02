@@ -31,6 +31,11 @@ Current state and way of working. What has been superseded is in
   Bluetooth and car following [ALPHA](../../ANDROID_ALPHA.md#community-testing).
   AVD/CI do not replace that evidence. It is a beta requirement, not an alpha requirement.
 
+## Standalone development edition
+
+The separately packaged, single-device edition and its on-demand catalog
+and playback boundaries are described in [STANDALONE](STANDALONE.md).
+
 ## WebView compatibility floor (web UI step 9)
 
 The installation floor is API 26 (Android 8), aligned with WebView 120 and the

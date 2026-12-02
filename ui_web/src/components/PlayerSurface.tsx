@@ -1,3 +1,4 @@
+import { localCollection } from '../lib/playerPlatform';
 import { createEffect, createMemo, createRenderEffect, createSignal, onCleanup, onMount, Show, Suspense, untrack } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { nowPlayingOpen, setNowPlayingOpen } from '../stores';
@@ -405,6 +406,7 @@ export function PlayerSurface() {
 
         <div class={styles.floatingChrome} data-no-surface-swipe="">
           <div class={styles.chromeLeft}>
+            <Show when={!localCollection()}>
             <Control
               class={styles.deviceButton}
               classList={{ [styles.deviceButtonActive]: player().remote, [styles.deviceButtonError]: player().unreachable }}
@@ -418,6 +420,7 @@ export function PlayerSurface() {
                 <span class={styles.deviceButtonLabel}>{connectLabel()}</span>
               </Show>
             </Control>
+            </Show>
             {/* Sits in the reserved second chromeLeft slot beside the device button
                 so it stays in the top bar without overlapping PlayerMiniHeader. */}
             <Show when={docked() && playerDockWidthCustom()}>
@@ -435,6 +438,7 @@ export function PlayerSurface() {
           {/* Choosing a mode starts or ends DJ, so the arrows only move focus
             * between the two (manual activation); Enter, Space or a click
             * makes the choice. Only the chosen one is in the Tab order. */}
+          <Show when={!localCollection()}>
           <div class={styles.modePill} role="tablist" aria-label={t('nowPlaying.modeSelector')} onKeyDown={moveModeFocus}>
             <button
               id="now-playing-mode-normal"
@@ -463,6 +467,7 @@ export function PlayerSurface() {
               <span class={styles.betaTag} aria-hidden="true">BETA</span>
             </button>
           </div>
+          </Show>
 
           <div class={styles.chromeRight}>
             <Show when={desktopShell()}>
@@ -508,8 +513,9 @@ export function PlayerSurface() {
         <div
           id="now-playing-view"
           classList={{ [styles.view]: true, [styles.viewActive]: !auto() && !compactLyrics() }}
-          role="tabpanel"
-          aria-labelledby="now-playing-mode-normal"
+          role={localCollection() ? 'region' : 'tabpanel'}
+          aria-label={localCollection() ? t('nowPlaying.modeLabel') : undefined}
+          aria-labelledby={localCollection() ? undefined : 'now-playing-mode-normal'}
           aria-hidden={normalHidden()}
           inert={normalHidden() ? true : undefined}
         >

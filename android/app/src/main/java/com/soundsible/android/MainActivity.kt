@@ -22,9 +22,27 @@ class MainActivity : BridgeActivity() {
         registerPlugin(FeedbackPlugin::class.java)
         registerPlugin(ClipboardPlugin::class.java)
         registerPlugin(SharePlugin::class.java)
+        registerPlugin(PlaybackPlugin::class.java)
+        if (BuildConfig.STANDALONE) {
+            registerPlugin(StandaloneLibraryPlugin::class.java)
+            super.onCreate(savedInstanceState)
+            val library = StandaloneLibrary.shared(applicationContext)
+            bridge.setWebViewClient(object : BridgeWebViewClient(bridge) {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                    val uri = request.url
+                    val parts = uri.pathSegments
+                    if (uri.scheme != "https" || uri.host != "localhost" || request.method != "GET" ||
+                        parts.size != 2 || parts[0] != "__local-artwork") return super.shouldInterceptRequest(view, request)
+                    val stream = runCatching { library.artwork(parts[1])?.inputStream() }.getOrNull()
+                    return if (stream == null) WebResourceResponse("text/plain", "UTF-8", 404,
+                        "Not Found", emptyMap(), ByteArrayInputStream(byteArrayOf()))
+                    else WebResourceResponse("image/jpeg", null, stream)
+                }
+            })
+            return
+        }
         registerPlugin(EnginePlugin::class.java)
         registerPlugin(ImportPlugin::class.java)
-        registerPlugin(PlaybackPlugin::class.java)
         registerPlugin(OfflinePlugin::class.java)
         super.onCreate(savedInstanceState)
         bridge.setWebViewClient(object : BridgeWebViewClient(bridge) {

@@ -1,6 +1,7 @@
 import { For, Show, createEffect, onCleanup } from 'solid-js';
 import { useLocation, useNavigate, type Navigator } from '@solidjs/router';
 import { openPrimaryDestination } from '../lib/tabMemory';
+import { supportsDestination } from '../lib/playerPlatform';
 import { t } from '../lib/i18n';
 import { openOverlay } from '../lib/overlay';
 import { desktopShell } from '../lib/shellLayout';
@@ -35,7 +36,7 @@ function GroupSection(props: {
         </h2>
       </Show>
       <nav aria-label={props.group.label()}>
-        <For each={props.group.hrefs}>
+        <For each={props.group.hrefs.filter(supportsDestination)}>
           {(href) => {
             const item = navigationItems.find((entry) => entry.href === href)!;
             const isCurrent = () => props.current() === href;

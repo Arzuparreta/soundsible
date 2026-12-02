@@ -16,7 +16,7 @@ import { useParams, useNavigate, useSearchParams } from '@solidjs/router';
 import { musicLibrary, isPlayingItem, state } from '../stores';
 import { player } from '../stores/player';
 import { api } from '../lib/api';
-import { playerPlatform } from '../lib/playerPlatform';
+import { localCollection, playerPlatform } from '../lib/playerPlatform';
 import { hasCoverArt, trackCoverUrl } from '../lib/media';
 import { createCatalogDownload } from '../lib/catalogDownload';
 import { shuffled } from '../lib/shuffle';
@@ -55,7 +55,7 @@ export default function Artist() {
   const navigate = useNavigate();
   const name = createMemo(() => decodeArtistName(params.name));
   const viewParams = createMemo(() => parseViewParams(searchParams as Record<string, string | undefined>));
-  const offline = () => playerPlatform()?.offlineOnly() ?? false;
+  const offline = () => Boolean(localCollection() || playerPlatform()?.offlineOnly());
 
   let aborter: AbortController | undefined;
 
@@ -156,7 +156,7 @@ export default function Artist() {
     return currentProfile()?.in_library ?? libraryTrackList().length > 0;
   });
 
-  const showToggle = createMemo(() => inLibrary() || viewParams().view === 'library');
+  const showToggle = createMemo(() => !localCollection() && (inLibrary() || viewParams().view === 'library'));
 
   createEffect(
     on(
@@ -171,7 +171,7 @@ export default function Artist() {
       { defer: true },
     ),
   );
-  const view = () => viewParams().view;
+  const view = () => localCollection() ? 'library' : viewParams().view;
 
   /** The catalogue picture, or the artwork of a song the user owns when the
    * catalogue has none or could not be reached. */
@@ -343,21 +343,25 @@ export default function Artist() {
                 tracks={view() === 'library' ? libraryTrackList() : undefined}
                 items={view() === 'library' ? undefined : topTracks()} />
             </Show>
-            <ActionButton icon={<RadioIcon size={16} />} label={radioLabel()} busy={radioBusy()}
-              disabled={!playable() || radioBusy()} onClick={() => void startArtistRadio()} />
-            <EntityBookmarkButton entity={entity()} />
-            <CollectionControl
-              menuActions={() => [
-                ...(!player().autoMode.active ? [
-                  { icon: menuIcons.shuffle(), label: t('artist.shuffle'), disabled: !playable(), onSelect: shuffle },
-                  { icon: menuIcons.changeSession(), label: t('autoMode.startDj'), disabled: !playable() || djBusy() || podcastPlaying(), onSelect: () => void startArtistDj() },
-                ] : []),
-                ...(candidates().length ? [{ icon: menuIcons.artist(), label: t('artist.notThisArtist'), onSelect: chooseCandidate }] : []),
-                ...(playerPlatform()?.offlineActions(libraryTrackList()) ?? []),
-              ]}
-              onMenuReady={(open) => { openCollectionMenu = open; }}
-              entity={entity()}
-              deezerId={viewParams().deezerId ?? (currentProfile()?.deezer_id || undefined)} />
+            <Show when={!localCollection()}><ActionButton icon={<RadioIcon size={16} />} label={radioLabel()} busy={radioBusy()}
+              disabled={!playable() || radioBusy()} onClick={() => void startArtistRadio()} /></Show>
+            <Show when={!localCollection()} fallback={
+              <ActionButton icon={menuIcons.shuffle()} label={t('artist.shuffle')} disabled={!playable()} onClick={shuffle} />
+            }>
+              <EntityBookmarkButton entity={entity()} />
+              <CollectionControl
+                menuActions={() => [
+                  ...(!player().autoMode.active ? [
+                    { icon: menuIcons.shuffle(), label: t('artist.shuffle'), disabled: !playable(), onSelect: shuffle },
+                    { icon: menuIcons.changeSession(), label: t('autoMode.startDj'), disabled: !playable() || djBusy() || podcastPlaying(), onSelect: () => void startArtistDj() },
+                  ] : []),
+                  ...(candidates().length ? [{ icon: menuIcons.artist(), label: t('artist.notThisArtist'), onSelect: chooseCandidate }] : []),
+                  ...(playerPlatform()?.offlineActions(libraryTrackList()) ?? []),
+                ]}
+                onMenuReady={(open) => { openCollectionMenu = open; }}
+                entity={entity()}
+                deezerId={viewParams().deezerId ?? (currentProfile()?.deezer_id || undefined)} />
+            </Show>
             {/* Filters the page to the songs you own; off, it is the whole catalogue. */}
             <Show when={showToggle()}>
               <Chip pressed={view() === 'library'} count={libraryCount()}

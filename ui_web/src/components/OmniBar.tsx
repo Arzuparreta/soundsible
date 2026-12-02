@@ -1,3 +1,4 @@
+import { localCollection } from '../lib/playerPlatform';
 import { PodcastSkipIcon } from './PodcastSkipIcon';
 import { isPodcastTrack } from '../lib/track';
 import { ArtistLinks } from './MusicLinks';
@@ -74,7 +75,7 @@ export function OmniBar() {
       return;
     }
     if (current() || player().autoMode.active) setNowPlayingOpen(true);
-    else player().actions.enterAutoMode();
+    else if (!localCollection()) player().actions.enterAutoMode();
   };
   /** What the second line says: the artist normally, the playback state when
    * there is something more urgent to report. */
@@ -240,6 +241,7 @@ export function OmniBar() {
         </Show>
       </button>
 
+      <Show when={!localCollection()}>
       <Control
         class={styles.deviceBtn}
         classList={{ [styles.deviceBtnActive]: isRemote(), [styles.deviceBtnError]: isRemote() && unreachable() }}
@@ -253,6 +255,7 @@ export function OmniBar() {
           <span class={styles.deviceLabel}>{player().deviceName}</span>
         </Show>
       </Control>
+      </Show>
 
       <Show when={player().can('transport.set_volume')}>
         <div class={styles.soundBlade} style={volumeStyle()} onWheel={adjustVolumeByWheel} data-volume-control="">

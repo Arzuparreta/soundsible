@@ -159,7 +159,7 @@ function AccountSection() {
     onLogout={() => void signOut()} onHistoryChange={() => setSearchHistoryEnabled(!searchHistoryEnabled())} />
     <Show when={playerPlatform()}>{native => <SettingsGroup>
       <ActionRow label={t('android.changeServer')} hint={native().origin()} onClick={async () => {
-        if (await confirmDialog({ title: t('android.changeServer'), message: t('account.signOutConfirm'), confirmLabel: t('common.continue') })) native().changeServer();
+        if (await confirmDialog({ title: t('android.changeServer'), message: t('account.signOutConfirm'), confirmLabel: t('common.continue') })) native().changeServer?.();
       }} />
     </SettingsGroup>}</Show></>;
 }
@@ -471,7 +471,7 @@ function DevicesSection() {
           onInput={(value) => actions.setDeviceName(value)}
         />
         <ActionRow label={t('deviceSheet.managePlayback')} onClick={openConnect} />
-        <Show when={playerPlatform()}>{native => <ActionRow label={t('android.offlineManage')} onClick={native().openOffline} />}</Show>
+        <Show when={playerPlatform()}>{native => <ActionRow label={t('android.offlineManage')} onClick={() => native().openOffline?.()} />}</Show>
         <Show when={sharedLinks}>
           <ActionRow
             anchor="shared-links"

@@ -45,7 +45,7 @@ import { PageCommands } from '../components/PageCommands';
 import { registerPrimaryScroll } from '../lib/scrollHistory';
 import { reselectPrimaryTab } from '../lib/tabNavigation';
 import { libraryContext } from '../lib/playbackContext';
-import { playerPlatform } from '../lib/playerPlatform';
+import { localCollection, playerPlatform } from '../lib/playerPlatform';
 
 export type LibraryCollectionView = 'songs' | 'albums' | 'artists';
 
@@ -67,7 +67,7 @@ export default function Library(props: { view: LibraryCollectionView }) {
   // paging a filtered list in the browser would mean filtering it there first.
   const gridReady = afterPaint(view);
   const [albumError, setAlbumError] = createSignal(false);
-  const offline = () => playerPlatform()?.offlineOnly() ?? false;
+  const offline = () => Boolean(localCollection() || playerPlatform()?.offlineOnly());
   const [albums, { refetch: retryAlbums }] = createResource(
     () =>
       view() === 'albums' && !offline()
@@ -84,7 +84,7 @@ export default function Library(props: { view: LibraryCollectionView }) {
   const albumRows = createMemo(() => {
     if (!offline()) return collateAlbums(albums() ?? [], albumSort());
     const filter = albumFilter();
-    const rows = playerPlatform()?.offlineAlbums() ?? [];
+    const rows = (localCollection()?.albums() ?? playerPlatform()?.offlineAlbums()) ?? [];
     return collateAlbums(rows.filter(album => filter.kind === 'none' ||
       (filter.kind === 'year' ? album.year === filter.value : album.genre === filter.value)), albumSort());
   });
@@ -194,18 +194,20 @@ export default function Library(props: { view: LibraryCollectionView }) {
                 <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8Z" />
               </svg>
             </A>
-            <A class={styles.headerAction} href="/podcasts" aria-label={t('nav.podcasts')} data-pressable>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="11" r="1" />
-                <path d="M17.7 17.7A8 8 0 1012 20v-5M15.5 14.5a5 5 0 10-7 0" />
-              </svg>
-            </A>
-            <A class={styles.headerAction} href="/downloads" aria-label={t('library.downloads')} data-pressable>
-              <DownloadIcon />
-              <Show when={active() > 0}>
-                <span class={styles.badge}>{active()}</span>
-              </Show>
-            </A>
+            <Show when={!localCollection()}>
+              <A class={styles.headerAction} href="/podcasts" aria-label={t('nav.podcasts')} data-pressable>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="11" r="1" />
+                  <path d="M17.7 17.7A8 8 0 1012 20v-5M15.5 14.5a5 5 0 10-7 0" />
+                </svg>
+              </A>
+              <A class={styles.headerAction} href="/downloads" aria-label={t('library.downloads')} data-pressable>
+                <DownloadIcon />
+                <Show when={active() > 0}>
+                  <span class={styles.badge}>{active()}</span>
+                </Show>
+              </A>
+            </Show>
             <PageCommands desktop actions={sortCommands()} />
           </>
         }

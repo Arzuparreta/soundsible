@@ -71,34 +71,34 @@ function LegacyLibraryRedirect() {
   return null;
 }
 
-export function PlayerRoutes(props: { live?: Component } = {}) {
+export function PlayerRoutes(props: { live?: Component; settings?: Component; local?: boolean } = {}) {
   return (
     <HashRouter root={Shell}>
       <Route path="/" component={Home} />
       <Route path="/songs" component={Songs} />
       <Route path="/albums" component={Albums} />
       <Route path="/artists" component={Artists} />
-      <Route path="/bookmarks" component={Bookmarks} />
-      <Route path="/bookmarks/albums" component={BookmarksAlbums} />
-      <Route path="/bookmarks/artists" component={BookmarksArtists} />
+      {!props.local && <Route path="/bookmarks" component={Bookmarks} />}
+      {!props.local && <Route path="/bookmarks/albums" component={BookmarksAlbums} />}
+      {!props.local && <Route path="/bookmarks/artists" component={BookmarksArtists} />}
       <Route path="/library" component={LegacyLibraryRedirect} />
       <Route path="/favourites" component={Favourites} />
-      <Route path="/search" component={Search} />
-      <Route path="/settings" component={Settings} />
-      <Route path="/settings/:section" component={Settings} />
-      <Route path="/discover" component={DiscoverRedirect} />
+      {!props.local && <Route path="/search" component={Search} />}
+      <Route path="/settings" component={props.settings ?? Settings} />
+      <Route path="/settings/:section" component={props.settings ?? Settings} />
+      {!props.local && <Route path="/discover" component={DiscoverRedirect} />}
       <Route path="/playlists" component={Playlists} />
       <Route path="/playlists/:name" component={PlaylistDetail} />
-      <Route path="/podcasts" component={Podcasts} />
-      <Route path="/podcasts/feed" component={PodcastShow} />
-      <Route path="/podcasts/:id" component={PodcastShow} />
-      <Route path="/live" component={props.live ?? Live} />
-      <Route path="/downloads" component={Downloads} />
-      <Route path="/import" component={Migrate} />
+      {!props.local && <Route path="/podcasts" component={Podcasts} />}
+      {!props.local && <Route path="/podcasts/feed" component={PodcastShow} />}
+      {!props.local && <Route path="/podcasts/:id" component={PodcastShow} />}
+      {!props.local && <Route path="/live" component={props.live ?? Live} />}
+      {!props.local && <Route path="/downloads" component={Downloads} />}
+      {!props.local && <Route path="/import" component={Migrate} />}
       <Route path="/artist/:name" component={Artist} />
       <Route path="/album/:name" component={Album} />
-      <Route path="/tv-approve" component={TvApprove} />
-      <Route path="/preview" component={DesignPreview} />
+      {!props.local && <Route path="/tv-approve" component={TvApprove} />}
+      {!props.local && <Route path="/preview" component={DesignPreview} />}
       <Route path="*" component={Placeholder} />
     </HashRouter>
   );

@@ -1,6 +1,14 @@
 import type { Dict } from './en';
 
 export const zh: Dict = {
+  standalone: {
+    import: "导入音频",
+    imported: "已导入 {count} 个音频文件",
+    importFailed: "无法导入 {count} 个音频文件",
+    alreadyImported: "这些文件已在资料库中",
+    libraryFailed: "无法更新本地资料库",
+    playbackFailed: "无法播放",
+  },
   android: {
     offlineAvailable: "离线可用",
     offlineRemove: "从此设备移除",

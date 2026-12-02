@@ -1,6 +1,14 @@
 import type { Dict } from './en';
 
 export const fr: Dict = {
+  standalone: {
+    import: "Importer des fichiers audio",
+    imported: "Fichiers audio importés : {count}",
+    importFailed: "Impossible d’importer {count} fichiers audio",
+    alreadyImported: "Ces fichiers sont déjà dans votre bibliothèque",
+    libraryFailed: "Impossible de mettre à jour la bibliothèque locale",
+    playbackFailed: "Lecture indisponible",
+  },
   android: {
     offlineAvailable: "Disponible hors connexion",
     offlineRemove: "Retirer de cet appareil",

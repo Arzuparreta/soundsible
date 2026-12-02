@@ -1,5 +1,4 @@
 import { render } from 'solid-js/web';
-import AndroidStart from './AndroidStart';
 import { nativeBuildInfo } from './platform';
 import { initLocale } from '../lib/i18n';
 import { createNativeAppearance } from './appearance';
@@ -20,6 +19,12 @@ async function start() {
   root.dataset.nativeVersion = info.version;
   root.dataset.nativeBuild = info.build;
   root.dataset.nativeRevision = __ANDROID_SOURCE_REVISION__;
-  render(() => <AndroidStart appearance={nativeAppearance} feedback={nativeFeedback} />, root);
+  if (__ANDROID_STANDALONE__) {
+    const { default: Standalone } = await import('./Standalone');
+    render(() => <Standalone appearance={nativeAppearance} />, root);
+  } else {
+    const { default: AndroidStart } = await import('./AndroidStart');
+    render(() => <AndroidStart appearance={nativeAppearance} feedback={nativeFeedback} />, root);
+  }
 }
 void start().catch(() => window.__SOUNDSIBLE_BOOT__?.fail());

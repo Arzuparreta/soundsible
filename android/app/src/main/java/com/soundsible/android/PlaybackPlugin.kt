@@ -31,9 +31,11 @@ class PlaybackPlugin : Plugin() {
         if (alive && forwarded != null) bridge.execute { notifyListeners(event, forwarded) }
     }
     private val ticker = object : Runnable { override fun run() { if (alive && visible) { publish(); main.postDelayed(this, 500) } } }
+    private fun generation() = if (BuildConfig.STANDALONE) 0L else EngineConnection.shared(context).generation
+
     override fun load() {
-        NativeDeviceEvents.listeners.add(deviceEvents)
-        pending = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).setListener(object : MediaController.Listener { override fun onExtrasChanged(controller: MediaController, extras: Bundle) { publish() } }).buildAsync().also { future ->
+        if (!BuildConfig.STANDALONE) NativeDeviceEvents.listeners.add(deviceEvents)
+        pending = MediaController.Builder(context, SessionToken(context, ComponentName(context, if (BuildConfig.STANDALONE) StandalonePlaybackService::class.java else PlaybackService::class.java))).setListener(object : MediaController.Listener { override fun onExtrasChanged(controller: MediaController, extras: Bundle) { publish() } }).buildAsync().also { future ->
             future.addListener({ try { if (alive) { controller = future.get(); controller?.addListener(listener); if (visible) main.post(ticker) } } catch (_: Exception) {} }, java.util.concurrent.Executor { task -> main.post(task) })
         }
     }
@@ -50,24 +52,25 @@ class PlaybackPlugin : Plugin() {
                 .put("disc_number", item.mediaMetadata.discNumber).put("year", item.mediaMetadata.releaseYear))
         }
         val extras = p?.sessionExtras
-        val preview = if (hasItems && extras?.getString("previewKey") == ProgramQueue.key(p!!, p.currentMediaItemIndex) && extras.getLong("previewGeneration") == EngineConnection.shared(context).generation) {
+        val preview = if (hasItems && extras?.getString("previewKey") == ProgramQueue.key(p!!, p.currentMediaItemIndex) && extras.getLong("previewGeneration") == generation()) {
             JSObject().put("key", extras.getString("previewKey"))
                 .put("preparation", extras.getString("previewPreparation")?.let { JSObject(it) })
                 .put("retryAttempt", extras.getInt("previewRetryAttempt"))
                 .put("retryPending", extras.getBoolean("previewRetryPending"))
                 .put("retryNotBeforeMs", extras.getLong("previewRetryNotBefore"))
         } else null
-        val radioError = if (extras?.getLong("radioGeneration") == EngineConnection.shared(context).generation) extras.getInt("radioErrorStatus") else 0
-        val autoplayError = if (extras?.getLong("autoplayGeneration") == EngineConnection.shared(context).generation) extras.getInt("autoplayErrorStatus") else 0
-        val djError = if (extras?.getLong("djGeneration") == EngineConnection.shared(context).generation) extras.getInt("djErrorStatus") else 0
+        val radioError = if (extras?.getLong("radioGeneration", -1L) == generation()) extras.getInt("radioErrorStatus") else 0
+        val autoplayError = if (extras?.getLong("autoplayGeneration", -1L) == generation()) extras.getInt("autoplayErrorStatus") else 0
+        val djError = if (extras?.getLong("djGeneration", -1L) == generation()) extras.getInt("djErrorStatus") else 0
         val plannerError = if (djError != 0) djError else if (radioError != 0) radioError else autoplayError
         val authFailure = (preview != null && extras?.getBoolean("previewAuthFailure") == true) || plannerError == 401
-        val radio = if (extras?.getLong("radioGeneration") == EngineConnection.shared(context).generation) JSObject().put("active", extras.getBoolean("radioActive")).put("phase", extras.getString("radioPhase")).put("profile", extras.getString("radioProfile")) else null
-        val autoplay = if (extras?.getLong("autoplayGeneration") == EngineConnection.shared(context).generation) JSObject().put("enabled", if (extras.getBoolean("autoplayKnown")) extras.getBoolean("autoplayEnabled") else null).put("settingsPhase", extras.getString("autoplaySettingsPhase")).put("active", extras.getBoolean("autoplayActive")).put("phase", extras.getString("autoplayPhase")) else null
-        val leveling = if (extras?.getLong("levelingGeneration") == EngineConnection.shared(context).generation) JSObject().put("enabled", if (extras.getBoolean("levelingKnown")) extras.getBoolean("levelingEnabled") else null).put("settingsPhase", extras.getString("levelingSettingsPhase")) else null
-        val mixing = if (extras?.getLong("mixingGeneration") == EngineConnection.shared(context).generation) JSObject().put("enabled", if (extras.getBoolean("mixingKnown")) extras.getBoolean("mixingEnabled") else null).put("settingsPhase", extras.getString("mixingSettingsPhase")) else null
-        val dj = if (extras?.getLong("djGeneration") == EngineConnection.shared(context).generation) JSObject().put("active", extras.getBoolean("djActive")).put("phase", extras.getString("djPhase")).put("editRevision", extras.getLong("djEditRevision")).put("editableFrom", extras.getInt("djEditableFrom")).put("protectedKeys", extras.getString("djProtectedKeys")?.let { JSArray(it) }).put("editOutcome", extras.getString("djEditOutcome")).put("requestTitle", extras.getString("djRequestTitle")).put("sources", extras.getString("djSources")?.let { JSArray(it) }) else null
-        return JSObject().put("dj", dj).put("leveling", leveling).put("mixing", mixing).put("autoplay", autoplay).put("radio", radio).put("preview", preview).put("sequence", ++sequence).put("generation", EngineConnection.shared(context).generation)
+        val radio = if (extras?.getLong("radioGeneration", -1L) == generation()) JSObject().put("active", extras.getBoolean("radioActive")).put("phase", extras.getString("radioPhase")).put("profile", extras.getString("radioProfile")) else null
+        val autoplay = if (extras?.getLong("autoplayGeneration", -1L) == generation()) JSObject().put("enabled", if (extras.getBoolean("autoplayKnown")) extras.getBoolean("autoplayEnabled") else null).put("settingsPhase", extras.getString("autoplaySettingsPhase")).put("active", extras.getBoolean("autoplayActive")).put("phase", extras.getString("autoplayPhase")) else null
+        val leveling = if (extras?.getLong("levelingGeneration", -1L) == generation()) JSObject().put("enabled", if (extras.getBoolean("levelingKnown")) extras.getBoolean("levelingEnabled") else null).put("settingsPhase", extras.getString("levelingSettingsPhase")) else null
+        val mixing = if (extras?.getLong("mixingGeneration", -1L) == generation()) JSObject().put("enabled", if (extras.getBoolean("mixingKnown")) extras.getBoolean("mixingEnabled") else null).put("settingsPhase", extras.getString("mixingSettingsPhase")) else null
+        val dj = if (extras?.getLong("djGeneration", -1L) == generation()) JSObject().put("active", extras.getBoolean("djActive")).put("phase", extras.getString("djPhase")).put("editRevision", extras.getLong("djEditRevision")).put("editableFrom", extras.getInt("djEditableFrom")).put("protectedKeys", extras.getString("djProtectedKeys")?.let { JSArray(it) }).put("editOutcome", extras.getString("djEditOutcome")).put("requestTitle", extras.getString("djRequestTitle")).put("sources", extras.getString("djSources")?.let { JSArray(it) }) else null
+        return JSObject().put("dj", dj).put("leveling", leveling).put("mixing", mixing).put("autoplay", autoplay).put("radio", radio).put("preview", preview).put("sequence", ++sequence).put("generation", generation())
+            .put("controls", if (BuildConfig.STANDALONE) JSArray(listOf("stop", "seek", "shuffle", "repeat", "queueAdd", "queueEdit")) else null)
             .put("items", items).put("queueToken", if (p != null) ProgramQueue.token(p) else "").put("programToken", if (p != null) ProgramQueue.programToken(p) else "")
             .put("ready", p != null).put("playing", p?.isPlaying ?: false)
             .put("volume", p?.takeIf { it.isCommandAvailable(Player.COMMAND_GET_VOLUME) && it.isCommandAvailable(Player.COMMAND_SET_VOLUME) }?.volume)
@@ -96,44 +99,65 @@ class PlaybackPlugin : Plugin() {
         }
         return state ?: JSObject().put("generation", generation).put("device_id", org.json.JSONObject.NULL).put("connected", false)
     }
-    @PluginMethod fun deviceState(call: PluginCall) { main.post { call.resolve(deviceSnapshot()) } }
+    private fun rejectConnectedOnly(call: PluginCall): Boolean {
+        if (!BuildConfig.STANDALONE) return false
+        call.reject("Not available in the standalone edition", "UNAVAILABLE")
+        return true
+    }
+
+    @PluginMethod fun deviceState(call: PluginCall) {
+        if (rejectConnectedOnly(call)) return
+        main.post { call.resolve(deviceSnapshot()) }
+    }
     /** Watch another device on the service's account socket for connected mode; `device_id: null` stops. */
-    @PluginMethod fun deviceWatch(call: PluginCall) { main.post {
-        val connection = EngineConnection.shared(context)
-        val generation = call.getInt("generation")?.toLong() ?: -1L
-        val session = NativeDeviceEvents.session
-        if (!alive || generation != connection.generation || session == null) { call.reject("Device watch unavailable", "DEVICE_WATCH"); return@post }
-        val id = if (call.data.isNull("device_id")) null else call.getString("device_id")
-        session.watch(id) { ack ->
-            val answer = ack?.let { runCatching { JSObject.fromJSONObject(it) }.getOrNull() }
-            if (answer != null && alive && generation == connection.generation) call.resolve(answer) else call.reject("Device watch failed", "DEVICE_WATCH")
-        }
-    } }
-    @PluginMethod fun deviceRename(call: PluginCall) { main.post {
-        try {
+    @PluginMethod fun deviceWatch(call: PluginCall) {
+        if (rejectConnectedOnly(call)) return
+        main.post {
             val connection = EngineConnection.shared(context)
             val generation = call.getInt("generation")?.toLong() ?: -1L
-            require(generation == connection.generation)
-            val active = controller ?: error("NOT_READY")
-            val future = active.sendCustomCommand(ProgramQueue.command, Bundle().apply {
-                putString("action", "deviceRename"); putLong("generation", generation); putString("name", call.getString("name") ?: error("NO_NAME"))
-            })
-            future.addListener({
-                try { require(alive && generation == connection.generation && future.get().resultCode == androidx.media3.session.SessionResult.RESULT_SUCCESS); call.resolve(deviceSnapshot()) }
-                catch (_: Exception) { call.reject("Device name rejected or session changed", "DEVICE_RENAME") }
-            }, { task -> main.post(task) })
-        } catch (_: Exception) { call.reject("Device rename unavailable", "DEVICE_RENAME") }
-    } }
+            val session = NativeDeviceEvents.session
+            if (!alive || generation != connection.generation || session == null) { call.reject("Device watch unavailable", "DEVICE_WATCH"); return@post }
+            val id = if (call.data.isNull("device_id")) null else call.getString("device_id")
+            session.watch(id) { ack ->
+                val answer = ack?.let { runCatching { JSObject.fromJSONObject(it) }.getOrNull() }
+                if (answer != null && alive && generation == connection.generation) call.resolve(answer) else call.reject("Device watch failed", "DEVICE_WATCH")
+            }
+        }
+    }
+    @PluginMethod fun deviceRename(call: PluginCall) {
+        if (rejectConnectedOnly(call)) return
+        main.post {
+            try {
+                val connection = EngineConnection.shared(context)
+                val generation = call.getInt("generation")?.toLong() ?: -1L
+                require(generation == connection.generation)
+                val active = controller ?: error("NOT_READY")
+                val future = active.sendCustomCommand(ProgramQueue.command, Bundle().apply {
+                    putString("action", "deviceRename"); putLong("generation", generation); putString("name", call.getString("name") ?: error("NO_NAME"))
+                })
+                future.addListener({
+                    try { require(alive && generation == connection.generation && future.get().resultCode == androidx.media3.session.SessionResult.RESULT_SUCCESS); call.resolve(deviceSnapshot()) }
+                    catch (_: Exception) { call.reject("Device name rejected or session changed", "DEVICE_RENAME") }
+                }, { task -> main.post(task) })
+            } catch (_: Exception) { call.reject("Device rename unavailable", "DEVICE_RENAME") }
+        }
+    }
     // Snapshots read the MediaController, which belongs to the main thread.
     // Capacitor adds and removes listeners on its own thread and copies the
     // unsynchronised list when notifying, so notifying from here could copy a
     // half-updated list holding null and crash the app; notify on its thread.
     private fun publish() {
         if (!alive || !visible) return
-        val playback = snapshot(); val live = liveSnapshot(); val device = deviceSnapshot()
+        val playback = snapshot()
+        if (BuildConfig.STANDALONE) {
+            bridge.execute { notifyListeners("playbackState", playback) }
+            return
+        }
+        val live = liveSnapshot(); val device = deviceSnapshot()
         bridge.execute { notifyListeners("playbackState", playback); notifyListeners("nativeLiveState", live); notifyListeners("nativeDeviceState", device) }
     }
     @PluginMethod fun liveDirectory(call: PluginCall) {
+        if (rejectConnectedOnly(call)) return
         val connection = EngineConnection.shared(context)
         val generation = call.getInt("generation")?.toLong() ?: -1L
         val id = "live-directory-${java.util.UUID.randomUUID()}"
@@ -148,40 +172,45 @@ class PlaybackPlugin : Plugin() {
             finally { liveRequests.remove(id) }
         } } catch (_: java.util.concurrent.RejectedExecutionException) { liveRequests.remove(id); call.reject("Live directory busy", "LIVE_DIRECTORY") }
     }
-    @PluginMethod fun liveState(call: PluginCall) { main.post { call.resolve(liveSnapshot()) } }
-    @PluginMethod fun liveCommand(call: PluginCall) { main.post {
-        try {
-            val connection = EngineConnection.shared(context)
-            val generation = call.getInt("generation")?.toLong() ?: -1L
-            require(generation == connection.generation)
-            val active = controller ?: error("NOT_READY")
-            val action = call.getString("action") ?: error("NO_ACTION")
-            require(action in listOf("liveStart", "liveStop", "liveTitle", "liveChat", "liveListen", "liveLeave", "livePause", "liveResume", "liveVolume"))
-            val args = Bundle().apply {
-                putLong("generation", generation); putString("action", action)
-                putString("title", call.getString("title")); putString("text", call.getString("text")); putFloat("volume", (call.getDouble("volume") ?: -1.0).toFloat())
-                call.getObject("session")?.toString()?.let { require(it.length <= 65536); putString("session", it) }
-            }
-            val future = active.sendCustomCommand(ProgramQueue.command, args)
-            future.addListener({
-                try {
-                    val result = future.get()
-                    if (result.resultCode == androidx.media3.session.SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED) call.reject("Authentication expired", "AUTH_EXPIRED")
-                    else {
-                        require(alive && generation == connection.generation && result.resultCode == androidx.media3.session.SessionResult.RESULT_SUCCESS)
-                        call.resolve(liveSnapshot())
-                    }
-                } catch (_: Exception) { call.reject("Live command unavailable or session changed", "LIVE_COMMAND") }
-            }, { task -> main.post(task) })
-        } catch (_: Exception) { call.reject("Live unavailable or session changed", "LIVE_COMMAND") }
-    } }
+    @PluginMethod fun liveState(call: PluginCall) {
+        if (rejectConnectedOnly(call)) return
+        main.post { call.resolve(liveSnapshot()) }
+    }
+    @PluginMethod fun liveCommand(call: PluginCall) {
+        if (rejectConnectedOnly(call)) return
+        main.post {
+            try {
+                val connection = EngineConnection.shared(context)
+                val generation = call.getInt("generation")?.toLong() ?: -1L
+                require(generation == connection.generation)
+                val active = controller ?: error("NOT_READY")
+                val action = call.getString("action") ?: error("NO_ACTION")
+                require(action in listOf("liveStart", "liveStop", "liveTitle", "liveChat", "liveListen", "liveLeave", "livePause", "liveResume", "liveVolume"))
+                val args = Bundle().apply {
+                    putLong("generation", generation); putString("action", action)
+                    putString("title", call.getString("title")); putString("text", call.getString("text")); putFloat("volume", (call.getDouble("volume") ?: -1.0).toFloat())
+                    call.getObject("session")?.toString()?.let { require(it.length <= 65536); putString("session", it) }
+                }
+                val future = active.sendCustomCommand(ProgramQueue.command, args)
+                future.addListener({
+                    try {
+                        val result = future.get()
+                        if (result.resultCode == androidx.media3.session.SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED) call.reject("Authentication expired", "AUTH_EXPIRED")
+                        else {
+                            require(alive && generation == connection.generation && result.resultCode == androidx.media3.session.SessionResult.RESULT_SUCCESS)
+                            call.resolve(liveSnapshot())
+                        }
+                    } catch (_: Exception) { call.reject("Live command unavailable or session changed", "LIVE_COMMAND") }
+                }, { task -> main.post(task) })
+            } catch (_: Exception) { call.reject("Live unavailable or session changed", "LIVE_COMMAND") }
+        }
+    }
     override fun handleOnPause() { visible = false; main.removeCallbacks(ticker) }
     override fun handleOnResume() { visible = true; main.removeCallbacks(ticker); if (controller != null) main.post(ticker) }
     @PluginMethod fun state(call: PluginCall) { main.post { call.resolve(snapshot()) } }
     @PluginMethod fun command(call: PluginCall) { main.post {
         try {
-            val connection = EngineConnection.shared(context)
-            require((call.getInt("generation")?.toLong() ?: -1L) == connection.generation)
+            require((call.getInt("generation")?.toLong() ?: -1L) == generation())
             val p = controller ?: error("NOT_READY")
             when (call.getString("action")) {
                 "djSelection", "djContext", "djRequest", "djRepair", "djSettings", "dj", "djStop", "queue", "play", "select", "move", "remove", "append", "insertAfter", "clearManual", "clearContext", "retry", "stop", "skip", "radio", "autoplay", "leveling", "mixing", "metadata", "retireSource" -> {
@@ -201,7 +230,7 @@ class PlaybackPlugin : Plugin() {
                         putString("replacement", replacement)
                         putBoolean("reload", call.getBoolean("reload") ?: false); putBoolean("enabled", call.getBoolean("enabled") ?: false); putString("profile", call.getString("profile"))
                         putInt("seconds", call.getInt("seconds") ?: 0)
-                        putLong("generation", connection.generation)
+                        putLong("generation", generation())
                         putString("programToken", call.getString("programToken"))
                         putString("beforeKey", call.getString("beforeKey"))
                         putString("id", call.getString("id"))
@@ -219,11 +248,11 @@ class PlaybackPlugin : Plugin() {
                     result.addListener({
                         if (replacement != null) ProgramQueueWindow.staged.remove(replacement)
                         try {
-                            require(alive && args.getLong("generation") == connection.generation && result.get().resultCode == androidx.media3.session.SessionResult.RESULT_SUCCESS)
-                            if (args.getString("action") == "stop") awaitClosed(call, p, connection, args.getLong("generation"), android.os.SystemClock.elapsedRealtime() + 3000)
-                            else if (args.getString("action") == "retireSource") awaitRetired(call, p, connection, args, android.os.SystemClock.elapsedRealtime() + 3000)
-                            else if (args.getString("action") == "metadata") awaitMetadata(call, p, connection, args, android.os.SystemClock.elapsedRealtime() + 3000)
-                            else if (args.getString("action") == "queue") awaitQueue(call, p, connection, args, android.os.SystemClock.elapsedRealtime() + 3000)
+                            require(alive && args.getLong("generation") == generation() && result.get().resultCode == androidx.media3.session.SessionResult.RESULT_SUCCESS)
+                            if (args.getString("action") == "stop") awaitClosed(call, p, args.getLong("generation"), android.os.SystemClock.elapsedRealtime() + 3000)
+                            else if (args.getString("action") == "retireSource") awaitRetired(call, p, args, android.os.SystemClock.elapsedRealtime() + 3000)
+                            else if (args.getString("action") == "metadata") awaitMetadata(call, p, args, android.os.SystemClock.elapsedRealtime() + 3000)
+                            else if (args.getString("action") == "queue") awaitQueue(call, p, args, android.os.SystemClock.elapsedRealtime() + 3000)
                             else call.resolve(snapshot())
                         } catch (_: Exception) { call.reject("Queue changed or session unavailable", "PLAYBACK_COMMAND") }
                     }, java.util.concurrent.Executor { task -> main.post(task) })
@@ -254,8 +283,8 @@ class PlaybackPlugin : Plugin() {
             call.resolve(snapshot())
         } catch (_: Exception) { call.reject("Playback unavailable or session changed", "PLAYBACK_COMMAND") }
     } }
-    private fun awaitMetadata(call: PluginCall, player: androidx.media3.session.MediaController, connection: EngineConnection, args: Bundle, deadline: Long) {
-        if (!alive || connection.generation != args.getLong("generation")) { call.reject("Account changed", "PLAYBACK_COMMAND"); return }
+    private fun awaitMetadata(call: PluginCall, player: androidx.media3.session.MediaController, args: Bundle, deadline: Long) {
+        if (!alive || generation() != args.getLong("generation")) { call.reject("Account changed", "PLAYBACK_COMMAND"); return }
         val rows = org.json.JSONArray(args.getString("tracks"))
         val updates = (0 until rows.length()).map { rows.getJSONObject(it) }.associateBy { it.getString("id") }
         val observed = (0 until player.mediaItemCount).all { index ->
@@ -265,37 +294,37 @@ class PlaybackPlugin : Plugin() {
         }
         if (observed) call.resolve(snapshot())
         else if (android.os.SystemClock.elapsedRealtime() >= deadline) call.reject("Metadata not observed", "PLAYBACK_COMMAND")
-        else main.postDelayed({ awaitMetadata(call, player, connection, args, deadline) }, 25)
+        else main.postDelayed({ awaitMetadata(call, player, args, deadline) }, 25)
     }
-    private fun awaitRetired(call: PluginCall, player: MediaController, connection: EngineConnection, args: Bundle, deadline: Long) {
-        if (!alive || controller !== player || connection.generation != args.getLong("generation")) { call.reject("Session changed", "PLAYBACK_COMMAND"); return }
-        if (player.mediaItemCount == 0) { awaitClosed(call, player, connection, args.getLong("generation"), deadline); return }
+    private fun awaitRetired(call: PluginCall, player: MediaController, args: Bundle, deadline: Long) {
+        if (!alive || controller !== player || generation() != args.getLong("generation")) { call.reject("Session changed", "PLAYBACK_COMMAND"); return }
+        if (player.mediaItemCount == 0) { awaitClosed(call, player, args.getLong("generation"), deadline); return }
         val present = (0 until player.mediaItemCount).any { index ->
             val item = player.getMediaItemAt(index)
             item.mediaId == args.getString("id") && item.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) == "local"
         }
         if (!present) call.resolve(snapshot())
         else if (android.os.SystemClock.elapsedRealtime() >= deadline) call.reject("Source retirement was not observed", "PLAYBACK_COMMAND")
-        else main.postDelayed({ awaitRetired(call, player, connection, args, deadline) }, 20)
+        else main.postDelayed({ awaitRetired(call, player, args, deadline) }, 20)
     }
-    private fun awaitQueue(call: PluginCall, player: MediaController, connection: EngineConnection, args: Bundle, deadline: Long) {
-        if (!alive || controller !== player || connection.generation != args.getLong("generation")) { call.reject("Session changed", "PLAYBACK_COMMAND"); return }
+    private fun awaitQueue(call: PluginCall, player: MediaController, args: Bundle, deadline: Long) {
+        if (!alive || controller !== player || generation() != args.getLong("generation")) { call.reject("Session changed", "PLAYBACK_COMMAND"); return }
         val rows = org.json.JSONArray(args.getString("tracks"))
         val selected = rows.getJSONObject(args.getInt("index"))
         val djSelection = player.sessionExtras.getBoolean("djActive") && player.currentMediaItem?.mediaId == selected.getString("id")
         if (ProgramQueue.token(player) != args.getString("queueToken") && djSelection) { call.resolve(snapshot()); return }
         if (ProgramQueue.programToken(player) == args.getString("replacement")) { call.resolve(snapshot()); return }
         if (android.os.SystemClock.elapsedRealtime() >= deadline) { call.reject("Queue replacement was not observed", "PLAYBACK_COMMAND"); return }
-        main.postDelayed({ awaitQueue(call, player, connection, args, deadline) }, 20)
+        main.postDelayed({ awaitQueue(call, player, args, deadline) }, 20)
     }
     /** Custom-command result acknowledges service mutation; observe its IPC state before resolving. */
-    private fun awaitClosed(call: PluginCall, player: MediaController, connection: EngineConnection, epoch: Long, deadline: Long) {
-        if (!alive || controller !== player || connection.generation != epoch) { call.reject("Session changed", "PLAYBACK_COMMAND"); return }
+    private fun awaitClosed(call: PluginCall, player: MediaController, epoch: Long, deadline: Long) {
+        if (!alive || controller !== player || generation() != epoch) { call.reject("Session changed", "PLAYBACK_COMMAND"); return }
         if (player.mediaItemCount == 0 && !player.playWhenReady && !player.shuffleModeEnabled && player.repeatMode == Player.REPEAT_MODE_OFF && player.playbackState == Player.STATE_IDLE && player.playerError == null) {
             call.resolve(snapshot()); return
         }
         if (android.os.SystemClock.elapsedRealtime() >= deadline) { call.reject("Program closure was not observed", "PLAYBACK_COMMAND"); return }
-        main.postDelayed({ awaitClosed(call, player, connection, epoch, deadline) }, 20)
+        main.postDelayed({ awaitClosed(call, player, epoch, deadline) }, 20)
     }
     override fun handleOnDestroy() {
         NativeDeviceEvents.listeners.remove(deviceEvents)

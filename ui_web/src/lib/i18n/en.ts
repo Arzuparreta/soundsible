@@ -1,5 +1,13 @@
 /** Canonical English dictionary — also the source of the `Dict` type. */
 export const en = {
+  standalone: {
+    import: "Import audio",
+    imported: "Imported {count} audio files",
+    importFailed: "Could not import {count} audio files",
+    alreadyImported: "Those files are already in your library",
+    libraryFailed: "Could not update the local library",
+    playbackFailed: "Playback unavailable",
+  },
   android: {
     offlineAvailable: "Available offline",
     offlineRemove: "Remove from this device",

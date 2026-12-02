@@ -1,3 +1,4 @@
+import { localCollection } from '../lib/playerPlatform';
 import { createEffect, createSignal, createUniqueId, onCleanup, Show } from 'solid-js';
 import { isCurrentTrackPodcast, isPlaybackSilent, player } from '../stores/player';
 import { t } from '../lib/i18n';
@@ -124,7 +125,7 @@ export function PlayerCompactDock(props: {
       data-compact-dock=""
     >
       <div class={styles.dockViews}>
-        <Show when={current() && !isCurrentTrackPodcast()}>
+        <Show when={!localCollection() && current() && !isCurrentTrackPodcast()}>
           <Control
             ref={props.lyricsButtonRef}
             class={styles.dockPill}
@@ -158,7 +159,7 @@ export function PlayerCompactDock(props: {
       </div>
 
       <div class={styles.dockUtils}>
-        <Show when={!props.auto && current() && !isCurrentTrackPodcast()}>
+        <Show when={!localCollection() && !props.auto && current() && !isCurrentTrackPodcast()}>
           <Control
             class={styles.dockIconBtn}
             classList={{

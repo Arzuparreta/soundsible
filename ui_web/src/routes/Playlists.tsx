@@ -1,3 +1,4 @@
+import { localCollection } from '../lib/playerPlatform';
 import { NoCollectionMatches, createCollectionSearch } from '../components/CollectionSearch';
 import { CollectionGrid } from '../components/CollectionView';
 import { IconButton } from '../design/Control';
@@ -55,7 +56,7 @@ export default function Playlists() {
         search={showSearch() ? search.reveal : undefined}
         barActions={[
           { label: t('playlists.new'), icon: () => <PlusIcon />, prominent: true, opensDialog: true, onSelect: createNew },
-          ...(names().length > 1 ? [{
+          ...(!localCollection() && names().length > 1 ? [{
             label: t(editing() ? 'musicExplorer.done' : 'musicExplorer.edit'),
             icon: () => editing() ? <CheckIcon /> : <MoveIcon />,
             pressed: editing(),
