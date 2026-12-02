@@ -27,7 +27,8 @@
   border: 1px solid var(--accent-soft);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-1);
-  animation: fadeIn var(--dur-medium) var(--ease-out);
+  --motion-enter-from: translateY(-4px);
+  animation: soundsible-enter var(--dur-medium) var(--ease-out);
 }
 
 .recentCheck {
@@ -151,7 +152,9 @@
 
 .indeterminate {
   width: 40% !important;
-  animation: slide 1.2s var(--ease-in-out) infinite;
+  --motion-sweep-from: -100%;
+  --motion-sweep-to: 350%;
+  animation: soundsible-sweep 1.2s var(--ease-in-out) infinite;
   animation-play-state: var(--decorative-animation-state, running);
 }
 
@@ -239,26 +242,6 @@
   font-size: var(--text-title);
   font-weight: var(--fw-semibold);
   color: var(--ink-primary);
-}
-
-@keyframes slide {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(350%);
-  }
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 @media (max-width: 520px) {

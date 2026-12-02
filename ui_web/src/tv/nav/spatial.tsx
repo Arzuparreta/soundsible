@@ -1,3 +1,4 @@
+import { scrollMotion } from '../../design/motion/preferences';
 import {
   createContext,
   createSignal,
@@ -61,11 +62,6 @@ const TvFocusContext = createContext<TvFocusContextValue>();
 const POINTER_THRESHOLD_PX = 12;
 const VIEWPORT_SCROLL_PAD_PX = 24;
 
-function prefersReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
 function isElementVisible(el: HTMLElement): boolean {
   if (!el.isConnected) return false;
   if ((el as HTMLButtonElement).disabled) return false;
@@ -120,7 +116,7 @@ function closestHorizontalMatch(
 }
 
 function scrollMinimalIntoView(el: HTMLElement): void {
-  const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth';
+  const behavior: ScrollBehavior = scrollMotion();
 
   const hScroller = el.closest('[data-tv-scroll-x]') as HTMLElement | null;
   if (hScroller && typeof hScroller.scrollBy === 'function') {

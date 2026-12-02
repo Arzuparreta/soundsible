@@ -1,4 +1,4 @@
-import { prefersReducedMotion } from './prefersReducedMotion';
+import { prefersReducedMotion, scrollMotion } from '../design/motion/preferences';
 
 const PRIMARY_SCROLL_SELECTOR = '[data-primary-scroll]';
 
@@ -12,7 +12,7 @@ export function reselectPrimaryTab(href: string): void {
   const wasAtTop = surface.scrollTop <= 1;
   surface.scrollTo({
     top: 0,
-    behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    behavior: scrollMotion(),
   });
   if (href === '/search' && wasAtTop) {
     requestAnimationFrame(() => {

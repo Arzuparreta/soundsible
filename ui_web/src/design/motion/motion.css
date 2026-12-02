@@ -1,0 +1,62 @@
+:root {
+  --dur-micro: 100ms;
+  --dur-short: 200ms;
+  --dur-medium: 300ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --motion-surface-enter-duration: var(--dur-medium);
+  --motion-surface-enter-easing: var(--ease-out);
+  --motion-surface-exit-duration: 260ms;
+  /* Keep the opaque surface's travel legible through the end of the exit. */
+  --motion-surface-exit-easing: cubic-bezier(0.2, 0.72, 0.3, 1);
+  --motion-surface-settle-duration: var(--dur-short);
+  --motion-surface-settle-easing: var(--ease-out);
+  --motion-layout-duration: 420ms;
+  --motion-layout-easing: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-live-pulse-duration: 1.2s;
+}
+
+@keyframes soundsible-enter {
+  from {
+    opacity: var(--motion-enter-opacity, 0);
+    transform: var(--motion-enter-from, none);
+  }
+}
+
+@keyframes soundsible-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes soundsible-pulse {
+  0%, 100% { opacity: var(--motion-pulse-start, 0.62); }
+  50% { opacity: var(--motion-pulse-peak, 1); }
+}
+
+@keyframes soundsible-sweep {
+  from { transform: translateX(var(--motion-sweep-from, -110%)); }
+  to { transform: translateX(var(--motion-sweep-to, 270%)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-micro: 0ms;
+    --dur-short: 0ms;
+    --dur-medium: 0ms;
+  }
+
+  /* Token durations cover tokenized transitions, but infinite loaders (shimmer,
+     pulse, spinners) hard-code their own. Neutralize all animation/transition
+     for users who asked for less motion. */
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    /* A nonzero blanket duration also transitions inherited visibility on
+       every descendant. WebKit can reveal a deep panel one layer per frame,
+       leaving DJ rows hidden under load. Reduced motion needs no transitions. */
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

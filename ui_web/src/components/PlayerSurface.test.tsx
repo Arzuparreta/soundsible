@@ -83,7 +83,7 @@ import { PlayerSurface } from './PlayerSurface';
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
-    matches: query.includes('pointer: coarse') ? false : harness.mobileViewport,
+    matches: !query.includes('pointer: coarse') && !query.includes('prefers-reduced-motion') && harness.mobileViewport,
     media: query,
     onchange: null,
     addEventListener: vi.fn(),
@@ -140,6 +140,19 @@ function swipeDown(target: Element) {
   target.dispatchEvent(touch('touchmove', 100, 140));
   target.dispatchEvent(touch('touchmove', 100, 240));
   target.dispatchEvent(touch('touchend', 100, 240));
+}
+
+function mockExit() {
+  const surface = screen.getByTestId('now-playing-view').closest<HTMLElement>('[data-player-stage]')!;
+  Object.defineProperty(surface, 'offsetHeight', { value: 800 });
+  surface.style.setProperty('--motion-surface-exit-duration', '260ms');
+  surface.style.setProperty('--motion-surface-exit-easing', 'ease-out');
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => { finish = resolve; });
+  const cancel = vi.fn();
+  const animate = vi.fn(() => ({ cancel, finished }));
+  surface.animate = animate as unknown as typeof surface.animate;
+  return { surface, animate, finish, cancel };
 }
 
 describe('PlayerSurface', () => {
@@ -295,20 +308,19 @@ describe('PlayerSurface', () => {
     expect(routeToggle).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('resets the compact carousel only once the surface has animated out', () => {
+  it('resets the compact carousel only once the surface has animated out', async () => {
     setCompactViewport();
     render(() => <PlayerSurface />);
-    const surface = screen.getByTestId('now-playing-view').closest('[data-player-stage]')!;
+    const { finish } = mockExit();
 
     fireEvent.click(screen.getByRole('button', { name: 'nowPlaying.panel.queue' }));
     expect(screen.getByTestId('now-playing-view')).toHaveTextContent('queue');
 
-    // Realigning the carousel mid-exit is what used to flush layout on top of
-    // the close, so the reset waits for the surface to be off screen.
     fireEvent.click(screen.getByRole('button', { name: 'common.close' }));
     expect(screen.getByTestId('now-playing-view')).toHaveTextContent('queue');
 
-    fireEvent.animationEnd(surface);
+    finish();
+    await Promise.resolve();
     expect(screen.getByTestId('now-playing-view')).toHaveTextContent('stage');
 
     harness.setOpen?.(true);
@@ -318,43 +330,40 @@ describe('PlayerSurface', () => {
   it('gives a button close the whole travel to animate', () => {
     setCompactViewport();
     render(() => <PlayerSurface />);
-    const surface = screen.getByTestId('now-playing-view').closest('[data-player-stage]') as HTMLElement;
+    const { animate } = mockExit();
 
     fireEvent.click(screen.getByRole('button', { name: 'common.close' }));
 
-    expect(surface.className).toContain('closing');
-    expect(surface.style.getPropertyValue('--surface-exit-from')).toBe('0px');
-    // Under the 300ms of the entrance: the sheet leaves quicker than it arrives.
-    expect(surface.style.getPropertyValue('--surface-exit-duration')).toBe('260ms');
+    expect(animate).toHaveBeenCalledWith(
+      [{ transform: 'translateY(0px)' }, { transform: 'translateY(100%)' }],
+      expect.objectContaining({ duration: 260 }),
+    );
   });
 
   it('continues a released drag from where the finger left it', () => {
     setCompactViewport();
     render(() => <PlayerSurface />);
-    const surface = screen.getByTestId('now-playing-view').closest('[data-player-stage]') as HTMLElement;
+    const { animate } = mockExit();
 
     swipeDown(screen.getByRole('button', { name: 'simulate swipe' }));
 
-    // The sheet is already 140px down, so the exit starts there rather than
-    // snapping back to the top, and only pays for the distance still to cover.
-    expect(surface.className).toContain('closing');
-    expect(surface.style.getPropertyValue('--surface-exit-from')).toBe('140px');
-    const duration = Number.parseInt(surface.style.getPropertyValue('--surface-exit-duration'), 10);
-    expect(duration).toBeGreaterThanOrEqual(110);
-    expect(duration).toBeLessThan(260);
+    expect(animate).toHaveBeenCalledWith(
+      [{ transform: 'translateY(140px)' }, { transform: 'translateY(100%)' }],
+      expect.objectContaining({ duration: expect.any(Number) }),
+    );
   });
 
-  it('drops the exit values once the surface is off screen', () => {
+  it('drops the exit effect once the surface is off screen', async () => {
     setCompactViewport();
     render(() => <PlayerSurface />);
-    const surface = screen.getByTestId('now-playing-view').closest('[data-player-stage]') as HTMLElement;
+    const { surface, finish, cancel } = mockExit();
 
     fireEvent.click(screen.getByRole('button', { name: 'common.close' }));
-    fireEvent.animationEnd(surface);
+    finish();
+    await Promise.resolve();
 
-    expect(surface.className).not.toContain('closing');
-    expect(surface.style.getPropertyValue('--surface-exit-from')).toBe('');
-    expect(surface.style.getPropertyValue('--surface-exit-duration')).toBe('');
+    expect(surface).not.toHaveAttribute('data-surface-animating');
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it('closes on a swipe that starts on a button', () => {
@@ -590,14 +599,14 @@ describe('PlayerSurface', () => {
     expect(Number(edge.getAttribute('aria-valuenow'))).toBe(360);
   });
 
-  it('is not dragged off when docked: the header closes it', () => {
+  it('dismisses by dragging down when docked', () => {
     harness.desktop = true;
     render(() => <PlayerSurface />);
     const target = screen.getByRole('button', { name: 'simulate swipe' });
 
     swipeDown(target);
 
-    expect(target.closest('[data-player-stage]')).toHaveAttribute('data-player-surface-open');
+    expect(target.closest('[data-player-stage]')).not.toHaveAttribute('data-player-surface-open');
   });
 
   it('never offers the docked or full-screen choice on a phone', () => {

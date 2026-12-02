@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDismissSwipe, dismissExitTiming, dismissSwipeConstants } from './dismissSwipe';
+import { createDismissSwipe, dismissSwipeConstants } from './dismissSwipe';
 
 const armed = { enabled: true, scrolled: false };
 
@@ -93,27 +93,5 @@ describe('dismiss swipe', () => {
     expect(gesture.cancel()).toEqual({ captured: true, offset: 0 });
     expect(gesture.move(0, 200, 80).captured).toBe(false);
     expect(gesture.end(90).dismiss).toBe(false);
-  });
-});
-
-describe('dismiss exit timing', () => {
-  it('only animates the travel that is left', () => {
-    const full = dismissExitTiming(0, 400, 0);
-    const half = dismissExitTiming(200, 400, 0);
-    expect(full.from).toBe(0);
-    expect(full.duration).toBe(dismissSwipeConstants.EXIT_DURATION);
-    expect(half.duration).toBeLessThan(full.duration);
-  });
-
-  it('keeps the speed the gesture had, and never finishes in a single frame', () => {
-    const flicked = dismissExitTiming(100, 400, 4);
-    expect(flicked.duration).toBe(dismissSwipeConstants.EXIT_DURATION_MIN);
-
-    const nearlyGone = dismissExitTiming(396, 400, 0);
-    expect(nearlyGone.duration).toBe(dismissSwipeConstants.EXIT_DURATION_MIN);
-  });
-
-  it('clamps an offset past the edge instead of overshooting', () => {
-    expect(dismissExitTiming(900, 400, 0).from).toBe(400);
   });
 });

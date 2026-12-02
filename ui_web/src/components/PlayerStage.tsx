@@ -9,7 +9,7 @@ import { pageVisible } from '../lib/pageVisibility';
 import { trackCoverUrl } from '../lib/media';
 import { CoverImage } from './CoverImage';
 import { responsiveTapConstants } from '../lib/responsiveTap';
-import { animateLayoutRects, captureLayoutRects } from '../lib/layoutMotion';
+import { createLayoutMotion } from '../design/motion/layoutMotion';
 import { isEditableTextControl } from '../lib/shortcuts';
 import { savedFromTrack } from '../lib/saved';
 import { PODCAST_SKIP_SECONDS } from '../lib/track';
@@ -57,7 +57,6 @@ export function PlayerStage(props: {
 }) {
   const track = createMemo(() => player().playback.currentTrack);
   const podcast = createMemo(isCurrentTrackPodcast);
-  const [layoutBusy, setLayoutBusy] = createSignal(false);
   let rootEl: HTMLDivElement | undefined;
   let carryTimer: number | undefined;
   let carryStart: { x: number; y: number } | null = null;
@@ -122,21 +121,17 @@ export function PlayerStage(props: {
     </Show>
   );
 
-  const layoutElements = () => rootEl?.querySelectorAll<HTMLElement>('[data-lyrics-morph]') ?? [];
+  const animateLayout = createLayoutMotion(() => rootEl?.querySelectorAll<HTMLElement>('[data-lyrics-morph]') ?? []);
 
   const toggleDesktopLyrics = () => {
-    if (layoutBusy() || podcast()) return;
-    const before = captureLayoutRects(layoutElements());
+    if (podcast()) return;
     const next = !desktopLyrics();
-    setLayoutBusy(true);
-    setDesktopLyrics(next);
+    animateLayout(() => setDesktopLyrics(next));
     try {
       localStorage.setItem('np:desktopLyrics', next ? 'open' : 'closed');
     } catch {
       /* storage disabled/full */
     }
-    animateLayoutRects(before, layoutElements);
-    window.setTimeout(() => setLayoutBusy(false), 440);
   };
 
   onMount(() => {
@@ -412,7 +407,6 @@ export function PlayerStage(props: {
                       aria-label={desktopLyricsActive() ? t('nowPlaying.showCover') : t('nowPlaying.showLyrics')}
                       title={desktopLyricsActive() ? t('nowPlaying.showCover') : t('nowPlaying.showLyrics')}
                       aria-pressed={desktopLyricsActive()}
-                      disabled={layoutBusy()}
                       onClick={toggleDesktopLyrics}
                     >
                       <KaraokeMicIcon size={20} />

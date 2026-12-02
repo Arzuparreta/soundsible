@@ -32,7 +32,7 @@ test('the player fills the screen or docks again, and remembers it', async ({ pa
   await openMusicPlayer(page);
   const surface = page.locator('[data-player-surface-open]');
   const closeIcon = surface.getByRole('button', { name: 'Cerrar', exact: true }).locator('path');
-  await expect(closeIcon).toHaveAttribute('d', 'm9 6 6 6-6 6');
+  await expect(closeIcon).toHaveAttribute('d', 'm6 9 6 6 6-6');
   await surface.getByRole('button', { name: 'Pantalla completa', exact: true }).click();
   await expect(surface).not.toHaveAttribute('data-docked', '');
   await expect(closeIcon).toHaveAttribute('d', 'm6 9 6 6 6-6');
@@ -276,4 +276,72 @@ test('compact bottom dock toggles Queue, Route and Lyrics symmetrically with a s
   await expect(route).not.toHaveAttribute('inert', '');
   await expect(route.locator('[data-player-mini-header]')).toBeVisible();
   await expect(route.getByRole('region', { name: 'Sesión' })).toBeVisible();
+});
+
+test.describe('player motion', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  test('both presentations descend toward the footer and release the animation when done', async ({ page }) => {
+    await openMusicPlayer(page);
+    const surface = page.locator('[data-player-stage][data-surface-swipe]');
+    const close = surface.getByRole('button', { name: 'Cerrar', exact: true });
+    const miniPlayer = page.locator('[data-omni-player]').getByRole('button', { name: /^NORMAL:/ });
+
+    for (const presentation of ['docked', 'fullscreen']) {
+      await expect(surface).not.toHaveAttribute('data-surface-animating', '');
+      if (presentation === 'fullscreen') await surface.getByRole('button', { name: 'Pantalla completa', exact: true }).click();
+      await expect(close.locator('path')).toHaveAttribute('d', 'm6 9 6 6 6-6');
+
+      const travel = await close.evaluate((button) => {
+        const panel = button.closest<HTMLElement>('[data-player-stage]')!;
+        const start = panel.getBoundingClientRect();
+        button.click();
+        const [exit] = panel.getAnimations();
+        exit.pause();
+        exit.currentTime = Number(exit.effect!.getTiming().duration) / 2;
+        const middle = panel.getBoundingClientRect();
+        exit.play();
+        return { x: middle.x - start.x, y: middle.y - start.y, height: middle.height };
+      });
+      expect(travel.x).toBeCloseTo(0, 0);
+      expect(travel.y).toBeGreaterThan(0);
+      expect(travel.y).toBeLessThan(travel.height);
+      await expect(surface).toBeHidden();
+      await expect(surface).toHaveCSS('opacity', '0');
+      await expect(miniPlayer).toBeFocused();
+      if (presentation === 'docked') await miniPlayer.click();
+    }
+  });
+
+  test('reopening reverses the exit from the current position and reduced motion settles immediately', async ({ page }) => {
+    await openMusicPlayer(page);
+    const surface = page.locator('[data-player-stage][data-surface-swipe]');
+    await expect(surface).not.toHaveAttribute('data-surface-animating', '');
+    await surface.getByRole('button', { name: 'Pantalla completa', exact: true }).click();
+    await expect(page.locator('#app')).toBeHidden();
+
+    const reversal = await surface.evaluate((panel) => {
+      panel.querySelector<HTMLElement>('button[aria-label="Cerrar"]')!.click();
+      const [exit] = panel.getAnimations();
+      exit.pause();
+      exit.currentTime = Number(exit.effect!.getTiming().duration) / 2;
+      const before = panel.getBoundingClientRect().y;
+      document.querySelector<HTMLElement>('[data-omni-player] button[aria-label^="NORMAL:"]')!.click();
+      const [enter] = panel.getAnimations();
+      enter.pause();
+      enter.currentTime = 0;
+      return { before, after: panel.getBoundingClientRect().y };
+    });
+    expect(reversal.before).toBeGreaterThan(0);
+    expect(reversal.after).toBeCloseTo(reversal.before, 0);
+    await expect(page.locator('#app')).toBeVisible();
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(surface).not.toHaveAttribute('data-surface-animating', '');
+    await expect(page.locator('#app')).toBeHidden();
+    expect(await surface.evaluate((panel) => panel.getAnimations().length)).toBe(0);
+    await surface.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(surface).toBeHidden();
+    await expect(page.locator('#app')).toBeVisible();
+  });
 });
