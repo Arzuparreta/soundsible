@@ -147,15 +147,18 @@ new position, and a loading indicator communicates work in progress.
 | --- | --- | --- |
 | Control and navigation feedback | CSS transitions and native scrolling | Use the shared durations and curves from `src/design/motion/motion.css`. Keep the actual properties and states on the component. Use `scrollMotion()` for discrete scroll commands. |
 | Entrance and repeating status | Shared CSS keyframes | Use `soundsible-enter` for contextual fade or displacement, and `soundsible-spin`, `soundsible-pulse` and `soundsible-sweep` for recurring indicators. Components own the offset and visual state. Decorative loops respect `--decorative-animation-state` where their surface can be paused. |
-| Edge surfaces | `surfaceMotion.ts` and `lib/surfaceSwipe.ts` | Pick an edge from the surface's origin. The player rises from the footer and descends back to it in both desktop presentations and on mobile. Bottom-sheet drags go down and the navigation drawer goes left. A released drag continues from the finger or settles back in place. |
+| Edge surfaces | `createEdgeSurface`, `surfaceMotion.ts` and `lib/surfaceSwipe.ts` | Pick an edge from the surface's origin. One shared controller owns enter, exit, drag takeover, snap-back, mid-flight reversal and cleanup for the player, mobile bottom sheets and the navigation drawer. The player rises from the footer and descends back to it in both desktop presentations and on mobile. Bottom-sheet drags go down and the navigation drawer goes left. A released drag continues from the finger or settles back in place. |
 | Layout changes | `createLayoutMotion` | Capture the painted boxes, apply the layout synchronously, then animate surviving elements into their new boxes using transforms. The owner selects the moving elements. A new change replaces the current animation from its painted position. |
 | Animation completion | `playMotion.ts` | Use completion to commit the resting state. Cancel when an interaction supersedes the animation or the owner unmounts. Focus, history and panel readiness belong to the owning surface. |
 
-The player keeps the app painted while opening or while a drag exposes it.
-A fullscreen player hides the app only after it covers the viewport. The
-docked presentation reserves a column after the player covers it and lets the
-app stay interactive. The footer is visible behind the entering column.
-Both share the gesture, timing, close affordance and animation lifecycle.
+The player keeps the app painted while opening fullscreen or while a drag
+exposes it, and hides `#app` (`data-player-settled`) only after the fullscreen
+surface covers the viewport. Docked layout reservation (`data-player-docked`)
+is separate from fullscreen occlusion: the shell reserves and releases the
+docked column and bottom bar symmetrically at the start of open, close and
+presentation switches, without waiting for the column entrance to finish or
+reflowing per frame. Both presentations share `createEdgeSurface`, timing,
+gesture ownership and the close affordance.
 
 Reduced motion settles spatial changes directly. CSS neutralizes delays
 in spatial transitions, and active programmatic animations settle if the
