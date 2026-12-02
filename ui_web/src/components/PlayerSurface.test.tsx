@@ -599,14 +599,16 @@ describe('PlayerSurface', () => {
     expect(Number(edge.getAttribute('aria-valuenow'))).toBe(360);
   });
 
-  it('dismisses by dragging down when docked', () => {
+  it('dismisses by dragging down when docked and leaves the resize edge alone', () => {
     harness.desktop = true;
     render(() => <PlayerSurface />);
     const target = screen.getByRole('button', { name: 'simulate swipe' });
+    const surface = target.closest('[data-player-stage]');
 
+    swipeDown(screen.getByRole('separator', { name: 'nowPlaying.resizeDock' }));
+    expect(surface).toHaveAttribute('data-player-surface-open');
     swipeDown(target);
-
-    expect(target.closest('[data-player-stage]')).not.toHaveAttribute('data-player-surface-open');
+    expect(surface).not.toHaveAttribute('data-player-surface-open');
   });
 
   it('never offers the docked or full-screen choice on a phone', () => {

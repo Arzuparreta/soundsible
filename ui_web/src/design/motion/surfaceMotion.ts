@@ -31,7 +31,7 @@ export function moveSurface(
   const offscreen = edgeTransform(edge, '100%');
   const resting = edgeTransform(edge, '0px');
   let from = options.from ?? (phase === 'enter' ? offscreen : resting);
-  if (options.release) {
+  if (options.release && timing.duration > 0) {
     const extent = edge === 'down' ? element.offsetHeight : element.offsetWidth;
     const release = releaseTiming(options.release, extent, timing.duration);
     from = edgeTransform(edge, `${release.from}px`);

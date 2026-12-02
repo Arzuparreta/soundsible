@@ -21,7 +21,8 @@ export function attachSurfaceSwipe(element: HTMLElement, options: {
   let touchId: number | undefined;
   let scroller: HTMLElement | null = null;
   let dragging = false;
-  let entranceOffset = 0;
+  let grabOffset = 0;
+  let paintedOffset = 0;
   let cancelSettle: (() => void) | undefined;
 
   const dropTouch = () => {
@@ -34,7 +35,8 @@ export function attachSurfaceSwipe(element: HTMLElement, options: {
   const clearDrag = () => {
     if (!dragging) return;
     dragging = false;
-    entranceOffset = 0;
+    grabOffset = 0;
+    paintedOffset = 0;
     delete element.dataset.swiping;
     element.style.transform = '';
     options.onDragChange?.(false);
@@ -47,16 +49,19 @@ export function attachSurfaceSwipe(element: HTMLElement, options: {
     clearDrag();
   };
 
+  const finishSettle = () => {
+    cancelSettle = undefined;
+    clearDrag();
+    options.onSettled?.();
+  };
+
   const settle = () => {
     dropTouch();
     if (!dragging || cancelSettle) return;
+    if (paintedOffset === 0) { finishSettle(); return; }
     const from = element.style.transform;
     element.style.transform = '';
-    cancelSettle = moveSurface(element, options.edge, 'settle', { from }, () => {
-      cancelSettle = undefined;
-      clearDrag();
-      options.onSettled?.();
-    });
+    cancelSettle = moveSurface(element, options.edge, 'settle', { from }, finishSettle);
   };
 
   const findTouch = (touches: TouchList) => {
@@ -69,9 +74,8 @@ export function attachSurfaceSwipe(element: HTMLElement, options: {
   };
 
   const start = (event: TouchEvent) => {
-    if (cancelSettle) return;
-    if (dragging) { settle(); return; }
-    reset();
+    if (dragging && !cancelSettle) { settle(); return; }
+    dropTouch();
     if (event.touches.length !== 1 || !options.enabled()) return;
     if (event.target instanceof Element && event.target.closest(options.excluded)) return;
     const touch = event.touches.item(0);
@@ -92,29 +96,36 @@ export function attachSurfaceSwipe(element: HTMLElement, options: {
     const touch = findTouch(event.touches);
     if (!touch) return;
     const frame = gesture.move(touch.clientX, touch.clientY, event.timeStamp);
-    if (!gesture.isTracking()) { reset(); return; }
+    if (!gesture.isTracking()) { dropTouch(); return; }
     if (!frame.captured) return;
-    if (!dragging) {
-      if (scrollOffset(scroller, axis) > 1) { reset(); return; }
-      // Take over the painted position before the owner cancels its entrance.
+    if (!dragging || cancelSettle) {
+      if (scrollOffset(scroller, axis) > 1) { dropTouch(); return; }
+      // Sample the position before cancelling an entrance or taking back a
+      // returning surface. Only a captured gesture interrupts the animation.
+      grabOffset = 0;
       const transform = getComputedStyle(element).transform;
       if (transform && transform !== 'none') {
         const matrix = new DOMMatrixReadOnly(transform);
-        entranceOffset = Math.max(0, axis === 'y' ? matrix.m42 : -matrix.m41);
+        grabOffset = Math.max(0, axis === 'y' ? matrix.m42 : -matrix.m41);
       }
-      dragging = true;
-      element.dataset.swiping = '';
-      options.onDragChange?.(true);
+      cancelSettle?.();
+      cancelSettle = undefined;
+      if (!dragging) {
+        dragging = true;
+        element.dataset.swiping = '';
+        options.onDragChange?.(true);
+      }
     }
     if (event.cancelable) event.preventDefault();
-    element.style.transform = edgeTransform(options.edge, `${entranceOffset + frame.offset}px`);
+    paintedOffset = grabOffset + frame.offset;
+    element.style.transform = edgeTransform(options.edge, `${paintedOffset}px`);
   };
 
   const end = (event: TouchEvent) => {
     if (!findTouch(event.changedTouches)) return;
     const result = gesture.end(event.timeStamp);
     if (!result.dismiss) { settle(); return; }
-    const release = { offset: entranceOffset + result.offset, velocity: result.velocity };
+    const release = { offset: paintedOffset, velocity: result.velocity };
     reset();
     if (!options.enabled()) return;
     shieldGhostClicks();

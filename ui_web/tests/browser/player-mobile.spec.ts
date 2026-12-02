@@ -68,8 +68,8 @@ async function openNowPlaying(page: Page) {
   });
 }
 
-async function swipeSurfaceDown(page: Page, targetSelector: string, distance = 150) {
-  await page.locator(targetSelector).evaluate((target, offset) => {
+async function swipeSurfaceDown(page: Page, targetSelector: string, offsets = [150]) {
+  await page.locator(targetSelector).evaluate((target, moves) => {
     const dispatch = (
       type: 'touchstart' | 'touchmove' | 'touchend',
       x: number,
@@ -97,9 +97,9 @@ async function swipeSurfaceDown(page: Page, targetSelector: string, distance = 1
       target.dispatchEvent(event);
     };
     dispatch('touchstart', 180, 180);
-    dispatch('touchmove', 180, 180 + offset);
-    dispatch('touchend', 180, 180 + offset);
-  }, distance);
+    for (const offset of moves) dispatch('touchmove', 180, 180 + offset);
+    dispatch('touchend', 180, 180 + moves.at(-1)!);
+  }, offsets);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -248,7 +248,7 @@ test.describe('player drag return', () => {
         return animation;
       };
     });
-    await swipeSurfaceDown(page, '[data-now-playing-tile="stage"]', 20);
+    await swipeSurfaceDown(page, '[data-now-playing-tile="stage"]', [20]);
     await expect(surface).toHaveAttribute('data-swiping', '');
     await expect(app).toBeVisible();
     expect((await surface.boundingBox())!.y).toBeCloseTo(20, 0);
@@ -261,10 +261,22 @@ test.describe('player drag return', () => {
     expect(halfway).toBeGreaterThan(0);
     expect(halfway).toBeLessThan(20);
 
+    // A second pull can catch the player at the in-between position.
+    await swipeSurfaceDown(page, '[data-now-playing-tile="stage"]', [20]);
+    await expect(app).toBeVisible();
+    expect((await surface.boundingBox())!.y).toBeCloseTo(halfway + 20, 0);
+
     await surface.evaluate((panel) => panel.getAnimations()[0].play());
     await expect(surface).not.toHaveAttribute('data-swiping', '');
     await expect(app).toBeHidden();
     expect((await surface.boundingBox())!.y).toBeCloseTo(0, 0);
+
+    // Returning the finger to the origin needs no animation and leaves the
+    // app covered in the same step as the release.
+    await swipeSurfaceDown(page, '[data-now-playing-tile="stage"]', [20, 0]);
+    await expect(surface).not.toHaveAttribute('data-swiping', '');
+    await expect(app).toBeHidden();
+    expect(await surface.evaluate((panel) => panel.getAnimations().length)).toBe(0);
   });
 
   test('a drag can take over while the player is still entering', async ({ page, isMobile }) => {
@@ -290,7 +302,7 @@ test.describe('player drag return', () => {
     });
     expect(before).toBeGreaterThan(0);
 
-    await swipeSurfaceDown(page, '[data-now-playing-tile="stage"]', 20);
+    await swipeSurfaceDown(page, '[data-now-playing-tile="stage"]', [20]);
     await expect(surface).toHaveAttribute('data-swiping', '');
     expect((await surface.boundingBox())!.y).toBeCloseTo(before + 20, 0);
     await expect(page.locator('#app')).toBeVisible();

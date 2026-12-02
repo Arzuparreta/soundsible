@@ -359,8 +359,12 @@ test.describe('player motion', () => {
     expect(reversal.after).toBeCloseTo(reversal.before, 0);
     await expect(page.locator('#app')).toBeVisible();
 
+    const libraryControl = page.locator('#app').getByRole('button', { name: /Reproducir Canción de biblioteca 319/ });
+    await libraryControl.focus();
+    await expect(libraryControl).toBeFocused();
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(surface).not.toHaveAttribute('data-surface-animating', '');
+    await expect(surface).toBeFocused();
     await expect(page.locator('#app')).toBeHidden();
     expect(await surface.evaluate((panel) => panel.getAnimations().length)).toBe(0);
     await surface.getByRole('button', { name: 'Cerrar', exact: true }).click();

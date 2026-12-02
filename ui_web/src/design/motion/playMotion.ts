@@ -6,8 +6,8 @@ export function motionTiming(element: Element, recipe: Timing) {
   const style = getComputedStyle(element);
   const time = style.getPropertyValue(`--motion-${recipe}-duration`).trim();
   return {
-    duration: Number.parseFloat(time) * (time.endsWith('ms') ? 1 : 1000),
-    easing: style.getPropertyValue(`--motion-${recipe}-easing`).trim(),
+    duration: (Number.parseFloat(time) || 0) * (time.endsWith('ms') ? 1 : 1000),
+    easing: style.getPropertyValue(`--motion-${recipe}-easing`).trim() || 'linear',
   };
 }
 
@@ -16,11 +16,11 @@ export function motionTiming(element: Element, recipe: Timing) {
 export function playMotion(
   element: Element,
   keyframes: Keyframe[],
-  timing: KeyframeAnimationOptions,
+  timing: ReturnType<typeof motionTiming>,
   complete: () => void,
 ): () => void {
   const preference = reducedMotionQuery();
-  const animation = !preference?.matches && timing.duration && element.animate?.(keyframes, {
+  const animation = !preference?.matches && timing.duration > 0 && element.animate?.(keyframes, {
     ...timing, fill: 'both',
   });
   let active = true;

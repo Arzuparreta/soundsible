@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup, onMount, Show, Suspense, untrack } from 'solid-js';
+import { createEffect, createMemo, createRenderEffect, createSignal, onCleanup, onMount, Show, Suspense, untrack } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { nowPlayingOpen, setNowPlayingOpen } from '../stores';
 import { isCurrentTrackPodcast, player } from '../stores/player';
@@ -174,8 +174,9 @@ export function PlayerSurface() {
     cancelMotion = undefined;
     const active = document.activeElement;
     // Transfer focus before the fullscreen player stops painting the app.
-    // Keep focus that already moved to another control beside or in the player.
-    if (!active || active === document.body || active === restoreFocus) {
+    // Keep focus in the player, in a portal or next to a docked player.
+    const covered = !docked() && active?.closest('#app');
+    if (!active || active === document.body || active === restoreFocus || covered) {
       surfaceEl?.focus({ preventScroll: true });
     }
     setSurfaceSettled(true);
@@ -338,9 +339,8 @@ export function PlayerSurface() {
     });
   });
 
-  // The app makes room for a docked player (app.module.css) and stays in use
-  // beside it (app.css): both read these off the root.
-  createEffect(() => {
+  // Mirror the surface state onto the app before motion measures the page.
+  createRenderEffect(() => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
     const open = nowPlayingOpen();
