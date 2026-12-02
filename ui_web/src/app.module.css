@@ -132,16 +132,16 @@
   }
 
   /* A docked player takes a column on the right (PlayerSurface): the app
-     gives it the room once the column covers the reserved area and the footer.
-     The footer is visible underneath the entering and leaving player. */
-  :global(html[data-player-docked][data-player-settled]) .app {
+     reserves and releases the column symmetrically with the bottom bar on
+     open, close and presentation switches. */
+  :global(html[data-player-docked]) .app {
     padding-right: var(--player-dock-width);
     grid-template-areas:
       'sidebar content'
       'sidebar content';
   }
 
-  :global(html[data-player-docked][data-player-settled]) .dock {
+  :global(html[data-player-docked]) .dock {
     display: none;
   }
 

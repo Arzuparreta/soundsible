@@ -229,6 +229,57 @@ describe('drag to dismiss', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByText('Desktop card')).toBeInTheDocument();
   });
+
+  it('drives mobile sheet entrance and swipe exit through the shared edge-surface primitive', async () => {
+    setMediaQuery(MOBILE, true);
+    const protoAnimate = HTMLElement.prototype.animate;
+    const runs: Array<{ finish: () => void; cancel: ReturnType<typeof vi.fn>; keyframes: Keyframe[] }> = [];
+    HTMLElement.prototype.animate = vi.fn(function animate(this: HTMLElement, keyframes: Keyframe[]) {
+      let finish!: () => void;
+      const finished = new Promise<void>((resolve) => { finish = resolve; });
+      const cancel = vi.fn();
+      runs.push({ finish, cancel, keyframes });
+      return { cancel, finished } as unknown as Animation;
+    }) as unknown as typeof HTMLElement.prototype.animate;
+
+    const prevEnter = document.documentElement.style.getPropertyValue('--motion-surface-enter-duration');
+    const prevExit = document.documentElement.style.getPropertyValue('--motion-surface-exit-duration');
+    document.documentElement.style.setProperty('--motion-surface-enter-duration', '300ms');
+    document.documentElement.style.setProperty('--motion-surface-exit-duration', '260ms');
+
+    try {
+      render(() => <OverlayOutlet />);
+      openOverlay(() => <p>Animated sheet</p>);
+      expect(await screen.findByText('Animated sheet')).toBeInTheDocument();
+
+      expect(runs).toHaveLength(1);
+      expect(runs[0].keyframes).toEqual([
+        { transform: 'translateY(100%)' },
+        { transform: 'translateY(0px)' },
+      ]);
+
+      runs[0].finish();
+      await Promise.resolve();
+
+      const dialog = sheet() as HTMLElement;
+      Object.defineProperty(dialog, 'offsetHeight', { value: 400, configurable: true });
+      drag(dialog, 0, 160);
+
+      expect(runs).toHaveLength(2);
+      expect(runs[1].keyframes).toEqual([
+        { transform: 'translateY(160px)' },
+        { transform: 'translateY(100%)' },
+      ]);
+      expect(dialog.parentElement).toHaveAttribute('data-dismissing');
+
+      runs[1].finish();
+      await waitFor(() => expect(screen.queryByText('Animated sheet')).toBeNull());
+    } finally {
+      HTMLElement.prototype.animate = protoAnimate;
+      document.documentElement.style.setProperty('--motion-surface-enter-duration', prevEnter);
+      document.documentElement.style.setProperty('--motion-surface-exit-duration', prevExit);
+    }
+  });
 });
 
 

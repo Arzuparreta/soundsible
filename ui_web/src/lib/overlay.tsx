@@ -1,7 +1,6 @@
 import { createSignal, For, onCleanup, onMount, untrack, type JSX, type Component } from 'solid-js';
 import { Portal } from 'solid-js/web';
-import { attachSurfaceSwipe } from './surfaceSwipe';
-import { moveSurface } from '../design/motion/surfaceMotion';
+import { createEdgeSurface } from '../design/motion/edgeSurface';
 import styles from './overlay.module.css';
 
 /* Controls that own the touch themselves. Plain buttons are deliberately
@@ -170,6 +169,84 @@ export function openOverlay(
   return () => remove(id);
 }
 
+function OverlaySurface(props: { entry: OverlayEntry; close: (afterClose?: () => void) => void }) {
+  const { entry, close } = props;
+  // A surface is built once. What its setup reads (a song from the
+  // library store, say) must not rebuild it when that data changes:
+  // that would drop what was typed and the action in flight.
+  const content = untrack(() => entry.render(close));
+  if (entry.variant === 'popover') {
+    return (
+      <div
+        class={styles.scrim}
+        data-variant="popover"
+        role="presentation"
+        onPointerDown={(event) => event.target === event.currentTarget && entry.dismissable && close()}
+        onContextMenu={(event) => { if (event.target === event.currentTarget) { event.preventDefault(); close(); } }}
+      >
+        {content}
+      </div>
+    );
+  }
+
+  let sheetEl: HTMLDivElement | undefined;
+  const [open, setOpen] = createSignal(true);
+  // `window` is full screen and owns its own header and close button;
+  // there is no edge to throw it at.
+  const edge = entry.variant === 'drawer' ? 'left' : 'down';
+  const surface = entry.variant === 'window'
+    ? undefined
+    : createEdgeSurface({
+        edge,
+        open,
+        animateOnMount: () => entry.variant === 'drawer' || mobileComposition(),
+        swipeEnabled: () => entry.dismissable && mobileComposition() && open(),
+        swipeExcluded: SWIPE_EXCLUDED,
+        scrollBoundary: (element) => element.parentElement ?? undefined,
+        swipeDistance: edge === 'left' ? 64 : undefined,
+        onDismiss: () => setOpen(false),
+        onExited: () => close(),
+      });
+
+  onMount(() => {
+    const element = sheetEl;
+    if (!element) return;
+    queueMicrotask(() => {
+      const first = element.querySelector<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]',
+      );
+      (first ?? element).focus();
+    });
+  });
+
+  return (
+    <div
+      class={styles.scrim}
+      data-variant={entry.variant}
+      data-dismissing={surface?.closing() ? '' : undefined}
+      onClick={() => entry.dismissable && !surface?.closing() && close()}
+      role="presentation"
+    >
+      <div
+        class={styles.sheet}
+        data-variant={entry.variant}
+        role="dialog"
+        aria-modal="true"
+        aria-label={labelOf(entry.ariaLabel)}
+        inert={surface?.closing() ? true : undefined}
+        tabindex="-1"
+        ref={(element) => {
+          sheetEl = element;
+          surface?.ref(element);
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {content}
+      </div>
+    </div>
+  );
+}
+
 /** Mounted once by the app shell. */
 export const OverlayOutlet: Component = () => {
   onMount(() => {
@@ -215,70 +292,7 @@ export const OverlayOutlet: Component = () => {
   return (
     <Portal>
       <For each={overlays()}>
-        {(entry) => {
-          const close = (afterClose?: () => void) => remove(entry.id, afterClose);
-          // A surface is built once. What its setup reads (a song from the
-          // library store, say) must not rebuild it when that data changes:
-          // that would drop what was typed and the action in flight.
-          const content = untrack(() => entry.render(close));
-          if (entry.variant === 'popover') return <div class={styles.scrim} data-variant="popover"
-            role="presentation" onPointerDown={event => event.target === event.currentTarget && entry.dismissable && close()}
-            onContextMenu={event => { if (event.target === event.currentTarget) { event.preventDefault(); close(); } }}>
-            {content}
-          </div>;
-          return (
-            <div
-              class={styles.scrim}
-              data-variant={entry.variant}
-              onClick={() => entry.dismissable && close()}
-              role="presentation"
-            >
-              <div
-                class={styles.sheet}
-                data-variant={entry.variant}
-                role="dialog"
-                aria-modal="true"
-                aria-label={labelOf(entry.ariaLabel)}
-                tabindex="-1"
-                ref={(element) => {
-                  queueMicrotask(() => {
-                    const first = element.querySelector<HTMLElement>(
-                      'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]',
-                    );
-                    (first ?? element).focus();
-                  });
-                  // `window` is full screen and owns its own header and close
-                  // button; there is no edge to throw it at.
-                  if (entry.variant === 'window') return;
-                  const edge = entry.variant === 'drawer' ? 'left' : 'down';
-                  let cancelExit: (() => void) | undefined;
-                  const swipe = attachSurfaceSwipe(element, {
-                    edge,
-                    enabled: () => entry.dismissable && mobileComposition() && !cancelExit,
-                    excluded: SWIPE_EXCLUDED,
-                    scrollBoundary: () => element.parentElement ?? undefined,
-                    distance: edge === 'left' ? 64 : undefined,
-                    onDragChange: (dragging) => {
-                      if (dragging) element.dataset.dragged = '';
-                    },
-                    dismiss: (release) => {
-                      element.inert = true;
-                      element.parentElement?.setAttribute('data-dismissing', '');
-                      cancelExit = moveSurface(element, edge, 'exit', { release }, close);
-                    },
-                  });
-                  onCleanup(() => {
-                    swipe.dispose();
-                    cancelExit?.();
-                  });
-                }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                {content}
-              </div>
-            </div>
-          );
-        }}
+        {(entry) => <OverlaySurface entry={entry} close={(afterClose) => remove(entry.id, afterClose)} />}
       </For>
     </Portal>
   );
