@@ -35,7 +35,7 @@ python3 run.py
 
 **Windows 11 desktop app** (beta): download the installer from [Releases](https://github.com/Arzuparreta/soundsible/releases) — runs the server locally or connects to one you already run ([details](docs/DESKTOP_BETA.md)).
 
-For `systemd` services, mounting an existing music directory, remote access over [Tailscale](docs/INSTALL.md#4-remote-access-over-tailscale), or VPS relays, see the [Docker](docs/DOCKER.md) and [native install](docs/INSTALL.md) guides.
+More setup options: [`systemd` service](docs/INSTALL.md#run-it-as-a-systemd-service) · [existing music directory](docs/DOCKER.md#use-an-existing-host-library) · [Tailscale remote access](docs/INSTALL.md#4-remote-access-over-tailscale) · [VPS relay](docs/VPS_RELAY.md) · full [Docker](docs/DOCKER.md) and [native install](docs/INSTALL.md) guides.
 
 ## Beyond a music player
 
