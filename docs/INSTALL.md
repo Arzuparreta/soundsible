@@ -1,8 +1,10 @@
 # Install & Deployment
 
-Run Soundsible on your computer or a server, then listen in your browser.
-For containers, use the [Docker guide](DOCKER.md). For a bundled app, see
-[Desktop beta](DESKTOP_BETA.md).
+[Back to guides](README.md)
+
+Run Soundsible natively from source on Linux, macOS, or Windows, then listen in
+any browser. For containers, use [Docker](DOCKER.md). For a standalone Windows
+installer, see the [Windows desktop app (beta)](DESKTOP_BETA.md).
 
 ## Ways to run it
 
@@ -221,7 +223,7 @@ manual session alive after you disconnect, or let systemd run it.
 On Linux, a systemd service starts Soundsible at boot, restarts it if it
 crashes, and keeps its log in the journal. Run these commands from the
 soundsible checkout, as the user who completed setup — not from a root shell.
-The unit is written with that user and that folder filled in:
+The unit is written with that user and that directory filled in:
 
 ```bash
 sudo tee /etc/systemd/system/soundsible.service > /dev/null <<EOF

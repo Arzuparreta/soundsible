@@ -1,5 +1,7 @@
 # Soundsible telemetry and privacy contract
 
+[Back to guides](README.md)
+
 **Status:** Active. This contract applies to **local-first** observability and recommendation learning.
 
 ## What we collect (when enabled)

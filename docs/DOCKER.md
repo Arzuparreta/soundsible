@@ -1,36 +1,12 @@
 # Docker deployment
 
-Soundsible ships a multi-stage production image and a Compose stack. The image
-contains FFmpeg, Python dependencies, the compiled SolidJS player and the Auto
-DJ beat model (84 MB, verified against its SHA-256 at build time); Node.js and
-build tools do not remain in the runtime image.
+[Back to guides](README.md)
 
-Images are published to the GitHub Container Registry for `linux/amd64` and
-`linux/arm64`, so a NAS, a Raspberry Pi, or an Apple Silicon Mac runs the same
-image as an x86 server without compiling anything.
-
-| Tag | What it is |
-| --- | --- |
-| `ghcr.io/arzuparreta/soundsible:latest` | The most recent tagged release. The default. |
-| `ghcr.io/arzuparreta/soundsible:edge` | Every commit that lands on `main`: changes before they are released. |
-| `ghcr.io/arzuparreta/soundsible:X.Y.Z` · `:X.Y` | A specific release, pinned. |
-
-GitHub Actions signs the image's digest after publishing it. Verify the tag or
-digest you intend to deploy with GitHub CLI.
-
-```bash
-gh attestation verify oci://ghcr.io/arzuparreta/soundsible:latest --repo Arzuparreta/soundsible
-```
-
-A tag can be available before its signing job succeeds. If verification reports
-no attestation, check the `attest_image` job in the corresponding CI run and
-retry once it succeeds.
+Prebuilt multi-architecture images (`linux/amd64` and `linux/arm64`) are published to GitHub Container Registry with FFmpeg, Python dependencies, the compiled web player, and the Auto DJ beat model baked in — ready for servers, NAS boxes, Raspberry Pi, and Apple Silicon Macs.
 
 ## Quick start
 
-Choose a permanent folder for Soundsible and open a terminal there. The first
-command saves `compose.yaml` in that folder. Keep it there so you can use
-Compose to manage Soundsible later.
+Choose a permanent directory for Soundsible and open a terminal there. The first command saves `compose.yaml` in that directory; keep it there so you can manage Soundsible with Compose later.
 
 ```bash
 curl -O https://raw.githubusercontent.com/Arzuparreta/soundsible/main/compose.yaml
@@ -38,7 +14,11 @@ docker compose up -d
 docker compose ps
 ```
 
-Or without Compose at all:
+When the service reports `healthy`, open **<http://localhost:5005/player/>**.
+The first boot creates a local provider configuration for `/music`. Later boots
+reuse `/config/config.json` and never replace it.
+
+Or run without Compose:
 
 ```bash
 docker run -d --name soundsible \
@@ -54,9 +34,23 @@ docker run -d --name soundsible \
 To pin a release, or to follow `main` with `edge`, set `SOUNDSIBLE_TAG` in a
 `.env` file beside `compose.yaml`, or name the tag directly in `docker run`.
 
-When the service reports `healthy`, open <http://localhost:5005/player/>.
-The first boot creates a local provider configuration for `/music`. Later boots
-reuse `/config/config.json` and never replace it.
+### Image tags and verification
+
+| Tag | What it is |
+| --- | --- |
+| `ghcr.io/arzuparreta/soundsible:latest` | The most recent tagged release (default). |
+| `ghcr.io/arzuparreta/soundsible:edge` | Every commit that lands on `main`: changes before they are released. |
+| `ghcr.io/arzuparreta/soundsible:X.Y.Z` · `:X.Y` | A specific release, pinned. |
+
+GitHub Actions signs each image digest after publishing. Verify a tag or digest with the GitHub CLI:
+
+```bash
+gh attestation verify oci://ghcr.io/arzuparreta/soundsible:latest --repo Arzuparreta/soundsible
+```
+
+A tag can appear briefly before its signing job finishes; if verification reports no attestation, wait for the `attest_image` job in CI and retry.
+
+### Named volumes
 
 The default stack uses five named volumes. With the default Compose project
 name, Docker stores them as `soundsible_soundsible-*`:
@@ -103,7 +97,7 @@ seeded the configuration and data volumes. Use fresh volumes. If there is
 already a Docker installation on the host, give the migration a distinct
 project name and use it for each Compose command.
 
-1. In the Compose file, [bind your existing music folder](#use-an-existing-host-library)
+1. In the Compose file, [bind your existing music directory](#use-an-existing-host-library)
    and set `SOUNDSIBLE_CONTAINER_AUTO_CONFIGURE: "false"` under the service's
    `environment`. Keep the same published host port if clients or a reverse
    proxy already use it. Carry over any environment settings your native service
@@ -112,7 +106,7 @@ project name and use it for each Compose command.
 2. Stop the native engine and any separate downloader or sync jobs. For a
    native installation using the systemd unit from the install guide, run
    `sudo systemctl stop soundsible.service`. Keep the original configuration and
-   data directories, and back up the music folder separately if it holds your
+   data directories, and back up the music directory separately if it holds your
    only copy of the audio.
 3. From the native Soundsible checkout, with its Python environment active,
    create a verified backup and a separate copy to prepare for the container.
@@ -136,9 +130,9 @@ project name and use it for each Compose command.
    to host files, such as a custom cookies path.
 
    Scanned tracks already in your library can have absolute paths in SQLite.
-   Mount their folders at the original absolute paths inside the container and
-   keep those paths in the watch folders. If the scanned tracks are under the
-   main music folder, bind that folder at its original path as well and set
+   Mount their directories at the original absolute paths inside the container and
+   keep those paths in `watch_folders`. If the scanned tracks are under the
+   main music directory, bind that directory at its original path as well and set
    both `SOUNDSIBLE_MUSIC_DIR` and `OUTPUT_DIR` in the service environment to
    that path. Keep the original music paths in the restored settings in that
    case. This preserves the paths SQLite already has.
@@ -233,7 +227,7 @@ instead of waiting for the next check, which runs at most once every 8 hours. A
 container cannot replace its own image, so the update itself is the command
 below.
 
-Run these commands from the folder where you saved `compose.yaml`.
+Run these commands from the directory where you saved `compose.yaml`.
 
 To update to the newest image for your configured tag, run
 

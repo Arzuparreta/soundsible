@@ -1,163 +1,55 @@
-<div align="center">
+<h1><img src="branding/logo-app-rounded.png" alt="" width="34" align="absmiddle">&nbsp; Soundsible</h1>
 
-# Soundsible
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE) [![Release](https://img.shields.io/github/v/release/Arzuparreta/soundsible?style=flat-square)](https://github.com/Arzuparreta/soundsible/releases) [![Docker](https://img.shields.io/badge/docker-amd64%20%C2%B7%20arm64-2496ED?style=flat-square)](docs/DOCKER.md)
 
-<img src="branding/logo-app-rounded.png" alt="" width="96">
+A free, self-hosted music experience with everything baked into a single service. Stream or download from YouTube and YouTube Music, with on-server discovery and automatic beat-matched DJ sets — no subscription and no account on any third-party service.
 
-**Free, self-hosted music experience with everything baked on a single service**
+**Learn more in the [documentation](docs/README.md) · [FAQ](docs/FAQ.md) · [Website](https://arzuparreta.github.io/soundsible.github.io)**
 
-[Install](#install) · [Devices](#devices-roadmap) · [FAQ](#faq) · [Documentation](#documentation) · [Website](https://arzuparreta.github.io/soundsible.github.io)
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/demo-light.gif"><img src="docs/images/demo-dark.gif" alt="Soundsible demo showing search and instant playback, endless autoplay queue, synced lyrics, Auto DJ mode, and the mobile interface" width="100%"></picture>
 
-</div>
-
-Soundsible is an end to end self hosted solution to replace paid streaming. It searches YouTube with yt-dlp and delivers the whole Spotify-like experience around that. It needs no
-streaming subscription and no account with any service, and it is free and
-open source (MIT).
-
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/readme-light.png"><img src="docs/images/readme-dark.png" alt="Soundsible desktop library with the player docked on the right, and the mobile music library overlapping the right side of the Songs list" width="100%"></picture>
-
-<details>
-<summary>More screenshots: search, library and mobile lyrics</summary>
-
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/screenshots/light/desktop-search.webp"><img src="docs/images/screenshots/dark/desktop-search.webp" alt="Search results for an artist, their songs and albums" width="49%"></picture>
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/screenshots/light/desktop-library.webp"><img src="docs/images/screenshots/dark/desktop-library.webp" alt="Music library on desktop" width="49%"></picture>
-<br>
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/screenshots/light/mobile-library.webp"><img src="docs/images/screenshots/dark/mobile-library.webp" alt="Music library on a phone" width="32%"></picture>
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/screenshots/light/mobile-now-playing.webp"><img src="docs/images/screenshots/dark/mobile-now-playing.webp" alt="Mobile player showing time-synced lyrics" width="32%"></picture>
-
-</details>
-
-<sub>The music in the screenshots is CC BY, from Jamendo: [credits](ui_web/showcase/CREDITS.md).</sub>
+<sub>The music shown is CC BY from Jamendo: [credits](ui_web/showcase/CREDITS.md).</sub>
 
 ## How it works
 
-- **Server -** The Soundsible engine. It searches, downloads, stores your
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/how-it-works-light.svg"><img src="docs/images/how-it-works-dark.svg" alt="Sources (YouTube, YT Music, podcasts, or local files) flow into your self-hosted Soundsible server and out to your devices (Browser/PWA, Windows app, Android app, or OpenSubsonic clients)" width="100%"></picture>
 
-  library and serves the player
-- **Clients -** PWA, native android is an alpha
-- **Sources -** YT and YT Music, played straight away or
+## Get started
 
-  downloaded to the server
-- **Your data -**  Library, playlists, favourites, history and recommendations
-
-  stay on your server, separately for each account
-
-## Features
-
-| | |
-| --- | --- |
-| **Search and play** | Search YouTube and YouTube Music, or paste a link. Play a result at once, save it to your library to stream later, or download it to the server |
-| **Endless autoplay** | Autoplay continues when your queue ends; Radio plays endlessly from one song. Recommendations learn from your listening, on your server only, and can be turned off. |
-| **Recommendations engine** | Recommendations learn from your listening, on your server only, and can be turned off. |
-| **DJ mode** (beta) | Plays an automatic mixed set: it measures each song's tempo, beat grid and key and blends between them. [DJ guide](docs/AUTO_MODE.md) |
-| **Lyrics** | Wide lyrics coverage with a range of open source providers |
-| **Podcasts** | Search, explore charts by country, subscribe and play episodes. |
-| **Scrobbling** | Reports what you listen to, from any device, to ListenBrainz, Last.fm or Maloja. Off until you connect one. [Scrobbling guide](docs/SCROBBLING.md) |
-| **Import** | Bring playlists and saved songs from Spotify or Apple Music exports; Soundsible finds each song. [Import guide](docs/MUSIC_MIGRATION.md) |
-| **Live** | Broadcasts what you are playing to a public web room anyone can open without an account. [Live guide](docs/LIVE.md) |
-| **Accounts** | Each person gets their own library, playlists, queue and history. Files are shared, so nothing downloads twice. |
-| **Languages** | English, Spanish, French and Chinese. |
-
-## Devices roadmap
-
-| Device | How you listen | Status |
-| --- | --- | --- |
-| **Any browser** | Through the webapp or PWA |
-| **Windows 11** (x64, ARM64) | [Desktop app](docs/DESKTOP_BETA.md) that runs the server on that PC, or connects to one you already run. | Beta. Unsigned, so Windows warns about an unknown publisher. |
-| **Android** | APK attached to every [release](https://github.com/Arzuparreta/soundsible/releases); [install notes](docs/ANDROID_ALPHA.md). Offline copies and Android Auto. | Alpha. Tested on an emulator; Bluetooth and individual cars unverified. Manual updates. |
-| **iPhone / iPad** | A [native app](docs/IOS.md) exists but has never been run on a real device, I need contributors that want to port it. | Native app unverified. |
-| **Other music apps** | Any app through [OpenSubsonic](docs/OPENSUBSONIC.md) can play your library but search, downloads and DJ stay cannot be used through. | Depends on the app. |
-| **macOS, Linux** | No app: run the server natively or with Docker and use the browser/PWA. | — |
-
-## Install
-
-| You want to run it on… | Use |
-| --- | --- |
-| A server, NAS or Raspberry Pi | [Docker](docs/DOCKER.md) — prebuilt images for amd64 and arm64. |
-| Linux, macOS or Windows, from source | [Native install](docs/INSTALL.md#2-install-on-your-computer) — Python, Node.js and FFmpeg. |
-| Windows, without a terminal | The [desktop app](docs/DESKTOP_BETA.md) installer from the [releases](https://github.com/Arzuparreta/soundsible/releases). |
-
-The quickest start, with Docker:
+**Docker** (recommended — Linux, macOS, NAS, Raspberry Pi):
 
 ```bash
 curl -O https://raw.githubusercontent.com/Arzuparreta/soundsible/main/compose.yaml
 docker compose up -d
 ```
 
-Then open **<http://localhost:5005/player/>**, or the server's address from
-another device on your network. A native install starts with
-`python3 run.py`, which opens a setup page once; the
-[install guide](docs/INSTALL.md#ways-to-run-it) covers running it as a
-background service.
+Then open **<http://localhost:5005/player/>** (or your server's address from any phone or browser on your network).
 
-## FAQ
+**From source** (Python 3.11+, Node.js, FFmpeg):
 
-**Do I need a computer switched on all the time?**
-The server has to be running while you listen. That can be the computer in
-front of you, or an always-on machine such as a NAS, a Raspberry Pi or a VPS.
+```bash
+git clone https://github.com/Arzuparreta/soundsible.git && cd soundsible
+cd ui_web && npm ci && cd ..
+python3 run.py
+```
 
-**Can I listen away from home?**
-Yes. The recommended way is [Tailscale](docs/INSTALL.md#4-remote-access-over-tailscale),
-a private network between your devices. Do not expose the server directly to
-the internet.
+**Windows 11 desktop app** (beta): download the installer from [Releases](https://github.com/Arzuparreta/soundsible/releases) — runs the server locally or connects to one you already run ([details](docs/DESKTOP_BETA.md)).
 
-**Does it work offline?**
-Only in the Android app, for songs you mark **Available offline**. The browser
-player and the Windows app need the server. Some
-[OpenSubsonic apps](docs/OPENSUBSONIC.md) have offline modes of their own.
+More setup options: [`systemd` service](docs/INSTALL.md#run-it-as-a-systemd-service) · [existing music directory](docs/DOCKER.md#use-an-existing-host-library) · [Tailscale remote access](docs/INSTALL.md#4-remote-access-over-tailscale) · [VPS relay](docs/VPS_RELAY.md) · full [Docker](docs/DOCKER.md) and [native install](docs/INSTALL.md) guides.
 
-**What is the sound quality?**
-Music from YouTube has YouTube's lossy quality (Opus or AAC); downloads keep
-that stream or convert it to MP3, as set in **Settings → Downloads**. Your own
-files play as they are, FLAC included.
+## Beyond a music player
 
-**Can I keep my Spotify or Apple Music playlists?**
-Yes: request your data export from the service and import it. The export holds
-song names, not audio, so Soundsible will look up for each song.
-[Import guide](docs/MUSIC_MIGRATION.md)
+| | |
+| --- | --- |
+| **Auto DJ (beta)** | Measures each song's tempo, beat grid, and key to mix a continuous set across two decks. [DJ guide](docs/AUTO_MODE.md) |
+| **Bring your library** | Import Spotify or Apple Music exports, or point at an existing local music directory (FLAC included). [Import guide](docs/MUSIC_MIGRATION.md) |
+| **Devices & Live rooms** | Control playback across your devices, listen offline on Android (alpha), or broadcast a public room without accounts. [Devices](docs/DEVICES.md) · [Live](docs/LIVE.md) |
+| **On-server discovery** | Endless Autoplay and Radio learn strictly on your server, per account, with optional [scrobbling](docs/SCROBBLING.md). |
 
-**Can my family use it?**
-Yes. Add accounts in **Settings**; each person has their own library and
-history. Adding a second account turns on sign-in.
-[Accounts](docs/CONFIGURATION.md#6-accounts-multi-user)
+## Your data & privacy
 
-**What leaves my server?**
-The requests it needs to work: searches and streams to YouTube, search
-suggestions (the text you type) to Google, song and artist lookups to Deezer
-and MusicBrainz, lyrics to LRCLIB and lrc.red, podcast searches to Apple, and podcast feeds
-and episodes to each show's own host. If you turn on automatic downloader updates,
-those come from PyPI. Your listening history and recommendation profile stay on
-the server and are never uploaded, unless you connect a
-[scrobbling](docs/SCROBBLING.md) service. Live goes through a relay run by the project, or your own,
-and can be turned off.
-[Privacy](docs/TELEMETRY_PRIVACY.md) · [Settings](docs/CONFIGURATION.md#features)
+Your library, accounts, playlists, listening history, and recommendation profile stay on your server. Soundsible only makes the external requests needed to work (YouTube for search and audio, LRCLIB and lrc.red for lyrics, Deezer and MusicBrainz for metadata, and Apple for podcast search); scrobbling and Live rooms stay off until you enable them. See [Privacy](docs/TELEMETRY_PRIVACY.md) and [Legal & acceptable use](docs/LEGAL.md).
 
-**Is it legal?**
-Soundsible is a tool; what you download and share is your responsibility.
-Use music you have the right to use. [Legal & acceptable use](docs/LEGAL.md)
+## Feedback & contributing
 
-**What if YouTube changes something?**
-Downloads rely on [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Soundsible
-can keep up to date. On a VPS, YouTube often blocks datacenter addresses:
-see [cookies](docs/CONFIGURATION.md#youtube-cookies) and the
-[residential relay](docs/VPS_RELAY.md).
-
-**Who makes it?**
-[Arzuparreta](https://github.com/Arzuparreta), a musician and software engineer. The
-[roadmap](docs/ROADMAP.md) lists what is planned and what is out of scope —
-there is no hosted version.
-
-## Documentation
-
-| Set up | Use | Fix and extend |
-| --- | --- | --- |
-| [Native install](docs/INSTALL.md) | [DJ mode](docs/AUTO_MODE.md) | [Download problems](docs/troubleshooting-yt-dlp-formats.md) |
-| [Docker](docs/DOCKER.md) | [Live](docs/LIVE.md) | [Developer documentation](docs/internal/README.md) |
-| [Windows app](docs/DESKTOP_BETA.md) | [Import from Spotify / Apple Music](docs/MUSIC_MIGRATION.md) | [Architecture](docs/internal/ARCHITECTURE.md) |
-| [Android app](docs/ANDROID_ALPHA.md) | [OpenSubsonic apps](docs/OPENSUBSONIC.md) | [Contributing](CONTRIBUTING.md) |
-| | [Scrobbling](docs/SCROBBLING.md) | |
-| [Settings & environment](docs/CONFIGURATION.md) | [Privacy](docs/TELEMETRY_PRIVACY.md) | [Security policy](SECURITY.md) |
-| [VPS relay](docs/VPS_RELAY.md) | [Roadmap](docs/ROADMAP.md) | [All guides](docs/README.md) |
-
-[Report a problem](https://github.com/Arzuparreta/soundsible/issues) ·
-[MIT licence](LICENSE) · [Legal & acceptable use](docs/LEGAL.md)
+Found a bug or want to help (including testing the unverified [iOS port](docs/IOS.md))? Open a [GitHub issue](https://github.com/Arzuparreta/soundsible/issues), browse the [FAQ](docs/FAQ.md) and [Roadmap](docs/ROADMAP.md), or read [Contributing](CONTRIBUTING.md) and our [security policy](SECURITY.md).

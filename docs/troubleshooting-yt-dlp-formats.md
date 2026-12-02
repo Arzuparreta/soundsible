@@ -1,5 +1,7 @@
 # Download troubleshooting
 
+[Back to guides](README.md)
+
 Soundsible searches and downloads through [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 When a download fails, the reason is in the engine's log:
 

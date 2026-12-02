@@ -1,5 +1,7 @@
 # Roadmap
 
+[Back to guides](README.md)
+
 Soundsible is a self-hosted music service for discovering, listening to,
 keeping, organising, mixing and sharing music through its own connected
 clients. The server holds your library and listening profile; the clients

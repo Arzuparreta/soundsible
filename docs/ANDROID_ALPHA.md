@@ -1,5 +1,7 @@
 # Soundsible Android alpha
 
+[Back to guides](README.md)
+
 Android client for your Soundsible server: library, search/acquisition,
 playlists, podcasts, Radio/Autoplay, NORMAL, DJ with native mixing, Live,
 Android Auto and explicit offline copies of music.

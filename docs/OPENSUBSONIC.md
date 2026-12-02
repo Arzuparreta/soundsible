@@ -1,5 +1,7 @@
 # OpenSubsonic
 
+[Back to guides](README.md)
+
 OpenSubsonic is Soundsible's optional compatibility interface for other music
 apps. It serves the same music library through `/rest`, while Soundsible's own
 clients remain the focus for discovery, listening, acquisition and DJ.

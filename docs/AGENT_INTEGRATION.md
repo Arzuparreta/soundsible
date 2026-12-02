@@ -1,5 +1,7 @@
 # Soundsible Agent Integration Guide
 
+[Back to guides](README.md)
+
 This guide is for OpenClaw, Hermes agents, local assistants, and agent skills that need to control a running Soundsible Station Engine.
 
 Soundsible is not a cloud music API. It is a self-hosted Station Engine, usually at:

@@ -1,5 +1,7 @@
 # Scrobbling
 
+[Back to guides](README.md)
+
 Soundsible can report each song you listen to, to **ListenBrainz**, **Last.fm**
 and **Maloja**. It is off until you connect a service, and each account
 connects its own.
