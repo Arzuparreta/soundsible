@@ -4,6 +4,7 @@ import { ArtworkSurface } from '../design/Artwork';
 import { IconButton } from '../design/Control';
 import { ROW_ARTWORK, podcastArtwork } from '../lib/podcastArtwork';
 import type { DownloadQueueItem } from '../types/download';
+import { downloadPercent } from '../lib/downloadProgress';
 import styles from '../routes/Downloads.module.css';
 
 function titleOf(i: DownloadQueueItem): string {
@@ -28,9 +29,7 @@ interface ProgressView {
 /** Mirrors the legacy `getDownloadProgressView`, in Spanish. */
 function progressView(i: DownloadQueueItem): ProgressView {
   const failed = i.status === 'failed' || i.status === 'interrupted';
-  const raw = Number(i.progress_percent);
-  const hasPct = i.progress_percent != null && Number.isFinite(raw);
-  const percent = hasPct ? Math.min(100, Math.max(0, raw)) : null;
+  const percent = downloadPercent(i);
   const indeterminate = i.status === 'downloading' && percent == null;
 
   let phaseLabel: string;

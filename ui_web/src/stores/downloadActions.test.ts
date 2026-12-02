@@ -7,7 +7,7 @@ import type { SavedEntry } from '../types/music';
 vi.mock('../lib/api', () => ({ api: { resolveCatalogItem: vi.fn(), enqueueDownload: vi.fn(), clearFailedDownloads: vi.fn(), emitDiscoveryEvent: vi.fn() } }));
 vi.mock('../lib/toast', () => ({ toast: { info: vi.fn(), error: vi.fn(), loading: () => ({ update: vi.fn(), dismiss: vi.fn() }) } }));
 vi.mock('../lib/i18n', () => ({ t: (key: string) => key }));
-vi.mock('./core', () => ({ state: { library: [], downloads: { queue: [] } }, setState: vi.fn() }));
+vi.mock('./core', () => ({ state: { library: [], downloads: { queue: [], landing: [] } }, setState: vi.fn() }));
 
 import { createDownloadActions } from './downloadActions';
 

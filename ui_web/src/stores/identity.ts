@@ -6,6 +6,7 @@ import { isMusicTrack } from '../lib/track';
 import { createMemo, createRoot, createSignal } from 'solid-js';
 
 import { state } from './core';
+import { downloadInFlight } from './downloads';
 import { controlledPlayback } from './remoteLink';
 import {
   buildIdentityIndex,
@@ -22,6 +23,7 @@ import { buildSavedIdentityIndex, savedEntryInIndex, savedToTrack } from '../lib
 import { musicLibraryRows } from '../lib/musicLibrary';
 import { futureEntries } from '../lib/playbackQueue';
 import type { CatalogItem, SavedEntry, SearchResult, Track } from '../types/music';
+import type { DownloadQueueItem } from '../types/download';
 
 /** A saved song and the track it currently resolves to. */
 export interface SavedRow {
@@ -238,23 +240,14 @@ export function savedEntryForKeys(keys: string[]): SavedEntry | null {
   return savedEntryInIndex(identity.savedIdentityIndex(), withLinkedKeys(keys, catalogLinks()));
 }
 
-/** Is a download for this song in flight? Keyed off the video id, which is what
- * the downloader queue speaks — a failed or interrupted item is not in flight,
- * so its row offers the arrow again rather than spinning forever. */
-export function isDownloadingKeys(keys: string[]): boolean {
-  const videoIds = new Set(
-    withLinkedKeys(keys, catalogLinks())
-      .filter((key) => key.startsWith('yt:'))
-      .map((key) => key.slice(3)),
-  );
-  if (!videoIds.size) return false;
-  return state.downloads.queue.some(
-    (item) =>
-      !!item.video_id &&
-      videoIds.has(item.video_id) &&
-      item.status !== 'failed' &&
-      item.status !== 'interrupted',
-  );
+/** The download this song is waiting on, if one is in flight. The queue
+ * speaks video ids, so a catalog row finds its download through the video it
+ * was resolved to. */
+export function downloadForKeys(keys: string[]): DownloadQueueItem | null {
+  for (const key of withLinkedKeys(keys, catalogLinks())) {
+    if (!key.startsWith('yt:')) continue;
+    const item = downloadInFlight(key);
+    if (item) return item;
+  }
+  return null;
 }
-
-export const isDownloadingTrack = (track: Track): boolean => isDownloadingKeys(trackKeys(track));

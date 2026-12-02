@@ -3,7 +3,8 @@ import { type MenuAction, type ActionMenuOptions } from './ActionMenu';
 import { openContextMenu } from '../lib/contextMenu';
 import type { Track } from '../types/music';
 import type { ContextTrack } from '../lib/playbackQueue';
-import { actions, isDownloadingTrack, isFavouriteTrack, isSavedTrack, state } from '../stores';
+import { actions, isFavouriteTrack, isSavedTrack, state } from '../stores';
+import { songStatus } from '../lib/songStatus';
 import { player } from '../stores/player';
 import { savedFromTrack } from '../lib/saved';
 import { shareTrack } from '../lib/share';
@@ -172,7 +173,7 @@ export function buildTrackMenu(track: Track, ctx: TrackMenuContext = {}): MenuAc
       });
     }
     if (!alreadyOnDisk) {
-      if (isDownloadingTrack(track)) {
+      if (songStatus(() => entry.keys).download) {
         list.push({ icon: icons.download(), label: t('trackActions.downloading'), disabled: true, onSelect: () => {} });
       } else {
         list.push({

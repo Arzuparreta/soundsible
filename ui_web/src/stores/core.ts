@@ -68,6 +68,10 @@ export interface DownloadsState {
   isProcessing: boolean;
   /** Ephemeral "just finished" entries, auto-expired ~5s after completion. */
   recent: CompletedDownload[];
+  /** Finished downloads whose file the library has not listed yet. A song
+   * stays "downloading" through this gap instead of offering ⬇ again for the
+   * moment between the engine's `completed` event and the library refresh. */
+  landing: DownloadQueueItem[];
 }
 
 export interface PlaybackState {
@@ -288,6 +292,7 @@ function initialState(): AppState {
     queue: [],
     isProcessing: false,
     recent: [],
+    landing: [],
   },
   };
 }

@@ -12,10 +12,6 @@
   animation-play-state: var(--decorative-animation-state, running);
 }
 
-.download {
-  border-top-color: var(--download-ink);
-}
-
 /* On a filled accent surface the hairline ring disappears — invert it. */
 .onAccent {
   border-color: color-mix(in srgb, var(--ink-on-accent) 35%, transparent);

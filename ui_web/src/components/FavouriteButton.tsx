@@ -1,6 +1,7 @@
 import { createMemo } from 'solid-js';
-import { actions, isFavouriteKeys } from '../stores';
+import { actions } from '../stores';
 import { t } from '../lib/i18n';
+import { songStatus } from '../lib/songStatus';
 import type { SavedEntry } from '../types/music';
 import styles from './FavouriteButton.module.css';
 
@@ -30,8 +31,8 @@ export interface FavouriteButtonProps {
  * and the downloaded file alike.
  */
 export function FavouriteButton(props: FavouriteButtonProps) {
-  const keys = () => props.keys ?? props.favourite?.keys ?? [];
-  const saved = createMemo(() => isFavouriteKeys(keys()));
+  const song = songStatus(() => props.keys ?? props.favourite?.keys ?? []);
+  const saved = createMemo(() => song.favourite);
   const label = () => (saved() ? t('trackActions.removeFav') : t('trackActions.addFav'));
 
   return (

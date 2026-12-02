@@ -21,7 +21,7 @@ import { visualPreferenceActions } from './visualPreferences';
 export * from './core';
 export * from './identity';
 export { beginLibraryEdit, endLibraryEdit, invalidateLibrarySync, syncLibrary, syncLibrarySoon } from './library';
-export { addRecentCompleted, applyDownloadEvent, downloadCounts } from './downloads';
+export { addRecentCompleted, applyDownloadEvent, downloadCounts, downloadForEpisode } from './downloads';
 function createClient() {
   const lifetime = new RuntimeLifetime();
   let ownsWebAudio = false;

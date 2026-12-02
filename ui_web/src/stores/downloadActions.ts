@@ -7,7 +7,7 @@ import { trackKeys } from "../lib/playbackIdentity";
 import { t as tr } from "../lib/i18n";
 import type { Track, SavedEntry } from "../types/music";
 import { state, setState } from "./core";
-import { beginQueueSnapshot } from "./downloads";
+import { beginQueueSnapshot, downloadInFlight } from "./downloads";
 import type { PlayerActions } from "./contracts";
 export interface DownloadActionsPorts {
   actions: Pick<PlayerActions, 'downloadTrack' | 'loadDownloads'>;
@@ -38,7 +38,7 @@ export function createDownloadActions(ports: DownloadActionsPorts, lifetime: Run
         toast.info(tr('toast.alreadyInLibrary'));
         return;
       }
-      const alreadyDownloading = state.downloads.queue.some(i => i.video_id === track.id && i.status !== 'failed' && i.status !== 'interrupted');
+      const alreadyDownloading = downloadInFlight(`yt:${track.id}`) !== null;
       if (alreadyDownloading) {
         toast.info(tr('toast.alreadyInDownloadsQueue'));
         return;

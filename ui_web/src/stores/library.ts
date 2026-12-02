@@ -23,6 +23,9 @@ let collectionRevision: string | undefined;
 let catalogRevision: string | undefined;
 let catalogSync: Promise<boolean> | undefined;
 let coalesceTimer: ReturnType<typeof setTimeout> | undefined;
+/** Callers of `syncLibrarySoon` whose refresh has not run yet. A cancelled
+ * refresh settles them too: nothing will answer them later. */
+const soonWaiters: Array<() => void> = [];
 /** Replies that replaced library data; `endLibraryEdit` compares against it. */
 let applied = 0;
 /** A local edit abandoned a sync that nothing has restarted yet. */
@@ -56,6 +59,7 @@ export function invalidateLibrarySync(): void {
   owed = false;
   if (coalesceTimer) clearTimeout(coalesceTimer);
   coalesceTimer = undefined;
+  settleSoonWaiters();
   // The catalog is a projection of the same manifest, so a reply that is wrong
   // for one is wrong for the other.
   invalidateCatalogSync();
@@ -238,10 +242,17 @@ async function syncOnce(): Promise<void> {
  * event — where being a second late costs nothing and refetching per event
  * costs a full library payload and index rebuild each time.
  */
-export function syncLibrarySoon(): void {
+export function syncLibrarySoon(): Promise<void> {
   if (coalesceTimer) clearTimeout(coalesceTimer);
+  const settled = new Promise<void>((resolve) => soonWaiters.push(resolve));
   coalesceTimer = setTimeout(() => {
     coalesceTimer = undefined;
-    void syncLibrary();
+    const waiting = soonWaiters.splice(0);
+    void syncLibrary().finally(() => { for (const resolve of waiting) resolve(); });
   }, COALESCE_MS);
+  return settled;
+}
+
+function settleSoonWaiters(): void {
+  for (const resolve of soonWaiters.splice(0)) resolve();
 }
