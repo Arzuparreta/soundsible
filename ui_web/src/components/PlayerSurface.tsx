@@ -25,7 +25,7 @@ import { SeamReset } from './SeamReset';
 import { attachSurfaceSwipe } from '../lib/surfaceSwipe';
 import { Control } from '../design/Control';
 import { connectLabel, openConnect } from './DeviceSheet';
-import { OutputDeviceIcon } from './icons';
+import { ChevronDownIcon, OutputDeviceIcon } from './icons';
 import { StageBackdrop } from './StageBackdrop';
 import { PlayerCompactDock } from './PlayerCompactDock';
 import { PlayerMiniHeader } from './PlayerMiniHeader';
@@ -58,7 +58,7 @@ const CompactLyrics = deferredComponent<NonNullable<Parameters<typeof import('./
    in the mobile layout the queue rows *are* full-width buttons, so excluding
    them left most of the surface unswipeable. A tap never
    activates the gesture, and once it does the browser cancels the click. */
-const SWIPE_EXCLUDED = 'input, textarea, select, [data-rail], [data-lyrics-scroll], [role="slider"], [data-no-surface-swipe]';
+const SWIPE_EXCLUDED = 'input, textarea, select, [data-rail], [data-lyrics-scroll], [role="slider"], [role="separator"], [data-no-surface-swipe]';
 /** Arrow keys move the docked column's edge by this much. */
 const DOCK_KEY_STEP = 24;
 type PlayerPanel = NowPlayingMobilePanel | AutoModePanelId;
@@ -481,9 +481,7 @@ export function PlayerSurface() {
               aria-label={t('common.close')}
               onClick={() => closeSurface()}
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-                <path d="m6 9 6 6 6-6" />
-              </svg>
+              <ChevronDownIcon />
             </button>
           </div>
         </div>

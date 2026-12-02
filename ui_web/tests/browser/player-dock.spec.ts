@@ -283,7 +283,7 @@ test.describe('player motion', () => {
 
   test('both presentations descend toward the footer and release the animation when done', async ({ page }) => {
     await openMusicPlayer(page);
-    const surface = page.locator('[data-player-stage][data-surface-swipe]');
+    const surface = page.locator('[data-player-stage]');
     const close = surface.getByRole('button', { name: 'Cerrar', exact: true });
     const miniPlayer = page.locator('[data-omni-player]').getByRole('button', { name: /^NORMAL:/ });
 
@@ -315,7 +315,7 @@ test.describe('player motion', () => {
 
   test('reopening reverses the exit from the current position and reduced motion settles immediately', async ({ page }) => {
     await openMusicPlayer(page);
-    const surface = page.locator('[data-player-stage][data-surface-swipe]');
+    const surface = page.locator('[data-player-stage]');
     await expect(surface).not.toHaveAttribute('data-surface-animating', '');
     await surface.getByRole('button', { name: 'Pantalla completa', exact: true }).click();
     await expect(page.locator('#app')).toBeHidden();

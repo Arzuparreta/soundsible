@@ -111,7 +111,6 @@ export function attachSurfaceSwipe(element: HTMLElement, options: {
   };
 
   const lease = createTouchMoveLease(element, move);
-  element.dataset.surfaceSwipe = '';
   element.addEventListener('touchstart', start, { passive: true });
   element.addEventListener('touchend', end, { passive: true });
   element.addEventListener('touchcancel', settle, { passive: true });

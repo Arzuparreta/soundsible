@@ -55,7 +55,8 @@ export function createDismissSwipe(
   let captured = false;
   let startMain = 0;
   let startCross = 0;
-  let startTime = 0;
+  let previousMain = 0;
+  let previousTime = 0;
   let lastMain = 0;
   let lastTime = 0;
   let offset = 0;
@@ -71,7 +72,8 @@ export function createDismissSwipe(
     captured = false;
     startMain = main;
     startCross = cross;
-    startTime = time;
+    previousMain = main;
+    previousTime = time;
     lastMain = main;
     lastTime = time;
     offset = 0;
@@ -100,14 +102,18 @@ export function createDismissSwipe(
     }
 
     offset = Math.max(0, travel);
+    previousMain = lastMain;
+    previousTime = lastTime;
     lastMain = main;
     lastTime = time;
     return { captured, offset };
   };
 
   const end = (time: number): DismissSwipeEnd => {
-    const duration = Math.max(1, time - Math.max(startTime, lastTime - 80));
-    const velocity = captured ? Math.max(0, (lastMain - startMain) / duration) : 0;
+    // Measure the last segment, including any pause before the finger lifts.
+    // Dividing the entire drag by a short window made a slow drag read as a flick.
+    const duration = Math.max(1, time - previousTime);
+    const velocity = captured ? Math.max(0, (lastMain - previousMain) / duration) : 0;
     const dismiss = captured
       && (offset > commitDistance || (offset > FLICK_DISTANCE && velocity > FLICK_VELOCITY));
     const result = { captured, offset, dismiss, velocity };

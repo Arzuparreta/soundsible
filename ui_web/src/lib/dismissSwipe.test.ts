@@ -35,7 +35,7 @@ describe('dismiss swipe', () => {
     const slow = createDismissSwipe('down');
     slow.begin(0, 0, 0, armed);
     slow.move(0, 8, 100);
-    slow.move(0, 40, 800);
+    slow.move(0, 60, 800);
     expect(slow.end(810).dismiss).toBe(false);
 
     const tap = createDismissSwipe('down');
@@ -48,6 +48,18 @@ describe('dismiss swipe', () => {
     // Having refused the gesture it stays refused, even if the finger comes back.
     expect(upward.move(0, 400, 32).captured).toBe(false);
     expect(upward.end(40).dismiss).toBe(false);
+  });
+
+  it('lets a late flick finish a slow drag and treats a paused release as a drag', () => {
+    const gesture = createDismissSwipe('down');
+    gesture.begin(0, 0, 0, armed);
+    gesture.move(0, 20, 600);
+    gesture.move(0, 50, 630);
+    expect(gesture.end(635).dismiss).toBe(true);
+
+    gesture.begin(0, 0, 0, armed);
+    gesture.move(0, 50, 30);
+    expect(gesture.end(240).dismiss).toBe(false);
   });
 
   it('hands a sideways drag back to whatever is under the finger', () => {
