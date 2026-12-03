@@ -3,14 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArtistLinks, AlbumLink } from './MusicLinks';
 import { MusicListRow } from './MusicListRow';
 import { albumMusic, catalogMusic, registerMusicNavigator, trackMusic } from '../lib/musicNavigation';
-import { state, setState, setNowPlayingOpen, nowPlayingOpen } from '../stores';
+import { setState, setNowPlayingOpen, nowPlayingOpen } from '../stores';
 import { buildTrackMenu } from './trackActions';
 import { buildEntryMenu } from './entryActions';
 import { t } from '../lib/i18n';
 
+let mobile = true;
+vi.mock('../lib/listLayout', () => ({ mobileListLayout: () => mobile }));
+
 const navigate = vi.fn();
 let unregister: () => void;
-beforeEach(() => { unregister = registerMusicNavigator(navigate); navigate.mockClear(); setNowPlayingOpen(false); });
+beforeEach(() => { mobile = true; unregister = registerMusicNavigator(navigate); navigate.mockClear(); setNowPlayingOpen(false); });
 afterEach(() => { cleanup(); unregister(); });
 
 describe('music navigation', () => {
@@ -27,20 +30,26 @@ describe('music navigation', () => {
     expect(screen.getByRole('link')).toHaveAttribute('href', '#/artist/Earth%2C%20Wind%20%26%20Fire?view=discover&deezer_id=42');
   });
 
-  it('navigates independently from playback and closes Now Playing without changing its session', () => {
-    const play = vi.fn(); const menu = vi.fn();
-    const playback = JSON.stringify(state.playback); const auto = JSON.stringify(state.autoMode);
-    setNowPlayingOpen(true);
-    const { container } = render(() => <MusicListRow title="Song" subtitle="Artist" seed="song"
-      music={{ artist: 'Artist', view: 'library' }} onActivate={play} onMenu={menu} />);
-    expect(container.querySelector('button a, a a, [role="button"] a')).toBeNull();
-    fireEvent.click(screen.getByRole('link', { name: 'Artist' }));
-    expect(navigate).toHaveBeenCalledWith('/artist/Artist?view=library');
-    expect(nowPlayingOpen()).toBe(false);
-    expect(play).not.toHaveBeenCalled(); expect(menu).not.toHaveBeenCalled();
-    expect(JSON.stringify(state.playback)).toBe(playback); expect(JSON.stringify(state.autoMode)).toBe(auto);
-    fireEvent.click(screen.getByRole('button', { name: 'Song — Artist' }));
+  it('includes every credited performer inside the mobile playback button', () => {
+    const play = vi.fn();
+    render(() => <MusicListRow title="Song" seed="song"
+      music={{ artist: 'First', artists: ['First', 'Second'], view: 'library' }} onActivate={play} />);
+    const credit = screen.getByText('First, Second');
+    expect(screen.getByRole('button', { name: 'Song — First, Second' })).toContainElement(credit);
+    fireEvent.click(credit);
     expect(play).toHaveBeenCalledOnce();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps artist navigation separate from playback in a narrow desktop player dock', () => {
+    mobile = false;
+    const play = vi.fn();
+    const { container } = render(() => <MusicListRow title="Song" seed="song"
+      music={{ artist: 'Artist', view: 'discover' }} onActivate={play} />);
+    expect(container.querySelector('button a')).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Artist' }));
+    expect(navigate).toHaveBeenCalledWith('/artist/Artist?view=discover');
+    expect(play).not.toHaveBeenCalled();
   });
 
   it('leaves modified and middle clicks to the browser without closing the player', () => {

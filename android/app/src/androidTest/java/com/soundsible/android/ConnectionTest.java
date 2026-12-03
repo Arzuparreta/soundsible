@@ -187,20 +187,20 @@ public class ConnectionTest {
             assertEquals("false", web.evaluate(scenario, "Array.from(document.querySelectorAll('audio')).some(a=>!a.paused) || !!navigator.serviceWorker?.controller"));
             assertEquals("false", web.evaluate(scenario, "document.body.innerText.includes('Development build:')"));
             web.revealLibraryTrack(scenario, "member-track");
-            String coverReady = "(()=>{const row=Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='member private song')?.closest('[data-music-list-row]');const cover=row?.querySelector('[data-row-cover]');const img=cover?.querySelector('img');window.__fixtureCoverSource=img?.currentSrc||img?.getAttribute('src')||(cover?/url\\(\"([^\"]+)\"\\)/.exec(getComputedStyle(cover).backgroundImage)?.[1]:null)||null;return !!window.__fixtureCoverSource})()";
+            SharedUi ui = new SharedUi(scenario);
+            String coverReady = "(()=>{const row=__ui.rowOf('member private song');const cover=row?.querySelector('[data-row-cover]');const img=cover?.querySelector('img');window.__fixtureCoverSource=img?.currentSrc||img?.getAttribute('src')||(cover?/url\\(\"([^\"]+)\"\\)/.exec(getComputedStyle(cover).backgroundImage)?.[1]:null)||null;return !!window.__fixtureCoverSource})()";
             long sourceDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-            while (!"true".equals(web.evaluate(scenario, coverReady)) && System.nanoTime() < sourceDeadline) Thread.sleep(100);
+            while (!"true".equals(ui.eval(coverReady)) && System.nanoTime() < sourceDeadline) Thread.sleep(100);
             assertEquals("Member track cover source missing", "true", web.evaluate(scenario, "!!window.__fixtureCoverSource"));
             web.evaluate(scenario, "window.__fixtureCoverLoaded=false;const image=new Image();image.onload=()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,1,1);const pixel=ctx.getImageData(0,0,1,1).data;window.__fixtureCoverLoaded=pixel[0]>pixel[1]*2};image.src=window.__fixtureCoverSource");
             long coverDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
             while (!"true".equals(web.evaluate(scenario, "window.__fixtureCoverLoaded===true")) && System.nanoTime() < coverDeadline) Thread.sleep(100);
-            assertEquals("Authenticated WebView cover did not load: " + web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-row-main]')).map(b=>b.textContent).join(',')"), "true", web.evaluate(scenario, "window.__fixtureCoverLoaded===true"));
+            assertEquals("Authenticated WebView cover did not load: " + web.evaluate(scenario, "Array.from(document.querySelectorAll('[data-row-title]')).map(b=>b.textContent).join(',')"), "true", web.evaluate(scenario, "window.__fixtureCoverLoaded===true"));
             try (android.os.ParcelFileDescriptor command = InstrumentationRegistry.getInstrumentation().getUiAutomation()
                     .executeShellCommand("screencap -p /sdcard/Download/soundsible-s1-library.png");
                  java.io.InputStream output = new android.os.ParcelFileDescriptor.AutoCloseInputStream(command)) {
                 while (output.read() != -1) { /* wait for screenshot completion */ }
             }
-            SharedUi ui = new SharedUi(scenario);
             ui.go("/albums"); awaitText(web, scenario, "member album");
             ui.tapPrefixed("member album"); ui.waitFor("location.hash.startsWith('#/album/')");
             web.revealLibraryTitle(scenario, "member private song");

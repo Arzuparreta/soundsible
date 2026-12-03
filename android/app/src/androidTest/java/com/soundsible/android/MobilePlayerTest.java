@@ -45,13 +45,13 @@ public class MobilePlayerTest {
             String songs = "document.querySelector('[data-app-outlet] a[href=\"#/songs\"]')";
             waitFor(scenario, "!!" + songs + " && !!document.querySelector('nav [data-nav-href=\"/search\"]')");
             web.evaluate(scenario, songs + ".click()");
-            String row = "Array.from(document.querySelectorAll('[data-library-scroll] [data-row-main]'))"
-                + ".find(row=>row.textContent==='member private song')";
-            waitFor(scenario, "!!" + row);
+            SharedUi ui = new SharedUi(scenario);
+            String row = "__ui.row('member private song',document.querySelector('[data-library-scroll]'))";
+            ui.waitFor(row);
             web.evaluate(scenario, "window.__mobilePlayerTimer=setInterval(()=>Capacitor.Plugins.SoundsiblePlayback.state()"
                 + ".then(state=>window.__mobilePlayer=state),100)");
             waitFor(scenario, "window.__mobilePlayer?.ready===true");
-            web.evaluate(scenario, row + ".click()");
+            ui.eval(row + ".click()");
 
             String mini = "document.querySelector('[data-omni-player]')";
             waitFor(scenario, "window.__mobilePlayer?.playing===true && window.__mobilePlayer.id==='member-track' && !!"

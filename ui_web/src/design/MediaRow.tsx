@@ -26,9 +26,9 @@ export interface MediaRowProps {
   download?: DownloadState | null;
   title: string;
   titlePath?: string;
-  titleLink?: (label: string) => JSX.Element;
-  subtitleContent?: JSX.Element;
+  titleLink?: (label: string, content: JSX.Element) => JSX.Element;
   subtitle?: string;
+  linkedCredit?: JSX.Element;
   music?: MusicLinkIntent;
   seed: string;
   cover?: string | null;
@@ -90,47 +90,57 @@ export function MediaRow(props: MediaRowProps) {
     get onLongPress() { return props.onMenu ? () => props.onMenu?.() : undefined; },
   });
   const menuTap = createResponsiveTap({ onTap: (event) => { event.stopPropagation(); props.onMenu?.(); } });
-  // The cover sits outside the main button so the menu can come between them,
-  // but it is still the song: pressing the artwork plays it and holding it
-  // opens the same menu, exactly as it did when it lived inside the button.
-  // It stays hidden from assistive technology — the button beside it already
-  // carries the name and the action, and announcing the picture again would
-  // only add a second way to say the same thing.
-  const coverTap = createResponsiveTap({
-    onTap: (event) => { event.stopPropagation(); activate(); },
-    onPressChange: pressChanged,
-    get onLongPress() { return props.onMenu ? () => props.onMenu?.() : undefined; },
-  });
   const primaryTap = createResponsiveTap({
     onTap: (event) => { event.stopPropagation(); if (!props.disabled && !busy()) props.primaryAction?.onSelect(); },
   });
+  const playButton = (buttonClass: string, children: JSX.Element) => (<Control class={buttonClass} type="button" data-row-main data-pressable
+    aria-label={label()} aria-current={props.active ? 'true' : undefined}
+    aria-disabled={props.disabled || !props.onActivate || undefined} {...tap}
+    onContextMenu={(event) => { if (props.onMenu) { event.preventDefault(); props.onMenu(event); } }}
+    onKeyDown={(event) => {
+      if (props.onMenu && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+        event.preventDefault(); props.onMenu(event);
+      }
+    }}>
+    {children}
+  </Control>);
+  const content = (linkedCredit?: JSX.Element) => (<>
+    <Show when={props.artwork !== false}>
+      <ArtworkSurface class={styles.cover} data-row-cover data-round={props.round ? '' : undefined}
+        seed={props.seed} src={props.cover} aria-hidden="true">
+        <Show when={busy()} fallback={<Show when={favourite()}>
+          <span class={styles.mark} data-row-favourite>{heart()}</span>
+        </Show>}>
+          <Show when={props.download} fallback={<span class={styles.busy} data-row-busy><Spinner size={18} /></span>}>
+            <span data-row-busy><DownloadRing overlay progress={progress()} size={18} /></span>
+          </Show>
+        </Show>
+      </ArtworkSurface>
+    </Show>
+    <span class={styles.meta} data-row-meta>
+      <Show when={linkedCredit} fallback={<span class={styles.title} data-row-title>{props.title}</span>}>
+        {playButton(styles.linkedTitle, <span class={styles.title} data-row-title>{props.title}</span>)}
+      </Show>
+      <span class={styles.subtitle}>
+        <span class={styles.detail} data-row-detail><Show when={props.index != null}><span class={styles.index}>{props.index} · </span></Show>
+          <span class={styles.detailText}>{linkedCredit ?? props.subtitle}</span></span>
+        <Show when={props.annotation}>
+          <span class={styles.annotation} data-visible-annotation={props.keepAnnotationVisible ? '' : undefined}>
+            {props.subtitle ? ' · ' : ''}{props.annotation}
+          </span>
+        </Show>
+      </span>
+    </span>
+  </>);
   return (
     <div class={styles.row} data-music-list-row data-now-playing={props.active ? '' : undefined}
       data-playback-selected={props.playback && (pressed() || requestedRow() === token) ? '' : undefined}
       data-editing={props.editing ? '' : undefined} aria-busy={busy() || undefined}>
-      <div class={styles.main}><Show when={props.titlePath} fallback={<Control class={styles.titleButton} type="button" data-row-main data-pressable
-        aria-label={label()} aria-current={props.active ? 'true' : undefined}
-        aria-disabled={props.disabled || !props.onActivate || undefined} {...tap}
-        onContextMenu={(event) => { if (props.onMenu) { event.preventDefault(); props.onMenu(event); } }}
-        onKeyDown={(event) => {
-          if (props.onMenu && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
-            event.preventDefault(); props.onMenu(event);
-          }
-        }}>
-        <span class={styles.title}>{props.title}</span>
-      </Control>}>{props.titleLink?.(label())}</Show>
-        <span class={styles.meta} data-row-meta>
-          <span class={styles.subtitle}>
-            <span class={styles.detail} data-row-detail><Show when={props.index != null}><span class={styles.index}>{props.index} · </span></Show>
-              <span class={styles.detailText}>{props.subtitleContent ?? props.subtitle}</span></span>
-            <Show when={props.annotation}>
-              <span class={styles.annotation} data-visible-annotation={props.keepAnnotationVisible ? '' : undefined}>
-                {props.subtitle ? ' · ' : ''}{props.annotation}
-              </span>
-            </Show>
-          </span>
-        </span>
-      </div>
+      <Show when={props.linkedCredit} fallback={
+        <Show when={props.titlePath} fallback={playButton(styles.main, content())}>
+          {props.titleLink?.(label(), content())}
+        </Show>
+      }>{credit => <div class={styles.main}>{content(credit())}</div>}</Show>
       {/* Named by its own text, the way the desktop row names it. The row
         * itself already announces the same verb against the title, and a second
         * control repeating that name verbatim would leave a screen reader with
@@ -153,20 +163,6 @@ export function MediaRow(props: MediaRowProps) {
         </IconButton>
       </Show>}>
         <span class={styles.edit}>{props.editControls}</span>
-      </Show>
-      {/* Last in the row and hard against the screen edge, so the covers line
-        * up as one column down the list. */}
-      <Show when={props.artwork !== false}>
-        <ArtworkSurface class={styles.cover} data-row-cover data-round={props.round ? '' : undefined}
-          seed={props.seed} src={props.cover} aria-hidden="true" {...coverTap}>
-          <Show when={busy()} fallback={<Show when={favourite()}>
-            <span class={styles.mark} data-row-favourite>{heart()}</span>
-          </Show>}>
-            <Show when={props.download} fallback={<span class={styles.busy} data-row-busy><Spinner size={18} /></span>}>
-              <span data-row-busy><DownloadRing overlay progress={progress()} size={18} /></span>
-            </Show>
-          </Show>
-        </ArtworkSurface>
       </Show>
     </div>
   );

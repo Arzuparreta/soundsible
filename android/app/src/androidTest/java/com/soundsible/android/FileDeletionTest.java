@@ -173,7 +173,7 @@ public class FileDeletionTest {
             }
             // The song is a stream again, and it is the one playing.
             ui.go("/songs"); ui.reveal("member saved song");
-            ui.waitFor("__ui.rows().some(r=>__ui.text(r.querySelector('[data-row-main]'))==='member saved song'&&r.hasAttribute('data-now-playing'))");
+            ui.waitFor("__ui.rows().some(r=>__ui.title(r)==='member saved song'&&r.hasAttribute('data-now-playing'))");
             var current = acquire(connection, origin, member, "D1111111111", "Delete current file"); String currentId = current.getString("id"); titles.put(currentId, current.getString("title"));
             ui.settings("library"); ui.tap("Reload");
             command(scenario, "action:'queue',index:0,tracks:[{source:'local',id:" + JSONObject.quote(currentId) + ",title:'Delete current file',artist:'member artist'},{source:'local',id:'member-track',title:'Successor',artist:'member artist'}]");

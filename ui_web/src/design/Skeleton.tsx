@@ -99,7 +99,7 @@ export function SkeletonRows(props: {
             <Show when={!mediaLayout() && props.indexed}>
               <span class={`${styles.bone} ${styles.lead}`} />
             </Show>
-            <Show when={!mediaLayout()}><span class={`${styles.bone} ${song.cover} ${props.round ? styles.round : ''}`} data-skeleton-cover /></Show>
+            <span class={`${styles.bone} ${mediaLayout() ? media.cover : song.cover} ${props.round ? styles.round : ''}`} data-skeleton-cover />
             <span class={styles.rowCopy}>
               <span class={`${styles.bone} ${styles.title}`} />
               <span class={`${styles.bone} ${styles.subtitle}`} />
@@ -112,7 +112,6 @@ export function SkeletonRows(props: {
                 <span class={`${styles.bone} ${styles.menuPill}`} />
               </span>
             </span>
-            <Show when={mediaLayout()}><span class={`${styles.bone} ${media.cover} ${props.round ? styles.round : ''}`} data-skeleton-cover /></Show>
           </div>
         )}
       </For>
