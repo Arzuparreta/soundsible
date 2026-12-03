@@ -20,7 +20,7 @@ public class PlaylistManagementTest {
     }
     /** The menu of one of several rows with the same title, by position. */
     private void rowMenu(SharedUi ui,String title,int index,String action) throws Exception {
-        String rows="__ui.rows().filter(r=>__ui.text(r.querySelector('[data-row-main]'))==="+SharedUi.quote(title)+")";
+        String rows="__ui.rowsNamed("+SharedUi.quote(title)+")";
         ui.waitFor(rows+".length>"+index);
         ui.eval(rows+"["+index+"].querySelector('[data-row-menu]').click()");
         ui.choose(action);
@@ -31,7 +31,7 @@ public class PlaylistManagementTest {
         ui.eval("(()=>{const e="+field+";const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;set.call(e,"+SharedUi.quote(value)+");e.dispatchEvent(new Event('input',{bubbles:true}));e.form?e.form.requestSubmit():null})()");
     }
     private int count(SharedUi ui,String title) throws Exception {
-        return Integer.parseInt(ui.eval("__ui.rows().filter(r=>__ui.text(r.querySelector('[data-row-main]'))==="+SharedUi.quote(title)+").length"));
+        return Integer.parseInt(ui.eval("__ui.rowsNamed("+SharedUi.quote(title)+").length"));
     }
     private void awaitIds(EngineConnection connection,String origin,String name,String expected) throws Exception {
         long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);
@@ -57,12 +57,12 @@ public class PlaylistManagementTest {
             // Settings → Library → Reload picks up the change made behind the player's back.
             ui.settings("library");ui.tap("Reload");
             ui.go("/playlists/member%20playlist");
-            ui.waitFor("__ui.rows().filter(r=>__ui.text(r.querySelector('[data-row-main]'))==='member private song').length===2 && __ui.row('Managed preview')",45);
+            ui.waitFor("__ui.rowsNamed('member private song').length===2 && __ui.row('Managed preview')",45);
             ui.tap("Filter this list");ui.waitFor("document.querySelector('input[type=search][aria-label=\"Filter this list\"]')");
             ui.eval("__ui.type('input[type=search][aria-label=\"Filter this list\"]','private')");
             ui.waitFor("!__ui.row('Managed preview')");
             rowMenu(ui,"member private song",1,"Remove from playlist");awaitIds(connection,origin,"member playlist",afterRemoval);
-            ui.waitFor("__ui.rows().filter(r=>__ui.text(r.querySelector('[data-row-main]'))==='member private song').length===1");
+            ui.waitFor("__ui.rowsNamed('member private song').length===1");
             ui.eval("__ui.type('input[type=search][aria-label=\"Filter this list\"]','')");
             ui.waitFor("__ui.row('Managed preview')");
             ui.tap("Playlist options");ui.choose("Edit");
@@ -70,7 +70,7 @@ public class PlaylistManagementTest {
             ui.tap("Done");
             // Server acknowledgement precedes the refreshed UI. Observe the new order
             // before capturing the next conditional edit, including under TLS latency.
-            ui.waitFor("__ui.text(__ui.rows()[0]?.querySelector('[data-row-main]'))==='Managed preview'");
+            ui.waitFor("__ui.title(__ui.rows()[0])==='Managed preview'");
             ui.tap("Playlist options");ui.choose("Change cover");ui.choose("member private song");ui.waitFor("!__ui.menus().length");
             long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);
             while(!"member-track".equals(api(connection,origin,"/api/library",null).getJSONObject("settings").optJSONObject("playlist_covers")==null?null:api(connection,origin,"/api/library",null).getJSONObject("settings").getJSONObject("playlist_covers").optString("member playlist"))){assertTrue(System.nanoTime()<until);Thread.sleep(100);}

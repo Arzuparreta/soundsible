@@ -56,10 +56,11 @@ public class OfflineRestartTest {
                 assertEquals("offline",phase);assertEquals(origin,connection.getOrigin());
                 waitFor(web,scenario,"!!document.querySelector('[data-app-outlet] a[href=\"#/songs\"]')");
                 web.evaluate(scenario,"document.querySelector('[data-app-outlet] a[href=\"#/songs\"]').click()");
-                waitFor(web,scenario,"!!Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='member private song')");
+                SharedUi ui = new SharedUi(scenario);
+                ui.waitFor("__ui.row('member private song')");
                 assertEquals(1,connection.getOffline().state(connection.getGeneration()).getJSONArray("items").length());
                 assertNotNull(connection.getOffline().local("member-track",connection.getGeneration()));
-                web.evaluate(scenario,"window.__restartTimer=setInterval(()=>Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__restart=s),200);Array.from(document.querySelectorAll('[data-row-main]')).find(b=>b.textContent==='member private song').click()");
+                ui.eval("window.__restartTimer=setInterval(()=>Capacitor.Plugins.SoundsiblePlayback.state().then(s=>window.__restart=s),200);__ui.row('member private song').click()");
                 waitFor(web,scenario,"window.__restart?.playing && window.__restart.items[0].offline===true");
                 try(var probe=new ProgramPcmTest.Probe(connection.getGeneration())) {
                     String key=new org.json.JSONArray("["+web.evaluate(scenario,"window.__restart.items[0].key")+"]").getString(0);

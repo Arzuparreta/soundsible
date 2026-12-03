@@ -69,7 +69,7 @@ public class PlannerRetirementTest {
             // A refresh already running ignores another click, so ask again until the rows are there.
             long rowsUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(40);
             ui.go("/songs");
-            while (!ui.check("__ui.rows().some(r=>__ui.text(r.querySelector('[data-row-main]')).startsWith('member radio song'))")) {
+            while (!ui.check("__ui.rows().some(r=>__ui.title(r).startsWith('member radio song'))")) {
                 assertTrue("Seeded rows never reached the library list: " + web.evaluate(scenario, "document.body.innerText"), System.nanoTime() < rowsUntil);
                 ui.settings("library"); ui.tap("Reload"); ui.go("/songs");
                 Thread.sleep(2000);

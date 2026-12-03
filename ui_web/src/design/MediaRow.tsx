@@ -118,8 +118,8 @@ export function MediaRow(props: MediaRowProps) {
       </ArtworkSurface>
     </Show>
     <span class={styles.meta} data-row-meta>
-      <Show when={linkedCredit} fallback={<span class={styles.title}>{props.title}</span>}>
-        {playButton(styles.linkedTitle, <span class={styles.title}>{props.title}</span>)}
+      <Show when={linkedCredit} fallback={<span class={styles.title} data-row-title>{props.title}</span>}>
+        {playButton(styles.linkedTitle, <span class={styles.title} data-row-title>{props.title}</span>)}
       </Show>
       <span class={styles.subtitle}>
         <span class={styles.detail} data-row-detail><Show when={props.index != null}><span class={styles.index}>{props.index} · </span></Show>

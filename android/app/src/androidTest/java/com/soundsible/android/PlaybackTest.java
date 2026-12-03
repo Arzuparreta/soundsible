@@ -111,8 +111,8 @@ public class PlaybackTest {
             web.evaluate(scenario, "localStorage.setItem('lang','en')"); scenario.recreate(); web.awaitReady(scenario);
             ui.connect(origin); ui.login("member", "android-test");
             ui.go("/playlists"); ui.tapPrefixed("member playlist");
-            ui.waitFor("__ui.rows().filter(r=>__ui.text(r.querySelector('[data-row-main]'))==='member private song').length===2");
-            ui.eval("__ui.rows().filter(r=>__ui.text(r.querySelector('[data-row-main]'))==='member private song')[1].querySelector('[data-row-main]').click()");
+            ui.waitFor("__ui.rowsNamed('member private song').length===2");
+            ui.eval("__ui.rowsNamed('member private song')[1].querySelector('[data-row-main]').click()");
             waitFor(web, scenario, "!!document.querySelector('[data-omni-player] button[aria-label=Pause]')");
             assertEquals("false", web.evaluate(scenario, "!!document.querySelector('audio') || !!navigator.serviceWorker?.controller"));
             var future = new AtomicReference<com.google.common.util.concurrent.ListenableFuture<MediaController>>();
