@@ -130,11 +130,7 @@ test.describe('skeleton alignment and scaling', () => {
           };
         });
         expect(Math.abs(rowMetrics.rowBox.height - rowMetrics.rowTokenH)).toBeLessThanOrEqual(2);
-        if (isMobile) {
-          expect(rowMetrics.coverLeft).toBeGreaterThan(rowMetrics.copyLeft);
-        } else {
-          expect(rowMetrics.coverLeft).toBeLessThan(rowMetrics.copyLeft);
-        }
+        expect(rowMetrics.coverLeft).toBeLessThan(rowMetrics.copyLeft);
 
         gate.release();
         const firstLoaded = page.locator(isMobile ? '[data-music-list-row]' : '[data-song-row]').first();
@@ -142,7 +138,7 @@ test.describe('skeleton alignment and scaling', () => {
         await settleFrames(page);
         const cover = await measureBox(firstLoaded.locator('[data-artwork-surface]').first());
         expect(Math.abs(rowMetrics.coverLeft - cover.left)).toBeLessThanOrEqual(2);
-        const title = await measureBox(firstLoaded.locator('[data-row-main], [role=button]').first());
+        const title = await measureBox(firstLoaded.locator(isMobile ? '[data-row-meta]' : '[data-row-main], [role=button]').first());
         expect(Math.abs(rowMetrics.copyLeft - title.left)).toBeLessThanOrEqual(2);
         const loadedBox = await measureBox(firstLoaded);
         expectBoxClose(rowMetrics.rowBox, loadedBox, ['left', 'top', 'width', 'height'], 2);

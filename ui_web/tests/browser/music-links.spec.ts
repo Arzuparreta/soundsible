@@ -8,6 +8,16 @@ async function activate(page: Page, link: ReturnType<Page['getByRole']>, mobile:
   if (mobile) await link.tap(); else await link.click();
 }
 
+async function openRowArtist(page: Page, name: string, mobile: boolean) {
+  if (mobile) {
+    const row = page.locator('[data-music-list-row]').filter({ has: page.getByText(name, { exact: true }) }).first();
+    await row.locator('[data-row-menu]').tap();
+    await page.getByRole('dialog').getByRole('button', { name: 'Ir al artista', exact: true }).tap();
+  } else {
+    await page.getByRole('link', { name, exact: true }).first().click();
+  }
+}
+
 async function mockArtist(page: Page | BrowserContext) {
   await page.route('**/api/catalog/artist**', (route) => route.fulfill({ json: {
     artist: 'Artista 7', resolved: true, in_library: true,
@@ -22,16 +32,14 @@ test.beforeEach(async ({ page }) => {
 
 test('artist links navigate without playing and preserve browser history', async ({ page, isMobile }) => {
   await page.goto('/player/#/songs');
-  const link = page.getByRole('link', { name: 'Artista 7', exact: true }).first();
-  await expect(link).toBeVisible();
   await expect(page.locator('button a, [role="button"] a, a a')).toHaveCount(0);
-  await activate(page, link, isMobile);
+  await openRowArtist(page, 'Artista 7', isMobile);
   await expect(page).toHaveURL(/#\/artist\/Artista%207\?view=library/);
   await expect(page.getByRole('heading', { name: 'Artista 7', exact: true })).toBeVisible();
   await expect(page.locator('[data-omni-player]')).not.toContainText('Canción de biblioteca');
   await page.goBack();
   await expect(page).toHaveURL(/#\/songs$/);
-  await expect(page.getByRole('link', { name: 'Artista 7', exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Artista 7', { exact: true }).first()).toBeVisible();
 });
 
 test('artist and album details stay neutral and leave tab memory intact', async ({ page, isMobile }) => {
@@ -44,7 +52,7 @@ test('artist and album details stay neutral and leave tab memory intact', async 
   await expect(page.getByRole('searchbox')).toHaveValue('disco');
 
   await page.goto('/player/#/songs');
-  await activate(page, page.getByRole('link', { name: 'Artista 7', exact: true }).first(), isMobile);
+  await openRowArtist(page, 'Artista 7', isMobile);
   await expect(page).toHaveURL(/#\/artist\/Artista%207\?view=library/);
   const activeNav = page.locator('[aria-current="page"][data-nav-href]').filter({ visible: true });
   const searchTab = page.locator('[data-nav-href="/search"]').filter({ visible: true });
@@ -69,7 +77,7 @@ test('artist and album details stay neutral and leave tab memory intact', async 
 
   // Navigating from Songs to an Artist then clicking Home opens Home directly.
   await page.goto('/player/#/songs');
-  await activate(page, page.getByRole('link', { name: 'Artista 7', exact: true }).first(), isMobile);
+  await openRowArtist(page, 'Artista 7', isMobile);
   await expect(page).toHaveURL(/#\/artist\/Artista%207\?view=library/);
   await activate(page, homeTab, isMobile);
   await expect(page).toHaveURL(/#\/$/);
@@ -77,7 +85,7 @@ test('artist and album details stay neutral and leave tab memory intact', async 
 
   if (!isMobile) {
     await page.goto('/player/#/songs');
-    await activate(page, page.getByRole('link', { name: 'Artista 7', exact: true }).first(), isMobile);
+    await openRowArtist(page, 'Artista 7', isMobile);
     await expect(page).toHaveURL(/#\/artist\/Artista%207\?view=library/);
     const songsLink = page.locator('[data-nav-href="/songs"]');
     await activate(page, songsLink, isMobile);
@@ -338,30 +346,29 @@ test('Explore from rows link verified YouTube performers while leaving channels 
   } }));
 
   await page.goto('/player/#/search');
-  const performerLink = page.getByRole('link', { name: 'Extremoduro', exact: true });
-  await expect(performerLink).toBeVisible();
+  const performer = page.getByText('Extremoduro', { exact: true }).first();
+  await expect(performer).toBeVisible();
   await expect(page.getByText('Canal Cualquiera', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Canal Cualquiera', exact: true })).toHaveCount(0);
   await expect(page.getByText('Sin Indicador', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Sin Indicador', exact: true })).toHaveCount(0);
 
-  await activate(page, performerLink, isMobile);
+  await openRowArtist(page, 'Extremoduro', isMobile);
   await expect(page).toHaveURL(/#\/artist\/Extremoduro\?view=discover/);
   await expect(page.getByRole('heading', { name: 'Extremoduro', exact: true })).toBeVisible();
   await expect(page.locator('[aria-current="page"][data-nav-href]').filter({ visible: true })).toHaveCount(0);
 
   await page.goBack();
   await expect(page).toHaveURL(/#\/search$/);
-  await expect(performerLink).toBeVisible();
+  await expect(performer).toBeVisible();
 });
 
-test('a native scroll starting on an artist link does not navigate or play', async ({ page, context }, info) => {
+test('a native scroll starting on the artist credit does not navigate or play', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'chromium-mobile', 'Native touch injection uses CDP');
   await page.goto('/player/#/songs');
-  const links = page.getByRole('link', { name: /^Artista / });
-  await expect(links.first()).toBeVisible();
-  const link = links.nth(5);
-  const box = (await link.boundingBox())!;
+  const credits = page.locator('[data-row-detail]');
+  await expect(credits.first()).toBeVisible();
+  const box = (await credits.nth(5).boundingBox())!;
   const session = await context.newCDPSession(page);
   const x = box.x + box.width / 2; const y = box.y + box.height / 2;
   await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
@@ -373,4 +380,28 @@ test('a native scroll starting on an artist link does not navigate or play', asy
   await expect(page).toHaveURL(/#\/songs$/);
   await expect(page.locator('[data-now-playing]')).toHaveCount(0);
   await session.detach();
+});
+
+test('a tap on the artist credit plays its song on mobile', async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await page.goto('/player/#/songs');
+  const row = page.locator('[data-music-list-row]').first();
+  const credit = row.locator('[data-row-detail]');
+  await expect(credit).toContainText('Artista 7');
+  await credit.tap();
+  await expect(row).toHaveAttribute('data-now-playing', '');
+  await expect(page).toHaveURL(/#\/songs$/);
+});
+
+test('the gap before overflow belongs to the song', async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await page.goto('/player/#/songs');
+  const row = page.locator('[data-music-list-row]').first();
+  const main = await settledBox(page, row.locator('[data-row-main]'));
+  const menu = await settledBox(page, row.locator('[data-row-menu]'));
+  const end = main.x + main.width;
+  expect(menu.x).toBeGreaterThan(end);
+  await page.touchscreen.tap((menu.x + end) / 2, main.y + main.height / 2);
+  await expect(row).toHaveAttribute('data-now-playing', '');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });

@@ -154,11 +154,8 @@ describe('list row metadata priority', () => {
   });
 
   it('lets the artist clip its own text instead of being dropped whole', () => {
-    // It is an inline-block, because it carries its own touch target, and an
-    // inline-block that does not fit is replaced by the line's ellipsis rather
-    // than losing its last letters.
-    expect(declarations(row, '.detail a')).toMatchObject({
-      'max-width': '100%', overflow: 'hidden', 'text-overflow': 'ellipsis',
+    expect(declarations(row, '.detailText')).toMatchObject({
+      'min-width': '0', overflow: 'hidden', 'text-overflow': 'ellipsis',
     });
   });
 

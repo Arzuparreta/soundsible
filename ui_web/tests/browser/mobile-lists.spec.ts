@@ -45,7 +45,7 @@ async function assertRows(page: Page, selector = '[data-music-list-row]') {
     const cover = row.querySelector('[data-row-cover]')!.getBoundingClientRect();
     const menu = row.querySelector('[data-row-menu]')?.getBoundingClientRect();
     const box = row.getBoundingClientRect();
-    return { textWidth: meta.width, ordered: menu ? meta.right <= menu.left && menu.right <= cover.left : meta.right <= cover.left,
+    return { textWidth: meta.width, ordered: cover.right <= meta.left && (!menu || meta.right <= menu.left),
       contained: box.right <= innerWidth + 1 && box.left >= -1,
       menuSize: !menu || (menu.width >= 44 && menu.height >= 44),
       buttonCount: row.querySelectorAll('button').length, nested: !!row.querySelector('button button') };
@@ -107,15 +107,13 @@ test('library moves actions into the menu, keeps keyboard actions separate, and 
   await expect(page.getByRole('dialog').getByText('Quitar de favoritos', { exact: true })).toBeVisible();
 });
 
-test('the cover plays its song and holds open its menu, from outside the button', async ({ page }, info) => {
+test('the cover plays its song and holds open its menu', async ({ page }, info) => {
   test.skip(!info.project.name.includes('mobile'));
   await page.goto('/player/#/songs');
   const row = page.locator('[data-music-list-row]').first();
   const cover = row.locator('[data-row-cover]');
   await expect(cover).toBeVisible();
 
-  // The artwork is the last thing in the row, past the menu and outside the
-  // button that names the song — which is exactly how it stopped playing once.
   await cover.tap();
   await expect(row).toHaveAttribute('data-now-playing', '');
 
