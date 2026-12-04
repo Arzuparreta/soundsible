@@ -1,7 +1,6 @@
 import { THEME_COLORS } from '../boot/themes';
-import { deriveCustomColors } from '../boot/customColors.js';
 import { desktopBridge } from '../lib/desktopBridge';
-import { effectiveCustomScheme, resolvedCustomPalette, type DesktopVariants } from '../lib/colorPreferences';
+import { resolvedCustomPalette } from '../lib/colorPreferences';
 import { api } from '../lib/api';
 import { ownerToken } from '../lib/config';
 import { state, type Theme } from './core';
@@ -31,17 +30,12 @@ async function sendAppearance(): Promise<void> {
   try {
     const bridge = desktopBridge();
     let colors: Record<string, string> = THEME_COLORS;
-    let variants: DesktopVariants | undefined;
     if (theme === 'custom') {
       const { scheme, tokens } = resolvedCustomPalette(state.customColors);
       colors = { ...THEME_COLORS, ...tokens, [`custom-${scheme}`]: tokens['bg-base'] };
-      if (effectiveCustomScheme() === 'system') variants = {
-        light: deriveCustomColors(state.customColors, 'light').tokens,
-        dark: deriveCustomColors(state.customColors, 'dark').tokens,
-      };
     }
-    if (bridge) await bridge.appearance(theme, colors, variants);
-    else if (ownerToken()) await api.setDesktopAppearance(theme, colors, variants);
+    if (bridge) await bridge.appearance(theme, colors);
+    else if (ownerToken()) await api.setDesktopAppearance(theme, colors);
   } catch { /* The local document already applied the preference. */ }
   finally {
     sendingAppearance = false;

@@ -29,16 +29,18 @@ test('custom colors preview live, survive reload and tint the normal and DJ play
   const canvas = page.getByRole('textbox', { name: 'Fondo (HEX)' });
   const accent = page.getByRole('textbox', { name: 'Acento (HEX)' });
   await custom.check();
-  const scheme = page.getByRole('radiogroup', { name: 'Esquema de color personalizado' });
-  await expect(scheme.getByRole('radio', { name: 'Sistema' })).toBeChecked();
-  await scheme.getByRole('radio', { name: 'Claro' }).check();
+  const scheme = page.getByRole('switch', { name: 'Modo oscuro' });
+  await expect(scheme).toBeChecked();
+  await scheme.click();
   await expect(root).toHaveAttribute('data-theme', 'light');
   await canvas.fill(colors.canvas);
+  await canvas.press('Enter');
   await accent.fill('bad input');
   await accent.press('Tab');
   await expect(accent).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByText('Introduce un color hexadecimal', { exact: false })).toBeVisible();
   await accent.fill(colors.accent);
+  await accent.press('Enter');
   await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) || 'null'), CUSTOM_COLORS_KEY)).toEqual(colors);
   await page.reload();
   await expect(custom).toBeChecked();
@@ -70,6 +72,12 @@ test('custom colors preview live, survive reload and tint the normal and DJ play
   if (info.project.name.endsWith('mobile')) await reset.tap({ position });
   else await reset.click({ position });
   await expect(accent).toHaveValue('#78dcca');
+  await accent.fill('invalid');
+  await accent.press('Tab');
+  await expect(accent).toHaveAttribute('aria-invalid', 'true');
+  await reset.click();
+  await expect(accent).toHaveValue('#78dcca');
+  await expect(accent).not.toHaveAttribute('aria-invalid');
   const paleColors = { canvas: '#909090', accent: '#0033cc' };
   const { tokens } = deriveCustomColors(paleColors, 'light');
   await page.evaluate(value => window.soundsibleAppearance!.set({ theme: 'custom', colors: value }), paleColors);
@@ -131,40 +139,64 @@ test('a color publication in another tab repaints an open player without a reloa
   expect(await page.evaluate(() => window.soundsibleAppearance!.get())).toEqual(previous);
 });
 
-test('linked sliders commit one pair and System switches the derived canvas', async ({ page, isMobile }) => {
+test('linked sliders keep a fixed hue scale and remember the link and scheme', async ({ page }) => {
   await mockMusicEngine(page);
   await page.goto(path);
   const root = page.locator('html');
-  await page.getByRole('radio', { name: 'Personalizado', exact: true }).check();
-  const scheme = page.getByRole('radiogroup', { name: 'Esquema de color personalizado' });
-  await expect(scheme.getByRole('radio', { name: 'Sistema' })).toBeChecked();
-  await expect(root).toHaveAttribute('data-theme', 'dark');
+  const custom = page.getByRole('radio', { name: 'Personalizado', exact: true });
+  await custom.check();
+  const scheme = page.getByRole('switch', { name: 'Modo oscuro' });
+  await expect(scheme).toBeChecked();
   await page.emulateMedia({ colorScheme: 'light' });
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await scheme.click();
+  await expect(scheme).not.toBeChecked();
   await expect(root).toHaveAttribute('data-theme', 'light');
+
   const stored = () => page.evaluate(() => window.soundsibleAppearance!.get().colors);
   const initial = await stored();
   const canvas = page.getByRole('slider', { name: 'Fondo' });
   const accent = page.getByRole('slider', { name: 'Acento' });
-  const link = page.getByRole('button', { name: 'Vincular colores' });
+  const link = page.getByRole('switch', { name: 'Vincular tonos' });
+  const values = () => Promise.all([canvas.inputValue(), accent.inputValue()]).then(values => values.map(Number));
+  const delta = 8;
+  const nextHue = (hue: number) => (hue + delta) % 360;
+  const advance = async (slider: typeof canvas) => {
+    for (let step = 0; step < delta; step++) await slider.press('ArrowRight');
+  };
   await link.click();
-  await expect(link).toHaveAttribute('aria-pressed', 'true');
+  await expect(link).toBeChecked();
   expect(await stored()).toEqual(initial);
-  await canvas.press('Home');
-  await expect.poll(stored).not.toEqual(initial);
-  const rotated = await stored();
-  expect(rotated.canvas).not.toBe(initial.canvas);
-  expect(rotated.accent).not.toBe(initial.accent);
-  await accent.press('Home');
-  await expect(accent).toHaveAttribute('aria-valuetext', /Mismo tono/);
-  const sameHue = await stored();
-  expect(sameHue.canvas).toBe(rotated.canvas);
-  expect(sameHue.accent).not.toBe(rotated.accent);
+  const start = await values();
+  await advance(canvas);
+  expect(await values()).toEqual(start.map(nextHue));
+  const moved = await stored();
+  expect(moved.canvas).not.toBe(initial.canvas);
+  expect(moved.accent).not.toBe(initial.accent);
+
+  await advance(accent);
+  expect(await values()).toEqual(start.map(nextHue).map(nextHue));
+  const linkedPair = await stored();
+  expect(linkedPair.canvas).not.toBe(moved.canvas);
+  expect(linkedPair.accent).not.toBe(moved.accent);
+
+  await page.getByRole('radio', { name: 'Sistema', exact: true }).check();
+  await expect(canvas).toHaveCount(0);
+  await custom.check();
+  await expect(link).toBeChecked();
+  await page.reload();
+  await expect(link).toBeChecked();
+  await expect(scheme).not.toBeChecked();
+
   await link.click();
-  expect(await stored()).toEqual(sameHue);
+  await expect(link).not.toBeChecked();
+  expect(await stored()).toEqual(linkedPair);
   const exact = page.getByRole('textbox', { name: 'Acento (HEX)' });
   await exact.fill('#888888');
+  await exact.press('Enter');
   await expect(exact).toHaveValue('#888888');
+  const originalCanvas = await canvas.inputValue();
   await accent.press('End');
   await expect(exact).not.toHaveValue('#888888');
-  await expect(canvas).toHaveAttribute('aria-valuetext', /^0°/);
+  await expect(canvas).toHaveValue(originalCanvas);
 });

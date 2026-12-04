@@ -6,7 +6,6 @@ import {
 import { isTheme, loadTheme, THEME_COLORS, type ResolvedTheme, type Theme } from '../boot/themes';
 
 export type CustomColors = NonNullable<ReturnType<typeof parseCustomColors>>;
-export type DesktopVariants = Record<ResolvedTheme, Record<string, string>>;
 export type CustomScheme = NonNullable<ReturnType<typeof readCustomScheme>>;
 export type AccentSource = 'artwork' | 'fixed';
 export const ACCENT_SOURCE_KEY = 'soundsible:accent-source';
@@ -26,8 +25,6 @@ export const effectiveAccentSource = (theme: Theme): AccentSource =>
 
 const [staticAppearance, setStaticAppearance] = createSignal<{ scheme: ResolvedTheme; color: string }>();
 export { staticAppearance };
-
-export const [previewingCustomColors, setPreviewingCustomColors] = createSignal(false);
 
 export function saveAccentSource(source: AccentSource): void {
   setPreferredAccent(source);
@@ -72,7 +69,7 @@ export function paintTheme(theme: Theme, colors: CustomColors) {
 }
 
 export function persistTheme(theme: Theme, colors: CustomColors, edited = false): void {
-  if (theme === 'custom' && !customScheme() && !readSavedCustomColors()) saveCustomScheme('system');
+  if (theme === 'custom' && !customScheme() && !readSavedCustomColors()) saveCustomScheme(systemPrefersDark() ? 'dark' : 'light');
   try {
     if (theme === 'custom' || edited) localStorage.setItem(CUSTOM_COLORS_KEY, JSON.stringify(colors));
     localStorage.setItem('theme', theme);

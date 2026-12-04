@@ -1,4 +1,4 @@
-import { blend, contrast, luminance } from '../boot/customColors.js';
+import { accentRamp, blend } from '../boot/customColors.js';
 import { polarToHex, toPolar } from './oklch';
 
 const SAMPLE_EDGE = 24;
@@ -76,38 +76,13 @@ export function sampleArtwork(image: HTMLImageElement): string | null {
   });
 }
 
-/** Adjust the seed against the worst solid/veiled background in each scheme. */
-export function playbackPalette(seed: string, dark: boolean, canvas: string) {
-  const pole = dark ? '#ffffff' : '#000000';
-  const onFill = dark ? '#13151a' : '#ffffff';
-  const material = blend(canvas, pole, 0.28);
-  const stage = dark ? '#707076' : '#ceced3';
-  // The cover veil already bounds bright pixels on the stage. Only list
-  // surfaces add the row's accent wash behind their text.
-  const readable = (ratio: number, wash: number, onAccent = false) => {
-    for (let step = 0; step < 32; step++) {
-      const color = blend(seed, pole, step / 32);
-      const boundary = blend(material, color, wash);
-      const beyond = (surface: string) => dark
-        ? luminance(color) > luminance(surface)
-        : luminance(color) < luminance(surface);
-      if (beyond(boundary) && beyond(stage) &&
-        contrast(color, boundary) >= ratio && contrast(color, stage) >= ratio &&
-        (!onAccent || contrast(color, onFill) >= 4.5)) return color;
-    }
-    return pole;
-  };
-  const fill = readable(3.2, 0.06, true);
-  const ink = readable(4.5, 0.09);
-  return {
-    fill,
-    hover: blend(fill, pole, 0.13),
-    press: blend(fill, pole, 0.04),
-    ink,
-    'ink-hover': blend(ink, pole, 0.12),
-    'on-fill': onFill,
-    soft: `color-mix(in srgb, ${fill} 10%, transparent)`,
-    faint: `color-mix(in srgb, ${fill} 5%, transparent)`,
-    glow: `color-mix(in srgb, ${fill} 22%, transparent)`,
-  };
+const stageBounds = {
+  dark: { pole: '#ffffff', opposite: '#13151a', stage: '#707076' },
+  light: { pole: '#000000', opposite: '#ffffff', stage: '#ceced3' },
+} as const;
+
+/** Keep the same accent roles legible on both the canvas and the stage veil. */
+export function artworkAccent(seed: string, scheme: keyof typeof stageBounds, canvas: string) {
+  const { pole, opposite, stage } = stageBounds[scheme];
+  return accentRamp(seed, blend(canvas, pole, 0.28), pole, opposite, stage);
 }

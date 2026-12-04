@@ -25,7 +25,7 @@
    every list paints "this is sounding" identically. Only the title accent is
    local, because the class it colours is module-scoped. */
 [data-now-playing] .title {
-  color: var(--playback-ink);
+  color: var(--accent-ink);
 }
 
 .index {

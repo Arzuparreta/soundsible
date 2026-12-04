@@ -1,4 +1,5 @@
-import { createStageBackdrops } from '../lib/stageBackdrop';
+import { For } from 'solid-js';
+import { backdropSlots, createStageBackdrops } from '../lib/stageBackdrop';
 import { ArtworkBackdrop } from './ArtworkBackdrop';
 import styles from './StageBackdrop.module.css';
 
@@ -14,28 +15,19 @@ export function StageBackdrop(props: {
 
   return (
     <>
-      <ArtworkBackdrop
-        class={styles.backdrop}
-        activeClass={styles.backdropActive}
-        driftClass={props.drift ? styles.backdropDrift : undefined}
-        hiddenClass={styles.backdropHidden}
-        hidden={props.hideLayers}
-        playerMark={props.playerMarks}
-        src={backdrops().first}
-        active={backdrops().active === 'first'}
-        visible={props.visible}
-      />
-      <ArtworkBackdrop
-        class={styles.backdrop}
-        activeClass={styles.backdropActive}
-        driftClass={props.drift ? styles.backdropDrift : undefined}
-        hiddenClass={styles.backdropHidden}
-        hidden={props.hideLayers}
-        playerMark={props.playerMarks}
-        src={backdrops().second}
-        active={backdrops().active === 'second'}
-        visible={props.visible}
-      />
+      <For each={backdropSlots}>{slot => (
+        <ArtworkBackdrop
+          class={styles.backdrop}
+          activeClass={styles.backdropActive}
+          driftClass={props.drift ? styles.backdropDrift : undefined}
+          hiddenClass={styles.backdropHidden}
+          hidden={props.hideLayers}
+          playerMark={props.playerMarks}
+          artwork={backdrops()[slot]}
+          active={backdrops().active === slot}
+          visible={props.visible}
+        />
+      )}</For>
       <div
         class={styles.wash}
         classList={{

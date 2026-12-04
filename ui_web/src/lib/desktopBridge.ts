@@ -4,7 +4,7 @@
  * Session; the native media bridge served only the Linux app, which is gone.
  */
 export interface DesktopBridge {
-  appearance(theme: string, colors: Record<string, string>, variants?: import('./colorPreferences').DesktopVariants): Promise<void>;
+  appearance(theme: string, colors: Record<string, string>): Promise<void>;
 }
 
 export function desktopBridge(): DesktopBridge | undefined {

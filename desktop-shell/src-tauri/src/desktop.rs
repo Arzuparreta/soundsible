@@ -72,7 +72,6 @@ pub fn desktop_appearance(
     generation: u64,
     theme: String,
     colors: std::collections::HashMap<String, String>,
-    variants: Option<std::collections::HashMap<String, std::collections::HashMap<String, String>>>,
 ) -> Result<(), String> {
     let origin = window
         .url()
@@ -82,20 +81,17 @@ pub fn desktop_appearance(
     let mut guard = state.session.lock().map_err(|e| e.to_string())?;
     check(&mut guard, window.label(), &origin, generation)?;
     if theme.len() > 64
-        || !crate::state::valid_appearance_colors(&colors)
-        || variants.as_ref().is_some_and(|value| {
-            theme != "custom" || !crate::state::valid_appearance_variants(value)
-        })
+        || colors.len() > 32
+        || colors
+            .iter()
+            .any(|(k, v)| k.len() > 64 || crate::parse_hex_color(v).is_none())
     {
         return Err("Invalid desktop appearance.".into());
     }
-    let mut prefs = serde_json::json!({"theme": theme, "colors": colors});
-    if let Some(variants) = variants {
-        prefs["variants"] = serde_json::json!(variants);
-    }
+    let prefs = serde_json::json!({"theme": theme, "colors": colors});
     std::fs::create_dir_all(crate::state::config_dir()).map_err(|e| e.to_string())?;
     std::fs::write(
-        crate::state::config_dir().join(crate::state::APPEARANCE_FILENAME),
+        crate::state::config_dir().join("desktop-appearance.json"),
         prefs.to_string(),
     )
     .map_err(|e| e.to_string())?;

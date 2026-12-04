@@ -189,7 +189,7 @@ describe('telling the desktop shell', () => {
 
   afterEach(() => vi.doUnmock('../lib/api'));
 
-  it('hands the shell both System variants for the latest pair', async () => {
+  it('sends the latest custom pair in the resolved scheme', async () => {
     vi.useFakeTimers();
     installMatchMedia(false);
     const { store, setDesktopAppearance } = await loadWithApi('dark', 'owner-token');
@@ -201,10 +201,9 @@ describe('telling the desktop shell', () => {
     await vi.dynamicImportSettled();
     await vi.runAllTimersAsync();
     const light = deriveCustomColors(seeds, 'light').tokens;
-    const dark = deriveCustomColors(seeds, 'dark').tokens;
     expect(setDesktopAppearance).toHaveBeenCalledExactlyOnceWith('custom', {
       ...THEME_COLORS, ...light, 'custom-light': light['bg-base'],
-    }, { light, dark });
+    });
   });
 
   it('sends the preference, so the shell resolves `system` against its own desktop', async () => {
@@ -214,7 +213,7 @@ describe('telling the desktop shell', () => {
     store.actions.setTheme('system');
     await vi.dynamicImportSettled();
 
-    expect(setDesktopAppearance).toHaveBeenCalledWith('system', THEME_COLORS, undefined);
+    expect(setDesktopAppearance).toHaveBeenCalledWith('system', THEME_COLORS);
   });
 
   it('stays quiet in a browser, where there is no shell', async () => {

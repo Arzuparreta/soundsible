@@ -98,7 +98,7 @@ export const SETTINGS_CATALOG = {
       {
         id: 'accent-source',
         label: 'settings.accentSource',
-        aliases: ['settings.accentArtwork', 'settings.accentArtworkHint', 'settings.accentFixed'],
+        aliases: ['settings.accentArtworkHint'],
       },
       {
         id: 'language',

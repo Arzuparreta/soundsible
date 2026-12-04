@@ -126,7 +126,7 @@
   border-color: var(--sidebar-active-border);
 }
 .active .icon {
-  color: var(--playback-ink);
+  color: var(--accent-ink);
 }
 
 .badge {

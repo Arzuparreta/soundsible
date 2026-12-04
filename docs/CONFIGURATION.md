@@ -36,25 +36,21 @@ music import. Some settings belong to each person and some only to an admin;
 ### Accent and custom colors
 
 Open **Settings → Appearance** on the web player, desktop or Android.
-**Accent source → Artwork** follows the current cover while audio plays.
-It falls back to a neutral accent when playback is paused or the cover cannot
-supply a color. **Fixed** uses the saved accent in Custom and a neutral accent
-in the built-in themes. Artwork is the initial source for the built-in themes.
-Custom starts with Fixed. When you select a source, that choice stays active
-as you switch themes.
+Choose **System**, **Dark**, **Light**, or **Custom**. System follows the
+device. **Accent from artwork** uses the current cover to color accents
+across navigation, playback controls and lists. The color stays with the
+cover when you pause and updates when the player advances. When no cover
+can supply a color, the player uses the theme accent. The built-in themes
+turn artwork accents on by default and Custom starts with its saved accent.
+An explicit switch setting applies across themes.
 
-Choose **Custom** to edit the **Background** and **Accent**. Use the sliders,
-the color pickers, or enter a three- or six-digit HEX value. **Link colors**
-lets the background slider move both hues together and the accent slider
-browse coordinated colors. The preview shows the saved-color palette while
-you edit it. **Reset colors** restores the starting pair
-(`#172335` and `#78dcca`).
-
-Within Custom, **System**, **Light**, and **Dark** apply the same saved pair
-to different canvas and contrast settings. New custom palettes start in
-System. Existing pairs retain their original appearance until you choose a
-custom color scheme. The player remembers the HEX pair and settings in the
-current browser or installation. Earlier named themes open in **System**.
+The **Custom** panel edits the **Background** and **Accent**. Both sliders
+use the same hue scale. **Link hues** moves them together by the same amount
+when you move either slider. Use the swatches or HEX fields to pick exact
+colors, and **Dark mode** to choose a dark or light canvas. A new custom
+theme starts with the device's current light or dark appearance.
+**Reset colors** restores the starting pair (`#172335` and `#78dcca`).
+The player remembers these preferences in the current browser or installation.
 
 ### Navigation preferences
 

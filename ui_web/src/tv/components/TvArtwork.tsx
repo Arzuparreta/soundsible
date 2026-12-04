@@ -1,6 +1,7 @@
 import { ArtworkBackdrop } from '../../components/ArtworkBackdrop';
 import stage from '../../components/StageBackdrop.module.css';
 import { ArtworkSurface } from '../../design/Artwork';
+import { stageArtwork } from '../../lib/stageBackdrop';
 import styles from '../styles/tv.module.css';
 
 export function TvArtwork(props: {
@@ -22,5 +23,5 @@ export function TvArtwork(props: {
 
 /** Use the player's cached, reduced-resolution cover wash on the two large TV stages. */
 export function TvArtworkBackdrop(props: { src?: string }) {
-  return <ArtworkBackdrop src={props.src || ''} active visible class={stage.backdrop} activeClass={stage.backdropActive} />;
+  return <ArtworkBackdrop artwork={stageArtwork(props.src, 'tv')} active visible class={stage.backdrop} activeClass={stage.backdropActive} />;
 }

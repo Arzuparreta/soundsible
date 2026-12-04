@@ -66,10 +66,16 @@ public class AppearanceSettingsTest {
     private void custom(ActivityScenario<MainActivity> scenario, String canvas, String scheme) throws Exception {
         waitFor(scenario, "!!document.querySelector('[data-setting=theme] input[value=custom]')");
         web.evaluate(scenario, "document.querySelector('[data-setting=theme] input[value=custom]').click()");
-        waitFor(scenario, "!!document.querySelector('input[aria-label$=\"(HEX)\"]')");
+        String selector = "[role=switch]:is([aria-label='Dark mode'],[aria-label='Modo oscuro'])";
+        String toggle = "document.querySelector(" + JSONObject.quote(selector) + ")";
+        waitFor(scenario, "!!" + toggle);
+        web.evaluate(scenario, "(()=>{const toggle=" + toggle + ";if((toggle.getAttribute('aria-checked')==='true')!=="
+            + scheme.equals("dark") + ")toggle.click();})()");
         web.evaluate(scenario, "(()=>{const field=document.querySelector('input[aria-label$=\"(HEX)\"]');field.value="
-            + JSONObject.quote(canvas) + ";field.dispatchEvent(new Event('input',{bubbles:true}));})()");
-        waitFor(scenario, "document.documentElement.hasAttribute('data-custom-colors')&&document.documentElement.dataset.theme===" + JSONObject.quote(scheme));
+            + JSONObject.quote(canvas) + ";field.dispatchEvent(new Event('input',{bubbles:true}));"
+            + "field.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));})()");
+        waitFor(scenario, "document.documentElement.dataset.theme===" + JSONObject.quote(scheme)
+            + "&&window.soundsibleAppearance.get().colors.canvas===" + JSONObject.quote(canvas));
         bars(scenario, scheme.equals("light"));
     }
     /**
@@ -104,7 +110,7 @@ public class AppearanceSettingsTest {
         var connection = EngineConnection.shared(context); connection.clearSession(true);
         try (var scenario = ActivityScenario.launch(MainActivity.class)) {
             web.awaitReady(scenario);
-            web.evaluate(scenario, "localStorage.setItem('lang','en');localStorage.setItem('theme','system');localStorage.removeItem('soundsible:interface-size');localStorage.removeItem('soundsible:high-contrast')");
+            web.evaluate(scenario, "localStorage.setItem('lang','en');localStorage.setItem('theme','system');localStorage.removeItem('soundsible:interface-size');localStorage.removeItem('soundsible:high-contrast');localStorage.removeItem('soundsible:custom-colors');localStorage.removeItem('soundsible:custom-scheme')");
             SharedUi ui = new SharedUi(scenario);
             ui.signIn(origin);
             String cookie = connection.cookieHeader(connection.getGeneration()); assertTrue(cookie != null);

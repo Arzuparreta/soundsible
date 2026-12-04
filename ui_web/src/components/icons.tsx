@@ -93,8 +93,6 @@ export function AlbumIcon(props: GlyphProps) {
     </Glyph>
   );
 }
-export const LockIcon = line('M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zm1 0V7a4 4 0 0 1 8 0v4m-4 4v2');
-export const UnlockIcon = line('M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zm1 0V7a4 4 0 0 1 7.5-2m-3.5 10v2');
 export const HeartIcon = line('M12 21s-7-4.35-9.5-8.5C.9 9.6 2.2 6 5.5 6 7.6 6 9 7.5 12 10c3-2.5 4.4-4 6.5-4 3.3 0 4.6 3.6 3 6.5C19 16.65 12 21 12 21z');
 export const EditIcon = line('M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z');
 export const RenameIcon = line('M4 7V4h16v3M9 20h6M12 4v16');

@@ -77,11 +77,11 @@
 .dockPillActive {
   color: var(--ink-primary);
   background: var(--stage-material-active);
-  border-color: color-mix(in srgb, var(--playback-fill) 45%, var(--stage-line));
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--stage-line));
 }
 
 .dockPillActive svg {
-  color: var(--playback-ink);
+  color: var(--accent-ink);
 }
 
 .dockBadge {
@@ -121,7 +121,7 @@
 }
 
 .dockIconOn {
-  color: var(--playback-ink);
+  color: var(--accent-ink);
 }
 
 .dockIconPulse {
@@ -189,7 +189,7 @@
   border-radius: var(--radius-full);
   background: linear-gradient(
     to top,
-    var(--playback-fill) var(--fill),
+    var(--accent) var(--fill),
     var(--stage-line-strong) var(--fill)
   );
 }
@@ -215,7 +215,7 @@
 .dockVolRange::-moz-range-progress {
   width: var(--vol-track);
   border-radius: var(--radius-full);
-  background: var(--playback-fill);
+  background: var(--accent);
 }
 
 .dockVolRange::-moz-range-thumb {
@@ -257,7 +257,7 @@
   }
 
   .dockIconOn:hover {
-    color: var(--playback-ink-hover);
+    color: var(--accent-ink-hover);
   }
 }
 

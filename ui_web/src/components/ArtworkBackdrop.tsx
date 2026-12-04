@@ -1,12 +1,12 @@
 import { createEffect, createSignal, onCleanup, onMount, untrack } from 'solid-js';
-import { getCachedStageImage, loadStageImage, rasterizeStageBackdrop } from '../lib/stageBackdrop';
+import { getCachedStageImage, loadStageImage, rasterizeStageBackdrop, type StageArtwork } from '../lib/stageBackdrop';
 
 /**
  * Renders one crossfade backdrop layer from the shared 240px blurred bitmap
  * cache without re-blurring on resize or duplicate mounts.
  */
 export function ArtworkBackdrop(props: {
-  src: string;
+  artwork?: StageArtwork;
   active: boolean;
   visible: boolean;
   class: string;
@@ -26,7 +26,8 @@ export function ArtworkBackdrop(props: {
   let lastKey = '';
 
   const paint = () => {
-    if (!props.visible || !context || !image?.naturalWidth || !element.clientWidth || !element.clientHeight) return;
+    const artwork = props.artwork;
+    if (!artwork || !props.visible || !context || !image?.naturalWidth || !element.clientWidth || !element.clientHeight) return;
     // Read the theme recipe with its original filter enabled. Keep it on the
     // wrapper until the bitmap is complete, so loading/failure has a fallback.
     delete element.dataset.rasterized;
@@ -36,14 +37,13 @@ export function ArtworkBackdrop(props: {
       setReady(false);
       return;
     }
-    const resolvedSrc = image.currentSrc || props.src;
-    const key = `${resolvedSrc}|${filter}`;
+    const key = `${artwork.key}|${filter}`;
     if (key === lastKey) {
       element.dataset.rasterized = '';
       setReady(true);
       return;
     }
-    const cached = rasterizeStageBackdrop(resolvedSrc, image, filter);
+    const cached = rasterizeStageBackdrop(artwork, image, filter);
     if (!cached) {
       setReady(false);
       return;
@@ -94,7 +94,7 @@ export function ArtworkBackdrop(props: {
   });
 
   createEffect(() => {
-    const source = props.src;
+    const source = props.artwork;
     setReady(false);
     lastKey = '';
     if (element) delete element.dataset.rasterized;
@@ -124,7 +124,7 @@ export function ArtworkBackdrop(props: {
         ...(props.driftClass ? { [props.driftClass]: props.active } : {}),
         ...(props.hiddenClass ? { [props.hiddenClass]: Boolean(props.hidden) } : {}),
       }}
-      style={{ 'background-image': cssFallback() && props.src ? `url("${props.src}")` : undefined }}
+      style={{ 'background-image': cssFallback() && props.artwork ? `url("${props.artwork.src}")` : undefined }}
       data-player-backdrop={props.playerMark ? (props.active ? 'active' : 'inactive') : undefined}
       aria-hidden="true"
     >

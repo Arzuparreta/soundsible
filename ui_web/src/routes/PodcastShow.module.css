@@ -128,7 +128,7 @@
 }
 /* Wash and marker rail: app.css, [data-now-playing]. */
 [data-now-playing] .epTitle {
-  color: var(--playback-ink);
+  color: var(--accent-ink);
 }
 
 .epSub {

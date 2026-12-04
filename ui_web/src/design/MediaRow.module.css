@@ -45,8 +45,7 @@
    says that, where competing shrink factors only ever slow the theft down. */
 .annotation { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--accent-ink); }
 .annotation[data-visible-annotation] { flex: 0 0 auto; max-width: 50%; }
-.row[data-playback-selected] .title { color: var(--accent-ink); }
-.row[data-now-playing] .title { color: var(--playback-ink); }
+.row:is([data-playback-selected], [data-now-playing]) .title { color: var(--accent-ink); }
 .cover {
   position: relative;
   flex: none;

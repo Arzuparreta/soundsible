@@ -6,6 +6,7 @@ import {
   createStageBackdrops,
   rasterizeStageBackdrop,
   resetStageBackdropCacheForTests,
+  stageArtwork,
 } from './stageBackdrop';
 
 beforeEach(() => {
@@ -17,18 +18,19 @@ describe('createStageBackdrops', () => {
   it('alternates slots on cover change and preserves reference when unchanged', () => {
     createRoot((dispose) => {
       const [src, setSrc] = createSignal('/cover-a.jpg');
-      const slots = createStageBackdrops(src);
+      const artwork = (url: string) => stageArtwork(url, 'test');
+      const slots = createStageBackdrops(() => artwork(src()));
 
-      expect(slots()).toEqual({ first: '/cover-a.jpg', second: '', active: 'first' });
+      expect(slots()).toEqual({ first: artwork('/cover-a.jpg'), second: undefined, active: 'first' });
 
       setSrc('/cover-a.jpg');
-      expect(slots()).toEqual({ first: '/cover-a.jpg', second: '', active: 'first' });
+      expect(slots()).toEqual({ first: artwork('/cover-a.jpg'), second: undefined, active: 'first' });
 
       setSrc('/cover-b.jpg');
-      expect(slots()).toEqual({ first: '/cover-a.jpg', second: '/cover-b.jpg', active: 'second' });
+      expect(slots()).toEqual({ first: artwork('/cover-a.jpg'), second: artwork('/cover-b.jpg'), active: 'second' });
 
       setSrc('/cover-c.jpg');
-      expect(slots()).toEqual({ first: '/cover-c.jpg', second: '/cover-b.jpg', active: 'first' });
+      expect(slots()).toEqual({ first: artwork('/cover-c.jpg'), second: artwork('/cover-b.jpg'), active: 'first' });
 
       dispose();
     });
@@ -55,8 +57,8 @@ describe('rasterizeStageBackdrop', () => {
     const image = { naturalWidth: 640, naturalHeight: 640, currentSrc: '/cover-a.jpg' } as HTMLImageElement;
     const darkFilter = 'blur(62px) saturate(1.42) brightness(0.5)';
 
-    const first = rasterizeStageBackdrop('/cover-a.jpg', image, darkFilter);
-    const second = rasterizeStageBackdrop('/cover-a.jpg', image, darkFilter);
+    const first = rasterizeStageBackdrop(stageArtwork('/cover-a.jpg', 'test')!, image, darkFilter);
+    const second = rasterizeStageBackdrop(stageArtwork('/cover-a.jpg', 'test')!, image, darkFilter);
 
     expect(first).not.toBeNull();
     expect(second).toBe(first);
@@ -65,7 +67,7 @@ describe('rasterizeStageBackdrop', () => {
     expect(first!.scaledFilter).toBe(`blur(${expectedBlur}px) saturate(1.42) brightness(0.5)`);
 
     const lightFilter = 'blur(64px) saturate(1.85) brightness(1.22)';
-    const third = rasterizeStageBackdrop('/cover-a.jpg', image, lightFilter);
+    const third = rasterizeStageBackdrop(stageArtwork('/cover-a.jpg', 'test')!, image, lightFilter);
     expect(third).not.toBeNull();
     expect(third).not.toBe(first);
     expect(drawImage).toHaveBeenCalledTimes(2);
@@ -73,7 +75,7 @@ describe('rasterizeStageBackdrop', () => {
 
   it('skips rasterization when filter is none', () => {
     const image = { naturalWidth: 640, naturalHeight: 640, currentSrc: '/cover-a.jpg' } as HTMLImageElement;
-    expect(rasterizeStageBackdrop('/cover-a.jpg', image, 'none')).toBeNull();
-    expect(rasterizeStageBackdrop('/cover-a.jpg', image, '')).toBeNull();
+    expect(rasterizeStageBackdrop(stageArtwork('/cover-a.jpg', 'test')!, image, 'none')).toBeNull();
+    expect(rasterizeStageBackdrop(stageArtwork('/cover-a.jpg', 'test')!, image, '')).toBeNull();
   });
 });

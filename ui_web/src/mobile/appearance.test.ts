@@ -20,6 +20,7 @@ describe('installation appearance independent of engine/account', () => {
     dark = false; changed?.(); expect(document.documentElement.dataset.theme).toBe('light');
     expect(document.querySelector('meta')?.getAttribute('content')).toBe('#f6f6f7');
     const pair = { canvas: '#ffffff', accent: '#440055' };
+    saveCustomScheme('system');
     preference.setTheme('custom', pair);
     dark = true; changed?.();
     expect(document.documentElement.dataset.theme).toBe('dark');

@@ -3,7 +3,6 @@ Player and app config routes.
 """
 
 import json
-import re
 
 from flask import Blueprint, request, jsonify
 
@@ -69,18 +68,6 @@ def update_config():
 # The player posts the whole colour table, not just its own colour, so the shell
 # never holds a second copy of the palette and a new theme reaches it for free.
 APPEARANCE_FILENAME = "theme.json"
-_SHELL_PALETTE_KEYS = {
-    "bg-base", "bg-elevated", "bg-inset", "hairline", "ink-primary", "ink-secondary",
-    "ink-tertiary", "accent", "accent-hover", "accent-ink", "ink-on-accent",
-    "danger", "success", "warning",
-}
-
-
-def _valid_appearance_palette(colors):
-    return isinstance(colors, dict) and len(colors) <= 32 and all(
-        len(key) <= 64 and isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value)
-        for key, value in colors.items()
-    )
 
 
 @config_bp.route("/api/desktop/appearance", methods=["GET"])
@@ -109,22 +96,8 @@ def update_desktop_appearance():
     ):
         return jsonify({"error": "colors must map theme names to colours"}), 400
 
-    prefs = {"theme": theme, "colors": colors}
-    variants = data.get("variants")
-    if variants is not None:
-        if (
-            theme != "custom" or not _valid_appearance_palette(colors)
-            or not isinstance(variants, dict) or set(variants) != {"light", "dark"}
-            or not all(
-                _valid_appearance_palette(palette) and _SHELL_PALETTE_KEYS <= palette.keys()
-                for palette in variants.values()
-            )
-        ):
-            return jsonify({"error": "Invalid desktop appearance variants"}), 400
-        prefs["variants"] = variants
-
     path = get_config_dir() / APPEARANCE_FILENAME
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as handle:
-        json.dump(prefs, handle)
+        json.dump({"theme": theme, "colors": colors}, handle)
     return jsonify({"status": "updated"})

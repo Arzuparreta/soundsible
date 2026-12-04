@@ -12,11 +12,16 @@ export const MAX_BACKDROP_EDGE = 240;
 export const BLUR_REFERENCE_EDGE = 900;
 const MAX_CACHE_ENTRIES = 4;
 
-export interface BackdropSlots {
-  first: string;
-  second: string;
-  active: 'first' | 'second';
+export interface StageArtwork {
+  src: string;
+  key: string;
+  sampleKey?: string;
 }
+
+type BackdropSlot = 'first' | 'second';
+const otherSlot: Record<BackdropSlot, BackdropSlot> = { first: 'second', second: 'first' };
+export const backdropSlots = ['first', 'second'] as const;
+type BackdropSlots = Record<BackdropSlot, StageArtwork | undefined> & { active: BackdropSlot };
 
 export interface RasterizedBackdrop {
   canvas: HTMLCanvasElement;
@@ -39,51 +44,52 @@ function remember<K, V>(cache: Map<K, V>, key: K, value: V): V {
   return value;
 }
 
-export function stageArtworkScope(): string {
+function stageArtworkScope(): string {
   const platform = playerPlatform();
   return JSON.stringify([user()?.id, mediaOrigin(), platform?.origin(),
     remoteStore()?.remoteTarget() ?? platform?.remoteTarget?.()]);
 }
 
-export function currentStageArt(): string {
-  const track = player().playback.currentTrack;
-  return track ? trackCoverUrl(track, 'thumb') ?? '' : '';
+export function stageArtwork(src: string | null | undefined, scope: string): StageArtwork | undefined {
+  if (!src || !URL.canParse(src, window.location.href)) return;
+  const url = new URL(src, window.location.href);
+  const revision = url.pathname.includes('/api/static/cover/') ? url.searchParams.get('rev') : null;
+  // Engine revisions include a per-track counter. The same bytes share a sample.
+  const hash = /^([a-f0-9]{64})-\d+$/.exec(revision ?? '')?.[1];
+  const key = JSON.stringify([scope, src]);
+  return {
+    src,
+    key,
+    sampleKey: revision?.startsWith('none-') ? undefined
+      : hash ? JSON.stringify([scope, url.origin, url.searchParams.get('scope'), hash]) : key,
+  };
 }
 
-/**
- * Alternates two backdrop slots on cover changes so crossfading surfaces
- * transition cleanly without re-creating active layers.
- */
-export function createStageBackdrops(source: () => string = currentStageArt): () => BackdropSlots {
-  return createMemo<BackdropSlots>((previous) => {
+export function currentStageArtwork(): StageArtwork | undefined {
+  const track = player().playback.currentTrack;
+  return stageArtwork(track && trackCoverUrl(track, 'thumb'), stageArtworkScope());
+}
+
+/** Alternate two backdrop slots without rebuilding a layer on every change. */
+export function createStageBackdrops(source = currentStageArtwork): () => BackdropSlots {
+  return createMemo<BackdropSlots>(previous => {
     const next = source();
-    if (!previous) return { first: next, second: '', active: 'first' };
-    const visible = previous.active === 'first' ? previous.first : previous.second;
-    if (next === visible) return previous;
-    return previous.active === 'first'
-      ? { ...previous, second: next, active: 'second' }
-      : { ...previous, first: next, active: 'first' };
+    if (!previous) return { first: next, second: undefined, active: 'first' };
+    if (next?.key === previous[previous.active]?.key) return previous;
+    const active = otherSlot[previous.active];
+    return { ...previous, [active]: next, active };
   });
 }
 
-function stageImageKey(src: string): string {
-  return JSON.stringify([stageArtworkScope(), src]);
-}
-
-export function getCachedStageImage(src: string): HTMLImageElement | undefined {
-  const key = stageImageKey(src);
+export function getCachedStageImage({ key }: StageArtwork): HTMLImageElement | undefined {
   const image = loadedImages.get(key);
-  if (!image) return undefined;
-  loadedImages.delete(key);
-  loadedImages.set(key, image);
-  return image;
+  return image && remember(loadedImages, key, image);
 }
 
-export function loadStageImage(src: string): Promise<HTMLImageElement | null> {
-  if (!src) return Promise.resolve(null);
-  const cached = getCachedStageImage(src);
+export function loadStageImage(artwork: StageArtwork): Promise<HTMLImageElement | null> {
+  const cached = getCachedStageImage(artwork);
   if (cached) return Promise.resolve(cached);
-  const key = stageImageKey(src);
+  const { src, key } = artwork;
   const inflight = pendingImages.get(key);
   if (inflight) return inflight;
 
@@ -93,21 +99,23 @@ export function loadStageImage(src: string): Promise<HTMLImageElement | null> {
       if (image) remember(loadedImages, key, image);
       resolve(image);
     };
-    function request(retry: boolean) {
+    function request(anonymous: boolean, retry: boolean) {
       const image = new Image();
-      image.onload = () => finish(image.naturalWidth > 0 && image.naturalHeight > 0 ? image : null);
+      if (anonymous) image.crossOrigin = 'anonymous';
+      image.onload = () => finish(image.naturalWidth && image.naturalHeight ? image : null);
       image.onerror = () => {
+        if (anonymous) { request(false, retry); return; }
         if (!retry) { finish(null); return; }
-        // Engine cover generation can answer with a transient 503. Give the
-        // shared thumbnail one retry while it still belongs to the player.
+        // Engine cover generation can answer with a transient 503.
         setTimeout(() => {
-          if (pageVisible() && untrack(() => stageImageKey(currentStageArt())) === key) request(false);
+          if (pageVisible() && untrack(currentStageArtwork)?.key === key) request(false, false);
           else finish(null);
         }, 2000);
       };
       image.src = src;
     }
-    request(true);
+    const origin = new URL(src, window.location.href).origin;
+    request(origin !== window.location.origin, true);
   });
   pendingImages.set(key, promise);
   return promise;
@@ -118,14 +126,14 @@ export function loadStageImage(src: string): Promise<HTMLImageElement | null> {
  * bounded 240px bitmap so Sidebar and PlayerSurface share one Gaussian blur pass.
  */
 export function rasterizeStageBackdrop(
-  src: string,
+  artwork: StageArtwork,
   image: HTMLImageElement,
   filter: string,
 ): RasterizedBackdrop | null {
   if (!filter || filter === 'none' || typeof document === 'undefined' || !image.naturalWidth || !image.naturalHeight) {
     return null;
   }
-  const key = `${stageImageKey(image.currentSrc || src)}|${filter}`;
+  const key = `${artwork.key}|${filter}`;
   const cached = bitmapCache.get(key);
   if (cached) {
     bitmapCache.delete(key);

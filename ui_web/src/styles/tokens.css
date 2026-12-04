@@ -46,7 +46,7 @@
   --ink-tertiary: #888890;
   --ink-on-accent: #13151a;
 
-  /* Static accent and brand. Playback tokens stay inherited through portals. */
+  /* Resting accent, shared with the artwork and custom palettes. */
   --accent: #bcbfc6;
   --accent-hover: #d3d5da;
   --accent-press: #a4a8b1;
@@ -56,15 +56,6 @@
   --accent-faint: color-mix(in srgb, var(--accent) 7.5%, transparent);
   --accent-glow: color-mix(in srgb, var(--accent) 22%, transparent);
   --selection-bg: rgba(165, 181, 214, 0.26);
-  --playback-fill: var(--artwork-fill, var(--accent));
-  --playback-hover: var(--artwork-hover, var(--accent-hover));
-  --playback-press: var(--artwork-press, var(--accent-press));
-  --playback-ink: var(--artwork-ink, var(--accent-ink));
-  --playback-ink-hover: var(--artwork-ink-hover, var(--accent-ink-hover));
-  --playback-on-fill: var(--artwork-on-fill, var(--ink-on-accent));
-  --playback-soft: var(--artwork-soft, var(--accent-soft));
-  --playback-faint: var(--artwork-faint, var(--accent-faint));
-  --playback-glow: var(--artwork-glow, var(--accent-glow));
   --brand-gold: #e0bc00; /* badge/mark only — never a primary fill */
 
   /* ── Status ── */
@@ -439,7 +430,7 @@
   --stage-veil-floor: 0.58;
   --stage-wash:
     radial-gradient(100% 80% at 50% 24%, rgba(255, 255, 255, 0.055), transparent 60%),
-    radial-gradient(90% 70% at 72% 18%, rgba(183, 188, 201, 0.08), transparent 60%),
+    radial-gradient(90% 70% at 72% 18%, var(--accent-faint), transparent 60%),
     linear-gradient(
       180deg,
       rgba(5, 5, 8, var(--stage-veil-floor)),
@@ -447,7 +438,7 @@
       rgba(5, 5, 8, 0.84)
     );
   --stage-wash-auto:
-    radial-gradient(100% 78% at 50% 26%, rgba(183, 188, 201, 0.1), transparent 60%),
+    radial-gradient(100% 78% at 50% 26%, var(--accent-faint), transparent 60%),
     linear-gradient(
       180deg,
       rgba(5, 5, 8, calc(var(--stage-veil-floor) + 0.04)),
@@ -455,7 +446,7 @@
       rgba(5, 5, 8, 0.88)
     );
   --stage-wash-auto-wide:
-    radial-gradient(90% 90% at 22% 45%, rgba(183, 188, 201, 0.1), transparent 60%),
+    radial-gradient(90% 90% at 22% 45%, var(--accent-faint), transparent 60%),
     linear-gradient(96deg, rgba(8, 8, 10, 0.46), rgba(8, 8, 10, 0.72) 46%, rgba(8, 8, 10, 0.9)),
     linear-gradient(180deg, rgba(8, 8, 10, 0.5), transparent 34%, rgba(8, 8, 10, 0.66));
   --stage-grain-opacity: 0.055;
@@ -500,7 +491,7 @@
   --stage-veil-floor: 0.78;
   --stage-wash:
     radial-gradient(100% 80% at 50% 22%, rgba(255, 255, 255, 0.5), transparent 62%),
-    radial-gradient(90% 70% at 72% 16%, rgba(88, 92, 104, 0.05), transparent 60%),
+    radial-gradient(90% 70% at 72% 16%, var(--accent-faint), transparent 60%),
     linear-gradient(
       180deg,
       rgba(255, 255, 255, var(--stage-veil-floor)),
@@ -508,7 +499,7 @@
       rgba(255, 255, 255, 0.9)
     );
   --stage-wash-auto:
-    radial-gradient(100% 78% at 50% 26%, rgba(88, 92, 104, 0.07), transparent 60%),
+    radial-gradient(100% 78% at 50% 26%, var(--accent-faint), transparent 60%),
     linear-gradient(
       180deg,
       rgba(255, 255, 255, var(--stage-veil-floor)),
@@ -516,7 +507,7 @@
       rgba(255, 255, 255, 0.92)
     );
   --stage-wash-auto-wide:
-    radial-gradient(90% 90% at 22% 45%, rgba(88, 92, 104, 0.06), transparent 60%),
+    radial-gradient(90% 90% at 22% 45%, var(--accent-faint), transparent 60%),
     linear-gradient(
       96deg,
       rgba(255, 255, 255, var(--stage-veil-floor)),
@@ -631,7 +622,7 @@
     --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
     --accent-faint: color-mix(in srgb, var(--accent) 5%, transparent);
     --accent-glow: color-mix(in srgb, var(--accent) 28%, transparent);
-    --ambient-accent: var(--accent-faint);
+    --ambient-accent: color-mix(in srgb, var(--custom-accent) 5%, transparent);
     --ambient-highlight: color-mix(in srgb, var(--ink-primary) 4%, transparent);
     --shadow-accent: 0 8px 24px var(--accent-glow);
     --download-ink: var(--success);
@@ -663,7 +654,9 @@
     --stage-backdrop: blur(62px) saturate(1.75);
     --stage-backdrop-opacity: 1;
     --stage-grain-opacity: 0;
-    --stage-wash: linear-gradient(150deg, var(--cover-glass-tint), var(--glass-fill));
+    --stage-wash:
+      radial-gradient(90% 70% at 72% 18%, var(--accent-faint), transparent 60%),
+      linear-gradient(150deg, var(--cover-glass-tint), var(--glass-fill));
     --stage-wash-auto: var(--stage-wash);
     --stage-wash-auto-wide: var(--stage-wash);
     --stage-wash-fill: transparent;
@@ -684,6 +677,19 @@
     --stage-text-halo: none;
     --sidebar-active: var(--stage-material-active);
     --sidebar-active-border: var(--hairline-strong);
+  }
+}
+
+/* The stage supplies the same accent roles to navigation, lists and controls,
+   including player overlays mounted directly in the body. */
+@media not all and (forced-colors: active) {
+  :root[data-theme][data-artwork-accent]:not([data-high-contrast='true']) {
+    --accent: var(--artwork-accent);
+    --accent-hover: var(--artwork-accent-hover);
+    --accent-press: var(--artwork-accent-press);
+    --accent-ink: var(--artwork-accent-ink);
+    --accent-ink-hover: var(--artwork-accent-ink-hover);
+    --ink-on-accent: var(--artwork-ink-on-accent);
   }
 }
 
