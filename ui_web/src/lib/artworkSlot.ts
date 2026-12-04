@@ -9,12 +9,9 @@ import { isPaintedSource } from './artworkHints';
  */
 export const ArtworkWidthContext = createContext<Accessor<number>>();
 
-export type ArtworkLoadPriority = 'visible' | 'ahead' | 'offscreen';
-
 export interface ArtworkLoadSlot {
-  priority: Accessor<ArtworkLoadPriority>;
-  fast: Accessor<boolean>;
-  enqueue(priority: 'visible' | 'ahead', start: (finish?: () => void) => void): () => void;
+  visible: Accessor<boolean>;
+  enqueue(start: () => void): (() => void) | undefined;
 }
 
 export const ArtworkLoadContext = createContext<ArtworkLoadSlot>();
@@ -22,39 +19,23 @@ export const ArtworkLoadContext = createContext<ArtworkLoadSlot>();
 /** Once admitted, keep the same image attached until the slot changes source. */
 export function createArtworkLoad(source: Accessor<string | undefined>) {
   const slot = useContext(ArtworkLoadContext);
+  if (!slot) return { managed: false, source };
+
   const [requested, setRequested] = createSignal<string>();
-  const priority = slot?.priority;
   let previous: string | undefined;
-  let release: (() => void) | undefined;
-  const finish = () => {
-    release?.();
-    release = undefined;
-  };
-  if (slot) {
-    createEffect(() => {
-      const current = source();
-      if (current !== previous) {
-        finish();
-        previous = current;
-        setRequested(undefined);
-      }
-      if (!current || untrack(requested) === current) return;
-      const desired = slot.priority();
-      if (desired === 'visible' && (!slot.fast() || isPaintedSource(current))) {
-        setRequested(current);
-      } else if (desired !== 'offscreen') {
-        onCleanup(slot.enqueue(desired, done => {
-          release = done;
-          setRequested(current);
-        }));
-      }
-    });
-    onCleanup(finish);
-  }
-  return {
-    managed: Boolean(slot),
-    source: slot ? () => source() === requested() ? requested() : undefined : source,
-    fetchPriority: () => priority && priority() !== 'visible' ? 'low' as const : undefined,
-    finish,
-  };
+  createEffect(() => {
+    const current = source();
+    if (current !== previous) {
+      previous = current;
+      setRequested(undefined);
+    }
+    if (!current || untrack(requested) === current || !slot.visible()) return;
+    if (isPaintedSource(current)) {
+      setRequested(current);
+    } else {
+      const cancel = slot.enqueue(() => setRequested(current));
+      if (cancel) onCleanup(cancel);
+    }
+  });
+  return { managed: true, source: () => source() === requested() ? requested() : undefined };
 }

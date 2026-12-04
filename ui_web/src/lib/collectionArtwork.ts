@@ -1,101 +1,111 @@
-import { batch, createMemo, createSignal, onCleanup, type Accessor } from 'solid-js';
-import type { ArtworkLoadPriority, ArtworkLoadSlot } from './artworkSlot';
+import { batch, createMemo, createSignal, mergeProps, onCleanup, type Accessor } from 'solid-js';
+import { createVirtualizer, observeElementOffset, observeElementRect, type VirtualItem } from '@tanstack/solid-virtual';
+import type { ArtworkLoadSlot } from './artworkSlot';
+import { createCollectionScrollActivity } from './collectionSlots';
 
-interface VisibleRange {
-  startIndex: number;
-  endIndex: number;
-}
-
-// During a fast fling the viewport changes every frame. Admit a small amount
-// of new work while that happens, then drain the destination without waiting
-// for the scroll-settled timer.
 const FAST_START_INTERVAL_MS = 32;
-const SETTLED_VISIBLE_STARTS = 6;
-const SPECULATIVE_LIMIT = 2;
+const VISIBLE_STARTS_PER_FRAME = 6;
 
-type StartArtwork = (finish?: () => void) => void;
+type Activity = { fast: Accessor<boolean>; lastMovement: Accessor<number> };
+type ItemBounds = Pick<VirtualItem, 'index' | 'start' | 'end'>;
 
 export function createCollectionArtwork(
-  { fast, lastScroll }: { fast: Accessor<boolean>; lastScroll: Accessor<number> },
-  lookAhead: number,
+  { fast, lastMovement }: Activity,
+  items: Accessor<readonly ItemBounds[]>,
+  offset: Accessor<number>,
+  height: Accessor<number>,
 ) {
-  const [visibleRange, setVisibleRange] = createSignal<VisibleRange & { backward: boolean }>();
-  const visible = new Set<StartArtwork>();
-  const ahead = new Set<StartArtwork>();
-  let lastFrameScroll: number | undefined;
+  const range = createMemo<{ first: number; last: number } | undefined>(previous => {
+    const top = offset();
+    const bottom = top + height();
+    if (bottom <= top) return;
+    let first = -1;
+    let last = -1;
+    // The virtual window is sorted and may also contain a pinned item.
+    // Intersect it with the scrollport, even when TanStack clamps its range
+    // to the first or last item of a collection outside the viewport.
+    for (const { index, start, end } of items()) {
+      if (start >= bottom) break;
+      if (end <= top) continue;
+      if (first < 0) first = index;
+      last = index;
+    }
+    if (first < 0) return;
+    return previous?.first === first && previous.last === last ? previous : { first, last };
+  });
+  const pending = new Set<() => void>();
   let lastFastStart = -Infinity;
-  let inFlight = 0;
   let frame: number | undefined;
-  let disposed = false;
 
   const schedule = () => {
-    if (disposed || frame !== undefined || (!visible.size && (!ahead.size || inFlight >= SPECULATIVE_LIMIT))) return;
+    if (frame !== undefined || !pending.size) return;
     frame = requestAnimationFrame(time => {
       frame = undefined;
-      const currentScroll = lastScroll();
-      const moving = fast() && currentScroll !== lastFrameScroll;
-      lastFrameScroll = currentScroll;
-      if (moving && time - lastFastStart < FAST_START_INTERVAL_MS) {
-        schedule();
-        return;
-      }
-      const budget = moving ? 1 : SETTLED_VISIBLE_STARTS;
-      batch(() => {
-        let started = 0;
-        for (const start of visible) {
-          visible.delete(start);
-          start();
-          if (moving) lastFastStart = time;
-          if (++started === budget) return;
-        }
-        const start = ahead.values().next().value;
-        if (!start || inFlight >= SPECULATIVE_LIMIT) return;
-        ahead.delete(start);
-        inFlight += 1;
-        start(() => {
-          inFlight -= 1;
-          schedule();
+      if (!pending.size) return;
+      // Scroll events can arrive less often than animation frames.
+      const moving = fast() && time - lastMovement() < FAST_START_INTERVAL_MS;
+      if (!moving || time - lastFastStart >= FAST_START_INTERVAL_MS) {
+        let remaining = moving ? 1 : VISIBLE_STARTS_PER_FRAME;
+        batch(() => {
+          for (const start of pending) {
+            pending.delete(start);
+            start();
+            if (--remaining === 0) break;
+          }
         });
-      });
+        if (moving) lastFastStart = time;
+      }
       schedule();
     });
   };
-
-  const enqueue: ArtworkLoadSlot['enqueue'] = (priority, start) => {
-    const pending = priority === 'visible' ? visible : ahead;
+  const enqueue: ArtworkLoadSlot['enqueue'] = start => {
+    if (!fast()) {
+      start();
+      return;
+    }
     pending.add(start);
     schedule();
     return () => { pending.delete(start); };
   };
 
   onCleanup(() => {
-    disposed = true;
-    visible.clear();
-    ahead.clear();
+    pending.clear();
     if (frame !== undefined) cancelAnimationFrame(frame);
   });
 
-  return {
-    // Sample the exact TanStack range before it is widened or quantized.
-    observeRange({ startIndex, endIndex }: VisibleRange) {
-      setVisibleRange(previous => {
-        if (previous?.startIndex === startIndex && previous.endIndex === endIndex) return previous;
-        const backward = previous && startIndex !== previous.startIndex
-          ? startIndex < previous.startIndex : previous?.backward ?? false;
-        return { startIndex, endIndex, backward };
-      });
+  return (index: Accessor<number>, active: Accessor<boolean>): ArtworkLoadSlot => ({
+    visible: createMemo(() => {
+      const visible = range();
+      return !!visible && active() && visible.first <= index() && index() <= visible.last;
+    }),
+    enqueue,
+  });
+}
+
+type CollectionOptions = Parameters<typeof createVirtualizer<HTMLElement, HTMLDivElement>>[0];
+type ViewportObservers = 'observeElementOffset' | 'observeElementRect';
+
+/** Reuse TanStack's scroll and resize observers for artwork admission. */
+export function createCollectionVirtualizer(options: Omit<CollectionOptions, ViewportObservers>) {
+  const activity = createCollectionScrollActivity();
+  const [offset, setOffset] = createSignal(0);
+  const [height, setHeight] = createSignal(0);
+  const observers: Pick<CollectionOptions, ViewportObservers> = {
+    observeElementOffset(instance, notify) {
+      activity.reset(instance.scrollElement?.scrollTop ?? 0);
+      return observeElementOffset(instance, (value, scrolling) => batch(() => {
+        if (scrolling) activity.moved(value);
+        setOffset(value);
+        notify(value, scrolling);
+      }));
     },
-    slot(index: Accessor<number>, active: Accessor<boolean>): ArtworkLoadSlot {
-      const priority = createMemo<ArtworkLoadPriority>(() => {
-        const range = visibleRange();
-        if (!range || !active()) return 'offscreen';
-        const row = index();
-        if (row >= range.startIndex && row <= range.endIndex) return 'visible';
-        if (fast()) return 'offscreen';
-        const distance = range.backward ? range.startIndex - row : row - range.endIndex;
-        return distance > 0 && distance <= lookAhead ? 'ahead' : 'offscreen';
-      });
-      return { priority, fast, enqueue };
-    },
+    observeElementRect: (instance, notify) => observeElementRect(instance, rect => batch(() => {
+      setOffset(instance.scrollElement?.scrollTop ?? 0);
+      setHeight(rect.height);
+      notify(rect);
+    })),
   };
+  const virtualizer = createVirtualizer(mergeProps(options, observers));
+  const artworkSlot = createCollectionArtwork(activity, () => virtualizer.getVirtualItems(), offset, height);
+  return { virtualizer, artworkSlot, scrolling: activity.scrolling, fast: activity.fast };
 }

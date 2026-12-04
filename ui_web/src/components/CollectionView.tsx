@@ -1,8 +1,8 @@
 import { batch, createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack, type Accessor, type JSX } from 'solid-js';
-import { createVirtualizer, type Range } from '@tanstack/solid-virtual';
+import type { Range } from '@tanstack/solid-virtual';
 import { ArtworkLoadContext } from '../lib/artworkSlot';
-import { createCollectionArtwork } from '../lib/collectionArtwork';
-import { createScrollSettled, createSlots, type Slot } from '../lib/collectionSlots';
+import { createCollectionVirtualizer } from '../lib/collectionArtwork';
+import { createSlots, type Slot } from '../lib/collectionSlots';
 import { createRowHeight, type RowHeight } from '../lib/rowHeight';
 import { createScrollOrigin } from '../lib/scrollOrigin';
 import { registerPrimaryScroll } from '../lib/scrollHistory';
@@ -11,7 +11,7 @@ import { CollectionGrid, type CollectionGridProps } from './CollectionGrid';
 import styles from './CollectionView.module.css';
 
 export { CollectionGrid, type CollectionGridProps };
-export { createScrollSettled, createSlots, type Place, type Slot } from '../lib/collectionSlots';
+export { createSlots, type Place, type Slot } from '../lib/collectionSlots';
 
 /** Up to this many rows a track list is cheaper built whole once than kept
  * bounded: most albums sit below it and scroll without running any script. */
@@ -80,9 +80,6 @@ function VirtualCollectionRows<T>(props: CollectionRowsProps<T>) {
   const rowH = createRowHeight(() => props.rowHeight ?? { cssVar: '--row-h', fallback: 56 });
   let canvas: HTMLDivElement | undefined;
   const { scroller, origin } = createScrollOrigin(() => canvas, { scrollElement: props.scrollElement });
-  const activity = createScrollSettled(scroller);
-  const { scrolling, fast } = activity;
-  const artwork = createCollectionArtwork(activity, 4);
   const margin = () => props.scrollMargin ?? origin();
   const keys = createMemo(() => props.itemKey ? props.items.map(props.itemKey) : undefined, undefined, {
     equals: (a, b) => a === b || !!a && !!b && a.length === b.length && a.every((key, index) => key === b[index]),
@@ -99,7 +96,7 @@ function VirtualCollectionRows<T>(props: CollectionRowsProps<T>) {
     keepMountedIndex: () => props.keepMountedIndex,
   });
 
-  const virtualizer = createVirtualizer({
+  const { virtualizer, artworkSlot, scrolling, fast } = createCollectionVirtualizer({
     get count() { return props.items.length; },
     getScrollElement: () => scroller(),
     estimateSize: () => rowH(),
@@ -109,10 +106,7 @@ function VirtualCollectionRows<T>(props: CollectionRowsProps<T>) {
       props.keepMountedIndex;
       props.items.length;
       scroller()?.clientHeight;
-      return (range: Range) => {
-        artwork.observeRange(range);
-        return extractRange(range);
-      };
+      return (range: Range) => extractRange(range);
     },
     get scrollMargin() { return margin(); },
     get overscan() { return props.overscan ?? ((scroller()?.clientHeight ?? 0) > 700 ? 12 : 8); },
@@ -263,7 +257,6 @@ function VirtualCollectionRows<T>(props: CollectionRowsProps<T>) {
       <For each={slots()}>
         {(slot) => {
           const index = createMemo(() => slot.place().index);
-          const artworkSlot = artwork.slot(index, slot.active);
           // A shrinking list empties its last slots before the window follows.
           const item = createMemo(() => props.items[index()]);
           createEffect(() => {
@@ -289,7 +282,7 @@ function VirtualCollectionRows<T>(props: CollectionRowsProps<T>) {
                 transform: `translateY(${slot.place().start - margin()}px)`,
               }}
             >
-              <ArtworkLoadContext.Provider value={artworkSlot}>
+              <ArtworkLoadContext.Provider value={artworkSlot(index, slot.active)}>
                 <Show when={item() !== undefined}>{props.children(item as Accessor<T>, index)}</Show>
               </ArtworkLoadContext.Provider>
             </div>

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor, type Setter } from 'solid-js';
+import { createMemo, createSignal, onCleanup, untrack, type Accessor, type Setter } from 'solid-js';
 
 export interface Place {
   index: number;
@@ -20,49 +20,46 @@ const samePlace = (a: Place, b: Place) =>
 
 const placeKey = (place: Place) => place.key ?? place.index;
 
-/** Passive scroll-activity and fling-velocity tracker. */
-export function createScrollSettled(
-  scroller: Accessor<HTMLElement | null>,
-  delay = 180,
-  fastDelay = 150,
-) {
+/** Shares the virtualizer's offset samples with recycling and artwork. */
+export function createCollectionScrollActivity() {
   const [scrolling, setScrolling] = createSignal(false);
   const [fast, setFast] = createSignal(false);
-  let lastScroll = 0;
-  createEffect(() => {
-    const el = scroller();
-    if (!el) return;
-    let scrollTimer: ReturnType<typeof setTimeout> | undefined;
-    let fastTimer: ReturnType<typeof setTimeout> | undefined;
-    let prevTop = el.scrollTop;
-    let prevTime = performance.now();
-    const onScroll = () => {
+  let lastMovement = 0;
+  let previousOffset = 0;
+  let scrollTimer: ReturnType<typeof setTimeout> | undefined;
+  let fastTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearTimers = () => {
+    clearTimeout(scrollTimer);
+    clearTimeout(fastTimer);
+  };
+  onCleanup(clearTimers);
+  return {
+    scrolling,
+    fast,
+    lastMovement: () => lastMovement,
+    reset(offset: number) {
+      clearTimers();
+      previousOffset = offset;
+      lastMovement = performance.now();
+      setScrolling(false);
+      setFast(false);
+    },
+    moved(offset: number) {
+      if (offset === previousOffset) return;
+      const now = performance.now();
+      const velocity = Math.abs(offset - previousOffset) / Math.max(1, now - lastMovement);
+      previousOffset = offset;
+      lastMovement = now;
       setScrolling(true);
       clearTimeout(scrollTimer);
-      scrollTimer = setTimeout(() => setScrolling(false), delay);
-      const now = performance.now();
-      lastScroll = now;
-      const top = el.scrollTop;
-      const dt = Math.max(1, now - prevTime);
-      const velocity = Math.abs(top - prevTop) / dt;
-      prevTop = top;
-      prevTime = now;
+      scrollTimer = setTimeout(() => setScrolling(false), 180);
       if (velocity > 1.5) {
         setFast(true);
         clearTimeout(fastTimer);
-        fastTimer = setTimeout(() => setFast(false), fastDelay);
+        fastTimer = setTimeout(() => setFast(false), 150);
       }
-    };
-    el.addEventListener('scroll', onScroll, { passive: true });
-    onCleanup(() => {
-      el.removeEventListener('scroll', onScroll);
-      clearTimeout(scrollTimer);
-      clearTimeout(fastTimer);
-      setScrolling(false);
-      setFast(false);
-    });
-  });
-  return { scrolling, fast, lastScroll: () => lastScroll };
+    },
+  };
 }
 
 /**

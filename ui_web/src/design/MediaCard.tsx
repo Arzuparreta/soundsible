@@ -1,6 +1,6 @@
 import { Show, type JSX } from 'solid-js';
 import { coverGradient } from '../lib/cover';
-import { ArtworkImage } from './ArtworkImage';
+import { ArtworkImage } from './Artwork';
 import styles from './MediaCard.module.css';
 
 /**

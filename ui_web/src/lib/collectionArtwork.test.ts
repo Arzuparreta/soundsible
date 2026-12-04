@@ -4,68 +4,61 @@ import { createCollectionArtwork } from './collectionArtwork';
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('prioritizes the exact viewport even during a fling and anticipates in the scroll direction', () => {
+it('admits only active rows intersecting the scrollport, even when the mounted window is unchanged', () => {
   createRoot(dispose => {
-    const [fast, setFast] = createSignal(false);
-    const artwork = createCollectionArtwork({ fast, lastScroll: () => 0 }, 2);
+    const [offset, setOffset] = createSignal(0);
+    const rows = [
+      { index: 0, start: 500, end: 550 },
+      { index: 1, start: 560, end: 610 },
+      { index: 10, start: 1000, end: 1050 },
+    ];
+    const slot = createCollectionArtwork({ fast: () => false, lastMovement: () => 0 }, () => rows, offset, () => 100);
     const [active, setActive] = createSignal(true);
-    const slots = [8, 9, 10, 11, 12, 13, 14].map(index => artwork.slot(() => index, active));
-    const priorities = () => slots.map(slot => slot.priority());
+    const slots = rows.map(row => slot(() => row.index, active));
+    const visible = () => slots.map(slot => slot.visible());
 
-    artwork.observeRange({ startIndex: 10, endIndex: 11 });
-    expect(priorities()).toEqual(['offscreen', 'offscreen', 'visible', 'visible', 'ahead', 'ahead', 'offscreen']);
-    setFast(true);
-    expect(priorities()).toEqual(['offscreen', 'offscreen', 'visible', 'visible', 'offscreen', 'offscreen', 'offscreen']);
-    artwork.observeRange({ startIndex: 9, endIndex: 10 });
-    setFast(false);
-    expect(priorities()).toEqual(['ahead', 'visible', 'visible', 'offscreen', 'offscreen', 'offscreen', 'offscreen']);
+    expect(visible()).toEqual([false, false, false]);
+    setOffset(400);
+    expect(visible()).toEqual([false, false, false]);
+    setOffset(401);
+    expect(visible()).toEqual([true, false, false]);
+    setOffset(550);
+    expect(visible()).toEqual([false, true, false]);
     setActive(false);
-    expect(priorities()).toEqual(Array(7).fill('offscreen'));
+    expect(visible()).toEqual([false, false, false]);
     dispose();
   });
 });
 
-it('gives the moving viewport a frame budget ahead of bounded speculative work', () => {
+it('keeps the fling budget between scroll events and drains the destination after movement pauses', () => {
   const frames: FrameRequestCallback[] = [];
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
-  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  const cancelFrame = vi.fn();
+  vi.stubGlobal('cancelAnimationFrame', cancelFrame);
   createRoot(dispose => {
-    let lastScroll = 0;
-    const artwork = createCollectionArtwork({ fast: () => true, lastScroll: () => lastScroll }, 4);
-    artwork.observeRange({ startIndex: 0, endIndex: 8 });
-    const slot = artwork.slot(() => 0, () => true);
+    let lastMovement = 0;
+    const slot = createCollectionArtwork({ fast: () => true, lastMovement: () => lastMovement }, () => [], () => 0, () => 0);
+    const { enqueue } = slot(() => 0, () => true);
     const started: number[] = [];
-    const releases: Array<() => void> = [];
-    const queue = (index: number) => slot.enqueue('ahead', release => {
-      started.push(index);
-      releases.push(release!);
-    });
-    const frame = (time = 64) => frames.shift()?.(time);
+    for (let index = 0; index < 12; index += 1) {
+      const cancel = enqueue(() => started.push(index));
+      if (index === 1) cancel?.();
+    }
 
-    queue(0);
-    const cancel = queue(1);
-    queue(2);
-    queue(3);
-    cancel();
-    slot.enqueue('visible', () => started.push(-1));
-    slot.enqueue('visible', () => started.push(-2));
-    slot.enqueue('visible', () => started.push(-3));
+    const frame = (time: number) => frames.shift()!(time);
     frame(0);
-    expect(started).toEqual([-1]);
-    lastScroll = 16;
+    frame(8);
+    lastMovement = 16;
     frame(16);
-    expect(started).toEqual([-1]);
-    lastScroll = 32;
+    frame(24);
+    expect(started).toEqual([0]);
+    lastMovement = 32;
     frame(32);
-    expect(started).toEqual([-1, -2]);
-    frame();
-    expect(started).toEqual([-1, -2, -3, 0]);
-    frame();
-    expect(started).toEqual([-1, -2, -3, 0, 2]);
-    expect(frames).toHaveLength(0);
-    releases[0]();
-    frame();
-    expect(started).toEqual([-1, -2, -3, 0, 2, 3]);
+    frame(48);
+    expect(started).toEqual([0, 2]);
+    frame(64);
+    expect(started).toEqual([0, 2, 3, 4, 5, 6, 7, 8]);
     dispose();
+    expect(cancelFrame).toHaveBeenCalledOnce();
   });
 });

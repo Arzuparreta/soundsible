@@ -1,6 +1,34 @@
 import { expect, test } from '@playwright/test';
 import { mockMusicEngine, openMusicPlayer, TRACKS } from './music-browser-fixture';
 
+for (const layout of ['rows', 'grid'] as const) {
+  test(`artwork in a ${layout} collection below a header starts at the viewport edge`, async ({ page }) => {
+    await mockMusicEngine(page);
+    await page.route('**/api/static/cover/probe-*', route => route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect width="100%" height="100%" fill="blue"/></svg>',
+    }));
+    await page.goto('/player/');
+    await page.evaluate(async layout => {
+      const path = '/player/tests/browser/fixtures/artwork-probe.tsx';
+      (await import(path)).mountCollection(layout);
+    }, layout);
+    const scrollport = page.locator('[data-artwork-collection]');
+    const images = scrollport.locator('img');
+    await expect(images.first()).toBeAttached();
+    await scrollport.evaluate(async element => {
+      element.scrollTop = 300;
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+    });
+    await expect(scrollport.locator('img[src]')).toHaveCount(0);
+    await scrollport.evaluate(element => { element.scrollTop = 301; });
+    await expect.poll(() => images.first().evaluate((element: HTMLImageElement) =>
+      element.complete && element.naturalWidth > 0 && getComputedStyle(element).opacity === '1')).toBe(true);
+    await expect(images.nth(layout === 'rows' ? 1 : 2)).not.toHaveAttribute('src', /probe-/);
+  });
+}
+
 test('a fast jump requests the new viewport before scrolling settles', async ({ page }) => {
   await mockMusicEngine(page);
   await page.route('**/api/static/cover/**', route => {

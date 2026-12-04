@@ -44,20 +44,17 @@ export function createArtworkImage(
     src,
     srcset,
     managed: request.managed,
-    fetchPriority: request.fetchPriority,
     missing: () => !direct() || failed(),
     warm: () => !request.managed && isPaintedSource(resolved()),
     visible: () => Boolean(request.source() && loaded() === request.source()),
     loaded(image: HTMLImageElement) {
       const url = request.source();
       if (!url || !hasCurrentImage(image)) return;
-      request.finish();
       rememberPaintedSource(url);
       setLoaded(url);
     },
     failed() {
       if (!request.source()) return;
-      request.finish();
       const old = artworkUrl(artworkFallback(input()));
       if (!fallback() && old && old !== direct()) {
         rejectPreviewArtwork(input());

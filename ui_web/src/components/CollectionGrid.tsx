@@ -1,10 +1,10 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, untrack, type Accessor, type JSX } from 'solid-js';
-import { createVirtualizer, type Range } from '@tanstack/solid-virtual';
+import type { Range } from '@tanstack/solid-virtual';
 import { createScrollOrigin } from '../lib/scrollOrigin';
-import { createScrollSettled, createSlots } from '../lib/collectionSlots';
+import { createSlots } from '../lib/collectionSlots';
 import { createQuantizedRangeExtractor } from '../lib/virtualRange';
 import { ArtworkLoadContext, ArtworkWidthContext } from '../lib/artworkSlot';
-import { createCollectionArtwork } from '../lib/collectionArtwork';
+import { createCollectionVirtualizer } from '../lib/collectionArtwork';
 import styles from './CollectionView.module.css';
 
 interface Tracks { columns: number; columnWidth: number; rowGap: number }
@@ -98,9 +98,6 @@ function VirtualCollectionGrid<T>(props: CollectionGridProps<T>) {
       measureCaptionOnce(next);
     },
   });
-  const activity = createScrollSettled(scroller);
-  const { scrolling, fast } = activity;
-  const artwork = createCollectionArtwork(activity, 1);
   const rowCount = () => Math.ceil(props.items.length / tracks().columns);
 
   const extractRange = createQuantizedRangeExtractor({
@@ -109,7 +106,7 @@ function VirtualCollectionGrid<T>(props: CollectionGridProps<T>) {
     step: 2,
   });
 
-  const virtualizer = createVirtualizer({
+  const { virtualizer, artworkSlot, scrolling, fast } = createCollectionVirtualizer({
     get count() { return rowCount(); },
     getScrollElement: () => scroller(),
     estimateSize: () => tracks().columnWidth + (props.captionHeight ?? untrack(captionExtra) ?? 64),
@@ -119,10 +116,7 @@ function VirtualCollectionGrid<T>(props: CollectionGridProps<T>) {
     get rangeExtractor() {
       rowCount();
       scroller()?.clientHeight;
-      return (range: Range) => {
-        artwork.observeRange(range);
-        return extractRange(range);
-      };
+      return (range: Range) => extractRange(range);
     },
   });
   // A different column count, card width or measured caption height changes row heights once per layout pass.
@@ -160,7 +154,6 @@ function VirtualCollectionGrid<T>(props: CollectionGridProps<T>) {
         {(slot) => {
           const index = createMemo(() => slot.place().index);
           const row = () => Math.floor(index() / tracks().columns);
-          const artworkSlot = artwork.slot(row, slot.active);
           const item = createMemo(() => props.items[index()]);
           return (
             // Placed by line, not by document order, so a reused slot does not
@@ -175,7 +168,7 @@ function VirtualCollectionGrid<T>(props: CollectionGridProps<T>) {
                 'grid-column': (index() % tracks().columns) + 1,
               }}
             >
-              <ArtworkLoadContext.Provider value={artworkSlot}>
+              <ArtworkLoadContext.Provider value={artworkSlot(row, slot.active)}>
                 <ArtworkWidthContext.Provider value={() => tracks().columnWidth}>
                   <Show when={item() !== undefined}>{props.children(item as Accessor<T>, index)}</Show>
                 </ArtworkWidthContext.Provider>
