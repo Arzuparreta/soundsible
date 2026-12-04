@@ -23,7 +23,6 @@ import { buildSavedIdentityIndex, savedEntryInIndex, savedToTrack } from '../lib
 import { musicLibraryRows } from '../lib/musicLibrary';
 import { futureEntries } from '../lib/playbackQueue';
 import type { CatalogItem, SavedEntry, SearchResult, Track } from '../types/music';
-import type { DownloadQueueItem } from '../types/download';
 
 /** A saved song and the track it currently resolves to. */
 export interface SavedRow {
@@ -243,11 +242,4 @@ export function savedEntryForKeys(keys: string[]): SavedEntry | null {
 /** The download this song is waiting on, if one is in flight. The queue
  * speaks video ids, so a catalog row finds its download through the video it
  * was resolved to. */
-export function downloadForKeys(keys: string[]): DownloadQueueItem | null {
-  for (const key of withLinkedKeys(keys, catalogLinks())) {
-    if (!key.startsWith('yt:')) continue;
-    const item = downloadInFlight(key);
-    if (item) return item;
-  }
-  return null;
-}
+export const downloadForKeys = (keys: string[]) => downloadInFlight(withLinkedKeys(keys, catalogLinks()));

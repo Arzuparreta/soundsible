@@ -26,7 +26,7 @@
 }
 
 .spinning svg {
-  animation: soundsible-spin 0.9s linear infinite;
+  animation: var(--motion-spin-name) 0.9s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .pull {

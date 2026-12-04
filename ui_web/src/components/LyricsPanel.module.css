@@ -71,13 +71,6 @@
   position: absolute;
   inset: 0;
   margin: auto;
-  width: 22px;
-  height: 22px;
-  border: 2px solid var(--stage-line);
-  border-top-color: var(--accent);
-  border-radius: var(--radius-full);
-  animation: soundsible-spin 0.8s linear infinite;
-  animation-play-state: var(--decorative-animation-state, running);
 }
 
 .plain {

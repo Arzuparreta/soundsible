@@ -12,14 +12,13 @@ import { createEffect, createMemo, createSignal, For, Match, Show, Switch, onCle
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import { api } from '../lib/api';
 import {
-  actions,
   state,
   isPlayingItem,
   isPlayingResult,
 } from '../stores';
 import { player } from '../stores/player';
 import { coverUrl } from '../lib/media';
-import { catalogSaveRequest } from '../lib/catalogDownload';
+import { requestCatalogDownload } from '../lib/catalogDownload';
 import { artistPath, albumPath } from '../lib/artistRoute';
 import { toast } from '../lib/toast';
 import { parseYouTubeInput } from '../lib/youtube';
@@ -159,7 +158,6 @@ export default function Search() {
   const [discoveryReady, setDiscoveryReady] = createSignal(false);
   const [lastRun, setLastRun] = createSignal('');
   const [recents, setRecents] = createSignal<string[]>(loadRecentSearches(initialDomain));
-  const [saving, setSaving] = createSignal<Set<string>>(new Set());
   const [discoverControl, setDiscoverControl] = createSignal<{ canRefresh: boolean; refreshing: boolean; refresh: () => void } | null>(null);
   const showDiscoverRefresh = () => !q().trim() && !sharedCapsule() && !sharedInvalid() && !searchParams.browse && Boolean(discoverControl()?.canRefresh);
   const [sharedCapsule, setSharedCapsule] = createSignal<TrackShareCapsuleV1 | null>(null);
@@ -641,21 +639,11 @@ export default function Search() {
   };
 
   const saveItem = async (item: CatalogItem, confirmVideoId?: string) => {
-    const artist = itemArtist(item);
-    if (!artist || !item.title) return;
-    setSaving((s) => new Set(s).add(item.id));
     try {
-      const response = await api.saveCatalogItem({
-        ...catalogSaveRequest(item, artist, catalogReleaseEvidence(item)),
-        confirm_video_id:
-          confirmVideoId ||
-          (item.external_ids?.youtube_id ? String(item.external_ids.youtube_id) : undefined),
-      });
+      const videoId = confirmVideoId || (item.external_ids?.youtube_id ? String(item.external_ids.youtube_id) : undefined);
+      const response = await requestCatalogDownload(item, catalogReleaseEvidence(item), videoId);
+      if (!response) return;
       if (response.status === 'queued') {
-        // The row and the download now share a video id. Recording it is what
-        // lets this row flip to ✓ — and light up if it is what's playing — the
-        // moment the download lands, instead of waiting for a fresh search.
-        if (response.video_id) actions.linkCatalogItem(item.id, response.video_id);
         toast.success(tr('search.addedToDownloads'));
       } else if (response.status === 'needs_review' && (response.candidates ?? []).some((candidate) => candidateVideoId(candidate))) {
         chooseVersion(item, response.candidates ?? []);
@@ -664,12 +652,6 @@ export default function Search() {
       }
     } catch {
       toast.error(tr('search.notSaved'));
-    } finally {
-      setSaving((s) => {
-        const next = new Set(s);
-        next.delete(item.id);
-        return next;
-      });
     }
   };
 
@@ -747,7 +729,7 @@ export default function Search() {
 
   const showFilters = () => !sharedCapsule() && !sharedInvalid() && domain() === 'music' && !queryTooShort();
   const songRow = (item: CatalogItem) => <CatalogResultRow showLibraryStatus item={item} active={isPlayingItem(item)}
-    saving={saving().has(item.id)} onPlay={() => playItem(item)} onDownload={() => void saveItem(item)} />;
+    onPlay={() => playItem(item)} onDownload={() => void saveItem(item)} />;
 
   return (
     <div class="view">
@@ -884,7 +866,7 @@ export default function Search() {
           <Match when={!q().trim()}>
             <SearchDiscovery section={typeof searchParams.browse === 'string' ? searchParams.browse : undefined}
               onReady={setDiscoveryReady} onRefreshControl={setDiscoverControl}
-              onPlay={playItem} onSave={(item) => void saveItem(item)} saving={saving()} />
+              onPlay={playItem} onSave={(item) => void saveItem(item)} />
           </Match>
           <Match when={queryTooShort()}>
             <p class={styles.hint} role="status">{tr('search.typeMore')}</p>

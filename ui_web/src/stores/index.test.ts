@@ -3715,6 +3715,21 @@ describe('library folder scan', () => {
 });
 
 describe('download queue writes', () => {
+  it('keeps an acknowledged item when an older empty queue read arrives late', async () => {
+    const empty = Promise.withResolvers<{ queue: unknown[] }>();
+    const { actions, downloadForKeys } = await loadStore({
+      getDownloadQueue: vi.fn().mockReturnValueOnce(empty.promise).mockResolvedValue({
+        queue: [{ id: 'song', status: 'pending', video_id: 'vid' }],
+        is_processing: true,
+      }),
+    });
+    const earlier = actions.loadDownloads();
+    await actions.loadDownloads();
+    empty.resolve({ queue: [] });
+    await earlier;
+    expect(downloadForKeys(['yt:vid'])?.status).toBe('pending');
+  });
+
   it('keeps a finished song downloading until the library lists its file', async () => {
     vi.useFakeTimers();
     try {
@@ -3740,14 +3755,27 @@ describe('download queue writes', () => {
       expect(ownedTrackForKeys(['yt:vid'])).toBeNull();
       expect(downloadForKeys(['yt:vid'])?.status).toBe('completed');
 
+      api.getLibrary.mockRejectedValueOnce(new Error('offline'));
       await vi.advanceTimersByTimeAsync(2000);
 
+      expect(downloadForKeys(['yt:vid'])?.status).toBe('completed');
+      await actions.syncLibrary();
       expect(ownedTrackForKeys(['yt:vid'])?.id).toBe('sha');
       expect(downloadForKeys(['yt:vid'])).toBeNull();
       expect(state.downloads.landing).toEqual([]);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('uses the keys from a completion that beat the first queue snapshot', async () => {
+    const { applyDownloadEvent, downloadForKeys, downloadForEpisode } = await loadStore();
+    const song = 'cat:deezer:track:42';
+    const episode = 'https://example.test/episode.mp3';
+    applyDownloadEvent({ id: 'song', status: 'completed', identity_keys: [song] });
+    applyDownloadEvent({ id: 'episode', status: 'completed', song_str: episode });
+    expect(downloadForKeys([song])?.status).toBe('completed');
+    expect(downloadForEpisode(episode)?.status).toBe('completed');
   });
 
   it('keeps a row the socket updated while a queue snapshot was in flight', async () => {

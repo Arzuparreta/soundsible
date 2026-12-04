@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MusicListRow } from './MusicListRow';
 import { applyDownloadEvent, setState } from '../stores';
+import { withDownloadRequest } from '../stores/downloads';
 import { PlayerTrackList } from './PlayerTrackList';
 
 vi.mock('../lib/listLayout', () => ({ mobileListLayout: () => true }));
@@ -51,22 +52,26 @@ describe('content-first mobile rows', () => {
     setBusy(false); expect(container.querySelector('[data-row-favourite]')).not.toBeNull();
   });
 
-  it('shows queue progress during catalog preparation in either status slot', () => {
+  it('shows queue progress during catalog preparation in either status slot', async () => {
     const [artwork, setArtwork] = createSignal(true);
     const entry = { keys: ['yt:abcdefghijk'] };
-    const { container } = render(() => <MusicListRow title="Song" seed="song" entry={entry} artwork={artwork()} arrangingDownload />);
-    const ring = () => container.querySelector<HTMLElement>('[data-row-busy] [style*="--progress"]')!;
+    const request = Promise.withResolvers<void>();
+    const submitting = withDownloadRequest(entry.keys, () => request.promise);
+    const { container } = render(() => <MusicListRow title="Song" seed="song" entry={entry} artwork={artwork()} />);
+    const ring = () => container.querySelector<HTMLElement>('[data-row-busy] [data-tone="download"]')!;
     try {
       expect(ring()).toHaveAttribute('data-indeterminate');
       applyDownloadEvent({ id: 'catalog-queue', video_id: 'abcdefghijk', status: 'downloading', progress_percent: 0 });
       expect(ring()).not.toHaveAttribute('data-indeterminate');
-      expect(ring().style.getPropertyValue('--progress')).toBe('0');
+      expect(ring().style.getPropertyValue('--ring-progress')).toBe('0');
       applyDownloadEvent({ id: 'catalog-queue', progress_percent: 42 });
       setArtwork(false);
-      expect(ring().style.getPropertyValue('--progress')).toBe('0.42');
+      expect(ring().style.getPropertyValue('--ring-progress')).toBe('0.42');
       expect(container.querySelectorAll('[data-row-busy]')).toHaveLength(1);
     } finally {
       setState('downloads', 'queue', queue => queue.filter(item => item.id !== 'catalog-queue'));
+      request.resolve();
+      await submitting;
     }
   });
 

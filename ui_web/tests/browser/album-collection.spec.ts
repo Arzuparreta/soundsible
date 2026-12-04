@@ -46,9 +46,11 @@ test('an album bookmark is independent of bulk actions and download review', asy
     await route.fulfill({ json: { status: 'success', changed: 3 } });
   });
   const downloads: unknown[] = [];
+  const start = Promise.withResolvers<void>();
   await page.route((url) => url.pathname === '/api/catalog/album/download', async (route) => {
     if (route.request().method() === 'POST') {
       downloads.push(route.request().postDataJSON());
+      await start.promise;
       await route.fulfill({ status: 202, json: { job: reviewJob } });
       return;
     }
@@ -130,7 +132,13 @@ test('an album bookmark is independent of bulk actions and download review', asy
   expect(bookmarked).toHaveLength(0);
   await openMenu();
   await page.getByRole('button', { name: 'Descargar el álbum', exact: true }).click();
-  await expect.poll(() => downloads).toEqual([{ deezer_id: '302127' }]);
+  try {
+    await expect(more).toHaveAccessibleName('Opciones: Descargando…');
+    await expect(more.locator('[data-tone="download"][data-indeterminate]')).toBeVisible();
+    await expect.poll(() => downloads).toEqual([{ deezer_id: '302127' }]);
+  } finally {
+    start.resolve();
+  }
 
   // The engine was unsure of one: the album says so and lets you choose.
   await expect(more).toHaveAccessibleName('Opciones: Revisar 1');
@@ -205,4 +213,6 @@ test('a completed album reports Downloaded before its songs resolve in the libra
   const more = page.locator('[data-entity-toolbar]').getByRole('button', { name: /^Opciones/ });
   await expect(more).toHaveAccessibleName('Opciones: Descargado');
   await expect(more.locator('span[aria-hidden="true"]')).toHaveCount(0);
+  await more.click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Descargar el álbum', exact: true })).toHaveCount(0);
 });

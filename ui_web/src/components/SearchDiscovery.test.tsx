@@ -102,7 +102,6 @@ it('replaces the quick first build on discovery_feed_ready, supports refresh, an
       onRefreshControl={(next) => { control = next; }}
       onPlay={vi.fn()}
       onSave={vi.fn()}
-      saving={new Set()}
     />
   ));
 
@@ -142,7 +141,7 @@ it('dismisses a recommended Deezer song on Not interested and restores it on Und
   mocks.undoDiscoveryFeedback.mockResolvedValueOnce({ undone: true });
 
   const view = render(() => (
-    <SearchDiscovery onReady={vi.fn()} onPlay={vi.fn()} onSave={vi.fn()} saving={new Set()} />
+    <SearchDiscovery onReady={vi.fn()} onPlay={vi.fn()} onSave={vi.fn()} />
   ));
 
   await waitFor(() => expect(view.getByText('Midnight City')).toBeTruthy());
@@ -209,7 +208,7 @@ it('dismisses all songs by an artist in Discover on Less from this artist and re
   mocks.undoDiscoveryFeedback.mockResolvedValueOnce({ undone: true });
 
   const view = render(() => (
-    <SearchDiscovery onReady={vi.fn()} onPlay={vi.fn()} onSave={vi.fn()} saving={new Set()} />
+    <SearchDiscovery onReady={vi.fn()} onPlay={vi.fn()} onSave={vi.fn()} />
   ));
 
   await waitFor(() => expect(view.getByText('Midnight City')).toBeTruthy());

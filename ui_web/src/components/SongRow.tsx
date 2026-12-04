@@ -21,7 +21,7 @@ import { trackKeys } from '../lib/playbackIdentity';
 import { isSavedKeys } from '../stores';
 import { player } from '../stores/player';
 import { FavouriteButton } from './FavouriteButton';
-import { Spinner } from './Spinner';
+import { ProgressRing } from '../design/ProgressRing';
 import { CollectionButton } from './CollectionButton';
 
 export interface SongRowProps {
@@ -141,7 +141,7 @@ export default function SongRow(props: SongRowProps) {
               <CollectionButton keys={keys()} resolveEntry={resolveEntry} class={styles.rowCollect} hideOwned />
             </Show>
             <div class={styles.actionStripe}>
-              <Show when={props.busy}><Spinner size={14} /></Show>
+              <Show when={props.busy}><ProgressRing size={14} /></Show>
               <Show when={props.primaryAction}>{(action) => <Control type="button" class={styles.primaryAction} disabled={props.busy} onClick={(event) => { event.stopPropagation(); action().onSelect(); }}>{action().label}</Control>}</Show>
               <Show when={!props.compact}><span class={styles.duration}>{formatDuration(props.track.duration)}</span></Show>
               {/* Downloaded or not, a song in the library gets a heart — the mark is

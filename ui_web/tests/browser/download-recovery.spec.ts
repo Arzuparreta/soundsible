@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockMusicEngine } from './music-browser-fixture';
+import { mockMusicEngine, openMusicPlayer, TRACKS } from './music-browser-fixture';
 
 for (const scenario of ['recovery', 'cancel', 'failure'] as const) {
   test(`durable downloads: ${scenario}`, async ({ page }) => {
@@ -60,6 +60,7 @@ for (const scenario of ['recovery', 'cancel', 'failure'] as const) {
 }
 
 test('Downloads exposes the known percentage as text outside the decorative artwork', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await mockMusicEngine(page);
   await page.route('**/api/downloader/queue/status', route => route.fulfill({ json: {
     queue: [
@@ -70,4 +71,61 @@ test('Downloads exposes the known percentage as text outside the decorative artw
   await page.goto('/player/#/downloads');
   await expect(page.getByText('Descargando 42%', { exact: true })).toBeVisible();
   await expect(page.getByText('Descargando', { exact: true })).toBeVisible();
+  const measured = page.locator('[data-tone="download"]:not([data-indeterminate])');
+  const waiting = page.locator('[data-tone="download"][data-indeterminate]');
+  const transform = () => waiting.evaluate(element => getComputedStyle(element).transform);
+  const start = await transform();
+  await expect.poll(transform).not.toBe(start);
+  await expect(measured).toHaveCSS('transform', 'none');
+});
+
+test('the download tap stays acknowledged until a fast download appears in the library', async ({ page }) => {
+  await mockMusicEngine(page);
+  const enqueue = Promise.withResolvers<void>();
+  const library = Promise.withResolvers<void>();
+  const track = { id: 'clipTrack01', title: 'Digital Love', artist: 'Daft Punk', source: 'preview' };
+  let requests = 0;
+  let refreshRequested = false;
+  await page.route('**/api/downloader/queue', async route => {
+    requests += 1;
+    await enqueue.promise;
+    await route.fulfill({ json: { status: 'queued', ids: ['fast-job'] } });
+  });
+  await page.route(/\/api\/library(?:\?.*)?$/, async route => {
+    const downloaded = requests > 0;
+    if (downloaded) {
+      refreshRequested = true;
+      await library.promise;
+    }
+    const file = { id: 'digital-love-file', youtube_id: track.id, title: track.title, artist: track.artist, duration: 180 };
+    await route.fulfill({ json: { tracks: downloaded ? [...TRACKS, file] : TRACKS, playlists: {}, settings: {} } });
+  });
+  await openMusicPlayer(page);
+  await page.evaluate(async track => {
+    const path = '/player/src/stores/index.ts';
+    const { actions, setState } = await import(/* @vite-ignore */ path);
+    await actions.toggleSaved({ keys: [`yt:${track.id}`], title: track.title, artist: track.artist });
+    setState('playback', { currentTrack: track });
+  }, track);
+  const stage = page.locator('[data-player-stage-mode="now-playing"]');
+  const download = stage.getByRole('button', { name: 'Descargar', exact: true });
+  const ring = stage.getByRole('progressbar', { name: 'Descargando…' });
+  try {
+    await download.click();
+    await expect(ring).toBeVisible();
+    await expect(download).toHaveCount(0);
+    enqueue.resolve();
+    await expect.poll(() => refreshRequested).toBe(true);
+    await expect(ring).toBeVisible();
+    await expect(download).toHaveCount(0);
+    library.resolve();
+    await expect(ring).toHaveCount(0);
+    await expect(download).toHaveCount(0);
+    await expect(stage.getByRole('button', { name: 'Guardar en tu biblioteca', exact: true })).toHaveCount(0);
+    await expect(stage.getByRole('button', { name: /favoritos/i })).toBeVisible();
+    expect(requests).toBe(1);
+  } finally {
+    enqueue.resolve();
+    library.resolve();
+  }
 });

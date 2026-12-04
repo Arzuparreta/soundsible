@@ -162,6 +162,8 @@ function refreshCatalog(): void {
 
 async function syncOnce(): Promise<void> {
   const syncVersion = ++version;
+  // Only an accepted snapshot taken after these completions can retire them.
+  const landing = new Set(state.downloads.landing.map(item => item.id));
   setState('loading', true);
   try {
     if (state.collectionItems !== null) {
@@ -229,6 +231,9 @@ async function syncOnce(): Promise<void> {
     if (syncVersion === version) setState('libraryError', true);
   } finally {
     if (syncVersion === version) {
+      if (landing.size && !state.libraryError) {
+        setState('downloads', 'landing', items => items.filter(item => !landing.has(item.id)));
+      }
       setState('loading', false);
       setState('libraryReady', true);
     }

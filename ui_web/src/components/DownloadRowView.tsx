@@ -5,7 +5,7 @@ import { IconButton } from '../design/Control';
 import { ROW_ARTWORK, podcastArtwork } from '../lib/podcastArtwork';
 import type { DownloadQueueItem } from '../types/download';
 import { downloadFraction, downloadPercent } from '../lib/downloadProgress';
-import { DownloadRing } from './DownloadRing';
+import { ProgressRing } from '../design/ProgressRing';
 import styles from '../routes/Downloads.module.css';
 
 function titleOf(i: DownloadQueueItem): string {
@@ -62,7 +62,7 @@ export function DownloadRowView(props: { item: DownloadQueueItem; disabled?: boo
     <div classList={{ [styles.row]: true, [styles.rowFailed]: v().failed }}>
       <ArtworkSurface class={styles.cover} seed={props.item.id} src={coverSrc()} aria-hidden="true">
         <Show when={!v().failed}>
-          <span class={artworkScrim}><DownloadRing size={22} progress={downloadFraction(props.item)} /></span>
+          <span class={artworkScrim}><ProgressRing tone="download" size={22} progress={downloadFraction(props.item)} /></span>
         </Show>
       </ArtworkSurface>
       <div class={styles.body}>

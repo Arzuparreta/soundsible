@@ -18,7 +18,7 @@ import { Control } from '../design/Control';
 import { connectLabel, openConnect } from './DeviceSheet';
 import { NextFilledIcon, OutputDeviceIcon, PauseFilledIcon, PlayFilledIcon, RefreshIcon, VolumeIcon } from './icons';
 import { RadioBadge } from './RadioBadge';
-import { Spinner } from './Spinner';
+import { ProgressRing } from '../design/ProgressRing';
 import styles from './OmniBar.module.css';
 
 /** Persistent mini-player. Progress line + tap-to-expand + play/pause + next. */
@@ -219,7 +219,7 @@ export function OmniBar() {
             <RefreshIcon size={22} />
           </Match>
           <Match when={loading()}>
-            <Spinner size={20} />
+            <ProgressRing size={20} />
           </Match>
           <Match when={player().playback.isPlaying}>
             <PauseFilledIcon size={22} />

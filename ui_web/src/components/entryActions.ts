@@ -29,7 +29,6 @@ export interface EntryMenuContext {
   onUndoNotInterested?: () => void;
   onLessFromArtist?: (artist: string) => void;
   onUndoLessFromArtist?: (artist: string) => void;
-  busy?: boolean;
 }
 
 function catalogFeedbackPayload(entry: SavedEntry, ctx: EntryMenuContext): Record<string, unknown> {
@@ -123,7 +122,7 @@ export function buildEntryMenu(entry: SavedEntry, ctx: EntryMenuContext = {}): M
   const song = songStatus(() => entry.keys);
   const owned = song.owned;
   const saved = Boolean(owned) || song.saved;
-  const downloading = ctx.busy || song.holding === 'downloading';
+  const downloading = song.holding === 'downloading';
   const baseTrack = owned ?? ctx.track ?? (savedVideoId(entry) ? savedToTrack(entry, new Map()) : null);
   const track = baseTrack
     ? (!baseTrack.recommendation && ctx.recommendation ? { ...baseTrack, recommendation: ctx.recommendation } : baseTrack)

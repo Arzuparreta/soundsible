@@ -7,8 +7,7 @@ import { artworkScrim, ArtworkSurface } from './Artwork';
 import { createResponsiveTap } from '../lib/responsiveTap';
 import { t } from '../lib/i18n';
 import type { SavedEntry } from '../types/music';
-import { Spinner } from '../components/Spinner';
-import { DownloadRing } from '../components/DownloadRing';
+import { ProgressRing } from './ProgressRing';
 import styles from './MediaRow.module.css';
 
 // Selection acknowledges a request; it does not claim that audio is audible.
@@ -79,8 +78,7 @@ export function MediaRow(props: MediaRowProps) {
   const favourite = () => !props.favouritesKnown
     && Boolean(props.favourite);
   const busyLabel = () => props.busyLabel ?? (downloading() ? t('collection.downloading') : t('common.loading'));
-  const busyGlyph = () => downloading()
-    ? <DownloadRing progress={props.downloadProgress} size={18} /> : <Spinner size={18} />;
+  const busyGlyph = () => <ProgressRing tone={downloading() ? 'download' : undefined} progress={props.downloadProgress} size={18} />;
   const label = () => [props.actionLabel ?? [props.title, props.subtitle].filter(Boolean).join(' — '),
     props.annotation, busy() ? busyLabel() : favourite() ? t('nav.favourites') : undefined].filter(Boolean).join(' · ');
   const tap = createResponsiveTap({

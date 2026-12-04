@@ -34,7 +34,6 @@ export function SearchDiscovery(props: {
   onRefreshControl?: (control: { canRefresh: boolean; refreshing: boolean; refresh: () => void } | null) => void;
   onPlay: (item: CatalogItem) => void;
   onSave: (item: CatalogItem) => void;
-  saving: Set<string>;
 }) {
   const navigate = useNavigate();
   let disposed = false;
@@ -102,7 +101,7 @@ export function SearchDiscovery(props: {
     renderMore={(section, link) => <MusicLink path={`/search?browse=${encodeURIComponent(section)}`} label={link.label} class={link.class}>{link.children}</MusicLink>}
     renderEntity={(item, link) => <MusicLink path={catalogDestination(item)!} class={link.class} label={link.label} onMenu={event => openCatalogEntityMenu(item, event)}>{link.children}</MusicLink>}
     renderStatus={item => <CatalogCollectionStatus item={item} />}
-    renderSong={item => <CatalogResultRow showLibraryStatus item={item} active={isPlayingItem(item)} saving={props.saving.has(item.id)}
+    renderSong={item => <CatalogResultRow showLibraryStatus item={item} active={isPlayingItem(item)}
       onPlay={() => props.onPlay(item)} onDownload={() => props.onSave(item)}
       onNotInterested={() => dismissDiscoveryItem(item.id)}
       onUndoNotInterested={() => restoreDiscoveryItem(item.id)}

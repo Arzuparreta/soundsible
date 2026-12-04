@@ -278,7 +278,7 @@ export default function Artist() {
     }
   };
 
-  const { saving, saveItem } = createCatalogDownload(catalogReleaseEvidence);
+  const saveItem = createCatalogDownload(catalogReleaseEvidence);
 
   /** Other artists the catalogue matched for this name, in the shared sheet:
    * it owns focus, Escape and the way back, and is never clipped by the page. */
@@ -390,7 +390,6 @@ export default function Artist() {
                     latestRelease={latestRelease()}
                     related={related()}
                     loading={profile.loading}
-                    saving={saving()}
                     onPlayItem={(item, queue) => void playCatalogItem(item, queue, artistContext('discover'))}
                     onSaveItem={saveItem}
                     artistName={name()}
@@ -434,7 +433,6 @@ function DiscoverView(props: {
   latestRelease: AlbumSummary | null;
   related: Array<{ deezer_id: string; name: string; picture: string; nb_fans: number }>;
   loading: boolean;
-  saving: Set<string>;
   onPlayItem: (item: CatalogItem, queue?: CatalogItem[]) => void;
   onSaveItem: (item: CatalogItem) => void;
   artistName: string;
@@ -442,6 +440,6 @@ function DiscoverView(props: {
   return <ArtistDiscoveryView search={props.search} topTracks={props.topTracks} albums={props.albums} singlesEps={props.singlesEps}
     latestRelease={props.latestRelease} related={props.related} loading={props.loading} artistName={props.artistName}
     renderSong={(item, _index, queue, rank) => <CatalogResultRow item={item} index={rank} credit="album" active={isPlayingItem(item)}
-      saving={props.saving.has(item.id)} onPlay={() => props.onPlayItem(item, queue())} onDownload={() => props.onSaveItem(item)} />}
+      onPlay={() => props.onPlayItem(item, queue())} onDownload={() => props.onSaveItem(item)} />}
     renderLink={link => <MusicLink class={link.class} path={link.entity.destination} onMenu={event => void openSavedEntityMenu(link.entity, event)}>{link.children}</MusicLink>} />;
 }

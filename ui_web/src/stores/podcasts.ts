@@ -12,6 +12,7 @@ import { createQueueEntry } from "../lib/playbackQueue";
 import type { Track } from "../types/music";
 import type { PodcastShowInfo, PodcastEpisode } from "../types/podcast";
 import { state, setState } from "./core";
+import { refreshAfterEnqueue, withDownloadRequest } from "./downloads";
 import type { PlayerActions, PlaybackTrigger, PlaybackAttempt } from "./contracts";
 export interface PodcastsPorts {
   activeAttempt: PlaybackAttempt | null;
@@ -110,33 +111,27 @@ export function createPodcasts(ports: PodcastsPorts, lifetime: RuntimeLifetime) 
       }
     },
     async downloadEpisode(ep: PodcastEpisode, sub: PodcastShowInfo | null): Promise<void> {
-      const isCurrent = lifetime.capture();
-      const t = toast.loading(tr('toast.addingDownloads'));
-      try {
-        await api.enqueuePodcastEpisode({
-          enclosure_url: ep.enclosure_url,
-          guid: ep.guid,
-          title: ep.title,
-          show_title: sub?.title,
-          // The episode's own art when it has any, else the show's: the engine
-          // embeds this into the downloaded file, and a cover missed here is one
-          // the library never gets back without a manual edit.
-          thumbnail_url: ep.image || sub?.image_url || undefined,
-          duration_sec: ep.duration_sec,
-          podcast_feed_id: sub?.id,
-          podcast_rss_url: sub?.rss_url
-        });
-        if (!isCurrent()) {
-          return;
+      await withDownloadRequest([`url:${ep.enclosure_url}`], async current => {
+        const t = toast.loading(tr('toast.addingDownloads'));
+        try {
+          const { ids } = await api.enqueuePodcastEpisode({
+            enclosure_url: ep.enclosure_url,
+            guid: ep.guid,
+            title: ep.title,
+            show_title: sub?.title,
+            // The engine embeds this artwork into the downloaded file.
+            thumbnail_url: ep.image || sub?.image_url || undefined,
+            duration_sec: ep.duration_sec,
+            podcast_feed_id: sub?.id,
+            podcast_rss_url: sub?.rss_url,
+          });
+          if (!current()) return;
+          t.update('success', tr('toast.episodeInDownloads'));
+          await refreshAfterEnqueue(ports.actions.loadDownloads, current, ids?.[0]);
+        } catch {
+          if (current()) t.update('error', tr('toast.downloadFailed'));
         }
-        void ports.actions.loadDownloads();
-        t.update('success', tr('toast.episodeInDownloads'));
-      } catch {
-        if (!isCurrent()) {
-          return;
-        }
-        t.update('error', tr('toast.downloadFailed'));
-      }
+      });
     }
   };
   return {

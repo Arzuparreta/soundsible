@@ -11,6 +11,7 @@ import { unwrap } from 'solid-js/store';
 import { setState, state } from './core';
 import { syncLibrarySoon } from './library';
 import { t as tr } from '../lib/i18n';
+import type { DownloadState } from '../lib/downloadProgress';
 import type { CompletedDownload, DownloadEvent, DownloadQueueItem } from '../types/download';
 
 const recentTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -74,13 +75,14 @@ export function applyDownloadEvent(detail: DownloadEvent): void {
   for (const touched of snapshotsInFlight) touched.add(id);
   if (status === 'completed') {
     const finished = state.downloads.queue.find((i) => i.id === id);
-    const videoId = finished?.video_id ?? (typeof track?.youtube_id === 'string' ? track.youtube_id : undefined);
-    const landing = !!(videoId || finished?.song_str) && !state.downloads.landing.some((i) => i.id === id);
+    const videoId = rest.video_id ?? finished?.video_id ?? (typeof track?.youtube_id === 'string' ? track.youtube_id : undefined);
+    const identityKeys = rest.identity_keys ?? finished?.identity_keys;
+    const song = rest.song_str ?? finished?.song_str;
     batch(() => {
       setState('downloads', 'queue', (q) => q.filter((i) => i.id !== id));
-      if (landing) {
+      if ((videoId || song || identityKeys?.length) && !state.downloads.landing.some((i) => i.id === id)) {
         setState('downloads', 'landing', (l) => [...l, {
-          id, status: 'completed' as const, video_id: videoId, song_str: finished?.song_str, progress_percent: 100,
+          id, status, video_id: videoId, song_str: song, identity_keys: identityKeys, progress_percent: 100,
         }]);
       }
     });
@@ -99,9 +101,7 @@ export function applyDownloadEvent(detail: DownloadEvent): void {
     // Coalesced: `syncLibrary` alone allows one in-flight plus one queued, so a
     // twelve-track album still issued several full-library round trips while
     // the device was decoding audio.
-    void syncLibrarySoon().then(() => {
-      setState('downloads', 'landing', (l) => l.filter((i) => i.id !== id));
-    });
+    void syncLibrarySoon();
     return;
   }
   const index = state.downloads.queue.findIndex((item) => item.id === id);
@@ -123,8 +123,8 @@ export function applyDownloadEvent(detail: DownloadEvent): void {
 }
 
 /**
- * Every download a song or an episode can be waiting on, by the identity the
- * queue speaks: `yt:<video id>` for music, `url:<enclosure>` for an episode.
+ * Every download a song or an episode can be waiting on, by the identities the
+ * queue carries, including the original catalog keys and episode enclosure.
  * Queued, downloading and landing items only — a failed or interrupted one is
  * not in flight, so its song offers the arrow again rather than spinning.
  *
@@ -135,6 +135,7 @@ export function applyDownloadEvent(detail: DownloadEvent): void {
 const inFlightIndex = createRoot(() => createMemo(() => {
   const index = new Map<string, DownloadQueueItem>();
   const add = (item: DownloadQueueItem) => {
+    for (const key of item.identity_keys ?? []) index.set(key, item);
     if (item.video_id) index.set(`yt:${item.video_id}`, item);
     if (item.song_str) index.set(`url:${item.song_str}`, item);
   };
@@ -145,12 +146,46 @@ const inFlightIndex = createRoot(() => createMemo(() => {
   return index;
 }));
 
-/** The download in flight for a queue identity (`yt:` or `url:` key), if any. */
-export const downloadInFlight = (key: string): DownloadQueueItem | null => inFlightIndex().get(key) ?? null;
+const requesting: DownloadState = { status: 'pending' };
+
+/** Real queue progress wins over an outstanding request on any of its keys. */
+export function downloadInFlight(keys: readonly string[]): DownloadState | null {
+  const index = inFlightIndex();
+  for (const key of keys) {
+    const item = index.get(key);
+    if (item) return item;
+  }
+  return keys.some(key => state.downloads.requesting[key]) ? requesting : null;
+}
+
+/** Show work from the tap through the handoff to the engine. The token scopes
+ * cleanup and late answers to the action that reserved these keys. */
+export async function withDownloadRequest<T>(keys: readonly string[], work: (current: () => boolean) => Promise<T>): Promise<T | undefined> {
+  if (!keys.length || downloadInFlight(keys)) return;
+  const token = Symbol();
+  const current = () => state.downloads.requesting[keys[0]] === token;
+  batch(() => {
+    for (const key of keys) setState('downloads', 'requesting', key, token);
+  });
+  try {
+    return await work(current);
+  } finally {
+    if (current()) batch(() => {
+      for (const key of keys) setState('downloads', 'requesting', key, undefined);
+    });
+  }
+}
+
+/** Very short jobs can finish before the first queue read. Look for their
+ * file before removing the request's feedback in that case. */
+export async function refreshAfterEnqueue(loadQueue: () => Promise<boolean>, current: () => boolean, id?: string): Promise<void> {
+  await loadQueue();
+  if (current() && id && !state.downloads.queue.some(item => item.id === id)) await syncLibrarySoon();
+}
 
 /** The download in flight for a podcast episode, by its enclosure URL. */
-export const downloadForEpisode = (enclosureUrl: string | undefined): DownloadQueueItem | null =>
-  enclosureUrl ? downloadInFlight(`url:${enclosureUrl}`) : null;
+export const downloadForEpisode = (enclosureUrl: string | undefined): DownloadState | null =>
+  enclosureUrl ? downloadInFlight([`url:${enclosureUrl}`]) : null;
 
 /** Reactive download tallies — call inside a tracking scope (createMemo). */
 export function downloadCounts(): { active: number; failed: number } {
