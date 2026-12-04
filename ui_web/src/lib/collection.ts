@@ -13,7 +13,7 @@ export function songEntries(tracklist: CatalogItem[]): SavedEntry[] {
   return tracklist.map(savedFromCatalogItem);
 }
 
-export { collectionStep, jobRunning, jobReviewCount, jobMissingCount, type CollectionStep } from './collectionState';
+export { collectionStep, jobRunning, jobReviewCount, type CollectionStep } from './collectionState';
 
 /** Adding a collection affects Songs only, never its navigation bookmark. */
 export async function saveCollection(entity: SavedEntity, tracklist: CatalogItem[]): Promise<void> {

@@ -9,6 +9,8 @@ describe('download progress', () => {
 
   it('says only "working on it" until a percent exists', () => {
     expect(downloadFraction({ status: 'pending' })).toBeNull();
+    expect(downloadFraction(null)).toBeUndefined();
+    expect(downloadFraction({ status: 'downloading', progress_percent: 0 })).toBe(0);
     expect(downloadFraction({ status: 'downloading', progress_percent: null })).toBeNull();
     expect(downloadFraction({ status: 'downloading', progress_percent: Number.NaN })).toBeNull();
   });

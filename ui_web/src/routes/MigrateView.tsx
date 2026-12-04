@@ -16,6 +16,8 @@ import {
   type MigrationTrack,
 } from '../lib/migrationApi';
 import { migrateCopy } from '../lib/migrateCopy';
+import { collectionArrivedCount } from '../lib/collectionState';
+import { countedFraction } from '../lib/downloadProgress';
 import { ViewHeader } from '../components/ViewHeader';
 import { DownloadRing } from '../components/DownloadRing';
 import Button from '../components/Button';
@@ -279,22 +281,14 @@ export function MigrateView(props: MigrateViewProps) {
   const processed = createMemo(() => {
     const counts = job()?.selected_counts ?? {};
     return (
-      (counts.existing ?? 0) +
-      (counts.completed ?? 0) +
+      collectionArrivedCount(job()) +
       (counts.needs_review ?? 0) +
       (counts.skipped ?? 0) +
       (counts.unavailable ?? 0) +
       (counts.failed ?? 0)
     );
   });
-  const ready = createMemo(
-    () => (job()?.selected_counts.existing ?? 0) + (job()?.selected_counts.completed ?? 0),
-  );
-  const progress = createMemo(() =>
-    job()?.selected_track_count
-      ? Math.min(100, Math.round((processed() / job()!.selected_track_count) * 100))
-      : 0,
-  );
+  const progress = () => countedFraction(processed(), job()?.selected_track_count ?? 0) ?? 0;
   const resetImport = () => {
     jobRevision++;
     clearGuideState();
@@ -341,7 +335,7 @@ export function MigrateView(props: MigrateViewProps) {
                 <JobStep
                   job={current()}
                   busy={busy() || !available()}
-                  ready={ready()}
+                  ready={collectionArrivedCount(job())}
                   progress={progress()}
                   reviewTracks={reviewTracks()}
                   onControl={control}
@@ -758,7 +752,7 @@ function JobStep(props: {
                 : c().completed(props.ready, props.job.selected_track_count)}
         </p>
         <Show when={!finished()}>
-          <DownloadRing class={styles.progress} size={56} label={c().moving} progress={props.progress / 100} />
+          <DownloadRing class={styles.progress} size={56} label={c().progress} progress={props.progress} />
         </Show>
         <div class={styles.actions}>
           <Show when={props.job.state === 'running' || props.job.state === 'queued'}>

@@ -9,9 +9,6 @@ export interface DownloadRingProps {
   size?: number | string;
   /** Screen-reader label. Omit where the text beside the ring already says it. */
   label?: string;
-  /** Cover the positioned artwork it sits in with a scrim and centre the
-   * ring on it, the way a row shows its song downloading. */
-  overlay?: boolean;
   class?: string;
 }
 
@@ -32,7 +29,7 @@ export function DownloadRing(props: DownloadRingProps) {
     '--progress': String(fraction() ?? 0.25),
     ...(props.size ? { '--size': typeof props.size === 'number' ? `${props.size}px` : props.size } : {}),
   } as JSX.CSSProperties);
-  const ring = () => (
+  return (
     <span
       class={props.class ? `${styles.ring} ${props.class}` : styles.ring}
       data-indeterminate={fraction() == null ? '' : undefined}
@@ -45,5 +42,4 @@ export function DownloadRing(props: DownloadRingProps) {
       aria-hidden={props.label ? undefined : true}
     />
   );
-  return props.overlay ? <span class={styles.overlay}>{ring()}</span> : ring();
 }

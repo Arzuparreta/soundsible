@@ -20,3 +20,12 @@
 .imageVisible {
   opacity: 1;
 }
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: var(--artwork-scrim);
+}

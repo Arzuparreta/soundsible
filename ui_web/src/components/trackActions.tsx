@@ -173,7 +173,7 @@ export function buildTrackMenu(track: Track, ctx: TrackMenuContext = {}): MenuAc
       });
     }
     if (!alreadyOnDisk) {
-      if (songStatus(() => entry.keys).download) {
+      if (songStatus(() => entry.keys).holding === 'downloading') {
         list.push({ icon: icons.download(), label: t('trackActions.downloading'), disabled: true, onSelect: () => {} });
       } else {
         list.push({

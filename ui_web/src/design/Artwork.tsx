@@ -4,6 +4,7 @@ import { artworkUrl } from '../lib/config';
 import { coverGradient } from '../lib/cover';
 import styles from './Artwork.module.css';
 export { ArtworkImage } from './ArtworkImage';
+export const artworkScrim = styles.scrim;
 
 /** Fixed-size row artwork renders through a persistent async-decoded `<img>`
  * inside a CSS-contained surface, falling back to its seeded gradient only

@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, untrack } from 'solid-js';
 import {
-  collectionStep, discographyOf, jobMissingCount, jobReviewCount, jobRunning, saveCollection,
+  collectionStep, discographyOf, jobReviewCount, jobRunning, saveCollection,
 } from '../lib/collection';
 import { api } from '../lib/api';
 import { confirmDialog } from '../lib/confirm';
@@ -180,11 +180,19 @@ export function CollectionControl(props: { entity: SavedEntity; deezerId?: strin
     ? t('collectionControl.downloadArtist', { title: props.entity.name })
     : t('collectionControl.downloadAlbum');
 
-  const statusLabel = () => step() === 'downloading'
-    ? t('collectionControl.downloading', { done: arrived(), total: job()?.selected_track_count ?? total() })
-    : step() === 'review' ? t('collectionControl.review', { n: jobReviewCount(job()) })
-      : step() === 'missing' ? t('collectionControl.missing', { n: jobMissingCount(job()) })
-        : t('collectionControl.owned');
+  const statusLabel = () => {
+    const counts = job()?.selected_counts;
+    const tally = { done: arrived(), total: job()?.selected_track_count ?? total() };
+    switch (step()) {
+      case 'downloading': return t('collectionControl.downloading', tally);
+      case 'review': return t('collectionControl.review', { n: jobReviewCount(job()) });
+      case 'missing': return t('collectionControl.missing', { n: counts?.unavailable ?? 0 });
+      case 'owned': return t('collectionControl.owned');
+      case 'download': return counts?.failed
+        ? t('collectionControl.failedCount', { n: counts.failed })
+        : t('collectionControl.summary', tally);
+    }
+  };
   const menuLabel = () => job()
     ? `${t('savedEntities.options')}: ${statusLabel()}` : t('savedEntities.options');
   const openMenu = () => openActionMenu({
@@ -205,12 +213,11 @@ export function CollectionControl(props: { entity: SavedEntity; deezerId?: strin
     <>
       <IconAction label={menuLabel()} aria-haspopup="dialog" onClick={openMenu}>
         <MoreIcon size={18} />
-        {/* Running: the ring around the button fills as songs arrive. Waiting
-          * on you (a version to choose, songs not found): a dot. */}
+        {/* A running job fills the ring; an incomplete job keeps a dot. */}
         <Show when={step() === 'downloading'}>
           <DownloadRing class={styles.ring} size="var(--control-h)" progress={collectionDownloadFraction(job())} />
         </Show>
-        <Show when={step() === 'review' || step() === 'missing'}><span class={styles.activity} aria-hidden="true" /></Show>
+        <Show when={job() && step() !== 'owned' && step() !== 'downloading'}><span class={styles.activity} aria-hidden="true" /></Show>
       </IconAction>
       <Show when={job()}><span class={styles.statusAnnouncement} role="status">{statusLabel()}</span></Show>
     </>

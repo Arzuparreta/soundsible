@@ -362,7 +362,7 @@ export default function PodcastShow() {
               return (
                 <Show when={!mobileListLayout()} fallback={<MusicListRow playback title={ep().title}
                   subtitle={[fmtDate(ep().published), fmtDur(ep().duration_sec)].filter(Boolean).join(' · ')}
-                  seed={id()} cover={art()} active={isPlayingEpisode(id())} download={episode.download}
+                  seed={id()} cover={art()} active={isPlayingEpisode(id())} downloadProgress={episode.downloadProgress}
                   actionLabel={`${t('podcastShow.ariaPlay')}: ${ep().title}`} onActivate={() => playEp(ep())}
                   onMenu={event => openEpisodeMenu(ep(), event)} />}>
                 <ListRow
@@ -401,7 +401,7 @@ export default function PodcastShow() {
                     <HoldingButton
                       class={styles.epDownload}
                       holding={episode.holding}
-                      download={episode.download}
+                      downloadProgress={episode.downloadProgress}
                       labels={{ streaming: t('podcastShow.ariaDownload'), owned: t('podcastShow.ariaDownloaded') }}
                       onAct={() => void actions.downloadEpisode(ep(), show())}
                     />

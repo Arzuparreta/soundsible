@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockMusicEngine } from './music-browser-fixture';
 
 for (const scenario of ['recovery', 'cancel', 'failure'] as const) {
   test(`durable downloads: ${scenario}`, async ({ page }) => {
@@ -57,3 +58,16 @@ for (const scenario of ['recovery', 'cancel', 'failure'] as const) {
     await expect.poll(ids).toEqual(scenario === 'failure' ? ['job'] : []);
   });
 }
+
+test('Downloads exposes the known percentage as text outside the decorative artwork', async ({ page }) => {
+  await mockMusicEngine(page);
+  await page.route('**/api/downloader/queue/status', route => route.fulfill({ json: {
+    queue: [
+      { id: 'measured', status: 'downloading', phase: 'downloading', display_title: 'Digital Love', display_artist: 'Daft Punk', progress_percent: 42, speed: '1 MB/s' },
+      { id: 'unmeasured', status: 'downloading', phase: 'downloading', display_title: 'Aerodynamic' },
+    ], is_processing: true, logs: [],
+  } }));
+  await page.goto('/player/#/downloads');
+  await expect(page.getByText('Descargando 42%', { exact: true })).toBeVisible();
+  await expect(page.getByText('Descargando', { exact: true })).toBeVisible();
+});

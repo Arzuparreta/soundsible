@@ -9,7 +9,7 @@ import { itemArtist, itemBusy, itemToTrack } from '../lib/catalogItem';
 import { coverUrl } from '../lib/media';
 import { savedFromCatalogItem } from '../lib/saved';
 import { formatDuration } from '../lib/format';
-import { ARRANGING_DOWNLOAD } from '../lib/downloadProgress';
+import { artworkScrim } from '../design/Artwork';
 import { t } from '../lib/i18n';
 import type { MenuEvent } from '../lib/menuEvent';
 import { IconButton } from '../design/Control';
@@ -67,7 +67,7 @@ export function CatalogResultRow(props: CatalogResultRowProps) {
       music={credit() === 'artist' ? catalogMusic(props.item) : undefined} seed={props.item.id} cover={cover()} artwork={props.artwork}
       annotation={props.showLibraryStatus ? catalogCollectionLabel(props.item) : undefined}
       index={props.index} active={props.active} busy={busy()} entry={entry()}
-      download={props.saving ? ARRANGING_DOWNLOAD : undefined}
+      arrangingDownload={props.saving}
       onActivate={props.onPlay} onMenu={openMenu} />}>
       <ListRow
         data-catalog-row
@@ -91,7 +91,7 @@ export function CatalogResultRow(props: CatalogResultRowProps) {
         cover={cover()}
         coverOverlay={
           <Show when={busy()}>
-            <span class={styles.coverBusy}>
+            <span class={artworkScrim}>
               <Spinner size={18} />
             </span>
           </Show>

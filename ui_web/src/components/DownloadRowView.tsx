@@ -1,6 +1,6 @@
 import { createMemo, Show } from 'solid-js';
 import { t } from '../lib/i18n';
-import { ArtworkSurface } from '../design/Artwork';
+import { artworkScrim, ArtworkSurface } from '../design/Artwork';
 import { IconButton } from '../design/Control';
 import { ROW_ARTWORK, podcastArtwork } from '../lib/podcastArtwork';
 import type { DownloadQueueItem } from '../types/download';
@@ -40,7 +40,8 @@ function progressView(i: DownloadQueueItem): ProgressView {
           : t('downloads.phaseFailedPercent', { percent: Math.round(percent) });
   } else if (i.phase === 'preparing') phaseLabel = t('downloads.phasePreparing');
   else if (i.phase === 'processing') phaseLabel = t('downloads.phaseProcessing');
-  else if (i.status === 'downloading') phaseLabel = t('downloads.phaseDownloading');
+  else if (i.status === 'downloading') phaseLabel = percent == null
+    ? t('downloads.phaseDownloading') : t('downloads.phaseDownloadingPercent', { percent: Math.round(percent) });
   else phaseLabel = t('downloads.phasePending');
 
   const detailLabel = failed
@@ -60,7 +61,9 @@ export function DownloadRowView(props: { item: DownloadQueueItem; disabled?: boo
   return (
     <div classList={{ [styles.row]: true, [styles.rowFailed]: v().failed }}>
       <ArtworkSurface class={styles.cover} seed={props.item.id} src={coverSrc()} aria-hidden="true">
-        <Show when={!v().failed}><DownloadRing overlay size={22} progress={downloadFraction(props.item)} /></Show>
+        <Show when={!v().failed}>
+          <span class={artworkScrim}><DownloadRing size={22} progress={downloadFraction(props.item)} /></span>
+        </Show>
       </ArtworkSurface>
       <div class={styles.body}>
         <div class={styles.meta}>
