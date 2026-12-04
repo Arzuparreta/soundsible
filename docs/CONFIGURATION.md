@@ -33,18 +33,28 @@ downloads, library rescans, accounts, paired devices and
 music import. Some settings belong to each person and some only to an admin;
 [Accounts](#6-accounts-multi-user) lists which.
 
-### Custom colors
+### Accent and custom colors
 
-Open **Settings → Appearance → Custom** on the web player, desktop or Android.
-Pick a coordinated palette to apply its background and accent together.
-Open **Choose my own colors** to adjust either color with the picker or enter a
-hex value. Changes apply immediately. The player derives readable shades for
-text, controls and artwork-tinted glass. **Reset colors** restores the Tide palette.
-You can switch to **System**, **Dark** or **Light** and return to your custom
-pair later.
+Open **Settings → Appearance** on the web player, desktop or Android.
+**Accent source → Artwork** follows the current cover while audio plays.
+It falls back to a neutral accent when playback is paused or the cover cannot
+supply a color. **Fixed** uses the saved accent in Custom and a neutral accent
+in the built-in themes. Artwork is the initial source for the built-in themes.
+Custom starts with Fixed. When you select a source, that choice stays active
+as you switch themes.
 
-The choice is saved in this browser or installation. If you used a named theme
-preset before the update, the player starts in **System**.
+Choose **Custom** to edit the **Background** and **Accent**. Use the sliders,
+the color pickers, or enter a three- or six-digit HEX value. **Link colors**
+lets the background slider move both hues together and the accent slider
+browse coordinated colors. The preview shows the saved-color palette while
+you edit it. **Reset colors** restores the starting pair
+(`#172335` and `#78dcca`).
+
+Within Custom, **System**, **Light**, and **Dark** apply the same saved pair
+to different canvas and contrast settings. New custom palettes start in
+System. Existing pairs retain their original appearance until you choose a
+custom color scheme. The player remembers the HEX pair and settings in the
+current browser or installation. Earlier named themes open in **System**.
 
 ### Navigation preferences
 

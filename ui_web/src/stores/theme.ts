@@ -7,10 +7,7 @@ import { desktopBridge } from '../lib/desktopBridge';
  * else — which is why it is the first domain to leave `index.ts`.
  */
 
-import { THEME_COLORS } from '../boot/themes';
-import { deriveCustomColors } from '../boot/customColors.js';
-import { paintTheme, resolveTheme as resolve, systemPrefersDark } from '../lib/colorPreferences';
-import { api } from '../lib/api';
+import { effectiveCustomScheme, paintTheme, resolveTheme as resolve, systemPrefersDark } from '../lib/colorPreferences';
 import { ownerToken } from '../lib/config';
 import { state } from './core';
 import type { ResolvedTheme, Theme } from './core';
@@ -26,6 +23,9 @@ let systemMediaListener: ((event: MediaQueryListEvent) => void) | null = null;
 let systemVisibilityListener: (() => void) | null = null;
 
 /** Keep following OS changes while the preference is `system`; detach otherwise. */
+function followsSystem(theme: Theme): boolean {
+  return theme === 'system' || (theme === 'custom' && effectiveCustomScheme() === 'system');
+}
 function syncSystemThemeListener(theme: Theme): void {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
 
@@ -44,11 +44,11 @@ function syncSystemThemeListener(theme: Theme): void {
   systemMediaListener = null;
   systemVisibilityListener = null;
 
-  if (theme !== 'system') return;
+  if (!followsSystem(theme)) return;
 
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   systemMediaListener = () => {
-    if (state.theme === 'system') paint('system', true);
+    if (followsSystem(state.theme)) paint(state.theme, true);
   };
   systemMediaQuery = mq;
   if (typeof mq.addEventListener === 'function') {
@@ -63,7 +63,7 @@ function syncSystemThemeListener(theme: Theme): void {
   // changed, applyResolvedTheme is a no-op.
   systemVisibilityListener = () => {
     if (document.visibilityState !== 'visible') return;
-    if (state.theme === 'system') paint('system', true);
+    if (followsSystem(state.theme)) paint(state.theme, true);
   };
   document.addEventListener('visibilitychange', systemVisibilityListener);
 }
@@ -105,59 +105,22 @@ function paint(theme: Theme, animate = false): void {
   paintTheme(theme, state.customColors);
 }
 
-/**
- * Tell the desktop shell which palette to paint.
- *
- * The shell owns the window before the player does — first run, engine
- * starting, engine failed — and it lives at another origin, so it can see
- * neither this localStorage nor this document. The engine writes the answer to
- * a file both sides can reach. An owner token is only injected into
- * /player/desktop/, so its presence *is* "I am inside the shell"; everywhere
- * else this is a no-op.
- *
- * Best-effort on purpose: a preference the shell never hears about is a stale
- * splash screen, not a reason to refuse the theme the listener just chose.
- */
-let pendingAnnouncement: Theme | undefined;
-let announcementTimer: ReturnType<typeof setTimeout> | undefined;
-let sendingAppearance = false;
+let desktopAppearance: typeof import('./desktopAppearance') | undefined;
+let loadingDesktopAppearance = false;
 
-async function sendAppearance(): Promise<void> {
-  if (sendingAppearance || !pendingAnnouncement) return;
-  const theme = pendingAnnouncement;
-  pendingAnnouncement = undefined;
-  sendingAppearance = true;
-  try {
-    const bridge = desktopBridge();
-    let colors: Record<string, string> = THEME_COLORS;
-    if (theme === 'custom') {
-      const { scheme, tokens } = deriveCustomColors(state.customColors);
-      colors = { ...THEME_COLORS, ...tokens, [`custom-${scheme}`]: tokens['bg-base'] };
-    }
-    if (bridge) await bridge.appearance(theme, colors);
-    else if (ownerToken()) await api.setDesktopAppearance(theme, colors);
-  } catch { /* The local document already applied the preference. */ }
-  finally {
-    sendingAppearance = false;
-    if (pendingAnnouncement && !announcementTimer) void sendAppearance();
-  }
-}
-
-export function announceTheme(theme: Theme): void {
+export function announceTheme(): void {
   if (!desktopBridge() && !ownerToken()) return;
-  pendingAnnouncement = theme;
-  clearTimeout(announcementTimer);
-  announcementTimer = undefined;
-  if (theme === 'custom') {
-    // Color pickers can emit at pointer-move frequency. Keep disk writes small
-    // and ordered while the WebView itself repaints on every input.
-    announcementTimer = setTimeout(() => {
-      announcementTimer = undefined;
-      void sendAppearance();
-    }, 120);
-  } else {
-    void sendAppearance();
+  if (desktopAppearance) {
+    desktopAppearance.queueDesktopAppearance(state.theme);
+    return;
   }
+  if (loadingDesktopAppearance) return;
+  loadingDesktopAppearance = true;
+  void import('./desktopAppearance').then(module => {
+    desktopAppearance = module;
+    module.queueDesktopAppearance(state.theme);
+  }).catch(() => { /* The document already painted the static appearance. */ })
+    .finally(() => { loadingDesktopAppearance = false; });
 }
 
 /** Apply the theme to the document (token overrides live in tokens.css) and

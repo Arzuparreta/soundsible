@@ -213,10 +213,24 @@ main:has(> [data-page-indicator]) [data-primary-scroll]::after {
    `data-now-playing`, instead of each stylesheet inventing its own accent —
    which is how the search list ended up with a wash so faint it read as
    "nothing is playing here". */
+[data-playback-selected] {
+  --row-fill: var(--accent);
+  --row-soft: var(--accent-soft);
+  --row-faint: var(--accent-faint);
+  --row-glow: var(--accent-glow);
+}
+
+[data-now-playing] {
+  --row-fill: var(--playback-fill);
+  --row-soft: var(--playback-soft);
+  --row-faint: var(--playback-faint);
+  --row-glow: var(--playback-glow);
+}
+
 [data-now-playing], [data-playback-selected] {
   position: relative;
-  background: linear-gradient(90deg, var(--accent-soft), var(--accent-faint));
-  border-color: var(--accent-soft);
+  background: linear-gradient(90deg, var(--row-soft), var(--row-faint));
+  border-color: var(--row-soft);
 }
 
 [data-now-playing]::before, [data-playback-selected]::before {
@@ -226,16 +240,16 @@ main:has(> [data-page-indicator]) [data-primary-scroll]::after {
   left: 0;
   width: 2px;
   content: '';
-  background: var(--accent);
+  background: var(--row-fill);
   border-radius: var(--radius-full);
-  box-shadow: 0 0 10px var(--accent-glow);
+  box-shadow: 0 0 10px var(--row-glow);
 }
 
 /* Phones render the rows edge to edge, so the marker rail would sit against the
    screen border. The wash alone carries it there. */
 @media (max-width: 1023px) {
   [data-now-playing], [data-playback-selected] {
-    background: var(--accent-faint);
+    background: var(--row-faint);
     border-color: transparent;
   }
 
@@ -244,7 +258,7 @@ main:has(> [data-page-indicator]) [data-primary-scroll]::after {
   }
 }
 
-/* Playback acknowledges a press with the same orange treatment as selection. */
+/* Keep the selected treatment visible while the press is acknowledged. */
 [data-playback-selected] [data-row-main]:active,
 [data-playback-selected] [data-row-cover]:active {
   opacity: 1;

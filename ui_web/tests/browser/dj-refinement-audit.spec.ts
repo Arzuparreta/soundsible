@@ -98,12 +98,16 @@ for (const initiallyReady of [false, true]) {
       const { playbackDiagnosticExport } = await import(/* @vite-ignore */ path);
       return JSON.parse(playbackDiagnosticExport()).events as Array<{ event: string; facts: Record<string, unknown> }>;
     });
-    const selected = evidence.find(row => row.event === 'dj.selected')!;
     const refined = evidence.find(row => row.event === 'dj.refined' && row.facts.accepted === true)!;
-    expect(evidence.find(row => row.event === 'dj.session_started')?.facts.startKnown).toBe(true);
-    expect(selected.facts.fromAnalysed).toBe(false);
-    expect(refined.facts).toMatchObject({ djSession: selected.facts.djSession, edgeId: selected.facts.edgeId,
-      fromAnalysed: true, toAnalysed: true });
+    const { djSession, edgeId } = refined.facts;
+    // The recorder can retain the selection from a preceding DJ session.
+    // Match the selection to the accepted refinement by its recorded identity.
+    const selected = evidence.find(row => row.event === 'dj.selected' &&
+      row.facts.djSession === djSession && row.facts.edgeId === edgeId);
+    expect(evidence.find(row => row.event === 'dj.session_started' &&
+      row.facts.djSession === djSession)?.facts.startKnown).toBe(true);
+    expect(selected?.facts.fromAnalysed).toBe(false);
+    expect(refined.facts).toMatchObject({ fromAnalysed: true, toAnalysed: true });
     expect(JSON.stringify(evidence.filter(row => row.event.startsWith('dj.')))).not.toContain('library-track-');
     await test.info().attach('refinement-observation.json', {
       body: JSON.stringify({ initiallyReady, refinements, serverReadyAfterFirstResponse: ready, ...observation }),

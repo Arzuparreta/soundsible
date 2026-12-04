@@ -35,7 +35,7 @@
 }
 
 [data-now-playing].card .title {
-  color: var(--accent-ink);
+  color: var(--playback-ink);
 }
 
 .cover {

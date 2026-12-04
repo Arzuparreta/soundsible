@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deriveCustomColors } from '../boot/customColors.js';
+import { saveCustomScheme } from '../lib/colorPreferences';
 import { createNativeAppearance } from './appearance';
 let dark = true;
 let changed: (() => void) | undefined;
@@ -17,7 +19,14 @@ describe('installation appearance independent of engine/account', () => {
     expect(preference.theme()).toBe('system'); expect(document.documentElement.dataset.theme).toBe('dark');
     dark = false; changed?.(); expect(document.documentElement.dataset.theme).toBe('light');
     expect(document.querySelector('meta')?.getAttribute('content')).toBe('#f6f6f7');
-    preference.setTheme('custom', { canvas: '#ffffff', accent: '#440055' }); dark = true; changed?.();
+    const pair = { canvas: '#ffffff', accent: '#440055' };
+    preference.setTheme('custom', pair);
+    dark = true; changed?.();
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.querySelector('meta')?.getAttribute('content')).toBe(deriveCustomColors(pair, 'dark').tokens['bg-base']);
+    saveCustomScheme('light');
+    preference.setTheme('custom');
+    changed?.();
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(document.documentElement).toHaveAttribute('data-custom-colors');
     expect(localStorage.getItem('theme')).toBe('custom');

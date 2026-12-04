@@ -3,6 +3,7 @@
 
 // Keep one atomic preference for the two seeds. The existing "theme" key
 // continues to select System, Light or Dark, or to opt into these colors.
+export const CUSTOM_SCHEME_KEY = 'soundsible:custom-scheme';
 export const CUSTOM_COLORS_KEY = 'soundsible:custom-colors';
 export const DEFAULT_CUSTOM_COLORS = Object.freeze({ canvas: '#172335', accent: '#78dcca' });
 
@@ -24,12 +25,34 @@ export function parseCustomColors(input) {
   return validCanvas && validAccent ? { canvas: validCanvas, accent: validAccent } : null;
 }
 
-export function readCustomColors() {
+export function readSavedCustomColors() {
   try {
-    return parseCustomColors(JSON.parse(localStorage.getItem(CUSTOM_COLORS_KEY) ?? 'null')) ?? DEFAULT_CUSTOM_COLORS;
+    return parseCustomColors(JSON.parse(localStorage.getItem(CUSTOM_COLORS_KEY) ?? 'null'));
   } catch {
-    return DEFAULT_CUSTOM_COLORS;
+    return null;
   }
+}
+
+export function readCustomColors() {
+  return readSavedCustomColors() ?? DEFAULT_CUSTOM_COLORS;
+}
+
+/** @returns {'system' | 'light' | 'dark' | undefined} */
+export function readCustomScheme() {
+  try {
+    const value = localStorage.getItem(CUSTOM_SCHEME_KEY);
+    if (value === 'system' || value === 'light' || value === 'dark') return value;
+  } catch { /* Storage is optional for first paint. */ }
+  return undefined;
+}
+
+export function systemPrefersDark() {
+  return typeof window.matchMedia !== 'function' || window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+/** @param {'system' | 'light' | 'dark' | undefined} preference */
+export function resolveCustomScheme(preference) {
+  return preference === 'system' ? (systemPrefersDark() ? 'dark' : 'light') : preference;
 }
 
 /** @param {string} hex */
@@ -38,7 +61,7 @@ function channels(hex) {
 }
 
 /** @param {string} color @param {string} toward @param {number} amount */
-function blend(color, toward, amount) {
+export function blend(color, toward, amount) {
   const end = channels(toward);
   return '#' + channels(color)
     .map((start, i) => Math.round(start + (end[i] - start) * amount).toString(16).padStart(2, '0'))
@@ -85,13 +108,15 @@ function shade(seed, toward, fits) {
  * the lightest/darkest material, including artwork showing through the veil.
  *
  * @param {{ canvas: string, accent: string }} seeds normalized by parseCustomColors
+ * @param {'light' | 'dark'} [scheme] explicit light/dark variant
  */
-export function deriveCustomColors({ canvas, accent }) {
-  const dark = luminance(canvas) < 0.179;
+export function deriveCustomColors({ canvas, accent }, scheme) {
+  const dark = scheme ? scheme === 'dark' : luminance(canvas) < 0.179;
   const paper = dark ? '#000000' : '#ffffff';
   const ink = dark ? '#ffffff' : '#000000';
   const edge = (/** @type {string} */ color) => blend(color, ink, 0.28);
-  const base = shade(canvas, paper, value => contrast(edge(value), ink) >= 7.5);
+  const seed = scheme ? blend(canvas, dark ? '#121216' : '#f6f6f7', 0.86) : canvas;
+  const base = shade(seed, paper, value => contrast(edge(value), ink) >= 7.5);
   const surface = (/** @type {number} */ amount) => blend(base, ink, amount);
   const boundary = edge(base);
   const readable = (/** @type {string} */ color, ratio = 5) =>

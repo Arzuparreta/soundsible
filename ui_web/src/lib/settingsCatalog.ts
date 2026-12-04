@@ -88,11 +88,17 @@ export const SETTINGS_CATALOG = {
           'settings.themeSystem',
           'settings.themeCustom',
           'settings.customColors',
-          'settings.colorPalettes',
+          'settings.customScheme',
+          'settings.linkColors',
           'settings.canvasColor',
           'settings.accentColor',
           'settings.searchAliases.theme',
         ],
+      },
+      {
+        id: 'accent-source',
+        label: 'settings.accentSource',
+        aliases: ['settings.accentArtwork', 'settings.accentArtworkHint', 'settings.accentFixed'],
       },
       {
         id: 'language',

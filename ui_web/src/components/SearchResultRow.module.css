@@ -22,7 +22,7 @@
 
 /* Wash and marker rail: app.css, [data-now-playing]. */
 [data-now-playing] .title {
-  color: var(--accent-ink);
+  color: var(--playback-ink);
 }
 
 .cover {

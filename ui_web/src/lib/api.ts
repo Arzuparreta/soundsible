@@ -521,10 +521,10 @@ export const api = {
   health: () => request<{ status?: string }>('/api/health'),
   /** Hand the desktop shell the palette it has to paint its own screens with.
    *  Only reachable with an owner token, which only /player/desktop/ injects. */
-  setDesktopAppearance: (theme: string, colors: Record<string, string>) =>
+  setDesktopAppearance: (theme: string, colors: Record<string, string>, variants?: import('./colorPreferences').DesktopVariants) =>
     request<{ status?: string }>('/api/desktop/appearance', {
       method: 'PUT',
-      body: { theme, colors },
+      body: { theme, colors, variants },
       timeoutMs: 5000,
     }),
   registerDevice: (d: DeviceRegistration) =>

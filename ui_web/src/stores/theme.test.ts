@@ -33,10 +33,11 @@ function installMatchMedia(prefersDark: boolean) {
   };
 }
 
-async function loadTheme(preference: string) {
+async function loadTheme(preference: string, colors?: { canvas: string; accent: string }) {
   vi.resetModules();
   localStorage.clear();
   localStorage.setItem('theme', preference);
+  if (colors) localStorage.setItem(CUSTOM_COLORS_KEY, JSON.stringify(colors));
   return import('./index');
 }
 
@@ -123,8 +124,8 @@ describe('custom colors', () => {
 
   it('agrees before and after boot, ignores OS changes and clears its custom tokens on exit', async () => {
     const os = installMatchMedia(false);
-    const { actions, applyTheme, state } = await loadTheme('custom');
     const colors = { canvas: '#201a5b', accent: '#ff6050' };
+    const { actions, applyTheme, state } = await loadTheme('custom', colors);
     actions.setTheme('custom', colors);
     expect(JSON.parse(localStorage.getItem(CUSTOM_COLORS_KEY)!)).toEqual(colors);
     const base = deriveCustomColors(colors).tokens['bg-base'];
@@ -188,7 +189,7 @@ describe('telling the desktop shell', () => {
 
   afterEach(() => vi.doUnmock('../lib/api'));
 
-  it('hands the shell the generated palette and resolves edits to the latest seeds', async () => {
+  it('hands the shell both System variants for the latest pair', async () => {
     vi.useFakeTimers();
     installMatchMedia(false);
     const { store, setDesktopAppearance } = await loadWithApi('dark', 'owner-token');
@@ -197,11 +198,13 @@ describe('telling the desktop shell', () => {
 
     const seeds = { canvas: '#ffffff', accent: '#000fff' };
     store.actions.setTheme('custom', seeds);
+    await vi.dynamicImportSettled();
     await vi.runAllTimersAsync();
-    const { tokens } = deriveCustomColors(seeds);
+    const light = deriveCustomColors(seeds, 'light').tokens;
+    const dark = deriveCustomColors(seeds, 'dark').tokens;
     expect(setDesktopAppearance).toHaveBeenCalledExactlyOnceWith('custom', {
-      ...THEME_COLORS, ...tokens, 'custom-light': tokens['bg-base'],
-    });
+      ...THEME_COLORS, ...light, 'custom-light': light['bg-base'],
+    }, { light, dark });
   });
 
   it('sends the preference, so the shell resolves `system` against its own desktop', async () => {
@@ -209,8 +212,9 @@ describe('telling the desktop shell', () => {
     const { store, setDesktopAppearance } = await loadWithApi('dark', 'owner-token');
 
     store.actions.setTheme('system');
+    await vi.dynamicImportSettled();
 
-    expect(setDesktopAppearance).toHaveBeenCalledWith('system', THEME_COLORS);
+    expect(setDesktopAppearance).toHaveBeenCalledWith('system', THEME_COLORS, undefined);
   });
 
   it('stays quiet in a browser, where there is no shell', async () => {
@@ -232,6 +236,7 @@ describe('telling the desktop shell', () => {
 
     expect(document.documentElement).toHaveAttribute('data-custom-colors');
     expect(localStorage.getItem('theme')).toBe('custom');
+    await vi.dynamicImportSettled();
     await vi.runAllTimersAsync();
     expect(setDesktopAppearance).toHaveBeenCalledTimes(1);
   });

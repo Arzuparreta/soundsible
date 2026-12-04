@@ -17,6 +17,8 @@ import { communityInUse } from './lib/communityGate';
 import { hasPlayerFeature } from './lib/playerPlatform';
 import styles from './app.module.css';
 
+const PlaybackAppearance = lazy(() => import('./components/PlaybackAppearance'));
+
 const DjErrandBanner = lazy(() => import('./components/DjErrandBanner')
   .then(module => ({ default: module.DjErrandBanner })));
 
@@ -59,6 +61,7 @@ export default function Shell(props: RouteSectionProps) {
     // or there is not.
     <div class={styles.app} data-mini-player={player().playback.currentTrack || player().remote ? '' : undefined}>
       <ScrollHistoryManager />
+      <Suspense><PlaybackAppearance /></Suspense>
       <Show when={bridge()} keyed>{(Bridge) => <Bridge />}</Show>
       <Sidebar />
       <main class={styles.content}>

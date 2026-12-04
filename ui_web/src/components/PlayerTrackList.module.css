@@ -389,7 +389,7 @@
    are not would put them out of phase and bring the frame rate back up. */
 .eq i {
   width: 3px;
-  background: var(--accent);
+  background: var(--playback-fill);
   border-radius: 2px;
   animation: playerTrackEq 0.9s step-end infinite alternate;
   animation-play-state: var(--decorative-animation-state, running);

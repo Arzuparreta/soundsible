@@ -178,7 +178,7 @@ export function createRuntime(ports: RuntimePorts, lifetime: RuntimeLifetime) {
       lifetime.own(installAppearanceAutomation(() => ({ theme: state.theme, colors: state.customColors }), preferenceActions.setTheme));
       applyTheme(state.theme);
       // Catch the shell up on a preference chosen before it could be told.
-      announceTheme(state.theme);
+      announceTheme();
     }
     try {
       void api.getDiscoverySettings().then(lifetime.guard(settings => {

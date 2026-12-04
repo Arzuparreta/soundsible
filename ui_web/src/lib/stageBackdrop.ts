@@ -1,4 +1,9 @@
-import { createMemo } from 'solid-js';
+import { createMemo, untrack } from 'solid-js';
+import { mediaOrigin } from './config';
+import { pageVisible } from './pageVisibility';
+import { playerPlatform } from './playerPlatform';
+import { user } from './session';
+import { remoteStore } from '../stores/remoteLink';
 import { player } from '../stores/player';
 import { trackCoverUrl } from './media';
 
@@ -17,6 +22,7 @@ export interface RasterizedBackdrop {
   canvas: HTMLCanvasElement;
   sourceFilter: string;
   scaledFilter: string;
+  filterApplied: boolean;
 }
 
 const loadedImages = new Map<string, HTMLImageElement>();
@@ -31,6 +37,12 @@ function remember<K, V>(cache: Map<K, V>, key: K, value: V): V {
   }
   cache.set(key, value);
   return value;
+}
+
+export function stageArtworkScope(): string {
+  const platform = playerPlatform();
+  return JSON.stringify([user()?.id, mediaOrigin(), platform?.origin(),
+    remoteStore()?.remoteTarget() ?? platform?.remoteTarget?.()]);
 }
 
 export function currentStageArt(): string {
@@ -54,11 +66,16 @@ export function createStageBackdrops(source: () => string = currentStageArt): ()
   });
 }
 
+function stageImageKey(src: string): string {
+  return JSON.stringify([stageArtworkScope(), src]);
+}
+
 export function getCachedStageImage(src: string): HTMLImageElement | undefined {
-  const image = loadedImages.get(src);
+  const key = stageImageKey(src);
+  const image = loadedImages.get(key);
   if (!image) return undefined;
-  loadedImages.delete(src);
-  loadedImages.set(src, image);
+  loadedImages.delete(key);
+  loadedImages.set(key, image);
   return image;
 }
 
@@ -66,27 +83,33 @@ export function loadStageImage(src: string): Promise<HTMLImageElement | null> {
   if (!src) return Promise.resolve(null);
   const cached = getCachedStageImage(src);
   if (cached) return Promise.resolve(cached);
-  const inflight = pendingImages.get(src);
+  const key = stageImageKey(src);
+  const inflight = pendingImages.get(key);
   if (inflight) return inflight;
 
   const promise = new Promise<HTMLImageElement | null>((resolve) => {
-    const image = new Image();
-    image.onload = () => {
-      pendingImages.delete(src);
-      if (image.naturalWidth > 0 && image.naturalHeight > 0) {
-        remember(loadedImages, src, image);
-        resolve(image);
-      } else {
-        resolve(null);
-      }
+    const finish = (image: HTMLImageElement | null) => {
+      pendingImages.delete(key);
+      if (image) remember(loadedImages, key, image);
+      resolve(image);
     };
-    image.onerror = () => {
-      pendingImages.delete(src);
-      resolve(null);
-    };
-    image.src = src;
+    function request(retry: boolean) {
+      const image = new Image();
+      image.onload = () => finish(image.naturalWidth > 0 && image.naturalHeight > 0 ? image : null);
+      image.onerror = () => {
+        if (!retry) { finish(null); return; }
+        // Engine cover generation can answer with a transient 503. Give the
+        // shared thumbnail one retry while it still belongs to the player.
+        setTimeout(() => {
+          if (pageVisible() && untrack(() => stageImageKey(currentStageArt())) === key) request(false);
+          else finish(null);
+        }, 2000);
+      };
+      image.src = src;
+    }
+    request(true);
   });
-  pendingImages.set(src, promise);
+  pendingImages.set(key, promise);
   return promise;
 }
 
@@ -102,7 +125,7 @@ export function rasterizeStageBackdrop(
   if (!filter || filter === 'none' || typeof document === 'undefined' || !image.naturalWidth || !image.naturalHeight) {
     return null;
   }
-  const key = `${image.currentSrc || src}|${filter}`;
+  const key = `${stageImageKey(image.currentSrc || src)}|${filter}`;
   const cached = bitmapCache.get(key);
   if (cached) {
     bitmapCache.delete(key);
@@ -113,12 +136,13 @@ export function rasterizeStageBackdrop(
   canvas.width = MAX_BACKDROP_EDGE;
   canvas.height = MAX_BACKDROP_EDGE;
   const ctx = canvas.getContext('2d');
-  if (!ctx || !('filter' in ctx)) return null;
+  if (!ctx) return null;
+  const filterApplied = 'filter' in ctx;
 
   const ratio = Math.min(1, MAX_BACKDROP_EDGE / BLUR_REFERENCE_EDGE);
   const scaledFilter = filter.replace(/blur\(([\d.]+)px\)/g, (_match, px) =>
     `blur(${(Number(px) * ratio).toFixed(2)}px)`);
-  ctx.filter = scaledFilter;
+  if (filterApplied) ctx.filter = scaledFilter;
   const scale = Math.max(MAX_BACKDROP_EDGE / image.naturalWidth, MAX_BACKDROP_EDGE / image.naturalHeight);
   const drawnWidth = image.naturalWidth * scale;
   const drawnHeight = image.naturalHeight * scale;
@@ -129,7 +153,7 @@ export function rasterizeStageBackdrop(
     drawnWidth,
     drawnHeight,
   );
-  return remember(bitmapCache, key, { canvas, sourceFilter: filter, scaledFilter });
+  return remember(bitmapCache, key, { canvas, sourceFilter: filter, scaledFilter, filterApplied });
 }
 
 export function resetStageBackdropCacheForTests(): void {

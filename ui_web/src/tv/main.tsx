@@ -2,6 +2,7 @@ import { createSignal, onCleanup, onMount, Show, type Component } from 'solid-js
 import { render } from 'solid-js/web';
 import '../boot/fonts';
 import '../styles/tokens.css';
+import './styles/tokens.css';
 import { Control } from '../design/Control';
 import { initLocale, t } from '../lib/i18n';
 import {

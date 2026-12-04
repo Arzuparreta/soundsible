@@ -30,7 +30,7 @@
 }
 
 [data-now-playing] .title {
-  color: var(--accent-ink);
+  color: var(--playback-ink);
 }
 
 .index {

@@ -1,10 +1,9 @@
 /* SolidJS player entry point for mobile, desktop, PWA, and the desktop shell. */
 import { render } from 'solid-js/web';
-import { Show, createEffect, onMount, createSignal, onCleanup, type Component } from 'solid-js';
+import { ErrorBoundary, lazy, Show, Suspense, createEffect, onMount, createSignal, onCleanup, type Component } from 'solid-js';
 import type { ParentProps } from 'solid-js';
 import Login from './routes/Login';
 import { ConnectionRecovery } from './components/ConnectionRecovery';
-import Invite from './routes/Invite';
 import { applyVisualPreferences, loadVisualPreferences } from './lib/visualPreferences';
 import { installPageVisibility } from './lib/pageVisibility';
 import { installFocusSource } from './lib/focusSource';
@@ -70,10 +69,15 @@ function inviteToken(): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
+const Invite = lazy(() => import('./routes/Invite'));
+
 /** When not signed in: redeem an invite if the URL carries one, else log in. */
 function InviteOrLogin() {
   const token = inviteToken();
-  return token ? <Invite token={token} /> : <Login />;
+  if (!token) return <StartupReady><Login /></StartupReady>;
+  return <ErrorBoundary fallback={() => { window.__SOUNDSIBLE_BOOT__?.fail(); return null; }}>
+    <Suspense><Invite token={token} onReady={() => window.__SOUNDSIBLE_BOOT__?.complete()} /></Suspense>
+  </ErrorBoundary>;
 }
 
 /** The HTML loader outlives module loading and authentication. Only release it
@@ -144,7 +148,7 @@ function App() {
     <>
       <Show when={ready()} fallback={null}>
         <Show when={!sessionUnavailable()} fallback={<StartupReady><StationUnavailable /></StartupReady>}>
-        <Show when={authenticated() ? user()?.id ?? '__station__' : undefined} keyed fallback={<StartupReady><InviteOrLogin /></StartupReady>}>
+        <Show when={authenticated() ? user()?.id ?? '__station__' : undefined} keyed fallback={<InviteOrLogin />}>
           <AuthenticatedBoundary />
         </Show>
         </Show>

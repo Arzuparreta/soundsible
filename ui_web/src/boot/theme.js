@@ -6,9 +6,10 @@
   var stored;
   try { stored = localStorage.getItem('theme'); } catch (e) {}
   var preference = themes.indexOf(stored) === -1 ? 'system' : stored;
-  var palette = preference === 'custom' ? deriveCustomColors(readCustomColors()) : null;
+  var savedColors = preference === 'custom' ? readSavedCustomColors() : null;
+  var palette = preference === 'custom' ? deriveCustomColors(savedColors || DEFAULT_CUSTOM_COLORS, resolveCustomScheme(readCustomScheme() || (savedColors ? undefined : 'system'))) : null;
   var resolved = palette ? palette.scheme : preference === 'system'
-    ? (typeof window.matchMedia !== 'function' || window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    ? (systemPrefersDark() ? 'dark' : 'light')
     : preference;
   stampCustomColors(palette);
   document.documentElement.dataset.theme = resolved;

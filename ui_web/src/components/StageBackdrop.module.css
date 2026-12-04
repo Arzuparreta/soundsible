@@ -27,7 +27,7 @@
   transition-delay: 0s;
 }
 
-.backdrop[data-rasterized] {
+.backdrop[data-rasterized]:not([data-css-filter]) {
   filter: none;
 }
 

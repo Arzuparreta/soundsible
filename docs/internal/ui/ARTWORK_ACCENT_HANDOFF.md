@@ -1,9 +1,19 @@
 # Artwork accent and custom appearance handoff
 
-Status: planned. Source baseline: `4c93db25`. Start with the shared player
-and its launch surfaces, then replace the coordinated palette cards. Web,
-installed PWA, desktop WebView and both Android modes share the player.
-TV and native SwiftUI iOS keep their own appearance contracts in these slices.
+Both slices are implemented in [PR #593](https://github.com/Arzuparreta/soundsible/pull/593).
+The implementation started from `4c93db25`. Web, installed PWA, desktop
+WebView and both Android modes share the player. TV and native SwiftUI iOS
+retain their own appearance contracts.
+
+The shared shell distinguishes a cover sample from the saved color pair.
+It samples a 24 px canvas using the stage thumbnail loader and keeps the
+most recent 48 results in memory. Scope and content changes invalidate the active sample. Two tracks sharing
+the same content hash can reuse it even with different revision counters. The loader retries a failed image once while it is still
+current and visible. The placeholder fingerprint comes from the same
+192 px PNG shipped by the engine's cover route. The editor uses OKLCH
+for hue and an independently derived sRGB preview. In Custom/System,
+the desktop launch file carries both bounded palettes and an older shell
+can still read the flat static palette.
 
 ## Intended behavior
 
@@ -208,3 +218,23 @@ player implementation PR. Let CI cover WebKit and Firefox, verify the latest
 remote head, and record the implemented slice in the
 [web UI review handoff](../audits/WEB_UI_REVIEW_HANDOFF.md). Exact neutral values,
 sample scoring and the candidate range need a visual pass using real artwork.
+
+## Local verification
+
+The production rendering bench exercised a 3.2-second Songs scroll with
+playback and one track change during the wheel burst. It used the same
+production bundle and fixture, with distinct covers for the two tracks.
+Each result is the median run by longest task across three repetitions
+on a Ryzen 7 5800X with 6× Chromium CPU throttling and CPU composition.
+
+| Accent source | Complete frames | Dropped | Display gap p95 / max (ms) | Longest task (ms) | Layout / paint (ms) | Thumbnail requests | 24 px reads |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed | 170 / 298 | 0 | 17.2 / 33.0 | 83.2 | 546.6 / 715.9 | 2 | 0 |
+| Artwork | 173 / 300 | 0 | 19.2 / 31.7 | 80.1 | 600.5 / 714.5 | 2 | 2 |
+
+Readback in the representative Artwork run took 7.4 ms total (6.1 ms
+during the wheel burst). These figures describe the desktop trace. Physical
+low-power WebView and Windows measurements remain pending. The shared
+appearance and placeholder paths also passed targeted Chromium and WebKit
+coverage, and a packaged Android API 36 smoke exercised local artwork
+during playback and pause. See the [review media and checks](https://github.com/Arzuparreta/soundsible/pull/593).

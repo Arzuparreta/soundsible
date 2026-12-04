@@ -18,15 +18,16 @@ export const preferenceActions = {
     localStorage.setItem('device_name', name);
     deviceNameChangeListener?.();
   },
-  setTheme(theme: Theme, colors: CustomColors = state.customColors, persist = true): void {
+  setTheme(theme: Theme, colors?: CustomColors, persist = true): void {
     if (!isTheme(theme)) return;
+    const seeds = colors ?? state.customColors;
+    if (persist) persistTheme(theme, seeds, colors !== undefined);
     batch(() => {
       setState('theme', theme);
-      setState('customColors', colors);
+      setState('customColors', seeds);
     });
-    if (persist) persistTheme(theme, colors);
     applyTheme(theme, theme !== 'custom');
-    announceTheme(theme);
+    announceTheme();
   },
   setHaptics(on: boolean): void {
     setState('haptics', on);

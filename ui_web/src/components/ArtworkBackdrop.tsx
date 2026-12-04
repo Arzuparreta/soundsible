@@ -18,6 +18,7 @@ export function ArtworkBackdrop(props: {
 }) {
   let element!: HTMLDivElement;
   let canvas!: HTMLCanvasElement;
+  const [cssFallback, setCssFallback] = createSignal(false);
   const [ready, setReady] = createSignal(false);
   let image: HTMLImageElement | undefined;
   let frame = 0;
@@ -50,10 +51,13 @@ export function ArtworkBackdrop(props: {
     canvas.width = cached.canvas.width;
     canvas.height = cached.canvas.height;
     canvas.dataset.sourceFilter = filter;
-    context.filter = 'none';
+    if (cached.filterApplied) context.filter = 'none';
     context.drawImage(cached.canvas, 0, 0);
     // Keep the scaled blur radius on the context without re-applying blur.
-    context.filter = cached.scaledFilter;
+    if (cached.filterApplied) context.filter = cached.scaledFilter;
+    // WebKit can paint a 2D canvas even when it lacks Canvas2D.filter.
+    // Keep the CSS blur on that canvas and still reuse the shared image.
+    element.toggleAttribute('data-css-filter', !cached.filterApplied);
     lastKey = key;
     element.dataset.rasterized = '';
     setReady(true);
@@ -67,9 +71,12 @@ export function ArtworkBackdrop(props: {
   createEffect(() => { if (props.visible) schedule(); });
 
   onMount(() => {
-    if (typeof CanvasRenderingContext2D === 'undefined') return;
-    context = canvas.getContext('2d');
-    if (!context || !('filter' in context)) { context = null; return; }
+    context = typeof CanvasRenderingContext2D !== 'undefined' ? canvas.getContext('2d') : null;
+    if (!context) {
+      context = null;
+      setCssFallback(true);
+      return;
+    }
     const resize = typeof ResizeObserver === 'function'
       ? new ResizeObserver(() => { if (props.visible && !untrack(ready)) schedule(); })
       : null;
@@ -117,7 +124,7 @@ export function ArtworkBackdrop(props: {
         ...(props.driftClass ? { [props.driftClass]: props.active } : {}),
         ...(props.hiddenClass ? { [props.hiddenClass]: Boolean(props.hidden) } : {}),
       }}
-      style={{ 'background-image': !ready() && props.src ? `url("${props.src}")` : undefined }}
+      style={{ 'background-image': cssFallback() && props.src ? `url("${props.src}")` : undefined }}
       data-player-backdrop={props.playerMark ? (props.active ? 'active' : 'inactive') : undefined}
       aria-hidden="true"
     >

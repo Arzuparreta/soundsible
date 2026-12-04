@@ -303,6 +303,7 @@ export function ChoiceGroup<T extends string>(props: {
   options: ChoiceOption<T>[];
   value: T | undefined;
   onChange: (value: T) => void;
+  onReselect?: (value: T) => void;
   note?: string;
   anchor?: SettingAnchor;
 }) {
@@ -325,6 +326,7 @@ export function ChoiceGroup<T extends string>(props: {
                 checked={props.value === option.value}
                 aria-labelledby={`${id}-${index()}`}
                 aria-describedby={option.hint ? `${id}-${index()}-hint` : undefined}
+                onClick={() => { if (props.value === option.value) props.onReselect?.(option.value); }}
                 onChange={() => props.onChange(option.value)}
               />
               <RowText

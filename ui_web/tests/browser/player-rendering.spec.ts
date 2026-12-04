@@ -43,33 +43,34 @@ test('wallpaper retains artwork and themes and parks only when hidden', async ({
     const canvas = element.querySelector('canvas');
     const context = canvas?.getContext('2d');
     const rasterized = element.hasAttribute('data-rasterized');
+    const canvasFilter = !!context && 'filter' in context;
     const pixel = rasterized && context
       ? [...context.getImageData(Math.floor(canvas!.width / 2), Math.floor(canvas!.height / 2), 1, 1).data]
       : null;
     return {
       image: css.backgroundImage,
       filter: rasterized ? (canvas!.dataset.sourceFilter ?? '') : css.filter,
-      contextFilter: rasterized ? context!.filter : css.filter,
+      contextFilter: canvasFilter && rasterized ? context!.filter : css.filter,
       canvasWidth: canvas?.width ?? 0,
-      rasterized, supported: !!context && 'filter' in context, pixel, duration: css.animationDuration,
+      rasterized, canvasFilter, pixel, duration: css.animationDuration,
       timing: css.animationTimingFunction, transition: css.transitionDuration,
     };
   });
   await expect.poll(async () => (await appearance()).duration).toBe('38s');
-  if ((await appearance()).supported) await expect.poll(async () => (await appearance()).rasterized).toBe(true);
+  await expect.poll(async () => (await appearance()).rasterized).toBe(true);
   const dark = await appearance();
-  if (dark.rasterized) {
-    expect(dark.pixel![0]).toBeGreaterThan(dark.pixel![1]);
-    expect(dark.canvasWidth).toBeLessThanOrEqual(240);
-    expect(dark.contextFilter).toContain('blur(');
-  } else expect(dark.image).toContain('/api/static/cover/');
+  expect(dark.pixel![0]).toBeGreaterThan(dark.pixel![1]);
+  expect(dark.canvasWidth).toBeLessThanOrEqual(240);
+  expect(dark.contextFilter).toContain('blur(');
+  expect(dark.image).toBe('none');
   expect(dark.filter).toContain('blur(62px)');
   expect(dark.duration).toBe('38s');
   expect(dark.timing).toMatch(/^steps\(76(?:, end)?\)$/);
   expect(dark.transition).toContain('0.72s');
   await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
   await expect.poll(async () => (await appearance()).filter).toContain('blur(64px)');
-  if (dark.rasterized) expect((await appearance()).pixel![0]).toBeGreaterThan(dark.pixel![0] + 40);
+  if (dark.canvasFilter) expect((await appearance()).pixel![0]).toBeGreaterThan(dark.pixel![0] + 40);
+  else expect((await appearance()).pixel).toEqual(dark.pixel);
   expect((await appearance()).image).toBe(dark.image);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await expect(page.locator('html')).not.toHaveAttribute('data-page-hidden');

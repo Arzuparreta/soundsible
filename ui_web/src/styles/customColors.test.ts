@@ -37,3 +37,16 @@ it('keeps foregrounds, fills and focus legible across canvas and accent extremes
     }
   }
 });
+
+it('uses one HEX pair for both explicit canvas variants', () => {
+  const seeds = { canvas: '#ff00ff', accent: '#0000ff' };
+  const light = deriveCustomColors(seeds, 'light');
+  const dark = deriveCustomColors(seeds, 'dark');
+  expect(light.scheme).toBe('light');
+  expect(dark.scheme).toBe('dark');
+  expect(contrast(light.tokens['bg-base'], dark.tokens['bg-base'])).toBeGreaterThan(9);
+  for (const { tokens } of [light, dark]) {
+    expect(contrast(tokens['accent-ink'], tokens['selection-bg'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(tokens['ink-on-accent'], tokens['accent-press'])).toBeGreaterThanOrEqual(4.5);
+  }
+});

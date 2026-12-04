@@ -261,7 +261,7 @@
   border-radius: var(--radius-full);
   background: linear-gradient(
     to right,
-    var(--accent) var(--fill),
+    var(--playback-fill) var(--fill),
     var(--stage-line-strong) var(--fill)
   );
 }
@@ -321,7 +321,7 @@
 .volRange::-moz-range-progress {
   height: 5px;
   border-radius: var(--radius-full);
-  background: var(--accent);
+  background: var(--playback-fill);
 }
 .volRange::-moz-range-progress {
   height: 4px;
@@ -463,12 +463,12 @@
 }
 
 .on {
-  color: var(--accent-ink);
+  color: var(--playback-ink);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .on:hover {
-    color: var(--accent-ink-hover);
+    color: var(--playback-ink-hover);
   }
 }
 
@@ -488,8 +488,8 @@
   width: 64px;
   height: 64px;
   flex: none;
-  color: var(--ink-on-accent);
-  background: var(--accent);
+  color: var(--playback-on-fill);
+  background: var(--playback-fill);
   border: none;
   border-radius: var(--radius-full);
   cursor: pointer;
@@ -500,9 +500,10 @@
 
 @media (hover: hover) and (pointer: fine) {
   .play:hover {
-    background: var(--accent-hover);
+    background: var(--playback-hover);
     transform: scale(1.04);
   }
+  .play:active { background: var(--playback-press); }
 }
 
 .play:active {

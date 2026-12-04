@@ -20,9 +20,8 @@ describe('accent', () => {
   it('is written down once', () => {
     const offenders = stylesheets()
       .filter((file) => ORANGE.test(fs.readFileSync(file, 'utf8')))
-      // The boot splash paints before tokens.css exists, so it keeps its own
-      // copy — but behind --startup-* tokens a palette can still override.
-      .filter((file) => !file.endsWith(path.join('boot', 'startup.css')))
+      // TV owns its fixed accent independently of the player.
+      .filter((file) => !file.endsWith(path.join('tv', 'styles', 'tokens.css')))
       .map((file) => path.relative(src, file));
 
     expect(offenders, 'paint the accent with a token, not the literal').toEqual([]);

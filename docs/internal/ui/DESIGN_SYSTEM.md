@@ -120,7 +120,7 @@ that tab.
 ## Appearance
 
 The [artwork accent and custom appearance handoff](ARTWORK_ACCENT_HANDOFF.md)
-describes the planned neutral and artwork accents and the linked color editor.
+describes the neutral and artwork accents, their semantic roles and the linked color editor.
 
 ## Enforcement
 

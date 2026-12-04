@@ -87,15 +87,15 @@ export const bustCovers = (): void => {
  * now-playing/edit views. */
 export const coverUrl = (id: string, size?: 'thumb'): string => {
   const deviceCover = import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY && playerPlatform()?.coverUrl;
-  if (deviceCover) return deviceCover(id);
   const v = coverVersion();
+  if (deviceCover) return deviceCover(id) + (v ? `?v=${v}` : '');
   const origin = mediaOrigin();
-  const cacheKey = `${origin}|${v}|${id}|${size ?? ''}`;
-  const cached = coverUrlCache.get(cacheKey);
-  if (cached !== undefined) return cached;
   const metadata = artworkMetadataFor(id);
   const revision = metadata?.artwork_revision;
   const scope = metadata?.artwork_scope;
+  const cacheKey = `${origin}|${scope ?? ''}|${revision ?? ''}|${v}|${id}|${size ?? ''}`;
+  const cached = coverUrlCache.get(cacheKey);
+  if (cached !== undefined) return cached;
   const params = [scope ? `scope=${scope}` : '', size ? `size=${size}` : '', revision ? `rev=${revision}` : '', v ? `v=${v}` : ''].filter(Boolean).join('&');
   return rememberUrl(coverUrlCache, cacheKey, `${origin}/api/static/cover/${encodeURIComponent(id)}${params ? `?${params}` : ''}`);
 };
