@@ -191,3 +191,18 @@ test('a failed album download keeps its badge and retry details', async ({ page 
   await page.getByRole('dialog').getByRole('button', { name: 'Descargas fallidas: 1', exact: true }).click();
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Reintentar', exact: true })).toBeVisible();
 });
+
+test('a completed album reports Downloaded before its songs resolve in the library', async ({ page }) => {
+  await mockMusicEngine(page);
+  await page.route('**/api/catalog/album?**', route => route.fulfill({ json: {
+    title: 'Discovery', artist: 'Daft Punk', resolved: true, deezer_id: '302127',
+    in_library: false, tracklist: TRACKLIST,
+  } }));
+  await page.route(url => url.pathname === '/api/catalog/album/download', route => route.fulfill({ json: {
+    job: { ...reviewJob, state: 'completed', selected_counts: { completed: 2, existing: 1 } },
+  } }));
+  await page.goto('/player/#/album/Discovery?artist=Daft+Punk&view=discover&deezer_id=302127');
+  const more = page.locator('[data-entity-toolbar]').getByRole('button', { name: /^Opciones/ });
+  await expect(more).toHaveAccessibleName('Opciones: Descargado');
+  await expect(more.locator('span[aria-hidden="true"]')).toHaveCount(0);
+});

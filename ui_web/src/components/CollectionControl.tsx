@@ -122,8 +122,14 @@ export function CollectionControl(props: { entity: SavedEntity; deezerId?: strin
   });
   onCleanup(() => window.clearInterval(watch));
 
-  const step = () => collectionStep({ total: total(), owned: owned(), job: job() });
   const arrived = () => arrivedOf(job());
+  const step = () => {
+    const currentJob = job();
+    // The job can confirm arrival before the library resolves the catalog identities.
+    if (currentJob?.state === 'completed' && currentJob.selected_track_count > 0
+      && arrived() >= currentJob.selected_track_count) return 'owned';
+    return collectionStep({ total: total(), owned: owned(), job: currentJob });
+  };
 
   /** A whole catalogue is worth a look before it lands on the disk. */
   const confirmDownload = () => {
