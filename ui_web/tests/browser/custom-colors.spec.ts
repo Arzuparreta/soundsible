@@ -29,9 +29,9 @@ test('custom colors preview live, survive reload and tint the normal and DJ play
   const canvas = page.getByRole('textbox', { name: 'Fondo (HEX)' });
   const accent = page.getByRole('textbox', { name: 'Acento (HEX)' });
   await custom.check();
-  const scheme = page.getByRole('switch', { name: 'Modo oscuro' });
-  await expect(scheme).toBeChecked();
-  await scheme.click();
+  const modes = page.getByRole('radiogroup', { name: 'Modo de color', exact: true });
+  await expect(modes.getByRole('radio', { name: 'Sistema' })).toBeChecked();
+  await modes.getByRole('radio', { name: 'Claro' }).check();
   await expect(root).toHaveAttribute('data-theme', 'light');
   await canvas.fill(colors.canvas);
   await canvas.press('Enter');
@@ -145,12 +145,16 @@ test('linked sliders keep a fixed hue scale and remember the link and scheme', a
   const root = page.locator('html');
   const custom = page.getByRole('radio', { name: 'Personalizado', exact: true });
   await custom.check();
-  const scheme = page.getByRole('switch', { name: 'Modo oscuro' });
-  await expect(scheme).toBeChecked();
-  await page.emulateMedia({ colorScheme: 'light' });
+  const modes = page.getByRole('radiogroup', { name: 'Modo de color', exact: true });
+  const system = modes.getByRole('radio', { name: 'Sistema' });
+  const light = modes.getByRole('radio', { name: 'Claro' });
+  await expect(system).toBeChecked();
   await expect(root).toHaveAttribute('data-theme', 'dark');
-  await scheme.click();
-  await expect(scheme).not.toBeChecked();
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(root).toHaveAttribute('data-theme', 'light');
+  await expect(system).toBeChecked();
+  await light.check();
+  await page.emulateMedia({ colorScheme: 'dark' });
   await expect(root).toHaveAttribute('data-theme', 'light');
 
   const stored = () => page.evaluate(() => window.soundsibleAppearance!.get().colors);
@@ -180,13 +184,18 @@ test('linked sliders keep a fixed hue scale and remember the link and scheme', a
   expect(linkedPair.canvas).not.toBe(moved.canvas);
   expect(linkedPair.accent).not.toBe(moved.accent);
 
-  await page.getByRole('radio', { name: 'Sistema', exact: true }).check();
+  await page.getByRole('radiogroup', { name: 'Tema', exact: true }).getByRole('radio', { name: 'Sistema', exact: true }).check();
   await expect(canvas).toHaveCount(0);
   await custom.check();
   await expect(link).toBeChecked();
   await page.reload();
   await expect(link).toBeChecked();
-  await expect(scheme).not.toBeChecked();
+  await expect(light).toBeChecked();
+  await system.check();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(root).toHaveAttribute('data-theme', 'light');
+  await expect(link).toBeChecked();
 
   await link.click();
   await expect(link).not.toBeChecked();

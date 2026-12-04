@@ -1,7 +1,11 @@
+import { COLOR_MODES, COLOR_SCHEMES } from './colorMode.js';
+
+export type ColorMode = (typeof COLOR_MODES)[number];
+
 /** User theme preferences accepted by both the splash and the running app. */
-export const THEMES = ['light', 'dark', 'system', 'custom'] as const;
+export const THEMES = [...COLOR_MODES, 'custom'] as const;
 export type Theme = (typeof THEMES)[number];
-export type ResolvedTheme = 'light' | 'dark';
+export type ResolvedTheme = (typeof COLOR_SCHEMES)[number];
 
 /** Built-in canvas colors, also used before app styles arrive. */
 export const THEME_COLORS: Record<ResolvedTheme, string> = {

@@ -3,7 +3,6 @@
 
 // Keep one atomic preference for the two seeds. The existing "theme" key
 // continues to select System, Light or Dark, or to opt into these colors.
-export const CUSTOM_SCHEME_KEY = 'soundsible:custom-scheme';
 export const CUSTOM_COLORS_KEY = 'soundsible:custom-colors';
 export const DEFAULT_CUSTOM_COLORS = Object.freeze({ canvas: '#172335', accent: '#78dcca' });
 
@@ -35,24 +34,6 @@ export function readSavedCustomColors() {
 
 export function readCustomColors() {
   return readSavedCustomColors() ?? DEFAULT_CUSTOM_COLORS;
-}
-
-/** @returns {'system' | 'light' | 'dark' | undefined} */
-export function readCustomScheme() {
-  try {
-    const value = localStorage.getItem(CUSTOM_SCHEME_KEY);
-    if (value === 'system' || value === 'light' || value === 'dark') return value;
-  } catch { /* Storage is optional for first paint. */ }
-  return undefined;
-}
-
-export function systemPrefersDark() {
-  return typeof window.matchMedia !== 'function' || window.matchMedia('(prefers-color-scheme: dark)').matches;
-}
-
-/** @param {'system' | 'light' | 'dark' | undefined} preference */
-export function resolveCustomScheme(preference) {
-  return preference === 'system' ? (systemPrefersDark() ? 'dark' : 'light') : preference;
 }
 
 /** @param {string} hex */

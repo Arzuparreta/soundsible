@@ -7,10 +7,10 @@
   try { stored = localStorage.getItem('theme'); } catch (e) {}
   var preference = themes.indexOf(stored) === -1 ? 'system' : stored;
   var savedColors = preference === 'custom' ? readSavedCustomColors() : null;
-  var palette = preference === 'custom' ? deriveCustomColors(savedColors || DEFAULT_CUSTOM_COLORS, resolveCustomScheme(readCustomScheme() || (savedColors ? undefined : 'system'))) : null;
-  var resolved = palette ? palette.scheme : preference === 'system'
-    ? (systemPrefersDark() ? 'dark' : 'light')
-    : preference;
+  var mode = selectedColorMode(preference, customColorMode(readCustomScheme(), !!savedColors));
+  var scheme = resolveColorMode(mode);
+  var palette = preference === 'custom' ? deriveCustomColors(savedColors || DEFAULT_CUSTOM_COLORS, scheme) : null;
+  var resolved = palette ? palette.scheme : scheme;
   stampCustomColors(palette);
   document.documentElement.dataset.theme = resolved;
   var meta = document.querySelector('meta[name="theme-color"]');

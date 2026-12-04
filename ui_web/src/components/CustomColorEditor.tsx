@@ -1,7 +1,7 @@
-import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
+import { createMemo, createSignal, createUniqueId, For, Show, type JSX } from 'solid-js';
 import { DEFAULT_CUSTOM_COLORS, normalizeHex } from '../boot/customColors.js';
 import { ColorControl, Control, RangeControl, TextControl } from '../design/Control';
-import { resolveTheme, saveCustomScheme, staticAppearance, type CustomColors } from '../lib/colorPreferences';
+import type { CustomColors } from '../lib/colorPreferences';
 import { t } from '../lib/i18n';
 import { hexToPolar, polarToHex, wrapHue, type PolarColor } from '../lib/oklch';
 import { SwitchRow } from './SettingsRows';
@@ -71,7 +71,7 @@ function readLink() {
   try { return localStorage.getItem(linkKey) === '1'; } catch { return false; }
 }
 
-export function CustomColorEditor(props: { colors: CustomColors; apply: (colors?: CustomColors) => void }) {
+export function CustomColorEditor(props: { colors: CustomColors; apply: (colors: CustomColors) => void; children: JSX.Element }) {
   const [linked, setLinked] = createSignal(readLink());
   const [revision, resetFields] = createSignal(0);
   const [committed, setCommitted] = createSignal<{ key: string; pair: Pair }>();
@@ -80,13 +80,6 @@ export function CustomColorEditor(props: { colors: CustomColors; apply: (colors?
     ? committed()!.pair : fromPair(props.colors));
   const draft = () => pending()?.key === pairKey(props.colors) ? pending()?.pair : undefined;
   const pair = () => draft() ?? saved();
-  const dark = () => (staticAppearance()?.scheme ?? resolveTheme('custom', props.colors)) === 'dark';
-
-  function toggleScheme() {
-    saveCustomScheme(dark() ? 'light' : 'dark');
-    props.apply();
-  }
-
   function toggleLink() {
     const enabled = setLinked(!linked());
     try { localStorage.setItem(linkKey, enabled ? '1' : '0'); } catch { /* Session preference. */ }
@@ -115,6 +108,7 @@ export function CustomColorEditor(props: { colors: CustomColors; apply: (colors?
   }
 
   return <div class={styles.editor}>
+    {props.children}
     <div class={styles.colors}>
       <For each={roles}>{({ key, label }) => (
         <div class={styles.color}>
@@ -136,7 +130,6 @@ export function CustomColorEditor(props: { colors: CustomColors; apply: (colors?
     </div>
     <div class={styles.options}>
       <SwitchRow label={t('settings.linkColors')} hint={t('settings.linkColorsHint')} checked={linked()} onChange={toggleLink} />
-      <SwitchRow label={t('settings.customScheme')} hint={t('settings.customSchemeHint')} checked={dark()} onChange={toggleScheme} />
       <Control class={styles.reset} onClick={reset}>{t('settings.resetColors')}</Control>
     </div>
   </div>;

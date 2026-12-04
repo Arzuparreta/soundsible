@@ -47,8 +47,9 @@ An explicit switch setting applies across themes.
 The **Custom** panel edits the **Background** and **Accent**. Both sliders
 use the same hue scale. **Link hues** moves them together by the same amount
 when you move either slider. Use the swatches or HEX fields to pick exact
-colors, and **Dark mode** to choose a dark or light canvas. A new custom
-theme starts with the device's current light or dark appearance.
+colors. **Color mode** offers **System**, **Dark**, and **Light**, with
+System selected for new custom themes. It follows the device as the global
+System option does, using the same saved colors in both variants.
 **Reset colors** restores the starting pair (`#172335` and `#78dcca`).
 The player remembers these preferences in the current browser or installation.
 

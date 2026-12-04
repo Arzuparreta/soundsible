@@ -6,6 +6,12 @@
   background: var(--bg-raised);
 }
 
+.mode {
+  --choice-grid-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+  padding: var(--space-sm) var(--space-md);
+  border-block-end: 1px solid var(--hairline);
+}
+
 .colors {
   display: grid;
   gap: var(--space-xs);

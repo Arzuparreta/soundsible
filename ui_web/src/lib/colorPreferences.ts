@@ -1,12 +1,12 @@
 import { createSignal } from 'solid-js';
-import {
-  CUSTOM_COLORS_KEY, CUSTOM_SCHEME_KEY, deriveCustomColors, parseCustomColors, readCustomColors,
-  readCustomScheme, readSavedCustomColors, resolveCustomScheme, stampCustomColors, systemPrefersDark,
-} from '../boot/customColors.js';
-import { isTheme, loadTheme, THEME_COLORS, type ResolvedTheme, type Theme } from '../boot/themes';
+import { CUSTOM_COLORS_KEY, deriveCustomColors, parseCustomColors, readCustomColors,
+  readSavedCustomColors, stampCustomColors } from '../boot/customColors.js';
+import { COLOR_MODE_QUERY, CUSTOM_SCHEME_KEY, customColorMode, readCustomScheme,
+  resolveColorMode, selectedColorMode } from '../boot/colorMode.js';
+import { isTheme, loadTheme, THEME_COLORS, type ColorMode, type ResolvedTheme, type Theme } from '../boot/themes';
 
 export type CustomColors = NonNullable<ReturnType<typeof parseCustomColors>>;
-export type CustomScheme = NonNullable<ReturnType<typeof readCustomScheme>>;
+export type DesktopVariants = Record<ResolvedTheme, Record<string, string>>;
 export type AccentSource = 'artwork' | 'fixed';
 export const ACCENT_SOURCE_KEY = 'soundsible:accent-source';
 
@@ -19,7 +19,6 @@ function readAccentSource(): AccentSource | undefined {
 
 const [preferredAccent, setPreferredAccent] = createSignal(readAccentSource());
 const [customScheme, setCustomScheme] = createSignal(readCustomScheme());
-export { customScheme, systemPrefersDark };
 export const effectiveAccentSource = (theme: Theme): AccentSource =>
   preferredAccent() ?? (theme === 'custom' ? 'fixed' : 'artwork');
 
@@ -31,7 +30,7 @@ export function saveAccentSource(source: AccentSource): void {
   try { localStorage.setItem(ACCENT_SOURCE_KEY, source); } catch { /* Session preference. */ }
 }
 
-export function saveCustomScheme(scheme: CustomScheme): void {
+export function saveCustomScheme(scheme: ColorMode): void {
   setCustomScheme(scheme);
   try { localStorage.setItem(CUSTOM_SCHEME_KEY, scheme); } catch { /* Session preference. */ }
 }
@@ -41,23 +40,23 @@ export function reloadAppearanceOptions(): void {
   setCustomScheme(readCustomScheme());
 }
 
-export function effectiveCustomScheme(): CustomScheme | undefined {
-  return customScheme() ?? (readSavedCustomColors() ? undefined : 'system');
+export function effectiveCustomScheme(): ColorMode | undefined {
+  return customScheme() ?? customColorMode(undefined, Boolean(readSavedCustomColors()));
 }
 
-export function resolvedCustomPalette(colors: CustomColors, scheme = resolveCustomScheme(effectiveCustomScheme())) {
-  return deriveCustomColors(colors, scheme);
+export function appearanceMode(theme: Theme): ColorMode | undefined {
+  return selectedColorMode(theme, effectiveCustomScheme());
 }
 
-export function resolveTheme(theme: Theme, colors: CustomColors): ResolvedTheme {
-  if (theme === 'custom') return resolvedCustomPalette(colors).scheme;
-  return theme === 'system' ? (systemPrefersDark() ? 'dark' : 'light') : theme;
+export function resolveAppearance(theme: Theme, seeds: CustomColors) {
+  const mode = appearanceMode(theme);
+  const preference = resolveColorMode(mode);
+  const palette = theme === 'custom' ? deriveCustomColors(seeds, preference) : null;
+  const scheme = palette?.scheme ?? preference!;
+  return { mode, palette, scheme, color: palette?.tokens['bg-base'] ?? THEME_COLORS[scheme] };
 }
 
-export function paintTheme(theme: Theme, colors: CustomColors) {
-  const palette = theme === 'custom' ? resolvedCustomPalette(colors) : null;
-  const scheme = palette?.scheme ?? resolveTheme(theme, colors);
-  const color = palette?.tokens['bg-base'] ?? THEME_COLORS[scheme];
+export function applyAppearance({ palette, scheme, color }: ReturnType<typeof resolveAppearance>) {
   const root = document.documentElement;
   stampCustomColors(palette);
   if (root.dataset.theme !== scheme) root.dataset.theme = scheme;
@@ -68,8 +67,26 @@ export function paintTheme(theme: Theme, colors: CustomColors) {
   return appearance;
 }
 
+export function paintTheme(theme: Theme, colors: CustomColors) {
+  return applyAppearance(resolveAppearance(theme, colors));
+}
+
+/** The visibility callback recovers OS events missed while a PWA was suspended. */
+export function observeSystemColorMode(refresh: () => void): () => void {
+  const media = window.matchMedia?.(COLOR_MODE_QUERY);
+  const visible = () => { if (document.visibilityState === 'visible') refresh(); };
+  if (media?.addEventListener) media.addEventListener('change', refresh);
+  else media?.addListener?.(refresh);
+  document.addEventListener('visibilitychange', visible);
+  return () => {
+    if (media?.removeEventListener) media.removeEventListener('change', refresh);
+    else media?.removeListener?.(refresh);
+    document.removeEventListener('visibilitychange', visible);
+  };
+}
+
 export function persistTheme(theme: Theme, colors: CustomColors, edited = false): void {
-  if (theme === 'custom' && !customScheme() && !readSavedCustomColors()) saveCustomScheme(systemPrefersDark() ? 'dark' : 'light');
+  if (theme === 'custom' && !customScheme() && !readSavedCustomColors()) saveCustomScheme('system');
   try {
     if (theme === 'custom' || edited) localStorage.setItem(CUSTOM_COLORS_KEY, JSON.stringify(colors));
     localStorage.setItem('theme', theme);

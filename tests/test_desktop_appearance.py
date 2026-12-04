@@ -97,3 +97,20 @@ def test_system_is_stored_as_itself(client):
     # desktop, so the engine must not resolve it here.
     assert _put(client, {"theme": "system", "colors": COLORS}).status_code == 200
     assert json.loads((get_config_dir() / APPEARANCE_FILENAME).read_text())["theme"] == "system"
+
+
+def test_stores_and_bounds_custom_system_variants(client):
+    keys = (
+        "bg-base", "bg-elevated", "bg-inset", "hairline", "ink-primary", "ink-secondary",
+        "ink-tertiary", "accent", "accent-hover", "accent-ink", "ink-on-accent", "danger",
+        "success", "warning",
+    )
+    variants = {"light": dict.fromkeys(keys, "#ffffff"), "dark": dict.fromkeys(keys, "#080808")}
+    prefs = {"theme": "custom", "colors": COLORS, "variants": variants}
+    assert _put(client, prefs).status_code == 200
+    assert client.get("/api/desktop/appearance").get_json() == prefs
+    assert _put(client, {**prefs, "theme": "system"}).status_code == 400
+    assert _put(client, {**prefs, "variants": {"dark": variants["dark"]}}).status_code == 400
+    large = {**variants["light"], **{str(i): "#888888" for i in range(32)}}
+    assert _put(client, {**prefs, "variants": {**variants, "light": large}}).status_code == 400
+    assert client.get("/api/desktop/appearance").get_json() == prefs

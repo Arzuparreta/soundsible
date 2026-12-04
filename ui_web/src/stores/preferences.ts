@@ -26,7 +26,7 @@ export const preferenceActions = {
       setState('theme', theme);
       setState('customColors', seeds);
     });
-    applyTheme(theme, theme !== 'custom');
+    applyTheme(theme, true);
     announceTheme();
   },
   setHaptics(on: boolean): void {

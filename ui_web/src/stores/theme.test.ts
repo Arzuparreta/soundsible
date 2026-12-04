@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { themeBootScript } from '../boot/plugin';
 import { CUSTOM_COLORS_KEY, deriveCustomColors } from '../boot/customColors.js';
-import { THEME_COLORS } from '../boot/themes';
+import { THEME_COLORS, type ColorMode } from '../boot/themes';
+import { CUSTOM_SCHEME_KEY } from '../boot/colorMode.js';
 import type { ResolvedTheme } from './core';
 
 type Listener = (event: MediaQueryListEvent) => void;
@@ -33,11 +34,12 @@ function installMatchMedia(prefersDark: boolean) {
   };
 }
 
-async function loadTheme(preference: string, colors?: { canvas: string; accent: string }) {
+async function loadTheme(preference: string, colors?: { canvas: string; accent: string }, mode?: ColorMode) {
   vi.resetModules();
   localStorage.clear();
   localStorage.setItem('theme', preference);
   if (colors) localStorage.setItem(CUSTOM_COLORS_KEY, JSON.stringify(colors));
+  if (mode) localStorage.setItem(CUSTOM_SCHEME_KEY, mode);
   return import('./index');
 }
 
@@ -122,6 +124,27 @@ describe('custom colors', () => {
     expect(document.documentElement).not.toHaveAttribute('data-custom-colors');
   });
 
+  it('uses the System mode at first paint and after the OS changes without changing the saved pair', async () => {
+    vi.useFakeTimers();
+    const os = installMatchMedia(false);
+    const colors = { canvas: '#201a5b', accent: '#ff6050' };
+    const { applyTheme } = await loadTheme('custom', colors, 'system');
+    const base = (scheme: ResolvedTheme) => deriveCustomColors(colors, scheme).tokens['bg-base'];
+    new Function(themeBootScript())();
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(document.querySelector('meta')?.getAttribute('content')).toBe(base('light'));
+
+    applyTheme('custom');
+    expect(os.listenerCount()).toBe(1);
+    expect(document.querySelector('meta')?.getAttribute('content')).toBe(base('light'));
+    os.set(true);
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.documentElement.dataset.themeTransition).toBe('');
+    expect(document.querySelector('meta')?.getAttribute('content')).toBe(base('dark'));
+    expect(JSON.parse(localStorage.getItem(CUSTOM_COLORS_KEY)!)).toEqual(colors);
+    vi.runAllTimers();
+  });
+
   it('agrees before and after boot, ignores OS changes and clears its custom tokens on exit', async () => {
     const os = installMatchMedia(false);
     const colors = { canvas: '#201a5b', accent: '#ff6050' };
@@ -189,7 +212,7 @@ describe('telling the desktop shell', () => {
 
   afterEach(() => vi.doUnmock('../lib/api'));
 
-  it('sends the latest custom pair in the resolved scheme', async () => {
+  it('sends both resolved variants for the latest custom System pair', async () => {
     vi.useFakeTimers();
     installMatchMedia(false);
     const { store, setDesktopAppearance } = await loadWithApi('dark', 'owner-token');
@@ -201,9 +224,10 @@ describe('telling the desktop shell', () => {
     await vi.dynamicImportSettled();
     await vi.runAllTimersAsync();
     const light = deriveCustomColors(seeds, 'light').tokens;
+    const dark = deriveCustomColors(seeds, 'dark').tokens;
     expect(setDesktopAppearance).toHaveBeenCalledExactlyOnceWith('custom', {
       ...THEME_COLORS, ...light, 'custom-light': light['bg-base'],
-    });
+    }, { dark, light });
   });
 
   it('sends the preference, so the shell resolves `system` against its own desktop', async () => {
@@ -213,7 +237,7 @@ describe('telling the desktop shell', () => {
     store.actions.setTheme('system');
     await vi.dynamicImportSettled();
 
-    expect(setDesktopAppearance).toHaveBeenCalledWith('system', THEME_COLORS);
+    expect(setDesktopAppearance).toHaveBeenCalledWith('system', THEME_COLORS, undefined);
   });
 
   it('stays quiet in a browser, where there is no shell', async () => {

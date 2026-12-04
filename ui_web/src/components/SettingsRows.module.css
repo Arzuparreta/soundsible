@@ -398,7 +398,7 @@
 
 .choiceGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  grid-template-columns: var(--choice-grid-columns, repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)));
   margin-inline: 0;
   gap: var(--space-xs);
 }

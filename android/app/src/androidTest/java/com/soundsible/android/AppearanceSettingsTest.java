@@ -63,19 +63,21 @@ public class AppearanceSettingsTest {
         waitFor(scenario, "document.documentElement.dataset.theme===" + resolved);
         bars(scenario, resolved.equals("\"light\""));
     }
-    private void custom(ActivityScenario<MainActivity> scenario, String canvas, String scheme) throws Exception {
+    private void customMode(ActivityScenario<MainActivity> scenario, String mode, String scheme) throws Exception {
+        String option = "document.querySelector('[data-custom-mode] input[value=" + mode + "]')";
+        waitFor(scenario, "!!" + option);
+        web.evaluate(scenario, option + ".click()");
+        waitFor(scenario, option + ".checked&&document.documentElement.dataset.theme===" + JSONObject.quote(scheme));
+        bars(scenario, scheme.equals("light"));
+    }
+    private void custom(ActivityScenario<MainActivity> scenario, String canvas, String mode, String scheme) throws Exception {
         waitFor(scenario, "!!document.querySelector('[data-setting=theme] input[value=custom]')");
         web.evaluate(scenario, "document.querySelector('[data-setting=theme] input[value=custom]').click()");
-        String selector = "[role=switch]:is([aria-label='Dark mode'],[aria-label='Modo oscuro'])";
-        String toggle = "document.querySelector(" + JSONObject.quote(selector) + ")";
-        waitFor(scenario, "!!" + toggle);
-        web.evaluate(scenario, "(()=>{const toggle=" + toggle + ";if((toggle.getAttribute('aria-checked')==='true')!=="
-            + scheme.equals("dark") + ")toggle.click();})()");
+        customMode(scenario, mode, scheme);
         web.evaluate(scenario, "(()=>{const field=document.querySelector('input[aria-label$=\"(HEX)\"]');field.value="
             + JSONObject.quote(canvas) + ";field.dispatchEvent(new Event('input',{bubbles:true}));"
             + "field.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));})()");
-        waitFor(scenario, "document.documentElement.dataset.theme===" + JSONObject.quote(scheme)
-            + "&&window.soundsibleAppearance.get().colors.canvas===" + JSONObject.quote(canvas));
+        waitFor(scenario, "window.soundsibleAppearance.get().colors.canvas===" + JSONObject.quote(canvas));
         bars(scenario, scheme.equals("light"));
     }
     /**
@@ -130,10 +132,11 @@ public class AppearanceSettingsTest {
             waitFor(scenario, "document.documentElement.dataset.theme==='light'"); bars(scenario, true);
             night(android.app.UiModeManager.MODE_NIGHT_YES);
             waitFor(scenario, "matchMedia('(prefers-color-scheme: dark)').matches&&document.documentElement.dataset.theme==='dark'"); bars(scenario, false);
-            custom(scenario, "#172335", "dark");
+            custom(scenario, "#172335", "system", "dark");
             night(android.app.UiModeManager.MODE_NIGHT_NO);
-            waitFor(scenario, "!matchMedia('(prefers-color-scheme: dark)').matches");
-            assertEquals("\"dark\"", web.evaluate(scenario, "document.documentElement.dataset.theme")); bars(scenario, false);
+            waitFor(scenario, "!matchMedia('(prefers-color-scheme: dark)').matches&&document.documentElement.dataset.theme==='light'");
+            bars(scenario, true);
+            customMode(scenario, "dark", "dark");
             theme(scenario, "light");
             web.evaluate(scenario, "(()=>{const input=document.querySelector('[data-setting=language] select');input.value='es';input.dispatchEvent(new Event('change',{bubbles:true}))})()");
             waitFor(scenario, "document.documentElement.lang==='es'&&document.body.innerText.includes('Apariencia')");
@@ -148,7 +151,7 @@ public class AppearanceSettingsTest {
             waitFor(scenario, "document.documentElement.lang==='es'&&document.documentElement.dataset.theme==='light'&&document.documentElement.dataset.interfaceSize==='large'&&document.documentElement.dataset.highContrast==='true'");
             bars(scenario, true); assertEquals(key, web.evaluate(scenario, "window.__appearanceState.items[0].key"));
             control(connection, origin, true); scenario.recreate(); ui.awaitPlayer(); observe(scenario);
-            open(scenario, "appearance"); custom(scenario, "#fff1f4", "light");
+            open(scenario, "appearance"); custom(scenario, "#fff1f4", "light", "light");
             assertEquals("\"large\"", web.evaluate(scenario, "document.documentElement.dataset.interfaceSize"));
             assertEquals(program, web.evaluate(scenario, "window.__appearanceState.programToken"));
             assertEquals(key, web.evaluate(scenario, "window.__appearanceState.items[0].key"));

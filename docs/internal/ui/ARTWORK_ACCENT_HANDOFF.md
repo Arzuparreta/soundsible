@@ -36,8 +36,10 @@ A linked edit shifts both hues by the same angle in either direction.
 Both swatches update during the gesture and the pair is persisted together
 on commit. Exact HEX and native color inputs use the same pair operation.
 
-New custom themes take the current device scheme as their starting point.
-The Custom dark-mode switch chooses an explicit variant. Legacy saved
-pairs and existing Custom/System records keep their resolution until the
-switch is used. Boot, the browser, Android and the desktop launch bridge
-continue to use the same static preference keys. Cover colors are transient.
+Global and custom appearance use the same color mode options, OS query,
+mode resolver and system change observer. New custom themes follow System.
+Legacy saved pairs retain their inferred mode until a color mode is chosen.
+Boot and the web and Android runtimes use the same resolver. The desktop
+launch bridge receives both bounded palettes for Custom/System so the
+native shell can resolve the mode while the WebView starts. Cover colors
+are transient.
