@@ -1,6 +1,48 @@
 import { expect, test } from '@playwright/test';
 import { mockMusicEngine, openMusicPlayer, TRACKS } from './music-browser-fixture';
 
+test('a fast jump requests the new viewport before scrolling settles', async ({ page }) => {
+  await mockMusicEngine(page);
+  await page.route('**/api/static/cover/**', route => {
+    const size = Number(new URL(route.request().url()).searchParams.get('size'));
+    return route.fulfill({ contentType: 'image/svg+xml', body:
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="100%" height="100%" fill="blue"/></svg>` });
+  });
+  await page.goto('/player/#/songs');
+  const rows = page.locator('[data-collection-rows]');
+  await expect(rows.locator('img[src]').first()).toBeVisible();
+  const viewport = await rows.evaluate(async canvas => {
+    const scrollport = canvas.closest<HTMLElement>('[data-primary-scroll]')!;
+    const height = canvas.querySelector('[data-index]')!.getBoundingClientRect().height;
+    scrollport.scrollTop = height * 180;
+    for (let frame = 0; frame < 10; frame++) {
+      await new Promise(requestAnimationFrame);
+      if (![...canvas.classList].some(name => name.includes('scrollingFast'))) continue;
+      const bounds = scrollport.getBoundingClientRect();
+      const visible = [...canvas.querySelectorAll('[data-index]')].filter(row => {
+        const box = row.getBoundingClientRect();
+        return box.bottom > bounds.top && box.top < bounds.bottom;
+      });
+      if (visible.length < 2) continue;
+      const sources = visible.map(row => {
+        const img = row.querySelector('img')!;
+        return { index: Number(row.getAttribute('data-index')), src: img.getAttribute('src'), srcset: img.srcset };
+      });
+      if (sources.some(row => row.src)) return sources;
+    }
+    return [];
+  });
+  expect(viewport.length).toBeGreaterThan(2);
+  expect(viewport.every(row => row.index > 100)).toBe(true);
+  for (const row of viewport.filter(row => row.src)) {
+    expect(row.src).toMatch(/size=160.*fit=square/);
+    expect(row.srcset).toMatch(/160w, .*size=320.*fit=square.*320w/);
+  }
+  for (const row of viewport) {
+    await expect(rows.locator(`[data-index="${row.index}"] img`)).toHaveAttribute('src', /size=160/);
+  }
+});
+
 test('NORMAL and DJ choose artwork for the rendered slot and device density', async ({ page }) => {
   await mockMusicEngine(page);
   await page.route('**/api/library?*', route => route.fulfill({ json: {

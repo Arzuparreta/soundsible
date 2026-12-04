@@ -77,11 +77,11 @@ describe('the playlists grid draws a cover whenever any song in the list has one
     expect(html).not.toContain('/cover/no-art');
   });
 
-  it('offers sized variants for the browser instead of one thumbnail for every screen', () => {
+  it('offers sized variants eagerly for visible playlist artwork', () => {
     const html = show({ mix: ['owned'] }, [lib('owned')]);
     expect(html).toContain('srcset=');
     expect(html).toContain('size=640');
-    expect(html).toContain('loading="lazy"');
+    expect(html).toContain('loading="eager"');
   });
 
   it('draws the neutral placeholder alone when nothing in the list has artwork', () => {

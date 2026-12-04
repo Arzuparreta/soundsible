@@ -3,7 +3,8 @@ import { createVirtualizer, type Range } from '@tanstack/solid-virtual';
 import { createScrollOrigin } from '../lib/scrollOrigin';
 import { createScrollSettled, createSlots } from '../lib/collectionSlots';
 import { createQuantizedRangeExtractor } from '../lib/virtualRange';
-import { ArtworkWidthContext, ScrollActivityContext } from '../lib/artworkSlot';
+import { ArtworkLoadContext, ArtworkWidthContext } from '../lib/artworkSlot';
+import { createCollectionArtwork } from '../lib/collectionArtwork';
 import styles from './CollectionView.module.css';
 
 interface Tracks { columns: number; columnWidth: number; rowGap: number }
@@ -97,7 +98,9 @@ function VirtualCollectionGrid<T>(props: CollectionGridProps<T>) {
       measureCaptionOnce(next);
     },
   });
-  const { scrolling, fast } = createScrollSettled(scroller);
+  const activity = createScrollSettled(scroller);
+  const { scrolling, fast } = activity;
+  const artwork = createCollectionArtwork(activity, 1);
   const rowCount = () => Math.ceil(props.items.length / tracks().columns);
 
   const extractRange = createQuantizedRangeExtractor({
@@ -116,7 +119,10 @@ function VirtualCollectionGrid<T>(props: CollectionGridProps<T>) {
     get rangeExtractor() {
       rowCount();
       scroller()?.clientHeight;
-      return (range: Range) => extractRange(range);
+      return (range: Range) => {
+        artwork.observeRange(range);
+        return extractRange(range);
+      };
     },
   });
   // A different column count, card width or measured caption height changes row heights once per layout pass.
@@ -150,32 +156,34 @@ function VirtualCollectionGrid<T>(props: CollectionGridProps<T>) {
       <Show when={before() > 0}>
         <div data-grid-spacer aria-hidden="true" style={{ 'grid-area': '1 / 1 / 2 / -1', height: `${before()}px` }} />
       </Show>
-      <ScrollActivityContext.Provider value={fast}>
-        <For each={slots()}>
-          {(slot) => {
-            const index = createMemo(() => slot.place().index);
-            const item = createMemo(() => props.items[index()]);
-            return (
-              // Placed by line, not by document order, so a reused slot does not
-              // have to move in the document while the grid scrolls.
-              <div
-                ref={(element) => { slot.element = element; }}
-                class={styles.gridSlot}
-                classList={{ [styles.slotHidden]: !slot.active() }}
-                aria-hidden={!slot.active() ? 'true' : undefined}
-                style={{
-                  'grid-row': Math.floor(index() / tracks().columns) - (first()?.index ?? 0) + firstLine(),
-                  'grid-column': (index() % tracks().columns) + 1,
-                }}
-              >
+      <For each={slots()}>
+        {(slot) => {
+          const index = createMemo(() => slot.place().index);
+          const row = () => Math.floor(index() / tracks().columns);
+          const artworkSlot = artwork.slot(row, slot.active);
+          const item = createMemo(() => props.items[index()]);
+          return (
+            // Placed by line, not by document order, so a reused slot does not
+            // have to move in the document while the grid scrolls.
+            <div
+              ref={(element) => { slot.element = element; }}
+              class={styles.gridSlot}
+              classList={{ [styles.slotHidden]: !slot.active() }}
+              aria-hidden={!slot.active() ? 'true' : undefined}
+              style={{
+                'grid-row': row() - (first()?.index ?? 0) + firstLine(),
+                'grid-column': (index() % tracks().columns) + 1,
+              }}
+            >
+              <ArtworkLoadContext.Provider value={artworkSlot}>
                 <ArtworkWidthContext.Provider value={() => tracks().columnWidth}>
                   <Show when={item() !== undefined}>{props.children(item as Accessor<T>, index)}</Show>
                 </ArtworkWidthContext.Provider>
-              </div>
-            );
-          }}
-        </For>
-      </ScrollActivityContext.Provider>
+              </ArtworkLoadContext.Provider>
+            </div>
+          );
+        }}
+      </For>
       <Show when={after() > 0}>
         <div data-grid-spacer aria-hidden="true" style={{ 'grid-area': `${rows().length + firstLine()} / 1 / auto / -1`, height: `${after()}px` }} />
       </Show>

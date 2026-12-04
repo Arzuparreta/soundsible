@@ -25,9 +25,10 @@ export function createScrollSettled(
   scroller: Accessor<HTMLElement | null>,
   delay = 180,
   fastDelay = 150,
-): { scrolling: Accessor<boolean>; fast: Accessor<boolean> } {
+) {
   const [scrolling, setScrolling] = createSignal(false);
   const [fast, setFast] = createSignal(false);
+  let lastScroll = 0;
   createEffect(() => {
     const el = scroller();
     if (!el) return;
@@ -40,6 +41,7 @@ export function createScrollSettled(
       clearTimeout(scrollTimer);
       scrollTimer = setTimeout(() => setScrolling(false), delay);
       const now = performance.now();
+      lastScroll = now;
       const top = el.scrollTop;
       const dt = Math.max(1, now - prevTime);
       const velocity = Math.abs(top - prevTop) / dt;
@@ -60,7 +62,7 @@ export function createScrollSettled(
       setFast(false);
     });
   });
-  return { scrolling, fast };
+  return { scrolling, fast, lastScroll: () => lastScroll };
 }
 
 /**

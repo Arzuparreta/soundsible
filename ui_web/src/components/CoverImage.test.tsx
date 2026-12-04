@@ -2,7 +2,8 @@ import { fireEvent, render } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
 import { createSignal } from 'solid-js';
 import { CoverImage } from './CoverImage';
-import { artworkCandidates, coverUrl, registerArtworkMetadata, trackCoverUrl } from '../lib/media';
+import { artworkCandidates } from '../lib/artworkVariants';
+import { coverUrl, registerArtworkMetadata, trackCoverUrl } from '../lib/media';
 vi.mock('../lib/config', () => ({ apiOrigin: () => '', mediaOrigin: () => '', artworkUrl: (url?: string | null) => url || undefined }));
 
 describe('responsive artwork', () => {
@@ -50,6 +51,11 @@ it('reuses the immediate decoding path only for previously painted artwork', () 
   const first = render(() => <div><CoverImage src="/warm-session-artwork.jpg" /></div>);
   const image = first.container.querySelector('img')!;
   expect(image).toHaveAttribute('loading', 'lazy');
+  Object.defineProperties(image, {
+    complete: { value: true },
+    currentSrc: { value: image.src },
+    naturalWidth: { value: 160 },
+  });
   fireEvent.load(image);
   first.unmount();
   const [src, setSrc] = createSignal('/warm-session-artwork.jpg');
@@ -59,6 +65,26 @@ it('reuses the immediate decoding path only for previously painted artwork', () 
   setSrc('/unseen-session-artwork.jpg');
   expect(second.container.querySelector('img')).toHaveAttribute('loading', 'lazy');
   expect(second.container.querySelector('img')).toHaveAttribute('decoding', 'async');
+});
+
+it('keeps a recycled slot hidden until its current image is ready', () => {
+  const [src, setSrc] = createSignal('/first.jpg');
+  const { container } = render(() => <div><CoverImage src={src()} /></div>);
+  const img = container.querySelector('img')!;
+  let actual = img.src;
+  Object.defineProperties(img, {
+    complete: { value: true },
+    currentSrc: { get: () => actual },
+    naturalWidth: { value: 160 },
+  });
+  fireEvent.load(img);
+  expect(img.className).toContain('imageVisible');
+  setSrc('/second.jpg');
+  fireEvent.load(img);
+  expect(img.className).not.toContain('imageVisible');
+  actual = img.src;
+  fireEvent.load(img);
+  expect(img.className).toContain('imageVisible');
 });
 
 it('keeps the previous preview image when an optional upgrade fails', async () => {
