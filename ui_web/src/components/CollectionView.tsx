@@ -1,7 +1,8 @@
 import { batch, createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack, type Accessor, type JSX } from 'solid-js';
-import { createVirtualizer, type Range } from '@tanstack/solid-virtual';
-import { ScrollActivityContext } from '../lib/artworkSlot';
-import { createScrollSettled, createSlots, type Slot } from '../lib/collectionSlots';
+import type { Range } from '@tanstack/solid-virtual';
+import { ArtworkLoadContext } from '../lib/artworkSlot';
+import { createCollectionVirtualizer } from '../lib/collectionArtwork';
+import { createSlots, type Slot } from '../lib/collectionSlots';
 import { createRowHeight, type RowHeight } from '../lib/rowHeight';
 import { createScrollOrigin } from '../lib/scrollOrigin';
 import { registerPrimaryScroll } from '../lib/scrollHistory';
@@ -10,8 +11,7 @@ import { CollectionGrid, type CollectionGridProps } from './CollectionGrid';
 import styles from './CollectionView.module.css';
 
 export { CollectionGrid, type CollectionGridProps };
-export { ScrollActivityContext } from '../lib/artworkSlot';
-export { createScrollSettled, createSlots, type Place, type Slot } from '../lib/collectionSlots';
+export { createSlots, type Place, type Slot } from '../lib/collectionSlots';
 
 /** Up to this many rows a track list is cheaper built whole once than kept
  * bounded: most albums sit below it and scroll without running any script. */
@@ -80,7 +80,6 @@ function VirtualCollectionRows<T>(props: CollectionRowsProps<T>) {
   const rowH = createRowHeight(() => props.rowHeight ?? { cssVar: '--row-h', fallback: 56 });
   let canvas: HTMLDivElement | undefined;
   const { scroller, origin } = createScrollOrigin(() => canvas, { scrollElement: props.scrollElement });
-  const { scrolling, fast } = createScrollSettled(scroller);
   const margin = () => props.scrollMargin ?? origin();
   const keys = createMemo(() => props.itemKey ? props.items.map(props.itemKey) : undefined, undefined, {
     equals: (a, b) => a === b || !!a && !!b && a.length === b.length && a.every((key, index) => key === b[index]),
@@ -97,7 +96,7 @@ function VirtualCollectionRows<T>(props: CollectionRowsProps<T>) {
     keepMountedIndex: () => props.keepMountedIndex,
   });
 
-  const virtualizer = createVirtualizer({
+  const { virtualizer, artworkSlot, scrolling, fast } = createCollectionVirtualizer({
     get count() { return props.items.length; },
     getScrollElement: () => scroller(),
     estimateSize: () => rowH(),
@@ -255,41 +254,41 @@ function VirtualCollectionRows<T>(props: CollectionRowsProps<T>) {
       classList={{ [styles.scrollingFast]: fast() }}
       style={{ height: `${virtualizer.getTotalSize()}px` }}
     >
-      <ScrollActivityContext.Provider value={fast}>
-        <For each={slots()}>
-          {(slot) => {
-            const index = createMemo(() => slot.place().index);
-            // A shrinking list empties its last slots before the window follows.
-            const item = createMemo(() => props.items[index()]);
-            createEffect(() => {
-              const measuring = Boolean(props.measureRows);
-              const active = slot.active();
-              index();
-              item();
-              const element = slot.element;
-              if (!measuring || !active || !element) return;
-              slotByElement.set(element, slot);
-              activeObserver?.observe(element);
-              scheduleMeasure(slot);
-            });
-            return (
-              <div
-                ref={(element) => { slot.element = element; }}
-                data-index={slot.active() ? index() : undefined}
-                aria-hidden={!slot.active() ? 'true' : undefined}
-                class={props.measureRows ? `${styles.slot} ${styles.slotMeasured}` : styles.slot}
-                classList={{ [styles.slotHidden]: !slot.active() }}
-                style={{
-                  height: props.measureRows ? undefined : `${slot.place().size}px`,
-                  transform: `translateY(${slot.place().start - margin()}px)`,
-                }}
-              >
+      <For each={slots()}>
+        {(slot) => {
+          const index = createMemo(() => slot.place().index);
+          // A shrinking list empties its last slots before the window follows.
+          const item = createMemo(() => props.items[index()]);
+          createEffect(() => {
+            const measuring = Boolean(props.measureRows);
+            const active = slot.active();
+            index();
+            item();
+            const element = slot.element;
+            if (!measuring || !active || !element) return;
+            slotByElement.set(element, slot);
+            activeObserver?.observe(element);
+            scheduleMeasure(slot);
+          });
+          return (
+            <div
+              ref={(element) => { slot.element = element; }}
+              data-index={slot.active() ? index() : undefined}
+              aria-hidden={!slot.active() ? 'true' : undefined}
+              class={props.measureRows ? `${styles.slot} ${styles.slotMeasured}` : styles.slot}
+              classList={{ [styles.slotHidden]: !slot.active() }}
+              style={{
+                height: props.measureRows ? undefined : `${slot.place().size}px`,
+                transform: `translateY(${slot.place().start - margin()}px)`,
+              }}
+            >
+              <ArtworkLoadContext.Provider value={artworkSlot(index, slot.active)}>
                 <Show when={item() !== undefined}>{props.children(item as Accessor<T>, index)}</Show>
-              </div>
-            );
-          }}
-        </For>
-      </ScrollActivityContext.Provider>
+              </ArtworkLoadContext.Provider>
+            </div>
+          );
+        }}
+      </For>
     </div>
   );
 }

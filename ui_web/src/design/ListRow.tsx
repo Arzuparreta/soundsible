@@ -136,6 +136,7 @@ export function ListRow(props: ListRowProps) {
       {local.leading}
       <Show when={local.artwork !== false}>
         <ArtworkSurface
+          thumbnail
           class={local.coverClass ?? styles.cover}
           classList={{ [styles.round]: Boolean(local.round) }}
           seed={local.seed ?? local.title}

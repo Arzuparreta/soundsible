@@ -94,6 +94,14 @@ describe('track artwork comes from wherever that track keeps it', () => {
     expect(trackCoverUrl(owned)).not.toContain('size=');
   });
 
+  it('shares the square library variants between rows and adaptive artwork', async () => {
+    const { artworkCandidates } = await import('./artworkVariants');
+    const full = artworkCandidates(coverUrl('row-variant'))!;
+    const row = artworkCandidates(coverUrl('row-variant', 'thumb'), true);
+    expect(row).toBe(full.split(', ').slice(0, 2).join(', '));
+    expect(artworkCandidates(saved.cover, true)).toBeUndefined();
+  });
+
   it('never asks the engine about a preview, whatever size is requested', () => {
     for (const url of [trackCoverUrl(saved), trackCoverUrl(saved, 'thumb')]) {
       expect(url).toBe(saved.cover);

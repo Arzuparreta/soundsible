@@ -47,13 +47,15 @@ redirects to the current one without immutable caching. Unversioned requests and
 are generated once per content hash, size, crop and transform revision with
 one active transform in a lazy child with bounded admission and a deadline including queue wait. The same child validates new master images outside the cooperative HTTP hub. CLI tools without gevent retain local processing.
 
-The shared image component measures its slot, lets the browser choose density,
-and lazy-loads offscreen artwork. NORMAL and DJ share the same rendering path.
-It is reserved for large surfaces (player stage, album/artist/playlist grids,
-search cards). List rows stay a CSS background on the 320 px `thumb` variant:
-their cover is at most 60 CSS px, which that variant already covers at 3x, and
-queue lanes are not virtualized — one measured `<img>` per row there was enough
-to starve WebKit of frames on a mobile runner.
+Artwork in fixed-size rows and larger slots uses the same image renderer.
+Rows offer square 160 and 320 px variants for library thumbnails and use the
+largest row token (60 CSS px) as the density hint. Grids reuse the column width
+the collection already knows. Other large surfaces measure their slot.
+Virtualized collections admit new artwork when its row intersects the
+scrollport. Overscan keeps the layout ready for scrolling. New loads start
+at a limited rate during a fling and the destination drains once movement
+pauses. Once attached, the source stays with its slot until the artwork changes.
+The browser manages the cache and decodes collection artwork asynchronously.
 External catalog pictures keep provider-supplied URLs. A catalog acquisition
 can preserve the explicitly chosen album image after server verification and
 an account-bound authenticated receipt. Audio publication does not wait for it;

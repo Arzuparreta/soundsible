@@ -46,7 +46,10 @@ vi.mock('../lib/musicNavigation', async (importOriginal) => ({
   ...await importOriginal<typeof import('../lib/musicNavigation')>(),
   navigateMusic: vi.fn(),
 }));
-vi.mock('../lib/media', () => ({ coverUrl: (id: string) => `/cover/${id}` }));
+vi.mock('../lib/media', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../lib/media')>(),
+  coverUrl: (id: string) => `/cover/${id}`,
+}));
 vi.mock('../lib/toast', () => ({
   toast: {
     info: vi.fn(),

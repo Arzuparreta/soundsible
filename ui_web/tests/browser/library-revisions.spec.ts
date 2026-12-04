@@ -118,7 +118,7 @@ test('an abandoned account response cannot overwrite tracks or artwork after a n
   await oldRun;
   const result = await page.evaluate(async () => {
     const { state } = await import('/player/src/stores/core.ts');
-    const { artworkCandidates } = await import('/player/src/lib/media.ts');
+    const { artworkCandidates } = await import('/player/src/lib/artworkVariants.ts');
     return { title: state.library[0].title, artwork: artworkCandidates(`${location.origin}/api/static/cover/song`) };
   });
   expect(result.title).toBe('new');
@@ -160,7 +160,7 @@ test('applies changed, reordered and deleted songs without recreating untouched 
   const result = await page.evaluate(async () => {
     const { syncLibrary } = await import('/player/src/stores/library.ts');
     const { state } = await import('/player/src/stores/core.ts');
-    const { artworkCandidates } = await import('/player/src/lib/media.ts');
+    const { artworkCandidates } = await import('/player/src/lib/artworkVariants.ts');
     await syncLibrary();
     const untouched = state.library[1];
     await syncLibrary();
