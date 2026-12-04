@@ -29,7 +29,7 @@ import { ChevronDownIcon, OutputDeviceIcon } from './icons';
 import { StageBackdrop } from './StageBackdrop';
 import { PlayerCompactDock } from './PlayerCompactDock';
 import { PlayerMiniHeader } from './PlayerMiniHeader';
-import { Spinner } from './Spinner';
+import { ProgressRing } from '../design/ProgressRing';
 import { pageVisible } from '../lib/pageVisibility';
 import type { NowPlayingMobilePanel } from './NowPlaying';
 import { deferredComponent } from '../lib/deferredComponent';
@@ -520,7 +520,7 @@ export function PlayerSurface() {
               {/* deferredComponent handles chunk fetch; Suspense covers async lyrics lookup. */}
               <Suspense fallback={
                 <div class={styles.autoLoading}>
-                  <Spinner size={22} label={t('lyricsPanel.loading')} />
+                  <ProgressRing size={22} label={t('lyricsPanel.loading')} />
                 </div>
               }>
                 <CompactLyrics />

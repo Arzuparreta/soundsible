@@ -1,5 +1,5 @@
 import { Show, splitProps, type JSX } from 'solid-js';
-import { Spinner } from '../components/Spinner';
+import { ProgressRing } from './ProgressRing';
 import { Control } from './Control';
 import styles from './ActionButton.module.css';
 
@@ -22,7 +22,7 @@ export function ActionButton(props: ButtonAttributes & {
     <Control {...rest} class={[styles.action, styles[local.tone ?? 'secondary'], local.class].filter(Boolean).join(' ')}
       aria-label={local.label} title={local.label} aria-busy={local.busy || undefined}>
       <span class={styles.glyph} aria-hidden="true">
-        <Show when={!local.busy} fallback={<Spinner size={18} />}>{local.icon}</Show>
+        <Show when={!local.busy} fallback={<ProgressRing size={18} />}>{local.icon}</Show>
       </span>
       <span class={styles.label}>{local.label}</span>
     </Control>

@@ -12,6 +12,7 @@ import {
 import { lookupLyrics } from '../lib/lyricsLookup';
 import { isPodcastTrack } from '../lib/track';
 import { prefersReducedMotion } from '../design/motion/preferences';
+import { ProgressRing } from '../design/ProgressRing';
 import { createResponsiveTap } from '../lib/responsiveTap';
 import { t } from '../lib/i18n';
 import { toast } from '../lib/toast';
@@ -373,7 +374,7 @@ export function LyricsPanelView(props: {
         onScroll={onScroll}
       >
         <Show when={current()} fallback={<p class={styles.hint}>{t('lyricsPanel.noTrack')}</p>}>
-          <Show when={!lyrics.loading} fallback={<div class={styles.loading} aria-label={t('lyricsPanel.loading')} />}>
+          <Show when={!lyrics.loading} fallback={<ProgressRing class={styles.loading} size={22} label={t('lyricsPanel.loading')} />}>
             <Show when={!lyrics.error} fallback={<p class={styles.hint}>{t('lyricsPanel.error')}</p>}>
               <Show
                 when={lyrics()?.status !== 'unavailable'}

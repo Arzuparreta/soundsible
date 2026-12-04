@@ -1,0 +1,41 @@
+@property --ring-progress {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+.ring {
+  --ring-ink: var(--accent);
+  --ring-track: var(--hairline-strong);
+  display: inline-block;
+  flex: none;
+  width: var(--ring-size, 16px);
+  height: var(--ring-size, 16px);
+  border-radius: var(--radius-full);
+  background: conic-gradient(var(--ring-ink) calc(var(--ring-progress) * 1turn), var(--ring-track) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - var(--progress-ring-width)), black calc(100% - var(--progress-ring-width)));
+  /* Join the engine's progress updates into one movement. */
+  transition: --ring-progress var(--dur-medium) linear;
+}
+
+.ring[data-tone='download'] {
+  --ring-ink: var(--download-ink);
+}
+
+.ring[data-tone='on-accent'] {
+  --ring-ink: var(--ink-on-accent);
+  --ring-track: color-mix(in srgb, var(--ink-on-accent) 35%, transparent);
+}
+
+.ring[data-indeterminate] {
+  --ring-progress: 0.25;
+  transition: none;
+  animation: var(--motion-spin-name) 0.8s linear infinite;
+  animation-play-state: var(--decorative-animation-state, running);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring[data-indeterminate] {
+    animation: none;
+  }
+}

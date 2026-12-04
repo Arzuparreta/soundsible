@@ -64,6 +64,8 @@ export type PlaybackPhase =
 export interface DownloadsState {
   /** Live queue (pending/downloading/failed). Completed items leave the queue. */
   queue: DownloadQueueItem[];
+  /** Requests being prepared or enqueued on this client, by song or episode key. */
+  requesting: Record<string, symbol | undefined>;
   /** Whether the engine pump is actively working. */
   isProcessing: boolean;
   /** Ephemeral "just finished" entries, auto-expired ~5s after completion. */
@@ -290,6 +292,7 @@ function initialState(): AppState {
   },
   downloads: {
     queue: [],
+    requesting: {},
     isProcessing: false,
     recent: [],
     landing: [],

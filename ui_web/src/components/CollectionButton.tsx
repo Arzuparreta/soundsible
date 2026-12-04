@@ -1,9 +1,9 @@
-import { createMemo, Match, Show, Switch } from 'solid-js';
+import { Match, Show, Switch } from 'solid-js';
 import { actions } from '../stores';
 import { t } from '../lib/i18n';
 import { songStatus, type SongHolding } from '../lib/songStatus';
 import type { SavedEntry } from '../types/music';
-import { DownloadRing } from './DownloadRing';
+import { ProgressRing } from '../design/ProgressRing';
 import { CheckIcon, DownloadIcon, SaveIcon } from './icons';
 import styles from './CollectionButton.module.css';
 
@@ -28,9 +28,6 @@ export interface CollectionButtonProps {
    * rows pass their own: a Deezer row has to be matched to a video first, and
    * the server may come back asking which version the user meant. */
   onDownload?: () => void;
-  /** A surface-owned download is being arranged: the ring turns before the
-   * queue has an item to fill it from. */
-  busy?: boolean;
   /** Show a pointer tooltip. Worth it on the player surfaces, noise on rows. */
   tooltip?: boolean;
 }
@@ -48,21 +45,15 @@ export interface CollectionButtonProps {
  * yours on disk. The heart is not here at all — it lives on `FavouriteButton`
  * and only appears once a song has passed the first step.
  *
- * The state comes from `songStatus`; this component only adds the surface's
- * own pending work (`busy`) and decides what a press does.
+ * The state comes from `songStatus`; this component decides what a press does.
  */
 export function CollectionButton(props: CollectionButtonProps) {
   const song = songStatus(() => props.keys ?? props.entry?.keys ?? []);
-  const holding = createMemo<SongHolding>(() => {
-    const held = song.holding;
-    return props.busy && held !== 'owned' ? 'downloading' : held;
-  });
-
   const act = () => {
     const resolved = props.entry ?? props.resolveEntry?.();
     if (!resolved) return;
-    if (holding() === 'unsaved') actions.toggleSaved(resolved);
-    else if (holding() === 'streaming') {
+    if (song.holding === 'unsaved') actions.toggleSaved(resolved);
+    else if (song.holding === 'streaming') {
       if (props.onDownload) props.onDownload();
       else void actions.downloadSaved(resolved);
     }
@@ -70,7 +61,7 @@ export function CollectionButton(props: CollectionButtonProps) {
 
   return (
     <HoldingButton
-      holding={holding()}
+      holding={song.holding}
       downloadProgress={song.downloadProgress}
       compact={props.compact}
       class={props.class}
@@ -118,7 +109,7 @@ export function HoldingButton(props: HoldingButtonProps) {
         when={props.holding !== 'downloading'}
         fallback={
           <span class={slotClass()} data-state="downloading">
-            <DownloadRing progress={props.downloadProgress} size={props.compact ? 17 : 20} label={label()} />
+            <ProgressRing tone="download" progress={props.downloadProgress ?? null} size={props.compact ? 17 : 20} label={label()} />
           </span>
         }
       >

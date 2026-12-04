@@ -13,6 +13,7 @@ export interface DownloadQueueItem {
   source_type?: string;
   song_str?: string;
   video_id?: string;
+  identity_keys?: string[];
   /** Client-supplied display fields (Discover sends these on enqueue). */
   display_title?: string;
   display_artist?: string;

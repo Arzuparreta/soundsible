@@ -19,7 +19,7 @@ import { migrateCopy } from '../lib/migrateCopy';
 import { collectionArrivedCount } from '../lib/collectionState';
 import { countedFraction } from '../lib/downloadProgress';
 import { ViewHeader } from '../components/ViewHeader';
-import { DownloadRing } from '../components/DownloadRing';
+import { ProgressRing } from '../design/ProgressRing';
 import Button from '../components/Button';
 import { toast } from '../lib/toast';
 import { copyText } from '../lib/clipboard';
@@ -752,7 +752,7 @@ function JobStep(props: {
                 : c().completed(props.ready, props.job.selected_track_count)}
         </p>
         <Show when={!finished()}>
-          <DownloadRing class={styles.progress} size={56} label={c().progress} progress={props.progress} />
+          <ProgressRing tone="download" class={styles.progress} size={56} label={c().progress} progress={props.progress} />
         </Show>
         <div class={styles.actions}>
           <Show when={props.job.state === 'running' || props.job.state === 'queued'}>

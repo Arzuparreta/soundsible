@@ -248,7 +248,9 @@ def _process_single_queue_item_bound(item):
     metadata_evidence = item.get('metadata_evidence') if isinstance(item.get('metadata_evidence'), dict) else {}
 
     def _emit_item(payload):
-        queue_manager_dl._emit_item_update(item, payload)
+        # A fast job can start and finish before the first queue snapshot.
+        identity = {key: item[key] for key in ("video_id", "song_str", "identity_keys") if item.get(key)}
+        queue_manager_dl._emit_item_update(item, {**identity, **payload})
 
     def _schedule_artwork(track):
         # Receipt is already durable in this job's intake/checkpoint. Keep the

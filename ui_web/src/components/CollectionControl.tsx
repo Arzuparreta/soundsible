@@ -17,7 +17,7 @@ import { MoreIcon, PinIcon, menuIcons } from './icons';
 import { openActionMenu, type MenuAction } from './ActionMenu';
 import styles from './CollectionControl.module.css';
 import { collectionArrivedCount as arrivedOf, collectionDownloadFraction } from '../lib/collectionState';
-import { DownloadRing } from './DownloadRing';
+import { ProgressRing } from '../design/ProgressRing';
 import { CollectionDownloadView } from './CollectionDownloadView';
 
 /** How often a running download is looked at again. */
@@ -97,9 +97,10 @@ export function CollectionControl(props: { entity: SavedEntity; deezerId?: strin
   const refresh = async () => {
     const id = props.deezerId;
     if (!id) return;
+    const observed = job();
     try {
       const { job: latest } = await downloads[props.entity.kind].get(id);
-      if (props.deezerId === id) {
+      if (props.deezerId === id && job() === observed) {
         setJob(latest);
         // A restored download needs its full tracklist for progress and ownership.
         // A bookmark alone never fetches the artist's discography.
@@ -124,6 +125,7 @@ export function CollectionControl(props: { entity: SavedEntity; deezerId?: strin
 
   const arrived = () => arrivedOf(job());
   const step = () => {
+    if (starting()) return 'downloading';
     const currentJob = job();
     // The job can confirm arrival before the library resolves the catalog identities.
     if (currentJob?.state === 'completed' && currentJob.selected_track_count > 0
@@ -187,6 +189,7 @@ export function CollectionControl(props: { entity: SavedEntity; deezerId?: strin
     : t('collectionControl.downloadAlbum');
 
   const statusLabel = () => {
+    if (starting()) return t('collection.downloading');
     const counts = job()?.selected_counts;
     const tally = { done: arrived(), total: job()?.selected_track_count ?? total() };
     switch (step()) {
@@ -199,7 +202,7 @@ export function CollectionControl(props: { entity: SavedEntity; deezerId?: strin
         : t('collectionControl.summary', tally);
     }
   };
-  const menuLabel = () => job()
+  const menuLabel = () => job() || starting()
     ? `${t('savedEntities.options')}: ${statusLabel()}` : t('savedEntities.options');
   const openMenu = () => openActionMenu({
     title: props.entity.name,
@@ -210,8 +213,8 @@ export function CollectionControl(props: { entity: SavedEntity; deezerId?: strin
         { icon: menuIcons.save(), label: t('collectionControl.addSongs'),
           disabled: starting() || changing(), onSelect: () => void addSongs() },
       ] : []),
-      ...(props.deezerId ? [{ icon: menuIcons.download(), label: downloadName(),
-        disabled: starting() || changing(), onSelect: () => void download() }] : []),
+      ...(props.deezerId && step() !== 'owned' ? [{ icon: menuIcons.download(), label: downloadName(),
+        disabled: step() === 'downloading' || changing(), onSelect: () => void download() }] : []),
     ],
   });
 
@@ -221,11 +224,11 @@ export function CollectionControl(props: { entity: SavedEntity; deezerId?: strin
         <MoreIcon size={18} />
         {/* A running job fills the ring; an incomplete job keeps a dot. */}
         <Show when={step() === 'downloading'}>
-          <DownloadRing class={styles.ring} size="var(--control-h)" progress={collectionDownloadFraction(job())} />
+          <ProgressRing tone="download" class={styles.ring} size="var(--control-h)" progress={starting() ? null : collectionDownloadFraction(job())} />
         </Show>
         <Show when={job() && step() !== 'owned' && step() !== 'downloading'}><span class={styles.activity} aria-hidden="true" /></Show>
       </IconAction>
-      <Show when={job()}><span class={styles.statusAnnouncement} role="status">{statusLabel()}</span></Show>
+      <Show when={job() || starting()}><span class={styles.statusAnnouncement} role="status">{statusLabel()}</span></Show>
     </>
   );
 }

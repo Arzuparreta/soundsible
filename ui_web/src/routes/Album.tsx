@@ -268,7 +268,7 @@ export default function Album() {
     };
   };
 
-  const { saving, saveItem } = createCatalogDownload(albumEvidence);
+  const saveItem = createCatalogDownload(albumEvidence);
 
   const switchView = (mode: ViewMode) => {
     setSearchParams({ view: mode }, { replace: true });
@@ -367,7 +367,6 @@ export default function Album() {
                     label={currentProfile()?.label || ''}
                     artistName={displayArtist()}
                     moreByArtist={currentProfile()?.more_by_artist ?? []}
-                    saving={saving()}
                     onPlayItem={(item, queue) => void playCatalogItem(item, queue, albumContext('discover'))}
                     onSaveItem={saveItem}
                   />
@@ -399,7 +398,6 @@ function DiscoverView(props: {
   label: string;
   artistName: string;
   moreByArtist: AlbumSummary[];
-  saving: Set<string>;
   onPlayItem: (item: CatalogItem, queue?: CatalogItem[]) => void;
   onSaveItem: (item: CatalogItem) => void;
 }) {
@@ -420,7 +418,6 @@ function DiscoverView(props: {
                     artwork={false}
                     credit={albumRowCredit(itemArtist(item()), props.artistName)}
                     active={isPlayingItem(item())}
-                    saving={props.saving.has(item().id)}
                     onPlay={() => props.onPlayItem(item(), tracks())}
                     onDownload={() => props.onSaveItem(item())}
                   />

@@ -13,7 +13,7 @@ vi.mock('./catalog', () => mocks);
 vi.mock('./core', () => {
   const [state, setState] = createStore({
     library: [] as Track[], collectionItems: null as Track[] | null, playlists: {}, librarySettings: {}, podcastSubscriptions: [],
-    saved: [], loading: false, libraryReady: false, libraryError: false,
+    saved: [], loading: false, libraryReady: false, libraryError: false, downloads: { landing: [] },
   });
   return { state, setState };
 });

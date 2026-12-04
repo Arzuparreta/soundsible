@@ -105,13 +105,4 @@ describe('CollectionButton — the two halves of having a song', () => {
 
     expect(getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
   });
-
-  it('spins for a surface arranging its own download, before any queue exists', () => {
-    // A catalog row has to be matched to a video first; the row must not keep
-    // offering the arrow while that round trip is in the air.
-    held.saved = true;
-    const { queryByRole } = render(() => <CollectionButton entry={entry} busy />);
-
-    expect(queryByRole('button')).toBeNull();
-  });
 });

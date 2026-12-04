@@ -11,6 +11,23 @@ test.beforeEach(async ({ page }) => {
   await mockMusicEngine(page);
 });
 
+test('the play control rotates while waiting and respects reduced motion', async ({ page }) => {
+  await openMusicPlayer(page);
+  await page.evaluate(async () => {
+    const path = '/player/src/stores/index.ts';
+    const { setState } = await import(/* @vite-ignore */ path);
+    setState('playback', { isLoading: true });
+  });
+  const ring = page.locator('[data-player-stage-mode="now-playing"] button[aria-busy="true"] span');
+  await expect(ring).toBeVisible();
+  const transform = () => ring.evaluate(element => getComputedStyle(element).transform);
+  const start = await transform();
+  await expect.poll(transform).not.toBe(start);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(ring).toBeVisible();
+  await expect.poll(transform).toBe('none');
+});
+
 test('wallpaper retains artwork and themes and parks only when hidden', async ({ page }) => {
   await page.route('**/api/static/cover/**', route => route.fulfill({ contentType: 'image/svg+xml', body:
     '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640"><rect width="640" height="640" fill="#b03060"/></svg>' }));

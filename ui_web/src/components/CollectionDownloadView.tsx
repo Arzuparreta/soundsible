@@ -2,7 +2,7 @@ import { For, Show } from 'solid-js';
 import { t } from '../lib/i18n';
 import { formatDuration } from '../lib/format';
 import { collectionArrivedCount as arrivedOf, collectionDownloadFraction, jobRunning } from '../lib/collectionState';
-import { DownloadRing } from './DownloadRing';
+import { ProgressRing } from '../design/ProgressRing';
 import { createResponsiveTap } from '../lib/responsiveTap';
 import type { MigrationCandidate, MigrationJob, MigrationTrack } from '../lib/migrationApi';
 import styles from './CollectionControl.module.css';
@@ -27,7 +27,7 @@ export function CollectionDownloadView(props: {
           })}
         </span>
         <Show when={jobRunning(props.job)}>
-          <DownloadRing class={styles.headRing} size={32} progress={collectionDownloadFraction(props.job)} />
+          <ProgressRing tone="download" class={styles.headRing} size={32} progress={collectionDownloadFraction(props.job)} />
         </Show>
       </header>
 

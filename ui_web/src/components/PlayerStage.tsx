@@ -26,7 +26,7 @@ import { openMetadataEditor } from './MetadataEditor';
 import { openPlayOnDevice } from './DeviceSheet';
 import { openPlaylistPicker } from './PlaylistPicker';
 import { onStopRadio } from './RadioBadge';
-import { Spinner } from './Spinner';
+import { ProgressRing } from '../design/ProgressRing';
 import { VolumeRange } from './VolumeRange';
 import { buildTrackMenu, openTrackMenu } from './trackActions';
 import type { Track } from '../types/music';
@@ -39,7 +39,7 @@ function StageLyrics() {
   return (
     <Suspense fallback={
       <div class={styles.lyricsPending}>
-        <Spinner size={22} label={t('lyricsPanel.loading')} />
+        <ProgressRing size={22} label={t('lyricsPanel.loading')} />
       </div>
     }>
       <LyricsPanel variant="stage" />
@@ -356,7 +356,7 @@ export function PlayerStage(props: {
                         <RefreshIcon size={30} />
                       </Match>
                       <Match when={loading()}>
-                        <Spinner size={26} onAccent />
+                        <ProgressRing size={26} tone="on-accent" />
                       </Match>
                       <Match when={player().playback.isPlaying}>
                         <PauseFilledIcon size={32} />

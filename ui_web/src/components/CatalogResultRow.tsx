@@ -20,13 +20,12 @@ import type { CatalogItem, RecommendationContext } from '../types/music';
 import { rowSubtitle, type RowCredit } from '../lib/rowCredit';
 import { CollectionButton } from './CollectionButton';
 import { FavouriteButton } from './FavouriteButton';
-import { Spinner } from './Spinner';
+import { ProgressRing } from '../design/ProgressRing';
 import styles from './CatalogResultRow.module.css';
 
 export interface CatalogResultRowProps {
   item: CatalogItem;
   active?: boolean;
-  saving?: boolean;
   index?: number;
   showLibraryStatus?: boolean;
   /** What the second line names. An artist's page lists the album, an album's
@@ -56,7 +55,6 @@ export function CatalogResultRow(props: CatalogResultRowProps) {
     onUndoNotInterested: props.onUndoNotInterested,
     onLessFromArtist: props.onLessFromArtist,
     onUndoLessFromArtist: props.onUndoLessFromArtist,
-    busy: props.saving,
   }, event);
   const credit = () => props.credit ?? 'artist';
   const cover = () => props.item.cover || (props.item.track_id ? coverUrl(props.item.track_id, 'thumb') : undefined);
@@ -67,7 +65,6 @@ export function CatalogResultRow(props: CatalogResultRowProps) {
       music={credit() === 'artist' ? catalogMusic(props.item) : undefined} seed={props.item.id} cover={cover()} artwork={props.artwork}
       annotation={props.showLibraryStatus ? catalogCollectionLabel(props.item) : undefined}
       index={props.index} active={props.active} busy={busy()} entry={entry()}
-      arrangingDownload={props.saving}
       onActivate={props.onPlay} onMenu={openMenu} />}>
       <ListRow
         data-catalog-row
@@ -92,7 +89,7 @@ export function CatalogResultRow(props: CatalogResultRowProps) {
         coverOverlay={
           <Show when={busy()}>
             <span class={artworkScrim}>
-              <Spinner size={18} />
+              <ProgressRing size={18} />
             </span>
           </Show>
         }
@@ -113,14 +110,13 @@ export function CatalogResultRow(props: CatalogResultRowProps) {
           <>
             <span class={styles.duration}>{formatDuration(props.item.duration)}</span>
             <span class={styles.actionStripe}>
-              <Show when={props.artwork === false && busy()}><Spinner size={14} /></Show>
+              <Show when={props.artwork === false && busy()}><ProgressRing size={14} /></Show>
               <Show when={isSavedItem(props.item)}>
                 <FavouriteButton favourite={entry()} compact />
               </Show>
               <CollectionButton
                 entry={entry()}
                 compact
-                busy={props.saving}
                 onDownload={props.onDownload}
               />
               <IconButton

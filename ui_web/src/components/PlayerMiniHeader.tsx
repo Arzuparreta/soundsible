@@ -6,7 +6,7 @@ import { Control } from '../design/Control';
 import { ArtworkSurface } from '../design/Artwork';
 import { BackIcon, NextFilledIcon, PauseFilledIcon, PlayFilledIcon, RefreshIcon } from './icons';
 import { PodcastSkipIcon } from './PodcastSkipIcon';
-import { Spinner } from './Spinner';
+import { ProgressRing } from '../design/ProgressRing';
 import styles from './PlayerMiniHeader.module.css';
 
 /**
@@ -63,7 +63,7 @@ export function PlayerMiniHeader(props: {
                   <RefreshIcon size={20} />
                 </Match>
                 <Match when={loading()}>
-                  <Spinner size={18} />
+                  <ProgressRing size={18} />
                 </Match>
                 <Match when={player().playback.isPlaying}>
                   <PauseFilledIcon size={20} />
