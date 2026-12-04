@@ -1,5 +1,5 @@
 import { downloadForEpisode, downloadForKeys, isFavouriteKeys, isSavedKeys, ownedTrackForKeys } from '../stores';
-import type { DownloadQueueItem } from '../types/download';
+import { downloadFraction } from './downloadProgress';
 import type { Track } from '../types/music';
 
 /**
@@ -29,7 +29,7 @@ export interface SongStatus {
   /** The library file, once there is one. */
   readonly owned: Track | null;
   /** The download in flight, from queued until the library lists its file. */
-  readonly download: DownloadQueueItem | null;
+  readonly downloadProgress: number | null | undefined;
 }
 
 export function songStatus(keys: () => readonly string[]): SongStatus {
@@ -43,22 +43,25 @@ export function songStatus(keys: () => readonly string[]): SongStatus {
     get saved() { return isSavedKeys(read()); },
     get favourite() { return isFavouriteKeys(read()); },
     get owned() { return ownedTrackForKeys(read()); },
-    get download() { return downloadForKeys(read()); },
+    get downloadProgress() {
+      return ownedTrackForKeys(read()) ? undefined : downloadFraction(downloadForKeys(read()));
+    },
   };
 }
 
 /** How a podcast episode is held: the same ladder from its second step, since
  * an episode is followed with its show rather than saved on its own. */
-export type EpisodeStatus = Pick<SongStatus, 'holding' | 'download'>;
+export type EpisodeStatus = Pick<SongStatus, 'holding' | 'downloadProgress'>;
 
 export function episodeStatus(episode: () => { enclosureUrl?: string; downloaded: boolean }): EpisodeStatus {
+  const download = () => downloadForEpisode(episode().enclosureUrl);
   return {
     get holding() {
       if (episode().downloaded) return 'owned';
-      return downloadForEpisode(episode().enclosureUrl) ? 'downloading' : 'streaming';
+      return download() ? 'downloading' : 'streaming';
     },
-    get download() {
-      return episode().downloaded ? null : downloadForEpisode(episode().enclosureUrl);
+    get downloadProgress() {
+      return episode().downloaded ? undefined : downloadFraction(download());
     },
   };
 }

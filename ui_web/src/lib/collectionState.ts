@@ -10,10 +10,6 @@ export const jobRunning = (job: MigrationJob | null | undefined): boolean => !!j
 
 export const jobReviewCount = (job: MigrationJob | null | undefined): number => job?.selected_counts?.needs_review ?? 0;
 
-/** Songs the last pass could not get: no match was found, or the download failed. */
-export const jobMissingCount = (job: MigrationJob | null | undefined): number =>
-  (job?.selected_counts?.unavailable ?? 0) + (job?.selected_counts?.failed ?? 0);
-
 export function collectionStep(opts: { total: number; owned: number; job: MigrationJob | null | undefined }): CollectionStep {
   if (opts.total > 0 && opts.owned >= opts.total) return 'owned';
   if (jobRunning(opts.job)) return 'downloading';

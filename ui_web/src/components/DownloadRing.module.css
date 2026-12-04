@@ -20,16 +20,6 @@
   transition: --progress 0.3s linear;
 }
 
-/* Over artwork: the scrim keeps the ring legible on any picture. */
-.overlay {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  border-radius: inherit;
-  background: var(--artwork-scrim);
-}
-
 /* No percent yet: the quarter arc turns, as the spinner does. */
 .ring[data-indeterminate] {
   transition: none;

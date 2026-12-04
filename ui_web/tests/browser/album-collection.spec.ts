@@ -170,3 +170,39 @@ test('a restored album download exposes missing songs through its overflow menu'
   for (const track of TRACKLIST) await expect(sheet.getByText(track.title, { exact: true })).toBeVisible();
   await expect(sheet.getByRole('status')).toHaveText('0 de 3 canciones en tu biblioteca');
 });
+
+test('a failed album download keeps its badge and retry details', async ({ page }) => {
+  await mockMusicEngine(page);
+  await page.route('**/api/catalog/album?**', route => route.fulfill({ json: {
+    title: 'Discovery', artist: 'Daft Punk', resolved: true, deezer_id: '302127',
+    in_library: false, tracklist: TRACKLIST,
+  } }));
+  await page.route(url => url.pathname === '/api/catalog/album/download', route => route.fulfill({ json: {
+    job: {
+      ...reviewJob, state: 'partial', counts: { completed: 2, failed: 1 }, selected_counts: { completed: 2, failed: 1 },
+      tracks: reviewJob.tracks.map(track => track.state === 'needs_review' ? { ...track, state: 'failed' } : track),
+    },
+  } }));
+  await page.goto('/player/#/album/Discovery?artist=Daft+Punk&view=discover&deezer_id=302127');
+  const more = page.locator('[data-entity-toolbar]').getByRole('button', { name: /^Opciones/ });
+  await expect(more).toHaveAccessibleName('Opciones: Descargas fallidas: 1');
+  await expect(more.locator('span[aria-hidden="true"]')).toBeVisible();
+  await more.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Descargas fallidas: 1', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Reintentar', exact: true })).toBeVisible();
+});
+
+test('a completed album reports Downloaded before its songs resolve in the library', async ({ page }) => {
+  await mockMusicEngine(page);
+  await page.route('**/api/catalog/album?**', route => route.fulfill({ json: {
+    title: 'Discovery', artist: 'Daft Punk', resolved: true, deezer_id: '302127',
+    in_library: false, tracklist: TRACKLIST,
+  } }));
+  await page.route(url => url.pathname === '/api/catalog/album/download', route => route.fulfill({ json: {
+    job: { ...reviewJob, state: 'completed', selected_counts: { completed: 2, existing: 1 } },
+  } }));
+  await page.goto('/player/#/album/Discovery?artist=Daft+Punk&view=discover&deezer_id=302127');
+  const more = page.locator('[data-entity-toolbar]').getByRole('button', { name: /^Opciones/ });
+  await expect(more).toHaveAccessibleName('Opciones: Descargado');
+  await expect(more.locator('span[aria-hidden="true"]')).toHaveCount(0);
+});

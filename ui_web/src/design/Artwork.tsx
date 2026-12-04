@@ -5,6 +5,8 @@ import { coverGradient } from '../lib/cover';
 import { createArtworkImage } from './artworkImageState';
 import styles from './Artwork.module.css';
 
+export const artworkScrim = styles.scrim;
+
 function ArtworkBitmap(props: {
   artwork: ReturnType<typeof createArtworkImage>;
   sizes?: string;

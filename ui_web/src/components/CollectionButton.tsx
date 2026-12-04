@@ -3,7 +3,6 @@ import { actions } from '../stores';
 import { t } from '../lib/i18n';
 import { songStatus, type SongHolding } from '../lib/songStatus';
 import type { SavedEntry } from '../types/music';
-import { ARRANGING_DOWNLOAD, downloadFraction, type DownloadState } from '../lib/downloadProgress';
 import { DownloadRing } from './DownloadRing';
 import { CheckIcon, DownloadIcon, SaveIcon } from './icons';
 import styles from './CollectionButton.module.css';
@@ -72,7 +71,7 @@ export function CollectionButton(props: CollectionButtonProps) {
   return (
     <HoldingButton
       holding={holding()}
-      download={holding() === 'downloading' ? song.download ?? ARRANGING_DOWNLOAD : null}
+      downloadProgress={song.downloadProgress}
       compact={props.compact}
       class={props.class}
       hideOwned={props.hideOwned}
@@ -91,8 +90,7 @@ const HOLDING_LABELS: Record<SongHolding, string> = {
 
 export interface HoldingButtonProps {
   holding: SongHolding;
-  /** The queue row behind `downloading`, for the ring's percent. */
-  download?: DownloadState | null;
+  downloadProgress?: number | null;
   /** Per-state names for a surface whose item is not a song (an episode). */
   labels?: Partial<Record<SongHolding, string>>;
   compact?: boolean;
@@ -120,7 +118,7 @@ export function HoldingButton(props: HoldingButtonProps) {
         when={props.holding !== 'downloading'}
         fallback={
           <span class={slotClass()} data-state="downloading">
-            <DownloadRing progress={props.download ? downloadFraction(props.download) : null} size={props.compact ? 17 : 20} label={label()} />
+            <DownloadRing progress={props.downloadProgress} size={props.compact ? 17 : 20} label={label()} />
           </span>
         }
       >
