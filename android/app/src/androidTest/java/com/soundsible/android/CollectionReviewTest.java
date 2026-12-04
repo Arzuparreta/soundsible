@@ -53,7 +53,8 @@ public class CollectionReviewTest {
             ui.search("fixture review "+action); ui.tap(albumTitle);
             ui.waitFor("__ui.row("+SharedUi.quote("fixture review song "+action)+")");
             ui.entityOptions(albumTitle); ui.choose("Download the album");
-            ui.waitFor("Array.from(document.querySelectorAll('[data-app-outlet] button')).some(b=>/^Options: (Downloading|Review)/.test(b.getAttribute('aria-label')??''))",45);
+            // The initial loading label appears while the start request is in flight.
+            ui.waitFor("Array.from(document.querySelectorAll('[data-app-outlet] button')).some(b=>/^Options: (Downloading [0-9]+ of [0-9]+|Review [0-9]+)$/.test(b.getAttribute('aria-label')??''))",45);
             if(action.equals("cancel")) {
                 String durableId=job(connection,origin,album).getString("id");
                 ui.entityOptions(albumTitle); ui.choosePrefixed("Downloading"); ui.tap("Stop the download");
