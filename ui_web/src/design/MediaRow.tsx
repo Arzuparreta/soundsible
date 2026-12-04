@@ -106,7 +106,7 @@ export function MediaRow(props: MediaRowProps) {
   </Control>);
   const content = (linkedCredit?: JSX.Element) => (<>
     <Show when={props.artwork !== false}>
-      <ArtworkSurface class={styles.cover} data-row-cover data-round={props.round ? '' : undefined}
+      <ArtworkSurface thumbnail class={styles.cover} data-row-cover data-round={props.round ? '' : undefined}
         seed={props.seed} src={props.cover} aria-hidden="true">
         <Show when={busy()} fallback={<Show when={favourite()}>
           <span class={styles.mark} data-row-favourite>{heart()}</span>

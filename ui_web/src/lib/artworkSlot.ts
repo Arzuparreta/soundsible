@@ -1,4 +1,5 @@
-import { createContext, type Accessor } from 'solid-js';
+import { createContext, createEffect, createSignal, onCleanup, untrack, useContext, type Accessor } from 'solid-js';
+import { isPaintedSource } from './artworkHints';
 
 /**
  * The width of the artwork slot, when the surrounding collection already
@@ -8,5 +9,33 @@ import { createContext, type Accessor } from 'solid-js';
  */
 export const ArtworkWidthContext = createContext<Accessor<number>>();
 
-/** True while a collection scroller is moving fast enough to defer uncached artwork fetches. */
-export const ScrollActivityContext = createContext<Accessor<boolean>>(() => false);
+export interface ArtworkLoadSlot {
+  visible: Accessor<boolean>;
+  enqueue(start: () => void): (() => void) | undefined;
+}
+
+export const ArtworkLoadContext = createContext<ArtworkLoadSlot>();
+
+/** Once admitted, keep the same image attached until the slot changes source. */
+export function createArtworkLoad(source: Accessor<string | undefined>) {
+  const slot = useContext(ArtworkLoadContext);
+  if (!slot) return { managed: false, source };
+
+  const [requested, setRequested] = createSignal<string>();
+  let previous: string | undefined;
+  createEffect(() => {
+    const current = source();
+    if (current !== previous) {
+      previous = current;
+      setRequested(undefined);
+    }
+    if (!current || untrack(requested) === current || !slot.visible()) return;
+    if (isPaintedSource(current)) {
+      setRequested(current);
+    } else {
+      const cancel = slot.enqueue(() => setRequested(current));
+      if (cancel) onCleanup(cancel);
+    }
+  });
+  return { managed: true, source: () => source() === requested() ? requested() : undefined };
+}
