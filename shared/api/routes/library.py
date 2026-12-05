@@ -982,6 +982,8 @@ def _schedule_favourite_resolve(favourite: dict) -> None:
     duration_s = int(duration) if isinstance(duration, (int, float)) and duration > 0 else None
 
     get_downloader = _get_api()["get_downloader"]
+    external_ids = catalog_resolution.recording_ids_from_keys(keys)
+    ambiguous = favourite.get("recording_ambiguous") is True
 
     def _resolve():
         from shared.realtime import emit_to_user
@@ -992,9 +994,10 @@ def _schedule_favourite_resolve(favourite: dict) -> None:
             # The whole resolution runs as the account: a downloader built on
             # first use reads the bound account's library settings.
             with user_context(user_id):
-                best, _ = catalog_resolution.resolve_candidates(get_downloader, artist, title, duration_s)
+                evidence = {"external_ids": external_ids, "recording_ambiguous": ambiguous} if external_ids else {}
+                best, _ = catalog_resolution.resolve_candidates(get_downloader, artist, title, duration_s, **evidence)
                 video_id = (best or {}).get("id")
-                if not video_id:
+                if not video_id or best.get("confidence_reason") in {"ambiguous_recording", "other_version"}:
                     return
                 manager = get_favourites_manager(user_id)
                 if manager.update_keys(keys, [f"yt:{video_id}"]):

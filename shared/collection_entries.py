@@ -27,6 +27,8 @@ def _fill_snapshot(existing: Dict[str, Any], entry: Dict[str, Any]) -> bool:
     for field in ("title", "artist", "duration"):
         if field in entry and not existing.get(field):
             existing[field] = entry[field]
+    if entry.get("recording_ambiguous") is True:
+        existing["recording_ambiguous"] = True
     _fill_release(existing, entry)
     return existing != before
 
@@ -109,6 +111,9 @@ def _normalise_entry(raw: Any, default_favourite: bool = False) -> Optional[Dict
         value = raw.get(field)
         if isinstance(value, str) and value.strip():
             entry[field] = value.strip()
+
+    if raw.get("recording_ambiguous") is True:
+        entry["recording_ambiguous"] = True
 
     duration = raw.get("duration")
     if isinstance(duration, bool):

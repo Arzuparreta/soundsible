@@ -62,38 +62,14 @@ def _resolve_seed_yt_id(track) -> str:
     title = (getattr(track, "title", "") or "").strip()
     if not artist or not title:
         return ""
-    from shared.catalog_resolution import cached_resolution
+    from shared.catalog_resolution import resolve_candidates
 
-    db = instance_db()
-    duration = getattr(track, "duration", None) or None
-    cached = cached_resolution(db, artist, title, duration)
-    if cached and cached.get("id"):
-        return str(cached["id"])
-    # Note: Cold resolve — candidate search + best_candidate, then cache forever.
     try:
-        api = _get_api()
-        dl = api["get_downloader"](open_browser=False)
-        raw = dl.downloader.search_match_candidates(artist, title, max_results=6)
-        if not raw:
-            db.set_cached_resolution(artist, title, {
-                "id": "", "failure_state": "not_found", "confidence": 0.0,
-            })
-            return ""
-        from shared.resolution_confidence import best_candidate
-        best, _score, _reason, _ranked = best_candidate(artist, title, duration, raw)
-        vid = str(best.get("id", "") or "")
-        db.set_cached_resolution(artist, title, {
-            "id": vid,
-            "duration": best.get("duration"),
-            "thumbnail": best.get("thumbnail") or "",
-            "webpage_url": best.get("webpage_url") or "",
-            "channel": best.get("channel") or best.get("uploader") or "",
-            "confidence": _score,
-            "confidence_reason": _reason,
-            "candidates": _ranked,
-            "requested_duration": duration,
-        })
-        return vid
+        best, _ = resolve_candidates(
+            _get_api()["get_downloader"], artist, title,
+            getattr(track, "duration", None) or None, warm_preview=False,
+        )
+        return str(best.get("id") or "")
     except Exception as exc:
         logger.debug("discover: seed resolve failed for %s/%s: %s", artist, title, exc)
         return ""
@@ -109,11 +85,9 @@ def _expand_seed(video_id: str, user_id: str | None) -> None:
     results = None
     try:
         with request_scope.request_scope(), user_context(user_id):
-            dl = _get_api()["get_downloader"](open_browser=False)
             from shared.related_work import submit
-            results = submit(video_id, lambda: dl.downloader.get_related_videos(
-                video_id, max_results=_DISCOVER_RECS_PER_SEED, enrich=False
-            )).result()
+
+            results = submit(video_id, _get_api()["get_downloader"]).result()[:_DISCOVER_RECS_PER_SEED]
     except Exception as exc:
         logger.debug("discover: expand failed for %s: %s", video_id, exc)
     with _discover_inflight_lock:

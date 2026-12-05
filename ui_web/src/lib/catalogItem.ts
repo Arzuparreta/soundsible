@@ -130,7 +130,7 @@ export function catalogContextTrack(item: CatalogItem): ContextTrack | null {
     originKeys: catalogItemKeys(item),
     recommendation: item.raw?.recommendation,
     item_id: item.item_id ?? undefined,
-    pendingResolve: { catalogItemId: item.id, artist, title: item.title, duration: item.duration },
+    pendingResolve: { catalogItemId: item.id, ...catalogRecordingQuery(item, artist) },
   };
 }
 
@@ -163,13 +163,23 @@ export function catalogContext(
   return { tracks, index };
 }
 
+export function catalogRecordingQuery(item: CatalogItem, artist = itemArtist(item)) {
+  return {
+    artist,
+    title: item.title,
+    duration: item.duration,
+    ...(item.external_ids && Object.keys(item.external_ids).length ? { external_ids: item.external_ids } : {}),
+    ...(item.recording_ambiguous ? { recording_ambiguous: true } : {}),
+  };
+}
+
 /** One resolution path for individual and collection actions in every surface. */
 export async function resolveCatalogTrack(item: CatalogItem, signal?: AbortSignal): Promise<Track | null> {
   const immediate = itemToTrack(item);
   if (immediate) return immediate;
   const artist = itemArtist(item);
   if (!artist || !item.title) return null;
-  const resolved = await api.resolveCatalogItem({ artist, title: item.title, duration: item.duration }, signal);
+  const resolved = await api.resolveCatalogItem(catalogRecordingQuery(item, artist), signal);
   if (signal?.aborted || !resolved.video_id) return null;
   actions.linkCatalogItem(item.id, resolved.video_id);
   // The engine knows the row as a song this library already holds as a file.

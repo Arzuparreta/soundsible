@@ -301,6 +301,20 @@ class SchemaMixin:
                 conn.execute(f"ALTER TABLE youtube_resolution_cache ADD COLUMN {col} {defn}")
 
     @staticmethod
+    def _create_youtube_candidate_table(conn):
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS youtube_candidate_cache (
+                query_key TEXT PRIMARY KEY,
+                results_json TEXT NOT NULL,
+                expires_at INTEGER NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_youtube_candidates_expiry
+            ON youtube_candidate_cache (expires_at)
+        """)
+
+    @staticmethod
     def _create_related_mix_cache_table(conn):
         """Persistent cache for YouTube related/mix expansions keyed by seed video id.
 
@@ -313,9 +327,13 @@ class SchemaMixin:
             CREATE TABLE IF NOT EXISTS related_mix_cache (
                 video_id TEXT PRIMARY KEY,
                 results_json TEXT NOT NULL,
-                last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                coverage INTEGER NOT NULL DEFAULT 0
             )
         """)
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(related_mix_cache)")}
+        if "coverage" not in columns:
+            conn.execute("ALTER TABLE related_mix_cache ADD COLUMN coverage INTEGER NOT NULL DEFAULT 0")
         conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_related_mix_cache_updated
             ON related_mix_cache (last_updated)
@@ -863,6 +881,7 @@ class SchemaMixin:
             self._create_fts5_triggers(conn)
             self._migrate_tracks_columns(conn)
             self._create_youtube_cache_table(conn)
+            self._create_youtube_candidate_table(conn)
             self._create_related_mix_cache_table(conn)
             self._migrate_related_mix_cache(conn)
             self._create_stream_url_cache_table(conn)

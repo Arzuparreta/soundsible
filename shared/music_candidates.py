@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import threading
 from concurrent.futures import Future, wait
 from typing import NamedTuple
 
@@ -408,41 +407,10 @@ def planner_context(seed: dict, raw_context: object) -> list[dict]:
     return deduped[-AUTO_CONTEXT_MAX:]
 
 
-def uncached_related(video_id: str) -> list[dict]:
-    api = engine_api()
-    rows = api["get_downloader"](open_browser=False).downloader.get_related_videos(
-        video_id,
-        max_results=25,
-        enrich=False,
-    )
-    return rows
-
-
-_GRAPH_INFLIGHT: dict[str, Future] = {}
-_GRAPH_INFLIGHT_LOCK = threading.Lock()
-
-
 def related_future(video_id: str) -> Future:
-    """One fetch per seed, however many callers want it.
+    from shared.related_work import submit
 
-    A cold seed outlives the caller that asked for it: the wait expires, the
-    listener retries, and without this every retry queued *another* copy of the
-    same fetch against the same threads — so the retries were competing with the
-    work that would have answered them. Joining the live future instead means a
-    retry either finds the cache warm or waits on the fetch already running.
-    """
-    with _GRAPH_INFLIGHT_LOCK:
-        from shared.related_work import submit
-        future = submit(video_id, lambda: uncached_related(video_id))
-        _GRAPH_INFLIGHT[video_id] = future
-
-    def _release(_done: Future, key: str = video_id) -> None:
-        with _GRAPH_INFLIGHT_LOCK:
-            if _GRAPH_INFLIGHT.get(key) is _done:
-                _GRAPH_INFLIGHT.pop(key, None)
-
-    future.add_done_callback(_release)
-    return future
+    return submit(video_id, engine_api()["get_downloader"])
 
 
 def context_related(
@@ -463,7 +431,7 @@ def context_related(
 
     mixes: dict[str, list[dict]] = {}
     misses: list[str] = []
-    cached_mixes = instance_db().get_related_mixes(video_id for video_id, _ in anchors)
+    cached_mixes = instance_db().get_related_mixes((video_id for video_id, _ in anchors), limit=25)
     for video_id, _ in anchors:
         cached = cached_mixes.get(video_id)
         if cached is None:
@@ -706,9 +674,13 @@ def resolve_artist_candidate(item: dict, user_id: str | None) -> dict | None:
             str(item.get("artist") or ""),
             str(item.get("title") or ""),
             int(item.get("duration") or 0) or None,
+            external_ids=item.get("external_ids"), recording_ambiguous=item.get("recording_ambiguous") is True,
+            warm_preview=False,
         )
     video_id = str(best.get("id") or "").strip()
-    if not validate_youtube_video_id(video_id):
+    if not validate_youtube_video_id(video_id) or best.get("confidence_reason") in {
+        "weak", "no_match", "other_version", "ambiguous_recording",
+    }:
         return None
     resolved = dict(item)
     resolved["external_ids"] = {

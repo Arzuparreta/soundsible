@@ -52,7 +52,6 @@ from shared.music_identity import canonical_music_identity, fold_music_text
 logger = logging.getLogger(__name__)
 
 _LRCLIB_HOST = "https://lrclib.net"
-_DEEZER_HOST = "https://api.deezer.com"
 _LRC_RED_HOST = "https://lrc.red"
 _NETEASE_HOST = "https://music.163.com"
 _LYRICSPLUS_HOST = "https://lyricsplus.prjktla.my.id"
@@ -499,15 +498,9 @@ def _deezer_search(artist: str, title: str, timeout_sec: float) -> list[Dict[str
     # answers nothing for songs it holds, which left this fallback silent.
     # The rows are scored against artist and title before anything is used.
     query = f"{artist} {title}"
-    resp = requests.get(
-        f"{_DEEZER_HOST}/search",
-        params={"q": query, "limit": 5},
-        headers={"User-Agent": _USER_AGENT},
-        timeout=_timeout_parts(timeout_sec, 0.75),
-    )
-    resp.raise_for_status()
-    payload = resp.json()
-    return payload.get("data", []) if isinstance(payload, dict) and isinstance(payload.get("data"), list) else []
+    from shared.providers import deezer
+
+    return deezer.search_tracks(query, 5, timeout=timeout_sec)
 
 
 def _pick_best(
@@ -578,7 +571,12 @@ def _lrclib_lookup(
     if deadline - time.monotonic() < _MIN_FALLBACK_BUDGET_SEC:
         return _empty_record()
 
-    deezer_rows = _deezer_search(artist, title, _remaining(deadline, _DEEZER_TIMEOUT_SEC))
+    from shared.providers.deezer import DeezerQuotaError
+
+    try:
+        deezer_rows = _deezer_search(artist, title, _remaining(deadline, _DEEZER_TIMEOUT_SEC))
+    except (DeezerQuotaError, TimeoutError):
+        return _empty_record()
     deezer_best = _pick_best(deezer_rows, artist, title, album, duration)
     if not deezer_best or deadline - time.monotonic() < _MIN_FALLBACK_BUDGET_SEC:
         return _empty_record()

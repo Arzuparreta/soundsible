@@ -185,10 +185,11 @@ An account without a canonical marker is migrated once using the previous manife
   owns the only cache and the jobs, and the musical modules are pure.
   Autoplay remains an invisible finite-context continuation. Search does not
   use the queue planner and its UI is unchanged.
-- **Playback and downloads** for those rows do **not** use Deezer audio. The UI runs **YouTube / YouTube Music text search** (the same `/api/downloader/youtube/search` path as the downloader) using Deezer title + artist, picks a matching video id, then:
-  - **In-app preview** streams via **`GET /api/preview/stream/<video_id>`** (playback blueprint).
-  - **Download queue** uses the resolved item like any other search result.
-- Resolution can take a few seconds; the download-queue popover may show a short **“Finding YouTube match…”** state while that search runs.
+- **Playback and downloads** resolve a catalog recording through the shared
+  YouTube candidate service, then stream or acquire the selected upload. The
+  provider layer shares evidence across requests. Search, Discover, Radio, DJ
+  and download confirmation keep their own rules for selecting from it.
+  See [music provider pipelines](discovery/PROVIDER_PIPELINES.md).
 
 **Universal search** (`shared/api/routes/catalog.py`):
 

@@ -11,8 +11,10 @@ from typing import Any, Dict, Optional
 
 import requests
 
+from shared.memo import Memo
+
 from .ids import is_valid_video_id, watch_url
-from .ytdlp import yt_proxy
+from .ytdlp import search_cache_key, yt_proxy
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +64,16 @@ def _youtube_proxies() -> Optional[Dict[str, str]]:
     return {"http": proxy, "https": proxy} if proxy else None
 
 
+_creators: Memo[str] = Memo(ttl_sec=600, negative_ttl_sec=10, maxsize=512)
+
+
 def oembed_creator(video_id: str) -> Optional[str]:
+    if not is_valid_video_id(video_id):
+        return None
+    return _creators.resolve(search_cache_key(video_id, None, ("oembed",)), lambda: _oembed_creator(video_id) or "") or None
+
+
+def _oembed_creator(video_id: str) -> Optional[str]:
     """The channel behind a video, from YouTube's public oembed endpoint.
 
     One small JSON response instead of a full extraction: eight of these run in

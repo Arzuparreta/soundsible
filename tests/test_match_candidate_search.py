@@ -28,12 +28,14 @@ for _module in ("yt_dlp", "mutagen", "mutagen.id3", "mutagen.mp3", "mutagen.flac
 from shared.downloader import youtube_downloader as yd  # noqa: E402
 import yt_dlp  # noqa: E402
 from shared.downloader.youtube import search  # noqa: E402
+from shared.memo import Memo  # noqa: E402
 from shared.resolution_confidence import classify_confidence, score_candidate  # noqa: E402
 
 
 @pytest.fixture
 def downloader(tmp_path, monkeypatch):
     monkeypatch.setattr(yt_dlp, "YoutubeDL", MagicMock())
+    monkeypatch.setattr(search, "_search_results", Memo(ttl_sec=10))
     return yd.YouTubeDownloader(output_dir=tmp_path)
 
 
@@ -54,7 +56,7 @@ def test_asks_the_surface_that_carries_durations(downloader, monkeypatch):
     downloader.search_match_candidates("Queen", "Bohemian Rhapsody", max_results=6)
 
     assert seen["query"] == "Bohemian Rhapsody Queen"
-    assert seen["max_results"] == 6
+    assert seen["max_results"] == 25  # The first six come from the shared plain cohort.
     assert seen["use_ytmusic"] is False, "YouTube Music returns no durations to score with"
     assert seen["enrich_missing"] is False, "enrichment cannot recover a duration anyway"
 

@@ -517,6 +517,14 @@ function albumQuery(params?: AlbumBrowseQuery): string {
 }
 
 /** Endpoint methods over the engine REST contract. */
+export interface CatalogRecordingQuery {
+  artist: string;
+  title: string;
+  duration?: number;
+  external_ids?: Record<string, unknown>;
+  recording_ambiguous?: boolean;
+}
+
 export const api = {
   health: () => request<{ status?: string }>('/api/health'),
   /** Hand the desktop shell the palette it has to paint its own screens with.
@@ -1154,7 +1162,7 @@ export const api = {
       `/api/catalog/search?q=${encodeURIComponent(q)}&type=${encodeURIComponent(type)}&limit=36`,
       { signal, timeoutMs: 15000 },
     ),
-  resolveCatalogItem: (body: { artist: string; title: string; duration?: number }, signal?: AbortSignal) =>
+  resolveCatalogItem: (body: CatalogRecordingQuery, signal?: AbortSignal) =>
     request<CatalogResolveResponse>('/api/catalog/resolve', { method: 'POST', body, signal, timeoutMs: 30000 }),
   saveCatalogItem: (body: {
     catalog_item_id?: string;
@@ -1162,6 +1170,7 @@ export const api = {
     artist: string;
     title: string;
     duration?: number;
+    recording_ambiguous?: boolean;
     cover?: string;
     external_ids?: Record<string, unknown>;
     confirm_video_id?: string;

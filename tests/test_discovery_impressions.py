@@ -158,7 +158,6 @@ def test_feed_refresh_rotates_recommended_artists_and_tracks_via_impressions_whi
         refresh_if_stale=lambda: None,
     )
     monkeypatch.setattr(deezer, "get", get)
-    monkeypatch.setattr(route, "_deezer_json", lambda path, params=None, ttl_sec=None: get(path, params))
     monkeypatch.setattr(
         route,
         "_get_api",

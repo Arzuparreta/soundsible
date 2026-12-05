@@ -9,7 +9,7 @@ import TrackList from '../components/TrackList';
 import { SkeletonToolbar } from '../design/Skeleton';
 import { trackCount } from '../lib/format';
 import { isPodcastTrack } from '../lib/track';
-import { savedIsPlayable } from '../lib/saved';
+import { savedRecordingEvidence, savedIsPlayable } from '../lib/saved';
 import { api } from '../lib/api';
 import { toast } from '../lib/toast';
 import { t } from '../lib/i18n';
@@ -58,6 +58,7 @@ export default function Favourites() {
         artist: row.entry.artist ?? '',
         title: row.entry.title ?? '',
         duration: row.entry.duration,
+        ...savedRecordingEvidence(row.entry),
       });
       if (!resolved.video_id) throw new Error('not-found');
       // Only this row is swapped; its neighbours keep their own identities.

@@ -31,7 +31,7 @@ import {
   searchHistoryEnabled,
 } from '../lib/searchHistory';
 import { CloseIcon, RefreshIcon } from '../components/icons';
-import {
+import { catalogRecordingQuery,
   catalogPreviewId,
   itemArtist,
   playCatalogItem,
@@ -468,7 +468,7 @@ export default function Search() {
         if (!artist || !item.title || prefetchedCatalog.has(item.id)) continue;
         prefetchedCatalog.add(item.id);
         void api
-          .resolveCatalogItem({ artist, title: item.title, duration: item.duration })
+          .resolveCatalogItem(catalogRecordingQuery(item, artist))
           .then((res) => {
             if (res.video_id) prefetchPreviews([res.video_id]);
           })

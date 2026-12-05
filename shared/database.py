@@ -62,6 +62,7 @@ INSTANCE_TABLES = (
     "pairing_sessions",
     "tv_auth_requests",
     "youtube_resolution_cache",
+    "youtube_candidate_cache",
     "related_mix_cache",
     "stream_url_cache",
     "track_lyrics",

@@ -43,7 +43,6 @@ from .discovery_feed import (  # noqa: F401  # imported by tests
     _build_discovery_feed_body,
     _build_music_feed,
     _cached_related_feed_candidates,
-    _deezer_json,
     _DISCOVERY_FEED_INFLIGHT,
     _DISCOVERY_FEED_LOCK,
     _schedule_discovery_feed_refresh,
@@ -174,9 +173,8 @@ def discovery_save():
       {status: "needs_review", confidence, confidence_level, candidates: [...]}
       {status: "failed",       reason, candidates: [...]}
     """
-    from shared.catalog_resolution import cached_resolution
-    from shared.resolution_confidence import best_candidate, classify_confidence
-    from shared.database import instance_db
+    from shared.catalog_resolution import resolve_candidates
+    from shared.resolution_confidence import classify_confidence
 
     data = request.get_json(silent=True) or {}
     artist = (data.get("artist") or "").strip()
@@ -204,58 +202,20 @@ def discovery_save():
             artist, title, duration_s, deezer_id, cover, confirm_video_id, api
         )
 
-    # — Check resolution cache —
-    db = instance_db()
-    cached = cached_resolution(db, artist, title, duration_s)
-    if cached and cached.get("confidence") is not None:
-        score = cached["confidence"]
-        level = classify_confidence(score)
-        if level == "high":
-            return _queue_confirmed(
-                artist, title, duration_s, deezer_id, cover, cached["id"], api,
-                confidence=score, confidence_reason=cached.get("confidence_reason"),
-            )
-        # Medium/low: still show review even if cached, candidates may be stale
-        return jsonify({
-            "status": "needs_review",
-            "confidence": score,
-            "confidence_level": level,
-            "best": _candidate_summary(cached),
-            "candidates": cached.get("candidates") or [],
-        })
-
-    # — Search YouTube for candidates —
     try:
-        dl = api["get_downloader"](open_browser=False)
-        raw_results = dl.downloader.search_match_candidates(artist, title, max_results=6)
+        best, ranked = resolve_candidates(
+            api["get_downloader"], artist, title, duration_s,
+            external_ids={"deezer_id": deezer_id} if deezer_id else None,
+            warm_preview=False, recording_ambiguous=data.get("recording_ambiguous") is True,
+        )
     except Exception as exc:
         logger.warning("discovery/save: YouTube search failed: %s", exc)
         return jsonify({"status": "failed", "reason": "search_error", "candidates": []}), 502
 
-    if not raw_results:
-        db.set_cached_resolution(artist, title, {
-            "id": "",
-            "failure_state": "not_found",
-            "confidence": 0.0,
-            "confidence_reason": "no_match",
-        })
+    if not best:
         return jsonify({"status": "failed", "reason": "not_found", "candidates": []}), 404
-
-    best, score, reason, ranked = best_candidate(artist, title, duration_s, raw_results)
-
-    # Cache the result
-    db.set_cached_resolution(artist, title, {
-        "id": best.get("id", ""),
-        "duration": best.get("duration"),
-        "thumbnail": best.get("thumbnail") or f"https://img.youtube.com/vi/{best.get('id','')}/mqdefault.jpg",
-        "webpage_url": best.get("webpage_url") or f"https://www.youtube.com/watch?v={best.get('id','')}",
-        "channel": best.get("channel") or best.get("uploader") or "",
-        "confidence": score,
-        "confidence_reason": reason,
-        "candidates": ranked,
-        "requested_duration": duration_s,
-    })
-
+    score = float(best.get("confidence") or 0)
+    reason = best.get("confidence_reason") or "no_match"
     level = classify_confidence(score)
 
     if level == "high":
@@ -407,11 +367,8 @@ def discovery_recently_saved():
 def deezer_proxy(deezer_path: str):
     if not _ALLOWED_PATH.fullmatch(deezer_path):
         return jsonify({"error": "Unsupported Deezer path"}), 400
-    upstream = f"{deezer.HOST}/{deezer_path}"
     try:
-        # The pooled session, but not the cache: this passes bytes and status
-        # straight through for arbitrary paths, so there is nothing to key on.
-        resp = deezer.session().get(upstream, params=request.args, timeout=20)
+        resp = deezer.proxy(deezer_path, request.args)
     except requests.RequestException as exc:
         logger.warning("Deezer proxy request failed: %s", exc)
         return jsonify({"error": "Deezer unreachable"}), 502

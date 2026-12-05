@@ -17,10 +17,12 @@ import time
 from flask import jsonify, request
 
 from shared.database import instance_db, user_db
-from shared.deezer_catalog import DEEZER_ARTIST_SEARCH_LIMIT, literal_artist_key, select_artist_matches
+from shared.artist_aliases import primary_deezer_artist
+from shared.deezer_catalog import literal_artist_key
 from shared.discovery_graph_store import (
     build_release_rail,
     impression_fatigue_multiplier,
+    related_artist_rows,
     resolve_artist_node,
     score_consensus_candidates,
     select_diverse_track_anchors,
@@ -77,14 +79,6 @@ logger = logging.getLogger(__name__)
 _norm_music_key = identity_key
 
 
-def _deezer_json(path: str, params: dict | None = None, ttl_sec: int | None = None) -> dict:
-    """The cache behind this used to be a module-level dict that never evicted —
-    one entry per artist name ever searched, for the life of the process — and
-    it did not single-flight, so N concurrent identical requests each hit
-    Deezer. Both are properties of `shared.providers.deezer` now."""
-    return deezer.get(path, params, ttl_sec=ttl_sec)
-
-
 def _row_artist_name(row: dict, fallback: str = "") -> str:
     artist_field = row.get("artist")
     if isinstance(artist_field, dict):
@@ -109,7 +103,7 @@ def _deezer_track_to_feed_item(row: dict, *, source: str, reason: str, reason_co
     if not isinstance(row, dict):
         return None
     deezer_id = row.get("id")
-    title = (row.get("title_short") or row.get("title") or "").strip()
+    title = (row.get("title") or row.get("title_short") or "").strip()
     artist = _row_artist_name(row)
     if not deezer_id or not title or not artist:
         return None
@@ -216,48 +210,11 @@ def _top_taste_artists(
     return select_taste_artists(metadata, fav_ids, limit=limit, rotate=rotate)
 
 
-def _resolve_deezer_artist_id(
-    artist_name: str,
-    *,
-    allow_approximate: bool = False,
-    search_limit: int = DEEZER_ARTIST_SEARCH_LIMIT,
-) -> str | None:
-    """Resolve an artist name to a Deezer artist id, preferring literal matches and ranking by fans."""
-    if not fold_text(artist_name):
-        return None
-    search = _deezer_json("search/artist", {"q": artist_name, "limit": search_limit})
-    rows = [
-        row
-        for row in (search.get("data") if isinstance(search.get("data"), list) else [])
-        if isinstance(row, dict)
-        and str(row.get("id") or "").strip().isdigit()
-        and str(row.get("name") or "").strip()
-    ]
-    if not rows:
-        return None
-    exact = select_artist_matches(artist_name, rows, fans_key="nb_fan")
-    if exact:
-        return str(exact[0]["id"])
-    if allow_approximate:
-        return str(rows[0]["id"])
-    return None
-
-
-def _deezer_artist_top_rows(artist_name: str, limit: int) -> list[dict]:
-    """The artist's top tracks, found through a plain artist search: Deezer's
-    `artist:"…"` field syntax stopped answering in October 2026."""
-    artist_id = _resolve_deezer_artist_id(artist_name, allow_approximate=True)
-    if not artist_id:
-        return []
-    top = _deezer_json(f"artist/{artist_id}/top", {"limit": max(limit, 12)})
-    top_rows = top.get("data") if isinstance(top.get("data"), list) else []
-    return top_rows[:limit]
-
-
 def _deezer_related_artist_rows(
     artist_name: str,
     limit: int,
     *,
+    artist_id: str = "",
     local_keys: set[str] | None = None,
     exclude_ids: set[str] | None = None,
     used_related_artists: set[str] | None = None,
@@ -269,20 +226,21 @@ def _deezer_related_artist_rows(
     """Top tracks from artists related to `artist_name`, weighted by consensus, fatigue, and round-robin interleaved."""
     if deadline is not None and time.monotonic() >= deadline:
         return []
-    seed_id = _resolve_deezer_artist_id(artist_name, allow_approximate=False)
-    if not seed_id:
+    node = resolve_artist_node(artist_name, deezer_id=artist_id, deadline=deadline)
+    if not node:
         return []
-    if deadline is not None and time.monotonic() >= deadline:
+    seed_id = node["deezer_artist_id"]
+    remaining = deadline - time.monotonic() if deadline is not None else 3.0
+    if remaining <= 0:
         return []
-    rel = _deezer_json(f"artist/{seed_id}/related", {"limit": 10})
-    rel_rows = rel.get("data") if isinstance(rel.get("data"), list) else []
+    rel_rows = related_artist_rows(seed_id, 10, timeout=min(remaining, 3.0), node=node)
     seed_folded = fold_text(artist_name)
     related_artists: list[tuple[str, str]] = []
     seen_artists: set[str] = {seed_id}
     for row in rel_rows:
         if not isinstance(row, dict):
             continue
-        rel_id = str(row.get("id") or "").strip()
+        rel_id = primary_deezer_artist(str(row.get("id") or "").strip())
         rel_name = str(row.get("name") or "").strip()
         if not rel_id or not rel_name or rel_id in seen_artists:
             continue
@@ -315,16 +273,15 @@ def _deezer_related_artist_rows(
             break
         fetched += 1
         try:
-            top = _deezer_json(
-                f"artist/{rel_id}/top",
-                {"limit": max(per_artist * 4, 8)},
-            )
+            remaining = deadline - time.monotonic() if deadline is not None else 3.0
+            if remaining <= 0:
+                break
+            top_rows = deezer.artist_top(rel_id, max(per_artist * 4, 8), timeout=min(3, remaining))
         except deezer.DeezerQuotaError:
             raise
         except Exception as exc:
             logger.info("Discovery music feed: related artist %s (%s) unavailable: %s", rel_name, rel_id, exc)
             continue
-        top_rows = top.get("data") if isinstance(top.get("data"), list) else []
         eligible: list[tuple[float, dict]] = []
         for row in top_rows:
             if not isinstance(row, dict):
@@ -386,6 +343,7 @@ def _append_personalized_artist_sections(
     seen: set[str],
     limit: int,
     taste_seeds: list[str] | None = None,
+    taste_seed_ids: dict[str, str] | None = None,
     consensus_scores: dict[str, float] | None = None,
     impressions: dict[str, dict] | None = None,
     rotate: bool = False,
@@ -412,6 +370,10 @@ def _append_personalized_artist_sections(
                 sync_related_artists(list(seed_nodes_by_key.values()), max_sync=3, deadline=deadline)
             anchors = select_diverse_track_anchors(profile_entries, seed_nodes_by_key, limit=6)
             artists = [entry.display_name for entry in anchors]
+            taste_seed_ids = {
+                entry.display_name: str(seed_nodes_by_key[entry.artist_key]["deezer_artist_id"])
+                for entry in anchors if entry.artist_key in seed_nodes_by_key
+            }
             if consensus_scores is None and seed_nodes_by_key:
                 w_map = {
                     str(seed_nodes_by_key[e.artist_key]["deezer_artist_id"]): e.effective_score
@@ -437,6 +399,7 @@ def _append_personalized_artist_sections(
             rows = _deezer_related_artist_rows(
                 artist,
                 max(12, min(18, limit)),
+                artist_id=(taste_seed_ids or {}).get(artist, ""),
                 local_keys=local_keys,
                 exclude_ids=seen,
                 used_related_artists=used_related_artists,
@@ -494,6 +457,7 @@ def _build_music_feed(
     limit: int,
     *,
     taste_seeds: list[str] | None = None,
+    taste_seed_ids: dict[str, str] | None = None,
     consensus_scores: dict[str, float] | None = None,
     impressions: dict[str, dict] | None = None,
     rotate: bool = False,
@@ -512,6 +476,7 @@ def _build_music_feed(
         seen=seen,
         limit=limit,
         taste_seeds=taste_seeds,
+        taste_seed_ids=taste_seed_ids,
         consensus_scores=consensus_scores,
         impressions=impressions,
         rotate=rotate,
@@ -730,6 +695,10 @@ def _build_discovery_feed_body(
             fav_ids,
             max(36, limit * 4),
             taste_seeds=taste_seeds,
+            taste_seed_ids={
+                entry.display_name: str(seed_nodes_by_key[entry.artist_key]["deezer_artist_id"])
+                for entry in profile_entries if entry.artist_key in seed_nodes_by_key
+            },
             consensus_scores=consensus_scores,
             impressions=impressions,
             rotate=rotate,

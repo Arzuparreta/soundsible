@@ -208,7 +208,7 @@ def test_listenbrainz_cf_and_fresh_releases_boost_consensus_feed_with_memo_and_i
     ScrobbleStore("testuser").connect(LISTENBRAINZ, secret="lb-token", username="alice")
     monkeypatch.setattr(requests, "get", fake_get)
     monkeypatch.setattr(deezer, "get", fake_deezer)
-    monkeypatch.setattr(route, "_deezer_json", lambda path, params=None, ttl_sec=None: fake_deezer(path, params))
+    monkeypatch.setattr(route.deezer, "get", lambda path, params=None, ttl_sec=None: fake_deezer(path, params))
     tracks = [
         Track(
             id="t1",

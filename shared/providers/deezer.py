@@ -55,6 +55,10 @@ _QUOTA_RETRIES = 3
 _QUOTA_BACKOFF_SEC = 1.5
 
 
+class DeezerResponseError(ValueError):
+    """An upstream error payload rather than a successful listing."""
+
+
 class DeezerQuotaError(RuntimeError):
     """Deezer kept refusing for quota after every retry."""
 
@@ -99,8 +103,12 @@ def get(
     key = _cache_key(path, params)
 
     def fetch() -> dict[str, Any]:
+        deadline = time.monotonic() + timeout
         for attempt in range(_QUOTA_RETRIES + 1):
-            response = session().get(f"{HOST}/{path}", params=params, timeout=timeout)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            response = session().get(f"{HOST}/{path}", params=params, timeout=remaining)
             response.raise_for_status()
             data = response.json()
             data = data if isinstance(data, dict) else {}
@@ -108,29 +116,85 @@ def get(
             if not error or error.get("code") != QUOTA_ERROR_CODE:
                 return data
             if attempt < _QUOTA_RETRIES:
-                time.sleep(_QUOTA_BACKOFF_SEC * (attempt + 1))
+                delay = _QUOTA_BACKOFF_SEC * (attempt + 1)
+                if time.monotonic() + delay >= deadline:
+                    break
+                time.sleep(delay)
         logger.info("Deezer quota still exceeded after %d retries for %s", _QUOTA_RETRIES, path)
         raise DeezerQuotaError(path)
 
     if not use_cache:
         return fetch()
 
-    if ttl_sec is not None and ttl_sec != DEFAULT_TTL_SEC:
-        cached = _memo.get(key)
-        if cached is not None:
-            return cached
-        value = fetch()
-        _memo.put(key, value, ttl_sec=ttl_sec)
-        return value
-
-    return _memo.resolve(key, fetch)
+    return _memo.resolve(key, fetch, ttl_sec=ttl_sec, wait_timeout_sec=timeout)
 
 
 def rows(path: str, params: dict[str, Any] | None = None, **kwargs: Any) -> list[dict[str, Any]]:
     """The `data` list from a Deezer response, or an empty list."""
     data = get(path, params, **kwargs)
+    if data.get("error"):
+        raise DeezerResponseError(path)
     listed = data.get("data")
     return [row for row in listed if isinstance(row, dict)] if isinstance(listed, list) else []
+
+
+def search_tracks(query: str, limit: int, *, timeout: float = DEFAULT_TIMEOUT_SEC) -> list[dict[str, Any]]:
+    return rows("search", {"q": query, "limit": min(limit, 25)}, timeout=timeout)
+
+
+def search_albums(query: str, limit: int = 10, *, timeout: float = DEFAULT_TIMEOUT_SEC) -> list[dict[str, Any]]:
+    return rows("search/album", {"q": query, "limit": min(limit, 10)}, timeout=timeout)
+
+
+def search_artists(query: str, *, timeout: float = DEFAULT_TIMEOUT_SEC) -> list[dict[str, Any]]:
+    return rows("search/artist", {"q": query, "limit": 25}, timeout=timeout)
+
+
+def _id(value: str) -> str:
+    if not value.isascii() or not value.isdigit():
+        raise ValueError("Invalid Deezer ID")
+    return value
+
+
+def artist(artist_id: str) -> dict[str, Any]:
+    return get(f"artist/{_id(artist_id)}")
+
+
+def track(track_id: str) -> dict[str, Any]:
+    return get(f"track/{_id(track_id)}")
+
+
+def album(album_id: str, *, timeout: float = DEFAULT_TIMEOUT_SEC) -> dict[str, Any]:
+    return get(f"album/{_id(album_id)}", timeout=timeout)
+
+
+def album_tracks(album_id: str, *, index: int = 0, timeout: float = DEFAULT_TIMEOUT_SEC) -> dict[str, Any]:
+    # The first page also supplies popularity evidence for Search. A single
+    # page shape can be reused by an album visit or download immediately after.
+    return get(f"album/{_id(album_id)}/tracks", {"limit": 100, "index": index}, timeout=timeout)
+
+
+def artist_releases(artist_id: str, *, timeout: float = DEFAULT_TIMEOUT_SEC) -> dict[str, Any]:
+    return get(f"artist/{_id(artist_id)}/albums", {"limit": 100}, timeout=timeout)
+
+
+def artist_top(artist_id: str, limit: int = 50, *, timeout: float = DEFAULT_TIMEOUT_SEC) -> list[dict[str, Any]]:
+    coverage = 50 if limit <= 50 else 100
+    return rows(f"artist/{_id(artist_id)}/top", {"limit": coverage}, timeout=timeout)[:limit]
+
+
+def related_artists(artist_id: str, limit: int = 20, *, timeout: float = DEFAULT_TIMEOUT_SEC) -> list[dict[str, Any]]:
+    coverage = 20 if limit <= 20 else 50
+    return rows(f"artist/{_id(artist_id)}/related", {"limit": coverage}, timeout=timeout)[:limit]
+
+
+def chart(kind: str, limit: int, *, timeout: float = DEFAULT_TIMEOUT_SEC) -> list[dict[str, Any]]:
+    return rows(f"chart/0/{kind}", {"limit": limit}, timeout=timeout)
+
+
+def proxy(path: str, params: Any) -> requests.Response:
+    """Compatibility endpoint that preserves upstream bytes and status."""
+    return session().get(f"{HOST}/{path}", params=params, timeout=20)
 
 
 def clear_cache() -> None:

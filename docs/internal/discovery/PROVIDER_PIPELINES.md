@@ -1,0 +1,108 @@
+# Music provider pipelines
+
+Soundsible acquires source evidence in shared services and chooses what to do
+with it in the requesting flow. A provider response is independent of the
+current account's favourites, queue, local collection and ranking decisions.
+Transport caches can therefore be shared within the station where the network
+and credential scope permit it.
+
+| Operation | Owner | Consumers |
+| --- | --- | --- |
+| Search Deezer tracks, artists and albums. Read a track, album or artist by ID. Read an album track page, a discography, a chart, related artists or top tracks. | `shared/providers/deezer.py` | Universal Search, artist and album pages, Home, Discover, Radio, download intake and lyrics metadata fallback. |
+| Search MusicBrainz recordings. Look up an explicit Deezer artist URL relationship. | `shared/providers/musicbrainz.py` | Universal Search and ListenBrainz federation. |
+| Search YouTube or YouTube Music. Read a video creator or metadata. | `shared/downloader/youtube/search.py`, `web.py` | Explicit video search, Universal Search, recording resolution and mix fallback. |
+| Acquire and score YouTube recording candidates. | `shared/catalog_resolution.py` | Playing or saving a catalog result, downloads by query, favourites, migration, Discover seeds, Radio and DJ. |
+| Acquire a YouTube mix by seed video ID. | `shared/related_work.py` | Discover, Radio, continuous Auto/DJ planning and the downloader related route. |
+| Extract a signed stream and read audio ranges. | `shared/preview_streams.py`, `shared/preview_cache.py` | Player and DJ preparation, explicit preview and speculative warm-up. Network path and signature lifetime belong to the stream. |
+| Read federated signals and send listens. | `shared/scrobble/clients.py`, `shared/discovery_federation.py` | Opt-in Discover sources and scrobbling delivery. User recommendations and tokens remain account-scoped. |
+
+Deezer top tracks and related artists use shared request sizes. Smaller consumers
+take a prefix. Search's album popularity and album pages use the same first
+track page. A short recommendation deadline can decline further quota retries.
+Discover reuses identified artists and fresh Deezer graph edges, then applies
+its own filters, diversity rules and ranking. Public proxy endpoints remain
+compatibility interfaces with their own response contract.
+
+YouTube plain text search shares a public cohort across compatible limits.
+YouTube Music retains its own search surface and optional creator enrichment.
+Resolution persists raw video candidates with a short empty lifetime and a
+longer positive lifetime. Its key represents the submitted text and provider
+configuration. Each caller evaluates its own title, duration and recording
+evidence. Historical name-only winners are read-only compatibility data for
+unidentified requests. A network exception leaves the durable candidate cache
+empty. One lookup for a known ambiguous Deezer track can verify release or
+collaborator evidence before accepting a matching upload. An unresolved
+ambiguity requires review when saving and returns no automatic playback source.
+
+Related-mix storage tracks coverage. New misses use a single bounded cohort,
+shared across concurrent clients and sliced for each consumer. Historical
+short results cannot satisfy a wider request. A cached mix is a provider result,
+so each caller still applies its own ranking and pruning.
+
+Catalog identity keeps credit, artist, recording, release and playback source
+distinct. Two names can match while their provider IDs and ISRCs disagree. Search
+keeps untagged rows independent when the surrounding groups conflict. An album
+inferred from a song requires separate release evidence for its credit. A name-only album request requires a unique title and matching
+credit or a unique remaster of that same title and credit.
+
+Reviewed artist aliases are explicit links between IDs with independent
+attribution. The official discography of Kase.O identifies both
+*El Círculo* and *Camisa de Fuerza*. Deezer issues them under separate artist IDs,
+so either identity opens their combined discography. The similarly spelled
+*Micha y micha* entry has an independent identity. The aliases preserve the
+original provider IDs in recording and release evidence and respect the
+[collection identity contract](../audits/COLLECTION_IDENTITY.md).
+[Kase.O's discography](https://www.kaseoreal.com/musica) · [Deezer profile 346661](https://api.deezer.com/artist/346661/albums?limit=100) · [Deezer profile 318620741](https://api.deezer.com/artist/318620741/albums?limit=100) · [Credit on Micha y micha](https://api.deezer.com/album/811080221).
+
+The provider tests count transport calls for shared prefixes, two concurrent
+recording assessments, and a shallow cached mix reopened by deeper consumers.
+These are operation-level savings. Station-wide savings depend on cache hit
+rates, search workload and provider availability.
+
+## Design decisions
+
+| Decision | Rationale and consequences |
+| --- | --- |
+| Share observations and keep intent at the caller. | The same raw mix supports several independent rankings. Search scores the query and public provider evidence. Discover composes a user feed. Radio and DJ handle session context. Saving and migration have acceptance thresholds, and explicit confirmation selects a video. Scope personalization and writes to the account that requested them. |
+| Key candidate acquisition on the provider request. | A text search depends on the query, extraction surface, coverage, cookies and network configuration. Duration, version and explicit provider IDs belong to the subsequent assessment. This lets two edits of a song share the search while retaining different outcomes. Cookie paths and the relay configuration are hashed into search keys. |
+| Retain legacy positive resolutions as compatibility evidence for unqualified requests. | Stations already carry historical name-based picks. Keep those playable when a caller supplies only text, and rerank stored alternatives when the request supplies a duration. When an explicit recording ID is available, use current provider candidates. Historical negative entries have no effect on a new acquisition. |
+| Store related mixes with the size of the request that produced them. | A successful extraction can return fewer items than requested. Its coverage records what was attempted. Historical rows carry coverage zero and can satisfy a request only when they already contain enough rows. Raw mix acquisition can be shared by an HTTP request, Discover and DJ even if one of them stops waiting. |
+| Reuse covering Deezer list shapes. | The artist top and related endpoints return ordered prefixes. Request shapes are shared across commonly used consumer limits. Album search takes its popularity sample from the same first page that supplies track placement to browsing and downloads. The compromise is a larger first response for a small consumer in exchange for fewer operations when several consumers overlap. |
+| Treat a release credit as independent from the track performer and the discography owner. | A collaboration can appear on one artist's discography while listing multiple main credits. Prefer release credit evidence. When discography track performers suggest a different credit, read the release details through the shared provider. An unavailable credit can remain empty. A named album URL may carry the expected provider artist ID to resolve a homonym. |
+| Require corroboration for otherwise indistinguishable recordings. | IDs and duration are both useful. An ISRC disagreement rules out a merge even when tags match. Distinct Deezer rows with the same visible tags can stay separate even without ISRC in the search payload. Same-name groups receive weak merges only when all groups agree. A short in-process cache shares conflicts already observed in Search or a discography with other entry points. A known ambiguous cut with a guest needs that credit in the upload metadata. A cut with release evidence can use its explicit album. Unresolved version conflicts require review. |
+| Link split artist IDs explicitly. | The Kase.O mapping combines two verified provider records. A future mapping needs an independent source that attributes the music from each profile to the same artist, with provider IDs recorded alongside that evidence. Local collection IDs, playlist membership and existing file provenance keep their identities. |
+
+## Diagnostic guide
+
+| Symptom | Trace and discriminating evidence |
+| --- | --- |
+| Search shows one recording where two are expected. | Compare the raw Deezer track IDs, ISRC where present, full title, duration and album ID. Follow `track_to_catalog_item`, `collapse_duplicates` and `annotate_recording_variants`. If Search received one row, compare the separate provider search results. If it received two rows, inspect the exact keys and whether an untagged result entered a weak group. |
+| Play or Save selects the wrong upload. | Keep the precise input `artist`, `title`, `duration`, `external_ids` and `recording_ambiguous`. Compare the raw candidates with the ranked response and `confidence_reason`. Verify whether the supplied ID bypassed the historical winner and whether the upload exposes the requested live, acoustic or collaborator evidence. `ambiguous_recording` and `other_version` explain why automatic playback abstained. |
+| An album is missing under an artist, or credited to a different person. | Compare `search/artist`, `artist/{id}/albums` and `album/{id}` for each provider ID. The first finds profiles, the second is a membership list and the third supplies main credit roles. Check `artist_aliases.py` and the snapshot's member evidence when the discography is linked. For a name-only album request, inspect the exact title group and expected artist ID before using the fallback remaster set. |
+| Recommendations make repeated requests. | Compare normalized operation, ID or query, coverage, expiry, provider configuration and user scope. The Deezer transport cache is in process. YouTube candidate and related evidence is in `instance.db`. A 429/provider quota response, an expired snapshot, a different request surface or a context that needs wider coverage can legitimately cause new work. |
+| A recommendation is wrong while Search is correct. | Compare the seed's canonical artist or source-video ID, the related provider rows, the feed or plan's selected source pool, and its final rank. A valid provider result can be dropped by owned-music filters, feedback, diversity or work cancellation. Use the affected account when diagnosing those stages. |
+
+SQLite inspection can be done against a read-only copy of `instance.db`. The
+following queries show the evidence sizes and expiry without exposing request
+text, relay settings, credentials or signed URLs.
+
+```sql
+SELECT datetime(expires_at, 'unixepoch') AS expires_utc,
+       json_array_length(results_json) AS candidates
+FROM youtube_candidate_cache
+WHERE json_valid(results_json)
+ORDER BY expires_at DESC
+LIMIT 20;
+
+SELECT video_id, coverage, json_array_length(results_json) AS returned, last_updated
+FROM related_mix_cache
+WHERE json_valid(results_json)
+ORDER BY last_updated DESC
+LIMIT 20;
+```
+
+When reporting duplication, count the external operation separately from a
+client call, a cache hit, and an in-flight waiter. A YouTube extraction may issue
+several HTTP requests. Compare identical scenarios cold and warm before
+drawing conclusions about station-wide traffic. Record timeouts and discarded results alongside successful calls to distinguish
+fewer requests from lost provider coverage.

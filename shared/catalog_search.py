@@ -21,8 +21,9 @@ import requests
 
 from shared import request_scope
 from shared.deezer_catalog import (
+    annotate_recording_variants,
     catalog_item,
-    deezer_track_raw,
+    track_to_catalog_item,
     duration_seconds,
 )
 from shared.memo import Memo
@@ -30,11 +31,12 @@ from shared.download_pump import get_downloader, queue_manager_dl, start_downloa
 from shared.download_queue import parse_intake_item
 from shared.user_context import current_user_id
 from shared.user_cores import get_library
+from shared.artist_aliases import primary_deezer_artist
 from shared.database import DatabaseManager
 from shared.library_search import search_text, search_title
 from shared.musicbrainz import normalize_recording_mbid
 from shared.music_identity import youtube_music_metadata
-from shared.providers import deezer
+from shared.providers import deezer, musicbrainz
 from shared.text_utils import (
     collapse_text,
     fold_text,
@@ -42,14 +44,11 @@ from shared.text_utils import (
     match_tokens,
     normalize_text,
     sanitize_cli_message,
-    strip_release_junk,
 )
 
 logger = logging.getLogger(__name__)
 
 
-_DEEZER_HOST = "https://api.deezer.com"
-_MUSICBRAINZ_HOST = "https://musicbrainz.org/ws/2"
 # Every distinct query/artist/album mints a cache entry, so these have to be
 # bounded. They also have to be single-flight: a TTL cache only helps *after*
 # the first call returns, and these misses cost a Deezer/MusicBrainz/yt-dlp
@@ -75,10 +74,6 @@ album_memo: Memo[dict[str, Any]] = Memo(
     ttl_sec=_ALBUM_CACHE_TTL_SEC, maxsize=_CACHE_MAX_ENTRIES, wait_timeout_sec=_CACHE_WAIT_TIMEOUT_SEC
 )
 DEEZER_FANOUT_TIMEOUT_SEC = 12
-_MUSICBRAINZ_HEADERS = {
-    "User-Agent": "Soundsible/1.0 (https://github.com/Arzuparreta/soundsible)",
-    "Accept": "application/json",
-}
 _SEARCH_WORKERS = 5
 # Soft and hard budgets for the provider fan-out. Once at least one provider
 # has answered with results (typically library + Deezer in ~250 ms), stragglers
@@ -556,81 +551,92 @@ def _dedupe(
     return sorted(survivors, key=_sort_key)
 
 
+def _isrc(value: object) -> str:
+    return re.sub(r"[\s-]", "", str(value)).upper()
+
+
+_IDENTITY_FIELDS = {
+    "track": ("isrc", "deezer_id", "musicbrainz_id", "youtube_id"),
+    "artist": ("deezer_artist_id", "musicbrainz_artist_id"),
+    "album": ("deezer_album_id", "musicbrainz_release_id"),
+}
+
+
 def _dedupe_keys(item: dict[str, Any]) -> list[str]:
-    """Every identity this row can be recognised by, strongest evidence first."""
     ids = item.get("external_ids") or {}
-    keys: list[str] = []
-    if ids.get("isrc"):
-        keys.append(f"isrc:{norm(ids.get('isrc'))}")
-    if item.get("track_id"):
+    kind = item.get("type")
+    shape = "track" if kind in _TRACK_TYPES else str(kind)
+    keys = []
+    for field in _IDENTITY_FIELDS.get(shape, ()):
+        if not (value := ids.get(field)):
+            continue
+        if field == "deezer_artist_id":
+            value = primary_deezer_artist(str(value))
+        if field == "isrc":
+            value = _isrc(value)
+        keys.append(f"{field}:{value}")
+    if shape == "track" and item.get("track_id"):
         keys.append(f"library:{item['track_id']}")
-    for field, prefix in (
-        ("deezer_id", "deezer"),
-        ("musicbrainz_id", "mb"),
-        ("deezer_artist_id", "deezer-artist"),
-        ("musicbrainz_artist_id", "mb-artist"),
-        ("deezer_album_id", "deezer-album"),
-        ("musicbrainz_release_id", "mb-release"),
-        ("youtube_id", "youtube"),
-    ):
-        if ids.get(field):
-            keys.append(f"{prefix}:{ids.get(field)}")
-    # YouTube titles are `Artist - Title (Official Video)` with the artist
-    # repeated as the channel, so the soft key almost never matches one and the
-    # parse that would make it match is the change most likely to *hide* the
-    # exact row somebody was hunting for. Left out on purpose.
     if item.get("source") != "youtube":
-        # `library_track` and `track` are the same shape from different places —
-        # bucketing them apart is precisely what let one song be listed once per
-        # provider.
-        shape = "track" if item.get("type") in _TRACK_TYPES else str(item.get("type"))
-        soft = f"{fold_text(item.get('artist') or item.get('subtitle'))}\x00{fold_text(strip_release_junk(item.get('title')))}"
-        keys.append(f"soft:{shape}:{soft}")
+        name = fold_text(item.get("artist") or item.get("subtitle"))
+        title = fold_text(item.get("title"))
+        keys.append(f"soft:{shape}:{name}\x00{title}")
     return keys
 
 
 def collapse_duplicates(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One row per recording, merging what the other copies knew about it.
-
-    The same song routinely arrived three times — from the library, from Deezer,
-    from MusicBrainz — because a library row was keyed by its track id and so
-    could never match anything else.
-
-    The survivor and its position are chosen by score alone. Ownership only
-    merges into the survivor's action state, which is exactly what ARCHITECTURE
-    permits: an owned copy makes the row instantly playable, it does not move the
-    row up the page.
-    """
-    representative: dict[str, dict[str, Any]] = {}
-    groups: dict[int, list[dict[str, Any]]] = {}
-    order: list[int] = []
-
-    for item in items:
-        keys = _dedupe_keys(item)
-        found = next((representative[k] for k in keys if k in representative), None)
-        if found is None or not _same_recording(found, item):
-            groups[id(item)] = [item]
-            order.append(id(item))
-            for key in keys:
-                representative.setdefault(key, item)
-            continue
-        groups[id(found)].append(item)
+    """Group strong identities before considering equivalent visible tags."""
+    exact_index: dict[str, set[int]] = {}
+    groups: list[list[dict[str, Any]]] = []
+    for item in sorted(items, key=_sort_key):
+        keys = [key for key in _dedupe_keys(item) if not key.startswith("soft:")]
+        refs = {group_id for key in keys for group_id in exact_index.get(key, ())}
+        matches = [
+            group_id for group_id in sorted(refs)
+            if all(_compatible_identity(row, item, exact=True) for row in groups[group_id])
+        ]
+        if len(matches) == 1:
+            group_id = matches[0]
+            groups[group_id].append(item)
+        else:
+            group_id = len(groups)
+            groups.append([item])
         for key in keys:
-            representative.setdefault(key, found)
+            exact_index.setdefault(key, set()).add(group_id)
 
-    survivors: list[dict[str, Any]] = []
-    for group_id in order:
-        group = groups[group_id]
+    soft_buckets: dict[str, list[int]] = {}
+    for group_id, group in enumerate(groups):
+        # The strongest presentation row represents a group for the fallback.
+        # Its alternate labels cannot bridge several different weak matches.
+        for key in _dedupe_keys(group[0]):
+            if key.startswith("soft:"):
+                soft_buckets.setdefault(key, []).append(group_id)
+    for indices in soft_buckets.values():
+        if len(indices) < 2:
+            continue
+        if all(
+            _compatible_identity(left, right, exact=False)
+            for offset, first in enumerate(indices)
+            for second in indices[offset + 1:]
+            for left in groups[first]
+            for right in groups[second]
+        ):
+            anchor, *others = indices
+            for other in others:
+                groups[anchor].extend(groups[other])
+                groups[other] = []
+
+    survivors = []
+    for group in filter(None, groups):
         winner = min(group, key=_sort_key)
         if len(group) > 1:
             winner["_rank"] = max(row["_rank"] for row in group)
-            # The same recording heard on Deezer is as listened to whichever
-            # copy — the owned one, say — represents it.
             listened = max((row.get("_listened") or 0.0 for row in group), default=0.0)
             if listened:
                 winner["_listened"] = listened
             _merge_action_state(winner, group)
         survivors.append(winner)
+    annotate_recording_variants(survivors)
     return survivors
 
 
@@ -661,28 +667,58 @@ def _merge_action_state(winner: dict[str, Any], group: list[dict[str, Any]]) -> 
             )
         )
     }
+    if winner.get("type") == "album" and not winner.get("artist"):
+        credited = next((row for row in group if row.get("artist")), None)
+        if credited:
+            winner["artist"] = credited["artist"]
+            winner["subtitle"] = credited["artist"]
+            winner["raw"] = {**(winner.get("raw") or {}), **(credited.get("raw") or {})}
+
     external_ids = dict(winner.get("external_ids") or {})
+    kind = winner.get("type")
+    shape = "track" if kind in _TRACK_TYPES else str(kind)
+    for field in _IDENTITY_FIELDS.get(shape, ()):
+        if field == "musicbrainz_id" or external_ids.get(field):
+            continue
+        values = {
+            str(value) for row in group
+            if (value := (row.get("external_ids") or {}).get(field))
+        }
+        if len(values) == 1:
+            external_ids[field] = values.pop()
     external_ids.pop("musicbrainz_id", None)
     if len(recording_mbids) == 1:
         external_ids["musicbrainz_id"] = recording_mbids.pop()
     winner["external_ids"] = external_ids
 
 
-def _same_recording(left: dict[str, Any], right: dict[str, Any]) -> bool:
-    """Guard against merging two different cuts that share a title and artist.
+def _compatible_identity(left: dict[str, Any], right: dict[str, Any], *, exact: bool) -> bool:
+    left_kind, right_kind = left.get("type"), right.get("type")
+    tracks = left_kind in _TRACK_TYPES and right_kind in _TRACK_TYPES
+    if left_kind != right_kind and not tracks:
+        return False
 
-    A three-minute studio take and a twelve-minute live version are not the same
-    row. When either side has no duration there is nothing to contradict, so the
-    identity keys stand on their own.
-    """
-    if left.get("type") in _TRACK_TYPES and right.get("type") not in _TRACK_TYPES:
-        return False
-    if right.get("type") in _TRACK_TYPES and left.get("type") not in _TRACK_TYPES:
-        return False
-    a, b = left.get("duration"), right.get("duration")
-    if not a or not b:
-        return True
-    return abs(int(a) - int(b)) <= _DEDUPE_DURATION_TOLERANCE_SEC
+    left_ids = left.get("external_ids") or {}
+    right_ids = right.get("external_ids") or {}
+    shared = {
+        key for key in left_ids.keys() & right_ids.keys()
+        if left_ids[key] and right_ids[key] and left_ids[key] != right_ids[key]
+    }
+    if tracks:
+        if "isrc" in shared and _isrc(left_ids["isrc"]) != _isrc(right_ids["isrc"]):
+            return False
+        if not exact and shared & {"deezer_id", "musicbrainz_id", "youtube_id"}:
+            return False
+        a, b = left.get("duration"), right.get("duration")
+        return not a or not b or abs(int(a) - int(b)) <= _DEDUPE_DURATION_TOLERANCE_SEC
+    if left_kind == "artist":
+        if "deezer_artist_id" in shared:
+            if primary_deezer_artist(str(left_ids["deezer_artist_id"])) != primary_deezer_artist(str(right_ids["deezer_artist_id"])):
+                return False
+        return "musicbrainz_artist_id" not in shared
+    if left_kind == "album":
+        return not shared & {"deezer_album_id", "musicbrainz_release_id"}
+    return True
 
 
 def local_catalog(query: str, limit: int) -> list[dict[str, Any]]:
@@ -869,7 +905,7 @@ def local_catalog(query: str, limit: int) -> list[dict[str, Any]]:
 
 
 def _deezer_search(query: str, limit: int) -> list[dict[str, Any]]:
-    rows = deezer.rows("search", {"q": query, "limit": min(limit, 25)}, timeout=6)
+    rows = deezer.search_tracks(query, limit, timeout=6)
     out: list[dict[str, Any]] = []
     seen_artists: set[str] = set()
     seen_albums: set[str] = set()
@@ -878,28 +914,11 @@ def _deezer_search(query: str, limit: int) -> list[dict[str, Any]]:
             continue
         artist_row = row.get("artist") if isinstance(row.get("artist"), dict) else {}
         album_row = row.get("album") if isinstance(row.get("album"), dict) else {}
-        title = clean(row.get("title_short") or row.get("title"))
         artist = clean(artist_row.get("name") or row.get("artist"))
         album = clean(album_row.get("title"))
-        if title and artist:
-            deezer_id = str(row.get("id") or "")
-            out.append(
-                catalog_item(
-                    item_id=f"deezer:track:{deezer_id}",
-                    item_type="track",
-                    source="deezer",
-                    title=title,
-                    subtitle=artist,
-                    artist=artist,
-                    album=album,
-                    duration=duration_seconds(row.get("duration")),
-                    cover=deezer.image(album_row, "cover"),
-                    popularity=float(row.get("rank") or 0),
-                    external_ids={"deezer_id": deezer_id},
-                    attribution_url=row.get("link") or "",
-                    raw=deezer_track_raw(deezer_id, artist_row, album_row),
-                )
-            )
+        item = track_to_catalog_item(row)
+        if item:
+            out.append(item)
         artist_id = str(artist_row.get("id") or "")
         if artist and artist_id and artist_id not in seen_artists:
             seen_artists.add(artist_id)
@@ -921,14 +940,16 @@ def _deezer_search(query: str, limit: int) -> list[dict[str, Any]]:
         album_id = str(album_row.get("id") or "")
         if album and album_id and album_id not in seen_albums:
             seen_albums.add(album_id)
+            album_owner = album_row.get("artist") if isinstance(album_row.get("artist"), dict) else {}
+            credit = clean(album_owner.get("name"))
             out.append(
                 catalog_item(
                     item_id=f"deezer:album:{album_id}",
                     item_type="album",
                     source="deezer",
                     title=album,
-                    subtitle=artist,
-                    artist=artist,
+                    subtitle=credit,
+                    artist=credit,
                     album=album,
                     cover=deezer.image(album_row, "cover"),
                     external_ids={"deezer_album_id": album_id},
@@ -951,7 +972,7 @@ def _deezer_album_search(query: str, limit: int) -> list[dict[str, Any]]:
     song's `rank`, the unit `_attach_listening_evidence` compares everything
     in): one more request per new search, never one per album.
     """
-    rows = deezer.rows("search/album", {"q": query, "limit": min(limit, 10)}, timeout=6)
+    rows = deezer.search_albums(query, limit, timeout=6)
     q_folded = fold_text(query)
     q_tokens = frozenset(match_tokens(query))
     out: list[dict[str, Any]] = []
@@ -989,7 +1010,7 @@ def _deezer_album_search(query: str, limit: int) -> list[dict[str, Any]]:
     if score > 0:
         album_id = candidate["external_ids"]["deezer_album_id"]
         try:
-            songs = deezer.rows(f"album/{album_id}/tracks", {"limit": 50}, timeout=3)
+            songs = (deezer.album_tracks(album_id, timeout=3).get("data") or [])[:50]
             best = max((float(song.get("rank") or 0) for song in songs), default=0.0)
             if best > 0:
                 candidate["_listened"] = best
@@ -1010,17 +1031,7 @@ def _musicbrainz_search(query: str, limit: int) -> list[dict[str, Any]]:
     search already embeds artist credits and releases, so one respectful call
     yields all three catalog shapes without the old three-request latency.
     """
-    resp = requests.get(
-        f"{_MUSICBRAINZ_HOST}/recording/",
-        params={"query": query, "limit": min(25, max(8, limit)), "fmt": "json"},
-        timeout=6,
-        headers=_MUSICBRAINZ_HEADERS,
-    )
-    resp.raise_for_status()
-    data = resp.json()
-    rows = data.get("recordings") if isinstance(data, dict) else []
-    if not isinstance(rows, list):
-        return []
+    rows = musicbrainz.search_recordings(query, min(25, max(8, limit)))
 
     out: list[dict[str, Any]] = []
     seen_artists: set[str] = set()
@@ -1068,13 +1079,16 @@ def _musicbrainz_search(query: str, limit: int) -> list[dict[str, Any]]:
         album_id = clean(release.get("id"), 80)
         if album and album_id and album_id not in seen_albums:
             seen_albums.add(album_id)
+            release_credits = release.get("artist-credit")
+            credited = [clean(credit.get("name")) for credit in release_credits if isinstance(credit, dict)] if isinstance(release_credits, list) else []
+            credit = ", ".join(filter(None, credited))
             out.append(catalog_item(
                 item_id=f"musicbrainz:album:{album_id}",
                 item_type="album",
                 source="musicbrainz",
                 title=album,
-                subtitle=artist,
-                artist=artist,
+                subtitle=credit,
+                artist=credit,
                 album=album,
                 external_ids={"musicbrainz_release_id": album_id},
                 attribution_url=f"https://musicbrainz.org/release/{album_id}",

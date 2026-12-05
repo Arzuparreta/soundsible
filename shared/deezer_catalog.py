@@ -11,6 +11,8 @@ import re
 from typing import Any
 import unicodedata
 
+from shared.artist_aliases import primary_deezer_artist
+from shared.memo import Memo
 from shared.providers import deezer
 from shared.text_utils import collapse_text, fold_text, identity_key, normalize_text
 
@@ -97,13 +99,6 @@ def deezer_track_raw(deezer_id: str, artist_row: dict, album_row: dict) -> dict[
     return raw
 
 
-def deezer_get(path: str, params: dict[str, Any] | None = None, timeout: float = 8) -> dict[str, Any]:
-    """One artist page used to fire five of these, each uncached and on its own
-    connection. `shared.providers.deezer` pools and caches them."""
-    return deezer.get(path, params, timeout=timeout)
-
-
-DEEZER_ARTIST_SEARCH_LIMIT = 25
 _DIACRITIC_OVERRIDE_MIN_FANS = 1000
 _DIACRITIC_OVERRIDE_RATIO = 100
 _DIACRITIC_STUB_OVERRIDE_MIN_FANS = 50
@@ -197,20 +192,19 @@ def select_artist_matches(
     return deduped
 
 
-def _artist_search(name: str, limit: int = DEEZER_ARTIST_SEARCH_LIMIT) -> list[dict[str, Any]]:
-    data = deezer_get("search/artist", {"q": name, "limit": min(limit, 25)})
-    rows = data.get("data") if isinstance(data.get("data"), list) else []
+def _artist_search(name: str) -> list[dict[str, Any]]:
+    rows = deezer.search_artists(name)
     out: list[dict[str, Any]] = []
     for row in rows:
         if not isinstance(row, dict):
             continue
         artist_id = str(row.get("id") or "")
-        artist_name = str(row.get("name") or "").strip()
-        if not artist_id or not artist_name:
+        artist_name = row.get("name")
+        if not artist_id.isdigit() or not isinstance(artist_name, str) or not artist_name.strip():
             continue
         out.append({
             "deezer_id": artist_id,
-            "name": artist_name,
+            "name": artist_name.strip(),
             "picture": deezer.image(row, "picture"),
             "nb_fans": _safe_nonneg_int(row.get("nb_fan")),
             "nb_album": _safe_nonneg_int(row.get("nb_album")),
@@ -218,26 +212,31 @@ def _artist_search(name: str, limit: int = DEEZER_ARTIST_SEARCH_LIMIT) -> list[d
     return out
 
 
-def resolve_artist_id(name: str, deezer_id: str | None = None) -> tuple[str | None, list[dict[str, Any]]]:
-    """Resolve an artist name to a Deezer artist id, returning candidates for disambiguation."""
+def resolve_artist_id(
+    name: str, deezer_id: str | None = None, *, allow_approximate: bool = False,
+) -> tuple[str | None, list[dict[str, Any]]]:
+    """Resolve a profile name and preserve competing provider identities."""
     if deezer_id:
-        return deezer_id, []
+        return primary_deezer_artist(deezer_id), []
 
-    candidates = _artist_search(name, limit=DEEZER_ARTIST_SEARCH_LIMIT)
-    if not candidates:
-        return None, []
-
+    candidates = _artist_search(name)
     exact = select_artist_matches(name, candidates, fans_key="nb_fans")
-    if exact:
-        return exact[0]["deezer_id"], exact[1:9]
-    # No exact match — pick most popular among the top relevance hits
-    fallback = sorted(candidates[:10], key=lambda c: c["nb_fans"], reverse=True)
-    return fallback[0]["deezer_id"], fallback[1:4]
+    if not exact:
+        if allow_approximate and candidates:
+            return primary_deezer_artist(candidates[0]["deezer_id"]), candidates[1:4]
+        return None, candidates[:4]
+    primary = primary_deezer_artist(exact[0]["deezer_id"])
+    alternatives = [row for row in exact if primary_deezer_artist(row["deezer_id"]) != primary]
+    return primary, alternatives[:8]
+
+
+def top_tracks_for_name(name: str, limit: int) -> list[dict[str, Any]]:
+    artist_id, _ = resolve_artist_id(name, allow_approximate=True)
+    return deezer.artist_top(artist_id, limit) if artist_id else []
 
 
 def artist_top_tracks(artist_id: str, limit: int = 50, library_keys: set[str] | None = None) -> list[dict[str, Any]]:
-    data = deezer_get(f"artist/{artist_id}/top", {"limit": min(limit, 100)})
-    rows = data.get("data") if isinstance(data.get("data"), list) else []
+    rows = deezer.artist_top(artist_id, limit)
     out: list[dict[str, Any]] = []
     for row in rows:
         if not isinstance(row, dict):
@@ -302,9 +301,41 @@ def track_to_catalog_item(row: dict[str, Any], library_keys: set[str] | None = N
     )
 
 
+_ambiguous_recordings: Memo[bool] = Memo(ttl_sec=600, maxsize=512)
+
+
+def is_ambiguous_recording(deezer_id: str) -> bool:
+    """A competing recording previously witnessed in the public catalog."""
+    return _ambiguous_recordings.get(deezer_id) is True
+
+
+def annotate_recording_variants(items: list[dict[str, Any]]) -> None:
+    """Flag recorded alternatives whose visible tags cannot identify the audio."""
+    variants: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        ids = item.get("external_ids") or {}
+        if ids.get("deezer_id"):
+            key = identity_key(item.get("title"), item.get("artist"))
+            variants.setdefault(key, []).append(item)
+    for cohort in variants.values():
+        for item in cohort:
+            length = item.get("duration")
+            ids = item["external_ids"]
+            isrc = ids.get("isrc")
+            deezer_id = str(ids["deezer_id"])
+            if any(
+                other["external_ids"]["deezer_id"] != ids["deezer_id"]
+                and (not isrc or other["external_ids"].get("isrc") != isrc)
+                and (not length or not other.get("duration") or abs(length - other["duration"]) <= 10)
+                for other in cohort
+            ):
+                _ambiguous_recordings.put(deezer_id, True)
+            if is_ambiguous_recording(deezer_id):
+                item["recording_ambiguous"] = True
+
+
 def related_artists(artist_id: str, limit: int = 20) -> list[dict[str, Any]]:
-    data = deezer_get(f"artist/{artist_id}/related", {"limit": min(limit, 50)})
-    rows = data.get("data") if isinstance(data.get("data"), list) else []
+    rows = deezer.related_artists(artist_id, limit)
     out: list[dict[str, Any]] = []
     for row in rows:
         if not isinstance(row, dict):
@@ -337,10 +368,12 @@ def main_contributors(album: dict[str, Any]) -> list[tuple[str, str]]:
         if not isinstance(row, dict) or _clean(row.get("role")).casefold() != "main":
             continue
         name = _clean(row.get("name"))
-        if not name or name.casefold() in seen:
+        artist_id = _clean(row.get("id"), 32)
+        key = primary_deezer_artist(artist_id) if artist_id else name.casefold()
+        if not name or key in seen:
             continue
-        seen.add(name.casefold())
-        credits.append((_clean(row.get("id"), 32), name))
+        seen.add(key)
+        credits.append((artist_id, name))
     return credits
 
 

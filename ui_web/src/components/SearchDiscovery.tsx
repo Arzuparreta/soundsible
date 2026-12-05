@@ -18,7 +18,7 @@ import {
   retainDiscoveryFeed,
 } from '../lib/discoveryFeedStore';
 import { prefetchPreviews } from '../lib/prefetch';
-import { catalogPreviewId, itemArtist } from '../lib/catalogItem';
+import { catalogRecordingQuery, catalogPreviewId, itemArtist } from '../lib/catalogItem';
 import { discoveryHasVisible, isColdDiscoveryFeed } from '../lib/searchDiscovery';
 import { catalogDestination } from '../lib/musicNavigation';
 import { navigateBackOr } from '../lib/scrollHistory';
@@ -74,7 +74,7 @@ export function SearchDiscovery(props: {
         if (!artist || !item.title || prefetchedCatalog.has(item.id)) continue;
         prefetchedCatalog.add(item.id);
         void api
-          .resolveCatalogItem({ artist, title: item.title, duration: item.duration })
+          .resolveCatalogItem(catalogRecordingQuery(item, artist))
           .then(res => {
             if (!disposed && res.video_id) prefetchPreviews([res.video_id]);
           })

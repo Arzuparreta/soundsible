@@ -270,8 +270,12 @@ class MigrationRunner:
     def _resolve(source: SourceTrack) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
         from shared import catalog_resolution, download_pump
 
+        ids = catalog_resolution.recording_ids_from_keys(source.identity_keys)
+        if source.isrc:
+            ids["isrc"] = source.isrc
         best, raw_alternatives = catalog_resolution.resolve_candidates(
-            download_pump.get_downloader, source.artist, source.title, source.duration or None
+            download_pump.get_downloader, source.artist, source.title, source.duration or None,
+            external_ids=ids, recording_ambiguous=source.recording_ambiguous, warm_preview=False,
         )
         alternatives = [_candidate_payload(value) for value in raw_alternatives if value.get("id") or value.get("video_id")]
         candidate = _candidate_payload(best) if best and (best.get("id") or best.get("video_id")) else None

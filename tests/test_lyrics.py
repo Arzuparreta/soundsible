@@ -852,11 +852,13 @@ def test_deezer_fallback_searches_with_a_plain_query(monkeypatch):
         def json(self):
             return {"data": []}
 
-    def fake_get(url, params, headers, timeout):
+    from shared.providers import deezer
+
+    def fake_get(url, params, timeout):
         seen.update(params)
         return Reply()
 
-    monkeypatch.setattr(lyrics_module.requests, "get", fake_get)
+    monkeypatch.setattr(deezer.session(), "get", fake_get)
     lyrics_module._deezer_search("Artist", "Song (In The World)", 1.0)
     assert seen["q"] == "Artist Song (In The World)"
 

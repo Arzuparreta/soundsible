@@ -152,6 +152,7 @@ def test_feed_returns_cache_hits_immediately(monkeypatch):
     mock_db.get_related_mix.return_value = cached_recs
     mock_db.get_cached_resolution.return_value = None
     monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
+    monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
 
     from shared import related_work
     monkeypatch.setattr(related_work, "instance_db", lambda: mock_db)
@@ -189,6 +190,7 @@ def test_feed_schedules_async_expansion_for_cache_miss(monkeypatch):
     mock_db.get_related_mix.return_value = None  # cache miss
     mock_db.get_cached_resolution.return_value = None
     monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
+    monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
     from shared import related_work
     monkeypatch.setattr(related_work, "instance_db", lambda: mock_db)
 
@@ -217,7 +219,7 @@ def test_feed_schedules_async_expansion_for_cache_miss(monkeypatch):
     assert body["request_id"] != ""
     # The expansion ran inline → yt-dlp was called, result persisted, socketio emitted.
     mock_dl.downloader.get_related_videos.assert_called_once()
-    mock_db.set_related_mix.assert_called_once_with(_VID2, [{"id": "rel1111111", "title": "Related", "channel": "Other"}])
+    mock_db.set_related_mix.assert_called_once_with(_VID2, [{"id": "rel1111111", "title": "Related", "channel": "Other"}], coverage=50)
     fake_sio.assert_called_once()
     emit_args = fake_sio.call_args
     assert emit_args.args[0] == "discover_seed_ready"
@@ -245,6 +247,7 @@ def test_feed_inflight_dedup_does_not_double_extract(monkeypatch):
     mock_db.get_related_mix.return_value = None
     mock_db.get_cached_resolution.return_value = None
     monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
+    monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
 
     # Simulate an already-in-flight future for this video_id.
     from concurrent.futures import Future
@@ -299,6 +302,7 @@ def test_feed_resolves_seed_without_youtube_id_via_resolution_cache(monkeypatch)
     mock_db.get_related_mix.return_value = [{"id": "hit", "title": "Cached Rec"}]
     mock_db.get_cached_resolution.return_value = {"id": _VID4}
     monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
+    monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
 
     client = _make_app().test_client()
     res = client.get("/api/discover/feed?seeds=t1&limit=10")
@@ -326,6 +330,7 @@ def test_warm_endpoint_schedules_expansion_for_misses(monkeypatch):
     mock_db.get_related_mix.return_value = None  # miss
     mock_db.get_cached_resolution.return_value = None
     monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
+    monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
 
     # Inline executor so we can verify the scheduling without real threads.
     from concurrent.futures import Future
@@ -372,9 +377,8 @@ def test_warm_endpoint_auto_selects_when_no_seeds_given(monkeypatch):
     called.assert_called_once()
 
 
-def test_seed_resolution_records_the_running_time_it_was_made_for(monkeypatch):
-    """A seed resolved for its track's running time says so, so a later caller
-    after another cut cannot take the row away from the discovery graph."""
+def test_seed_resolution_stores_candidates_for_other_cuts(monkeypatch):
+    """Store the unscored source cohort so each seed can use its own duration."""
     track = _track("t1", "Song A", "Artist A", youtube_id=None)
     track.duration = 235
     api, mock_dl, _ = _mock_api(LibraryMetadata(version=1, tracks=[track], playlists={}, settings={}))
@@ -385,10 +389,11 @@ def test_seed_resolution_records_the_running_time_it_was_made_for(monkeypatch):
     mock_db = MagicMock()
     mock_db.get_cached_resolution.return_value = None
     monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
+    monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
 
     assert _disc_graph._resolve_seed_yt_id(track) == _VID4
-    stored = mock_db.set_cached_resolution.call_args.args[2]
-    assert stored["id"] == _VID4 and stored["requested_duration"] == 235
+    stored = mock_db.set_youtube_candidates.call_args.args[1]
+    assert stored == mock_dl.downloader.search_match_candidates.return_value
 
 
 def test_a_request_joining_a_running_expansion_is_told_when_it_lands(monkeypatch):
@@ -415,6 +420,7 @@ def test_a_request_joining_a_running_expansion_is_told_when_it_lands(monkeypatch
     mock_db.get_related_mix.return_value = None
     mock_db.get_cached_resolution.return_value = None
     monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
+    monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
     from shared import related_work
     monkeypatch.setattr(related_work, "instance_db", lambda: mock_db)
 
@@ -474,6 +480,7 @@ def test_feed_without_seeds_selects_seeds_and_preserves_empty_seeds_400(monkeypa
     mock_db = MagicMock()
     mock_db.get_related_mix.return_value = cached_recs
     monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
+    monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
 
     with patch("shared.discovery_intelligence.rank_recommendation_rows", side_effect=lambda rows, **kw: rows), \
          patch.object(_disc_graph, "rank_recommendation_rows", side_effect=lambda rows, **kw: rows):
@@ -626,6 +633,7 @@ def test_feed_without_seeds_rotates_and_handles_empty_library(monkeypatch):
     mock_db = MagicMock()
     mock_db.get_related_mix.return_value = [{"id": "rec11111111", "title": "Rec"}]
     monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
+    monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
     monkeypatch.setattr(_disc_graph, "rank_recommendation_rows", lambda rows, source: rows)
 
     client = _make_app().test_client()

@@ -126,13 +126,31 @@ export function savedFromTrack(track: Track): SavedEntry {
  * close a cycle back through the store, and these builders have to stay
  * testable on their own). */
 export function savedFromCatalogItem(item: CatalogItem): SavedEntry {
-  return snapshot(catalogItemKeys(item), item.title, item.artist || item.subtitle || '', {
-    album: item.album,
-    duration: item.duration,
-    thumbnail: item.cover,
-    album_artist: typeof item.raw?.album_artist === 'string' ? item.raw.album_artist : undefined,
-    ...releasePosition(item),
-  });
+  return {
+    ...snapshot(catalogItemKeys(item), item.title, item.artist || item.subtitle || '', {
+      album: item.album,
+      duration: item.duration,
+      thumbnail: item.cover,
+      album_artist: typeof item.raw?.album_artist === 'string' ? item.raw.album_artist : undefined,
+      ...releasePosition(item),
+    }),
+    ...(item.recording_ambiguous ? { recording_ambiguous: true } : {}),
+  };
+}
+
+export function savedRecordingEvidence(entry: SavedEntry) {
+  const namespaces = { deezer: 'deezer_id', isrc: 'isrc', mb: 'musicbrainz_id' } as const;
+  const external_ids: Record<string, string> = {};
+  for (const key of entry.keys) {
+    const separator = key.indexOf(':');
+    if (separator <= 0) continue;
+    const field = namespaces[key.slice(0, separator) as keyof typeof namespaces];
+    if (field && key.slice(separator + 1)) external_ids[field] ??= key.slice(separator + 1);
+  }
+  return {
+    ...(Object.keys(external_ids).length ? { external_ids } : {}),
+    ...(entry.recording_ambiguous ? { recording_ambiguous: true } : {}),
+  };
 }
 
 /** An entry for an online (YouTube) search result. */

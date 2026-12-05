@@ -46,12 +46,9 @@ export interface PlaybackContextDescriptor {
  * is how an album used to lose half its tracks. The context keeps the song in
  * its place instead, and the store matches it shortly before it is needed.
  */
-export interface PendingCatalogReference {
+export type PendingCatalogReference = import('./api').CatalogRecordingQuery & {
   catalogItemId: string;
-  artist: string;
-  title: string;
-  duration?: number;
-}
+};
 
 /** A song a context can be built from: playable, or waiting to be matched. */
 export type ContextTrack = Track & { pendingResolve?: PendingCatalogReference };

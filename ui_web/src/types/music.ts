@@ -99,6 +99,7 @@ export interface SavedEntry {
   year?: number;
   duration?: number;
   thumbnail?: string;
+  recording_ambiguous?: boolean;
   favourite?: boolean;
   /** When the song joined the library — the same date its file carries once
    * downloaded, decided by the engine (`shared/library_dates.py`). */
@@ -200,6 +201,7 @@ export interface CatalogItem {
   track_id?: string | null;
   external_ids?: Record<string, string | number | boolean | null | undefined>;
   attribution_url?: string;
+  recording_ambiguous?: boolean;
   action_state?: CatalogActionState;
   raw?: Partial<Track> & Record<string, unknown>;
 }

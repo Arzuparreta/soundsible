@@ -6,7 +6,8 @@ from __future__ import annotations
 def install(app):
     from flask import jsonify, request
     from gevent import sleep
-    from shared import catalog_search as catalog, deezer_catalog
+    from shared import catalog_search as catalog
+    from shared.providers import deezer
     from shared.downloader.youtube_downloader import YouTubeDownloader
 
     controls = {"partial": True, "delay": False, "status": 0, "resolve_status": 0, "resolve_failures": 0}
@@ -86,9 +87,9 @@ def install(app):
 
     # Only the external provider is synthetic: profile/discography routes,
     # identity normalization, saved mutations and durable job ownership stay real.
-    real_deezer_get = deezer_catalog.deezer_get
+    real_deezer_get = deezer.get
 
-    def provider(path, params=None, timeout=8):
+    def provider(path, params=None, *, timeout=8, **options):
         review = next((name for name, identity in review_albums.items() if path.startswith(f"album/{identity}")), None)
         if review:
             album_id = review_albums[review]
@@ -102,7 +103,7 @@ def install(app):
                 return {"data": [track], "total": 1}
             return {**album, "tracks": {"data": [track]}, "nb_tracks": 1}
         if "910001" not in path and "920001" not in path:
-            return real_deezer_get(path, params, timeout)
+            return real_deezer_get(path, params, timeout=timeout, **options)
         calls.append({"provider": "deezer-profile", "path": path})
         artist = {"id": 910001, "name": "fixture collection artist", "nb_fan": 123}
         album = {"id": 920001, "title": "fixture collection album", "artist": artist,
@@ -123,7 +124,7 @@ def install(app):
             return {"data": [track], "total": 1}
         raise RuntimeError("Unexpected synthetic provider path")
 
-    deezer_catalog.deezer_get = provider
+    deezer.get = provider
     catalog._youtube_search = direct
     catalog._deezer_search = recording
     catalog._musicbrainz_search = musicbrainz

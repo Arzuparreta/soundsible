@@ -19,11 +19,12 @@ from shared.dj_engine import (
 )
 from shared.hardening import rate_limit
 from shared.providers import deezer
+from shared.deezer_catalog import annotate_recording_variants, top_tracks_for_name
 
 from shared import music_candidates, music_plan
 from shared.dj import planning as dj_planning
 from .discovery_bp import discovery_bp
-from .discovery_feed import _build_discovery_feed_body, _deezer_artist_top_rows
+from .discovery_feed import _build_discovery_feed_body
 from .discovery_graph import _resolve_seed_yt_id
 from shared.dj.session import scoped as _dj_scoped
 from shared import work
@@ -39,7 +40,7 @@ def _planner_artist_candidates(seed_artist: str, user_id: str | None, limit: int
     if not seed_artist:
         return []
     try:
-        rows = _deezer_artist_top_rows(seed_artist, max(8, limit * 2))
+        rows = top_tracks_for_name(seed_artist, max(8, limit * 2))
     except Exception as exc:
         logger.info("Listening plan artist pool unavailable for %s: %s", seed_artist, exc)
         return []
@@ -49,7 +50,7 @@ def _planner_artist_candidates(seed_artist: str, user_id: str | None, limit: int
             continue
         artist_row = row.get("artist") if isinstance(row.get("artist"), dict) else {}
         album_row = row.get("album") if isinstance(row.get("album"), dict) else {}
-        title = str(row.get("title_short") or row.get("title") or "").strip()
+        title = str(row.get("title") or row.get("title_short") or "").strip()
         artist = str(artist_row.get("name") or seed_artist).strip()
         if not title or not artist:
             continue
@@ -71,6 +72,7 @@ def _planner_artist_candidates(seed_artist: str, user_id: str | None, limit: int
         })
         if len(seeds) >= max(4, limit):
             break
+    annotate_recording_variants(seeds)
     futures = {
         music_candidates.submit_resolution(music_candidates.resolve_artist_candidate, item, user_id): index
         for index, item in enumerate(seeds)

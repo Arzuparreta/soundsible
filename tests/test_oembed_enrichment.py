@@ -19,6 +19,7 @@ for _module in ("yt_dlp", "mutagen", "mutagen.id3", "mutagen.mp3", "mutagen.flac
         sys.modules[_module] = MagicMock()
 
 from shared.downloader.youtube import web  # noqa: E402
+from shared.memo import Memo  # noqa: E402
 
 VID = "bSnlKl_PoQU"
 
@@ -35,6 +36,7 @@ class _Resp:
 @pytest.fixture(autouse=True)
 def _no_relay(monkeypatch):
     monkeypatch.delenv("SOUNDSIBLE_YT_PROXY", raising=False)
+    monkeypatch.setattr(web, "_creators", Memo(ttl_sec=10))
 
 
 def _patch_session(monkeypatch, fake_get):
@@ -112,3 +114,13 @@ def test_the_session_is_pooled_and_reused():
     assert first is second
     adapter = first.get_adapter("https://www.youtube.com/")
     assert adapter._pool_maxsize >= 8, "a row of lookups runs in parallel"
+
+
+def test_creator_cache_keeps_case_sensitive_video_ids_separate(monkeypatch):
+    creator = MagicMock(side_effect=[_Resp({"author_name": "First"}), _Resp({"author_name": "Second"})])
+    _patch_session(monkeypatch, creator)
+
+    assert web.oembed_creator(VID) == "First"
+    assert web.oembed_creator(VID.swapcase()) == "Second"
+    assert web.oembed_creator(VID) == "First"
+    assert creator.call_count == 2

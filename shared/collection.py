@@ -378,7 +378,7 @@ def entries(conn):
         entry = json.loads(snapshot)
         # Source descriptors are never accepted back as identity evidence.
         entry = {key: entry[key] for key in ('title', 'artist', 'album', 'album_artist', 'thumbnail',
-                 'duration', 'track_number', 'disc_number', 'year') if key in entry}
+                 'duration', 'track_number', 'disc_number', 'year', 'recording_ambiguous') if key in entry}
         entry.update(item_id=item_id, keys=key_index.get(item_id, []),
             added_at=added_at, favourite=bool(favourite))
         if favourited_at:

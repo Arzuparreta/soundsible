@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import shutil
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 _FALSE_ENV_VALUES = {"0", "false", "no", "off"}
@@ -144,3 +147,20 @@ class Cookies:
         if self.browser:
             return ["--cookies-from-browser", self.browser]
         return []
+
+
+def search_cache_key(query: str, cookies: Cookies | None, scope: tuple) -> str:
+    """Partition result sets by provider options without exposing credentials."""
+    cookie_file = cookies.usable_file() if cookies else None
+    cookie_revision = None
+    if cookie_file:
+        try:
+            stat = Path(cookie_file).stat()
+            cookie_revision = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            pass
+    options = [
+        scope, query.strip(), yt_proxy(), force_ipv4(), cookie_file,
+        cookie_revision, cookies.browser if cookies and not cookie_file else None,
+    ]
+    return hashlib.sha256(json.dumps(options).encode()).hexdigest()

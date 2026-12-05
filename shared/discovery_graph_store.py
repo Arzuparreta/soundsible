@@ -10,8 +10,8 @@ import time
 from typing import Any
 
 from shared.database import instance_db
+from shared.artist_aliases import deezer_artist_members, primary_deezer_artist
 from shared.deezer_catalog import (
-    DEEZER_ARTIST_SEARCH_LIMIT,
     literal_artist_key,
     main_contributors,
     select_artist_matches,
@@ -63,7 +63,7 @@ def _parse_release_date(value: object) -> datetime.date | None:
 
 
 def _node_from_deezer_row(row: dict[str, Any], *, now: int) -> dict[str, Any] | None:
-    aid = str(row.get("id") or "").strip()
+    aid = primary_deezer_artist(str(row.get("id") or "").strip())
     name = str(row.get("name") or "").strip()
     if not aid.isdigit() or not name:
         return None
@@ -88,7 +88,7 @@ def resolve_artist_node(
     """Resolve an artist name or Deezer ID using instance.db first, then Deezer."""
     now_ts = int(now if now is not None else time.time())
     db = instance_db()
-    clean_id = str(deezer_id or "").strip()
+    clean_id = primary_deezer_artist(str(deezer_id or "").strip())
     clean_name = str(name or "").strip()
     lit = literal_artist_key(clean_name)
     folded = fold_text(clean_name)
@@ -115,7 +115,12 @@ def resolve_artist_node(
 
     cached = db.find_graph_node_by_literal(lit)
     if cached:
-        return cached
+        cached_id = str(cached["deezer_artist_id"])
+        primary = primary_deezer_artist(cached_id)
+        if primary == cached_id:
+            return cached
+        return resolve_artist_node(clean_name, deezer_id=primary, deadline=deadline, now=now_ts)
+
 
     if deadline is not None:
         remaining = deadline - time.monotonic()
@@ -126,19 +131,10 @@ def resolve_artist_node(
         timeout = 5.0
 
     try:
-        response = deezer.get(
-            "search/artist",
-            {"q": clean_name, "limit": DEEZER_ARTIST_SEARCH_LIMIT},
-            timeout=timeout,
-        )
+        rows = deezer.search_artists(clean_name, timeout=timeout)
     except deezer.DeezerQuotaError:
         raise
     except Exception:
-        return None
-    if not isinstance(response, dict) or response.get("error"):
-        return None
-    rows = response.get("data")
-    if not isinstance(rows, list):
         return None
     valid = [r for r in rows if isinstance(r, dict) and str(r.get("id") or "").strip().isdigit()]
     exact = select_artist_matches(clean_name, valid, fans_key="nb_fan")
@@ -167,7 +163,7 @@ def sync_related_artists(
     seen: set[str] = set()
 
     for node in seed_nodes:
-        aid = str(node.get("deezer_artist_id") or "").strip()
+        aid = primary_deezer_artist(str(node.get("deezer_artist_id") or "").strip())
         if not aid.isdigit() or aid in seen:
             continue
         seen.add(aid)
@@ -186,28 +182,25 @@ def sync_related_artists(
             timeout = 5.0
         synced += 1
         try:
-            response = deezer.get(f"artist/{aid}/related", {"limit": 20}, timeout=timeout)
+            rows = deezer.related_artists(aid, timeout=timeout)
         except deezer.DeezerQuotaError:
             failed = True
             break
         except Exception:
             failed = True
             continue
-        if not isinstance(response, dict) or response.get("error"):
-            failed = True
-            continue
-        raw_rows = response.get("data")
-        rows = [r for r in raw_rows if isinstance(r, dict)] if isinstance(raw_rows, list) else []
         target_nodes: list[dict[str, Any]] = []
         edges: list[tuple[str, int, float]] = []
         rank_pos = 0
+        targets_seen = {aid}
         for row in rows:
             target = _node_from_deezer_row(row, now=now_ts)
             if not target:
                 continue
             tid = target["deezer_artist_id"]
-            if tid == aid:
+            if tid in targets_seen:
                 continue
+            targets_seen.add(tid)
             rank_pos += 1
             target_nodes.append(target)
             weight = _PROVIDER_WEIGHTS["deezer"] / math.log2(1.0 + rank_pos)
@@ -216,6 +209,28 @@ def sync_related_artists(
             db.upsert_graph_nodes(target_nodes, now=now_ts)
         db.replace_similarity_edges(aid, "deezer", edges, now_ts)
     return failed
+
+
+def related_artist_rows(
+    artist_id: str, limit: int, *, timeout: float = 3,
+    node: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Reuse fresh Deezer graph evidence for recommendation consumers."""
+    artist_id = primary_deezer_artist(artist_id)
+    db = instance_db()
+    node = node or db.get_graph_nodes_by_ids([artist_id]).get(artist_id)
+    synced = int(node.get("related_synced_at") or 0) if node else 0
+    if synced and time.time() - synced <= _RELATED_TTL_SEC:
+        edges = db.get_similarity_edges_for_sources([artist_id], providers=["deezer"])
+        edges.sort(key=lambda edge: edge["rank_pos"])
+        ids = [str(edge["target_artist_id"]) for edge in edges[:limit]]
+        peers = db.get_graph_nodes_by_ids(ids)
+        if all(peer in peers for peer in ids):
+            return [
+                {"id": peer, "name": peers[peer]["name"], "picture": peers[peer]["picture_url"]}
+                for peer in ids
+            ]
+    return deezer.related_artists(artist_id, limit, timeout=timeout)
 
 
 def project_youtube_mix_edges(
@@ -659,21 +674,34 @@ def load_artist_discography(
 ) -> list[dict]:
     """Read the full provider response shared by artist pages and release rails."""
     db = instance_db()
+    artist_id = primary_deezer_artist(artist_id)
+    members = deezer_artist_members(artist_id)
     now_ts = int(time.time() if now is None else now)
     snapshot = db.get_artist_discography(artist_id)
     if snapshot and now_ts - snapshot[0] <= ttl_sec:
-        if owner_name:
-            db.mark_artist_discography_synced(artist_id, snapshot[0])
-        return snapshot[1]
+        # Legacy snapshots carry no member evidence. Refresh a linked artist
+        # immediately so an existing cache cannot hide the newly linked records.
+        if len(members) == 1 or any(row.get("_artist_sources") == list(members) for row in snapshot[1]):
+            if owner_name:
+                db.mark_artist_discography_synced(artist_id, snapshot[0])
+            return snapshot[1]
 
-    # The provider coalesces concurrent requests with the same path and params.
-    from shared import deezer_catalog
-
-    response = deezer_catalog.deezer_get(f"artist/{artist_id}/albums", {"limit": 100}, timeout=timeout)
-    raw_rows = response.get("data")
-    if response.get("error") or not isinstance(raw_rows, list):
-        raise ValueError("Invalid Deezer artist discography")
-    rows = [row for row in raw_rows if isinstance(row, dict)]
+    deadline = time.monotonic() + timeout
+    by_album: dict[str, dict] = {}
+    for member in members:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("Deezer discography request budget exhausted")
+        response = deezer.artist_releases(member, timeout=remaining)
+        raw_rows = response.get("data")
+        if response.get("error") or not isinstance(raw_rows, list):
+            raise ValueError("Invalid Deezer artist discography")
+        for row in raw_rows:
+            if isinstance(row, dict) and row.get("id"):
+                by_album.setdefault(str(row["id"]), row)
+    rows = list(by_album.values())
+    if len(members) > 1 and rows:
+        rows[0] = {**rows[0], "_artist_sources": list(members)}
     releases = []
     for row in rows:
         album_id = str(row.get("id") or "").strip()
@@ -715,7 +743,7 @@ def sync_artist_releases(
     seen: set[str] = set()
 
     for node in artist_nodes:
-        aid = str(node.get("deezer_artist_id") or "").strip()
+        aid = primary_deezer_artist(str(node.get("deezer_artist_id") or "").strip())
         owner_name = str(node.get("name") or "").strip()
         if not aid.isdigit() or aid in seen:
             continue
@@ -769,7 +797,7 @@ def _resolve_album_credit(
     else:
         timeout = 4.0
     try:
-        album = deezer.get(f"album/{album_id}", timeout=timeout)
+        album = deezer.album(album_id, timeout=timeout)
     except Exception:
         return fallback
     names = [name for _, name in main_contributors(album)] if isinstance(album, dict) else []

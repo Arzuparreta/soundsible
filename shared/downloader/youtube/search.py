@@ -15,6 +15,7 @@ from itertools import islice
 
 import yt_dlp
 
+from shared.memo import Memo
 from shared.music_identity import youtube_music_metadata
 from shared.resolution_confidence import best_candidate
 from shared.text_utils import identity_key
@@ -166,6 +167,7 @@ def _search_row(entry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         "duration": entry.get("duration") or 0,
         "thumbnail": thumbnail(entry, thumbnail_url(video_id)),
         "webpage_url": webpage_url,
+        **({"album": entry["album"]} if entry.get("album") else {}),
         "channel": creator,
         **music_fields(entry, creator),
     }
@@ -205,6 +207,13 @@ def _enrich_missing_creators(items: List[Dict[str, Any]]) -> None:
                 item["artist"] = creator
                 item["channel"] = creator
                 item.update(youtube_music_metadata(item))
+
+
+def enrich_creators(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Decorate a response without mutating its shared provider evidence."""
+    rows = [dict(item) for item in items]
+    _enrich_missing_creators(rows)
+    return rows
 
 
 def search_youtube(
@@ -255,6 +264,30 @@ def search_youtube(
     return out
 
 
+_search_results: Memo[list[dict[str, Any]]] = Memo(
+    ttl_sec=180, negative_ttl_sec=20, maxsize=256,
+)
+
+
+def search_cached(
+    query: str, cookies: Cookies, max_results: int, use_ytmusic: bool, enrich_missing: bool,
+) -> list[dict[str, Any]]:
+    """Reuse the public search cohort across Browse, Search and resolution."""
+    from .ytdlp import search_cache_key
+
+    if not query.strip():
+        return []
+    coverage = max(25, max_results) if not use_ytmusic else max_results
+    key = search_cache_key(query, None if use_ytmusic else cookies, ("search", coverage, use_ytmusic))
+    check()
+    rows = _search_results.resolve(
+        key, lambda: search_youtube(
+            query, cookies, max_results=coverage, use_ytmusic=use_ytmusic, enrich_missing=False,
+        ),
+    )[:max_results]
+    return enrich_creators(rows) if use_ytmusic and enrich_missing else [dict(row) for row in rows]
+
+
 def search_match_candidates(
     artist: str, title: str, cookies: Cookies, max_results: int = 8
 ) -> List[Dict[str, Any]]:
@@ -271,20 +304,14 @@ def search_match_candidates(
     query = f"{title} {artist}".strip()
     if not query:
         return []
-    rows = search_youtube(
-        query,
-        cookies,
-        max_results=max_results,
-        use_ytmusic=False,
-        enrich_missing=False,
-    )
+    rows = search_cached(query, cookies, max_results, use_ytmusic=False, enrich_missing=False)
     if not rows and artist and title:
         # Some full song queries return an empty videos search even though the
         # official upload exists (e.g. Robe's "Por Ser un Pervertido"). Music
         # search is independent. Pay its enrichment cost only on this miss,
         # then recover real lengths for at most three plausible candidates.
         # Never invent a duration from the catalog to inflate confidence.
-        music = search_youtube(query, cookies, max_results=max_results, use_ytmusic=True)
+        music = search_cached(query, cookies, max_results, use_ytmusic=True, enrich_missing=True)
         _, _, _, ranked = best_candidate(artist, title, None, music, top_n=3)
         plausible = []
         for row in ranked:
@@ -385,7 +412,7 @@ def get_related_videos(
                 artist = str(raw_artist).strip() if isinstance(raw_artist, str) else ""
             query = f"{title} {artist}".strip()
             if query:
-                results = search_youtube(
+                results = search_cached(
                     query,
                     cookies,
                     max_results=max_results,

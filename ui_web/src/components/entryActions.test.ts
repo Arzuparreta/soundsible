@@ -49,7 +49,7 @@ describe('mobile entry menus', () => {
     list[0].onSelect(); expect(store.actions.toggleSaved).toHaveBeenCalledWith(entry);
     list[1].onSelect(); expect(store.actions.downloadSaved).toHaveBeenCalledWith(entry);
     list[4].onSelect(); expect(openPlayOnDevice).toHaveBeenCalledWith(expect.objectContaining({ source: 'preview',
-      originKeys: entry.keys, pendingResolve: { catalogItemId: 'deezer:42', artist: 'Artist', title: 'Unresolved song', duration: undefined } }));
+      originKeys: entry.keys, pendingResolve: { catalogItemId: 'deezer:42', artist: 'Artist', title: 'Unresolved song', duration: undefined, external_ids: { deezer_id: '42' } } }));
   });
   it('queues an unresolved catalogue row as a pending song, through the same queue pair as a library song', () => {
     const item = { id: 'deezer:42', title: 'Unresolved song', artist: 'Artist', source: 'deezer', type: 'track' } as const;
@@ -105,7 +105,7 @@ describe('mobile entry menus', () => {
       ['trackActions.lessFromArtist', false],
     ]);
     list[6].onSelect();
-    await vi.waitFor(() => expect(store.resolveCatalogItem).toHaveBeenCalledWith({ artist: 'Artist', title: 'Unresolved song', duration: undefined }, undefined));
+    await vi.waitFor(() => expect(store.resolveCatalogItem).toHaveBeenCalledWith({ artist: 'Artist', title: 'Unresolved song', duration: undefined, external_ids: { deezer_id: "42", deezer_artist_id: "77", isrc: "USRC17607839" } }, undefined));
     await vi.waitFor(() => expect(store.actions.startRadio).toHaveBeenCalledWith(expect.objectContaining({ id: 'dQw4w9WgXcQ' })));
     list[8].onSelect();
     expect(store.sendDiscoveryNotInterested).toHaveBeenCalledWith(

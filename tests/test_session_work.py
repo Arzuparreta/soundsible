@@ -395,23 +395,26 @@ def test_related_extraction_is_shared_across_dj_and_discover_and_cached_once(mon
     monkeypatch.setattr(related_work, "executor", executor)
     started, release = threading.Event(), threading.Event()
 
-    def extract():
+    def extract(video_id, *, max_results, enrich):
         started.set()
         assert release.wait(3)
         work.check()
         return [{"id": "related0001"}]
 
+    get_downloader = Mock()
+    get_downloader.return_value.downloader.get_related_videos.side_effect = extract
+
     dj = work.owner("dj", 1)
     try:
         with work.using(dj):
-            first = related_work.submit("candidate01", extract)
+            first = related_work.submit("candidate01", get_downloader)
         assert started.wait(3)
         second = related_work.submit("candidate01", Mock(side_effect=AssertionError("duplicate provider call")))
         assert first is second
         dj.close()
         release.set()
         assert second.result(3) == [{"id": "related0001"}]
-        db.set_related_mix.assert_called_once_with("candidate01", [{"id": "related0001"}])
+        db.set_related_mix.assert_called_once_with("candidate01", [{"id": "related0001"}], coverage=50)
     finally:
         release.set()
         executor.pool.shutdown()

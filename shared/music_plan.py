@@ -159,15 +159,13 @@ def build_music_plan(data: dict, *, feed_body, resolve_seed_youtube_id) -> tuple
     related_error = False
     if validate_youtube_video_id(seed_youtube_id):
         try:
-            raw_related = instance_db().get_related_mix(seed_youtube_id)
+            from shared.related_work import MIX_LIMIT, submit
+
+            requested = min(MIX_LIMIT, max(25, limit * 3))
+            raw_related = instance_db().get_related_mix(seed_youtube_id, limit=requested)
             if raw_related is None:
-                dl = api["get_downloader"](open_browser=False)
-                raw_related = dl.downloader.get_related_videos(
-                    seed_youtube_id,
-                    max_results=max(25, limit * 3),
-                    enrich=False,
-                )
-                instance_db().set_related_mix(seed_youtube_id, raw_related)
+                raw_related = submit(seed_youtube_id, api["get_downloader"]).result()
+            raw_related = raw_related[:requested]
             source = intent if intent in {"radio", "auto_mode"} else "autoplay"
             related = [
                 candidate

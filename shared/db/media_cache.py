@@ -79,7 +79,35 @@ class MediaCache:
             cursor = conn.execute("DELETE FROM stream_url_cache WHERE expires_at <= ?", (time.time(),))
             return cursor.rowcount or 0
 
-    # Note: Youtube resolution cache
+    def get_youtube_candidates(self, query_key: str) -> Optional[list]:
+        with self._get_connection() as conn:
+            row = conn.execute(
+                "SELECT results_json FROM youtube_candidate_cache WHERE query_key = ? AND expires_at > ?",
+                (query_key, int(time.time())),
+            ).fetchone()
+        if row:
+            try:
+                rows = json.loads(row[0])
+                return rows if isinstance(rows, list) and all(isinstance(item, dict) for item in rows) else None
+            except ValueError:
+                return None
+        return None
+
+    def set_youtube_candidates(self, query_key: str, rows: list) -> None:
+        now = int(time.time())
+        ttl = 7 * 86400 if rows else 30
+        with self._get_connection() as conn:
+            conn.execute("DELETE FROM youtube_candidate_cache WHERE expires_at <= ?", (now,))
+            conn.execute(
+                """INSERT INTO youtube_candidate_cache (query_key, results_json, expires_at)
+                   VALUES (?, ?, ?)
+                   ON CONFLICT(query_key) DO UPDATE SET
+                       results_json=excluded.results_json, expires_at=excluded.expires_at""",
+                (query_key, json.dumps(rows), now + ttl),
+            )
+
+    # Legacy winner cache. New callers persist provider evidence instead.
+
 
     def get_cached_resolution(self, artist: str, title: str) -> Optional[Dict[str, Any]]:
         """Fetch a cached YouTube resolution by artist and title."""
@@ -163,7 +191,7 @@ class MediaCache:
     _RELATED_MIX_TTL_SEC = 7 * 24 * 3600
     _RELATED_MIX_EMPTY_TTL_SEC = 15 * 60
 
-    def get_related_mix(self, video_id: str) -> Optional[list]:
+    def get_related_mix(self, video_id: str, *, limit: int = 0) -> Optional[list]:
         """Return cached related-mix results for a seed video id, or None if
         missing or expired (15 minutes for empty results, 7 days otherwise). Results are returned as a parsed
         list (the same shape `get_related_videos` produces). The TTL check is
@@ -177,9 +205,11 @@ class MediaCache:
                 """
                 SELECT results_json FROM related_mix_cache
                 WHERE video_id = ?
+                  AND (coverage >= ? OR (coverage = 0 AND
+                       CASE WHEN json_valid(results_json) THEN json_array_length(results_json) ELSE 0 END >= ?))
                   AND last_updated >= datetime('now', (CASE WHEN results_json = '[]' THEN ? ELSE ? END) || ' seconds')
                 """,
-                (video_id, -self._RELATED_MIX_EMPTY_TTL_SEC, -cutoff),
+                (video_id, limit, limit, -self._RELATED_MIX_EMPTY_TTL_SEC, -cutoff),
             ).fetchone()
             if not row:
                 return None
@@ -188,7 +218,7 @@ class MediaCache:
             except Exception:
                 return None
 
-    def get_related_mixes(self, video_ids: Iterable[str]) -> Dict[str, list]:
+    def get_related_mixes(self, video_ids: Iterable[str], *, limit: int = 0) -> Dict[str, list]:
         """Cached related mixes for several seeds, in one query.
 
         The feed and the Auto Mode planner both look up a handful of seeds in a
@@ -210,9 +240,11 @@ class MediaCache:
                     f"""
                     SELECT video_id, results_json FROM related_mix_cache
                     WHERE video_id IN ({placeholders})
+                      AND (coverage >= ? OR (coverage = 0 AND
+                           CASE WHEN json_valid(results_json) THEN json_array_length(results_json) ELSE 0 END >= ?))
                       AND last_updated >= datetime('now', (CASE WHEN results_json = '[]' THEN ? ELSE ? END) || ' seconds')
                     """,
-                    (*batch, -self._RELATED_MIX_EMPTY_TTL_SEC, -cutoff),
+                    (*batch, limit, limit, -self._RELATED_MIX_EMPTY_TTL_SEC, -cutoff),
                 ).fetchall()
                 for row in rows:
                     try:
@@ -221,7 +253,7 @@ class MediaCache:
                         continue
         return found
 
-    def set_related_mix(self, video_id: str, results: list) -> None:
+    def set_related_mix(self, video_id: str, results: list, *, coverage: int = 0) -> None:
         """Persist related-mix results for a seed video id (upsert). Empty
         results expire after 15 minutes so transient provider failures recover."""
         if not validate_youtube_video_id(video_id) or not isinstance(results, list):
@@ -232,13 +264,14 @@ class MediaCache:
             try:
                 conn.execute(
                     """
-                    INSERT INTO related_mix_cache (video_id, results_json, last_updated)
-                    VALUES (?, ?, CURRENT_TIMESTAMP)
+                    INSERT INTO related_mix_cache (video_id, results_json, coverage, last_updated)
+                    VALUES (?, ?, ?, CURRENT_TIMESTAMP)
                     ON CONFLICT(video_id) DO UPDATE SET
                         results_json=excluded.results_json,
+                        coverage=excluded.coverage,
                         last_updated=CURRENT_TIMESTAMP
                     """,
-                    (video_id, payload),
+                    (video_id, payload, coverage),
                 )
                 conn.execute("COMMIT")
             except Exception as e:

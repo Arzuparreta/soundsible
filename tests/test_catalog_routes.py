@@ -575,19 +575,19 @@ def test_the_record_deezer_names_leads_over_songs_that_only_carry_its_name(monke
 def test_album_search_measures_only_the_best_matching_record(monkeypatch, quota_exceeded):
     calls = []
 
-    def rows(path, params=None, **kwargs):
+    def get(path, params=None, **kwargs):
         calls.append(path)
         if path == "search/album":
-            return [
+            return {"data": [
                 {"id": 7, "title": "Something Else", "artist": {"id": 1, "name": "A"}},
                 {"id": 9, "title": "Kind of Blue (Remastered)", "artist": {"id": 2, "name": "Miles Davis"}},
                 {"id": 8, "title": "Kind Of Blue", "artist": {"id": 2, "name": "Miles Davis"}},
-            ]
+            ]}
         if quota_exceeded:
             raise catalog_search.deezer.DeezerQuotaError(path)
-        return [{"rank": 700000}, {"rank": 12}]
+        return {"data": [{"rank": 700000}, {"rank": 12}]}
 
-    monkeypatch.setattr(catalog_search.deezer, "rows", rows)
+    monkeypatch.setattr(catalog_search.deezer, "get", get)
     albums = _REAL_ALBUM_SEARCH("kind of blue", 10)
 
     assert calls == ["search/album", "album/8/tracks"]
@@ -870,11 +870,7 @@ def test_resolve_candidates_warms_preview_stream_cache_for_best_id(monkeypatch, 
     fake_dl.downloader.get_resolved_stream.assert_not_called()
 
 
-def test_resolve_candidates_skips_warm_on_db_cache_hit(monkeypatch, tmp_path):
-    """When resolution is already cached in the DB, the resolve short-circuits
-    and must NOT trigger an extra yt-dlp call — the warm is a cold-path-only
-    optimization. The first click falls back to the playback cold path, which
-    is fine and self-warms on its own."""
+def test_resolve_candidates_reuses_a_legacy_video_without_provider_search(monkeypatch, tmp_path):
     catalog_routes.catalog_resolution._resolutions.clear()
     fake_db = MagicMock()
     cached_row = {
@@ -899,7 +895,7 @@ def test_resolve_candidates_skips_warm_on_db_cache_hit(monkeypatch, tmp_path):
     )
 
     assert best["id"] == "cachedvideo_01"
-    fake_api["get_downloader"].assert_not_called()
+    fake_api["get_downloader"].return_value.downloader.search_match_candidates.assert_not_called()
 
 
 # ── Artist & Album profile endpoint tests ──────────────────────────────────
@@ -1132,7 +1128,7 @@ def test_album_endpoint_with_deezer_id(monkeypatch):
 def test_album_endpoint_by_name(monkeypatch):
     metadata = LibraryMetadata(version=1, tracks=[], playlists={}, settings={})
     monkeypatch.setattr(catalog_search, "engine_api", lambda: _fake_api(metadata))
-    monkeypatch.setattr(catalog_routes, "_resolve_album_deezer_id", lambda name, artist: "201")
+    monkeypatch.setattr(catalog_routes, "_resolve_album_deezer_id", lambda name, artist, artist_id="": "201")
 
     def mock_album_profile(album_id, library_keys=None):
         return {
@@ -1155,7 +1151,7 @@ def test_album_endpoint_by_name(monkeypatch):
 def test_album_endpoint_not_in_deezer(monkeypatch):
     metadata = LibraryMetadata(version=1, tracks=[_track_full("local-1", "Local Track", "Oliver Heldens", "Local Album")], playlists={}, settings={})
     monkeypatch.setattr(catalog_search, "engine_api", lambda: _fake_api(metadata))
-    monkeypatch.setattr(catalog_routes, "_resolve_album_deezer_id", lambda name, artist: None)
+    monkeypatch.setattr(catalog_routes, "_resolve_album_deezer_id", lambda name, artist, artist_id="": None)
 
     body = _make_app().test_client().get("/api/catalog/album?name=Local+Album&artist=Oliver+Heldens").get_json()
 
@@ -1202,7 +1198,7 @@ def test_artist_releases_partition_by_record_type(monkeypatch):
             ]
         }
 
-    monkeypatch.setattr(catalog_routes.deezer_catalog, "deezer_get", fake_get)
+    monkeypatch.setattr(catalog_routes.deezer, "get", fake_get)
 
     out = catalog_routes._deezer_artist_releases("27")
 
@@ -1214,8 +1210,8 @@ def test_artist_releases_partition_by_record_type(monkeypatch):
 
 def test_artist_releases_treats_unknown_record_type_as_album(monkeypatch):
     monkeypatch.setattr(
-        catalog_routes.deezer_catalog,
-        "deezer_get",
+        catalog_routes.deezer,
+        "get",
         lambda path, params=None, timeout=8: {"data": [_deezer_album_row("9", "Odd One", "compilation")]},
     )
 
@@ -1229,8 +1225,8 @@ def test_artist_releases_omit_track_count(monkeypatch):
     """artist/<id>/albums carries no nb_tracks, so no track_count is emitted
     rather than a hardcoded 0 that the UI would render as a blank count."""
     monkeypatch.setattr(
-        catalog_routes.deezer_catalog,
-        "deezer_get",
+        catalog_routes.deezer,
+        "get",
         lambda path, params=None, timeout=8: {"data": [_deezer_album_row("1", "Real Album", "album")]},
     )
 
@@ -1277,8 +1273,8 @@ def test_iso_release_date_rejects_invalid_calendar_dates(monkeypatch):
     assert catalog_routes._iso_release_date("2024-02-29") == "2024-02-29"
 
     monkeypatch.setattr(
-        catalog_routes.deezer_catalog,
-        "deezer_get",
+        catalog_routes.deezer,
+        "get",
         lambda path, params=None, timeout=8: {
             "data": [
                 _deezer_album_row("1", "Bogus Date", "album", "2024-99-99"),
@@ -1320,7 +1316,7 @@ def test_album_profile_exposes_metadata_and_duration_fallback(monkeypatch):
             }
         raise AssertionError(path)
 
-    monkeypatch.setattr(catalog_routes.deezer_catalog, "deezer_get", fake_get)
+    monkeypatch.setattr(catalog_routes.deezer, "get", fake_get)
 
     profile = catalog_routes._deezer_album_profile("555")
 
@@ -1367,7 +1363,7 @@ def test_album_profile_credits_all_main_contributors_and_omits_more_by_artist(mo
             }
         raise AssertionError(path)
 
-    monkeypatch.setattr(catalog_routes.deezer_catalog, "deezer_get", fake_get)
+    monkeypatch.setattr(catalog_routes.deezer, "get", fake_get)
 
     body = _make_app().test_client().get(
         "/api/catalog/album?name=Midnight+Jazz+Confidential&artist=Ennio+Morricone&deezer_id=1126150202"
@@ -1404,7 +1400,7 @@ def test_album_profile_omits_artist_deezer_id_for_various_artists_5080(monkeypat
             return {"total": 0, "data": []}
         raise AssertionError(path)
 
-    monkeypatch.setattr(catalog_routes.deezer_catalog, "deezer_get", fake_get)
+    monkeypatch.setattr(catalog_routes.deezer, "get", fake_get)
 
     body = _make_app().test_client().get("/api/catalog/album?name=Cinema+Sampler&deezer_id=777").get_json()
 
@@ -1694,8 +1690,8 @@ def test_select_artist_matches_separates_homonyms_from_diacritic_variants():
 def test_resolve_artist_id_uses_limit_25_and_caps_candidates_to_8(monkeypatch):
     asked = []
 
-    def fake_search(name, limit=10):
-        asked.append((name, limit))
+    def fake_search(name):
+        asked.append(name)
         return [
             {"deezer_id": str(i), "name": "Halo", "picture": "", "nb_fans": 100 - i, "nb_album": 1}
             for i in range(15)
@@ -1704,13 +1700,13 @@ def test_resolve_artist_id_uses_limit_25_and_caps_candidates_to_8(monkeypatch):
     monkeypatch.setattr(catalog_routes.deezer_catalog, "_artist_search", fake_search)
     resolved, candidates = catalog_routes.deezer_catalog.resolve_artist_id("Halo")
 
-    assert asked == [("Halo", 25)]
+    assert asked == ["Halo"]
     assert resolved == "0"
     assert len(candidates) == 8
     assert [c["deezer_id"] for c in candidates] == [str(i) for i in range(1, 9)]
 
 
-def test_resolve_artist_id_approximate_fallback_only_considers_top_10(monkeypatch):
+def test_resolve_artist_id_does_not_assign_a_profile_from_a_fuzzy_name(monkeypatch):
     fuzzy_rows = [
         {"deezer_id": "top-fuzzy", "name": "Daft Punk feat. Friends", "picture": "", "nb_fans": 500, "nb_album": 1},
         *[
@@ -1723,7 +1719,8 @@ def test_resolve_artist_id_approximate_fallback_only_considers_top_10(monkeypatc
 
     resolved, candidates = catalog_routes.deezer_catalog.resolve_artist_id("Daft Punk")
 
-    assert resolved == "top-fuzzy"
+    assert resolved is None
+    assert candidates[0]["deezer_id"] == "top-fuzzy"
     assert all(c["deezer_id"] != "tail-mega" for c in candidates)
 
 
@@ -1734,7 +1731,7 @@ def test_resolve_album_id_matches_across_diacritics(monkeypatch):
         {"id": 3, "title": "Sólo pienso en ti", "artist": {"name": "Victor Manuel"}},
     ]
     asked = []
-    monkeypatch.setattr(catalog_routes.deezer_catalog, "deezer_get", lambda path, params=None, timeout=8: asked.append((path, params)) or {"data": rows})
+    monkeypatch.setattr(catalog_routes.deezer, "get", lambda path, params=None, timeout=8: asked.append((path, params)) or {"data": rows})
 
     assert catalog_routes._resolve_album_deezer_id("Solo pienso en ti", "Víctor Manuel") == "3"
     # A plain album search: the field syntax finds nothing any more.
@@ -1746,10 +1743,10 @@ def test_resolve_album_id_prefers_the_artists_own_album(monkeypatch):
         {"id": 7, "title": "Loud", "artist": {"name": "Somebody Else"}},
         {"id": 8, "title": "Loud", "artist": {"name": "Rihanna"}},
     ]
-    monkeypatch.setattr(catalog_routes.deezer_catalog, "deezer_get", lambda path, params=None, timeout=8: {"data": rows})
+    monkeypatch.setattr(catalog_routes.deezer, "get", lambda path, params=None, timeout=8: {"data": rows})
 
     assert catalog_routes._resolve_album_deezer_id("Loud", "Rihanna") == "8"
-    assert catalog_routes._resolve_album_deezer_id("Loud", "") == "7"
+    assert catalog_routes._resolve_album_deezer_id("Loud", "") is None
 
 
 def test_resolve_album_id_takes_the_artists_edition_over_a_tribute(monkeypatch):
@@ -1758,7 +1755,7 @@ def test_resolve_album_id_takes_the_artists_edition_over_a_tribute(monkeypatch):
         {"id": 2, "title": "Abbey Road (2019 Mix)", "artist": {"name": "The Beatles"}},
         {"id": 3, "title": "Abbey Road", "artist": {"name": "The Beatles Complete On Ukulele"}},
     ]
-    monkeypatch.setattr(catalog_routes.deezer_catalog, "deezer_get", lambda path, params=None, timeout=8: {"data": rows})
+    monkeypatch.setattr(catalog_routes.deezer, "get", lambda path, params=None, timeout=8: {"data": rows})
 
     assert catalog_routes._resolve_album_deezer_id("Abbey Road", "The Beatles") == "1"
 
@@ -1985,11 +1982,10 @@ def _long_album(monkeypatch, *, tracks_fail: bool = False):
             if tracks_fail:
                 raise RuntimeError("deezer down")
             start = int(params["index"])
-            return {"data": listing[start:start + int(params["limit"])], "total": len(listing)}
+            return {"data": listing[start:start + min(20, int(params["limit"]))], "total": len(listing)}
         raise AssertionError(path)
 
-    monkeypatch.setattr(catalog_routes.deezer_catalog, "deezer_get", fake_get)
-    monkeypatch.setattr(catalog_routes, "_ALBUM_TRACKS_PAGE", 20)
+    monkeypatch.setattr(catalog_routes.deezer, "get", fake_get)
     return calls
 
 
