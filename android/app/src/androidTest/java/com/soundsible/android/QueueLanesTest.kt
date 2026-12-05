@@ -105,7 +105,7 @@ class QueueLanesTest {
                 val ui = SharedUi(scenario)
                 ui.openPlayer(); ui.tapInPlayer("Queue")
                 val requests = "${ui.player()}?.querySelector('[data-section=manual]')"
-                val clear = "Array.from(($requests)?.querySelectorAll('button')??[]).find(b=>__ui.visible(b)&&b.textContent.trim()==='Clear requests')"
+                val clear = "Array.from(($requests)?.querySelectorAll('button')??[]).find(b=>__ui.visible(b)&&b.getAttribute('aria-label')==='Clear requests')"
                 waitFor("!!($clear)&&!($clear).disabled")
                 web.evaluate(scenario, "($clear).click()")
                 waitFor("window.__lanes.items.length===3&&!($requests)")

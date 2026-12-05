@@ -150,8 +150,8 @@ class DevicesUiTest {
                 // Queue entries are named by queue_id.
                 ui.openPlayer(); ui.tapInPlayer("Queue")
                 // The second entry is the first one after the current song.
-                waitFor("!!document.querySelector('[data-player-surface-open] [data-card-expand]')")
-                ui.eval("document.querySelector('[data-player-surface-open] [data-card-expand]').click()")
+                waitFor("!!document.querySelector('[data-player-surface-open] [data-row-disclosure]')")
+                ui.eval("document.querySelector('[data-player-surface-open] [data-row-disclosure]').click()")
                 val peerSecond = "Array.from(document.querySelectorAll('[data-player-surface-open] [data-music-list-row]')).filter(r=>__ui.visible(r))[0]"
                 waitFor("!!$peerSecond")
                 web.evaluate(scenario, "$peerSecond.querySelector('[data-row-main]').click()")

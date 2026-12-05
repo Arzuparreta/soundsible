@@ -118,3 +118,14 @@ button.main::after, a.main::after, .linkedTitle::after { content: ""; position: 
 
 /* A row without artwork shows its marks on their own. */
 .status { flex: none; display: grid; place-items: center; color: var(--accent-ink); pointer-events: none; }
+
+.disclosure {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--ink-secondary);
+}
+
+.main[aria-expanded='true'] .disclosure {
+  transform: rotate(180deg);
+}

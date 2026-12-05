@@ -12,7 +12,7 @@ test('native touches release list scrolling and retain player pull-down dismissa
   await openMiniPlayer(page, /Canción de biblioteca 320/);
   await page.locator('[data-player-surface-open] [data-compact-list-toggle]').tap();
   const surface = page.locator('[data-player-surface-open]');
-  const body = surface.locator('[data-now-playing-tile="queue"] section[data-section="manual"] [data-section-rows]');
+  const body = surface.locator('[data-now-playing-tile="queue"] [data-player-list-scroll]');
   await expect(body).toBeVisible();
   await expect(surface.locator('[data-now-playing-tile="queue"]')).not.toHaveAttribute('inert', '');
   await expect.poll(() => body.evaluate(element => Math.abs(element.closest('[data-now-playing-tile]')!.getBoundingClientRect().left

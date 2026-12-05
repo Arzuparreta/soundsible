@@ -38,8 +38,8 @@ class PendingQueueMenuTest {
                 ui.dismiss()
                 ui.tapInPlayer("Queue")
                 // What follows is the selection's continuation, listed when its card is opened.
-                ui.waitFor("document.querySelector('[data-player-surface-open] [data-card-expand]')")
-                ui.eval("document.querySelector('[data-player-surface-open] [data-card-expand]').click()")
+                ui.waitFor("document.querySelector('[data-player-surface-open] [data-row-disclosure]')")
+                ui.eval("document.querySelector('[data-player-surface-open] [data-row-disclosure]').click()")
                 val pendingRow = "Array.from(document.querySelectorAll('[data-player-surface-open] [data-music-list-row]')).find(r=>__ui.visible(r)&&r.textContent.includes('unresolved fixture future'))"
                 ui.waitFor(pendingRow)
                 ui.eval("$pendingRow.querySelector('[data-row-menu]').click()")

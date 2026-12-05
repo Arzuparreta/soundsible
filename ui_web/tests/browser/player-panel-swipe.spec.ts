@@ -49,7 +49,7 @@ test('a scrolled player panel still hands a sideways swipe to the pager', async 
   // The queue, scrolled, is the panel the swipe used to die on.
   await snapCarousel(page, 'queue');
   await expect(queue).not.toHaveAttribute('inert', '');
-  const lane = queue.locator('section[data-section="manual"] [data-section-rows]');
+  const lane = queue.locator('[data-player-list-scroll]');
   const laneBox = await settledBox(page, lane, (box) => box.y + 120);
   await touchDrag(page, { x: laneBox.x + laneBox.width / 2, y: laneBox.y + 120 }, { dy: -120 }, 10);
   await expect.poll(() => lane.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);

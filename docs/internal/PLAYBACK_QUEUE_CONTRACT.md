@@ -28,25 +28,29 @@ continuation. Reordering cannot cross lane or generator boundaries.
 
 ### NORMAL presentation
 
-The queue panel shows the current song, pending requests, a card for the
-remaining collection, and the suggestions from a fixed song mix. The header
-shows the session's Autoplay choice. Clear requests belongs to the requests
-section.
+Up next lists requests, the remaining collection, and suggestions from a fixed
+song mix in playback order within one scrollport. Compact layouts show the
+current song in the mini-player. Fullscreen desktop shows it in the stage.
+Clear requests acts on the requests section only. The queue control in the
+player footer opens the panel.
 
-- **Off** stops at the end of the queue. **Follow queue** finds similar music
+- **Autoplay** stays in the queue header. Its glyph marks whether continuation
+  is on. The checked choice and accessible name identify the current policy.
+  **Off** stops at the end of the queue. **Follow queue** finds similar music
   from the tail. **Similar to this song** pins the current occurrence's
-  recording. The header and the checked menu item show the pinned song even
-  after playback has moved on. A song's **Play similar music** action starts
-  that song as the opening of a fresh mix and retains pending requests.
+  recording. The chooser keeps naming the pinned song as playback advances.
+  A song's **Play similar music** action starts that song as the opening of a
+  fresh mix and retains pending requests.
 - Changing Autoplay in place preserves the current occurrence, position,
   history, manual requests, and remaining collection. The player cancels the
   previous planner and removes its unplayed generated entries. A request to
   pin a song is rejected if the current occurrence has changed.
-- The context card carries the context's artwork and page
-  (`PlaybackContextDescriptor.cover` / `destination`). It can show its
-  upcoming songs or open the collection's page. Removing it drops its
-  remaining occurrences and cancels their pending matches and staged audio.
-  The current song and manual requests survive, and repeat-all ends.
+- The collection row carries its artwork, title and remaining song count.
+  Finite collections expand in place. The library row opens the library.
+  The row menu exposes secondary commands, including removal and opening a
+  collection that expands inline. Removing the collection drops its remaining
+  occurrences and cancels their pending matches and staged audio. The current
+  song and manual requests survive, and repeat-all ends.
 - The same header control and menu render on the web and Android. A remote
   controller shows the target's explicit choice. The legacy stop command
   allows it to turn off a fixed mix when the target supports that command.
@@ -225,13 +229,13 @@ an audible blend or resumes paused audio.
 
 ## Song actions
 
-Each song in the NORMAL queue has a visible ⋯ menu, including the current
-song. It offers the song's applicable collection actions: save or download a
-streamed song, favourites, existing or new playlists, metadata editing for local
-files, sharing, artist and album navigation, recommendation feedback, and
-playback on another device. The same menu remains available through right-click
-or a mobile long press. Queue movement and removal identify the occurrence by
-`queueId`; collection actions do not move it or replace it when a download lands.
+Each upcoming song in the NORMAL queue has a visible ⋯ menu. The current
+song has its menu in the player stage. Song menus offer applicable collection
+actions such as saving, downloading, favouriting, editing metadata, adding to
+playlists, sharing, artist and album navigation, recommendation feedback, and
+playback on another device. Right-click and mobile long press also open the row
+menu. Queue movement and removal identify the occurrence by `queueId`.
+Collection actions preserve its place when a download lands.
 
 **Play on device** sends a portable element through the account-scoped server
 to the chosen device's Socket.IO room. The command accepts a bounded `track`

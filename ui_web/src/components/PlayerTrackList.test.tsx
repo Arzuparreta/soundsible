@@ -25,7 +25,6 @@ const contextCard = (over: Partial<PlayerTrackListCard> = {}): PlayerTrackListCa
   seed: 'album:record',
   songs: songs(1),
   menu: () => [{ label: 'Remove', onSelect: () => {} }],
-  remove: { label: 'Remove Record from the queue', onSelect: vi.fn() },
   ...over,
 });
 
@@ -40,27 +39,29 @@ function touch(node: Element, type: string) {
 }
 
 describe('continuation cards', () => {
-  it('expands on the card, collapses on the chevron, and keeps navigation in the menu', () => {
-    const card = contextCard();
-    const { container } = list(() => [{ id: 'continuation', label: 'Then', entries: [], cards: [card] }]);
+  it('uses one disclosure target and keeps collection actions in the row menu', () => {
+    const remove = vi.fn();
+    const card = contextCard({ menu: () => [{ label: 'Remove', onSelect: remove }] });
+    const { container } = list(() => [{ id: 'continuation', entries: [], cards: [card] }]);
     expect(container.querySelector('[data-drag-row]')).toBeNull();
     expect(card.songs!.rows).not.toHaveBeenCalled();
-    fireEvent.click(container.querySelector('[data-card-expand]')!);
-    expect(container.querySelector('[data-card-expand]')).toHaveAttribute('aria-expanded', 'true');
+    const expand = container.querySelector('[data-row-disclosure]')!;
+    fireEvent.click(expand);
+    expect(expand).toHaveAttribute('aria-expanded', 'true');
+    expect(container.querySelectorAll('[aria-expanded]')).toHaveLength(1);
     expect(container.querySelector('[data-card-songs]')).toBeInTheDocument();
-    const controls = container.querySelectorAll('[aria-expanded]');
-    fireEvent.click(controls[1]);
+    fireEvent.click(expand);
     expect(container.querySelector('[data-card-songs]')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Record from the queue' }));
-    expect(card.remove!.onSelect).toHaveBeenCalledOnce();
-    fireEvent.contextMenu(container.querySelector('[data-queue-card="context"]')!);
-    expect(menu.open).toHaveBeenCalledWith(expect.objectContaining({ title: 'Record' }), expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: 'songRow.ariaMore: Record' }));
+    expect(menu.open).toHaveBeenCalledWith(expect.objectContaining({ title: 'Record' }), undefined);
+    menu.open.mock.lastCall![0].actions[0].onSelect();
+    expect(remove).toHaveBeenCalledOnce();
   });
 
   it('shows twelve songs at a time and starts over when collapsed', () => {
     const { container } = list(() => [{ id: 'continuation', entries: [], cards: [contextCard({ songs: songs(30) })] }]);
     const rows = () => container.querySelectorAll('[data-card-songs] [data-drag-row]');
-    const expand = container.querySelector('[data-card-expand]')!;
+    const expand = container.querySelector('[data-row-disclosure]')!;
     fireEvent.click(expand);
     expect(rows()).toHaveLength(12);
     fireEvent.click(screen.getByRole('button', { name: 'nowPlaying.contextShowMore' }));
@@ -80,7 +81,7 @@ describe('continuation cards', () => {
     const rows = card.songs!.rows;
     card.songs!.rows = (limit) => rows(limit).map(row => ({ ...row, onMove, canMoveUp: true, canMoveDown: true }));
     const { container } = list(() => [{ id: 'continuation', entries: [], cards: [card] }]);
-    fireEvent.click(container.querySelector('[data-card-expand]')!);
+    fireEvent.click(container.querySelector('[data-row-disclosure]')!);
     fireEvent.click(screen.getByRole('button', { name: 'songRow.ariaMore: Song 12' }));
     const [{ actions }] = menu.open.mock.lastCall!;
     actions.find((action: { label: string }) => action.label === 'musicList.move').onSelect();
@@ -92,7 +93,7 @@ describe('continuation cards', () => {
 
   it('moves focus to the first revealed song when the last page takes "Show more" away', async () => {
     const { container } = list(() => [{ id: 'continuation', entries: [], cards: [contextCard({ songs: songs(20) })] }]);
-    fireEvent.click(container.querySelector('[data-card-expand]')!);
+    fireEvent.click(container.querySelector('[data-row-disclosure]')!);
     const more = screen.getByRole('button', { name: 'nowPlaying.contextShowMore' });
     more.focus();
     fireEvent.click(more);
@@ -113,23 +114,23 @@ describe('continuation cards', () => {
 
   it('keeps an empty finite collection expandable and explains the empty pass', () => {
     const { container } = list(() => [{ id: 'continuation', entries: [], cards: [contextCard({ songs: songs(0) })] }]);
-    fireEvent.click(container.querySelector('[data-card-expand]')!);
+    fireEvent.click(container.querySelector('[data-row-disclosure]')!);
     expect(screen.getByText('nowPlaying.contextNoUpcoming')).toBeInTheDocument();
   });
 
   it('keeps expansion and the songs shown when the same collection is rebuilt', () => {
     const [card, setCard] = createSignal(contextCard({ songs: songs(30) }));
     const { container } = list(() => [{ id: 'continuation', entries: [], cards: [card()] }]);
-    fireEvent.click(container.querySelector('[data-card-expand]')!);
+    fireEvent.click(container.querySelector('[data-row-disclosure]')!);
     fireEvent.click(screen.getByRole('button', { name: 'nowPlaying.contextShowMore' }));
     const header = container.querySelector('[data-queue-card="context"]')!;
     setCard(contextCard({ detail: 'Album · 29 tracks', songs: songs(29) }));
     expect(container.querySelector('[data-queue-card="context"]')).toBe(header);
     expect(header).toHaveTextContent('Album · 29 tracks');
-    expect(container.querySelector('[data-card-expand]')).toHaveAttribute('aria-expanded', 'true');
+    expect(container.querySelector('[data-row-disclosure]')).toHaveAttribute('aria-expanded', 'true');
     expect(container.querySelectorAll('[data-card-songs] [data-drag-row]')).toHaveLength(24);
     setCard(contextCard({ seed: 'other', songs: songs(30) }));
-    expect(container.querySelector('[data-card-expand]')).toHaveAttribute('aria-expanded', 'false');
+    expect(container.querySelector('[data-row-disclosure]')).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('leaves the phone row its name: holding the card opens its menu', () => {
@@ -138,9 +139,8 @@ describe('continuation cards', () => {
       layout.mobile = true;
       const card = contextCard();
       const { container } = list(() => [{ id: 'continuation', entries: [], cards: [card] }]);
-      expect(screen.getByRole('button', { name: 'Remove Record from the queue' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'songRow.ariaMore: Record' })).toBeNull();
-      const target = container.querySelector('[data-card-expand]')!;
+      expect(screen.getByRole('button', { name: 'songRow.ariaMore: Record' })).toBeInTheDocument();
+      const target = container.querySelector('[data-row-disclosure]')!;
       touch(target, 'pointerdown');
       vi.advanceTimersByTime(responsiveTapConstants.LONG_PRESS_MS);
       touch(target, 'pointerup');
@@ -161,16 +161,14 @@ describe('song menus', () => {
     const { container } = list(() => [{ id: 'songs', entries: [
       { id: 'next', title: 'Next', artist: 'Artist', onActivate: activate, onCarry: carry,
         menu: () => [{ label: 'Download', onSelect: vi.fn() }] },
-      { id: 'current', title: 'Current', artist: 'Artist', current: true,
-        menu: () => [{ label: 'Add to playlist', onSelect: vi.fn() }] },
       { id: 'cued', title: 'Cued', artist: 'Artist', locked: true,
         menu: () => [{ label: 'Save', onSelect: vi.fn() }] },
     ] }]);
-    for (const title of ['Next', 'Current', 'Cued']) {
+    for (const title of ['Next', 'Cued']) {
       fireEvent.click(screen.getByRole('button', { name: `songRow.ariaMore: ${title}` }));
-      expect(menu.open).toHaveBeenLastCalledWith(expect.objectContaining({ title }));
+      expect(menu.open).toHaveBeenLastCalledWith(expect.objectContaining({ title }), undefined);
     }
-    expect(container.querySelectorAll('[data-row-menu]')).toHaveLength(3);
+    expect(container.querySelectorAll('[data-row-menu]')).toHaveLength(2);
     expect(activate).not.toHaveBeenCalled();
     expect(carry).not.toHaveBeenCalled();
   });
@@ -198,7 +196,7 @@ describe('dragging a row', () => {
       <PlayerTrackList title="Queue" count={2} empty="Nothing" onReorder={onReorder}
         sections={[{ id: 'manual', label: 'Next', entries: requests }, { id: 'continuation', entries: [], cards: [card] }]} />
     ));
-    fireEvent.click(container.querySelector('[data-card-expand]')!);
+    fireEvent.click(container.querySelector('[data-row-disclosure]')!);
     const row = (id: string) => container.querySelector(`[data-drag-row="${id}"]`)!;
     const list = container.querySelector('[data-section]')!.parentElement!;
     const [requestLane, cardLane] = container.querySelectorAll('[data-section-rows]');

@@ -1,4 +1,3 @@
-import type { MenuEvent } from '../lib/menuEvent';
 import { ArtistLinks } from './MusicLinks';
 import type { MusicLinkIntent } from '../lib/musicNavigation';
 import { playerCompact } from '../lib/playerDock';
@@ -6,9 +5,11 @@ import { MusicListRow } from './MusicListRow';
 import Button from './Button';
 import { CollectionRows } from './CollectionView';
 import { ArtworkSurface } from '../design/Artwork';
-import { Control } from '../design/Control';
+import { Control, IconButton } from '../design/Control';
+import { MediaRow } from '../design/MediaRow';
+import { SectionHeading, sectionLayout } from '../design/Section';
 import { openContextMenu } from '../lib/contextMenu';
-import { coverStyle } from '../lib/cover';
+import type { MenuEvent } from '../lib/menuEvent';
 import { t } from '../lib/i18n';
 import type { MenuAction } from './ActionMenu';
 import { MoreIcon, menuIcons } from './icons';
@@ -35,15 +36,10 @@ export interface PlayerTrackListEntry {
   music?: MusicLinkIntent;
   cover?: string;
   position?: string | number;
-  current?: boolean;
-  paused?: boolean;
   locked?: boolean;
   /** The join above this row has no transition planned for it any more. */
   stale?: boolean;
-  annotation?: string;
-  badge?: string;
   onActivate?: () => void;
-  trailing?: JSX.Element;
   entry?: SavedEntry;
   menu?: () => MenuAction[];
   onMove?: (direction: -1 | 1) => void;
@@ -55,7 +51,7 @@ export interface PlayerTrackListEntry {
   onCarry?: () => void;
 }
 
-/** A finite collection in the queue. Its upcoming songs may expand inline. */
+/** A collection in the queue. Its upcoming songs may expand inline. */
 export interface PlayerTrackListCard {
   id: string;
   title: string;
@@ -63,47 +59,39 @@ export interface PlayerTrackListCard {
   detail: string;
   seed: string;
   cover?: string;
-  /** Drawn over the seeded gradient when there is no artwork. */
-  glyph?: JSX.Element;
   /** The collection's upcoming songs, built only as far as the card shows them. */
   songs?: { count: number; rows: (limit: number) => PlayerTrackListEntry[] };
   onOpen?: () => void;
   openLabel?: string;
   menu?: () => MenuAction[];
-  remove?: { label: string; onSelect: () => void };
 }
 
 export interface PlayerTrackListSection {
   id: string;
   label?: string;
-  count?: number;
   action?: TrackListActionProps;
   entries: PlayerTrackListEntry[];
-  /** Drawn instead of rows. A section of cards keeps its full height: it is
-   * the lanes of songs above it that give way and scroll. */
+  /** Collection rows may stand in for their upcoming songs. */
   cards?: PlayerTrackListCard[];
 }
 
 const sectionHasContent = (section: PlayerTrackListSection) =>
   section.entries.length > 0 || Boolean(section.cards?.length);
 
-/** Above this many rows a lane is given a floor to shrink to, so several long
- * lanes at once cannot squeeze each other down to a sliver. */
-const LANE_FLOOR_ROWS = 3;
-
 interface TrackListActionProps {
   label: string;
   title?: string;
+  accessibleLabel?: string;
   disabled?: boolean;
-  onClick: () => void;
+  onClick: JSX.EventHandler<HTMLButtonElement, MouseEvent>;
 }
 
 export function PlayerTrackList(props: {
   title: string;
-  count: number;
+  count?: number;
   sections: PlayerTrackListSection[];
-  /** Finite queues can contain the whole library; DJ seams retain their natural layout. */
-  virtualize?: boolean;
+  /** A queue bounds song rows and uses the same content-first row at every width. */
+  queue?: boolean;
   /** Plain copy for ordinary empty queues, or a richer status when emptiness
    * itself is a live state such as the DJ building its first route. */
   empty: JSX.Element;
@@ -140,10 +128,11 @@ export function PlayerTrackList(props: {
     return card.songs && shown ? [[cardKey(card), card.songs.rows(shown)] as const] : [];
   })));
   const [editingId, setEditingId] = createSignal<string | null>(null);
+  let heading: HTMLHeadingElement | undefined;
   let rowsEl: HTMLDivElement | undefined;
   createEffect(() => {
     if (editingId() && ![...props.sections.map(section => section.entries), ...cardRows().values()].some((entries) => entries.some((entry) =>
-      entry.id === editingId() && !entry.current && !entry.locked))) setEditingId(null);
+      entry.id === editingId() && !entry.locked))) setEditingId(null);
   });
   const focusRowControl = (id: string, command?: string) => queueMicrotask(() => {
     const row = [...(rowsEl?.querySelectorAll<HTMLElement>('[data-drag-row]') ?? [])]
@@ -165,6 +154,13 @@ export function PlayerTrackList(props: {
       .find((row) => row.dataset.dragRow === id)
       ?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
   });
+  const runSectionAction = (action: TrackListActionProps, event: Parameters<TrackListActionProps['onClick']>[0]) => {
+    const control = event.currentTarget;
+    action.onClick(event);
+    queueMicrotask(() => {
+      if (!control.isConnected && document.activeElement === document.body) heading?.focus({ preventScroll: true });
+    });
+  };
   let depth = 0;
   // The row being dragged out of this list, and the lane it may land in. A
   // drag that started anywhere else has no lane, and is placed with
@@ -172,20 +168,19 @@ export function PlayerTrackList(props: {
   let carried: { id: string; lane: HTMLElement } | null = null;
   let scrollFrame: number | undefined;
   let scrollSpeed = 0;
-  // Each lane scrolls itself now, so the element to nudge is whichever one the
-  // drag is over — the outer box usually has nothing left to scroll.
-  let scrollEl: HTMLElement | undefined;
+  let pointerY: number | undefined;
 
   const stopEdgeScroll = () => {
     if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame);
     scrollFrame = undefined;
     scrollSpeed = 0;
-    scrollEl = undefined;
+    pointerY = undefined;
   };
   const runEdgeScroll = () => {
     scrollFrame = undefined;
-    if (!scrollEl || !scrollSpeed) return;
-    scrollEl.scrollTop += scrollSpeed;
+    if (!rowsEl || !scrollSpeed || pointerY === undefined) return;
+    rowsEl.scrollTop += scrollSpeed;
+    updateSeam(pointerY);
     scrollFrame = requestAnimationFrame(runEdgeScroll);
   };
   const endDrag = () => {
@@ -201,24 +196,22 @@ export function PlayerTrackList(props: {
     if (at?.beforeId === id) return 'before';
     return at && !at.beforeId && at.afterId === id ? 'after' : undefined;
   };
-  // A card's songs do not scroll by themselves: the list around them does.
-  const scrolls = (element: HTMLElement | null | undefined) =>
-    element && element.scrollHeight > element.clientHeight ? element : undefined;
+
+  const updateSeam = (clientY: number) => {
+    if (!rowsEl) return;
+    const rows = readDragRows(rowsEl, carried?.lane);
+    const next = rows.length ? nearestSlot(buildDropSlots(rows), containerPointer(rowsEl, clientY)) : null;
+    if (next?.beforeId !== slot()?.beforeId || next?.afterId !== slot()?.afterId) {
+      setSlot(next);
+      if (next) vibrate(6);
+    }
+  };
 
   const trackPointer = (event: DragEvent) => {
     if (!rowsEl) return;
-    const rows = readDragRows(rowsEl, carried?.lane);
-    if (!rows.length) return;
-    const next = nearestSlot(buildDropSlots(rows), containerPointer(rowsEl, event.clientY));
-    if (next && (next.beforeId !== slot()?.beforeId || next.afterId !== slot()?.afterId)) {
-      setSlot(next);
-      vibrate(6);
-    }
-    const lane = carried?.lane ?? (event.target as Element | null)?.closest<HTMLElement>('[data-section-rows]');
-    const target = scrolls(lane) ?? rowsEl;
-    const bounds = target.getBoundingClientRect();
-    scrollEl = target;
-    scrollSpeed = edgeScrollDelta(event.clientY, { top: bounds.top, bottom: bounds.bottom });
+    pointerY = event.clientY;
+    updateSeam(pointerY);
+    scrollSpeed = edgeScrollDelta(pointerY, rowsEl.getBoundingClientRect());
     if (scrollSpeed && scrollFrame === undefined) scrollFrame = requestAnimationFrame(runEdgeScroll);
     if (!scrollSpeed) stopEdgeScroll();
   };
@@ -227,8 +220,10 @@ export function PlayerTrackList(props: {
     <div class={styles.panel} data-dragging={dragging() || props.placing ? '' : undefined}>
       <header class={styles.head} {...dropTarget(() => Boolean(props.onDrop), (event) => props.onDrop?.(event))}>
         <span class={styles.heading}>
-          <h2>{props.title}</h2>
-          <span class={styles.count}>{props.count}</span>
+          <h2 ref={heading} tabindex="-1">{props.title}</h2>
+          <Show when={props.count !== undefined}>
+            <span class={styles.count}>{props.count}</span>
+          </Show>
         </span>
         <div class={styles.headActions}>
           {props.headerActions}
@@ -236,6 +231,7 @@ export function PlayerTrackList(props: {
       </header>
       <div
         class={styles.rows}
+        data-player-list-scroll
         ref={(element) => { rowsEl = element; props.setScrollerRef?.(element); }}
         onDragStart={(event) => {
           const row = (event.target as Element).closest<HTMLElement>('[data-drag-row]');
@@ -286,65 +282,58 @@ export function PlayerTrackList(props: {
       >
         <Show when={props.sections.some(sectionHasContent)} fallback={<div class={styles.empty}>{props.empty}</div>}>
           <KeyedItems items={props.sections} getKey={section => section.id}>
-            {(section) => (
-              <Show when={sectionHasContent(section())}>
-                <section
-                  class={styles.section}
-                  data-head={section().label ? '' : undefined}
-                  data-long={section().entries.length > LANE_FLOOR_ROWS ? '' : undefined}
-                  data-cards={section().cards?.length ? '' : undefined}
-                  data-section={section().id}
-                >
-                  <Show when={section().label}>
-                    <div class={styles.sectionHead}>
-                      <span class={styles.sectionHeading}>
-                        <span>{section().label}</span>
-                        <Show when={section().count !== undefined}>
-                          <span class={styles.sectionCount}>{section().count}</span>
-                        </Show>
-                      </span>
-                      <Show when={section().action}>{action => <TrackListAction {...action()} />}</Show>
-                    </div>
-                  </Show>
-                  <Show when={section().cards?.length} fallback={
-                  <PlayerLane virtualize={props.virtualize} entries={section().entries} editingId={editingId()}>
-                    {(entry) => <>
-                      {entry().before}
-                      <PlayerTrackListRow entry={entry()} seam={seamAt(entry().id)}
-                        editing={editingId() === entry().id}
-                        onEditingChange={(editing) => { const id = entry().id; setEditingId(editing ? id : null); focusRowControl(id); }}
-                        onMove={(direction) => { const row = entry(); row.onMove?.(direction); focusRowControl(row.id, direction < 0 ? 'up' : 'down'); }} />
-                    </>}
-                  </PlayerLane>}>
-                    <div class={styles.sectionCards} data-section-cards>
-                      <KeyedItems items={section().cards ?? []} getKey={cardKey}>{(card) => <PlayerTrackListCardRow card={card()} rows={cardRows().get(cardKey(card()))}
-                        onToggle={() => showCardSongs(card(), expandedCards().has(cardKey(card())) ? null : CARD_PAGE)}
-                        onShowMore={() => {
-                          const key = cardKey(card());
-                          const before = cardRows().get(key)?.length ?? 0;
-                          showCardSongs(card(), (expandedCards().get(key) ?? 0) + CARD_PAGE);
-                          // The last page takes "Show more" away with it: focus stays in the
-                          // list, on the first song that page revealed.
-                          const rows = cardRows().get(key) ?? [];
-                          if (rows[before] && rows.length >= (card().songs?.count ?? 0)) focusRowStart(rows[before].id);
-                        }}
-                        editingId={editingId()} seamAt={seamAt}
-                        onEditingChange={(id, editing) => { setEditingId(editing ? id : null); focusRowControl(id); }}
-                        onMove={(row, direction) => {
-                          // Moving the last song shown down takes it past the page: show the
-                          // next page with it, so the song being edited stays in sight.
-                          const shown = cardRows().get(cardKey(card()));
-                          if (direction > 0 && shown?.[shown.length - 1]?.id === row.id) {
-                            showCardSongs(card(), (expandedCards().get(cardKey(card())) ?? 0) + CARD_PAGE);
-                          }
-                          row.onMove?.(direction);
-                          focusRowControl(row.id, direction < 0 ? 'up' : 'down');
-                        }} />}</KeyedItems>
-                    </div>
-                  </Show>
-                </section>
-              </Show>
-            )}
+            {(section) => {
+              const headingId = createUniqueId();
+              return (
+                <Show when={sectionHasContent(section())}>
+                  <section class={styles.section} aria-labelledby={section().label ? headingId : undefined}
+                    data-section={section().id}>
+                    <Show when={section().label}>{label => <SectionHeading compact id={headingId} title={label()}
+                      action={<Show when={section().action}>{action =>
+                        <TrackListAction {...action()} compact onClick={event => runSectionAction(action(), event)} />
+                      }</Show>} />}
+                    </Show>
+                    <Show when={section().cards?.length} fallback={
+                      <PlayerLane scrollElement={props.queue ? () => rowsEl ?? null : undefined}
+                        entries={section().entries} editingId={editingId()}>
+                        {(entry) => <>
+                          {entry().before}
+                          <PlayerTrackListRow entry={entry()} shared={props.queue} seam={seamAt(entry().id)}
+                            editing={editingId() === entry().id}
+                            onEditingChange={(editing) => { const id = entry().id; setEditingId(editing ? id : null); focusRowControl(id); }}
+                            onMove={(direction) => { const row = entry(); row.onMove?.(direction); focusRowControl(row.id, direction < 0 ? 'up' : 'down'); }} />
+                        </>}
+                      </PlayerLane>}>
+                      <div class={styles.sectionCards}>
+                        <KeyedItems items={section().cards ?? []} getKey={cardKey}>{(card) => <PlayerTrackListCardRow card={card()} rows={cardRows().get(cardKey(card()))}
+                          onToggle={() => showCardSongs(card(), expandedCards().has(cardKey(card())) ? null : CARD_PAGE)}
+                          onShowMore={() => {
+                            const key = cardKey(card());
+                            const before = cardRows().get(key)?.length ?? 0;
+                            showCardSongs(card(), (expandedCards().get(key) ?? 0) + CARD_PAGE);
+                            // The last page takes "Show more" away with it: focus stays in the
+                            // list, on the first song that page revealed.
+                            const rows = cardRows().get(key) ?? [];
+                            if (rows[before] && rows.length >= (card().songs?.count ?? 0)) focusRowStart(rows[before].id);
+                          }}
+                          editingId={editingId()} seamAt={seamAt}
+                          onEditingChange={(id, editing) => { setEditingId(editing ? id : null); focusRowControl(id); }}
+                          onMove={(row, direction) => {
+                            // Moving the last song shown down takes it past the page: show the
+                            // next page with it, so the song being edited stays in sight.
+                            const shown = cardRows().get(cardKey(card()));
+                            if (direction > 0 && shown?.[shown.length - 1]?.id === row.id) {
+                              showCardSongs(card(), (expandedCards().get(cardKey(card())) ?? 0) + CARD_PAGE);
+                            }
+                            row.onMove?.(direction);
+                            focusRowControl(row.id, direction < 0 ? 'up' : 'down');
+                          }} />}</KeyedItems>
+                      </div>
+                    </Show>
+                  </section>
+                </Show>
+              );
+            }}
           </KeyedItems>
         </Show>
       </div>
@@ -352,10 +341,10 @@ export function PlayerTrackList(props: {
   );
 }
 
-export function TrackListAction(props: TrackListActionProps) {
+export function TrackListAction(props: TrackListActionProps & { compact?: boolean }) {
   return (
-    <Control class={styles.headAction} title={props.title}
-      disabled={props.disabled} onClick={() => props.onClick()}>
+    <Control class={props.compact ? sectionLayout.action : styles.headAction} title={props.title}
+      aria-label={props.accessibleLabel} disabled={props.disabled} onClick={props.onClick}>
       {props.label}
     </Control>
   );
@@ -375,16 +364,15 @@ function KeyedItems<T extends object>(props: {
 }
 
 function PlayerLane(props: {
-  virtualize?: boolean;
+  scrollElement?: () => HTMLElement | null;
   entries: PlayerTrackListEntry[];
   editingId: string | null;
   tail?: JSX.Element;
   children: (entry: () => PlayerTrackListEntry) => JSX.Element;
 }) {
-  const [scroller, setScroller] = createSignal<HTMLDivElement | null>(null);
-  return <div ref={setScroller} class={styles.sectionRows} data-section-rows>
-    <Show when={props.virtualize} fallback={<For each={props.entries}>{(entry) => props.children(() => entry)}</For>}>
-      <CollectionRows items={props.entries} scrollElement={scroller} itemKey={entry => entry.id}
+  return <div data-section-rows>
+    <Show when={props.scrollElement} fallback={<For each={props.entries}>{(entry) => props.children(() => entry)}</For>}>
+      <CollectionRows items={props.entries} scrollElement={props.scrollElement} itemKey={entry => entry.id}
         rowHeight={{ cssVar: '--row-h', fallback: 56 }} measureRows={props.editingId !== null}
         keepMountedIndex={props.entries.findIndex((entry) => entry.id === props.editingId)}>
         {(entry) => props.children(entry)}
@@ -415,97 +403,40 @@ function PlayerTrackListCardRow(props: { card: PlayerTrackListCard;
     const actions = props.card.menu?.() ?? [];
     if (actions.length) openContextMenu({ title: props.card.title, subtitle: props.card.detail, actions }, event);
   };
-  // The phone has no room for a menu button beside the name: holding the card
-  // opens its menu, as holding a song does.
-  const tap = createResponsiveTap({
-    disabled: () => !expandable() && !props.card.onOpen && !props.card.menu,
-    onTap: () => {
-      if (expandable()) props.onToggle();
-      else if (props.card.onOpen) props.card.onOpen();
-      else openMenu();
-    },
-    get onLongPress() { return props.card.menu ? () => openMenu() : undefined; },
-  });
   return (
     <div class={styles.collection}>
-    <div
-      class={styles.card}
-      data-queue-card={props.card.id}
-      data-mobile={playerCompact() ? '' : undefined}
-      onContextMenu={(event) => {
-        if (!props.card.menu) return;
-        event.preventDefault();
-        openMenu(event);
-      }}
-    >
-      <div class={styles.cardMain}>
-        <Show when={expandable() || props.card.onOpen || props.card.menu}>
-          <button
-            class={styles.playButton}
-            type="button"
-            aria-label={label()}
-            aria-expanded={expandable() ? expanded() : undefined}
-            aria-controls={expandable() ? contentsId : undefined}
-            aria-haspopup={!expandable() && !props.card.onOpen ? 'dialog' : undefined}
-            data-card-expand={expandable() ? '' : undefined}
-            data-card-open={!expandable() && props.card.onOpen ? '' : undefined}
-            data-pressable
-            onKeyDown={(event) => {
-              if (props.card.menu && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
-                event.preventDefault();
-                openMenu();
-              }
-            }}
-            {...tap}
-          />
-        </Show>
-        <span class={styles.cardCover} style={coverStyle(props.card.seed, props.card.cover)} aria-hidden="true">
-          <Show when={!props.card.cover && props.card.glyph}>{props.card.glyph}</Show>
-        </span>
-        <span class={styles.cardMeta}>
-          <span class={styles.title}>{props.card.title}</span>
-          <span class={styles.cardDetail} data-card-detail>{props.card.detail}</span>
-        </span>
+      <div data-queue-card={props.card.id}>
+        <MediaRow title={props.card.title} subtitle={props.card.detail} seed={props.card.seed} cover={props.card.cover}
+          actionLabel={label()} disclosure={expandable() ? { expanded: expanded(), controls: contentsId } : undefined}
+          onActivate={expandable() ? props.onToggle : props.card.onOpen}
+          onMenu={props.card.menu ? openMenu : undefined} />
       </div>
-      <span class={styles.cardControls}>
-        <Show when={expandable()}>
-          <button class={styles.cardExpand} type="button" aria-label={label()} aria-expanded={expanded()} aria-controls={contentsId} onClick={props.onToggle}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style={{ transform: expanded() ? 'rotate(180deg)' : undefined }}><path d="m6 9 6 6 6-6" /></svg>
-          </button>
-        </Show>
-        <Show when={props.card.remove}>
-          {(remove) => (
-            <button class={styles.cardRemove} type="button" aria-label={remove().label} onClick={() => remove().onSelect()}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                <path d="M6 6l12 12M18 6 6 18" />
-              </svg>
-            </button>
-          )}
-        </Show>
-      </span>
-    </div>
-    <Show when={expanded()}>
-      <div id={contentsId} class={styles.cardSongs} role="region" aria-label={props.card.title} data-card-songs>
-        <Show when={props.rows?.length} fallback={<p class={styles.cardEmpty}>{t('nowPlaying.contextNoUpcoming')}</p>}>
-          <PlayerLane entries={props.rows ?? []} editingId={props.editingId} tail={
-            <Show when={(props.card.songs?.count ?? 0) > (props.rows?.length ?? 0)}>
-              <div class={styles.cardMore}>
-                <Button variant="secondary" size="sm" data-card-more onClick={() => props.onShowMore()}>{t('nowPlaying.contextShowMore')}</Button>
-              </div>
+      <Show when={expandable()}>
+        <div id={contentsId} hidden={!expanded()} class={styles.cardSongs} role="region" aria-label={props.card.title}
+          data-card-songs={expanded() ? '' : undefined}>
+          <Show when={expanded()}>
+            <Show when={props.rows?.length} fallback={<p class={styles.cardEmpty}>{t('nowPlaying.contextNoUpcoming')}</p>}>
+              <PlayerLane entries={props.rows ?? []} editingId={props.editingId} tail={
+                <Show when={(props.card.songs?.count ?? 0) > (props.rows?.length ?? 0)}>
+                  <div class={styles.cardMore}>
+                    <Button variant="secondary" size="sm" data-card-more onClick={() => props.onShowMore()}>{t('nowPlaying.contextShowMore')}</Button>
+                  </div>
+                </Show>
+              }>
+                {(entry) => <PlayerTrackListRow entry={entry()} shared seam={props.seamAt(entry().id)} editing={props.editingId === entry().id}
+                  onEditingChange={editing => props.onEditingChange(entry().id, editing)} onMove={direction => props.onMove(entry(), direction)} />}
+              </PlayerLane>
             </Show>
-          }>
-            {(entry) => <PlayerTrackListRow entry={entry()} seam={props.seamAt(entry().id)} editing={props.editingId === entry().id}
-              onEditingChange={editing => props.onEditingChange(entry().id, editing)} onMove={direction => props.onMove(entry(), direction)} />}
-          </PlayerLane>
-        </Show>
-      </div>
-    </Show>
+          </Show>
+        </div>
+      </Show>
     </div>
   );
 }
 
 function PlayerTrackListRow(props: {
   entry: PlayerTrackListEntry;
+  shared?: boolean;
   /** The drop line, drawn on the row's top edge or, under the last row on
    * screen, on its bottom edge. */
   seam?: 'before' | 'after';
@@ -513,17 +444,17 @@ function PlayerTrackListRow(props: {
   onEditingChange: (editing: boolean) => void;
   onMove: (direction: -1 | 1) => void;
 }) {
-  const disabled = () => Boolean(props.entry.current || props.entry.locked || !props.entry.onActivate);
+  const disabled = () => Boolean(props.entry.locked || !props.entry.onActivate);
   const tap = createResponsiveTap({
     disabled,
     onTap: () => props.entry.onActivate?.(),
   });
-  const openMenu = () => {
+  const openMenu = (event?: MenuEvent) => {
     const actions = [...(props.entry.menu?.() ?? [])];
-    if (!props.entry.locked && !props.entry.current && (props.entry.onMove || props.entry.onCarry)) actions.unshift({
+    if (!props.entry.locked && (props.entry.onMove || props.entry.onCarry)) actions.unshift({
       icon: menuIcons.move(), label: t('musicList.move'), onSelect: () => props.entry.onMove ? props.onEditingChange(true) : props.entry.onCarry?.(),
     });
-    if (actions.length) openContextMenu({ title: props.entry.title, subtitle: props.entry.artist, actions });
+    if (actions.length) openContextMenu({ title: props.entry.title, subtitle: props.entry.artist, actions }, event);
   };
   const menuTap = createResponsiveTap({ onTap: (event) => {
     event.stopPropagation();
@@ -548,7 +479,7 @@ function PlayerTrackListRow(props: {
       // it, so the list never draws that seam.
       data-drag-fixed={props.entry.locked ? '' : undefined}
       data-seam={props.seam}
-      data-current={props.entry.current ? '' : undefined}
+      data-shared-row={props.shared || playerCompact() ? '' : undefined}
       data-locked={props.entry.locked ? '' : undefined}
       data-stale={props.entry.stale ? '' : undefined}
       draggable={props.entry.draggable}
@@ -556,9 +487,9 @@ function PlayerTrackListRow(props: {
       // Keep right-click alongside the visible menu. Mobile rows own their
       // context and hold gestures through MusicListRow.
       onContextMenu={(event) => {
-        if (playerCompact()) return;
+        if (props.shared || playerCompact()) return;
         event.preventDefault();
-        openMenu();
+        openMenu(event);
       }}
       onPointerDown={(event) => {
         if ((event.target as Element).closest("a, [data-row-menu]") || playerCompact() || !props.entry.onCarry) return;
@@ -584,51 +515,34 @@ function PlayerTrackListRow(props: {
       onPointerUp={cancelCarry}
       onPointerCancel={cancelCarry}
     >
-      <Show when={!playerCompact()} fallback={<MusicListRow playback title={props.entry.title} subtitle={props.entry.artist} music={props.entry.music}
-        seed={props.entry.id} cover={props.entry.cover} index={props.entry.current ? undefined : props.entry.position}
-        active={props.entry.current} disabled={disabled() || props.editing} entry={props.entry.entry}
-        annotation={props.entry.current && props.entry.paused ? t('musicList.paused') : props.entry.badge ?? props.entry.annotation}
+      <Show when={!props.shared && !playerCompact()} fallback={<MusicListRow playback title={props.entry.title} subtitle={props.entry.artist} music={props.entry.music}
+        seed={props.entry.id} cover={props.entry.cover} index={props.entry.position}
+        disabled={disabled() || props.editing} entry={props.entry.entry}
         onActivate={props.entry.onActivate}
         onMenu={props.entry.menu || props.entry.onMove || props.entry.onCarry ? openMenu : undefined}
         editing={props.editing} editControls={<>
-          <button type="button" data-edit-command="up" aria-label={t('musicList.moveUp')} disabled={!props.entry.canMoveUp} onClick={() => props.onMove(-1)}>↑</button>
-          <button type="button" data-edit-command="down" aria-label={t('musicList.moveDown')} disabled={!props.entry.canMoveDown} onClick={() => props.onMove(1)}>↓</button>
-          <button type="button" data-edit-command="done" aria-label={t('musicList.done')} onClick={() => props.onEditingChange(false)}>✓</button>
+          <Control data-edit-command="up" aria-label={t('musicList.moveUp')} disabled={!props.entry.canMoveUp} onClick={() => props.onMove(-1)}>↑</Control>
+          <Control data-edit-command="down" aria-label={t('musicList.moveDown')} disabled={!props.entry.canMoveDown} onClick={() => props.onMove(1)}>↓</Control>
+          <Control data-edit-command="done" aria-label={t('musicList.done')} onClick={() => props.onEditingChange(false)}>✓</Control>
         </>} />}>
-      <div class={styles.main}>
-        <button class={styles.playButton} type="button" disabled={disabled()} aria-label={`${props.entry.title} — ${props.entry.artist}`} data-pressable {...tap} />
-        <span class={styles.position}>
-          <Show when={!props.entry.current} fallback={
-            <span class={styles.eq} data-paused={props.entry.paused ? '' : undefined} aria-hidden="true"><i /><i /><i /></span>
-          }>
-            {props.entry.position ?? ''}
-          </Show>
-        </span>
-        <ArtworkSurface class={styles.cover} seed={props.entry.id} src={props.entry.cover} aria-hidden="true" />
-        <span class={styles.meta}>
-          <span class={styles.title}>{props.entry.title}</span>
-          <ArtistLinks class={styles.artist} music={props.entry.music ?? { artist: props.entry.artist, view: "library" }} />
-          <Show when={props.entry.annotation}>
-            <small class={styles.annotation}>{props.entry.annotation}</small>
-          </Show>
-          <Show when={props.entry.badge}>
-            <small class={styles.badge}>{props.entry.badge}</small>
-          </Show>
-        </span>
-      </div>
-      <Show when={props.entry.trailing || props.entry.menu || props.entry.onMove || props.entry.onCarry}>
-        <span class={styles.trailing}>
-          <Show when={props.entry.menu || props.entry.onMove || props.entry.onCarry}>
-            <button type="button" class={styles.menuButton} data-row-menu data-pressable
-              aria-label={`${t('songRow.ariaMore')}: ${props.entry.title}`} aria-haspopup="dialog" {...menuTap}>
+        <div class={styles.main}>
+          <Control class={styles.playButton} disabled={disabled()} aria-label={props.entry.title + ' — ' + props.entry.artist}
+            data-pressable {...tap} />
+          <span class={styles.position}>{props.entry.position}</span>
+          <ArtworkSurface class={styles.cover} seed={props.entry.id} src={props.entry.cover} aria-hidden="true" />
+          <span class={styles.meta}>
+            <span class={styles.title}>{props.entry.title}</span>
+            <ArtistLinks class={styles.artist} music={props.entry.music ?? { artist: props.entry.artist, view: 'library' }} />
+          </span>
+        </div>
+        <Show when={props.entry.menu || props.entry.onMove || props.entry.onCarry}>
+          <span class={styles.trailing}>
+            <IconButton class={styles.menuButton} data-row-menu data-pressable
+              label={t('songRow.ariaMore') + ': ' + props.entry.title} aria-haspopup="dialog" {...menuTap}>
               <MoreIcon size={20} />
-            </button>
-          </Show>
-          <Show when={props.entry.trailing}>
-            <span class={styles.extra} data-row-extra={props.entry.menu ? 'menu' : undefined}>{props.entry.trailing}</span>
-          </Show>
-        </span>
-      </Show>
+            </IconButton>
+          </span>
+        </Show>
       </Show>
     </div>
   );

@@ -159,10 +159,9 @@ export function edgeScrollDelta(
  * space, from elements marked with `data-drag-row` — all of them, or only
  * those inside `scope`, such as the one lane a row may move within.
  *
- * Only the rows actually on screen: each lane scrolls inside the container, so
- * a row scrolled out of its lane still reports a real rect somewhere above or
- * below the lane. Left in, those rows offer seams nobody can see, and
- * `nearestSlot` would happily commit the drop to one of them. */
+ * Clip rows to the visible intersection of the scrollport and their scope.
+ * Offscreen rows must never offer an invisible drop seam.
+ */
 export function readDragRows(container: HTMLElement, scope: HTMLElement = container): DragRow[] {
   const bounds = container.getBoundingClientRect();
   const lane = scope.getBoundingClientRect();

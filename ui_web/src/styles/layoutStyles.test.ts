@@ -89,26 +89,11 @@ describe('unified player geometry', () => {
     });
   });
 
-  it('ends the bottom lane with air inside its own scroller, not under the box that holds the lanes', () => {
-    // The lanes fill this box and then it almost never scrolls, so a bottom
-    // padding on it is never a band the list is scrolled past: it is permanent
-    // empty panel. The air under the last row belongs at the end of the bottom
-    // lane's own scroller, where the rows can be scrolled through it. The
-    // lanes keep no trailing margin of their own either — the air between them
-    // is the box's `gap`.
+  it('puts the footer clearance inside the player list scrollport', () => {
     expect(scopedDeclarations(trackList, '.rows')).toMatchObject({
-      gap: 'var(--space-lg)',
-      padding: '4px var(--space-sm) 0',
+      'overflow-y': 'auto',
+      padding: 'var(--space-xs) var(--space-sm) max(var(--space-xl), var(--player-mobile-footer-clearance, 0px))',
     });
-    expect(scopedDeclarations(trackList, '.section')['margin-bottom']).toBeUndefined();
-    expect(scopedDeclarations(trackList, '.section:last-child .sectionRows')).toMatchObject({
-      'padding-bottom': 'max(24px, var(--player-mobile-footer-clearance, 24px))',
-    });
-    expect(scopedDeclarations(trackList, '.rows', 'min-width: 1024px')['padding-bottom'])
-      .toBeUndefined();
-    expect(
-      scopedDeclarations(trackList, '.section:last-child .sectionRows', 'min-width: 1024px'),
-    ).toMatchObject({ 'padding-bottom': '24px' });
   });
 
   it('gives a docked player its column', () => {

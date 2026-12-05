@@ -163,7 +163,7 @@ Behaviour that now follows the web instead of the former native screens:
 
 - Podcast charts have no "Not interested" action.
 - Discover shows no notice when some sources did not answer.
-- Normal playback uses the shared Autoplay header control and song action.
+- Normal playback uses the shared queue scrollport, collection disclosure,\n  song menu and Autoplay chooser.
   The native service checks the program identity and sounding occurrence when
   pinning a song from the queue. It preserves current playback, the collection,
   and manual requests on an in-place change. The session codec carries its

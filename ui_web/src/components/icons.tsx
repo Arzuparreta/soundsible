@@ -45,11 +45,11 @@ const filled = (d: string) => (props: GlyphProps) => (
 );
 
 /** Music that carries on after the current selection. */
-export function SimilarMusicIcon(props: GlyphProps) {
+export function SimilarMusicIcon(props: GlyphProps & { off?: boolean }) {
   return (
     <Glyph {...props}>
       <path d="M18.2 8.4A7 7 0 1 0 19 12M19 4v4.5h-4.5" />
-      <path d="M10 9.5v5l4-2.5z" fill="currentColor" />
+      {props.off ? <path d="m8 16 8-8" /> : <path d="M10 9.5v5l4-2.5z" fill="currentColor" />}
     </Glyph>
   );
 }

@@ -68,17 +68,17 @@ export function QueueAutoplay() {
       <Show when={editable()} fallback={
         <span class={styles.status} title={value()}>{label()} · {value()}</span>
       }>
-        <Button class={styles.control} size="sm" variant="secondary" data-queue-autoplay
+        <Button class={styles.control} size="sm" variant="ghost" data-queue-autoplay
+          data-enabled={kind() !== 'off' ? '' : undefined}
           aria-haspopup={contextMenuPopup()} aria-busy={playback().continuationPlanning || undefined}
-          aria-label={t('nowPlaying.autoplayStatus', { value: value() })} title={value()} onClick={open}>
+          aria-label={t('nowPlaying.autoplayStatus', { value: value() })} title={t('nowPlaying.autoplayStatus', { value: value() })} onClick={open}>
           <span class={styles.icon} aria-hidden="true">
             <Show when={!playback().continuationPlanning} fallback={<ProgressRing size={16} />}>
-              <SimilarMusicIcon size={16} />
+              <SimilarMusicIcon size={18} off={kind() === 'off'} />
             </Show>
           </span>
-          <span class={styles.label}>{label()}</span>
-          <span class={styles.value}>{value()}</span>
-          <ChevronDownIcon size={14} class={styles.chevron} />
+          {label()}
+          <ChevronDownIcon size={14} />
         </Button>
       </Show>
     </Show>

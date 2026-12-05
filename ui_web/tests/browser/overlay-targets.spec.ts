@@ -1,6 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mockMusicEngine, openMiniPlayer } from './music-browser-fixture';
-import { settledBox } from './settle';
 import { fullScreenPlayer } from './playerPanels';
 
 /**
@@ -10,7 +9,7 @@ import { fullScreenPlayer } from './playerPanels';
  * that land on unpositioned contents: anything laid out after it that is
  * positioned, transformed or translucent paints over it and swallows the tap.
  * That is how album covers stopped opening their album (#233) and how the
- * playing song's equaliser stopped answering clicks.
+ * positioned content could swallow the row’s tap.
  */
 
 /** Points across `target` where a press reaches neither it nor another control
@@ -57,26 +56,15 @@ test('search result cards take a press anywhere on them', async ({ page }) => {
   }
 });
 
-test('the playing song in the queue answers a click on its equaliser', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'the phone lists the queue with its own rows');
+test('the fullscreen queue leaves the current song to the stage', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the phone has a separate queue page with a mini-player');
   await mockMusicEngine(page);
-  // The wide queue row, with its equaliser, is the full-screen player's; the
-  // docked column lists the queue with the phone's rows.
   await fullScreenPlayer(page);
   await page.goto('/player/#/songs');
   await page.getByRole('button', { name: /Reproducir Canción de biblioteca 320/ }).click();
   await openMiniPlayer(page, /Canción de biblioteca 320/);
   const queue = page.locator('[data-now-playing-tile="queue"]');
-  const current = queue.getByRole('button', { name: 'Canción de biblioteca 320 — Artista 7', exact: true });
-  await expect(current).toBeVisible();
-  await settledBox(page, current);
-  expect(await deadPoints(current)).toEqual([]);
-  const bars = await queue.locator('[data-now-playing] i, [data-current] i').evaluateAll((items) =>
-    items.map((bar) => {
-      const box = bar.getBoundingClientRect();
-      const hit = document.elementFromPoint(box.left + box.width / 2, box.bottom - 1);
-      return hit?.closest('button')?.getAttribute('aria-label') ?? `${hit?.tagName.toLowerCase()}.${hit?.className}`;
-    }));
-  expect(bars.length).toBeGreaterThan(0);
-  expect(new Set(bars)).toEqual(new Set(['Canción de biblioteca 320 — Artista 7']));
+  await expect(queue.locator('[data-queue-card]')).toBeVisible();
+  await expect(queue.locator('[data-drag-row]')).toHaveCount(0);
+  await expect(page.locator('[data-now-playing-tile="stage"]')).toContainText('Canción de biblioteca 320');
 });
