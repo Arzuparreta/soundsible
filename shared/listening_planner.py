@@ -14,7 +14,7 @@ import random
 import re
 from typing import Any
 
-from shared.music_identity import clean_artist
+from shared.music_identity import candidate_keys, clean_artist, recording_ids, recordings_conflict, same_recording
 
 LISTENING_INTENTS = {"autoplay", "radio", "auto_mode"}
 AUTO_PROFILES = {"familiar", "balanced", "explore"}
@@ -64,22 +64,6 @@ def _candidate_identity(row: Mapping[str, Any]) -> str:
     )
 
 
-def _candidate_keys(row: Mapping[str, Any]) -> set[str]:
-    external = row.get("external_ids") if isinstance(row.get("external_ids"), Mapping) else {}
-    return {
-        value
-        for value in (
-            _candidate_identity(row),
-            _clean(row.get("id")),
-            _clean(row.get("track_id")),
-            _clean(row.get("youtube_id")),
-            _clean(external.get("youtube_id")),
-            _clean(row.get("canonical_identity")),
-        )
-        if value
-    }
-
-
 def _score(row: Mapping[str, Any]) -> float:
     try:
         return float(row.get("score") or 0)
@@ -104,23 +88,23 @@ def _source_rank(row: Mapping[str, Any]) -> int:
 
 
 def _prefer_song_variants(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Keep the best upload for duplicate song identities, never the song out."""
-    selected: dict[str, tuple[int, dict[str, Any]]] = {}
-    passthrough: list[tuple[int, dict[str, Any]]] = []
+    """Prefer a playable source only among candidates for the same recording."""
+    groups: list[list[int]] = []
+    refs = [recording_ids(row) for row in rows]
     for index, row in enumerate(rows):
-        identity = _clean(row.get("canonical_identity"))
-        if not identity:
-            passthrough.append((index, row))
-            continue
-        previous = selected.get(identity)
-        if previous is None or (_source_rank(row), _score(row)) > (
-            _source_rank(previous[1]),
-            _score(previous[1]),
-        ):
-            selected[identity] = (index, row)
-    combined = [*passthrough, *selected.values()]
-    combined.sort(key=lambda item: item[0])
-    return [row for _, row in combined]
+        names = row.get("canonical_identity")
+        for group in groups:
+            if all(
+                same_recording(refs[index], refs[other]) if refs[index] or refs[other]
+                else names and names == rows[other].get("canonical_identity")
+                for other in group
+            ):
+                group.append(index)
+                break
+        else:
+            groups.append([index])
+    winners = [max(group, key=lambda ix: (_source_rank(rows[ix]), _score(rows[ix]))) for group in groups]
+    return [rows[ix] for ix in sorted(winners)]
 
 
 def _artist_key(value: Any) -> str:
@@ -200,7 +184,7 @@ def plan_generated_queue(
         if intent == "auto_mode"
         else _INTENT_SEQUENCES[intent]
     )
-    seen = {_clean(value) for value in exclude if _clean(value)}
+    excluded = {_clean(value) for value in exclude if _clean(value)}
     raw_pools = {
         pool: _prefer_song_variants([
             dict(row)
@@ -208,7 +192,7 @@ def plan_generated_queue(
             if (
                 isinstance(row, Mapping)
                 and _generated_duration_allowed(row)
-                and not (_candidate_keys(row) & seen)
+                and not (candidate_keys(row) & excluded)
             )
         ])
         for pool in PLANNER_POOLS
@@ -240,6 +224,7 @@ def plan_generated_queue(
     }
     artist_counts: dict[str, int] = {}
     selected: list[dict[str, Any]] = []
+    selected_refs: list[tuple[set[str], dict[str, str]]] = []
     cursor = 0
     misses = 0
     artist_cap = (
@@ -262,12 +247,16 @@ def plan_generated_queue(
         for pool in order:
             while queues[pool]:
                 candidate = queues[pool].pop(0)
-                keys = _candidate_keys(candidate)
+                keys = candidate_keys(candidate)
+                refs = recording_ids(candidate)
                 artists = _artist_keys(candidate.get("artist") or candidate.get("channel"))
-                if keys & seen or any(artist_counts.get(artist, 0) >= artist_cap for artist in artists):
+                if any(keys & prior and not recordings_conflict(refs, evidence)
+                       for prior, evidence in selected_refs):
+                    continue
+                if any(artist_counts.get(artist, 0) >= artist_cap for artist in artists):
                     continue
                 picked = pool, candidate
-                seen.update(keys)
+                selected_refs.append((keys, refs))
                 for artist in artists:
                     artist_counts[artist] = artist_counts.get(artist, 0) + 1
                 break

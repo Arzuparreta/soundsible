@@ -18,7 +18,10 @@ from shared import catalog_resolution, deezer_catalog, related_work, request_sco
 from shared.discovery_intelligence import (
     rank_recommendation_rows,
 )
-from shared.music_identity import canonical_music_identity, clean_artist, youtube_music_metadata
+from shared.music_identity import (
+    canonical_music_identity, clean_artist, recording_ids, recordings_conflict, track_external_ids,
+    youtube_music_metadata,
+)
 from shared.url_utils import validate_youtube_video_id
 
 from shared import work
@@ -137,6 +140,8 @@ def reconcile_library_sources(metadata, items: list[dict]) -> list[dict]:
             track = by_item.get(item['item_id'])
         else:
             track = by_video.get(str(item.get("youtube_id") or ""))
+            if track and recordings_conflict(recording_ids(item), recording_ids(track_external_ids(track))):
+                track = None
         if track is None:
             reconciled.append(item)
             continue
@@ -154,14 +159,24 @@ def reconcile_library_sources(metadata, items: list[dict]) -> list[dict]:
             "duration": int(track.duration or 0),
             "cover": str(getattr(track, "cover_art_key", "") or item.get("cover") or ""),
             "canonical_identity": library_identity(track),
+            "external_ids": {**track_external_ids(track), **(item.get("external_ids") or {})},
         })
     return reconciled
 
 
-def collection_item_id(video_id, supplied=None, file_id=None):
-    from shared.collection import Collection
-    return request_scope.scoped(f'collection_item:{video_id}:{supplied or ""}:{file_id or ""}',
-        lambda: Collection().identify(([f'item:{supplied}'] if supplied else []) + ([f'lib:{file_id}'] if file_id else []) + [f'yt:{video_id}']))
+def collection_item_id(video_id, supplied=None, file_id=None, *, recording=None):
+    from shared.collection import Collection, recording_collection_keys
+
+    keys = [f"item:{supplied}"] if supplied else []
+    if file_id:
+        keys.append(f"lib:{file_id}")
+    if refs := recording_collection_keys(recording or {}):
+        keys.extend(refs)
+    elif video_id:
+        keys.append(f"yt:{video_id}")
+    if not keys:
+        return None
+    return request_scope.scoped(f"collection_item:{keys!r}", lambda: Collection().identify(keys))
 
 
 def item_from_related(row: dict) -> dict | None:
@@ -189,6 +204,7 @@ def item_from_related(row: dict) -> dict | None:
 
 def item_from_feed(item: dict, *, pool: str) -> dict | None:
     external = item.get("external_ids") if isinstance(item.get("external_ids"), dict) else {}
+    raw = item.get("raw") if isinstance(item.get("raw"), dict) else {}
     video_id = str(external.get("youtube_id") or item.get("youtube_id") or "").strip()
     track_id = str(item.get("track_id") or "").strip()
     if not track_id and not validate_youtube_video_id(video_id):
@@ -207,7 +223,7 @@ def item_from_feed(item: dict, *, pool: str) -> dict | None:
     )
     return {
         "id": item_id,
-        "item_id": item.get("item_id") or collection_item_id(video_id),
+        "item_id": item.get("item_id") or collection_item_id(video_id, file_id=track_id, recording=item),
         "track_id": track_id or None,
         "youtube_id": video_id or None,
         "title": identity.title,
@@ -218,8 +234,9 @@ def item_from_feed(item: dict, *, pool: str) -> dict | None:
         "canonical_identity": identity.key,
         "artist_is_channel": item.get("artist_is_channel", False),
         "artists": item.get("artists"),
-        "deezer_artist_id": item.get("deezer_artist_id") or external.get("deezer_artist_id"),
-        "deezer_album_id": item.get("deezer_album_id") or external.get("deezer_album_id"),
+        "deezer_artist_id": item.get("deezer_artist_id") or external.get("deezer_artist_id") or raw.get("deezer_artist_id"),
+        "deezer_album_id": item.get("deezer_album_id") or external.get("deezer_album_id") or raw.get("deezer_album_id"),
+        **({"recording_ambiguous": True} if item.get("recording_ambiguous") is True else {}),
         "album": str(item.get("album") or ""),
         "duration": int(item.get("duration") or 0),
         "cover": str(item.get("cover") or ""),
@@ -230,30 +247,11 @@ def item_from_feed(item: dict, *, pool: str) -> dict | None:
         "recommendation_identity": item.get("recommendation_identity")
         or (f"music:track:{track_id}" if track_id else f"music:youtube:{video_id}"),
         "score": float(item.get("score") or 0.5),
-        "external_ids": {**external, **({"youtube_id": video_id} if video_id else {})},
+        "external_ids": {
+            **{field: item[field] for field in ("deezer_id", "isrc", "musicbrainz_id", "mbid") if item.get(field)},
+            **external, **({"youtube_id": video_id} if video_id else {}),
+        },
     }
-
-
-def candidate_keys(item: dict) -> set[str]:
-    """Every id a planner candidate can legitimately be recognised by.
-
-    The browser excludes what it already holds using raw playback ids
-    (`youtube_id or id`), while the planner names the same song
-    `music:youtube:<id>` or `music:track:<id>`. Comparing only the namespaced
-    form let the seed of a session come back as its own route: the browser
-    dropped it as a duplicate and then read the empty result as a dry pool.
-    """
-    external = item.get("external_ids") if isinstance(item.get("external_ids"), dict) else {}
-    values = (
-        item.get("recommendation_identity"),
-        item.get("canonical_identity"),
-        item.get("track_id"),
-        item.get("youtube_id"),
-        item.get("discovery_youtube_id"),
-        external.get("youtube_id"),
-        item.get("id"),
-    )
-    return {str(value) for value in values if value}
 
 
 class GraphWalk(NamedTuple):
@@ -307,12 +305,16 @@ def resolve_generated_playback(item: dict, user_id: str | None) -> dict:
         authoritative=item.get("artist_is_channel") is False,
         source_title=item.get("source_title"),
     )
+    refs = recording_ids(item)
+    evidence = {**refs, **(item.get("external_ids") or {})} if refs else None
     with user_context(user_id):
         best, candidates = catalog_resolution.resolve_candidates(
             engine_api()["get_downloader"],
             current.artist,
             current.title,
             int(item.get("duration") or 0) or None,
+            external_ids=evidence,
+            recording_ambiguous=item.get("recording_ambiguous") is True,
         )
     if not best or float(best.get("confidence") or 0) < CONFIDENCE_HIGH:
         return item
@@ -580,7 +582,7 @@ def local_item(track, *, semantic_score: float, basis: str, favourite: bool) -> 
         "semantic_score": round(semantic_score, 6),
         "semantic_basis": basis,
         "personal_score": 1.0 if favourite else 0.55,
-        "external_ids": {"youtube_id": video_id} if video_id else {},
+        "external_ids": track_external_ids(track),
     }
 
 
@@ -675,6 +677,8 @@ def resolve_artist_candidate(item: dict, user_id: str | None) -> dict | None:
             external_ids=item.get("external_ids"), recording_ambiguous=item.get("recording_ambiguous") is True,
             warm_preview=False,
         )
+    if not best:
+        return None
     video_id = str(best.get("id") or "").strip()
     if not validate_youtube_video_id(video_id) or best.get("confidence_reason") in {
         "weak", "no_match", "other_version", "ambiguous_recording",

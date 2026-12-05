@@ -2,6 +2,7 @@ import importlib.util
 import sys
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -1123,6 +1124,33 @@ def test_album_endpoint_with_deezer_id(monkeypatch):
     assert body["genre"] == "Electronic"
     assert len(body["tracklist"]) == 1
     assert body["tracklist"][0]["title"] == "Track One"
+
+
+def test_album_ownership_does_not_transfer_to_a_different_recording_with_the_same_tags(monkeypatch):
+    artist = {"id": 27, "name": "Oliver Heldens"}
+    local = _track_full("local-1", "Song", artist["name"], "Album")
+    metadata = LibraryMetadata(version=1, tracks=[replace(local, isrc="USAAA0000001")], playlists={}, settings={})
+    tracks = [
+        {"id": track_id, "title": "Song", "artist": artist, "duration": 180, "isrc": isrc, "track_position": index}
+        for index, (track_id, isrc) in enumerate([(100, "USAAA0000001"), (101, "USAAA0000002")], 1)
+    ]
+    monkeypatch.setattr(catalog_search, "engine_api", lambda: _fake_api(metadata))
+    monkeypatch.setattr(catalog_routes.deezer, "album", lambda _: {
+        "id": 201, "title": "Album", "artist": artist, "tracks": {"data": tracks},
+    })
+    monkeypatch.setattr(catalog_routes, "_deezer_album_tracks", lambda album_id, embedded: embedded)
+    monkeypatch.setattr(catalog_routes, "_deezer_artist_releases", _mock_deezer_artist_releases)
+
+    response = _make_app().test_client().get("/api/catalog/album?name=Album&deezer_id=201&artist=Oliver+Heldens")
+
+    owned, other = response.get_json()["tracklist"]
+    assert owned["track_id"] == local.id
+    assert owned["action_state"]["in_library"] is True
+    assert other["track_id"] is None
+    assert other["action_state"]["in_library"] is False
+    assert owned["recording_ambiguous"] is other["recording_ambiguous"] is True
+    assert other["raw"]["deezer_album_id"] == "201"
+    assert other["raw"]["track_number"] == 2
 
 
 def test_album_endpoint_by_name(monkeypatch):

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setLocale } from './i18n';
 import { catalogItemMusic } from './musicLinks';
+import { catalogRecordingQuery } from './catalogItem';
 import {
   discoveryCatalogItem,
   discoveryEntityReason,
@@ -26,6 +27,18 @@ describe('discovery catalog rows', () => {
     expect(item.type).toBe('library_track');
     expect(item.track_id).toBe('one');
     expect(item.external_ids?.deezer_album_id).toBe('12');
+  });
+  it('passes Discover recording ambiguity and release evidence through to catalog actions', () => {
+    const item = discoveryCatalogItem({
+      id: 'deezer:100', title: 'Song', artist: 'Artist', recording_ambiguous: true,
+      external_ids: { deezer_id: '100', deezer_album_id: '200', isrc: 'USAAA0000001' },
+      raw: { track_number: 3 },
+    });
+    expect(catalogRecordingQuery(item)).toMatchObject({
+      recording_ambiguous: true,
+      external_ids: { deezer_id: '100', deezer_album_id: '200', isrc: 'USAAA0000001' },
+    });
+    expect(item.raw?.track_number).toBe(3);
   });
   it('links YouTube discovery rows only when artist_is_channel is explicitly false', () => {
     const performer = discoveryCatalogItem({

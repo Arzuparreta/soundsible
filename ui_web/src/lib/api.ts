@@ -181,9 +181,11 @@ export interface DiscoveryFeedItem {
   reason?: string;
   reason_code?: string;
   recommendation_identity?: string;
+  recording_ambiguous?: boolean;
   confidence?: number;
   action_state?: DiscoveryActionState;
   external_ids?: Record<string, string | number | boolean | null | undefined>;
+  raw?: Record<string, unknown>;
 }
 
 export interface DiscoveryFeedSection {

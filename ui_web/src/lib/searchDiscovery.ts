@@ -193,8 +193,10 @@ export function discoveryCatalogItem(item: DiscoveryFeedItem): CatalogItem {
     title: item.title, artist: item.artist, subtitle: item.artist,
     album: item.album, cover: item.cover, duration: item.duration,
     track_id: item.track_id, external_ids: externalIds,
+    ...(item.recording_ambiguous ? { recording_ambiguous: true } : {}),
     action_state: item.action_state,
     raw: {
+      ...item.raw,
       ...(youtube ? { id: video, youtube_id: video, title: item.title, artist: item.artist } : {}),
       ...(typeof item.artist_is_channel === 'boolean' ? { artist_is_channel: item.artist_is_channel } : {}),
       ...(item.artists?.length ? { artists: item.artists } : {}),

@@ -24,6 +24,7 @@ The checks were made on `main` at `3c7e4af3`. Those marked as
 | 9 | Musical identity coupled to hash/video and rebuilt in each client | **Closed** in PR #423 (merged 2026-11-06) |
 | 9a | Removing a downloaded song could leave its saved row in Songs | **Closed** by the [collection removal contract](COLLECTION_IDENTITY.md#removing-a-song-or-its-download) |
 | 10 | Music provider acquisition repeated across flows with shared name-only decisions | Implemented in `refactor/music-provider-pipelines`. See the [provider decisions and diagnostic guide](../discovery/PROVIDER_PIPELINES.md). |
+| 11 | Recording evidence dropped between surfaces and private tags projected into the station graph | Implemented in `refactor/music-candidate-identity`. See [recording candidates and account scope](../discovery/PROVIDER_PIPELINES.md#recording-candidates-and-account-scope). |
 
 ## Closed in the first PR
 

@@ -225,3 +225,22 @@ def test_same_song_keeps_the_official_audio_without_filtering_unique_reuploads()
     )
 
     assert [item["id"] for item in plan] == ["official", "unique-reupload"]
+
+
+def test_recording_evidence_controls_deduplication_across_titles_editions_and_pools():
+    def candidate(key, isrc, deezer_id, pool, source):
+        return {
+            **_candidate(key, pool, 0.9, "Artist"),
+            "canonical_identity": "artist\x00song\x00",
+            "playback_source_kind": source,
+            "external_ids": {"deezer_id": deezer_id, "isrc": isrc},
+        }
+
+    lyrics = candidate("lyrics", "US-AAA-00-00001", "100", "related", "third_party_lyrics")
+    official = candidate("official", "USAAA0000001", "200", "related", "official_audio")
+    distinct = candidate("distinct", "USAAA0000002", "101", "related", "official_audio")
+    repeat = {**lyrics, "id": "from-discovery", "recommendation_identity": "music:deezer:100"}
+
+    plan = plan_generated_queue({"related": [lyrics, official, distinct], "discovery": [repeat]}, intent="radio")
+
+    assert [row["id"] for row in plan] == ["official", "distinct"]

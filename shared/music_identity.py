@@ -13,10 +13,65 @@ the canonical title. Recording labels such as "live" and "remix" are retained.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 import re
 import unicodedata
 from typing import Any
+
+RECORDING_ID_PRIORITY = ("isrc", "mbid", "deezer_id")
+
+
+def recording_ids(row: Mapping[str, Any]) -> dict[str, str]:
+    """Recording references, independent of the release and its playback source."""
+    external = row.get("external_ids")
+    if not isinstance(external, Mapping):
+        external = {}
+    refs = {}
+    for field in ("deezer_id", "isrc", "musicbrainz_id", "mbid"):
+        value = row.get(field) or external.get(field)
+        if not isinstance(value, (str, int)) or isinstance(value, bool):
+            continue
+        value = str(value).strip().lower()
+        if field == "isrc":
+            value = re.sub(r"[\s-]", "", value)
+        if value:
+            refs.setdefault("mbid" if field == "musicbrainz_id" else field, value[:160])
+    return refs
+
+
+def track_external_ids(track: Any) -> dict[str, str]:
+    return {field: value for field in ("youtube_id", "isrc", "musicbrainz_id")
+            if (value := getattr(track, field, None))}
+
+
+def recordings_conflict(left: Mapping[str, str], right: Mapping[str, str]) -> bool:
+    """Portable IDs can corroborate different Deezer entries for the same recording."""
+    for field in RECORDING_ID_PRIORITY:
+        if field in left and field in right:
+            return left[field] != right[field]
+    return False
+
+
+def same_recording(left: Mapping[str, str], right: Mapping[str, str]) -> bool:
+    return bool(left.items() & right.items()) and not recordings_conflict(left, right)
+
+
+def candidate_keys(row: Mapping[str, Any]) -> set[str]:
+    """Namespaced recording references and the frontend's playback exclusion IDs."""
+    refs = recording_ids(row)
+    external = row.get("external_ids")
+    values = [
+        row.get(field) for field in
+        ("recommendation_identity", "track_id", "youtube_id", "discovery_youtube_id", "id")
+    ]
+    if isinstance(external, Mapping):
+        values.append(external.get("youtube_id"))
+    if not refs:
+        values.append(row.get("canonical_identity"))
+    return {key for value in values if value and (key := str(value).strip())} | {
+        f"music:{field.removesuffix('_id')}:{value}" for field, value in refs.items()
+    }
 
 _SPACE_RE = re.compile(r"\s+")
 _BRACKET_RE = re.compile(r"\s*[\[(]([^\])]+)[\])]\s*")

@@ -29,6 +29,7 @@ def test_catalog_acquisition_link_survives_file_repair_and_abstains_for_two_file
     db.replace_library(metadata, acquisition_keys=(('deezer:42', 'file'),))
     item_id = metadata.tracks[0].item_id
     assert collection.owned_deezer_recording('42') == (item_id, VIDEO)
+    assert collection.owned_deezer_ids() == {'42'}
 
     metadata.tracks = [replace(metadata.tracks[0], id='repaired', file_hash='repaired')]
     db.replace_library(metadata, id_replacements={'file': 'repaired'})
@@ -39,6 +40,24 @@ def test_catalog_acquisition_link_survives_file_repair_and_abstains_for_two_file
     metadata.add_track(replace(file('other'), youtube_id='rFF4W6VgTQY'))
     db.replace_library(metadata, acquisition_keys=(('deezer:42', 'other'),))
     assert collection.owned_deezer_recording('42') is None
+    assert not collection.owned_deezer_ids()
+
+
+def test_catalog_recording_does_not_inherit_the_collection_item_of_a_shared_upload(tmp_path):
+    db = DatabaseManager(str(tmp_path / 'library.db'))
+    collection = Collection(db)
+    metadata = library(file(isrc='USAAA0000001'))
+    db.replace_library(metadata)
+    first = {'id': 'deezer:track:1', 'type': 'track',
+             'external_ids': {'deezer_id': '1', 'isrc': 'US-AAA-00-00001', 'youtube_id': VIDEO}}
+    second = {'id': 'deezer:track:2', 'type': 'track',
+              'external_ids': {'deezer_id': '2', 'isrc': 'USAAA0000002', 'youtube_id': VIDEO}}
+    upload = {'id': VIDEO, 'type': 'track', 'external_ids': {'youtube_id': VIDEO}}
+
+    collection.annotate_catalog([first, second, upload])
+
+    assert first['item_id'] == upload['item_id'] == metadata.tracks[0].item_id
+    assert 'item_id' not in second
 
 
 def test_one_item_survives_stream_download_repair_and_source_removal(tmp_path):

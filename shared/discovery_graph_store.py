@@ -235,26 +235,22 @@ def related_artist_rows(
     return related_artist_evidence(artist_id, limit, timeout=timeout)
 
 
-def project_youtube_mix_edges(
-    metadata,
-    seed_nodes: list[dict[str, Any]],
-    *,
-    now: int | None = None,
-) -> int:
-    """Project cached YouTube related-mix co-occurrences into artist similarity edges (zero network)."""
+def youtube_mix_edges(metadata, seed_nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Project public mixes through this account's private artist attribution."""
     if not metadata or not getattr(metadata, "tracks", None) or not seed_nodes:
-        return 0
-    now_ts = int(now if now is not None else time.time())
+        return []
     db = instance_db()
-    seed_by_literal = {
-        str(node.get("literal_key") or ""): str(node.get("deezer_artist_id") or "")
-        for node in seed_nodes
-        if node.get("literal_key") and str(node.get("deezer_artist_id") or "").isdigit()
-    }
+    seed_ids_by_literal: dict[str, set[str]] = {}
+    for node in seed_nodes:
+        literal = str(node.get("literal_key") or "")
+        artist_id = str(node.get("deezer_artist_id") or "")
+        if literal and artist_id.isdigit():
+            seed_ids_by_literal.setdefault(literal, set()).add(artist_id)
+    seed_by_literal = {literal: next(iter(ids)) for literal, ids in seed_ids_by_literal.items() if len(ids) == 1}
     if not seed_by_literal:
-        return 0
+        return []
 
-    vid_to_seed: dict[str, str] = {}
+    seeds_by_video: dict[str, set[str]] = {}
     for track in metadata.tracks:
         if getattr(track, "media_kind", None) == "podcast_episode":
             continue
@@ -263,17 +259,16 @@ def project_youtube_mix_edges(
             continue
         lit = literal_artist_key(getattr(track, "album_artist", None) or getattr(track, "artist", None) or "")
         seed_id = seed_by_literal.get(lit)
-        if seed_id:
-            vid_to_seed[vid] = seed_id
-            if len(vid_to_seed) >= 200:
-                break
+        if seed_id and (vid in seeds_by_video or len(seeds_by_video) < 200):
+            seeds_by_video.setdefault(vid, set()).add(seed_id)
+    vid_to_seed = {vid: next(iter(seeds)) for vid, seeds in seeds_by_video.items() if len(seeds) == 1}
     if not vid_to_seed:
-        return 0
+        return []
 
     # Even a partial mix provides evidence for this projection.
-    cached_mixes = related_work.cached_many(vid_to_seed.keys(), min_coverage=0)
+    cached_mixes = related_work.cached_many(vid_to_seed, min_coverage=0)
     if not cached_mixes:
-        return 0
+        return []
 
     candidate_literals: set[str] = set()
     parsed_pairs: list[tuple[str, str, int]] = []
@@ -294,12 +289,12 @@ def project_youtube_mix_edges(
             parsed_pairs.append((seed_id, lit, pos))
 
     if not parsed_pairs:
-        return 0
+        return []
     resolved_targets = db.find_graph_nodes_by_literals(candidate_literals)
     if not resolved_targets:
-        return 0
+        return []
 
-    edges: list[tuple[str, str, int, float]] = []
+    positions: dict[tuple[str, str], int] = {}
     for seed_id, lit, pos in parsed_pairs:
         target = resolved_targets.get(lit)
         if not target:
@@ -307,12 +302,13 @@ def project_youtube_mix_edges(
         target_id = str(target.get("deezer_artist_id") or "")
         if not target_id or target_id == seed_id:
             continue
-        weight = _PROVIDER_WEIGHTS["youtube"] / math.log2(1.0 + pos)
-        edges.append((seed_id, target_id, pos, round(weight, 6)))
-    if not edges:
-        return 0
-    db.merge_similarity_edges("youtube", edges, now_ts)
-    return len(edges)
+        edge = (seed_id, target_id)
+        positions[edge] = min(pos, positions.get(edge, pos))
+    return [
+        {"source_artist_id": seed, "target_artist_id": target, "provider": "youtube",
+         "weight": round(_PROVIDER_WEIGHTS["youtube"] / math.log2(1.0 + pos), 6)}
+        for (seed, target), pos in positions.items()
+    ]
 
 
 def impression_fatigue_multiplier(
@@ -341,6 +337,7 @@ def score_consensus_candidates(
     exclude_artist_ids: set[str] | None = None,
     exclude_folded_names: set[str] | None = None,
     extra_candidate_boosts: dict[str, tuple[float, str, str]] | None = None,
+    local_edges: list[dict[str, Any]] | None = None,
     impressions: dict[str, dict[str, Any]] | None = None,
     now: int | None = None,
     limit: int = 40,
@@ -353,7 +350,7 @@ def score_consensus_candidates(
     max_seed_w = max((float(w) for w in seed_weights.values()), default=1.0) or 1.0
     norm_weights = {sid: max(0.0, float(w)) / max_seed_w for sid, w in seed_weights.items()}
 
-    edges = db.get_similarity_edges_for_sources(seed_weights.keys())
+    edges = [*db.get_similarity_edges_for_sources(seed_weights.keys()), *(local_edges or ())]
     excluded_ids = set(exclude_artist_ids or ()) | set(seed_weights.keys())
     excluded_names = set(exclude_folded_names or ()) | {
         fold_text(name) for name in seed_names_by_id.values() if fold_text(name)

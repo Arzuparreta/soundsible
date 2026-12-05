@@ -1,5 +1,7 @@
 """Route-level integration tests for POST /api/discovery/save."""
 
+from dataclasses import replace
+
 import shared.music_candidates as _music_candidates
 import shared.dj.planning as _dj_planning
 import importlib
@@ -604,7 +606,7 @@ def test_more_like_folds_diacritics_skips_owned_and_never_falls_back_to_seed_art
         version=1,
         tracks=[
             _track("fav-1", "Burnin' for You", "Blue Oyster Cult"),
-            _track("owned-rel", "Owned Related", "Uriah Heep"),
+            replace(_track("owned-rel", "Owned Related", "Uriah Heep"), isrc="USAAA0000001"),
         ],
         playlists={},
         settings={},
@@ -623,7 +625,10 @@ def test_more_like_folds_diacritics_skips_owned_and_never_falls_back_to_seed_art
         if path == "artist/30/top":
             return {
                 "data": [
-                    {"id": 601, "title": "Owned Related", "artist": {"id": 30, "name": "Uriah Heep"}, "album": {"title": "A"}},
+                    {"id": 601, "title": "Owned Related", "isrc": "USAAA0000001", "artist": {"id": 30, "name": "Uriah Heep"}, "album": {"title": "A"}},
+                    {"id": 604, "title": "Owned Related (Live)", "title_short": "Owned Related",
+                     "isrc": "USAAA0000002", "artist": {"id": 30, "name": "Uriah Heep"},
+                     "album": {"id": 712, "title": "Live"}, "track_position": 3},
                     {"id": 602, "title": "Seed Collab", "artist": {"id": 20, "name": "Blue Öyster Cult"}, "album": {"title": "A"}},
                     {"id": 603, "title": "Easy Livin'", "artist": {"id": 30, "name": "Uriah Heep"}, "album": {"title": "Demons"}},
                 ]
@@ -637,7 +642,18 @@ def test_more_like_folds_diacritics_skips_owned_and_never_falls_back_to_seed_art
             local_keys=_disc_feed._local_library_keys(metadata),
         )
 
-    assert [r["title"] for r in rows] == ["Easy Livin'"]
+    assert [r["title"] for r in rows] == ["Owned Related (Live)", "Easy Livin'"]
+    items = []
+    _disc_feed._append_external_items(
+        items, rows, section_id="outward", title="", reason="", reason_code="", source="deezer_taste_artist",
+        local_keys=_disc_feed._local_library_keys(metadata), seen=set(), limit=3,
+    )
+    live = items[0]
+    assert live["external_ids"] == {
+        "deezer_id": "604", "isrc": "USAAA0000002", "deezer_artist_id": "30", "deezer_album_id": "712",
+    }
+    assert live["raw"]["track_number"] == 3
+    assert live["action_state"]["in_library"] is False
 
     def no_related(path, params=None, ttl_sec=0, **_kwargs):
         if path == "search/artist":
@@ -708,7 +724,7 @@ def test_more_like_handles_missing_artist_name_owned_full_title_quota_and_non_la
             _track("fav-1", "First Light", "宇多田ヒカル"),
             _track("fav-2", "Gruppa Krovi", "Кино"),
             _track("fav-3", "El Mal Querer", "Rosalía"),
-            _track("owned-remaster", "Track One (Remastered)", "Rel Alpha"),
+            replace(_track("owned-remaster", "Track One (Remastered)", "Rel Alpha"), isrc="USAAA0000700"),
         ],
         playlists={},
         settings={},
@@ -736,8 +752,9 @@ def test_more_like_handles_missing_artist_name_owned_full_title_quota_and_non_la
         if path == "artist/101/top":
             return {
                 "data": [
-                    # Owned by full `title` even though `title_short` drops `(Remastered)`
-                    {"id": 700, "title": "Track One (Remastered)", "title_short": "Track One", "artist": {"id": 101, "name": "Rel Alpha"}},
+                    # The recording is in the library even though title_short drops the version.
+                    {"id": 700, "title": "Track One (Remastered)", "title_short": "Track One",
+                     "isrc": "USAAA0000700", "artist": {"id": 101, "name": "Rel Alpha"}},
                     # Same seed id leak (artist dict id matches seed_id)
                     {"id": 701, "title": "Seed Collab", "artist": {"id": 100, "name": "Someone Else"}},
                     # Artist dict missing "name" — must fall back cleanly to rel_name without AttributeError

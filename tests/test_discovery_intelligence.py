@@ -639,6 +639,23 @@ def test_identity_aliases_cover_all_provider_ids_and_folded_meta():
     ]
 
 
+def test_track_feedback_does_not_cross_known_recordings_with_the_same_spelling():
+    first = {"deezer_id": "100", "isrc": "US-AAA-00-00001", "title": "Same Name", "artist": "Artist"}
+    second = {**first, "deezer_id": "101", "isrc": "USAAA0000002"}
+    other_release = {**first, "deezer_id": "102", "isrc": "USAAA0000001"}
+
+    record_not_interested(first)
+    record_not_interested(other_release)
+    assert recommendation_multiplier("music:deezer:100", first) < 1
+    assert recommendation_multiplier("music:deezer:102", other_release) < 1
+    assert recommendation_multiplier("music:deezer:101", second) == 1
+    assert recommendation_multiplier("music:deezer:101", {"deezer_id": "101", "title": "Same Name", "artist": "Artist"}) == 1
+    ranked = rank_recommendation_rows([
+        {**first, "id": "first", "score": 1.0}, {**second, "id": "second", "score": 1.0},
+    ], source="discover")
+    assert [row["id"] for row in ranked] == ["second", "first"]
+
+
 def test_cross_provider_alias_demotes_across_deezer_youtube_isrc_and_accented_meta_without_double_counting(tmp_path):
     runtime = _make_runtime(tmp_path)
     init_telemetry(runtime)
