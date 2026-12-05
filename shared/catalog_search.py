@@ -35,7 +35,7 @@ from shared.artist_aliases import primary_deezer_artist
 from shared.database import DatabaseManager
 from shared.library_search import search_text, search_title
 from shared.musicbrainz import normalize_recording_mbid
-from shared.music_identity import youtube_music_metadata
+from shared.music_identity import recording_ids, recordings_conflict, youtube_music_metadata
 from shared.providers import deezer, musicbrainz
 from shared.text_utils import (
     collapse_text,
@@ -551,10 +551,6 @@ def _dedupe(
     return sorted(survivors, key=_sort_key)
 
 
-def _isrc(value: object) -> str:
-    return re.sub(r"[\s-]", "", str(value)).upper()
-
-
 _IDENTITY_FIELDS = {
     "track": ("isrc", "deezer_id", "musicbrainz_id", "youtube_id"),
     "artist": ("deezer_artist_id", "musicbrainz_artist_id"),
@@ -573,7 +569,9 @@ def _dedupe_keys(item: dict[str, Any]) -> list[str]:
         if field == "deezer_artist_id":
             value = primary_deezer_artist(str(value))
         if field == "isrc":
-            value = _isrc(value)
+            value = recording_ids({"isrc": value}).get("isrc")
+            if not value:
+                continue
         keys.append(f"{field}:{value}")
     if shape == "track" and item.get("track_id"):
         keys.append(f"library:{item['track_id']}")
@@ -705,7 +703,7 @@ def _compatible_identity(left: dict[str, Any], right: dict[str, Any], *, exact: 
         if left_ids[key] and right_ids[key] and left_ids[key] != right_ids[key]
     }
     if tracks:
-        if "isrc" in shared and _isrc(left_ids["isrc"]) != _isrc(right_ids["isrc"]):
+        if recordings_conflict(recording_ids(left), recording_ids(right)):
             return False
         if not exact and shared & {"deezer_id", "musicbrainz_id", "youtube_id"}:
             return False

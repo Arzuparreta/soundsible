@@ -117,6 +117,7 @@ ID prefixes:
 | **U7** | 2 | **Persist the last Discover feed per user** so the first visit after an engine restart answers from the previous feed instead of the quick local first build that U6 still replaces in place when its full build lands. Needs a per-user store for `_DISCOVERY_FEED_CACHE` bodies, cleared by profile reset and account deletion. | `shared/api/routes/discovery_common.py`, `discovery_feed.py` | Open |
 | **U8** | 2 | Shared music-provider acquisition and catalog identity. | [Provider pipelines](PROVIDER_PIPELINES.md) | Implemented. Share source queries and mix coverage across callers, enforce recording and album evidence, and join attributed artist records. Regression tests exercise Kase.O, distinct editions and outbound call counts. Station-wide savings and the remaining client-side prefetch work in U2 are unmeasured. |
 | **U9** | 2 | Share recommendation requests across their consumers. | `shared/related_work.py`, `shared/deezer_catalog.py`, [Provider pipelines](PROVIDER_PIPELINES.md) | Implemented in `refactor/shared-recommendation-requests`. One mix acquisition checks required coverage while each caller owns its wait and ranking. Discover's compatibility feed respects each requested limit. Artist pages, Discover and legacy Auto share ordered Deezer relationship evidence. |
+| **U10** | 2 | Carry recording identity, release evidence and source provenance across consumers. | `shared/music_identity.py`, [Recording candidates and account scope](PROVIDER_PIPELINES.md#recording-candidates-and-account-scope) | Implemented in `refactor/music-candidate-identity`. Exact evidence governs ownership, generated deduplication and identified feedback. YouTube artist edges inferred from account tags are private. |
 
 ---
 
@@ -163,6 +164,7 @@ Record user product and architecture choices here so future sessions never relit
 
 | Date | Topic | Decision |
 | --- | --- | --- |
+| 2026-12-05 | Recording candidates | Keep release placement, playback source and account bindings separate from recording IDs. Preserve different identified recordings with the same labels. Use an account's interpretation of a cached YouTube mix only in that account's consensus. |
 | 2026-12-05 | Recommendation request coverage | Keep cache coverage and provider acquisition in the shared operation. Apply ranking and request limits at the consumer. Preserve Deezer's original order and IDs in the source snapshot and canonicalize them when projecting graph edges. |
 | 2026-12-05 | Provider acquisition and identity | Share provider evidence across the station and retain surface-specific selection. Resolve ambiguous releases conservatively and link artist records only with independent attribution. See [Provider pipelines](PROVIDER_PIPELINES.md). |
 | 2026-11-21 | Scope & workflow | Track Discovery & recommendation iterations in this living handoff (`docs/internal/discovery/HANDOFF.md`), keeping it updated as items are discussed, changed, or closed. |
@@ -204,6 +206,7 @@ Record user product and architecture choices here so future sessions never relit
 
 | Date | Commit / PR | Summary |
 | --- | --- | --- |
+| 2026-12-05 | `refactor/music-candidate-identity` | Implemented U10. Discover shares Deezer's track adapter and uses recording evidence for ownership. Feedback and generated listening respect recording IDs through selection and playback resolution. Retired shared artist edges inferred from private tags and kept their raw mixes. |
 | 2026-12-05 | `refactor/shared-recommendation-requests` | Implemented U9. Discover refreshes shallow legacy mixes for deeper requests and delivers the same ranked rows through HTTP and Socket.IO. Added a shared related-artist snapshot that preserves Deezer's original IDs for the catalog and feeds the graph projection. |
 | 2026-12-05 | `refactor/music-provider-pipelines` | Implemented U8. Typed Deezer and MusicBrainz operations, shared YouTube candidates and related mixes, and corrected recording and release attribution. Kase.O regression cases distinguish linked provider IDs, ambiguous same-title recordings and unrelated album fallbacks. Android review coverage verifies that a confirmed acquisition plays through its account collection binding. |
 | 2026-11-21 | `docs/discovery-handoff` (baseline `7f5486e7`) | Initial full-stack discovery study covering sources, backend feed/planner/graph, local signals, DJ DSP features, and web/Android Discover UI; established phased backlog (`D1–D6`, `U1–U5`, `S1–S5`, `X1–X5`). |

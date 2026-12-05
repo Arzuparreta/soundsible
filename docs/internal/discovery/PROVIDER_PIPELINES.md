@@ -43,8 +43,8 @@ the requested coverage is deeper. Radio, Autoplay and the downloader wait for
 the mix. DJ reads its seeds in a batch and waits within its route budget.
 Discover schedules missing mixes in the background. Its compatibility feed
 ranks the same rows for the requesting account on both the warm and socket
-paths, then applies that request's limit. The artist graph can project partial
-mixes directly from the cache.
+paths, then applies that request's limit. An account can project partial mixes
+from the shared cache when building its own recommendation graph.
 
 Deezer related-artist evidence keeps the provider order, original IDs and
 metadata in a shared SQLite snapshot. Requests use cohorts of 20 or 50 and
@@ -72,6 +72,38 @@ The provider tests count transport calls for shared prefixes, two concurrent
 recording assessments, and a shallow cached mix reopened by deeper consumers.
 These are operation-level savings. Station-wide savings depend on cache hit
 rates, search workload and provider availability.
+
+## Recording candidates and account scope
+
+The shared recording comparison uses a normalized ISRC, MusicBrainz recording
+ID and Deezer track ID in that order. Comparable evidence takes precedence in
+that order. A common portable ID can link different Deezer entries. The
+Deezer album ID and track position still describe the particular release. A
+YouTube ID describes the video, and an account collection ID describes the
+listener's own item.
+
+Search, album pages and Discover use the same Deezer track adapter. Discover
+carries the release reference and recording ambiguity into catalog actions.
+Its outward track shelves filter exact collection bindings and matching ISRCs.
+Album track ownership is applied after catalog lookup using the account's
+recording or file evidence. A title or short title can help find a candidate
+but cannot certify ownership in either surface.
+
+Generated queues can prefer one audio source among compatible recordings.
+Unidentified uploads can still group by normalized artist, title and version.
+An upgrade of the playback source preserves the original graph video and
+feedback identity. The recording evidence travels into resolution when known.
+Exact feedback can follow a shared recording across providers. Text fallback
+is available for legacy and unidentified items, while contradictory identified
+recordings keep their own signals. Historic signal keys and undo history are
+retained.
+
+The raw YouTube mix remains shared. An artist edge inferred from library tags
+is computed for the requesting account's one-hop consensus. A video with
+competing eligible artist attributions supplies no edge. The upgrade discards
+previously persisted YouTube artist edges, whose account provenance cannot be
+recovered. Public artist edges and raw mixes are retained. The hub penalty and
+two-hop traversal use the public graph.
 
 ## Design decisions
 

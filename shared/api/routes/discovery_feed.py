@@ -17,9 +17,10 @@ import time
 from flask import jsonify, request
 
 from shared import related_work
+from shared.collection import Collection
 from shared.database import instance_db, user_db
 from shared.artist_aliases import primary_deezer_artist
-from shared.deezer_catalog import literal_artist_key
+from shared.deezer_catalog import annotate_recording_variants, literal_artist_key, track_to_catalog_item
 from shared.discovery_graph_store import (
     build_release_rail,
     impression_fatigue_multiplier,
@@ -50,9 +51,10 @@ from shared.discovery_seeds import (
 )
 from shared.discovery_signals import register_discovery_signal_handler
 from shared.hardening import rate_limit
-from shared.music_identity import youtube_music_metadata
+from shared.music_identity import recording_ids, youtube_music_metadata
 from shared.providers import deezer
 from shared.text_utils import fold_text, identity_key
+from shared.user_context import current_user_id
 
 from .discovery_bp import discovery_bp
 from .discovery_common import (
@@ -75,11 +77,6 @@ from .discovery_graph import _schedule_expand
 
 logger = logging.getLogger(__name__)
 
-#: Same key `routes/catalog.py` builds, so a row matched in one view matches in
-#: the other. It was a second implementation of it until this became an alias.
-_norm_music_key = identity_key
-
-
 def _row_artist_name(row: dict, fallback: str = "") -> str:
     artist_field = row.get("artist")
     if isinstance(artist_field, dict):
@@ -101,33 +98,22 @@ def _section_slug(prefix: str, text: str) -> str:
 
 
 def _deezer_track_to_feed_item(row: dict, *, source: str, reason: str, reason_code: str, in_library: bool) -> dict | None:
-    if not isinstance(row, dict):
+    if not isinstance(row, dict) or not row.get("id"):
         return None
-    deezer_id = row.get("id")
-    title = (row.get("title") or row.get("title_short") or "").strip()
-    artist = _row_artist_name(row)
-    if not deezer_id or not title or not artist:
+    artist = row.get("artist")
+    item = track_to_catalog_item(row if isinstance(artist, dict) else {**row, "artist": {"name": artist}})
+    if not item:
         return None
-    album_row = row.get("album") if isinstance(row.get("album"), dict) else {}
-    artist_row = row.get("artist") if isinstance(row.get("artist"), dict) else {}
-    deezer_artist_id = str(artist_row.get("id") or "").strip()
-    isrc = str(row.get("isrc") or "").strip()
-    cover = deezer.image(album_row, "cover") or str(row.get("cover") or "")
-    external_ids = {"deezer_id": str(deezer_id)}
-    if deezer_artist_id:
-        external_ids["deezer_artist_id"] = deezer_artist_id
-    if isrc:
-        external_ids["isrc"] = isrc
+    release_refs = {field: item["raw"][field] for field in ("deezer_artist_id", "deezer_album_id")
+                    if field in item["raw"]}
     return {
-        "id": f"deezer:{deezer_id}",
+        **item,
+        "id": f'deezer:{item["external_ids"]["deezer_id"]}',
         "media_type": "music_track",
         "source": source,
-        "title": title,
-        "artist": artist,
-        "album": (album_row.get("title") or "").strip(),
-        "duration": int(row.get("duration") or 0),
-        "cover": cover,
-        "deezer_id": str(deezer_id),
+        "duration": item["duration"] or 0,
+        "cover": item["cover"] or str(row.get("cover") or ""),
+        "deezer_id": item["external_ids"]["deezer_id"],
         "rank": int(row.get("rank") or 0),
         "reason": reason,
         "reason_code": reason_code,
@@ -139,7 +125,7 @@ def _deezer_track_to_feed_item(row: dict, *, source: str, reason: str, reason_co
             "downloadable": not in_library,
             "needs_resolution": True,
         },
-        "external_ids": external_ids,
+        "external_ids": {**item["external_ids"], **release_refs},
     }
 
 
@@ -152,7 +138,7 @@ def _append_external_items(
     reason: str,
     reason_code: str,
     source: str,
-    local_keys: set[str],
+    local_keys: set[tuple[str, str]],
     seen: set[str],
     limit: int,
     title_key: str | None = None,
@@ -167,14 +153,12 @@ def _append_external_items(
             break
         if not isinstance(row, dict):
             continue
-        row_artist = _row_artist_name(row)
-        key = _norm_music_key(row.get("title_short") or row.get("title"), row_artist)
         item = _deezer_track_to_feed_item(
             row,
             source=source,
             reason=reason,
             reason_code=reason_code,
-            in_library=key in local_keys,
+            in_library=bool(local_keys & recording_ids({**row, "deezer_id": row.get("id")}).items()),
         )
         if not item or item["id"] in seen:
             continue
@@ -216,7 +200,7 @@ def _deezer_related_artist_rows(
     limit: int,
     *,
     artist_id: str = "",
-    local_keys: set[str] | None = None,
+    local_keys: set[tuple[str, str]] | None = None,
     exclude_ids: set[str] | None = None,
     used_related_artists: set[str] | None = None,
     consensus_scores: dict[str, float] | None = None,
@@ -301,11 +285,7 @@ def _deezer_related_artist_rows(
                 continue
             if exclude_ids and f"deezer:{track_id}" in exclude_ids:
                 continue
-            if local_keys and any(
-                _norm_music_key(candidate, row_artist) in local_keys
-                for candidate in (full_title, short_title)
-                if candidate
-            ):
+            if local_keys and local_keys & recording_ids({**row, "deezer_id": track_id}).items():
                 continue
             if not isinstance(row.get("artist"), dict) or not artist_row.get("name"):
                 row = {**row, "artist": {"id": rel_id, "name": row_artist}}
@@ -340,7 +320,7 @@ def _append_personalized_artist_sections(
     *,
     metadata,
     fav_ids: list[str],
-    local_keys: set[str],
+    local_keys: set[tuple[str, str]],
     seen: set[str],
     limit: int,
     taste_seeds: list[str] | None = None,
@@ -438,9 +418,12 @@ def _append_personalized_artist_sections(
             break
 
 
-def _local_library_keys(metadata) -> set[str]:
-    tracks = list(metadata.tracks if metadata and metadata.tracks else [])
-    return {_norm_music_key(t.title, t.artist or t.album_artist) for t in tracks}
+def _local_library_keys(metadata) -> set[tuple[str, str]]:
+    keys = {("deezer_id", key) for key in Collection().owned_deezer_ids()} if current_user_id() else set()
+    for track in getattr(metadata, "tracks", None) or ():
+        if getattr(track, "media_kind", None) != "podcast_episode":
+            keys.update(recording_ids({"isrc": getattr(track, "isrc", None)}).items())
+    return keys
 
 
 def _local_album_keys(metadata) -> set[str]:
@@ -448,7 +431,7 @@ def _local_album_keys(metadata) -> set[str]:
     return {
         key
         for t in tracks
-        if (key := _norm_music_key(t.album, t.album_artist or t.artist))
+        if (key := identity_key(t.album, t.album_artist or t.artist))
     }
 
 
@@ -483,6 +466,7 @@ def _build_music_feed(
         rotate=rotate,
     )
 
+    annotate_recording_variants(items)
     ranked_items = rank_recommendation_rows(items, source="discover")
     return {
         "generated_at": int(time.time()),
@@ -604,8 +588,6 @@ def _build_discovery_feed_body(
     include_external: bool = True,
     rotate: bool = False,
 ) -> dict:
-    from shared.user_context import current_user_id
-
     api = _get_api()
     lib = api["get_library"]()
     try:

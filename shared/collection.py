@@ -14,6 +14,7 @@ import uuid
 
 from shared.library_dates import earliest, now, parse, track_keys
 from shared.library_lifecycle import serialized
+from shared.music_identity import recording_ids
 from shared.url_utils import validate_youtube_video_id
 
 
@@ -74,6 +75,16 @@ def set_membership(conn, item_id, saved):
             WHERE id=? AND (saved=1 OR favourite=1)''', (item_id,))
     if changed.rowcount:
         bump(conn)
+
+
+def recording_collection_keys(row):
+    """Translate recording references into the account collection's key namespaces."""
+    refs = recording_ids(row)
+    if "isrc" in refs:
+        refs["isrc"] = refs["isrc"].upper()
+    return [f"{namespace}:{refs[field]}"
+            for field, namespace in (("deezer_id", "deezer"), ("isrc", "isrc"), ("mbid", "mb"))
+            if field in refs]
 
 
 def item_for_keys(conn, keys):
@@ -495,6 +506,16 @@ class Collection:
                 return file[1], file[2]
         return None
 
+    def owned_deezer_ids(self) -> set[str]:
+        """Exact catalog bindings with one current file, used to filter discovery."""
+        with self.db._get_connection() as conn:
+            return {key.removeprefix('deezer:') for (key,) in conn.execute(
+                """SELECT k.key FROM collection_keys k
+                JOIN collection_files f ON f.item_id=k.item_id JOIN tracks t ON t.id=f.file_id
+                WHERE k.key GLOB 'deezer:*' AND (t.media_kind IS NULL OR t.media_kind!='podcast_episode')
+                GROUP BY k.key HAVING COUNT(*)=1"""
+            )}
+
     def annotate_catalog(self, body):
         """Attach account item references after provider caches, without admission."""
         with self.db._get_connection() as conn:
@@ -514,13 +535,11 @@ class Collection:
                         keys = [f'cat:{value.get("id", "")}']
                         if value.get('track_id'):
                             keys.insert(0, f'lib:{value["track_id"]}')
-                        for field, namespace in (('youtube_id', 'yt'), ('isrc', 'isrc'), ('musicbrainz_id', 'mb'), ('deezer_id', 'deezer')):
-                            identity = external.get(field)
-                            if identity and not isinstance(identity, bool):
-                                identity = str(identity)
-                                if namespace == 'isrc':
-                                    identity = identity.replace('-', '').replace(' ', '').upper()
-                                keys.append(f'{namespace}:{identity}')
+                        refs = recording_collection_keys(value)
+                        if refs:
+                            keys.extend(refs)
+                        elif (video := external.get('youtube_id')) and not isinstance(video, bool):
+                            keys.append(f'yt:{video}')
                         item_id = admission_item(conn, keys)
                         if item_id:
                             value['item_id'] = item_id

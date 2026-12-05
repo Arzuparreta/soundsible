@@ -27,7 +27,7 @@ from shared.dj.routes import REPAIR_ROUTE_CAP, choose_placement, choose_request_
 from shared.dj.contracts import analysis_summary
 from shared.dj_pool import ANALYSIS_COHORT_SIZE, add_measured_bridges
 from shared.listening_planner import auto_source_sequence
-from shared.music_identity import canonical_music_identity
+from shared.music_identity import candidate_keys, canonical_music_identity
 from shared.path_resolver import resolve_local_track_path
 from shared.url_utils import validate_youtube_video_id
 
@@ -336,11 +336,11 @@ def build_music_set_route(data: dict, *, schedule: bool = True) -> tuple[dict, i
     # come back as its own runway — which the browser then dropped as a
     # duplicate and reported as a dry pool.
     if seed:
-        excluded |= music_candidates.candidate_keys(seed)
+        excluded |= candidate_keys(seed)
     unique: dict[str, dict] = {}
     seen: set[str] = set()
     for item in candidates:
-        keys = music_candidates.candidate_keys(item)
+        keys = candidate_keys(item)
         if not keys or keys & excluded or keys & seen:
             continue
         seen |= keys
@@ -469,12 +469,12 @@ def occupied_keys(data: dict, items) -> set[str]:
     occupied = {str(value) for value in (data.get("exclude") or []) if value}
     seed = data.get("seed") if isinstance(data.get("seed"), dict) else {}
     if seed:
-        occupied |= music_candidates.candidate_keys(seed)
+        occupied |= candidate_keys(seed)
         parsed = music_set_item(seed, source_id="route", label="Route")
         if parsed:
-            occupied |= music_candidates.candidate_keys(parsed)
+            occupied |= candidate_keys(parsed)
     for item in items:
-        occupied |= music_candidates.candidate_keys(item)
+        occupied |= candidate_keys(item)
     return occupied
 
 
@@ -514,7 +514,7 @@ def place_bridge_pool(metadata, data: dict, occupied: set[str]) -> list[tuple[di
         related = list(music_candidates.context_related(metadata, roots[-8:], personalise=False).items)
         candidates = []
         for item in related:
-            keys = music_candidates.candidate_keys(item)
+            keys = candidate_keys(item)
             if not keys or keys & occupied or not song_sized(item):
                 continue
             occupied.update(keys)

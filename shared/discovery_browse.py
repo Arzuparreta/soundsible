@@ -11,13 +11,13 @@ from shared.database import instance_db
 from shared.deezer_catalog import literal_artist_key
 from shared.discovery_graph_store import (
     build_release_rail,
-    project_youtube_mix_edges,
     resolve_artist_node,
     score_consensus_candidates,
     select_2hop_exploration,
     select_mmr_diverse,
     sync_artist_releases,
     sync_related_artists,
+    youtube_mix_edges,
 )
 from shared.discovery_intelligence import artist_recommendation_multiplier
 from shared.providers import deezer
@@ -190,11 +190,10 @@ def build_browse_sections(
 
         if sync_related_artists(seed_nodes, max_sync=6, deadline=deadline):
             failed = True
-        if metadata is not None and seed_nodes:
-            try:
-                project_youtube_mix_edges(metadata, seed_nodes)
-            except Exception:
-                pass
+        try:
+            local_edges = youtube_mix_edges(metadata, seed_nodes)
+        except Exception:
+            local_edges = []
 
         consensus_pool = score_consensus_candidates(
             seed_weight_by_id,
@@ -202,6 +201,7 @@ def build_browse_sections(
             exclude_artist_ids=seen_seed_ids,
             exclude_folded_names=seed_folded_names,
             extra_candidate_boosts=extra_candidate_boosts,
+            local_edges=local_edges,
             impressions=impressions,
             limit=max(50, limit * 5),
         )

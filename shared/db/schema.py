@@ -852,6 +852,13 @@ class SchemaMixin:
         conn.executemany("DELETE FROM related_mix_cache WHERE video_id = ?", invalid)
         conn.execute("INSERT INTO cache_migrations (name) VALUES (?)", (name,))
 
+    @staticmethod
+    def _retire_shared_youtube_edges(conn):
+        name = "account_local_youtube_mix_edges"
+        inserted = conn.execute("INSERT OR IGNORE INTO cache_migrations (name) VALUES (?)", (name,))
+        if inserted.rowcount:
+            conn.execute("DELETE FROM artist_similarity_edges WHERE provider = 'youtube'")
+
     def _init_db(self):
         """Initialize the database schema.
 
@@ -903,6 +910,7 @@ class SchemaMixin:
             self._create_lyrics_table(conn)
             self._create_discovery_tables(conn)
             self._create_discovery_graph_tables(conn)
+            self._retire_shared_youtube_edges(conn)
             self._create_catalog_tables(conn)
             self._create_performance_indexes(conn)
             self._drop_retired_tables(conn)

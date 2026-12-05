@@ -18,6 +18,7 @@ from shared.file_revision import publication_lock
 from shared.models import LibraryMetadata, Track
 from shared.database import instance_db, user_db
 from shared.deezer_catalog import literal_artist_key
+from shared.music_identity import RECORDING_ID_PRIORITY, recording_ids, track_external_ids
 from shared.telemetry import emit, user_telemetry_dir
 from shared.text_utils import fold_text
 from shared.user_context import user_config_dir
@@ -594,6 +595,7 @@ def _storage_aliases(identity: str, media_type: str, payload: dict[str, Any]) ->
 
 def _music_identities(payload: dict[str, Any]) -> Iterator[str]:
     external_ids = payload.get("external_ids") if isinstance(payload.get("external_ids"), dict) else {}
+    refs = recording_ids(payload)
     for key, prefix in (
         ("youtube_id", "music:youtube"),
         ("track_id", "music:track"),
@@ -601,9 +603,7 @@ def _music_identities(payload: dict[str, Any]) -> Iterator[str]:
         ("deezer_id", "music:deezer"),
         ("mbid", "music:mbid"),
     ):
-        raw_val = payload.get(key) or external_ids.get(key)
-        if not raw_val and key == "mbid":
-            raw_val = payload.get("musicbrainz_id") or external_ids.get("musicbrainz_id")
+        raw_val = refs.get(key) if key in {"isrc", "deezer_id", "mbid"} else payload.get(key) or external_ids.get(key)
         value = _clean_str(raw_val, 160)
         if value:
             yield f"{prefix}:{_norm(value)}"
@@ -635,6 +635,10 @@ def canonical_identity(payload: dict[str, Any]) -> tuple[str, str]:
             "podcast_show",
         )
 
+    refs = recording_ids(payload)
+    for kind in RECORDING_ID_PRIORITY:
+        if kind in refs:
+            return f"music:{kind.removesuffix('_id')}:{refs[kind]}", "music_track"
     primary = next(_music_identities(payload), None)
     if primary is not None:
         return primary, "music_track"
@@ -819,6 +823,7 @@ class _SignalIndex:
     """
     signals: dict[str, dict[str, Any]] = field(default_factory=dict)
     alias_to_identities: dict[str, set[str]] = field(default_factory=dict)
+    recording_refs: dict[str, dict[str, set[str]]] = field(default_factory=dict)
 
 
 def _fold_meta_identity(identity: str) -> str:
@@ -836,11 +841,19 @@ def _build_signal_index() -> _SignalIndex:
     ensure_discovery_profile_policy()
     db = user_db()
     signals = db.get_discovery_signals()
-    alias_to_identities: dict[str, set[str]] = {}
+    index = _SignalIndex(signals=signals)
 
     def register(alias: str, canonical: str) -> None:
-        if alias:
-            alias_to_identities.setdefault(alias, set()).add(canonical)
+        if not alias:
+            return
+        index.alias_to_identities.setdefault(alias, set()).add(canonical)
+        namespace, _, value = alias.removeprefix("music:").partition(":")
+        if alias.startswith("music:") and namespace in {"deezer", "isrc", "mbid"}:
+            field = "deezer_id" if namespace == "deezer" else namespace
+            ref = recording_ids({field: value}).get(field)
+            if ref:
+                index.alias_to_identities.setdefault(f"music:{namespace}:{ref}", set()).add(canonical)
+                index.recording_refs.setdefault(canonical, {}).setdefault(field, set()).add(ref)
 
     for identity, sig in signals.items():
         register(identity, identity)
@@ -859,7 +872,7 @@ def _build_signal_index() -> _SignalIndex:
         if identity in signals:
             register(alias, identity)
 
-    return _SignalIndex(signals=signals, alias_to_identities=alias_to_identities)
+    return index
 
 
 def _load_signal_index() -> _SignalIndex:
@@ -869,15 +882,27 @@ def _load_signal_index() -> _SignalIndex:
     )
 
 
-def _combined_signal(index: _SignalIndex, aliases: Iterable[str]) -> dict[str, Any] | None:
+def _recording_signal_matches(refs: dict[str, str], stored: dict[str, set[str]], alias: str) -> bool:
+    for kind in RECORDING_ID_PRIORITY:
+        if kind in refs and kind in stored:
+            values = stored[kind]
+            return refs[kind] in values and (kind == "deezer_id" or len(values) == 1)
+    return not (refs and stored and alias.startswith("music:meta:"))
+
+
+def _combined_signal(
+    index: _SignalIndex, aliases: Iterable[str], refs: dict[str, str] | None = None,
+) -> dict[str, Any] | None:
     """Aggregate matched canonical signals without double-counting any stored identity."""
     matched: set[str] = set()
     for alias in aliases:
         if not alias:
             continue
         targets = index.alias_to_identities.get(alias)
-        if targets:
-            matched.update(targets)
+        for target in targets or ():
+            stored = index.recording_refs.get(target)
+            if not refs or not stored or _recording_signal_matches(refs, stored, alias):
+                matched.add(target)
     if not matched:
         return None
     positive = 0.0
@@ -903,7 +928,8 @@ def recommendation_multiplier(identity: str, payload: dict[str, Any] | None = No
             aliases.append(_fold_meta_identity(identity))
     if isinstance(payload, dict):
         aliases.extend(identity_aliases(payload))
-    return _signal_multiplier(_combined_signal(index, aliases))
+    refs = recording_ids(payload) if isinstance(payload, dict) else {}
+    return _signal_multiplier(_combined_signal(index, aliases, refs))
 
 
 def artist_recommendation_multiplier(
@@ -1004,7 +1030,7 @@ def rank_recommendation_rows(
                 _fold_meta_identity(identity),
                 *identity_aliases(identity_payload),
             ]))
-            multiplier *= _signal_multiplier(_combined_signal(signal_index, track_aliases))
+            multiplier *= _signal_multiplier(_combined_signal(signal_index, track_aliases, recording_ids(identity_payload)))
             if not is_podcast:
                 multiplier *= _signal_multiplier(
                     _combined_signal(signal_index, artist_aliases(identity_payload))
@@ -1019,17 +1045,6 @@ def _track_cover(track: Track) -> str:
     return getattr(track, "cover_art_key", None) or ""
 
 
-def _external_ids_for_track(track: Track) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    if getattr(track, "youtube_id", None):
-        out["youtube_id"] = track.youtube_id
-    if getattr(track, "isrc", None):
-        out["isrc"] = track.isrc
-    if getattr(track, "musicbrainz_id", None):
-        out["musicbrainz_id"] = track.musicbrainz_id
-    return out
-
-
 def _music_item(
     track: Track,
     *,
@@ -1040,10 +1055,10 @@ def _music_item(
     in_library: bool = True,
     saved: bool = True,
 ) -> dict[str, Any]:
-    external_ids = _external_ids_for_track(track)
+    external_ids = track_external_ids(track)
     identity, _ = canonical_identity({
         "track_id": track.id,
-        "youtube_id": external_ids.get("youtube_id"),
+        "external_ids": external_ids,
         "title": track.title,
         "artist": track.artist or track.album_artist,
     })

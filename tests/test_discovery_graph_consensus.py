@@ -3,19 +3,21 @@
 from __future__ import annotations
 
 import datetime
+from dataclasses import replace
 
-from shared.database import instance_db
+from shared.database import DatabaseManager, instance_db
 from shared.discovery_browse import build_browse_sections
 from shared.discovery_graph_store import (
-    project_youtube_mix_edges,
     resolve_artist_node,
     score_consensus_candidates,
     select_diverse_track_anchors,
     select_mmr_diverse,
+    youtube_mix_edges,
 )
 from shared.discovery_profile import ArtistProfileEntry
 from shared.models import LibraryMetadata, Track
 from shared.providers import deezer
+from shared.user_context import user_context
 
 
 def test_consensus_beats_single_seed_and_hub_penalty_damps_megahubs():
@@ -125,7 +127,7 @@ def test_graph_caches_in_instance_db_and_projects_youtube_mixes(monkeypatch):
     assert "artist/2/related" not in calls
     assert [a["title"] for a in body2["browse_sections"][0]["items"]] == ["Neighbor Ten"]
 
-    # YouTube cached related mix projecting onto known artist nodes uses 0 network calls and adds a provider edge.
+    # Cached mixes can support a private ranking without changing the station graph.
     db = instance_db()
     db.upsert_graph_nodes(
         [{"deezer_artist_id": "20", "name": "YT Match", "literal_key": "yt match", "folded_key": "yt match", "nb_fan": 8000}]
@@ -157,12 +159,36 @@ def test_graph_caches_in_instance_db_and_projects_youtube_mixes(monkeypatch):
         playlists={},
         settings={},
     )
-    seed_node = resolve_artist_node("Seed One")
-    added = project_youtube_mix_edges(meta, [seed_node])
-    assert added == 1
-    edges = db.get_similarity_edges_for_sources(["1"], providers=["youtube"])
-    assert len(edges) == 1
-    assert edges[0]["target_artist_id"] == "20"
+    seed_one = resolve_artist_node("Seed One")
+    seed_two = resolve_artist_node("Seed Two")
+    weights = {"1": 1.0, "2": 1.0}
+    names = {"1": "Seed One", "2": "Seed Two"}
+    with user_context("first-account"):
+        edges = youtube_mix_edges(meta, [seed_one, seed_two])
+        assert [(row["source_artist_id"], row["target_artist_id"]) for row in edges] == [("1", "20")]
+        scored = score_consensus_candidates(weights, names, local_edges=edges)
+        assert next(row for row in scored if row["title"] == "YT Match")["supporting_seeds"] == 1
+    with user_context("another-account"):
+        other_track = replace(meta.tracks[0], artist="Seed Two")
+        other_meta = replace(meta, tracks=[other_track])
+        edges = youtube_mix_edges(other_meta, [seed_one, seed_two])
+        assert [row["source_artist_id"] for row in edges] == ["2"]
+        assert youtube_mix_edges(replace(meta, tracks=[meta.tracks[0], other_track]), [seed_one, seed_two]) == []
+    assert db.get_similarity_edges_for_sources(["1", "2"], providers=["youtube"]) == []
+    assert all(row["title"] != "YT Match" for row in score_consensus_candidates(weights, names))
+
+
+def test_upgrade_discards_historical_private_edges_without_discarding_public_mixes(tmp_path):
+    db = DatabaseManager(str(tmp_path / "legacy.db"))
+    db.merge_similarity_edges("youtube", [("1", "2", 1, 0.8)], 1)
+    db.merge_similarity_edges("deezer", [("1", "3", 1, 0.8)], 1)
+    db.set_related_mix("vid12345678", [{"id": "rec11111111"}])
+    with db._get_connection() as conn:
+        conn.execute("DELETE FROM cache_migrations WHERE name = 'account_local_youtube_mix_edges'")
+        conn.commit()
+        db._apply_schema(conn)
+    assert [row["provider"] for row in db.get_similarity_edges_for_sources(["1"])] == ["deezer"]
+    assert db.get_related_mix("vid12345678") == [{"id": "rec11111111"}]
 
 
 def test_anchor2_prefers_active_short_term_and_get_related_mixes_batches_large_libraries():

@@ -411,7 +411,7 @@ def _deezer_album_credits(data: dict[str, Any]) -> tuple[str, list[str], str | N
     return ", ".join(names), names, artist_deezer_id
 
 
-def _deezer_album_profile(album_id: str, library_keys: set[str] | None = None) -> dict[str, Any]:
+def _deezer_album_profile(album_id: str) -> dict[str, Any]:
     data = deezer.album(album_id)
     artist_row = data.get("artist") if isinstance(data.get("artist"), dict) else {}
     title = catalog_service.clean(data.get("title"))
@@ -448,9 +448,10 @@ def _deezer_album_profile(album_id: str, library_keys: set[str] | None = None) -
         # including the release date its listing never carries.
         own = row.get("album") if isinstance(row.get("album"), dict) else {}
         row = {**row, "album": {**this_album, **{k: v for k, v in own.items() if v not in (None, "")}}}
-        item = deezer_catalog.track_to_catalog_item(row, library_keys)
+        item = deezer_catalog.track_to_catalog_item(row)
         if item:
             tracklist.append(item)
+    annotate_recording_variants(tracklist)
 
     duration = duration_seconds(data.get("duration")) or 0
     if not duration:
@@ -895,7 +896,7 @@ def _album_profile_uncached(
 
     if deezer_id:
         try:
-            profile = _deezer_album_profile(deezer_id, library_keys)
+            profile = _deezer_album_profile(deezer_id)
             title = profile["title"] or title
             album_artist = profile["artist"] or album_artist
             raw_artists = profile.get("artists")

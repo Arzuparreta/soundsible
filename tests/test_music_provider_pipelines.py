@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from unittest.mock import Mock
 
-from shared import catalog_resolution, catalog_search, deezer_catalog, discovery_graph_store, related_work
+from shared import catalog_resolution, catalog_search, deezer_catalog, discovery_graph_store, music_candidates, related_work
 from shared.api.routes import catalog
 from shared.database import DatabaseManager
 from shared.deezer_catalog import catalog_item
@@ -37,6 +37,31 @@ def test_one_query_is_rescored_for_two_recordings(tmp_path):
         assert second.result()[0]["id"] == rows[1]["id"]
     provider.assert_called_once_with("Artist", "Song", 8)
     assert db.get_cached_resolution("Artist", "Song") is None
+
+
+def test_generated_playback_resolves_the_recording_and_keeps_discovery_provenance(monkeypatch):
+    refs = {"deezer_id": "100", "isrc": "USAAA0000001", "deezer_album_id": "200"}
+    row = music_candidates.item_from_feed({
+        "id": "first", "artist": "Artist", "title": "Song", "duration": 188,
+        "artist_is_channel": False, "source_title": "Artist - Song (Lyrics)",
+        "source_artist": "A lyric uploader", "youtube_id": "abcdefghijk",
+        "recording_ambiguous": True, "external_ids": refs, "recommendation_identity": "music:deezer:100",
+    }, pool="related")
+    downloader = Mock()
+    monkeypatch.setattr(music_candidates, "engine_api", lambda: {"get_downloader": downloader})
+    resolve = Mock(return_value=({
+        "id": "bcdefghijkl", "title": "Artist - Song (Official Audio)", "channel": "Artist",
+        "confidence": 1.0,
+    }, []))
+    monkeypatch.setattr(catalog_resolution, "resolve_candidates", resolve)
+
+    planned = music_candidates.resolve_generated_playback(row, None)
+
+    resolve.assert_called_once_with(downloader, "Artist", "Song", 188,
+                                    external_ids={**refs, "youtube_id": "abcdefghijk"}, recording_ambiguous=True)
+    assert planned["youtube_id"] == "bcdefghijkl"
+    assert planned["discovery_youtube_id"] == "abcdefghijk"
+    assert planned["recommendation_identity"] == "music:deezer:100"
 
 
 def test_plain_youtube_search_is_shared_across_cohort_sizes(monkeypatch):

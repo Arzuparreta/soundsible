@@ -10,6 +10,7 @@ import re
 from shared.catalog_resolution import cached_resolution
 from shared.deezer_catalog import is_ambiguous_recording
 from shared.library_lifecycle import LibraryPersistenceError, serialized
+from shared.music_identity import recording_ids, recordings_conflict, same_recording, track_external_ids
 from shared.resolution_confidence import classify_confidence
 from shared.text_utils import identity_key
 
@@ -27,6 +28,7 @@ def recording_match(item, tracks, db):
     """
     artist, title = item.get('artist') or '', item.get('title') or ''
     external = item.get('external_ids') or {}
+    refs = recording_ids(item)
     cached = None
     ambiguous = item.get("recording_ambiguous") or is_ambiguous_recording(str(external.get("deezer_id") or ""))
     if db is not None and not ambiguous:
@@ -40,13 +42,10 @@ def recording_match(item, tracks, db):
             continue
         if not track.duration or not item.get('duration') or abs(track.duration - item['duration']) > 10:
             continue
-        isrc, mbid = _isrc(external.get('isrc')), external.get('musicbrainz_id')
-        if (isrc and track.isrc and isrc != _isrc(track.isrc)) or (
-            mbid and track.musicbrainz_id and mbid != track.musicbrainz_id
-        ):
+        local_refs = recording_ids(track_external_ids(track))
+        if recordings_conflict(refs, local_refs):
             continue
-        if ((isrc and isrc == _isrc(track.isrc)) or (mbid and mbid == track.musicbrainz_id)
-                or (video and video == track.youtube_id)):
+        if same_recording(refs, local_refs) or (video and video == track.youtube_id):
             matches.append(track)
     return matches[0] if len(matches) == 1 else None
 
