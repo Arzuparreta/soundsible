@@ -8,7 +8,7 @@
 }
 
 .omni:not(.pill) {
-  border-bottom: 1px solid var(--hairline-soft);
+  padding-bottom: 1px;
   background: linear-gradient(180deg, var(--ambient-highlight), transparent);
 }
 
@@ -28,7 +28,6 @@
   right: max(var(--mini-player-inset), env(safe-area-inset-right));
   bottom: calc(100% + var(--mini-player-inset));
   padding: 0 var(--space-xs) 0 var(--space-sm);
-  border: 1px solid var(--stage-line);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-2);
 }

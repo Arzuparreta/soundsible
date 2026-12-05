@@ -106,8 +106,7 @@
   .dock {
     grid-area: dock;
     background: var(--bg-base);
-    border-top: 1px solid var(--hairline-soft);
-    box-shadow: 0 -1px 0 var(--hairline-soft);
+    padding-top: 1px;
   }
 
   /* A docked player takes a column on the right (PlayerSurface): the app
@@ -140,8 +139,7 @@
   }
 
   :global(html[data-interface-size='large']) .dock {
-    border: 0;
-    box-shadow: none;
+    padding-top: 0;
   }
 
   :global(html[data-interface-size='large']) .tabbar {

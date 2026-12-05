@@ -33,7 +33,6 @@
 .surface[data-docked] {
   left: auto;
   width: var(--player-dock-width);
-  border-left: 1px solid var(--stage-line);
 }
 
 .dockEdge {

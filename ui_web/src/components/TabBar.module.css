@@ -1,7 +1,6 @@
 .surface {
   position: relative;
-  border-top: 1px solid var(--stage-line);
-  padding: var(--space-xs) max(var(--space-sm), env(safe-area-inset-right))
+  padding: calc(var(--space-xs) + 1px) max(var(--space-sm), env(safe-area-inset-right))
     max(var(--space-xs), env(safe-area-inset-bottom)) max(var(--space-sm), env(safe-area-inset-left));
 }
 

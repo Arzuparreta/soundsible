@@ -126,10 +126,12 @@ test('real queue advance and pause recolor the shell, player and list hearts tog
   const wash = (surface: Locator) => surface.locator('[class*="wash"]');
   const washImage = (surface: Locator) => wash(surface).evaluate(element => getComputedStyle(element).backgroundImage);
   const wallpaper = (surface: Locator) => surface.locator('canvas[data-source-filter]:visible');
+  await expect(navigation).toHaveCSS(isMobile ? 'border-top-width' : 'border-right-width', '0px');
   await expect(selected(navigation)).toHaveCSS('color', blue);
   await expect(wash(navigation)).toHaveCSS('background-image', /color\(srgb/);
   const blueWash = await washImage(navigation);
   if (isMobile) {
+    await expect(pill).toHaveCSS('border-top-width', '0px');
     await expect(wash(pill)).toHaveCSS('background-image', blueWash);
     await expect(wallpaper(pill)).toHaveCount(1);
     await expect(wallpaper(navigation)).toHaveCount(1);
@@ -150,6 +152,7 @@ test('real queue advance and pause recolor the shell, player and list hearts tog
     await expect(wash(pill)).toHaveCSS('background-image', pinkWash);
     await page.getByRole('button', { name: 'Menú', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Menú' });
+    await expect(dialog).toHaveCSS('border-right-width', '0px');
     const drawer = dialog.locator('[data-stage-surface]');
     await expect(wash(drawer)).toHaveCSS('background-image', pinkWash);
     await expect(wallpaper(drawer)).toHaveCount(1);
