@@ -8,6 +8,7 @@ sockets are told.
 from __future__ import annotations
 
 import logging
+import re
 from copy import deepcopy
 from typing import Optional
 
@@ -60,11 +61,14 @@ def add_tracks_to_user_library(
         return 0
 
     song_keys = [key for key in (song_keys or ()) if isinstance(key, str) and key]
+    recording_keys = [key for key in song_keys if re.fullmatch(r'deezer:[0-9]+', key)]
     metadata = deepcopy(lib.metadata)
     holdings = library_dates.Holdings(metadata.tracks, _saved_entries(core))
     added = 0
     newly_added = []
+    acquisition_keys = []
     for track in tracks:
+        acquisition_keys.extend((key, track.id) for key in recording_keys)
         if metadata.get_track_by_id(track.id):
             continue
         track_dict = track.to_dict()
@@ -81,8 +85,12 @@ def add_tracks_to_user_library(
         newly_added.append(stored)
         added += 1
 
-    if added or operation_id:
-        lib.require_saved(metadata=metadata, **({'operation_id': operation_id} if operation_id else {}))
+    if added or operation_id or acquisition_keys:
+        lib.require_saved(
+            metadata=metadata,
+            **({'operation_id': operation_id} if operation_id else {}),
+            **({'acquisition_keys': tuple(acquisition_keys)} if acquisition_keys else {}),
+        )
         promoted = _promote_favourites_to_library(newly_added, user_id=target, song_keys=song_keys)
         realtime.emit_to_user('library_updated', user_id=target)
         if promoted:

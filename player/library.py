@@ -283,6 +283,7 @@ class LibraryManager:
         operation_id=None,
         playlist_entry=None,
         collection_membership=None,
+        acquisition_keys=(),
         expected_revision: Optional[int] = None,
     ) -> bool:
         """
@@ -310,6 +311,7 @@ class LibraryManager:
                     **({"operation_id": operation_id} if operation_id else {}),
                     **({"playlist_entry": playlist_entry} if playlist_entry is not None else {}),
                     **({"collection_membership": collection_membership} if collection_membership is not None else {}),
+                    **({"acquisition_keys": acquisition_keys} if acquisition_keys else {}),
                 )
                 # Acquisitions stage a detached model. Publish it only after
                 # its sources and item identities have committed together.

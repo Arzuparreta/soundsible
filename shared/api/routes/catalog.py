@@ -75,16 +75,28 @@ def catalog_search():
 @catalog_bp.route("/api/catalog/resolve", methods=["POST"])
 @rate_limit("catalog_resolve", limit=80, window_sec=60)
 def catalog_resolve():
+    from shared.collection import Collection
+    from shared.user_context import current_user_id
+
     data = request.get_json(silent=True) or {}
     artist = catalog_service.clean(data.get("artist"))
     title = catalog_service.clean(data.get("title"))
     duration_s = duration_seconds(data.get("duration"))
     if not artist or not title:
         return jsonify({"error": "artist and title are required"}), 400
+    external_ids = _recording_evidence(data)
+    deezer_id = external_ids.get("deezer_id")
+    if deezer_id and current_user_id() and (owned := Collection().owned_deezer_recording(deezer_id)):
+        item_id, video_id = owned
+        return jsonify({
+            "status": "resolved", "video_id": video_id, "item_id": item_id,
+            "confidence": 1.0, "confidence_level": "high", "confidence_reason": "owned_recording",
+            "best": None, "candidates": [],
+        })
     try:
         best, candidates = catalog_resolution.resolve_candidates(
             catalog_service.engine_api()["get_downloader"], artist, title, duration_s,
-            external_ids=_recording_evidence(data), recording_ambiguous=data.get("recording_ambiguous") is True,
+            external_ids=external_ids, recording_ambiguous=data.get("recording_ambiguous") is True,
         )
     except Exception as exc:
         logger.warning("Catalog resolve failed: %s", exc)

@@ -318,7 +318,7 @@ def sync_files(conn, metadata, replacements=None):
             conn.execute('DELETE FROM collection_files WHERE file_id=?', (file_id,))
 
 
-def sync(conn, metadata, db_path, replacements=None):
+def sync(conn, metadata, db_path, replacements=None, *, acquisition_keys=None):
     """One-time migration, then explicit source/playlist writes only."""
     start_changes = conn.total_changes
     migrating = not ready(conn)
@@ -330,6 +330,11 @@ def sync(conn, metadata, db_path, replacements=None):
             conn.execute('INSERT OR IGNORE INTO track_id_aliases VALUES (?,?)', (old, new))
         conn.execute("INSERT INTO collection_migrations VALUES ('legacy-playlists')")
     sync_files(conn, metadata, replacements)
+    if acquisition_keys:
+        # Keep the requested catalog identity with the file, even when it did
+        # not have a saved entry before download. This does not admit new items.
+        conn.executemany('''INSERT OR IGNORE INTO collection_keys(key,item_id)
+            SELECT ?,item_id FROM collection_files WHERE file_id=?''', acquisition_keys)
     remember_user_state(conn)
     metadata._indexes = None
     for old, new in (replacements or {}).items():
@@ -472,6 +477,24 @@ class Collection:
                 WHERE c.singleton=1''').fetchone()
             return tuple(row) if row else (0, 0)
 
+    @staticmethod
+    def _deezer_file(conn, deezer_id):
+        deezer_id = str(deezer_id or '')
+        if not deezer_id.isascii() or not deezer_id.isdecimal():
+            return None
+        rows = conn.execute('''SELECT f.file_id,f.item_id,t.youtube_id FROM collection_keys k
+            JOIN collection_files f ON f.item_id=k.item_id JOIN tracks t ON t.id=f.file_id
+            WHERE k.key=? AND (t.media_kind IS NULL OR t.media_kind!='podcast_episode') LIMIT 2''',
+            (f'deezer:{deezer_id}',)).fetchall()
+        return rows[0] if len(rows) == 1 else None
+
+    def owned_deezer_recording(self, deezer_id: str) -> tuple[str, str] | None:
+        """Return the item and its video provenance for catalog playback."""
+        with self.db._get_connection() as conn:
+            if (file := self._deezer_file(conn, deezer_id)) and file[2]:
+                return file[1], file[2]
+        return None
+
     def annotate_catalog(self, body):
         """Attach account item references after provider caches, without admission."""
         with self.db._get_connection() as conn:
@@ -481,10 +504,16 @@ class Collection:
                         visit(row)
                 elif isinstance(value, dict):
                     if value.get('type') in {'track', 'library_track'}:
+                        external = value.get('external_ids') or {}
+                        if value.get('type') == 'track' and (file := self._deezer_file(conn, external.get('deezer_id'))):
+                            value['track_id'], value['item_id'], _ = file
+                            value.setdefault('action_state', {}).update(
+                                in_library=True, playable=True, downloadable=False, needs_resolution=False,
+                            )
+                            return
                         keys = [f'cat:{value.get("id", "")}']
                         if value.get('track_id'):
                             keys.insert(0, f'lib:{value["track_id"]}')
-                        external = value.get('external_ids') or {}
                         for field, namespace in (('youtube_id', 'yt'), ('isrc', 'isrc'), ('musicbrainz_id', 'mb'), ('deezer_id', 'deezer')):
                             identity = external.get(field)
                             if identity and not isinstance(identity, bool):
@@ -495,7 +524,7 @@ class Collection:
                         item_id = admission_item(conn, keys)
                         if item_id:
                             value['item_id'] = item_id
-                    elif value.get('status') == 'resolved' and value.get('video_id'):
+                    elif value.get('status') == 'resolved' and value.get('video_id') and not value.get('item_id'):
                         item_id = admission_item(conn, [f'yt:{value["video_id"]}'])
                         if item_id:
                             value['item_id'] = item_id
