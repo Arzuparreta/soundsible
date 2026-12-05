@@ -549,7 +549,7 @@
 /* Stage-backed navigation maps its interactive surfaces to the stage material. */
 [data-stage-surface] {
   --sidebar-hover: var(--stage-row-hover);
-  --sidebar-active: var(--stage-material);
+  --sidebar-active: color-mix(in srgb, var(--ink-primary) 5%, transparent);
   --sidebar-active-border: transparent;
   --sidebar-divider: var(--stage-line-soft);
   --sidebar-section-ink: var(--ink-tertiary);
@@ -557,14 +557,17 @@
 }
 
 :root[data-theme='light'] [data-stage-surface] {
-  --sidebar-active: var(--stage-material-active);
-  --sidebar-active-border: var(--stage-line-soft);
   --sidebar-section-ink: var(--ink-secondary);
 }
 
 [data-high-contrast='true'] [data-stage-surface] {
+  --sidebar-active: var(--stage-material);
   --sidebar-active-border: var(--stage-line-strong);
   --sidebar-section-ink: var(--ink-secondary);
+}
+
+:root[data-theme='light'][data-high-contrast='true'] [data-stage-surface] {
+  --sidebar-active: var(--stage-material-active);
 }
 
 /* Custom colors share one contrast envelope. The cover stays visible through
@@ -651,8 +654,6 @@
     --stage-line-strong: var(--hairline-strong);
     --stage-rail: var(--hairline-strong);
     --stage-text-halo: none;
-    --sidebar-active: var(--stage-material-active);
-    --sidebar-active-border: var(--hairline-strong);
   }
 }
 
@@ -819,6 +820,7 @@
     --stage-material-active: Canvas;
     --stage-rail: CanvasText;
     --stage-text-halo: none;
+    --sidebar-active: Canvas;
     --sidebar-active-border: Highlight;
   }
 

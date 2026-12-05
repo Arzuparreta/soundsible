@@ -131,7 +131,7 @@ test('real queue advance and pause recolor the shell, player and list hearts tog
   await expect(wash(navigation)).toHaveCSS('background-image', /color\(srgb/);
   const blueWash = await washImage(navigation);
   if (isMobile) {
-    await expect(pill).toHaveCSS('border-top-width', '0px');
+    await expect(pill).toHaveCSS('border-top-width', '1px');
     await expect(wash(pill)).toHaveCSS('background-image', blueWash);
     await expect(wallpaper(pill)).toHaveCount(1);
     await expect(wallpaper(navigation)).toHaveCount(1);

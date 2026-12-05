@@ -28,6 +28,7 @@
   right: max(var(--mini-player-inset), env(safe-area-inset-right));
   bottom: calc(100% + var(--mini-player-inset));
   padding: 0 var(--space-xs) 0 var(--space-sm);
+  border: 1px solid var(--stage-line-soft);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-2);
 }
