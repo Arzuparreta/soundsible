@@ -24,12 +24,16 @@ export function parseCustomColors(input) {
   return validCanvas && validAccent ? { canvas: validCanvas, accent: validAccent } : null;
 }
 
-export function readCustomColors() {
+export function readSavedCustomColors() {
   try {
-    return parseCustomColors(JSON.parse(localStorage.getItem(CUSTOM_COLORS_KEY) ?? 'null')) ?? DEFAULT_CUSTOM_COLORS;
+    return parseCustomColors(JSON.parse(localStorage.getItem(CUSTOM_COLORS_KEY) ?? 'null'));
   } catch {
-    return DEFAULT_CUSTOM_COLORS;
+    return null;
   }
+}
+
+export function readCustomColors() {
+  return readSavedCustomColors() ?? DEFAULT_CUSTOM_COLORS;
 }
 
 /** @param {string} hex */
@@ -38,7 +42,7 @@ function channels(hex) {
 }
 
 /** @param {string} color @param {string} toward @param {number} amount */
-function blend(color, toward, amount) {
+export function blend(color, toward, amount) {
   const end = channels(toward);
   return '#' + channels(color)
     .map((start, i) => Math.round(start + (end[i] - start) * amount).toString(16).padStart(2, '0'))
@@ -80,27 +84,51 @@ function shade(seed, toward, fits) {
 }
 
 /**
+ * Accent roles for a seed on a solid or veiled canvas.
+ * @param {string} seed @param {string} boundary @param {string} ink @param {string} paper
+ * @param {string} [stage] the stage veil where no row wash is applied
+ */
+export function accentRamp(seed, boundary, ink, paper, stage = boundary) {
+  const polarity = Math.sign(luminance(ink) - luminance(paper));
+  const readable = (/** @type {string} */ color, /** @type {number} */ ratio, /** @type {number} */ wash) => {
+    const surface = blend(boundary, color, wash);
+    return [surface, stage].every(backdrop =>
+      polarity * (luminance(color) - luminance(backdrop)) > 0 && contrast(color, backdrop) >= ratio);
+  };
+  const fill = (/** @type {string} */ color) => shade(color, ink,
+    value => readable(value, 3.2, 0.06) && contrast(value, paper) >= 4.55);
+  const accent = fill(seed);
+  const accentInk = shade(seed, ink, value => readable(value, 4.5, 0.09));
+  return {
+    'ink-on-accent': paper,
+    accent,
+    'accent-hover': blend(accent, ink, 0.12),
+    'accent-press': fill(blend(accent, boundary, 0.10)),
+    'accent-ink': accentInk,
+    'accent-ink-hover': blend(accentInk, ink, 0.12),
+  };
+}
+
+/**
  * Use the canvas hue all the way through the material ramp. The canvas is
  * moved toward its light/dark pole only when it has too little headroom for
  * the lightest/darkest material, including artwork showing through the veil.
  *
  * @param {{ canvas: string, accent: string }} seeds normalized by parseCustomColors
+ * @param {'light' | 'dark'} [scheme] explicit light/dark variant
  */
-export function deriveCustomColors({ canvas, accent }) {
-  const dark = luminance(canvas) < 0.179;
+export function deriveCustomColors({ canvas, accent }, scheme) {
+  const dark = scheme ? scheme === 'dark' : luminance(canvas) < 0.179;
   const paper = dark ? '#000000' : '#ffffff';
   const ink = dark ? '#ffffff' : '#000000';
   const edge = (/** @type {string} */ color) => blend(color, ink, 0.28);
-  const base = shade(canvas, paper, value => contrast(edge(value), ink) >= 7.5);
+  const seed = scheme ? blend(canvas, dark ? '#121216' : '#f6f6f7', 0.86) : canvas;
+  const base = shade(seed, paper, value => contrast(edge(value), ink) >= 7.5);
   const surface = (/** @type {number} */ amount) => blend(base, ink, amount);
   const boundary = edge(base);
   const readable = (/** @type {string} */ color, ratio = 5) =>
     shade(color, ink, value => contrast(value, boundary) >= ratio &&
       (dark ? luminance(value) > luminance(boundary) : luminance(value) < luminance(boundary)));
-  const fill = (/** @type {string} */ color) => shade(color, ink, value =>
-    contrast(value, boundary) >= 3 && contrast(value, paper) >= 4.55 &&
-    (dark ? luminance(value) > luminance(boundary) : luminance(value) < luminance(boundary)));
-  const accentFill = fill(accent);
   const danger = readable(dark ? '#ff857d' : '#aa251b');
   return {
     scheme: /** @type {'dark' | 'light'} */ (dark ? 'dark' : 'light'),
@@ -116,12 +144,7 @@ export function deriveCustomColors({ canvas, accent }) {
       'ink-primary': ink,
       'ink-secondary': readable(surface(0.55), 6),
       'ink-tertiary': readable(surface(0.43)),
-      'ink-on-accent': paper,
-      'accent': accentFill,
-      'accent-hover': blend(accentFill, ink, 0.12),
-      'accent-press': fill(blend(accentFill, base, 0.10)),
-      'accent-ink': readable(accent),
-      'accent-ink-hover': blend(readable(accent), ink, 0.12),
+      ...accentRamp(accent, boundary, ink, paper),
       'selection-bg': surface(0.20),
       'info': readable(dark ? '#78b6ff' : '#235b9e'),
       'success': readable(dark ? '#73db94' : '#156534'),

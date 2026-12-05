@@ -173,6 +173,42 @@ struct AppearancePrefs {
     theme: Option<String>,
     #[serde(default)]
     colors: HashMap<String, String>,
+    #[serde(default)]
+    variants: Option<HashMap<String, HashMap<String, String>>>,
+}
+
+pub fn valid_appearance_colors(colors: &HashMap<String, String>) -> bool {
+    colors.len() <= 32
+        && colors
+            .iter()
+            .all(|(key, value)| key.len() <= 64 && crate::parse_hex_color(value).is_some())
+}
+
+pub fn valid_appearance_variants(variants: &HashMap<String, HashMap<String, String>>) -> bool {
+    variants.len() == 2
+        && ["light", "dark"].iter().all(|scheme| {
+            variants.get(*scheme).is_some_and(|colors| {
+                valid_appearance_colors(colors)
+                    && [
+                        "bg-base",
+                        "bg-elevated",
+                        "bg-inset",
+                        "hairline",
+                        "ink-primary",
+                        "ink-secondary",
+                        "ink-tertiary",
+                        "accent",
+                        "accent-hover",
+                        "accent-ink",
+                        "ink-on-accent",
+                        "danger",
+                        "success",
+                        "warning",
+                    ]
+                    .iter()
+                    .all(|key| colors.contains_key(*key))
+            })
+        })
 }
 
 /// A palette resolved for painting: the name to stamp on `<html>`, and the
@@ -201,6 +237,19 @@ pub fn resolve_appearance(raw: Option<&str>, os_prefers_dark: bool) -> Appearanc
     let Some(prefs) = prefs else {
         return appearance;
     };
+
+    if prefs.theme.as_deref() == Some("custom") {
+        if let Some(variants) = prefs
+            .variants
+            .as_ref()
+            .filter(|value| valid_appearance_variants(value))
+        {
+            let colors = &variants[fallback];
+            appearance.color = colors.get("bg-base").cloned();
+            appearance.colors = colors.clone();
+            return appearance;
+        }
+    }
 
     let custom = ["light", "dark"].iter().find_map(|&scheme| {
         let color = prefs.colors.get(&format!("custom-{scheme}"))?;
@@ -234,7 +283,10 @@ pub fn resolve_appearance(raw: Option<&str>, os_prefers_dark: bool) -> Appearanc
 }
 
 pub fn load_appearance(os_prefers_dark: bool) -> Appearance {
-    let raw = std::fs::read_to_string(config_dir().join(APPEARANCE_FILENAME)).ok();
+    let directory = config_dir();
+    let raw = std::fs::read_to_string(directory.join(APPEARANCE_FILENAME))
+        .or_else(|_| std::fs::read_to_string(directory.join("theme.json")))
+        .ok();
     resolve_appearance(raw.as_deref(), os_prefers_dark)
 }
 
@@ -352,6 +404,45 @@ mod tests {
 
     fn stored(theme: &str) -> String {
         format!(r#"{{"theme":"{theme}","colors":{TABLE}}}"#)
+    }
+
+    #[test]
+    fn resolves_system_custom_variants_before_the_player_opens() {
+        let variant = |base: &str| {
+            let keys = [
+                "bg-base",
+                "bg-elevated",
+                "bg-inset",
+                "hairline",
+                "ink-primary",
+                "ink-secondary",
+                "ink-tertiary",
+                "accent",
+                "accent-hover",
+                "accent-ink",
+                "ink-on-accent",
+                "danger",
+                "success",
+                "warning",
+            ];
+            keys.into_iter()
+                .map(|key| (key, base.to_string()))
+                .collect::<std::collections::HashMap<_, _>>()
+        };
+        let mut prefs = serde_json::json!({
+            "theme": "custom",
+            "colors": serde_json::from_str::<serde_json::Value>(TABLE).unwrap(),
+            "variants": { "light": variant("#f1f1f1"), "dark": variant("#090919") },
+        });
+        let light = resolve_appearance(Some(&prefs.to_string()), false);
+        assert_eq!(light.theme, "light");
+        assert_eq!(light.color.as_deref(), Some("#f1f1f1"));
+        let dark = resolve_appearance(Some(&prefs.to_string()), true);
+        assert_eq!(dark.theme, "dark");
+        assert_eq!(dark.colors["bg-base"], "#090919");
+        prefs["variants"]["dark"]["accent"] = serde_json::json!("bad");
+        let fallback = resolve_appearance(Some(&prefs.to_string()), true);
+        assert_eq!(fallback.color.as_deref(), Some("#ffeeee"));
     }
 
     #[test]

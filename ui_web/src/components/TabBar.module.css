@@ -41,6 +41,10 @@
   color: var(--accent-ink);
 }
 
+.active > svg {
+  color: var(--accent-ink);
+}
+
 /* An explicit line-height so the label's box measures the type and not the
    body's 1.5 — that inherited leading was slack the row paid for twice. */
 .label {

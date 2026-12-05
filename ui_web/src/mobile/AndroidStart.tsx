@@ -546,7 +546,7 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
           return nativeShareTrack(track, () => generation, () => captured === generation && !!user());
         },
         copy: (value, sensitive = false) => nativeCopy(() => generation)(value, sensitive),
-        remote: controlling, remoteName: remote.control.controlledName, remoteUnreachable: remote.control.unreachable,
+        remote: controlling, remoteTarget: remote.control.target, remoteName: remote.control.controlledName, remoteUnreachable: remote.control.unreachable,
         can: command => controlling() ? remote.control.can(command) : command !== 'transport.set_muted' && command !== 'transport.set_volume',
         pending: shownPending,
       }}

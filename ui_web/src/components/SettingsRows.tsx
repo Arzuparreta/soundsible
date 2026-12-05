@@ -303,6 +303,8 @@ export function ChoiceGroup<T extends string>(props: {
   options: ChoiceOption<T>[];
   value: T | undefined;
   onChange: (value: T) => void;
+  layout?: "grid";
+  children?: JSX.Element;
   note?: string;
   anchor?: SettingAnchor;
 }) {
@@ -313,7 +315,8 @@ export function ChoiceGroup<T extends string>(props: {
       <h2 class={styles.groupLabel} id={`${id}-title`}>
         {props.label}
       </h2>
-      <div class={styles.panel} role="radiogroup" aria-labelledby={`${id}-title`}>
+      <div class={styles.panel} classList={{ [styles.choiceGrid]: props.layout === 'grid' }}
+        role="radiogroup" aria-labelledby={`${id}-title`}>
         <For each={props.options}>
           {(option, index) => (
             <label class={styles.choice} data-pressable>
@@ -338,6 +341,7 @@ export function ChoiceGroup<T extends string>(props: {
           )}
         </For>
       </div>
+      {props.children}
       <Show when={props.note}>
         <p class={styles.groupNote}>{props.note}</p>
       </Show>

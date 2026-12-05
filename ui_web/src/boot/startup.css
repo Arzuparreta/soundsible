@@ -14,10 +14,10 @@ html[data-booting] #app { visibility: hidden; }
   --startup-bg: #0c0c0e;
   --startup-ink: #f2f2f5;
   --startup-muted: #a0a0a8;
-  --startup-accent: #f97a12;
+  --startup-accent: #bcbfc6;
   /* The wash behind the mark. Its own token so a palette can retint it, or
      drop it, without restating the whole background shorthand. */
-  --startup-glow: rgba(249, 122, 18, 0.055);
+  --startup-glow: rgba(172, 177, 190, 0.055);
   position: fixed;
   inset: 0;
   z-index: 9999;
@@ -37,7 +37,7 @@ html[data-booting] #app { visibility: hidden; }
   --startup-bg: #f6f6f7;
   --startup-ink: #1c1c20;
   --startup-muted: #5d5d66;
-  --startup-accent: #b84d00;
+  --startup-accent: #41454d;
 }
 #startup-screen .startup-brand { width: min(100%, 360px); }
 #startup-screen .startup-logo { display: block; margin: 0 auto 16px; }

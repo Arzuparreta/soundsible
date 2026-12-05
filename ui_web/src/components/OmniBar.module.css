@@ -207,9 +207,6 @@
 
 .radioBadge:hover {
   background: var(--accent);
-  /* The glyph sits on the orange fill, so it reads the one token defined for
-     that job. `--bg-raised` resolved to white in the light theme, which is the
-     lowest-contrast ink orange can carry. */
   color: var(--ink-on-accent);
 }
 }
@@ -239,7 +236,7 @@
   width: 44px;
   height: 44px;
   flex-shrink: 0;
-  color: var(--ink-primary);
+  color: var(--accent-ink);
   background: transparent;
   border: none;
   border-radius: var(--radius-full);
@@ -251,7 +248,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
 .ctrl:hover {
-  color: var(--accent-ink);
+  color: var(--accent-ink-hover);
   background: var(--accent-faint);
 }
 }

@@ -395,3 +395,27 @@
     height: var(--segment-h);
   }
 }
+
+.choiceGrid {
+  display: grid;
+  grid-template-columns: var(--choice-grid-columns, repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)));
+  margin-inline: 0;
+  gap: var(--space-xs);
+}
+
+.choiceGrid .choice {
+  min-height: var(--control-h);
+  padding: var(--space-xs) var(--space-sm);
+  gap: var(--space-xs);
+  background: var(--bg-raised);
+}
+
+.choiceGrid .choice:has(input:checked) {
+  box-shadow: inset 0 0 0 1px var(--accent-ink);
+  color: var(--accent-ink);
+  background: var(--accent-faint);
+}
+
+.choiceGrid .label {
+  font-size: var(--text-label);
+}

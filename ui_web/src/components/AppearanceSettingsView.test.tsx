@@ -20,7 +20,7 @@ it('shares reactive theme and display controls without importing the audio store
   await fireEvent.click(custom); expect(changed).toHaveBeenCalledWith('custom'); expect(custom).toBeChecked();
   expect(screen.getByRole('combobox', { name: 'Language' }).querySelectorAll('option')).toHaveLength(4);
   await fireEvent.click(screen.getByRole('button', { name: 'Large' }));
-  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'Large');
+  expect(screen.getByRole('slider', { name: 'Interface size' })).toHaveAttribute('aria-valuetext', 'Large');
   const highContrast = screen.getByRole('checkbox', { name: 'Enhanced contrast' });
   await fireEvent.click(highContrast); expect(highContrast).toBeChecked();
 });

@@ -503,6 +503,7 @@
     background: var(--accent-hover);
     transform: scale(1.04);
   }
+  .play:active { background: var(--accent-press); }
 }
 
 .play:active {

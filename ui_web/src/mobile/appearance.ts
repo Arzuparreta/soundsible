@@ -2,7 +2,7 @@ import { batch, createSignal } from 'solid-js';
 import { registerPlugin } from '@capacitor/core';
 import { readCustomColors } from '../boot/customColors.js';
 import { isTheme, loadTheme, type Theme, type ResolvedTheme } from '../boot/themes';
-import { installAppearanceAutomation, paintTheme, persistTheme, type CustomColors } from '../lib/colorPreferences';
+import { installAppearanceAutomation, observeSystemColorMode, paintTheme, persistTheme, reloadAppearanceOptions, type CustomColors } from '../lib/colorPreferences';
 import { applyVisualPreferences, loadVisualPreferences, persistHighContrast, persistInterfaceSize, type InterfaceSize } from '../lib/visualPreferences';
 
 interface AppearanceBridge { apply(options: { color: string }): Promise<void> }
@@ -15,12 +15,12 @@ export function createNativeAppearance(notify: (theme: ResolvedTheme, color: str
   await systemBars.setStyle({ style: theme === 'light' ? 'LIGHT' : 'DARK' });
   await native.apply({ color });
 }) {
+  reloadAppearanceOptions();
   const [theme, setTheme] = createSignal(loadTheme());
   const [colors, setColors] = createSignal<CustomColors>(readCustomColors());
   const visual = loadVisualPreferences();
   const [interfaceSize, setInterfaceSize] = createSignal(visual.interfaceSize);
   const [highContrast, setHighContrast] = createSignal(visual.highContrast);
-  const media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : undefined;
   let latest: ReturnType<typeof paintTheme> | undefined;
   let sending = false;
   let last = '';
@@ -46,22 +46,20 @@ export function createNativeAppearance(notify: (theme: ResolvedTheme, color: str
     latest = paint;
     void notifyNative();
   }
-  function update(value: Theme, seeds = colors(), persist = true) {
+  function update(value: Theme, seeds?: CustomColors, persist = true) {
     if (!isTheme(value)) return;
+    const next = seeds ?? colors();
+    if (persist) persistTheme(value, next, seeds !== undefined);
     batch(() => {
       setTheme(value);
-      setColors(seeds);
+      setColors(next);
     });
-    if (persist) persistTheme(value, seeds);
     apply();
   }
   const removeAutomation = installAppearanceAutomation(() => ({ theme: theme(), colors: colors() }), update);
   // Android can reset its window chrome during a configuration change even
   // when an explicit palette leaves the WebView colors unchanged.
-  const systemChanged = () => apply(true);
-  const visible = () => { if (document.visibilityState === 'visible') apply(true); };
-  media?.addEventListener('change', systemChanged);
-  document.addEventListener('visibilitychange', visible);
+  const stopObserving = observeSystemColorMode(() => apply(true));
   apply();
   return {
     theme, colors, interfaceSize, highContrast, setTheme: update,
@@ -70,8 +68,7 @@ export function createNativeAppearance(notify: (theme: ResolvedTheme, color: str
     dispose() {
       latest = undefined;
       removeAutomation();
-      media?.removeEventListener('change', systemChanged);
-      document.removeEventListener('visibilitychange', visible);
+      stopObserving();
     },
   };
 }

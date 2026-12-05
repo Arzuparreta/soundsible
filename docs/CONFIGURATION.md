@@ -33,18 +33,25 @@ downloads, library rescans, accounts, paired devices and
 music import. Some settings belong to each person and some only to an admin;
 [Accounts](#6-accounts-multi-user) lists which.
 
-### Custom colors
+### Accent and custom colors
 
-Open **Settings → Appearance → Custom** on the web player, desktop or Android.
-Pick a coordinated palette to apply its background and accent together.
-Open **Choose my own colors** to adjust either color with the picker or enter a
-hex value. Changes apply immediately. The player derives readable shades for
-text, controls and artwork-tinted glass. **Reset colors** restores the Tide palette.
-You can switch to **System**, **Dark** or **Light** and return to your custom
-pair later.
+Open **Settings → Appearance** on the web player, desktop or Android.
+Choose **System**, **Dark**, **Light**, or **Custom**. System follows the
+device. **Accent from artwork** uses the current cover to color accents
+across navigation, playback controls and lists. The color stays with the
+cover when you pause and updates when the player advances. When no cover
+can supply a color, the player uses the theme accent. The built-in themes
+turn artwork accents on by default and Custom starts with its saved accent.
+An explicit switch setting applies across themes.
 
-The choice is saved in this browser or installation. If you used a named theme
-preset before the update, the player starts in **System**.
+The **Custom** panel edits the **Background** and **Accent**. Both sliders
+use the same hue scale. **Link hues** moves them together by the same amount
+when you move either slider. Use the swatches or HEX fields to pick exact
+colors. **Color mode** offers **System**, **Dark**, and **Light**, with
+System selected for new custom themes. It follows the device as the global
+System option does, using the same saved colors in both variants.
+**Reset colors** restores the starting pair (`#172335` and `#78dcca`).
+The player remembers these preferences in the current browser or installation.
 
 ### Navigation preferences
 

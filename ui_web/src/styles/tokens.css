@@ -3,7 +3,7 @@
 /*
  * Design tokens — single source of truth for the new player UI.
  * Direction (locked 2026-06-16): DARK · DENSE · PRO, adaptive density
- * (comfortable on mobile, denser on desktop), orange (#f97a12) as the signature accent.
+ * (comfortable on mobile, denser on desktop), neutral controls and a separate brand palette.
  * Continuity preserved with the existing player/Tauri shell (DESIGN.md).
  */
 :root {
@@ -44,24 +44,18 @@
   /* 4.6:1 on --bg-hover, the lightest surface it sits on, and 5.6:1 on
      --bg-base. The earlier #6a6a72 was 3.65:1 on the base. */
   --ink-tertiary: #888890;
-  --ink-on-accent: #1a0e02; /* text on orange fills */
+  --ink-on-accent: #13151a;
 
-  /* ── Accent + brand ── */
-  --accent: #f97a12;
-  --accent-hover: #ff8d2e;
-  --accent-press: #d8630a;
-  /* The accent as INK — text, icons, focus rings. On a dark surface the signature
-     orange carries itself (8.2:1 on #0c0c0e); on a light one it is 2.9:1, which
-     fails both AA text and the 3:1 floor for focus indicators, so the light theme
-     deepens it. Fills, borders and brand marks keep --accent in both themes. */
-  --accent-ink: var(--accent);
-  --accent-ink-hover: var(--accent-hover);
-  --accent-soft: rgba(249, 122, 18, 0.14); /* tints, active row wash */
-  --accent-faint: rgba(249, 122, 18, 0.075);
-  --accent-glow: rgba(249, 122, 18, 0.24);
-  /* The wash behind selected text. Its own token, not --accent-glow: a theme
-     that drops every decorative glow still has to show what is selected. */
-  --selection-bg: rgba(249, 122, 18, 0.24);
+  /* Resting accent, shared with the artwork and custom palettes. */
+  --accent: #bcbfc6;
+  --accent-hover: #d3d5da;
+  --accent-press: #a4a8b1;
+  --accent-ink: #d0d2d8;
+  --accent-ink-hover: #e2e4e9;
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --accent-faint: color-mix(in srgb, var(--accent) 7.5%, transparent);
+  --accent-glow: color-mix(in srgb, var(--accent) 22%, transparent);
+  --selection-bg: rgba(165, 181, 214, 0.26);
   --brand-gold: #e0bc00; /* badge/mark only — never a primary fill */
 
   /* ── Status ── */
@@ -146,10 +140,10 @@
   --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.5);
   --shadow-3: 0 18px 48px rgba(0, 0, 0, 0.58);
   --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.6);
-  --shadow-accent: 0 8px 24px rgba(249, 122, 18, 0.2);
+  --shadow-accent: 0 8px 24px rgba(172, 177, 190, 0.17);
 
   /* ── Atmosphere + loading ── */
-  --ambient-accent: rgba(249, 122, 18, 0.055);
+  --ambient-accent: rgba(172, 177, 190, 0.055);
   --ambient-highlight: rgba(255, 255, 255, 0.025);
   --skeleton-base: #17171b;
   --skeleton-highlight: #24242a;
@@ -324,20 +318,20 @@
      non-text, and captions on player glass fell under it. */
   --ink-tertiary: #6f6f78;
 
-  --accent-soft: rgba(249, 122, 18, 0.12);
-  --accent-faint: rgba(249, 122, 18, 0.065);
-  --accent-glow: rgba(249, 122, 18, 0.18);
-  --selection-bg: rgba(249, 122, 18, 0.18);
-  /* 6.2:1 on white, 4.5:1 on the palest player glass — the same hue family,
-     burnt down until it is readable as text. */
-  --accent-ink: #9c4a08;
-  --accent-ink-hover: #7f3b05;
+  --accent: #464a54;
+  --accent-hover: #353943;
+  --accent-press: #555963;
+  --accent-ink: #41454d;
+  --accent-ink-hover: #30343b;
+  --ink-on-accent: #ffffff;
+  --selection-bg: rgba(84, 105, 149, 0.19);
+
   /* The dark theme's red is 3.2:1 as text on this page. Deepened to 5.1:1 on
      the base, which also carries white text at 5.5:1. */
   --danger: #c9271d;
   --ink-on-danger: #ffffff;
 
-  --ambient-accent: rgba(249, 122, 18, 0.045);
+  --ambient-accent: rgba(78, 82, 94, 0.045);
   --ambient-highlight: rgba(255, 255, 255, 0.6);
   --skeleton-base: #e8e8eb;
   --skeleton-highlight: #f6f6f7;
@@ -356,7 +350,7 @@
   --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.12);
   --shadow-3: 0 18px 48px rgba(0, 0, 0, 0.16);
   --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.16);
-  --shadow-accent: 0 8px 22px rgba(249, 122, 18, 0.16);
+  --shadow-accent: 0 8px 22px rgba(78, 82, 94, 0.16);
 }
 
 /* Explicit low-vision palette. The regular themes remain visually untouched;
@@ -370,12 +364,14 @@
   --hairline: #5b5b66;
   --hairline-strong: #858590;
   --hairline-soft: rgba(255, 255, 255, 0.22);
-  --accent: #ff952f;
-  --accent-hover: #ffac61;
-  --accent-press: #e97616;
-  --accent-soft: rgba(255, 149, 47, 0.22);
-  --accent-faint: rgba(255, 149, 47, 0.13);
-  --ink-on-accent: #160b01;
+  --accent: #e2e4e9;
+  --accent-ink: var(--accent);
+  --accent-ink-hover: var(--accent-hover);
+  --accent-hover: #f2f3f5;
+  --accent-press: #c6c9d1;
+  --accent-soft: rgba(226, 228, 233, 0.22);
+  --accent-faint: rgba(226, 228, 233, 0.13);
+  --ink-on-accent: #121418;
 
   /* Same trade the stage makes in high contrast: the effect is spent on
      separation. The surface goes nearly opaque so nothing scrolling underneath
@@ -396,13 +392,13 @@
   --hairline: #9696a1;
   --hairline-strong: #656570;
   --hairline-soft: rgba(0, 0, 0, 0.2);
-  --accent: #a83e00;
-  --accent-hover: #8d3300;
-  --accent-press: #702900;
-  --accent-ink: #a83e00; /* 6.3:1 on white — the high-contrast accent is already ink-safe */
-  --accent-ink-hover: #8d3300;
-  --accent-soft: rgba(168, 62, 0, 0.16);
-  --accent-faint: rgba(168, 62, 0, 0.09);
+  --accent: #2e3138;
+  --accent-hover: #20232a;
+  --accent-press: #424650;
+  --accent-ink: #2e3138;
+  --accent-ink-hover: #20232a;
+  --accent-soft: rgba(46, 49, 56, 0.16);
+  --accent-faint: rgba(46, 49, 56, 0.09);
   --ink-on-accent: #ffffff;
 
   /* The dark high-contrast block above matches here too and would repaint the
@@ -434,7 +430,7 @@
   --stage-veil-floor: 0.58;
   --stage-wash:
     radial-gradient(100% 80% at 50% 24%, rgba(255, 255, 255, 0.055), transparent 60%),
-    radial-gradient(90% 70% at 72% 18%, rgba(249, 122, 18, 0.08), transparent 60%),
+    radial-gradient(90% 70% at 72% 18%, var(--accent-faint), transparent 60%),
     linear-gradient(
       180deg,
       rgba(5, 5, 8, var(--stage-veil-floor)),
@@ -442,7 +438,7 @@
       rgba(5, 5, 8, 0.84)
     );
   --stage-wash-auto:
-    radial-gradient(100% 78% at 50% 26%, rgba(249, 122, 18, 0.1), transparent 60%),
+    radial-gradient(100% 78% at 50% 26%, var(--accent-faint), transparent 60%),
     linear-gradient(
       180deg,
       rgba(5, 5, 8, calc(var(--stage-veil-floor) + 0.04)),
@@ -450,7 +446,7 @@
       rgba(5, 5, 8, 0.88)
     );
   --stage-wash-auto-wide:
-    radial-gradient(90% 90% at 22% 45%, rgba(249, 122, 18, 0.1), transparent 60%),
+    radial-gradient(90% 90% at 22% 45%, var(--accent-faint), transparent 60%),
     linear-gradient(96deg, rgba(8, 8, 10, 0.46), rgba(8, 8, 10, 0.72) 46%, rgba(8, 8, 10, 0.9)),
     linear-gradient(180deg, rgba(8, 8, 10, 0.5), transparent 34%, rgba(8, 8, 10, 0.66));
   --stage-grain-opacity: 0.055;
@@ -495,7 +491,7 @@
   --stage-veil-floor: 0.78;
   --stage-wash:
     radial-gradient(100% 80% at 50% 22%, rgba(255, 255, 255, 0.5), transparent 62%),
-    radial-gradient(90% 70% at 72% 16%, rgba(249, 122, 18, 0.05), transparent 60%),
+    radial-gradient(90% 70% at 72% 16%, var(--accent-faint), transparent 60%),
     linear-gradient(
       180deg,
       rgba(255, 255, 255, var(--stage-veil-floor)),
@@ -503,7 +499,7 @@
       rgba(255, 255, 255, 0.9)
     );
   --stage-wash-auto:
-    radial-gradient(100% 78% at 50% 26%, rgba(249, 122, 18, 0.07), transparent 60%),
+    radial-gradient(100% 78% at 50% 26%, var(--accent-faint), transparent 60%),
     linear-gradient(
       180deg,
       rgba(255, 255, 255, var(--stage-veil-floor)),
@@ -511,7 +507,7 @@
       rgba(255, 255, 255, 0.92)
     );
   --stage-wash-auto-wide:
-    radial-gradient(90% 90% at 22% 45%, rgba(249, 122, 18, 0.06), transparent 60%),
+    radial-gradient(90% 90% at 22% 45%, var(--accent-faint), transparent 60%),
     linear-gradient(
       96deg,
       rgba(255, 255, 255, var(--stage-veil-floor)),
@@ -626,7 +622,7 @@
     --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
     --accent-faint: color-mix(in srgb, var(--accent) 5%, transparent);
     --accent-glow: color-mix(in srgb, var(--accent) 28%, transparent);
-    --ambient-accent: var(--accent-faint);
+    --ambient-accent: color-mix(in srgb, var(--custom-accent) 5%, transparent);
     --ambient-highlight: color-mix(in srgb, var(--ink-primary) 4%, transparent);
     --shadow-accent: 0 8px 24px var(--accent-glow);
     --download-ink: var(--success);
@@ -658,7 +654,9 @@
     --stage-backdrop: blur(62px) saturate(1.75);
     --stage-backdrop-opacity: 1;
     --stage-grain-opacity: 0;
-    --stage-wash: linear-gradient(150deg, var(--cover-glass-tint), var(--glass-fill));
+    --stage-wash:
+      radial-gradient(90% 70% at 72% 18%, var(--accent-faint), transparent 60%),
+      linear-gradient(150deg, var(--cover-glass-tint), var(--glass-fill));
     --stage-wash-auto: var(--stage-wash);
     --stage-wash-auto-wide: var(--stage-wash);
     --stage-wash-fill: transparent;
@@ -679,6 +677,19 @@
     --stage-text-halo: none;
     --sidebar-active: var(--stage-material-active);
     --sidebar-active-border: var(--hairline-strong);
+  }
+}
+
+/* The stage supplies the same accent roles to navigation, lists and controls,
+   including player overlays mounted directly in the body. */
+@media not all and (forced-colors: active) {
+  :root[data-theme][data-artwork-accent]:not([data-high-contrast='true']) {
+    --accent: var(--artwork-accent);
+    --accent-hover: var(--artwork-accent-hover);
+    --accent-press: var(--artwork-accent-press);
+    --accent-ink: var(--artwork-accent-ink);
+    --accent-ink-hover: var(--artwork-accent-ink-hover);
+    --ink-on-accent: var(--artwork-ink-on-accent);
   }
 }
 
@@ -802,6 +813,8 @@
     --hairline: CanvasText;
     --hairline-strong: CanvasText;
     --accent: Highlight;
+    --accent-hover: Highlight;
+    --accent-press: Highlight;
     --accent-ink: LinkText;
     --accent-ink-hover: LinkText;
     --ink-on-accent: HighlightText;
@@ -833,82 +846,4 @@
     --sidebar-active-border: Highlight;
   }
 
-}
-
-
-/* ── Smart TV 10-foot tokens (1920x1080 baseline, Chromium 108 safe) ── */
-:root[data-surface='tv'] {
-  color-scheme: dark;
-  --tv-u: clamp(0.6667px, min(calc(100vw / 1920), calc(100vh / 1080)), 1.5px);
-
-  --tv-font-hero: calc(72 * var(--tv-u));
-  --tv-font-title: calc(44 * var(--tv-u));
-  --tv-font-heading: calc(36 * var(--tv-u));
-  --tv-font-body: calc(32 * var(--tv-u));
-  --tv-font-sub: calc(26 * var(--tv-u));
-  --tv-font-caption: calc(22 * var(--tv-u));
-
-  --tv-control-min-h: calc(64 * var(--tv-u));
-
-  --tv-gap-xs: calc(12 * var(--tv-u));
-  --tv-gap-sm: calc(20 * var(--tv-u));
-  --tv-gap-md: calc(28 * var(--tv-u));
-  --tv-gap-lg: calc(40 * var(--tv-u));
-  --tv-gap-xl: calc(56 * var(--tv-u));
-
-  --tv-radius-sm: calc(12 * var(--tv-u));
-  --tv-radius-md: calc(18 * var(--tv-u));
-  --tv-radius-lg: calc(26 * var(--tv-u));
-  --tv-radius-pill: 999px;
-
-  --tv-rail-w: calc(280 * var(--tv-u));
-  --tv-rail-collapsed-w: calc(108 * var(--tv-u));
-  --tv-card-w: calc(254 * var(--tv-u));
-  --tv-card-art: calc(244 * var(--tv-u));
-  --tv-hero-art: calc(296 * var(--tv-u));
-  --tv-row-h: calc(90 * var(--tv-u));
-  --tv-row-art: calc(64 * var(--tv-u));
-  --tv-qr-size: calc(280 * var(--tv-u));
-  --tv-seek-h: calc(8 * var(--tv-u));
-  --tv-max-form-w: calc(920 * var(--tv-u));
-  --tv-modal-w: calc(880 * var(--tv-u));
-
-  --tv-bg: var(--bg-base);
-  --tv-surface: #19191d;
-  --tv-surface-raised: #252529;
-  --tv-surface-focus: #353538;
-  --tv-surface-selected: #2c2926;
-  --tv-surface-playing: rgba(249, 122, 18, 0.16);
-  --tv-scrim: rgba(7, 8, 12, 0.88);
-  --tv-dim-bg: #040406;
-
-  --tv-ink: var(--ink-primary);
-  --tv-ink-muted: var(--ink-secondary);
-  --tv-ink-subtle: #8b90a0;
-  --tv-accent: var(--accent);
-  --tv-accent-ink: var(--accent-ink);
-  --tv-on-accent: #170c02;
-  --tv-danger: #ff5b52;
-  --tv-success: #38d162;
-  --tv-border: rgba(255, 255, 255, 0.14);
-  --tv-border-strong: rgba(255, 255, 255, 0.34);
-
-  /* Dual high-contrast outline + dark halo remains crisp over white or black art. */
-  --tv-focus-border: #ffffff;
-  --tv-focus-ring-shadow: 0 0 0 calc(3 * var(--tv-u)) var(--tv-bg), 0 0 0 calc(7 * var(--tv-u)) var(--tv-focus-border);
-  --tv-feature-wash: linear-gradient(100deg, var(--tv-surface) 8%, rgba(17, 17, 21, 0.85) 44%, transparent);
-  --tv-player-wash: linear-gradient(120deg, transparent, rgba(12, 12, 14, 0.86) 80%);
-  --tv-record: repeating-radial-gradient(circle, transparent 0 3px, rgba(255, 255, 255, 0.07) 4px, transparent 5px),
-    conic-gradient(from 5deg, #181819, #48474b 48deg, #151518 96deg, #101012 175deg, #555457 220deg, #181819 275deg);
-  --tv-artwork-grooves: radial-gradient(circle, transparent 0 4%, rgba(0, 0, 0, 0.35) 4.5% 22%, transparent 23%),
-    repeating-radial-gradient(circle, rgba(255, 255, 255, 0.07) 0 1px, rgba(0, 0, 0, 0.12) 2px 5px);
-  --tv-queue-scrim: rgba(0, 0, 0, 0.58);
-  --tv-card-shadow: 0 calc(12 * var(--tv-u)) calc(28 * var(--tv-u)) rgba(0, 0, 0, 0.5);
-  --tv-dur-focus: 140ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root[data-surface='tv'] {
-    --tv-dur-focus: 0ms;
-  }
 }

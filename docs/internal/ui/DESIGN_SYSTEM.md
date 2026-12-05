@@ -117,6 +117,11 @@ tab pressed. The detail's Back control returns to that surface and its scroll
 position, while selecting any tab closes the detail and switches directly to
 that tab.
 
+## Appearance
+
+The [artwork accent and custom appearance handoff](ARTWORK_ACCENT_HANDOFF.md)
+describes the neutral and artwork accents, their semantic roles and the linked color editor.
+
 ## Enforcement
 
 `npm run design:check` parses JSX and CSS. New raw native controls outside the

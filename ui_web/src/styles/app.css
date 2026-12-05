@@ -244,7 +244,7 @@ main:has(> [data-page-indicator]) [data-primary-scroll]::after {
   }
 }
 
-/* Playback acknowledges a press with the same orange treatment as selection. */
+/* Keep the selected treatment visible while the press is acknowledged. */
 [data-playback-selected] [data-row-main]:active,
 [data-playback-selected] [data-row-cover]:active {
   opacity: 1;

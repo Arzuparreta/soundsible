@@ -1,4 +1,4 @@
-import { Match, Show, Switch, createResource, createSignal } from 'solid-js';
+import { Match, Show, Switch, createResource, createSignal, onMount } from 'solid-js';
 import Button from '../components/Button';
 import { BrandIcon } from '../components/BrandIcon';
 import PasswordFields from '../components/PasswordFields';
@@ -13,7 +13,8 @@ import styles from './Login.module.css';
  * Deliberately says nothing about the server or anybody else on it — it reads
  * as "set up your player", which is all the person needs to know.
  */
-export default function Invite(props: { token: string }) {
+export default function Invite(props: { token: string; onReady?: () => void }) {
+  onMount(() => props.onReady?.());
   const [preview] = createResource<{ valid: boolean }, string>(
     () => props.token,
     (token) => invites.preview(token).catch(() => ({ valid: false })),

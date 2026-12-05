@@ -6,10 +6,10 @@
   --ink-primary: #ebebf0;
   --ink-secondary: #8e8e93;
   --ink-tertiary: #636366;
-  --accent: #f97a12;
-  --accent-hover: #ff8d2e;
+  --accent: #bcbfc6;
+  --accent-hover: #d3d5da;
   --accent-ink: var(--accent);
-  --ink-on-accent: #1a0e02;
+  --ink-on-accent: #13151a;
   --brand-gold: #E0BC00;
   --brand-gold-ink: var(--brand-gold);
   --status-error: #ff453a;
@@ -38,10 +38,11 @@
   --ink-primary: #16161a;
   --ink-secondary: #55555f;
   --ink-tertiary: #6f6f78;
-  /* Fills keep the signature orange; everything that has to be *read* on a pale
-     surface burns down, the way the player's --accent-ink does. */
   --brand-gold-ink: #7a6600;
-  --accent-ink: #9c4a08;
+  --accent: #464a54;
+  --accent-hover: #353943;
+  --accent-ink: #41454d;
+  --ink-on-accent: #ffffff;
   --status-error: #c9251b;
   --status-warning: #8a6400;
   --status-ready: #1c7c36;

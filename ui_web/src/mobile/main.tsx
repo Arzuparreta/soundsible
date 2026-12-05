@@ -2,12 +2,16 @@ import { createComponent } from 'solid-js';
 import { render } from 'solid-js/web';
 import AndroidRoot, { appMode } from './AndroidRoot';
 import { nativeBuildInfo } from './platform';
+import { installPageVisibility } from '../lib/pageVisibility';
 import { initLocale } from '../lib/i18n';
 import { createNativeAppearance } from './appearance';
 import { createNativeFeedback } from './feedback';
 import '../boot/fonts';
 import '../styles/tokens.css';
 import '../styles/app.css';
+
+const stopPageVisibility = installPageVisibility();
+if (import.meta.hot) import.meta.hot.dispose(stopPageVisibility);
 
 // Evidence for the native instrumentation smoke; never includes account data.
 export const nativeAppearance = createNativeAppearance();

@@ -27,6 +27,7 @@ export interface PlayerPlatform {
   copy(value: string, sensitive?: boolean): Promise<boolean>;
   remote(): boolean;
   remoteName(): string;
+  remoteTarget?(): string | null;
   remoteUnreachable(): boolean;
   can(command: string): boolean;
   pending(): boolean;

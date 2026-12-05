@@ -87,7 +87,7 @@ test('a large queue remains bounded and transport updates preserve its rows in t
   await toggle(stageButton('auto'), 'Pausar');
 });
 
-test('touch selection uses the orange treatment before audio loads and scrolling cancels the press', async ({ page }, info) => {
+test('touch selection uses the static selection treatment before audio loads and scrolling cancels the press', async ({ page }, info) => {
   test.skip(!info.project.name.includes('mobile'));
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
