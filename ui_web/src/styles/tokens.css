@@ -19,7 +19,7 @@
   --hairline-strong: #34343a; /* emphasized dividers */
   --hairline-soft: rgba(255, 255, 255, 0.055);
 
-  /* ── Sidebar rail (defaults for mobile Drawer; desktop overrides via [data-stage-surface]) ── */
+  /* ── Navigation (stage-backed surfaces override the material below) ── */
   --sidebar-hover: var(--bg-hover);
   --sidebar-active: var(--bg-active);
   --sidebar-active-border: transparent;
@@ -149,31 +149,11 @@
   --skeleton-highlight: #24242a;
   --skeleton-on-raised: var(--skeleton-highlight);
 
-  /* ── Glass (outside the player stage) ──
-     The stage has its own material palette, but it lives under
-     [data-player-stage] and the shell's dock is not inside one. These are the
-     same recipe at app scale, so the mini-player reads as the same substance as
-     the room it opens: a translucent surface over a blur, a gloss down from the
-     top edge, a rim of light along it, and a hairline around.
-
-     The fill is measured against the blur NOT arriving. Chromium drops the
-     backdrop blur over this composition (it honours other backdrop functions on
-     the same element, so the backdrop is reached — the blur alone is skipped),
-     Gecko declares the property and paints nothing, and WebKit does it properly.
-     One engine of three is not something a title's legibility can rest on, so
-     the fill alone has to suppress whatever passes underneath and the blur is
-     left to do what it can on top of that: tint the surface with the artwork.
-
-     0.90 is where a worst-case backdrop stops reading as text, with a little of
-     the backdrop still coming through. Measured through the pill over 6px
-     black-on-white stripes, the residual swing is 88/255 at the old 0.66 and 26
-     here; real album art and list rows are far gentler than that pattern. High
-     contrast goes further still, below. */
+  /* ── Glass for rail controls and the custom theme ── */
   --glass-fill: rgba(16, 16, 20, 0.9);
   --glass-gloss: rgba(255, 255, 255, 0.055);
   --glass-line: rgba(255, 255, 255, 0.09);
   --glass-rim: rgba(255, 255, 255, 0.08);
-  --glass-filter: blur(22px) saturate(1.2);
 
   /* ── Z-index scale (replaces legacy hard-coded chaos: 9999/1280/220…) ── */
   --z-base: 1;
@@ -344,7 +324,6 @@
   --glass-gloss: rgba(255, 255, 255, 0.55);
   --glass-line: rgba(15, 15, 22, 0.1);
   --glass-rim: rgba(255, 255, 255, 0.9);
-  --glass-filter: blur(24px) saturate(1.8);
 
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.08);
   --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.12);
@@ -401,9 +380,7 @@
   --accent-faint: rgba(46, 49, 56, 0.09);
   --ink-on-accent: #ffffff;
 
-  /* The dark high-contrast block above matches here too and would repaint the
-     pill in near-black on a pale page. Take the light surface back and spend
-     the contrast on the line, as that block does. */
+  /* Light glass keeps the stronger line on a white base. */
   --glass-fill: rgba(255, 255, 255, 0.96);
   --glass-line: rgba(15, 15, 22, 0.34);
   --glass-rim: rgba(255, 255, 255, 0.9);
@@ -569,10 +546,10 @@
   --stage-sheet: #ffffff;
 }
 
-/* Desktop stage-backed sidebar maps its interactive surfaces to --stage-* tokens. */
+/* Stage-backed navigation maps its interactive surfaces to the stage material. */
 [data-stage-surface] {
   --sidebar-hover: var(--stage-row-hover);
-  --sidebar-active: var(--stage-material);
+  --sidebar-active: color-mix(in srgb, var(--ink-primary) 5%, transparent);
   --sidebar-active-border: transparent;
   --sidebar-divider: var(--stage-line-soft);
   --sidebar-section-ink: var(--ink-tertiary);
@@ -580,14 +557,17 @@
 }
 
 :root[data-theme='light'] [data-stage-surface] {
-  --sidebar-active: var(--stage-material-active);
-  --sidebar-active-border: var(--stage-line-soft);
   --sidebar-section-ink: var(--ink-secondary);
 }
 
 [data-high-contrast='true'] [data-stage-surface] {
+  --sidebar-active: var(--stage-material);
   --sidebar-active-border: var(--stage-line-strong);
   --sidebar-section-ink: var(--ink-secondary);
+}
+
+:root[data-theme='light'][data-high-contrast='true'] [data-stage-surface] {
+  --sidebar-active: var(--stage-material-active);
 }
 
 /* Custom colors share one contrast envelope. The cover stays visible through
@@ -633,7 +613,6 @@
     --glass-gloss: var(--ambient-highlight);
     --glass-line: var(--hairline);
     --glass-rim: var(--hairline-soft);
-    --glass-filter: blur(24px) saturate(1.55);
     --cover-glass-tint: color-mix(in srgb, var(--bg-base) 84%, transparent);
     --cover-glass-filter: blur(22px) saturate(1.75);
     --switch-knob-on: var(--ink-on-accent);
@@ -675,8 +654,6 @@
     --stage-line-strong: var(--hairline-strong);
     --stage-rail: var(--hairline-strong);
     --stage-text-halo: none;
-    --sidebar-active: var(--stage-material-active);
-    --sidebar-active-border: var(--hairline-strong);
   }
 }
 
@@ -843,6 +820,7 @@
     --stage-material-active: Canvas;
     --stage-rail: CanvasText;
     --stage-text-halo: none;
+    --sidebar-active: Canvas;
     --sidebar-active-border: Highlight;
   }
 

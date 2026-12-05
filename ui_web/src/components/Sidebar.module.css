@@ -1,19 +1,15 @@
 /* Desktop-only stage-matched rail. Hidden by default; the grid shell reveals it at >=1024px. */
 .sidebar {
   /* The expanded sidebar adds space to the right of the same icon column. */
-  --sidebar-rail-inset: calc((var(--sidebar-w-collapsed) - var(--sidebar-rail-item-w) - 1px) / 2);
+  --sidebar-rail-inset: calc((var(--sidebar-w-collapsed) - var(--sidebar-rail-item-w)) / 2);
   --sidebar-icon-inset: calc((var(--sidebar-rail-item-w) - var(--sidebar-icon-size)) / 2);
 
   position: relative;
-  isolation: isolate;
   display: none;
   height: 100%;
   flex-direction: column;
   padding-block: var(--space-lg) var(--space-md);
   padding-inline: var(--sidebar-rail-inset);
-  color: var(--ink-primary);
-  background: var(--stage-base);
-  border-right: 1px solid var(--stage-line);
   overflow: hidden;
 }
 

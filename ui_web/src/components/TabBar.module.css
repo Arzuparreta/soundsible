@@ -1,98 +1,37 @@
-/* The home indicator's strip IS the bar's bottom margin — adding padding on top
-   of the inset is what left a dead band under the labels and made the whole row
-   read as floating rather than sitting on the edge of the screen. `max()` so a
-   device without an inset (Android on gestures off, any desktop browser) still
-   gets a margin of its own instead of labels flush against the bezel. */
+.surface {
+  position: relative;
+  padding: calc(var(--space-xs) + 1px) max(var(--space-sm), env(safe-area-inset-right))
+    max(var(--space-xs), env(safe-area-inset-bottom)) max(var(--space-sm), env(safe-area-inset-left));
+}
+
 .bar {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-xs);
 }
 
-/* Most tabs are links; the one that opens a window is a button. Both wear this
-   same rule, so the reset lives here rather than in a second class. */
-.tab {
+/* The shared navigation link changes axis here and keeps its material,
+   interaction states, icon and label. */
+.bar .tab {
   min-width: 0;
-  display: flex;
+  min-height: calc(var(--control-h) + var(--space-xs));
   flex-direction: column;
-  align-items: center;
   justify-content: center;
-  gap: 4px;
-  min-height: calc(var(--control-h) + 6px);
-  padding: 6px 2px 2px;
-  color: var(--ink-tertiary);
-  text-decoration: none;
-  font-family: inherit;
+  gap: var(--space-xs);
+  padding: var(--space-2xs);
   font-size: var(--text-caption);
-  background: none;
-  border: none;
-  cursor: pointer;
-  transition: color var(--dur-short) var(--ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-
-.tab:hover {
-  color: var(--ink-secondary);
-}
-}
-
-.active {
-  color: var(--accent-ink);
-}
-
-.active > svg {
-  color: var(--accent-ink);
-}
-
-/* An explicit line-height so the label's box measures the type and not the
-   body's 1.5 — that inherited leading was slack the row paid for twice. */
-.label {
-  max-width: 100%;
-  font-weight: var(--fw-medium);
   line-height: var(--lh-tight);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tab svg {
-  display: block;
-  flex-shrink: 0;
-  width: 21px;
-  height: 21px;
+  text-align: center;
 }
 
 @media (max-width: 360px) {
-  .tab {
+  .bar .tab {
     font-size: var(--text-micro);
   }
 }
 
-:global(html[data-interface-size='normal']) .label,
-:global(html[data-interface-size='large']) .label {
-  width: 100%;
-  overflow: visible;
-  overflow-wrap: anywhere;
-  line-height: var(--lh-tight);
-  text-align: center;
-  text-overflow: clip;
-  white-space: normal;
-}
-
-:global(html[data-interface-size='large']) .tab {
-  min-height: calc(var(--control-h) + 18px);
+:global(html[data-interface-size='large']) .bar .tab {
+  min-height: calc(var(--control-h) + var(--space-lg) - var(--space-xs));
   font-size: var(--text-tiny);
 }
-
-:global(html[data-interface-size='normal']) .tab svg {
-  width: var(--icon-md);
-  height: var(--icon-md);
-}
-
-:global(html[data-interface-size='large']) .tab svg {
-  width: var(--icon-md);
-  height: var(--icon-md);
-}
-
-.badge { margin-inline-start: 4px; color: var(--accent-ink); }

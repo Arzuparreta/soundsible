@@ -14,17 +14,13 @@
   gap: var(--space-2xs);
   height: var(--topbar-h);
   padding-inline: max(0px, calc(var(--gutter) - var(--bar-inset)));
-  border-bottom: 1px solid transparent;
-  transition:
-    border-color var(--dur-short) var(--ease-out),
-    background-color var(--dur-short) var(--ease-out);
+  padding-bottom: 1px;
+  transition: background-color var(--dur-short) var(--ease-out);
 }
 
-/* Content has scrolled up under the bar: a hairline says where the page ends
-   and the chrome begins. At rest the bar is part of the page. */
+/* The bar gains its own surface as content scrolls underneath it. */
 .bar[data-scrolled] {
   background-color: color-mix(in srgb, var(--bg-base) 72%, transparent);
-  border-bottom-color: var(--hairline-soft);
 }
 
 .leading {

@@ -260,6 +260,7 @@ Two things that cost time in step 1:
 | ThinkPad X270 follow-up (scroll, artwork, player/DJ compositing) | #480 | Merged. A subsequent artwork pass (#590) shares the row and card image renderer, admits artwork whose virtual row intersects the scrollport, and uses frame budgets during flings and smaller row variants. |
 | Docked Now Playing | `feat/now-playing-docked` | Retires the player browser covered by P3, P4 and A2. The production rendering gate now exercises the player queue. The default full-screen split fits the cover to the workspace height, and dragging the divider saves a custom split. |
 | Artwork accent and custom appearance | #593 | The stage artwork feeds the semantic accent roles used by navigation, lists and player controls. The [appearance handoff](../ui/ARTWORK_ACCENT_HANDOFF.md) records the shared palette and custom theme panel. |
+| Navigation material and mobile playback | Mobile artwork surfaces | **Closed.** The bottom navigation, drawer and sidebar share navigation links and the artwork stage. The mobile pill reuses the expanded player background. See the [appearance handoff](../ui/ARTWORK_ACCENT_HANDOFF.md#navigation-and-player-surfaces). |
 
 ## Evidence kept outside the repository
 

@@ -164,6 +164,7 @@
   max-height: none;
   height: 100%;
   padding: 0;
+  border: 0;
   border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
   /* Entrance, drag, settle and exit belong to createEdgeSurface. */
   animation: none;

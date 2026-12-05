@@ -194,13 +194,11 @@ main:has(> [data-page-indicator]) [data-primary-scroll]::after {
    row of its own (OmniBar.module.css), so the last item of every list would end
    up underneath it. The trailing box clears the pill whenever the shell
    shows it. */
-@media (max-width: 1023px) {
-  [data-mini-player] main [data-primary-scroll]::after {
-    display: block;
-    flex: 0 0 auto;
-    height: calc(var(--mini-player-h) + var(--mini-player-inset) * 2 + 16px);
-    content: '';
-  }
+[data-mini-player] main [data-primary-scroll]::after {
+  display: block;
+  flex: 0 0 auto;
+  height: calc(var(--mini-player-h) + var(--mini-player-inset) * 2 + 16px);
+  content: '';
 }
 
 /* Routes paint at their final opacity and position. Replaying an entrance

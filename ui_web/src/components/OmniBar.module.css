@@ -5,7 +5,10 @@
   gap: var(--space-sm);
   height: var(--mini-player-h);
   padding: 0 var(--space-sm) 0 var(--gutter);
-  border-bottom: 1px solid var(--hairline-soft);
+}
+
+.omni:not(.pill) {
+  padding-bottom: 1px;
   background: linear-gradient(180deg, var(--ambient-highlight), transparent);
 }
 
@@ -17,55 +20,21 @@
     var(--bg-raised);
 }
 
-/* On a phone an idle mini-player is not information, it is a permanent empty
-   banner that steals a row of content. Desktop keeps the quiet idle affordance
-   because the full-width transport area is otherwise structurally useful. */
-@media (max-width: 1023px) {
-  .empty {
-    display: none;
-  }
+/* The compact player floats over the scroller and stays anchored to the dock. */
+.pill {
+  touch-action: pan-y pinch-zoom;
+  position: absolute;
+  left: max(var(--mini-player-inset), env(safe-area-inset-left));
+  right: max(var(--mini-player-inset), env(safe-area-inset-right));
+  bottom: calc(100% + var(--mini-player-inset));
+  padding: 0 var(--space-xs) 0 var(--space-sm);
+  border: 1px solid var(--stage-line-soft);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-2);
+}
 
-  /* On touch this is a pill you press to open a room, so it wears that room's
-     material — the same surface + rim + hairline the stage gives its
-     chromeButton and modePill — and it floats the way that room's chrome
-     floats, over the library rather than beside it.
-
-     Out of the dock's flow and anchored to its top edge, so the blur has the
-     scrolling list behind it to bite on. `.dock` is the positioned ancestor and
-     already owns --z-omni, so this rides its stacking context and needs no
-     z-index of its own. The room it uncovers is paid for in app.css, where
-     every primary scroller gets that much clearance after its last row.
-
-     The blur is an enhancement and nothing rests on it. Two of the three
-     engines do not paint it here — Chromium skips the backdrop blur over this
-     composition while honouring other backdrop functions on the same element,
-     and Gecko declares support and paints none of it — and on WebKit, where it
-     does work, it arrives a beat late after the player surface closes, because
-     the shell it lives in stops rendering while that surface is up (app.css).
-     A pill whose legibility depended on it read as a pane of glass with the
-     library's text straight through it in every one of those cases. So the
-     fill carries the contrast on its own (tokens.css), and the filter is left
-     to add the artwork's colour where an engine will do it. */
-  .omni {
-    touch-action: pan-y pinch-zoom;
-    position: absolute;
-    left: var(--mini-player-inset);
-    right: var(--mini-player-inset);
-    bottom: calc(100% + var(--mini-player-inset));
-    padding: 0 var(--space-xs) 0 var(--space-sm);
-    /* The shorthand also retires the base rule's border-bottom: a straight line
-       running under a rounded box is the seam we are getting rid of. */
-    border: 1px solid var(--glass-line);
-    /* The same corner the workspace tiles cut, not a rounder one of its own:
-       pressing this opens a room made of those panels. */
-    border-radius: var(--radius-panel);
-    background: linear-gradient(180deg, var(--glass-gloss), transparent), var(--glass-fill);
-    box-shadow: var(--shadow-2), inset 0 1px var(--glass-rim);
-    backdrop-filter: var(--glass-filter);
-    -webkit-backdrop-filter: var(--glass-filter);
-    /* The seek hit area and feedback extend beyond the painted surface. */
-    overflow: visible;
-  }
+.pill.empty {
+  display: none;
 }
 
 .progress {
@@ -86,7 +55,7 @@
    `will-change` keeps it on a layer of its own between transitions: without it
    every update repainted the page underneath. Two steps per update instead of
    a frame each: a step is about a pixel, and on phones the bar sits inside the
-   frosted pill, which every frame of the bar re-blurs. */
+   pill, above its independently painted stage. */
 .progressFill {
   width: 100%;
   height: 100%;
@@ -175,9 +144,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .radioBadge {
@@ -506,12 +472,6 @@
   height: 56px;
 }
 
-/* There was a `@supports not (backdrop-filter)` fallback here, swapping the
-   fill for an opaque surface. It never fired for the engines that actually fail
-   — both of them declare the property and then skip the blur — and now that the
-   fill stands on its own it has nothing left to fix. Declared support was never
-   the question; painted support was, and a stylesheet cannot ask. */
-
 .openArea { position: relative; }
 /* The open target is a transparent overlay rather than a wrapper, so the cover
    and the meta are its siblings — and both paint above it by default, `.cover`
@@ -593,16 +553,14 @@
   .seekInput { user-select: none; -webkit-user-select: none; }
 }
 /* Preserve the original rail's clipping against the rounded mobile surface. */
-@media (max-width: 1023px) {
-  .seekControl .progress {
-    height: var(--mini-player-h);
-    border-radius: var(--radius-panel);
-    background: linear-gradient(var(--hairline) 0 2px, transparent 2px);
-    pointer-events: none;
-  }
-  .seekControl .progressFill { height: 2px; }
-  .seekControl[data-seeking] .progressFill { height: 3px; }
+.pill .seekControl .progress {
+  height: var(--mini-player-h);
+  border-radius: var(--radius-panel);
+  background: linear-gradient(var(--hairline) 0 2px, transparent 2px);
+  pointer-events: none;
 }
+.pill .seekControl .progressFill { height: 2px; }
+.pill .seekControl[data-seeking] .progressFill { height: 3px; }
 
 /* Touch seeking belongs to the whole pill. The native range remains available
    to keyboard/assistive input, but cannot run a second native touch gesture. */
@@ -675,4 +633,9 @@
 
 :global([data-custom-colors]) .omni {
   isolation: isolate;
+}
+
+.pill .deviceBtn,
+.pill .soundBlade {
+  display: none;
 }

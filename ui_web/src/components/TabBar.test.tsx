@@ -5,7 +5,6 @@ import { rememberTabLocation, resetTabMemoryForTests, tabRoot } from '../lib/tab
 import { TAB_RETURN_STATE } from '../lib/scrollHistory';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '../lib/i18n';
-import styles from './TabBar.module.css';
 import { NavigationMenuButton } from './NavigationMenu';
 import { setBottomNavigation } from '../lib/bottomNavigation';
 import { defaultBottomNavigation } from './primaryNavigation';
@@ -67,7 +66,7 @@ describe('mobile tab bar', () => {
   it('marks settings subroutes active', () => {
     window.history.replaceState({}, '', '/settings/devices');
     renderTabs();
-    expect(screen.getByRole('link', { name: 'Ajustes' })).toHaveClass(styles.active);
+    expect(screen.getByRole('link', { name: 'Ajustes' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('keeps the download count live while the menu is open', async () => {
@@ -97,7 +96,7 @@ describe('mobile tab bar', () => {
     renderTabs();
     fireEvent.click(screen.getByRole('link', { name: 'Inicio' }));
     await waitFor(() => expect(window.location.pathname).toBe('/'));
-    expect(screen.getByRole('link', { name: 'Inicio' })).toHaveClass(styles.active);
+    expect(screen.getByRole('link', { name: 'Inicio' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('reselecting the active root tab returns its primary surface to the top', () => {

@@ -1,29 +1,24 @@
 import { For, Show, createEffect, onCleanup } from 'solid-js';
 import { useLocation, useNavigate, type Navigator } from '@solidjs/router';
-import { openPrimaryDestination } from '../lib/tabMemory';
 import { supportsDestination } from '../lib/playerPlatform';
 import { t } from '../lib/i18n';
 import { openOverlay } from '../lib/overlay';
 import { desktopShell } from '../lib/shellLayout';
-import { downloadCounts } from '../stores';
 import { CloseIcon, MenuIcon } from './icons';
-import { navigationGroups, navigationItems, primaryDestination, type NavigationGroup } from './primaryNavigation';
+import { navigationGroups, navigationItems, type NavigationGroup } from './primaryNavigation';
 import styles from './NavigationMenu.module.css';
-import { NavigationItemContent } from './NavigationItemContent';
+import { createNavigationSelection, NavigationLink } from './NavigationLink';
+import { AmbientStageBackdrop } from './StageSurface';
+import stage from './StageSurface.module.css';
 
 const mainGroups = navigationGroups.filter((group) => !group.footer);
 const footerGroups = navigationGroups.filter((group) => group.footer);
-
-/** Which navigation entry owns the active route, or `''` for neutral entity views. */
-export function navigationCurrent(path: string): string {
-  return primaryDestination(path);
-}
 
 function GroupSection(props: {
   group: NavigationGroup;
   collapsed?: boolean;
   current: () => string;
-  select: (href: string, selected: boolean) => void;
+  select: (href: string) => void;
 }) {
   return (
     <section
@@ -37,39 +32,15 @@ function GroupSection(props: {
       </Show>
       <nav aria-label={props.group.label()}>
         <For each={props.group.hrefs.filter(supportsDestination)}>
-          {(href) => {
-            const item = navigationItems.find((entry) => entry.href === href)!;
-            const isCurrent = () => props.current() === href;
-            const hasDownloads = () => href === '/downloads' && downloadCounts().active > 0;
-            return (
-              <a
-                href={`#${href}`}
-                class={styles.item}
-                data-nav-href={href}
-                classList={{
-                  [styles.subItem]: Boolean(props.group.secondary),
-                  [styles.active]: isCurrent(),
-                }}
-                aria-current={isCurrent() ? 'page' : undefined}
-                aria-label={props.collapsed ? item.label() : undefined}
-                title={props.collapsed ? item.label() : undefined}
-                onClick={(event) => {
-                  event.preventDefault();
-                  props.select(href, isCurrent());
-                }}
-              >
-                <NavigationItemContent icon={item.icon} label={item.label()} collapsed={props.collapsed} />
-                <Show when={hasDownloads()}>
-                  <span
-                    class={props.collapsed ? styles.badgeDot : styles.badge}
-                    aria-hidden={props.collapsed || undefined}
-                  >
-                    {props.collapsed ? undefined : downloadCounts().active}
-                  </span>
-                </Show>
-              </a>
-            );
-          }}
+          {(href) => (
+            <NavigationLink
+              item={navigationItems.find((item) => item.href === href)!}
+              current={props.current}
+              select={props.select}
+              collapsed={props.collapsed}
+              class={props.group.secondary ? styles.subItem : undefined}
+            />
+          )}
         </For>
       </nav>
     </section>
@@ -84,16 +55,7 @@ export function NavigationLinks(props: {
   navigate: Navigator;
   onSelect?: (go: () => void) => void;
 }) {
-  const current = () => navigationCurrent(props.path);
-  const select = (href: string, selected: boolean) => {
-    const go = () => {
-      openPrimaryDestination(props.navigate, href, selected, `${props.path}${props.search ?? ''}`, {
-        restoreSubroute: false,
-      });
-    };
-    if (props.onSelect) props.onSelect(go);
-    else go();
-  };
+  const { current, select } = createNavigationSelection(props, false);
 
   return (
     <div
@@ -139,7 +101,8 @@ function Drawer(props: {
   if (root) root.inert = true;
   onCleanup(() => { if (root) root.inert = wasInert ?? false; });
   return (
-    <div class={styles.drawer}>
+    <div class={`${stage.surface} ${styles.drawer}`} data-stage-surface="">
+      <AmbientStageBackdrop />
       <header class={styles.head}>
         <strong>soundsible</strong>
         <button type="button" class={styles.close} aria-label={t('common.close')} onClick={() => props.close()}>
