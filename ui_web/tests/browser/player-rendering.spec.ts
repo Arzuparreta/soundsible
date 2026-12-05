@@ -141,36 +141,14 @@ test('a collapsed player defers wallpaper raster work until it opens again', asy
   }
 });
 
-test('the queue equaliser moves all its bars on the same few frames a second', async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 0) < 1024, 'the equaliser is the wide queue row\'s, beside the stage');
+test('the fullscreen queue adds no decorative animations during playback', async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 1024, 'the fullscreen stage and queue show together on desktop');
   await fullScreenPlayer(page);
   await openMusicPlayer(page);
-  const bars = () => page.evaluate(() => document.getAnimations()
-    .filter((animation) => animation instanceof CSSAnimation && animation.animationName.includes('playerTrackEq')).length);
-  await expect.poll(bars).toBe(3);
-  // Walk one second of the animation and count the instants at which any bar
-  // changes: at 60 fps that is every frame, here once per 60 ms step with all
-  // three bars together. The samples fall between step boundaries, the way
-  // display frames do.
-  const { looks, changes } = await page.evaluate(() => {
-    const animations = document.getAnimations()
-      .filter((animation): animation is CSSAnimation => animation instanceof CSSAnimation && animation.animationName.includes('playerTrackEq'));
-    const targets = animations.map((animation) => (animation.effect as KeyframeEffect).target as Element);
-    for (const animation of animations) animation.pause();
-    const seen = new Set<string>();
-    let previous = '';
-    let changes = 0;
-    for (let time = 1001; time < 2001; time += 4) {
-      for (const animation of animations) animation.currentTime = time;
-      const now = targets.map((bar) => getComputedStyle(bar).transform).join('|');
-      if (previous && now !== previous) changes += 1;
-      previous = now;
-      seen.add(now);
-    }
-    return { looks: seen.size, changes };
-  });
-  expect(looks).toBeGreaterThan(10);
-  expect(changes).toBeLessThanOrEqual(20);
+  const queue = page.locator('[data-now-playing-tile="queue"]');
+  await expect(queue.locator('[data-queue-card="context"]')).toBeVisible();
+  expect(await queue.evaluate(node => node.getAnimations({ subtree: true })
+    .filter(animation => animation.effect?.getTiming().iterations === Infinity).length)).toBe(0);
 });
 
 test('reduced motion disables wallpaper drift', async ({ page }) => {
