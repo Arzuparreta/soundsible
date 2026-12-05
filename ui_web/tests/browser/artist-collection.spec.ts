@@ -131,3 +131,37 @@ test('an artist bookmark is independent of explicit bulk saving and downloading'
   await expect(menu.getByRole('status')).toHaveText('Descargando 0 de 3');
   await expect(menu.getByRole('button', { name: 'Detener la descarga', exact: true })).toBeVisible();
 });
+
+test('a top track can be downloaded after choosing its version', async ({ page }) => {
+  await mockMusicEngine(page);
+  await page.route('**/api/catalog/artist?**', (route) => route.fulfill({ json: {
+    name: 'Daft Punk', resolved: true, deezer_id: '27',
+    top_tracks: [song(2, 'Digital Love', 'Discovery')], albums: [], singles_eps: [],
+    related_artists: [], candidates: [],
+  } }));
+  const saves: Array<Record<string, unknown>> = [];
+  await page.route((url) => url.pathname === '/api/catalog/save', async (route) => {
+    saves.push(route.request().postDataJSON());
+    await route.fulfill({ json: saves.length === 1 ? {
+      status: 'needs_review',
+      candidates: [{ video_id: 'abcdefghijk', title: 'Digital Love', channel: 'Daft Punk' }],
+    } : { status: 'queued', queue_id: 'q-1', video_id: 'abcdefghijk' } });
+  });
+
+  await page.goto('/player/#/artist/Daft%20Punk?deezer_id=27&view=discover');
+  if ((page.viewportSize()?.width ?? 0) < 1024) {
+    const row = page.locator('[data-music-list-row]').filter({ hasText: 'Digital Love' });
+    await row.locator('[data-row-menu]').click();
+    await page.getByRole('dialog').getByText('Descargar', { exact: true }).click();
+  } else {
+    const row = page.locator('[data-pressable]').filter({ hasText: 'Digital Love' });
+    await row.getByRole('button', { name: 'Guardar en tu biblioteca', exact: true }).click();
+    await row.getByRole('button', { name: 'Descargar', exact: true }).click();
+  }
+
+  const picker = page.getByRole('dialog', { name: 'Elige la version' });
+  await picker.getByRole('button', { name: 'Digital Love Daft Punk', exact: true }).click();
+  await expect(picker).toHaveCount(0);
+  await expect.poll(() => saves.length).toBe(2);
+  expect(saves[1]).toMatchObject({ title: 'Digital Love', confirm_video_id: 'abcdefghijk' });
+});

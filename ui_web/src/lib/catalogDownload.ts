@@ -1,3 +1,5 @@
+import { onCleanup } from 'solid-js';
+import { openCatalogVersionPicker } from '../components/CatalogVersionPicker';
 import type { CatalogItem } from '../types/music';
 import { api } from './api';
 import { itemArtist } from './catalogTrack';
@@ -23,7 +25,7 @@ function catalogSaveRequest(item: CatalogItem, artist: string, evidence: Release
   };
 }
 
-export function requestCatalogDownload(item: CatalogItem, evidence: ReleaseEvidence, videoId?: string) {
+function requestCatalogDownload(item: CatalogItem, evidence: ReleaseEvidence, videoId?: string) {
   const artist = itemArtist(item);
   if (!artist || !item.title) return Promise.resolve(undefined);
   const request = catalogSaveRequest(item, artist, evidence);
@@ -38,20 +40,41 @@ export function requestCatalogDownload(item: CatalogItem, evidence: ReleaseEvide
   });
 }
 
+function candidateVideoId(candidate: Record<string, unknown>): string {
+  return String(candidate.video_id || candidate.id || '');
+}
+
 export function createCatalogDownload(releaseEvidence: (item: CatalogItem) => ReleaseEvidence) {
-  return async (item: CatalogItem) => {
+  let closeVersions: (() => void) | undefined;
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+    closeVersions?.();
+  });
+
+  const saveItem = async (item: CatalogItem, videoId?: string) => {
     try {
-      const response = await requestCatalogDownload(item, releaseEvidence(item));
-      if (!response) return;
+      const response = await requestCatalogDownload(item, releaseEvidence(item), videoId);
+      if (disposed || !response) return;
       if (response.status === 'queued') {
         toast.success(t('search.addedToDownloads'));
-      } else if (response.status === 'needs_review') {
-        toast.info(t('search.chooseVersion'));
+        return;
+      }
+      const candidates = response.candidates?.filter(candidateVideoId) ?? [];
+      if (response.status === 'needs_review' && candidates.length) {
+        closeVersions?.();
+        closeVersions = openCatalogVersionPicker(item, candidates.map(candidate => ({
+          videoId: candidateVideoId(candidate),
+          title: String(candidate.title || ''),
+          channel: String(candidate.channel || ''),
+        })), selectedId => void saveItem(item, selectedId));
       } else {
         toast.error(t('search.notSaved'));
       }
     } catch {
-      toast.error(t('search.notSaved'));
+      if (!disposed) toast.error(t('search.notSaved'));
     }
   };
+
+  return saveItem;
 }
