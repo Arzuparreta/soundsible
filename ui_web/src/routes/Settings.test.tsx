@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { HashRouter, Route, type RouteSectionProps } from '@solidjs/router';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { AppBar, PageIndicator } from '../components/AppBar';
-import tabStyles from '../components/TabBar.module.css';
 import { TabBar } from '../components/TabBar';
 import { NavRow } from '../components/SettingsRows';
 import { OverlayOutlet, openOverlay } from '../lib/overlay';
@@ -65,7 +64,7 @@ describe('integrated settings routes', () => {
     fireEvent.click(screen.getByRole('button', { name: /Dispositivos/ }));
     await screen.findByRole('heading', { name: 'Dispositivos' });
     expect(window.location.hash).toBe('#/settings/devices');
-    expect(screen.getByRole('link', { name: 'Ajustes' })).toHaveClass(tabStyles.active);
+    expect(screen.getByRole('link', { name: 'Ajustes' })).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByRole('dialog')).toBeNull();
     window.history.back();
     await screen.findByRole('heading', { name: 'Ajustes' });

@@ -1,11 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-/*
- * What the pill has to survive: a hard-edged, maximum-contrast backdrop
- * scrolling underneath it. The blur that is supposed to soften that is painted
- * by one engine of the three (see src/styles/glassTokens.test.ts), so this
- * measures the surface every engine actually draws — the fill on its own.
- */
+/* A high-contrast scrolling pattern checks that the floating stage keeps its
+   text plate independent of the content behind it. */
 
 const tracks = Array.from({ length: 40 }, (_, index) => ({
   id: `legible-${index}`,
@@ -96,8 +92,7 @@ test('entity rows never read through the mini-player', async ({ page }) => {
   const bare = await range(page, { x: box.x + 30, y: box.y - 24, width: box.width - 60, height: 8 });
 
   expect(bare).toBeGreaterThan(150);
-  // Measured: 88 at the old 0.66 fill, 21 at the current one. 45 leaves room for
-  // antialiasing and device pixel ratios without letting an edge back through.
+  // Allow for antialiasing and device pixel ratios while rejecting the stripes.
   expect(through).toBeLessThan(45);
 });
 

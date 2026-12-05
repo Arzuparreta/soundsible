@@ -27,6 +27,21 @@ including body portals. Track changes leave the saved palette and startup,
 system bars and desktop bridge colors intact. TV and the SwiftUI iOS client
 own their appearance separately.
 
+## Navigation and player surfaces
+
+The desktop sidebar, touch drawer and bottom navigation use `NavigationLink`
+for the destination, current-page state, ink, hover and download indicator.
+Each layout owns its orientation and spacing. Bottom navigation restores
+subroutes. The sidebar and drawer open the destination directly.
+
+Those surfaces and the floating transport share the stage base and
+`StageBackdrop` with the expanded player. The renderer clips the artwork,
+veil and grain independently from the controls, so seek feedback and focus
+can extend outside the pill. Both player presentations use the normal or DJ
+veil from the displayed session. The renderer reuses the scoped thumbnail
+and raster cache and defers repainting the wallpaper while the fullscreen
+player covers the shell.
+
 ## Settings
 
 One appearance group exposes System, Dark, Light and Custom. Custom shows

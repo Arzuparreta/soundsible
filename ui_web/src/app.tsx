@@ -6,6 +6,7 @@ import { nowPlayingOpen } from './stores';
 import { player } from './stores/player';
 import { ToastOutlet } from './lib/toast';
 import { TabBar } from './components/TabBar';
+import { desktopShell } from './lib/shellLayout';
 import { Sidebar } from './components/Sidebar';
 import { OmniBar } from './components/OmniBar';
 import { djErrand } from './lib/djErrand';
@@ -59,7 +60,7 @@ export default function Shell(props: RouteSectionProps) {
     // when it is up: that is what lets every scroller reserve room for it
     // (app.css). Same condition the pill hides itself on — there is one track
     // or there is not.
-    <div class={styles.app} data-mini-player={player().playback.currentTrack || player().remote ? '' : undefined}>
+    <div class={styles.app} data-mini-player={!desktopShell() && (player().playback.currentTrack || player().remote) ? '' : undefined}>
       <ScrollHistoryManager />
       <Suspense><StageAppearance /></Suspense>
       <Show when={bridge()} keyed>{(Bridge) => <Bridge />}</Show>
@@ -75,9 +76,7 @@ export default function Shell(props: RouteSectionProps) {
       </main>
       <div class={styles.dock}>
         <OmniBar />
-        <div class={styles.tabbar}>
-          <TabBar />
-        </div>
+        <TabBar class={styles.tabbar} />
       </div>
       <Show when={playerSurface()} keyed>{(Surface) => <Surface />}</Show>
       <ResumeBanner />

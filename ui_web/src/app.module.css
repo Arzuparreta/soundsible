@@ -75,39 +75,16 @@
   content: '';
 }
 
-@media (max-width: 1023px) {
-  .app[data-mini-player] .content > .outlet:not(:has(:global(.view)))::after {
-    display: block;
-    height: calc(var(--mini-player-h) + var(--mini-player-inset) * 2 + 16px);
-    content: '';
-  }
+.app[data-mini-player] .content > .outlet:not(:has(:global(.view)))::after {
+  display: block;
+  height: calc(var(--mini-player-h) + var(--mini-player-inset) * 2 + 16px);
+  content: '';
 }
 
-/* No backdrop-filter here, deliberately. The dock is its own row of the shell —
-   its own grid area on desktop, a flex sibling on mobile — so `.content` never
-   scrolls beneath it and the only thing behind the glass was the app's own
-   static gradient. It bought a permanent compositing surface at the bottom of
-   the window in exchange for blurring a flat colour. The 8% of see-through is
-   gone with it for the same reason: over a smooth gradient it reads identical.
-
-   The glass people do see at the bottom of a phone is the mini-player's, and it
-   earns its blur precisely by NOT being this: it leaves the dock's flow and
-   floats over the scroller, where there is a moving library behind it. This
-   plate stays flat and opaque underneath. */
 .dock {
   position: relative;
   z-index: var(--z-omni);
   flex-shrink: 0;
-  background: var(--bg-base);
-  border-top: 1px solid var(--hairline-soft);
-  box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.18);
-}
-
-@media (max-width: 1023px) {
-  .dock {
-    border-top-color: var(--hairline);
-    box-shadow: none;
-  }
 }
 
 /* Desktop: two-pane layout — left rail + content, player spanning the bottom.
@@ -128,6 +105,8 @@
 
   .dock {
     grid-area: dock;
+    background: var(--bg-base);
+    border-top: 1px solid var(--hairline-soft);
     box-shadow: 0 -1px 0 var(--hairline-soft);
   }
 
@@ -158,6 +137,11 @@
   :global(html[data-interface-size='large']) .app {
     display: flex;
     flex-direction: column;
+  }
+
+  :global(html[data-interface-size='large']) .dock {
+    border: 0;
+    box-shadow: none;
   }
 
   :global(html[data-interface-size='large']) .tabbar {

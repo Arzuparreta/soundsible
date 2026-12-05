@@ -14,7 +14,7 @@ export function StageBackdrop(props: {
   const backdrops = createStageBackdrops();
 
   return (
-    <>
+    <div class={styles.layers} aria-hidden="true">
       <For each={backdropSlots}>{slot => (
         <ArtworkBackdrop
           class={styles.backdrop}
@@ -38,6 +38,6 @@ export function StageBackdrop(props: {
         aria-hidden="true"
       />
       <div class={styles.grain} aria-hidden="true" />
-    </>
+    </div>
   );
 }

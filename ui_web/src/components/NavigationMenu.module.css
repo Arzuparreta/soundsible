@@ -17,6 +17,8 @@
   height: var(--icon-md);
 }
 .drawer {
+  position: relative;
+  min-height: 100%;
   padding: max(12px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
 }
 .head {
@@ -118,14 +120,14 @@
   overflow-wrap: anywhere;
 }
 
-/* Quiet matte active state: neutral elevated surface + single accent icon cue. */
-.active {
+/* Shared matte selection with an accent icon. */
+.item:where([aria-current='page']) {
   color: var(--ink-primary);
   font-weight: var(--fw-semibold);
   background: var(--sidebar-active);
   border-color: var(--sidebar-active-border);
 }
-.active .icon {
+.item:where([aria-current='page']) .icon {
   color: var(--accent-ink);
 }
 
@@ -164,10 +166,10 @@
   .item:hover .icon {
     color: var(--ink-primary);
   }
-  .active:hover {
+  .item:where([aria-current='page']):hover {
     background: var(--sidebar-active);
   }
-  .active:hover .icon {
+  .item:where([aria-current='page']):hover .icon {
     color: var(--accent-ink);
   }
 }
@@ -221,4 +223,16 @@
     width: var(--sidebar-icon-size);
     height: var(--sidebar-icon-size);
   }
+}
+
+/* Bottom navigation keeps equal columns even when labels wrap. */
+.item[data-tab-link] .label {
+  flex: none;
+  max-width: 100%;
+}
+
+.item[data-tab-link] .badge {
+  position: absolute;
+  top: var(--space-2xs);
+  inset-inline-end: var(--space-2xs);
 }

@@ -27,6 +27,7 @@ import { Control } from '../design/Control';
 import { connectLabel, openConnect } from './DeviceSheet';
 import { ChevronDownIcon, OutputDeviceIcon } from './icons';
 import { StageBackdrop } from './StageBackdrop';
+import stage from './StageSurface.module.css';
 import { PlayerCompactDock } from './PlayerCompactDock';
 import { PlayerMiniHeader } from './PlayerMiniHeader';
 import { ProgressRing } from '../design/ProgressRing';
@@ -325,6 +326,7 @@ export function PlayerSurface() {
           surface.ref(el);
         }}
         classList={{
+          [stage.surface]: true,
           [styles.surface]: true,
           [styles.open]: nowPlayingOpen(),
           [styles.closing]: surface.closing() && !nowPlayingOpen(),

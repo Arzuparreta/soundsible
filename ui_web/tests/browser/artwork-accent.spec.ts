@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { mockMusicEngine, restoreQueueSession, TRACKS } from './music-browser-fixture';
 
 const artwork = (fill: string) =>
@@ -95,6 +95,10 @@ test('real queue advance and pause recolor the shell, player and list hearts tog
     return route.fulfill({ contentType: 'image/svg+xml', body: artwork(blue ? '#1d71f0' : '#db1462') });
   });
   await page.goto('/player/#/songs');
+  if (isMobile) {
+    await page.evaluate(() => localStorage.setItem('navigation:bottom', JSON.stringify(['/', '/songs', '/search', '/settings'])));
+    await page.reload();
+  }
   const root = page.locator('html');
   const pill = page.locator('[data-omni-player]');
   const toggle = pill.getByRole('button', { name: /^(Pausar|Reproducir)$/ });
@@ -115,10 +119,20 @@ test('real queue advance and pause recolor the shell, player and list hearts tog
   const blue = await roleColor('--accent-ink');
   await expect(heart).toHaveCSS('color', blue);
   await expect(toggle).toHaveCSS('color', blue);
-  if (!isMobile) {
-    const sidebar = page.locator('aside[data-stage-surface]');
-    await expect(sidebar.locator('[aria-current="page"] svg').first()).toHaveCSS('color', blue);
-    await expect(sidebar.locator('[class*="wash"]').first()).toHaveCSS('background-image', /color\(srgb/);
+  const navigation = isMobile
+    ? page.locator('[data-stage-surface]').filter({ has: page.locator('[data-tab-link]') })
+    : page.locator('aside[data-stage-surface]');
+  const selected = (surface: Locator) => surface.locator('[aria-current="page"] svg');
+  const wash = (surface: Locator) => surface.locator('[class*="wash"]');
+  const washImage = (surface: Locator) => wash(surface).evaluate(element => getComputedStyle(element).backgroundImage);
+  const wallpaper = (surface: Locator) => surface.locator('canvas[data-source-filter]:visible');
+  await expect(selected(navigation)).toHaveCSS('color', blue);
+  await expect(wash(navigation)).toHaveCSS('background-image', /color\(srgb/);
+  const blueWash = await washImage(navigation);
+  if (isMobile) {
+    await expect(wash(pill)).toHaveCSS('background-image', blueWash);
+    await expect(wallpaper(pill)).toHaveCount(1);
+    await expect(wallpaper(navigation)).toHaveCount(1);
   }
 
   await pill.getByRole('button', { name: 'Siguiente' }).click();
@@ -129,8 +143,23 @@ test('real queue advance and pause recolor the shell, player and list hearts tog
   const pink = await roleColor('--accent-ink');
   expect(pink).not.toBe(neutral);
   await expect(heart).toHaveCSS('color', pink);
+  await expect(selected(navigation)).toHaveCSS('color', pink);
+  await expect.poll(() => washImage(navigation)).not.toBe(blueWash);
+  const pinkWash = await washImage(navigation);
+  if (isMobile) {
+    await expect(wash(pill)).toHaveCSS('background-image', pinkWash);
+    await page.getByRole('button', { name: 'Menú', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Menú' });
+    const drawer = dialog.locator('[data-stage-surface]');
+    await expect(wash(drawer)).toHaveCSS('background-image', pinkWash);
+    await expect(wallpaper(drawer)).toHaveCount(1);
+    await expect(selected(drawer)).toHaveCSS('color', pink);
+    await dialog.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(dialog).toHaveCount(0);
+  }
 
   await pill.getByRole('button', { name: /^NORMAL:/ }).click();
+  if (isMobile) await expect(page.locator('[data-player-veil]')).toHaveCSS('background-image', pinkWash);
   const play = page.locator('[data-player-stage-mode="now-playing"]').getByRole('button', { name: /^(Pausar|Reproducir)$/ });
   const fill = await roleColor('--accent');
   await expect(play).toHaveCSS('background-color', fill);

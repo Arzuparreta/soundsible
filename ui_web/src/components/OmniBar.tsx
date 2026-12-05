@@ -7,7 +7,7 @@ import { createMemo, createSignal, onCleanup, Match, Show, Switch, type JSX } fr
 import { state, setNowPlayingOpen } from '../stores';
 import { advancePlayback, isPlaybackSilent, player } from '../stores/player';
 import { trackCoverUrl } from '../lib/media';
-import { mobileListLayout } from '../lib/listLayout';
+import { desktopShell } from '../lib/shellLayout';
 import { CoverGlass } from './CoverGlass';
 import { OmniSeek } from './OmniSeek';
 import { t } from '../lib/i18n';
@@ -19,6 +19,8 @@ import { connectLabel, openConnect } from './DeviceSheet';
 import { NextFilledIcon, OutputDeviceIcon, PauseFilledIcon, PlayFilledIcon, RefreshIcon, VolumeIcon } from './icons';
 import { RadioBadge } from './RadioBadge';
 import { ProgressRing } from '../design/ProgressRing';
+import { AmbientStageBackdrop } from './StageSurface';
+import stage from './StageSurface.module.css';
 import styles from './OmniBar.module.css';
 
 /** Persistent mini-player. Progress line + tap-to-expand + play/pause + next. */
@@ -28,10 +30,7 @@ export function OmniBar() {
   const [swipeOffset, setSwipeOffset] = createSignal(0);
   let swipe: { id: number; x: number; y: number; captured: boolean } | null = null;
   let suppressClick = false;
-  // The same breakpoint the stylesheet uses to hide the empty mobile deck.
-  // Reactive, because it no longer only arms a gesture: below it the artist is
-  // rendered as text rather than as a link, and a rotation has to re-render.
-  const mobile = mobileListLayout;
+  const mobile = () => !desktopShell();
   const isRemote = () => player().remote;
   const unreachable = () => player().unreachable;
   const resetSwipe = () => { swipe = null; setSwipeOffset(0); };
@@ -150,7 +149,15 @@ export function OmniBar() {
   };
 
   return (
-    <div classList={{ [styles.omni]: true, [styles.empty]: !current() && !isRemote() }} data-omni-player=""
+    <div
+      classList={{
+        [styles.omni]: true,
+        [styles.empty]: !current() && !isRemote(),
+        [styles.pill]: mobile(),
+        [stage.surface]: mobile(),
+      }}
+      data-omni-player=""
+      data-stage-surface={mobile() ? '' : undefined}
       style={{
         display: import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY && !hasPlayerFeature('dj') && !current() && !isRemote() ? 'none' : undefined,
         transform: swipeOffset() ? `translateX(${swipeOffset()}px)` : undefined,
@@ -168,7 +175,10 @@ export function OmniBar() {
         element.addEventListener('click', consumeSwipeClick, true);
         onCleanup(() => element.removeEventListener('click', consumeSwipeClick, true));
       }}>
-      <Show when={state.theme === 'custom' && current()}><CoverGlass artwork={coverBg()} /></Show>
+      <Show when={!mobile() && state.theme === 'custom' && current()}><CoverGlass artwork={coverBg()} /></Show>
+      <Show when={mobile() && (current() || isRemote())}>
+        <AmbientStageBackdrop auto={player().autoMode.active} />
+      </Show>
       <OmniSeek onClaim={resetSwipe} onOpen={handleOpen} />
 
       <div class={styles.openArea}><button

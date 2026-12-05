@@ -20,13 +20,10 @@
      oversized Auto child could therefore move the entire fixed surface even
      though no scrollbar was visible. `clip` removes that hidden scrollport. */
   overflow: clip;
-  color: var(--ink-primary);
-  background: var(--stage-base);
   /* Descendants can set their own visibility within the open player. */
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  isolation: isolate;
   /* Everything inside lays itself out by the player's width, not the
      window's: docked beside the app it is as narrow as a phone. */
   container: player / inline-size;

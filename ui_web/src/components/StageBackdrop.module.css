@@ -1,5 +1,12 @@
-/* Shared ambient cover stage layers. One veil, one grain plate and a single
-   cached wallpaper raster shared by both the player stage and the sidebar rail. */
+/* Clip only the wallpaper so seek feedback and focus can extend past a pill. */
+.layers {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: clip;
+  border-radius: inherit;
+  pointer-events: none;
+}
 .backdrop,
 .wash,
 .grain {

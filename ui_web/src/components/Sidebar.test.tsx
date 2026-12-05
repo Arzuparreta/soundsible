@@ -118,7 +118,7 @@ describe('desktop sidebar', () => {
     window.history.replaceState({}, '', '/settings/devices');
     const view = renderSidebar();
     const link = view.getByRole('link', { name: 'Ajustes' });
-    expect(link).toHaveClass(styles.active);
+    expect(link).toHaveAttribute('aria-current', 'page');
     fireEvent.click(link);
     await waitFor(() => expect(window.location.pathname).toBe('/settings'));
     expect(link).toHaveAttribute('aria-current', 'page');

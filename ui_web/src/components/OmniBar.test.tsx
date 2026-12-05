@@ -107,11 +107,12 @@ function pointer(node: Element, type: string, x: number, y: number, extra = {}) 
 }
 
 /** The breakpoint listLayout watches, and the one OmniBar's CSS switches on. */
-const MOBILE = '(max-width: 1023px)';
+const DESKTOP = '(min-width: 1024px)';
+beforeEach(() => setMediaQuery(DESKTOP, true));
 
 describe('mobile deck dismissal', () => {
-  beforeEach(() => { vi.clearAllMocks(); setMediaQuery(MOBILE, true); });
-  afterEach(() => setMediaQuery(MOBILE, false));
+  beforeEach(() => { vi.clearAllMocks(); setMediaQuery(DESKTOP, false); });
+  afterEach(() => setMediaQuery(DESKTOP, true));
 
   it('dismisses a left swipe and consumes its trailing click', () => {
     const view = render(() => <OmniBar />);
@@ -150,7 +151,7 @@ describe('mobile deck dismissal', () => {
   });
 
   it('does not dismiss on a desktop even with touch input', () => {
-    setMediaQuery(MOBILE, false);
+    setMediaQuery(DESKTOP, true);
     const view = render(() => <OmniBar />);
     const bar = view.container.querySelector('[data-omni-player]')!;
     pointer(bar, 'pointerdown', 200, 30);
@@ -166,10 +167,10 @@ describe('mobile deck dismissal', () => {
    only promise the bar makes on a phone. */
 describe('what the compact pill does with a tap', () => {
   beforeEach(() => { vi.clearAllMocks(); });
-  afterEach(() => setMediaQuery(MOBILE, false));
+  afterEach(() => setMediaQuery(DESKTOP, true));
 
   it('says the artist without offering a second destination on a phone', () => {
-    setMediaQuery(MOBILE, true);
+    setMediaQuery(DESKTOP, false);
     render(() => <OmniBar />);
 
     expect(screen.queryByRole('link', { name: 'An artist' })).toBeNull();
@@ -179,14 +180,14 @@ describe('what the compact pill does with a tap', () => {
   });
 
   it('keeps the artist a link on a desktop, where the bar has room for both', () => {
-    setMediaQuery(MOBILE, false);
+    setMediaQuery(DESKTOP, true);
     render(() => <OmniBar />);
 
     expect(screen.getByRole('link', { name: 'An artist' })).toBeInTheDocument();
   });
 
   it('leaves the artwork to the open button instead of taking the tap itself', () => {
-    setMediaQuery(MOBILE, true);
+    setMediaQuery(DESKTOP, false);
     const view = render(() => <OmniBar />);
 
     // The cover is decoration with no handler of its own; what must not happen
@@ -200,8 +201,8 @@ describe('what the compact pill does with a tap', () => {
 
 
 describe('seek and pill gesture arbitration', () => {
-  beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers(); setMediaQuery(MOBILE, true); });
-  afterEach(() => { vi.runOnlyPendingTimers(); vi.useRealTimers(); setMediaQuery(MOBILE, false); });
+  beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers(); setMediaQuery(DESKTOP, false); });
+  afterEach(() => { vi.runOnlyPendingTimers(); vi.useRealTimers(); setMediaQuery(DESKTOP, true); });
 
   it('a claimed seek cannot dismiss or open the pill and leaves transport usable', () => {
     const { container } = render(() => <OmniBar />);
@@ -235,8 +236,8 @@ describe('seek and pill gesture arbitration', () => {
 
 
 describe('whole-pill hold', () => {
-  beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers(); setMediaQuery(MOBILE, true); });
-  afterEach(() => { vi.runOnlyPendingTimers(); vi.useRealTimers(); setMediaQuery(MOBILE, false); });
+  beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers(); setMediaQuery(DESKTOP, false); });
+  afterEach(() => { vi.runOnlyPendingTimers(); vi.useRealTimers(); setMediaQuery(DESKTOP, true); });
 
   it.each(['open', 'pause', 'next', 'edge'])('captures a hold starting on %s without triggering its tap or dismissal', target => {
     const { container } = render(() => <OmniBar />);

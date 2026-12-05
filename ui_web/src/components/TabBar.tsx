@@ -1,39 +1,41 @@
 import { For, Show } from 'solid-js';
-import { A, useLocation, useNavigate } from '@solidjs/router';
-import { t } from '../lib/i18n';
-import { createResponsiveTap } from '../lib/responsiveTap';
-import { openPrimaryDestination } from '../lib/tabMemory';
-import { playerPlatform } from '../lib/playerPlatform';
+import { useLocation, useNavigate } from '@solidjs/router';
 import { bottomNavigation } from '../lib/bottomNavigation';
-import { downloadCounts } from '../stores';
-import { navigationItems, primaryDestination } from './primaryNavigation';
+import { t } from '../lib/i18n';
+import { playerPlatform } from '../lib/playerPlatform';
+import { desktopShell } from '../lib/shellLayout';
+import { createNavigationSelection, NavigationLink } from './NavigationLink';
+import { navigationItems } from './primaryNavigation';
+import { AmbientStageBackdrop } from './StageSurface';
+import stage from './StageSurface.module.css';
 import styles from './TabBar.module.css';
 
-export function TabBar() {
+export function TabBar(props: { class?: string }) {
   const location = useLocation();
-  const navigate = useNavigate();
-  const destinations = (): readonly string[] => (import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY && playerPlatform()?.bottomDestinations) || bottomNavigation();
-  const active = () => downloadCounts().active;
+  const { current, select } = createNavigationSelection({
+    get path() { return location.pathname; },
+    get search() { return location.search; },
+    navigate: useNavigate(),
+  }, true);
+  const destinations = () => (import.meta.env.SOUNDSIBLE_DEVICE_LIBRARY && playerPlatform()?.bottomDestinations) || bottomNavigation();
   return (
-    <nav style={{ "grid-template-columns": `repeat(${destinations().length}, minmax(0, 1fr))` }} class={styles.bar} aria-label={t('nav.mobile')}>
-      <For each={destinations().map(href => navigationItems.find(item => item.href === href)!)}>
-        {(tab) => {
-          const href = () => tab.href;
-          const selected = () => primaryDestination(location.pathname) === tab.href;
-          const tap = createResponsiveTap({
-            onTap: (event) => {
-              event.preventDefault();
-              openPrimaryDestination(navigate, href(), selected(), `${location.pathname}${location.search}`, { restoreSubroute: true });
-            },
-          });
-          return (
-            <A href={href()} end class={styles.tab} activeClass="" classList={{ [styles.active]: selected() }}
-              aria-current={selected() ? 'page' : undefined} data-nav-href={tab.href} data-pressable {...tap}>
-              {tab.icon()}<span class={styles.label}>{tab.label()}<Show when={tab.href === '/downloads' && active() > 0}><span class={styles.badge}> ({active()})</span></Show></span>
-            </A>
-          );
-        }}
-      </For>
-    </nav>
+    <div class={`${stage.surface} ${styles.surface} ${props.class ?? ''}`} data-stage-surface="">
+      <Show when={!desktopShell()}>
+        <AmbientStageBackdrop />
+      </Show>
+      <nav class={styles.bar} aria-label={t('nav.mobile')}>
+        <For each={destinations()}>
+          {(href) => (
+            <NavigationLink
+              item={navigationItems.find((item) => item.href === href)!}
+              current={current}
+              select={select}
+              class={styles.tab}
+              tab
+            />
+          )}
+        </For>
+        </nav>
+    </div>
   );
 }
