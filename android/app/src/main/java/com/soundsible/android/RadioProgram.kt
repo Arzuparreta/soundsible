@@ -103,7 +103,7 @@ class RadioProgram(private val connection: EngineConnection, private val player:
         if (requestId == null && !scheduled && allowPlan() && phase !in listOf("exhausted", "blocked", "warming") && player.mediaItemCount - player.currentMediaItemIndex - 1 <= 5) { scheduled = true; main.post(refill) }
     }
     private fun publish() {
-        session()?.let { owner -> owner.setSessionExtras(android.os.Bundle(owner.sessionExtras).apply { putLong("${intent}Generation", connection.generation); putBoolean("${intent}Active", seed != null); putString("${intent}Phase", phase); putString("${intent}Profile", profile); putInt("${intent}ErrorStatus", errorStatus) }) }
+        session()?.let { owner -> owner.setSessionExtras(android.os.Bundle(owner.sessionExtras).apply { putLong("${intent}Generation", connection.generation); putBoolean("${intent}Active", seed != null); putString("${intent}Phase", phase); putString("${intent}Profile", profile); putInt("${intent}ErrorStatus", errorStatus); if (intent == "radio") putString("radioSeed", seed?.toString()) }) }
         onChanged()
     }
     private fun plan() {

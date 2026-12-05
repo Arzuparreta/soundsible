@@ -6,6 +6,7 @@ import { MusicListRow } from './MusicListRow';
 import Button from './Button';
 import { CollectionRows } from './CollectionView';
 import { ArtworkSurface } from '../design/Artwork';
+import { IconButton } from '../design/Control';
 import { openContextMenu } from '../lib/contextMenu';
 import { coverStyle } from '../lib/cover';
 import { t } from '../lib/i18n';
@@ -461,7 +462,7 @@ function PlayerTrackListCardRow(props: { card: PlayerTrackListCard;
       }}
     >
       <div class={styles.cardMain}>
-        <Show when={expandable() || props.card.onOpen || props.card.menu}>
+        <Show when={expandable() || props.card.onOpen || (props.card.menu && !props.card.toggle)}>
           <button
             class={styles.playButton}
             type="button"
@@ -504,6 +505,11 @@ function PlayerTrackListCardRow(props: { card: PlayerTrackListCard;
               <span class={styles.knob} />
             </button>
           )}
+        </Show>
+        <Show when={props.card.toggle && props.card.menu}>
+          <IconButton class={styles.cardExpand} label={label()} aria-haspopup="dialog" onClick={openMenu}>
+            <MoreIcon size={16} />
+          </IconButton>
         </Show>
         <Show when={expandable()}>
           <button class={styles.cardExpand} type="button" aria-label={label()} aria-expanded={expanded()} aria-controls={contentsId} onClick={props.onToggle}>

@@ -12,7 +12,7 @@ import { savedFromSearchResult } from '../lib/saved';
 import { resultCredit } from '../lib/queueDiscovery';
 import { FavouriteButton } from './FavouriteButton';
 import { CollectionButton } from './CollectionButton';
-import { RadioIcon } from './icons';
+import { SimilarMusicIcon } from './icons';
 import styles from './SearchResultRow.module.css';
 
 function fmtDur(s?: number): string {
@@ -75,7 +75,7 @@ export default function SearchResultRow(props: SearchResultRowProps) {
                   props.onRadio!();
                 }}
               >
-                <RadioIcon size={18} />
+                <SimilarMusicIcon size={18} />
               </IconButton>
             </Show>
             <CollectionButton entry={entry()} compact />

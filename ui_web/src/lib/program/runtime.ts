@@ -1,4 +1,5 @@
 import type { DjMusicSetSource, PreviewPreparation } from '../api';
+import type { Continuation } from '../continuation';
 /** Single-output async contract. Independent of Solid, Capacitor and the Web Audio mixer. */
 export interface ProgramState {
   generation: number; sequence: number; ready: boolean; playing: boolean;
@@ -10,6 +11,7 @@ export interface ProgramState {
   leveling?: { enabled: boolean | null; settingsPhase: string } | null;
   mixing?: { enabled: boolean | null; settingsPhase: string } | null;
   autoplay?: { enabled: boolean | null; settingsPhase: string; active: boolean; phase: string } | null;
+  continuation?: Continuation | null;
   seekable?: boolean;
   volume?: number;
   muted?: boolean;
@@ -33,9 +35,10 @@ export type ProgramCommand =
   | { action: 'djSettings'; resetRequestGroups?: boolean; programToken: string; sources?: DjMusicSetSource[] }
   | { action: 'djRepair'; programToken: string; queueToken: string }
   | { action: 'djRequest'; programToken: string; queueToken: string; tracks: ProgramTrack[]; beforeKey?: string }
-  | { action: 'radio'; enabled: boolean; profile: 'familiar' | 'balanced' | 'explore'; queueToken: string; key?: string }
+  | { action: 'radio'; enabled: boolean; profile: 'familiar' | 'balanced' | 'explore'; queueToken: string; key?: string; similar?: boolean }
   | { action: 'metadata'; tracks: { id: string; title: string; artist: string; album: string; album_artist?: string | null; album_id?: string | null; artist_id?: string | null }[] }
   | { action: 'autoplay' | 'leveling' | 'mixing'; enabled: boolean; reload?: boolean }
+  | { action: 'continuation'; enabled: boolean; queueToken: string }
   | { action: 'stop'; queueToken: string; programToken?: string }
   | { action: 'clearManual' | 'clearContext'; queueToken: string }
   | { action: 'retireSource'; id: string }
@@ -49,7 +52,7 @@ export type ProgramCommand =
   | { action: 'move'; index: number; toIndex: number; key: string; queueToken: string }
   | { action: 'append'; tracks: ProgramTrack[]; queueToken: string }
   | { action: 'insertAfter'; tracks: ProgramTrack[]; queueToken: string; index: number; key: string }
-  | { action: 'queue'; tracks: ProgramTrack[]; index: number; context?: ProgramContext; shuffle?: boolean; positionMs?: number };
+  | { action: 'queue'; tracks: ProgramTrack[]; index: number; context?: ProgramContext; shuffle?: boolean; positionMs?: number; similar?: boolean };
 export interface ProgramTransport {
   state(): Promise<ProgramState>;
   command(command: ProgramCommand & { generation: number }): Promise<ProgramState>;

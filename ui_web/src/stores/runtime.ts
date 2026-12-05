@@ -184,7 +184,10 @@ export function createRuntime(ports: RuntimePorts, lifetime: RuntimeLifetime) {
       void api.getDiscoverySettings().then(lifetime.guard(settings => {
         if (typeof settings.autoplay_enabled === 'boolean') {
           setState('playback', 'autoplayEnabled', settings.autoplay_enabled);
-          if (settings.autoplay_enabled) queueMicrotask(() => void ports.ensureAutoplay());else ports.discardFutureAutoplay();
+          if (!state.playback.continuation) {
+            if (settings.autoplay_enabled) queueMicrotask(() => void ports.ensureAutoplay());
+            else ports.discardFutureAutoplay();
+          }
         }
         // Reconcile the localStorage mirror the store booted from. A ramp
         // rather than a jump, so a device that disagreed with the account

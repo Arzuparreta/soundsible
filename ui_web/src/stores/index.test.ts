@@ -2791,6 +2791,22 @@ describe('Auto Mode store contract', () => {
 describe('Radio mode', () => {
   const seed: Track = { id: 'seed1', title: 'Seed Song', artist: 'Artist', youtube_id: 'yt111111111', source: 'preview' as const };
 
+  it('stopping a fixed continuation leaves the current song and requests in place without changing the account default', async () => {
+    const { actions, state } = await loadStore({ relatedYouTube: mockRelated('mix01') });
+    const requested: Track = { id: 'request', title: 'Request', artist: 'Artist' };
+    actions.playFrom([seed], 0);
+    actions.enqueue(requested);
+    const defaultEnabled = state.playback.autoplayEnabled;
+    await actions.startRadio(seed);
+    expect(state.playback.continuation).toMatchObject({ kind: 'fixed', seed: { id: seed.id } });
+    actions.setContinuation(false);
+    expect(state.playback.continuation).toEqual({ kind: 'off' });
+    expect(state.playback.queue.map(row => row.id)).toEqual([seed.id, requested.id]);
+    expect(state.playback.autoplayEnabled).toBe(defaultEnabled);
+    actions.playFrom([seed], 0);
+    expect(state.playback.continuation).toBeNull();
+  });
+
   function mockRelated(otherId: string) {
     return vi.fn().mockResolvedValue([
       { id: otherId, title: 'Other', channel: 'Chan', duration: 200, thumbnail: 'thumb' },

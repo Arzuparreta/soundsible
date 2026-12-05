@@ -6,8 +6,7 @@ import { playerCompact } from '../lib/playerDock';
 import { isTouchFormFactor } from '../lib/deviceIdentity';
 import { isEditableTextControl } from '../lib/shortcuts';
 import { Control } from '../design/Control';
-import { KaraokeMicIcon, QueueListIcon, RadioIcon, VolumeIcon } from './icons';
-import { onStopRadio } from './RadioBadge';
+import { KaraokeMicIcon, QueueListIcon, VolumeIcon } from './icons';
 import { VolumeRange } from './VolumeRange';
 import styles from './PlayerCompactDock.module.css';
 
@@ -49,7 +48,6 @@ export function PlayerCompactDock(props: {
   const current = () => player().playback.currentTrack;
   const lyricsLabel = () => (props.lyricsActive ? t('nowPlaying.showCover') : t('nowPlaying.showLyrics'));
   const listLabel = () => (props.auto ? t('autoMode.panel.route') : t('nowPlaying.panel.queue'));
-  const radioLabel = () => (player().playback.radioMode ? t('nowPlaying.stopRadioTitle') : t('trackActions.startRadio'));
   const volumeLabel = () => (mobileWeb ? t(player().playback.muted ? 'omnibar.unmute' : 'omnibar.mute') : t('omnibar.volume'));
 
   const cancelVolumeDismiss = () => clearTimeout(volumeDismissTimer);
@@ -159,27 +157,6 @@ export function PlayerCompactDock(props: {
       </div>
 
       <div class={styles.dockUtils}>
-        <Show when={hasPlayerFeature('radio') && !props.auto && current() && !isCurrentTrackPodcast()}>
-          <Control
-            class={styles.dockIconBtn}
-            classList={{
-              [styles.dockIconOn]: Boolean(player().playback.radioMode),
-              [styles.dockIconPulse]: Boolean(player().playback.radioLoading),
-            }}
-            aria-label={radioLabel()}
-            title={radioLabel()}
-            aria-pressed={Boolean(player().playback.radioMode)}
-            onClick={() => {
-              const track = current();
-              if (!track) return;
-              if (player().playback.radioMode) void onStopRadio();
-              else void player().actions.startRadio(track);
-            }}
-          >
-            <RadioIcon size={18} />
-          </Control>
-        </Show>
-
         <Show when={player().can('transport.set_volume') && (!mobileWeb || player().can('transport.set_muted'))}>
           <div
             class={styles.dockVolume}

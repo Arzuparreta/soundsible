@@ -164,6 +164,7 @@ export interface PlayerActions {
   playQueueEntry: (queueId: string) => void;
   startRadio: (seed: Track) => Promise<void>;
   stopRadio: () => void;
+  setContinuation: (enabled: boolean) => void;
   deleteTrack: (id: string) => Promise<void>;
   removeCollectionTrack: (track: Track, keepSaved: boolean) => Promise<void>;
   updateTrackMetadata: (id: string, meta: {

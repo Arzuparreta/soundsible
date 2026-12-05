@@ -4,7 +4,7 @@ import { openMetadataEditor } from './MetadataEditor';
 import { openPlayOnDevice } from './DeviceSheet';
 import { navigateMusic, trackMusic } from '../lib/musicNavigation';
 import { buildTrackMenu } from './trackActions';
-import { menuIcons } from './icons';
+import { menuIcons, SimilarMusicIcon } from './icons';
 import { savedFromTrack } from '../lib/saved';
 import { createEffect, createSignal, onCleanup, Show } from 'solid-js';
 import { createActivityMemo } from '../lib/activityMemo';
@@ -25,6 +25,7 @@ import { dropIndex, type DropSlot } from '../lib/dragReorder';
 import { isPodcastTrack } from '../lib/track';
 import { trackCount } from '../lib/format';
 import { t } from '../lib/i18n';
+import { followsQueue } from '../lib/continuation';
 import { PlayerStage } from './PlayerStage';
 import { PlayerMiniHeader } from './PlayerMiniHeader';
 import {
@@ -96,9 +97,7 @@ export function NowPlaying(props: {
     () => [player().playback.radioMode, player().playback.queue, player().playback.index],
   );
   const manualQueue = () => upcomingList().filter((entry) => entry.queueLane === 'manual');
-  // The radio's picks are still songs to look through. Autoplay's are not: it
-  // is a continuation, drawn as its card, however many it has prepared.
-  const radioQueue = () => upcomingList().filter((entry) => entry.queueLane === 'generated');
+  const generatedQueue = () => futureEntries(player().playback.queue, player().playback.index, 'generated');
   const continuation = createActivityMemo(
     queueActive,
     () => player().playback.radioMode
@@ -246,29 +245,38 @@ export function NowPlaying(props: {
     };
   };
 
-  /** Autoplay, always there for music: the setting itself, where the queue
-   * ends. Switched off it stays, quieter, so switching it back on is one tap.
-   * Its state is read by the card, not by the lanes: a refill starting and
-   * finishing would otherwise rebuild every row above it. */
-  const autoplayCard = (): PlayerTrackListCard | null => {
-    const current = player().playback.currentTrack;
-    // This device's setting; the controlled device does not publish its own.
-    if (!hasPlayerFeature('autoplay') || player().remote || player().playback.radioMode || !current || isPodcastTrack(current)) return null;
+  const continuationCard = (): PlayerTrackListCard | null => {
+    const view = player();
+    const pb = view.playback;
+    const current = pb.currentTrack;
+    const canFollow = !view.remote && hasPlayerFeature('autoplay');
+    if (!current || isPodcastTrack(current) || (!canFollow && !pb.radioMode)) return null;
     const label = t('nowPlaying.autoplayQueue');
-    const enabled = () => player().playback.autoplayEnabled;
+    const enabled = () => pb.radioMode || followsQueue(pb.continuation, pb.autoplayEnabled);
+    const seedTitle = () => pb.continuation?.kind === 'fixed' ? pb.continuation.seed.title
+      : pb.queue.find(entry => entry.id === pb.radioSeedId)?.title;
     return {
-      id: 'autoplay',
+      id: 'continuation',
       title: label,
       get detail() {
         if (!enabled()) return t('nowPlaying.autoplayOff');
-        return player().playback.autoplayLoading ? t('nowPlaying.autoplayPreparing') : t('nowPlaying.autoplayOn');
+        const title = seedTitle();
+        if (pb.radioMode && title) return t('nowPlaying.similarTo', { title });
+        return pb.radioLoading || pb.autoplayLoading ? t('nowPlaying.autoplayPreparing') : t('nowPlaying.autoplayOn');
       },
-      seed: 'autoplay',
-      glyph: <AutoplayGlyph />,
+      seed: 'continuation',
+      glyph: <SimilarMusicIcon />,
       get dimmed() { return !enabled(); },
       get toggle() {
-        return { label, checked: enabled(), onChange: () => void player().actions.setAutoplayEnabled(!enabled()) };
+        if (!canFollow && !view.can('radio.stop')) return undefined;
+        return { label, checked: enabled(), onChange: () => view.actions.setContinuation(!enabled()) };
       },
+      get menu() {
+        return canFollow && pb.radioMode ? () => [{
+          icon: menuIcons.queue(), label: t('nowPlaying.followQueue'), onSelect: () => view.actions.setContinuation(true),
+        }] : undefined;
+      },
+      openLabel: t('nowPlaying.continuationOptions'),
     };
   };
 
@@ -297,20 +305,21 @@ export function NowPlaying(props: {
       count: manualQueue().length,
       entries: manualQueue().map((entry, index) => queueRow(entry, index + 1)),
     });
-    sections.push({
-      id: 'generated',
-      label: t('nowPlaying.radioQueue'),
-      hint: t('nowPlaying.laneHintRadio'),
-      count: radioQueue().length,
-      entries: radioQueue().map((entry, index) => queueRow(entry, index + 1)),
-    });
-    const cards = [contextCard(), autoplayCard()].filter((card): card is PlayerTrackListCard => card !== null);
+    const cards = [contextCard(), continuationCard()].filter((card): card is PlayerTrackListCard => card !== null);
     sections.push({
       id: 'continuation',
       label: t('nowPlaying.continuationSection'),
       hint: t('nowPlaying.laneHintContinuation'),
       entries: [],
       cards,
+    });
+    const generated = generatedQueue();
+    sections.push({
+      id: 'generated',
+      label: t('nowPlaying.radioQueue'),
+      hint: t('nowPlaying.laneHintRadio'),
+      count: generated.length,
+      entries: generated.map((entry, index) => queueRow(entry, index + 1)),
     });
     return sections;
   }, initialSections, () => [
@@ -401,17 +410,6 @@ function ContextGlyph(props: { kind: string }) {
       {props.kind === 'favourites'
         ? <path d="M12 20s-7-4.35-9.5-8.5C1 8.6 2.3 5 5.5 5 7.6 5 9 6.5 12 9c3-2.5 4.4-4 6.5-4 3.2 0 4.5 3.6 3 6.5C19 15.65 12 20 12 20z" />
         : <><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></>}
-    </svg>
-  );
-}
-
-/** Autoplay's mark: music that carries on by itself. */
-function AutoplayGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M18.2 8.4A7 7 0 1 0 19 12" />
-      <path d="M19 4v4.5h-4.5" />
-      <path d="M10 9.5v5l4-2.5z" fill="currentColor" />
     </svg>
   );
 }

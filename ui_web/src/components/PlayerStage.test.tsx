@@ -35,7 +35,6 @@ vi.mock('../lib/config', () => ({ apiOrigin: () => '', mediaOrigin: () => '', ar
 vi.mock('../lib/i18n', () => ({ t: (key: string) => key }));
 vi.mock('./CollectionButton', () => ({ CollectionButton: () => null }));
 vi.mock('./FavouriteButton', () => ({ FavouriteButton: () => null }));
-vi.mock('./RadioBadge', () => ({ RadioBadge: () => null, onStopRadio: vi.fn() }));
 vi.mock('./trackActions', () => ({ buildTrackMenu: () => [], openTrackMenu: vi.fn() }));
 vi.mock('./ActionMenu', () => ({ openActionMenu: vi.fn() }));
 vi.mock('./LyricsPanel', () => ({

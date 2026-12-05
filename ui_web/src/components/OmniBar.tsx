@@ -17,7 +17,6 @@ import { VOLUME_STEP } from '../lib/shortcuts';
 import { Control } from '../design/Control';
 import { connectLabel, openConnect } from './DeviceSheet';
 import { NextFilledIcon, OutputDeviceIcon, PauseFilledIcon, PlayFilledIcon, RefreshIcon, VolumeIcon } from './icons';
-import { RadioBadge } from './RadioBadge';
 import { ProgressRing } from '../design/ProgressRing';
 import { AmbientStageBackdrop } from './StageSurface';
 import stage from './StageSurface.module.css';
@@ -209,7 +208,6 @@ export function OmniBar() {
         </div>
       </div>
 
-      <RadioBadge class={styles.radioBadge} loadingClass={styles.radioBadgeLoading} />
 
       <button
         class={styles.ctrl}

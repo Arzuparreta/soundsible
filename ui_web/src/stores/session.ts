@@ -65,6 +65,7 @@ export function createSession(ports: SessionPorts, lifetime: RuntimeLifetime) {
       repeat: pb.repeat,
       radioMode: pb.radioMode,
       radioSeedId: pb.radioSeedId,
+      continuation: pb.continuation,
       auto: state.autoMode
     });
   }
@@ -298,11 +299,15 @@ export function createSession(ports: SessionPorts, lifetime: RuntimeLifetime) {
       duration: entry.duration ?? 0,
       shuffle: snapshot.shuffle,
       repeat: snapshot.repeat,
-      radioMode: snapshot.radio.active,
+      radioMode: snapshot.continuation?.kind === 'fixed' || (!snapshot.continuation && snapshot.radio.active),
       radioLoading: false,
-      radioSeedId: snapshot.radio.seedId
+      radioSeedId: snapshot.continuation?.kind === 'fixed' ? snapshot.continuation.seed.id : snapshot.radio.seedId,
+      continuation: snapshot.continuation ?? null,
     });
     const auto = snapshot.auto;
+    if (!auto && snapshot.continuation?.kind === 'fixed') {
+      ports.ensureGeneratedQueue().adopt('radio', snapshot.continuation.seed);
+    }
     if (auto) {
       ports.autoSessionEpoch += 1;
       ports.autoPlaybackPrefs = null;

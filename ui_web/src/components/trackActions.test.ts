@@ -22,7 +22,7 @@ describe('buildTrackMenu — podcast coherence', () => {
   it('streamed podcast episodes only expose share (no radio/queue/playlist/save/fav)', () => {
     const l = labels(streamedEpisode, ctx);
     expect(l).toContain('Share');
-    expect(l).not.toContain('Start radio');
+    expect(l).not.toContain('Play and continue with similar music');
     expect(l).not.toContain('Add to playlist');
     expect(l).not.toContain('Play next');
     expect(l).not.toContain('Add to queue');
@@ -36,14 +36,14 @@ describe('buildTrackMenu — podcast coherence', () => {
     const l = labels(downloaded, ctx);
     expect(l).toContain('Play next');
     expect(l).toContain('Add to queue');
-    expect(l).not.toContain('Start radio');
+    expect(l).not.toContain('Play and continue with similar music');
     expect(l).not.toContain('Add to playlist');
   });
 
   it('preview music tracks keep radio, and offer both halves of having a song', () => {
     const preview: Track = { id: 'yt1', title: 'Song', artist: 'A', source: 'preview' };
     const l = labels(preview, ctx);
-    expect(l).toContain('Start radio');
+    expect(l).toContain('Play and continue with similar music');
     expect(l).toContain('Add to playlist');
     expect(l).toContain('Save to your library');
     expect(l).toContain('Download');
@@ -73,7 +73,7 @@ describe('buildTrackMenu — podcast coherence', () => {
     const o = labels(owned, { ...ctx, inRoute: true, onPlayOnDevice: () => {} });
     expect(o).toContain('Add to favourites');
     for (const label of ['Play now', 'Add to route', 'Mix into session', 'Start DJ from current song', 'Play next',
-      'Add to queue', 'Start radio', 'Switch and start Radio', 'Play on device', 'Delete from library']) {
+      'Add to queue', 'Play and continue with similar music', 'Switch and play similar music', 'Play on device', 'Delete from library']) {
       expect(o).not.toContain(label);
     }
   });

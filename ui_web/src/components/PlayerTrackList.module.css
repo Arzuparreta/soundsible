@@ -587,6 +587,19 @@
   box-shadow: 0 0 0 1px var(--hairline-soft);
 }
 
+.card[data-queue-card="continuation"] {
+  height: auto;
+  padding-block: var(--space-xs);
+}
+
+.card[data-queue-card="continuation"] :is(.title, .cardDetail) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .switch,
   .knob {

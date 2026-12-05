@@ -16,7 +16,7 @@ internal object ProgramDeviceState {
     private const val DEVICE_PLAN = "soundsible_device_plan"
     private const val DEVICE_ROUTE = ProgramQueue.ROUTE
     private const val DEVICE_YOUTUBE = "soundsible_device_youtube"
-    data class Restored(val rows: JSONArray, val index: Int, val positionMs: Long, val shuffle: Boolean, val repeat: Int, val workspace: JSONObject? = null, val entries: JSONArray? = null, val radio: JSONObject? = null)
+    data class Restored(val rows: JSONArray, val index: Int, val positionMs: Long, val shuffle: Boolean, val repeat: Int, val workspace: JSONObject? = null, val entries: JSONArray? = null, val radio: JSONObject? = null, val continuationEnabled: Boolean? = null)
     fun track(item: MediaItem): JSONObject {
         val extras = item.mediaMetadata.extras
         val source = extras?.getString(ProgramQueue.SOURCE)
@@ -77,7 +77,7 @@ internal object ProgramDeviceState {
             dj = djLive,
         )
     }
-    fun snapshot(player: Player, radio: RadioProgram? = null): JSONObject? {
+    fun snapshot(player: Player, radio: RadioProgram? = null, continuationChoice: String? = null): JSONObject? {
         if (player.mediaItemCount == 0 || player.currentMediaItem?.mediaMetadata?.extras?.getString(ProgramQueue.SOURCE) == "live") return null
         val index = player.currentMediaItemIndex.coerceIn(0, player.mediaItemCount - 1)
         val start = (index - 5).coerceAtLeast(0)
@@ -93,9 +93,13 @@ internal object ProgramDeviceState {
                     if (extras?.containsKey(DEVICE_CONTEXT_INDEX) == true) put("queueContextIndex", extras.getInt(DEVICE_CONTEXT_INDEX))
                 })
         }
+        val radioState = radio?.snapshot() ?: JSONObject().put("active", false).put("seedId", JSONObject.NULL)
+        val fixedSeed = radioState.optJSONObject("seed")
         val session = JSONObject().put("v", 1).put("mode", "now_playing").put("queue", queue).put("index", index - start)
             .put("shuffle", player.shuffleModeEnabled).put("repeat", when (player.repeatMode) { Player.REPEAT_MODE_ALL -> "all"; Player.REPEAT_MODE_ONE -> "one"; else -> "off" })
-            .put("radio", (radio?.snapshot() ?: JSONObject().put("active", false).put("seedId", JSONObject.NULL))).put("auto", JSONObject.NULL)
+            .put("radio", radioState).put("auto", JSONObject.NULL)
+        if (fixedSeed != null) session.put("continuation", JSONObject().put("kind", "fixed").put("seed", fixedSeed))
+        else if (continuationChoice != null) session.put("continuation", JSONObject().put("kind", continuationChoice))
         return JSONObject().put("track_id", track(player.getMediaItemAt(index)).getString("id")).put("track", track(player.getMediaItemAt(index)))
             .put("position_sec", player.currentPosition.coerceAtLeast(0) / 1000.0).put("is_playing", player.isPlaying)
             .put("live", live(player)).put("session", session)
@@ -182,7 +186,24 @@ internal object ProgramDeviceState {
     }
     fun restoreState(state: JSONObject): Restored? {
         val session = state.optJSONObject("session")
-        val radio = session?.optJSONObject("radio")
+        val continuation = session?.optJSONObject("continuation")
+        val choice = continuation?.optString("kind")
+        val radio = when (choice) {
+            "fixed" -> {
+                val seed = requireNotNull(continuation).getJSONObject("seed")
+                val id = seed.getString("id")
+                val reference = JSONObject().put("id", id).put("title", seed.optString("title")).put("artist", seed.optString("artist"))
+                    .put("album", seed.optString("album")).put("duration", seed.optDouble("duration", 0.0))
+                val video = seed.optString("youtube_id").takeIf { it.isNotBlank() && it != "null" }
+                if (video != null) reference.put("youtube_id", video)
+                if (seed.optString("source") != "preview" && (video == null || video != id || seed.has("track_id"))) reference.put("track_id", id)
+                seed.optString("discovery_youtube_id").takeIf { it.isNotBlank() && it != "null" }?.let { reference.put("discovery_youtube_id", it) }
+                JSONObject().put("active", true).put("seedId", id).put("seed", reference)
+                    .put("profile", session?.optJSONObject("radio")?.optString("profile", "balanced") ?: "balanced")
+            }
+            "off", "follow" -> null
+            else -> session?.optJSONObject("radio")
+        }
         if (radio?.optBoolean("active") == true) {
             require(radio.optString("seedId").isNotBlank() && radio.optString("seedId").length <= 512)
             require(radio.optString("profile", "balanced") in listOf("familiar", "balanced", "explore"))
@@ -204,7 +225,8 @@ internal object ProgramDeviceState {
                 }
                 val index = session.optInt("index", 0).coerceIn(0, rows.length() - 1)
                 return Restored(rows, index, (position * 1000).toLong(), session.optBoolean("shuffle"),
-                    when (session.optString("repeat")) { "all" -> Player.REPEAT_MODE_ALL; "one" -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }, workspace, queue, session.optJSONObject("radio"))
+                    when (session.optString("repeat")) { "all" -> Player.REPEAT_MODE_ALL; "one" -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }, workspace, queue, radio,
+                    when (choice) { "off" -> false; "follow" -> true; else -> null })
             }
         }
         val track = state.optJSONObject("track") ?: return null

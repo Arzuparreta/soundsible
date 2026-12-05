@@ -68,16 +68,16 @@ test('the library continues as one card, not as a row per song', async ({ page }
   await expect(context.locator('[data-card-detail]')).toHaveText('Biblioteca · 319 pistas');
 
   // Autoplay is there too, off in this account, and says so in words.
-  const autoplay = queue.locator('[data-queue-card="autoplay"]');
+  const autoplay = queue.locator('[data-queue-card="continuation"]');
   await expect(autoplay).toHaveAttribute('data-dimmed', '');
-  await expect(autoplay.locator('[data-card-detail]')).toHaveText('Desactivada');
-  await expect(autoplay.getByRole('switch', { name: 'Reproducción automática' })).toHaveAttribute('aria-checked', 'false');
+  await expect(autoplay.locator('[data-card-detail]')).toHaveText('Termina al acabar la cola');
+  await expect(autoplay.getByRole('switch', { name: 'Seguir con música similar' })).toHaveAttribute('aria-checked', 'false');
 
   const violations = await new AxeBuilder({ page }).include('[data-now-playing-tile="queue"]').analyze();
   expect(violations.violations).toEqual([]);
 });
 
-test('removing the context keeps the song and hands over to Autoplay, which switches from its card', async ({ page }) => {
+test('removing the context keeps the song and lets its continuation be turned on for this session', async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 1024, 'desktop controls; the phone reaches them from the card menu');
   const settings: unknown[] = [];
   await page.route((url) => url.pathname === '/api/discovery/settings', async (route) => {
@@ -92,12 +92,12 @@ test('removing the context keeps the song and hands over to Autoplay, which swit
   await expect(queue.locator('[data-drag-row]')).toHaveCount(0);
 
   // Keyboard, not pointer: the switch is a real control even while dimmed.
-  const toggle = queue.getByRole('switch', { name: 'Reproducción automática' });
+  const toggle = queue.getByRole('switch', { name: 'Seguir con música similar' });
   await toggle.focus();
   await page.keyboard.press('Enter');
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
-  await expect(queue.locator('[data-queue-card="autoplay"]')).not.toHaveAttribute('data-dimmed', '');
-  await expect.poll(() => settings).toContainEqual(expect.objectContaining({ autoplay_enabled: true }));
+  await expect(queue.locator('[data-queue-card="continuation"]')).not.toHaveAttribute('data-dimmed', '');
+  expect(settings).toEqual([]);
 });
 
 test('expanding the collection keeps the player open and exposes the real queue order', async ({ page, isMobile }) => {
@@ -127,7 +127,7 @@ test('expanding the collection keeps the player open and exposes the real queue 
   await expect(queue.locator('[data-card-songs]')).toBeVisible();
   await card.locator('button[aria-expanded]').last().click();
   await expect(queue.locator('[data-card-songs]')).toHaveCount(0);
-  await expect(queue.locator('[data-queue-card="autoplay"] [aria-expanded]')).toHaveCount(0);
+  await expect(queue.locator('[data-queue-card="continuation"] [aria-expanded]')).toHaveCount(0);
 });
 
 test('a request dragged with the mouse shows where it will land and lands there', async ({ page, isMobile }) => {
@@ -272,7 +272,7 @@ test('section labels never land on top of each other', async ({ page }) => {
     .toBeGreaterThan(40);
   // However long the requests get, the continuation stays in sight.
   await expect(queue.locator('[data-queue-card="context"]')).toBeInViewport();
-  await expect(queue.locator('[data-queue-card="autoplay"]')).toBeInViewport();
+  await expect(queue.locator('[data-queue-card="continuation"]')).toBeInViewport();
 });
 
 test('NORMAL queue scrolls vertically without sideways drift at every interface size', async ({ page, isMobile }) => {

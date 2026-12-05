@@ -37,7 +37,6 @@ vi.mock('../stores', async () => {
 });
 vi.mock('../lib/i18n', () => ({ t: (key: string) => key }));
 vi.mock('../lib/deviceIdentity', () => ({ isTouchFormFactor: () => harness.touchFormFactor }));
-vi.mock('./RadioBadge', () => ({ onStopRadio: vi.fn() }));
 
 import { PlayerCompactDock } from './PlayerCompactDock';
 import styles from './PlayerCompactDock.module.css';

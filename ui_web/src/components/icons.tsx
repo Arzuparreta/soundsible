@@ -44,15 +44,12 @@ const filled = (d: string) => (props: GlyphProps) => (
   </svg>
 );
 
-/** Radio mode: a portable set — antenna, speaker grille, tuning dial. Drawn
- * as the object on purpose; the old broadcast arcs read as Wi-Fi or a signal
- * meter, and nobody guessed "start a radio" from them. */
-export function RadioIcon(props: GlyphProps) {
+/** Music that carries on after the current selection. */
+export function SimilarMusicIcon(props: GlyphProps) {
   return (
     <Glyph {...props}>
-      <rect x="3" y="9" width="18" height="12" rx="2" />
-      <path d="m7 9 10-6M15 13h3M15 17h3" />
-      <circle cx="9" cy="15" r="3" />
+      <path d="M18.2 8.4A7 7 0 1 0 19 12M19 4v4.5h-4.5" />
+      <path d="M10 9.5v5l4-2.5z" fill="currentColor" />
     </Glyph>
   );
 }
@@ -217,7 +214,7 @@ export const menuIcons = {
   playNext: () => <PlayNextIcon size={MENU} />,
   queue: () => <QueueAddIcon size={MENU} />,
   playlist: () => <PlaylistIcon size={MENU} />,
-  radio: () => <RadioIcon size={MENU} />,
+  similarMusic: () => <SimilarMusicIcon size={MENU} />,
   source: () => <SourceIcon size={MENU} />,
   changeSession: () => <ChangeSessionIcon size={MENU} />,
   artist: () => <ArtistIcon size={MENU} />,

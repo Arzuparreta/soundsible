@@ -20,12 +20,11 @@ import { isTouchFormFactor } from '../lib/deviceIdentity';
 import { playerCompact } from '../lib/playerDock';
 import { CollectionButton } from './CollectionButton';
 import { FavouriteButton } from './FavouriteButton';
-import { KaraokeMicIcon, MoreIcon, NextFilledIcon, PauseFilledIcon, PlayFilledIcon, PrevFilledIcon, RadioIcon, RefreshIcon, RepeatIcon, ShuffleIcon, VolumeIcon, menuIcons } from './icons';
+import { KaraokeMicIcon, MoreIcon, NextFilledIcon, PauseFilledIcon, PlayFilledIcon, PrevFilledIcon, RefreshIcon, RepeatIcon, ShuffleIcon, VolumeIcon, menuIcons } from './icons';
 import { LyricsPanel } from './LyricsPanel';
 import { openMetadataEditor } from './MetadataEditor';
 import { openPlayOnDevice } from './DeviceSheet';
 import { openPlaylistPicker } from './PlaylistPicker';
-import { onStopRadio } from './RadioBadge';
 import { ProgressRing } from '../design/ProgressRing';
 import { VolumeRange } from './VolumeRange';
 import { buildTrackMenu, openTrackMenu } from './trackActions';
@@ -178,11 +177,6 @@ export function PlayerStage(props: {
             selected: player().playback.repeat !== 'off',
             onSelect: () => player().actions.cycleRepeat(),
           },
-          ...(hasPlayerFeature('radio') ? [{
-            icon: menuIcons.radio(),
-            label: player().playback.radioMode ? t('nowPlaying.stopRadioTitle') : t('trackActions.startRadio'),
-            onSelect: () => player().playback.radioMode ? void onStopRadio() : void player().actions.startRadio(current),
-          }] : []),
         ] : []),
         ...buildTrackMenu(current, {
           music: trackMusic(current, 'discover'),
@@ -190,7 +184,7 @@ export function PlayerStage(props: {
           onAddToPlaylist: openPlaylistPicker,
           onEditMetadata: openMetadataEditor,
           onPlayOnDevice: openPlayOnDevice,
-        }).filter((action) => action.label !== t('trackActions.startRadio')),
+        }),
       ],
     });
   };
@@ -411,22 +405,6 @@ export function PlayerStage(props: {
                       onClick={toggleDesktopLyrics}
                     >
                       <KaraokeMicIcon size={20} />
-                    </Control>
-                  </Show>
-
-                  <Show when={hasPlayerFeature('radio') && props.mode === 'now-playing' && !podcast()}>
-                    <Control
-                      class={`${styles.actBtn} ${styles.radioAction}`}
-                      classList={{
-                        [styles.actOn]: player().playback.radioMode,
-                        [styles.actPulse]: player().playback.radioLoading,
-                      }}
-                      aria-label={player().playback.radioMode ? t('nowPlaying.stopRadioTitle') : t('trackActions.startRadio')}
-                      title={player().playback.radioMode ? t('nowPlaying.stopRadioTitle') : t('trackActions.startRadio')}
-                      aria-pressed={player().playback.radioMode}
-                      onClick={() => (player().playback.radioMode ? void onStopRadio() : void player().actions.startRadio(current()))}
-                    >
-                      <RadioIcon size={20} />
                     </Control>
                   </Show>
 

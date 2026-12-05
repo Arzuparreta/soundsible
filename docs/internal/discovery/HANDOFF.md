@@ -164,6 +164,7 @@ Record user product and architecture choices here so future sessions never relit
 
 | Date | Topic | Decision |
 | --- | --- | --- |
+| 2026-12-05 | Normal queue continuation | Store the session's choice separately from the account default. Keep the chosen recording reference outside the bounded queue window. |
 | 2026-12-05 | Recording candidates | Keep release placement, playback source and account bindings separate from recording IDs. Preserve different identified recordings with the same labels. Use an account's interpretation of a cached YouTube mix only in that account's consensus. |
 | 2026-12-05 | Recommendation request coverage | Keep cache coverage and provider acquisition in the shared operation. Apply ranking and request limits at the consumer. Preserve Deezer's original order and IDs in the source snapshot and canonicalize them when projecting graph edges. |
 | 2026-12-05 | Provider acquisition and identity | Share provider evidence across the station and retain surface-specific selection. Resolve ambiguous releases conservatively and link artist records only with independent attribution. See [Provider pipelines](PROVIDER_PIPELINES.md). |
@@ -206,6 +207,7 @@ Record user product and architecture choices here so future sessions never relit
 
 | Date | Commit / PR | Summary |
 | --- | --- | --- |
+| 2026-12-05 | `feat/similar-continuation` | The normal queue shows one similar-music continuation. A session can stop, follow the queue, or hold a fixed song reference. Radio and Autoplay retain their respective planner policies. |
 | 2026-12-05 | `refactor/music-candidate-identity` | Implemented U10. Discover shares Deezer's track adapter and uses recording evidence for ownership. Feedback and generated listening respect recording IDs through selection and playback resolution. Retired shared artist edges inferred from private tags and kept their raw mixes. |
 | 2026-12-05 | `refactor/shared-recommendation-requests` | Implemented U9. Discover refreshes shallow legacy mixes for deeper requests and delivers the same ranked rows through HTTP and Socket.IO. Added a shared related-artist snapshot that preserves Deezer's original IDs for the catalog and feeds the graph projection. |
 | 2026-12-05 | `refactor/music-provider-pipelines` | Implemented U8. Typed Deezer and MusicBrainz operations, shared YouTube candidates and related mixes, and corrected recording and release attribution. Kase.O regression cases distinguish linked provider IDs, ambiguous same-title recordings and unrelated album fallbacks. Android review coverage verifies that a confirmed acquisition plays through its account collection binding. |

@@ -1,3 +1,4 @@
+import { batch } from 'solid-js';
 import type { RuntimeLifetime } from '../lib/runtimeLifetime';
 import { api, type ListeningPlanItem, type ListeningPlanResponse, type PreviewPreparation } from '../lib/api';
 import { audioService } from '../lib/audio';
@@ -10,6 +11,7 @@ import { t as tr } from '../lib/i18n';
 import { createQueueEntry, futureEntries, isPendingEntry, type PlaybackQueueEntry } from '../lib/playbackQueue';
 import { replanRunway, routeKind, routeRows, runwayReplacement } from '../lib/djRoute';
 import { planItemTrack, planSeed } from '../lib/planItems';
+import { fixedContinuation, followsQueue } from '../lib/continuation';
 import type { Track } from '../types/music';
 import { state, setState } from './core';
 import type { EmitPlaybackEvent, PlayerActions } from './contracts';
@@ -142,7 +144,7 @@ export function createRunway(ports: RunwayPorts, lifetime: RuntimeLifetime) {
   async function ensureAutoplay(force = false): Promise<boolean> {
     const pb = state.playback;
     const current = pb.currentTrack;
-    if (!pb.autoplayEnabled || !current || isPendingEntry(current) || isPodcastTrack(current) || pb.radioMode || state.autoMode.active || pb.repeat !== 'off') {
+    if (!followsQueue(pb.continuation, pb.autoplayEnabled) || !current || isPendingEntry(current) || isPodcastTrack(current) || pb.radioMode || state.autoMode.active || pb.repeat !== 'off') {
       return false;
     }
     const upcoming = futureEntries(pb.queue, pb.index);
@@ -315,6 +317,7 @@ export function createRunway(ports: RunwayPorts, lifetime: RuntimeLifetime) {
       radioMode: false,
       radioLoading: false,
       radioSeedId: null,
+      continuation: null,
       queue: cur ? [cur, ...manual] : manual,
       index: cur ? 0 : -1,
     });
@@ -334,7 +337,7 @@ export function createRunway(ports: RunwayPorts, lifetime: RuntimeLifetime) {
       const t = toast.loading(tr('toast.startingRadio'));
       ports.discardFutureAutoplay();
       ports.cancelPendingRadio();
-      setState('playback', { radioMode: true, radioLoading: true, radioSeedId: seed.id });
+      setState('playback', { radioMode: true, radioLoading: true, radioSeedId: seed.id, continuation: fixedContinuation(seed) });
       const isCurrentPlaying = state.playback.currentTrack?.id === seed.id && state.playback.isPlaying;
       if (isCurrentPlaying) {
         ports.abandonContextMatches();
@@ -364,21 +367,32 @@ export function createRunway(ports: RunwayPorts, lifetime: RuntimeLifetime) {
         t.update('success', tr('toast.radioStarted'));
       } else {
         t.update('error', tr('toast.radioFailed', { ytId: seed.youtube_id || tr('toast.radioFailedFallback') }));
-        generatedQueue.stop('radio');
-        normalQueueAfterRadio();
+        actions.setContinuation(false);
       }
     },
     stopRadio(): void {
-      ports.cancelPendingRadio();
-      normalQueueAfterRadio();
+      actions.setContinuation(false);
+    },
+    setContinuation(enabled: boolean): void {
+      batch(() => {
+        if (state.playback.radioMode) {
+          ports.cancelPendingRadio();
+          normalQueueAfterRadio();
+        }
+        setState('playback', 'continuation', { kind: enabled ? 'follow' : 'off' });
+        if (enabled) void ensureAutoplay();
+        else ports.discardFutureAutoplay();
+      });
     },
     async setAutoplayEnabled(enabled: boolean): Promise<boolean> {
       const isCurrent = lifetime.capture();
       const previous = state.playback.autoplayEnabled;
       if (enabled === previous) return true;
       setState('playback', 'autoplayEnabled', enabled);
-      if (enabled) queueMicrotask(() => void ensureAutoplay(true));
-      else ports.discardFutureAutoplay();
+      if (!state.playback.continuation) {
+        if (enabled) queueMicrotask(() => void ensureAutoplay());
+        else ports.discardFutureAutoplay();
+      }
       try {
         await api.setAutoplayEnabled(enabled);
         return isCurrent();

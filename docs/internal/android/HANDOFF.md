@@ -163,7 +163,9 @@ Behaviour that now follows the web instead of the former native screens:
 
 - Podcast charts have no "Not interested" action.
 - Discover shows no notice when some sources did not answer.
-- Radio has no profile chooser.
+- Normal playback uses the shared similar-music queue card and song action.
+  The native service owns the session choice, retains manual requests when a
+  fixed continuation starts, and exports its anchor for session transfer.
 - "Start DJ from this song" starts the session from that song.
 - There is no "Only on this device" library view; "Manage offline music" lists the copies.
 - A Live listener has no volume slider (the system volume applies).

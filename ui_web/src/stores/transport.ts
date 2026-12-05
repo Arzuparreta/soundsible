@@ -12,6 +12,7 @@ import { vibrate } from "../lib/haptics";
 import { isPodcastTrack } from "../lib/track";
 import { queueIdentity, queueIndexOf } from "../lib/queueDiscovery";
 import { GeneratedQueueController } from "../lib/generatedQueue";
+import { fixedContinuation, followsQueue } from '../lib/continuation';
 import { t as tr } from "../lib/i18n";
 import { ListeningLearning } from "../lib/listeningLearning";
 import { createQueueEntry, defaultContext, futureEntries, isPendingEntry, contextSource, type ContextTrack, type PlaybackContextDescriptor, type PlaybackQueueEntry, type QueueSource } from "../lib/playbackQueue";
@@ -679,7 +680,7 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
       return;
     }
     const continuousIntent = pb.radioMode ? 'radio' : state.autoMode.active ? 'auto_mode' : null;
-    if (!continuousIntent && !pb.autoplayEnabled) {
+    if (!continuousIntent && !followsQueue(pb.continuation, pb.autoplayEnabled)) {
       // The listener turned continuous play off: the end of the queue is the end,
       // and saying "finding more music" would be a lie.
       setState('playback', {
@@ -742,7 +743,8 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
         shuffle: opts?.shuffled === true,
         radioMode: isRadio,
         radioLoading: isRadio ? state.playback.radioLoading : false,
-        radioSeedId: isRadio ? tracks[i]?.id ?? null : null
+        radioSeedId: isRadio ? tracks[i]?.id ?? null : null,
+        continuation: isRadio ? fixedContinuation(tracks[i]) : null,
       });
       loadIndex(i, { positionSec: opts?.positionSec });
     },
@@ -897,6 +899,7 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
         radioMode: false,
         radioLoading: false,
         radioSeedId: null,
+        continuation: null,
         autoplayLoading: false
       });
       ports.releasePreparation();

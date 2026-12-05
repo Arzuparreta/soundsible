@@ -287,6 +287,14 @@ Body `{"from_device_id", "to_device_id"}`. In this order:
 3. Only after `applied` from step 2: `session.release` to the source when it is
    online. A failure here is logged; the answer stays `applied`.
 
+The optional `session.continuation` field carries a session choice of
+`off`, `follow`, or `fixed`. A fixed choice includes the seed reference,
+including when its occurrence has left the queue window. Missing continuation
+uses the legacy radio state or the receiving player's account preference.
+Publishers keep the legacy `radio` projection for older readers. The
+`radio.start` and `radio.stop` commands start and stop fixed continuation.
+Changing the following-queue preference is local to the playing device's UI.
+
 The answer has the command answer's shape plus `"step": "export | import"` on a
 failure.
 

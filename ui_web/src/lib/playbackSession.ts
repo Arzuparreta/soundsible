@@ -1,6 +1,7 @@
 import type { AutoModeState, AutoMusicSet, AutoPlanItem, AutoProfile } from './generatedQueue';
 import type { PlaybackQueueEntry } from './playbackQueue';
 import type { Track } from '../types/music';
+import { fixedContinuation, readContinuation, type Continuation } from './continuation';
 
 /**
  * The listening session as another device has to rebuild it.
@@ -67,7 +68,8 @@ export interface PlaybackSessionSnapshot {
   index: number;
   shuffle: boolean;
   repeat: SessionRepeat;
-  radio: { active: boolean; seedId: string | null };
+  radio: { active: boolean; seedId: string | null; seed?: Track | null };
+  continuation?: Continuation | null;
   auto: PlaybackSessionAuto | null;
 }
 
@@ -78,6 +80,7 @@ export interface PlaybackSessionInput {
   repeat: SessionRepeat;
   radioMode: boolean;
   radioSeedId: string | null;
+  continuation?: Continuation | null;
   auto: AutoModeState;
 }
 
@@ -170,7 +173,9 @@ export function buildPlaybackSession(input: PlaybackSessionInput): PlaybackSessi
     index: index < 0 ? -1 : index - start,
     shuffle: input.shuffle,
     repeat: input.repeat,
-    radio: { active: input.radioMode, seedId: input.radioSeedId },
+    radio: { active: input.radioMode, seedId: input.radioSeedId,
+      ...(input.continuation?.kind === 'fixed' && { seed: input.continuation.seed }) },
+    ...(input.continuation && { continuation: input.continuation }),
     auto: auto.active
       ? {
           profile: auto.profile,
@@ -206,6 +211,10 @@ export function readPlaybackSession(value: unknown): PlaybackSessionSnapshot | n
   const queueIds = new Set(queue.map((entry) => entry.queueId));
   const rawAuto = raw.auto && typeof raw.auto === 'object' ? raw.auto as Partial<PlaybackSessionAuto> : null;
   const mode: SessionMode = raw.mode === 'auto' && rawAuto ? 'auto' : 'now_playing';
+  const legacySeed = raw.radio?.active && queue.find(entry => entry.id === raw.radio?.seedId);
+  const continuation = mode === 'auto' ? null : readContinuation(raw.continuation)
+    ?? (raw.radio?.active ? readContinuation({ kind: 'fixed', seed: raw.radio.seed }) : null)
+    ?? (legacySeed ? fixedContinuation(legacySeed) : null);
   return {
     v: PLAYBACK_SESSION_VERSION,
     mode,
@@ -217,6 +226,7 @@ export function readPlaybackSession(value: unknown): PlaybackSessionSnapshot | n
       active: raw.radio?.active === true,
       seedId: typeof raw.radio?.seedId === 'string' ? raw.radio.seedId : null,
     },
+    ...(continuation && { continuation }),
     auto: mode === 'auto' && rawAuto
       ? {
           profile: rawAuto.profile === 'familiar' || rawAuto.profile === 'explore'

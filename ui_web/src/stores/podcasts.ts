@@ -86,7 +86,8 @@ export function createPodcasts(ports: PodcastsPorts, lifetime: RuntimeLifetime) 
         duration: 0,
         radioMode: false,
         radioLoading: false,
-        radioSeedId: null
+        radioSeedId: null,
+        continuation: null,
       });
       ports.updateMediaSession(track);
       try {

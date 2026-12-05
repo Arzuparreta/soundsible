@@ -66,6 +66,21 @@ const autoSession = (over: Partial<AutoModeState> = {}): AutoModeState => ({
 });
 
 describe('playback session snapshots', () => {
+  it('carries a fixed reference outside the queue window and reads legacy stations', () => {
+    const seed = { ...track('seed-outside-window'), source: 'preview' as const, discovery_youtube_id: 'aBcdef12345' };
+    const snapshot = buildPlaybackSession(input({
+      radioMode: true, radioSeedId: seed.id, continuation: { kind: 'fixed', seed },
+    }));
+    expect(readPlaybackSession(snapshot)?.continuation).toEqual({ kind: 'fixed', seed });
+    const legacy = buildPlaybackSession(input({ radioMode: true, radioSeedId: 'a' }));
+    expect(readPlaybackSession(legacy)?.continuation).toEqual({ kind: 'fixed', seed: track('a') });
+  });
+
+  it.each(['off', 'follow'] as const)('round trips a session with continuation %s', kind => {
+    const snapshot = buildPlaybackSession(input({ continuation: { kind } }));
+    expect(readPlaybackSession(snapshot)?.continuation).toEqual({ kind });
+  });
+
   it('carries the queue, the place in it and the transport the session owns', () => {
     const snapshot = buildPlaybackSession(input({ shuffle: true, repeat: 'all' }))!;
 

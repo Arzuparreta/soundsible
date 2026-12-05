@@ -174,11 +174,11 @@ export function buildEntryMenu(entry: SavedEntry, ctx: EntryMenuContext = {}): M
   if (!track && ctx.music) list.push(...musicLinkActions(ctx.music));
   if (ctx.onRadio) {
     const radio = list.findIndex((action) => action.label === t('trackActions.startRadio') || action.label === t('modeChange.startRadio'));
-    const action = { icon: menuIcons.radio(), label: t('trackActions.startRadio'), onSelect: ctx.onRadio };
+    const action = { icon: menuIcons.similarMusic(), label: t('trackActions.startRadio'), onSelect: ctx.onRadio };
     if (radio >= 0) list[radio] = action; else list.push(action);
   } else if (!track && entry.title && entry.artist) {
     list.push({
-      icon: menuIcons.radio(),
+      icon: menuIcons.similarMusic(),
       label: t(player().autoMode?.active ? 'modeChange.startRadio' : 'trackActions.startRadio'),
       onSelect: () => void startCatalogRadio(entry, ctx.item),
     });

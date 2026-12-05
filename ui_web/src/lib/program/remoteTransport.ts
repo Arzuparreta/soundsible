@@ -97,6 +97,7 @@ export function projectProgram(h: HeldState | null, target: string | null, offli
         sources: (session?.auto?.sources ?? []) as DjMusicSetSource[],
       } : null,
       radio: session?.radio.active ? { active: true, phase: 'ready', profile: 'balanced' } : null,
+      continuation: session?.continuation ?? null,
       leveling: null,
       mixing: null,
       autoplay: null,
@@ -155,12 +156,20 @@ export function contractCommands(command: ProgramCommand, view: Projection, posi
     case 'insertAfter': return command.tracks.slice().reverse().map(track => ['queue.add', { track: descriptor(track), at: 'next' }]);
     case 'queue': {
       if (!command.tracks.length) return [];
+      if (command.similar) {
+        const seed = command.tracks[command.index];
+        if (!seed || seed.source === 'podcast' || seed.source === 'pending') throw new RemoteProgramUnsupported();
+        return [['radio.start', { track: descriptor(seed) }]];
+      }
       const tracks = command.shuffle ? shuffled(command.tracks) : command.tracks;
       const index = command.shuffle ? 0 : command.index;
       // The registry takes 500 tracks: keep the window around the chosen one.
       const start = Math.max(0, Math.min(index - 100, tracks.length - MAX_TRACKS));
       return [['play.tracks', { tracks: tracks.slice(start, start + MAX_TRACKS).map(descriptor), index: index - start }]];
     }
+    case 'continuation':
+      if (!command.enabled && state.radio?.active) return [['radio.stop', {}]];
+      throw new RemoteProgramUnsupported();
     case 'radio': {
       if (!command.enabled) return [['radio.stop', {}]];
       const seed = entries[state.index];
