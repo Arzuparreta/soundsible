@@ -7,7 +7,7 @@ const song = (id: number, title: string, position: number) => ({
   raw: { deezer_id: String(id), deezer_album_id: '302127', track_number: position, disc_number: 1 },
 });
 
-test('a song downloaded from an album page is filed on that album, in its place', async ({ page }) => {
+test('choosing a song version on an album page keeps its album and track position', async ({ page }) => {
   await mockMusicEngine(page);
   await page.route('**/api/catalog/album?**', (route) => route.fulfill({ json: {
     title: 'Discovery', artist: 'Daft Punk', cover: '', year: 2001, genre: '', resolved: true, in_library: false,
@@ -17,7 +17,13 @@ test('a song downloaded from an album page is filed on that album, in its place'
   const saves: Array<Record<string, unknown>> = [];
   await page.route((url) => url.pathname === '/api/catalog/save', async (route) => {
     saves.push(route.request().postDataJSON());
-    await route.fulfill({ json: { status: 'queued', queue_id: 'q-1', video_id: 'abcdefghijk' } });
+    await route.fulfill({ json: saves.length === 1 ? {
+      status: 'needs_review',
+      candidates: [
+        { video_id: 'abcdefghijk', title: 'Digital Love', channel: 'Daft Punk' },
+        { video_id: 'lmnopqrstuv', title: 'Digital Love (Live)', channel: 'Fan upload' },
+      ],
+    } : { status: 'queued', queue_id: 'q-1', video_id: 'abcdefghijk' } });
   });
 
   await page.goto('/player/#/album/Discovery?artist=Daft+Punk&view=discover&deezer_id=302127');
@@ -33,9 +39,15 @@ test('a song downloaded from an album page is filed on that album, in its place'
     await row.getByRole('button', { name: 'Descargar', exact: true }).click();
   }
 
-  await expect.poll(() => saves.length).toBe(1);
-  expect(saves[0]).toMatchObject({
-    title: 'Digital Love', artist: 'Daft Punk',
+  const picker = page.getByRole('dialog', { name: 'Elige la version' });
+  await expect(picker).toBeVisible();
+  expect(saves).toHaveLength(1);
+  expect(saves[0].confirm_video_id).toBeUndefined();
+  await picker.getByRole('button', { name: 'Digital Love Daft Punk', exact: true }).click();
+  await expect(picker).toHaveCount(0);
+  await expect.poll(() => saves.length).toBe(2);
+  expect(saves[1]).toMatchObject({
+    title: 'Digital Love', artist: 'Daft Punk', confirm_video_id: 'abcdefghijk',
     album: 'Discovery', album_artist: 'Daft Punk', track_number: 3, disc_number: 1, year: 2001,
   });
 });

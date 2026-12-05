@@ -7,7 +7,6 @@ import { catalogMusic, catalogDestination } from '../lib/musicNavigation';
 import { reselectPrimaryTab } from '../lib/tabNavigation';
 import { focusRequestedSearch } from '../lib/searchFocus';
 import { ViewHeader } from '../components/ViewHeader';
-import { openOverlay } from '../lib/overlay';
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch, onCleanup, onMount, untrack, type JSX } from 'solid-js';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import { api } from '../lib/api';
@@ -18,9 +17,8 @@ import {
 } from '../stores';
 import { player } from '../stores/player';
 import { coverUrl } from '../lib/media';
-import { requestCatalogDownload } from '../lib/catalogDownload';
+import { createCatalogDownload } from '../lib/catalogDownload';
 import { artistPath, albumPath } from '../lib/artistRoute';
-import { toast } from '../lib/toast';
 import { parseYouTubeInput } from '../lib/youtube';
 import { resultCredit } from '../lib/queueDiscovery';
 import { prefetchPreviews } from '../lib/prefetch';
@@ -127,10 +125,6 @@ function isAbort(e: unknown): boolean {
   return e instanceof Error && e.name === 'AbortError';
 }
 
-function candidateVideoId(candidate: Record<string, unknown>): string {
-  return String(candidate.video_id || candidate.id || '');
-}
-
 export default function Search() {
   onMount(() => void syncSavedEntities());
   const navigate = useNavigate();
@@ -180,7 +174,6 @@ export default function Search() {
     const { query, forceYt } = parseSearchInput(value);
     return forceYt || parseYouTubeInput(query) ? 'youtube' : explicitDomain();
   };
-  let closeVersions: (() => void) | undefined;
   let searchInput: HTMLInputElement | undefined;
 
   // One response, laid out by the server. The tabs slice it rather than each
@@ -638,53 +631,10 @@ export default function Search() {
     }
   };
 
-  const saveItem = async (item: CatalogItem, confirmVideoId?: string) => {
-    try {
-      const videoId = confirmVideoId || (item.external_ids?.youtube_id ? String(item.external_ids.youtube_id) : undefined);
-      const response = await requestCatalogDownload(item, catalogReleaseEvidence(item), videoId);
-      if (!response) return;
-      if (response.status === 'queued') {
-        toast.success(tr('search.addedToDownloads'));
-      } else if (response.status === 'needs_review' && (response.candidates ?? []).some((candidate) => candidateVideoId(candidate))) {
-        chooseVersion(item, response.candidates ?? []);
-      } else {
-        toast.error(tr('search.notSaved'));
-      }
-    } catch {
-      toast.error(tr('search.notSaved'));
-    }
-  };
-
-  /**
-   * The server found several uploads for a song and will not guess. The
-   * shared overlay gives the choice focus, Escape and a return to the button
-   * that asked; picking one saves it after the sheet has closed.
-   */
-  const chooseVersion = (item: CatalogItem, candidates: Array<Record<string, unknown>>) => {
-    closeVersions?.();
-    const credit = itemArtist(item);
-    closeVersions = openOverlay((close) => (
-      <div class={styles.versions}>
-        <header class={styles.versionsHead}>
-          <h2>{tr('search.chooseVersion')}</h2>
-          <p>{tr('search.chooseVersionHint', { title: credit ? `${item.title} — ${credit}` : item.title })}</p>
-        </header>
-        <div class={styles.versionList}>
-          <For each={candidates.filter((candidate) => candidateVideoId(candidate)).slice(0, 5)}>
-            {(candidate) => (
-              <button
-                class={styles.candidate}
-                type="button"
-                onClick={() => close(() => void saveItem(item, candidateVideoId(candidate)))}
-              >
-                <span class={styles.candidateTitle}>{String(candidate.title || '')}</span>
-                <span class={styles.candidateSub}>{String(candidate.channel || '')}</span>
-              </button>
-            )}
-          </For>
-        </div>
-      </div>
-    ), { ariaLabel: () => tr('search.chooseVersion') });
+  const downloadCatalogItem = createCatalogDownload(catalogReleaseEvidence);
+  const saveItem = (item: CatalogItem) => {
+    const videoId = item.external_ids?.youtube_id;
+    return downloadCatalogItem(item, videoId ? String(videoId) : undefined);
   };
 
   const previewYouTube = (result: SearchResult) => {
@@ -710,7 +660,6 @@ export default function Search() {
 
 
   onCleanup(() => {
-    closeVersions?.();
     requestId += 1;
     aborter?.abort();
     cancelCatalogResolve();
