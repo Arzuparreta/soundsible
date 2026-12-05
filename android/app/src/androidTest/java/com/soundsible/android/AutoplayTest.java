@@ -39,6 +39,15 @@ public class AutoplayTest {
         web.evaluate(scenario,"document.querySelector('[data-setting=autoplay] [role=switch]').click()");
         waitFor(web,scenario,"window.__radio.autoplay?.enabled==="+enabled+"&&window.__radio.autoplay.settingsPhase==='ready'&&document.querySelector('[data-setting=autoplay] [role=switch]')?.getAttribute('aria-checked')==="+JSONObject.quote(Boolean.toString(enabled)));
     }
+    private void toggleQueueContinuation(SharedUi ui, boolean enabled) throws Exception {
+        ui.openPlayer(); ui.tapInPlayer("Queue");
+        String control = "Array.from(document.querySelectorAll('[data-player-surface-open] [data-queue-card=continuation] [role=switch]')).find(__ui.visible)";
+        ui.waitFor(control + "?.getAttribute('aria-checked')==='" + !enabled + "'");
+        assertEquals(JSONObject.quote("Keep playing similar music"), ui.eval(control + ".getAttribute('aria-label')"));
+        ui.eval(control + ".click()");
+        ui.waitFor(control + "?.getAttribute('aria-checked')==='" + enabled + "'");
+        ui.closePlayer();
+    }
     @Test public void httpAutoplay() throws Exception {run(InstrumentationRegistry.getArguments().getString("fixtureOrigin"));}
     @Test public void tlsAutoplay() throws Exception {run(InstrumentationRegistry.getArguments().getString("tlsOrigin"));}
     private void run(String origin) throws Exception {
@@ -60,13 +69,12 @@ public class AutoplayTest {
             String key=web.evaluate(scenario,"window.__radio.items[0].key");
             waitFor(web,scenario,"window.__radio.autoplay?.enabled===false && window.__radio.autoplay.settingsPhase==='ready'");
             assertEquals("4",web.evaluate(scenario,"window.__radio.items.length"));
-            // The queue's own Autoplay switch, as on the web.
-            ui.openPlayer();ui.tapInPlayer("Queue");
-            String autoplay="Array.from(document.querySelectorAll('[data-player-surface-open] [role=switch]')).find(b=>__ui.visible(b)&&(b.getAttribute('aria-label')??'').startsWith('Autoplay'))";
-            ui.waitFor(autoplay);ui.eval(autoplay+".click()");
-            waitFor(web,scenario,"window.__radio.autoplay?.enabled===true && window.__radio.autoplay.settingsPhase==='ready'");
+            toggleQueueContinuation(ui, true);
+            waitFor(web,scenario,"window.__radio.continuation?.kind==='follow' && window.__radio.autoplay?.enabled===false && window.__radio.autoplay.settingsPhase==='ready'");
             assertEquals("true",web.evaluate(scenario,"window.__radio.items.length===4 && !window.__radio.autoplay.active"));
-            ui.closePlayer();
+            try(var response=connection.getClient().newCall(new okhttp3.Request.Builder().url(origin+"/api/discovery/settings").header("Cookie",connection.cookieHeader(connection.getGeneration())).build()).execute()){
+                assertEquals(200,response.code());assertFalse(new JSONObject(response.body().string()).getBoolean("autoplay_enabled"));
+            }
             command(web,scenario,"action:'remove',index:3,key:window.__radio.items[3].key");
             waitFor(web,scenario,"window.__radio.autoplay.active && window.__radio.items.length>3");
             assertEquals(key,web.evaluate(scenario,"window.__radio.items[0].key"));
@@ -92,19 +100,19 @@ public class AutoplayTest {
             scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
             waitFor(web,scenario,"window.__radio.items.length>"+initialCount);
             command(web,scenario,"action:'select',index:0,key:window.__radio.items[0].key");command(web,scenario,"action:'pause'");
-            String beforeSettings=web.evaluate(scenario,"window.__radio.programToken");
-            settingsToggle(web,scenario,false);
-            waitFor(web,scenario,"window.__radio.autoplay?.enabled===false && !window.__radio.autoplay.active && window.__radio.items.length===4");
-            try(var response=connection.getClient().newCall(new okhttp3.Request.Builder().url(origin+"/api/discovery/settings").header("Cookie",connection.cookieHeader(connection.getGeneration())).build()).execute()){
-                assertEquals(200,response.code());assertFalse(new JSONObject(response.body().string()).getBoolean("autoplay_enabled"));
-            }
-            assertEquals(beforeSettings,web.evaluate(scenario,"window.__radio.programToken"));
+            String programBeforeToggle=web.evaluate(scenario,"window.__radio.programToken");
+            toggleQueueContinuation(ui, false);
+            waitFor(web,scenario,"window.__radio.continuation?.kind==='off' && !window.__radio.autoplay.active && window.__radio.items.length===4");
+            assertEquals(programBeforeToggle,web.evaluate(scenario,"window.__radio.programToken"));
             assertEquals(key,web.evaluate(scenario,"window.__radio.items[0].key"));
             scenario.recreate();ui.awaitPlayer();observe(web,scenario);
-            waitFor(web,scenario,"window.__radio?.autoplay?.enabled===false&&window.__radio.autoplay.settingsPhase==='ready'");
-            assertEquals(beforeSettings,web.evaluate(scenario,"window.__radio.programToken"));
-            command(web,scenario,"action:'repeat',mode:1");settingsToggle(web,scenario,true);
-            waitFor(web,scenario,"window.__radio.autoplay?.enabled===true && window.__radio.autoplay.settingsPhase==='ready'");
+            waitFor(web,scenario,"window.__radio?.continuation?.kind==='off' && window.__radio.autoplay?.enabled===false && window.__radio.autoplay.settingsPhase==='ready'");
+            assertEquals(programBeforeToggle,web.evaluate(scenario,"window.__radio.programToken"));
+            settingsToggle(web,scenario,true);
+            waitFor(web,scenario,"window.__radio.continuation?.kind==='off' && !window.__radio.autoplay.active && window.__radio.items.length===4");
+            command(web,scenario,"action:'repeat',mode:1");
+            toggleQueueContinuation(ui, true);
+            waitFor(web,scenario,"window.__radio.continuation?.kind==='follow'");
             command(web,scenario,"action:'select',index:1,key:window.__radio.items[1].key");
             assertEquals("true",web.evaluate(scenario,"window.__radio.items.length===4 && !window.__radio.autoplay.active"));
             command(web,scenario,"action:'repeat',mode:0");waitFor(web,scenario,"window.__radio.autoplay.active && window.__radio.items.length>4");
