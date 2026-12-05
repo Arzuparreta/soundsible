@@ -1,7 +1,5 @@
-import { For, onCleanup } from 'solid-js';
-import { Control } from '../design/Control';
-import { openOverlay } from './overlay';
-import styles from './catalogDownload.module.css';
+import { onCleanup } from 'solid-js';
+import { openCatalogVersionPicker } from '../components/CatalogVersionPicker';
 import type { CatalogItem } from '../types/music';
 import { api } from './api';
 import { itemArtist } from './catalogTrack';
@@ -54,38 +52,6 @@ export function createCatalogDownload(releaseEvidence: (item: CatalogItem) => Re
     closeVersions?.();
   });
 
-  /**
-   * The server found several uploads for a song and will not guess. The
-   * shared overlay gives the choice focus, Escape and a return to the button
-   * that asked; picking one saves it after the sheet has closed.
-   */
-  const chooseVersion = (item: CatalogItem, candidates: Array<Record<string, unknown>>) => {
-    closeVersions?.();
-    const credit = itemArtist(item);
-    closeVersions = openOverlay((close) => (
-      <div class={styles.versions}>
-        <header class={styles.versionsHead}>
-          <h2>{t('search.chooseVersion')}</h2>
-          <p>{t('search.chooseVersionHint', { title: credit ? `${item.title} — ${credit}` : item.title })}</p>
-        </header>
-        <div class={styles.versionList}>
-          <For each={candidates.slice(0, 5)}>
-            {(candidate) => (
-              <Control
-                class={styles.candidate}
-                type="button"
-                onClick={() => close(() => void saveItem(item, candidateVideoId(candidate)))}
-              >
-                <span class={styles.candidateTitle}>{String(candidate.title || '')}</span>
-                <span class={styles.candidateSub}>{String(candidate.channel || '')}</span>
-              </Control>
-            )}
-          </For>
-        </div>
-      </div>
-    ), { ariaLabel: () => t('search.chooseVersion') });
-  };
-
   const saveItem = async (item: CatalogItem, videoId?: string) => {
     try {
       const response = await requestCatalogDownload(item, releaseEvidence(item), videoId);
@@ -96,7 +62,12 @@ export function createCatalogDownload(releaseEvidence: (item: CatalogItem) => Re
       }
       const candidates = response.candidates?.filter(candidateVideoId) ?? [];
       if (response.status === 'needs_review' && candidates.length) {
-        chooseVersion(item, candidates);
+        closeVersions?.();
+        closeVersions = openCatalogVersionPicker(item, candidates.map(candidate => ({
+          videoId: candidateVideoId(candidate),
+          title: String(candidate.title || ''),
+          channel: String(candidate.channel || ''),
+        })), selectedId => void saveItem(item, selectedId));
       } else {
         toast.error(t('search.notSaved'));
       }
