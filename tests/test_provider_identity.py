@@ -157,7 +157,7 @@ def test_graph_reuses_library_metadata_before_selection(monkeypatch):
     raw = {'id': VIDEO, 'title': TITLE, 'channel': 'Extremoduro (Oficial)'}
     db = Mock()
     db.get_related_mixes.return_value = {VIDEO: [raw]}
-    monkeypatch.setattr(_music_candidates, 'instance_db', lambda: db)
+    monkeypatch.setattr(_music_candidates.related_work, 'instance_db', lambda: db)
     fetch = Mock(side_effect=AssertionError('Cached graph must not fetch'))
     monkeypatch.setattr(_music_candidates, 'related_future', fetch)
     walk = _music_candidates.context_related(SimpleNamespace(tracks=[local()]), [{'youtube_id': VIDEO}], personalise=False)

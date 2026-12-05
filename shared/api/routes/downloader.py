@@ -122,20 +122,18 @@ def youtube_peek():
 @downloader_bp.route("/api/downloader/youtube/related", methods=["GET"])
 @rate_limit("youtube_related", limit=30, window_sec=60)
 def youtube_related():
-    from shared.database import instance_db
+    from shared import related_work
     from shared.discovery_intelligence import rank_recommendation_rows
     from shared.downloader.youtube.search import enrich_creators
-    from shared.related_work import MIX_LIMIT, submit
     from shared.url_utils import validate_youtube_video_id
 
     video_id = (request.args.get("id") or "").strip()
     if not validate_youtube_video_id(video_id):
         return jsonify({"results": [], "error": "missing or invalid id"}), 400
-    limit = min(MIX_LIMIT, max(1, request.args.get("limit", 25, type=int)))
+    limit = min(related_work.MIX_LIMIT, max(1, request.args.get("limit", 25, type=int)))
     enrich = (request.args.get("enrich", "1") or "1").strip().lower() not in ("0", "false", "no", "off")
     try:
-        persisted = instance_db().get_related_mix(video_id, limit=limit)
-        rows = persisted if persisted is not None else submit(video_id, _get_api()["get_downloader"]).result()
+        rows = related_work.get(video_id, _get_api()["get_downloader"], min_coverage=limit)
         results = adapt_youtube_rows(rows[:limit])
         if enrich:
             results = enrich_creators(results)

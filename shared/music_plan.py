@@ -11,8 +11,7 @@ import time
 import uuid
 
 
-from shared import catalog_resolution
-from shared.database import instance_db
+from shared import catalog_resolution, related_work
 from shared.discovery_intelligence import (
     build_music_recommendations,
     rank_recommendation_rows,
@@ -159,17 +158,11 @@ def build_music_plan(data: dict, *, feed_body, resolve_seed_youtube_id) -> tuple
     related_error = False
     if validate_youtube_video_id(seed_youtube_id):
         try:
-            from shared.related_work import MIX_LIMIT, submit
-
-            requested = min(MIX_LIMIT, max(25, limit * 3))
-            raw_related = instance_db().get_related_mix(seed_youtube_id, limit=requested)
-            if raw_related is None:
-                raw_related = submit(seed_youtube_id, api["get_downloader"]).result()
-            raw_related = raw_related[:requested]
-            source = intent if intent in {"radio", "auto_mode"} else "autoplay"
+            requested = min(related_work.MIX_LIMIT, max(25, limit * 3))
+            raw_related = related_work.get(seed_youtube_id, api["get_downloader"], min_coverage=requested)
             related = [
                 candidate
-                for row in rank_recommendation_rows(raw_related, source=source)
+                for row in rank_recommendation_rows(raw_related[:requested], source=intent)
                 if (candidate := music_candidates.item_from_related(row))
             ]
         except Exception as exc:

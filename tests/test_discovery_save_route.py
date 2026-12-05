@@ -442,6 +442,17 @@ def test_music_plan_returns_server_ordered_playable_radio_items(tmp_path):
     mock_api["favourite_library_ids"].return_value = []
     mock_api["get_downloader"].return_value.downloader.get_related_videos.return_value = related
 
+    body = {
+        "intent": "radio",
+        "seed": {
+            "track_id": seed.id,
+            "youtube_id": seed.youtube_id,
+            "title": seed.title,
+            "artist": seed.artist,
+        },
+        "exclude": ["music:youtube:video000001"],
+        "limit": 6,
+    }
     with (
         patch.object(_music_candidates, "engine_api", return_value=mock_api),
         patch.object(
@@ -450,20 +461,9 @@ def test_music_plan_returns_server_ordered_playable_radio_items(tmp_path):
             side_effect=RuntimeError("discovery unavailable"),
         ),
     ):
-        res = _make_app().test_client().post(
-            "/api/discovery/music/plan",
-            json={
-                "intent": "radio",
-                "seed": {
-                    "track_id": seed.id,
-                    "youtube_id": seed.youtube_id,
-                    "title": seed.title,
-                    "artist": seed.artist,
-                },
-                "exclude": ["music:youtube:video000001"],
-                "limit": 6,
-            },
-        )
+        client = _make_app().test_client()
+        res = client.post("/api/discovery/music/plan", json=body)
+        autoplay = client.post("/api/discovery/music/plan", json={**body, "intent": "autoplay"})
 
     assert res.status_code == 200
     body = res.get_json()
@@ -474,6 +474,8 @@ def test_music_plan_returns_server_ordered_playable_radio_items(tmp_path):
     assert all(item["source_pool"] == "related" for item in body["items"])
     assert all(item["source"] == "preview" for item in body["items"])
     assert "video000001" not in [item["id"] for item in body["items"]]
+    assert autoplay.status_code == 200
+    assert autoplay.get_json()["pool_counts"]["related"] == body["pool_counts"]["related"]
     mock_api["get_downloader"].return_value.downloader.get_related_videos.assert_called_once()
 
 
@@ -1178,6 +1180,7 @@ def test_discovery_feed_ranks_server_sections_and_reuses_fresh_cache(tmp_path):
     instance_db().set_related_mix(
         "vid11111111",
         [{"id": "rel11111111", "title": "Graph Pick", "channel": "Related Artist", "duration": 200}],
+        coverage=50,
     )
     mod = MagicMock()
     mod.favourite_library_ids.return_value = ["t1"]
@@ -2415,7 +2418,7 @@ def test_partial_graph_failure_is_not_reported_as_exhaustion(tmp_path):
     database = MagicMock()
     database.get_related_mixes.return_value = {'cached': []}
     with (
-        patch.object(_music_candidates, 'instance_db', return_value=database),
+        patch.object(_music_candidates.related_work, 'instance_db', return_value=database),
         patch.object(_music_candidates, 'video_id_for', side_effect=lambda _, row: row['id']),
         patch.object(_music_candidates, 'related_future', return_value=failed),
     ):

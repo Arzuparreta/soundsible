@@ -37,6 +37,8 @@ DEFAULT_TTL_SEC = 600
 #: accumulates across every artist and album anyone ever opens.
 MAX_ENTRIES = 512
 DEFAULT_TIMEOUT_SEC = 8
+RELATED_ARTIST_LIMIT = 20
+MAX_RELATED_ARTIST_LIMIT = 50
 
 _session_lock = threading.Lock()
 _session: Optional[requests.Session] = None
@@ -183,8 +185,8 @@ def artist_top(artist_id: str, limit: int = 50, *, timeout: float = DEFAULT_TIME
     return rows(f"artist/{_id(artist_id)}/top", {"limit": coverage}, timeout=timeout)[:limit]
 
 
-def related_artists(artist_id: str, limit: int = 20, *, timeout: float = DEFAULT_TIMEOUT_SEC) -> list[dict[str, Any]]:
-    coverage = 20 if limit <= 20 else 50
+def related_artists(artist_id: str, limit: int = RELATED_ARTIST_LIMIT, *, timeout: float = DEFAULT_TIMEOUT_SEC) -> list[dict[str, Any]]:
+    coverage = RELATED_ARTIST_LIMIT if limit <= RELATED_ARTIST_LIMIT else MAX_RELATED_ARTIST_LIMIT
     return rows(f"artist/{_id(artist_id)}/related", {"limit": coverage}, timeout=timeout)[:limit]
 
 

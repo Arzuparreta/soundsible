@@ -16,6 +16,7 @@ import time
 
 from flask import jsonify, request
 
+from shared import related_work
 from shared.database import instance_db, user_db
 from shared.artist_aliases import primary_deezer_artist
 from shared.deezer_catalog import literal_artist_key
@@ -531,8 +532,9 @@ def _cached_related_feed_candidates(
     if record_seeds and seed_batch:
         record_recent_graph_seeds(user_id, [seed.id for seed in seed_batch])
     # One query for the whole batch instead of one per seed.
-    cached_mixes = instance_db().get_related_mixes(
-        str(getattr(seed, "youtube_id", "") or "") for seed in seed_batch
+    cached_mixes = related_work.cached_many(
+        (str(getattr(seed, "youtube_id", "") or "") for seed in seed_batch),
+        min_coverage=min(10, limit),
     )
     for seed in seed_batch:
         video_id = str(getattr(seed, "youtube_id", "") or "")

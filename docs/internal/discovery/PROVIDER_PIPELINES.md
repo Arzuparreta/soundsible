@@ -12,7 +12,8 @@ and credential scope permit it.
 | Search MusicBrainz recordings. Look up an explicit Deezer artist URL relationship. | `shared/providers/musicbrainz.py` | Universal Search and ListenBrainz federation. |
 | Search YouTube or YouTube Music. Read a video creator or metadata. | `shared/downloader/youtube/search.py`, `web.py` | Explicit video search, Universal Search, recording resolution and mix fallback. |
 | Acquire and score YouTube recording candidates. | `shared/catalog_resolution.py` | Playing or saving a catalog result, downloads by query, favourites, migration, Discover seeds, Radio and DJ. |
-| Acquire a YouTube mix by seed video ID. | `shared/related_work.py` | Discover, Radio, continuous Auto/DJ planning and the downloader related route. |
+| Acquire a YouTube mix by seed video ID. | `shared/related_work.py` | Discover, Radio, Autoplay, continuous Auto/DJ planning and the downloader related route. |
+| Read ordered related artists by Deezer artist ID. | `shared/deezer_catalog.py` | Artist pages, the legacy Auto planner and Discover graph hydration. |
 | Extract a signed stream and read audio ranges. | `shared/preview_streams.py`, `shared/preview_cache.py` | Player and DJ preparation, explicit preview and speculative warm-up. Network path and signature lifetime belong to the stream. |
 | Read federated signals and send listens. | `shared/scrobble/clients.py`, `shared/discovery_federation.py` | Opt-in Discover sources and scrobbling delivery. User recommendations and tokens remain account-scoped. |
 
@@ -34,10 +35,23 @@ empty. One lookup for a known ambiguous Deezer track can verify release or
 collaborator evidence before accepting a matching upload. An unresolved
 ambiguity requires review when saving and returns no automatic playback source.
 
-Related-mix storage tracks coverage. New misses use a single bounded cohort,
-shared across concurrent clients and sliced for each consumer. Historical
-short results cannot satisfy a wider request. A cached mix is a provider result,
-so each caller still applies its own ranking and pruning.
+Related-mix reads specify the minimum coverage they require. New misses use a
+single bounded cohort of 50 per seed, shared across concurrent clients. Cached
+reads return the available cohort so each caller can rank and slice it in the
+order its contract requires. Historical short results trigger a refresh when
+the requested coverage is deeper. Radio, Autoplay and the downloader wait for
+the mix. DJ reads its seeds in a batch and waits within its route budget.
+Discover schedules missing mixes in the background. Its compatibility feed
+ranks the same rows for the requesting account on both the warm and socket
+paths, then applies that request's limit. The artist graph can project partial
+mixes directly from the cache.
+
+Deezer related-artist evidence keeps the provider order, original IDs and
+metadata in a shared SQLite snapshot. Requests use cohorts of 20 or 50 and
+reuse a covering snapshot within the provider's ten-minute freshness window.
+Artist pages and legacy Auto read the original rows. Discover projects those
+rows into canonical graph edges and can keep reading its fresh graph even
+after the shorter raw snapshot window expires.
 
 Catalog identity keeps credit, artist, recording, release and playback source
 distinct. Two names can match while their provider IDs and ISRCs disagree. Search

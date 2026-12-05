@@ -14,7 +14,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 
 from flask import jsonify, request
 
-from shared.database import instance_db
+from shared import related_work
 from shared.discovery_intelligence import rank_recommendation_rows
 from shared.hardening import rate_limit
 from shared.music_identity import adapt_youtube_rows
@@ -35,9 +35,9 @@ _discover_inflight: dict[str, "Future[None]"] = {}
 # Reentrant: an executor that runs the expansion inline (tests) re-enters it.
 _discover_inflight_lock = threading.RLock()
 #: video_id → the feed requests waiting on its expansion, as
-#: (account, request_id, seed_track_id). A request that joins an expansion
+#: (account, request_id, seed_track_id, limit). A request that joins an expansion
 #: already running is told when it lands, like the one that started it.
-_discover_subscribers: dict[str, list[tuple[str | None, str, str]]] = {}
+_discover_subscribers: dict[str, list[tuple[str | None, str, str, int]]] = {}
 #: video_id → accounts that triggered a background warm/feed expansion without
 #: a named request_id waiter, so cache completion refreshes all affected feeds.
 _discover_refresh_users: dict[str, set[str | None]] = {}
@@ -85,9 +85,8 @@ def _expand_seed(video_id: str, user_id: str | None) -> None:
     results = None
     try:
         with request_scope.request_scope(), user_context(user_id):
-            from shared.related_work import submit
-
-            results = submit(video_id, _get_api()["get_downloader"]).result()[:_DISCOVER_RECS_PER_SEED]
+            rows = related_work.submit(video_id, _get_api()["get_downloader"]).result()
+            results = adapt_youtube_rows(rows)
     except Exception as exc:
         logger.debug("discover: expand failed for %s: %s", video_id, exc)
     with _discover_inflight_lock:
@@ -97,7 +96,7 @@ def _expand_seed(video_id: str, user_id: str | None) -> None:
         waiting = _discover_subscribers.pop(video_id, [])
         refresh_users = _discover_refresh_users.pop(video_id, set())
     emit = _get_api()["emit_to_user"]
-    for subscriber, request_id, seed_track_id in waiting:
+    for subscriber, request_id, seed_track_id, limit in waiting:
         # One account's failure must not leave the others waiting: each is
         # told on its own, with no recs when its ranking fails.
         recs = results or []
@@ -113,7 +112,7 @@ def _expand_seed(video_id: str, user_id: str | None) -> None:
             emit("discover_seed_ready", {
                 "request_id": request_id,
                 "seed_track_id": seed_track_id,
-                "recs": recs,
+                "recs": recs[:limit],
             }, user_id=subscriber)
         except Exception as exc:
             logger.debug("discover: telling %s about %s failed: %s", subscriber, video_id, exc)
@@ -121,7 +120,7 @@ def _expand_seed(video_id: str, user_id: str | None) -> None:
         users: list[str | None] = []
         seen_users: set[str | None] = set()
         for uid in [
-            *(subscriber or user_id for subscriber, _request_id, _seed_track_id in waiting),
+            *(subscriber or user_id for subscriber, _request_id, _seed_track_id, _limit in waiting),
             *refresh_users,
             user_id,
         ]:
@@ -139,7 +138,13 @@ def _expand_seed(video_id: str, user_id: str | None) -> None:
             logger.debug("discover: feed refresh after %s failed: %s", video_id, exc)
 
 
-def _schedule_expand(video_id: str, request_id: str | None = None, seed_track_id: str | None = None) -> None:
+def _schedule_expand(
+    video_id: str,
+    request_id: str | None = None,
+    seed_track_id: str | None = None,
+    *,
+    limit: int = _DISCOVER_RECS_PER_SEED,
+) -> None:
     """Expand a seed unless it is already being expanded. Dedup is on video_id,
     so a warming job and a user request for the same seed share one
     extraction; a request names itself to be told when it finishes."""
@@ -148,7 +153,7 @@ def _schedule_expand(video_id: str, request_id: str | None = None, seed_track_id
     user_id = current_user_id()
     with _discover_inflight_lock:
         if request_id and seed_track_id:
-            _discover_subscribers.setdefault(video_id, []).append((user_id, request_id, seed_track_id))
+            _discover_subscribers.setdefault(video_id, []).append((user_id, request_id, seed_track_id, limit))
         _discover_refresh_users.setdefault(video_id, set()).add(user_id)
         existing = _discover_inflight.get(video_id)
         if existing is not None and not existing.done():
@@ -222,10 +227,9 @@ def discover_feed():
             return jsonify({"request_id": str(uuid.uuid4()), "ready": [], "pending": []})
         record_recent_graph_seeds(uid, seed_ids)
     seed_ids = seed_ids[:20]  # cap
-    limit = min(50, max(1, request.args.get("limit", _DISCOVER_RECS_PER_SEED, type=int)))
+    limit = min(related_work.MIX_LIMIT, max(1, request.args.get("limit", _DISCOVER_RECS_PER_SEED, type=int)))
     request_id = str(uuid.uuid4())
 
-    db = instance_db()
     ready: list[dict] = []
     pending: list[str] = []
 
@@ -236,7 +240,7 @@ def discover_feed():
         vid = _resolve_seed_yt_id(track)
         if not vid:
             continue
-        cached = db.get_related_mix(vid)
+        cached = related_work.cached(vid, min_coverage=limit)
         if cached is not None:
             ready.append({
                 "seed_track_id": tid,
@@ -244,7 +248,7 @@ def discover_feed():
             })
         else:
             pending.append(tid)
-            _schedule_expand(vid, request_id=request_id, seed_track_id=tid)
+            _schedule_expand(vid, request_id=request_id, seed_track_id=tid, limit=limit)
 
     return jsonify({"request_id": request_id, "ready": ready, "pending": pending})
 
@@ -277,7 +281,7 @@ def discover_warm():
         if vid:
             video_ids.append(vid)
 
-    already_cached = instance_db().get_related_mixes(video_ids)
+    already_cached = related_work.cached_many(video_ids, min_coverage=_DISCOVER_RECS_PER_SEED)
     warmed = 0
     for vid in video_ids:
         if vid not in already_cached:
@@ -303,7 +307,7 @@ def warm_discover_seeds(track_ids: list[str]) -> None:
             logger.debug("discover warm: seed %s failed: %s", tid, exc)
 
     try:
-        already_cached = instance_db().get_related_mixes(video_ids)
+        already_cached = related_work.cached_many(video_ids, min_coverage=_DISCOVER_RECS_PER_SEED)
     except Exception as exc:
         logger.debug("discover warm: cache lookup failed: %s", exc)
         return

@@ -9,11 +9,13 @@ import threading
 import time
 from typing import Any
 
+from shared import related_work
 from shared.database import instance_db
 from shared.artist_aliases import deezer_artist_members, primary_deezer_artist
 from shared.deezer_catalog import (
     literal_artist_key,
     main_contributors,
+    related_artist_evidence,
     select_artist_matches,
 )
 from shared.discovery_intelligence import (
@@ -182,7 +184,7 @@ def sync_related_artists(
             timeout = 5.0
         synced += 1
         try:
-            rows = deezer.related_artists(aid, timeout=timeout)
+            rows = related_artist_evidence(aid, timeout=timeout)
         except deezer.DeezerQuotaError:
             failed = True
             break
@@ -220,7 +222,7 @@ def related_artist_rows(
     db = instance_db()
     node = node or db.get_graph_nodes_by_ids([artist_id]).get(artist_id)
     synced = int(node.get("related_synced_at") or 0) if node else 0
-    if synced and time.time() - synced <= _RELATED_TTL_SEC:
+    if synced and limit <= deezer.RELATED_ARTIST_LIMIT and time.time() - synced <= _RELATED_TTL_SEC:
         edges = db.get_similarity_edges_for_sources([artist_id], providers=["deezer"])
         edges.sort(key=lambda edge: edge["rank_pos"])
         ids = [str(edge["target_artist_id"]) for edge in edges[:limit]]
@@ -230,7 +232,7 @@ def related_artist_rows(
                 {"id": peer, "name": peers[peer]["name"], "picture": peers[peer]["picture_url"]}
                 for peer in ids
             ]
-    return deezer.related_artists(artist_id, limit, timeout=timeout)
+    return related_artist_evidence(artist_id, limit, timeout=timeout)
 
 
 def project_youtube_mix_edges(
@@ -268,7 +270,8 @@ def project_youtube_mix_edges(
     if not vid_to_seed:
         return 0
 
-    cached_mixes = db.get_related_mixes(vid_to_seed.keys())
+    # Even a partial mix provides evidence for this projection.
+    cached_mixes = related_work.cached_many(vid_to_seed.keys(), min_coverage=0)
     if not cached_mixes:
         return 0
 
