@@ -149,7 +149,9 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
     const task = Promise.resolve().then(lifetime.guard(() => api.resolveCatalogItem({
       artist: reference.artist,
       title: reference.title,
-      duration: reference.duration
+      duration: reference.duration,
+      ...(reference.external_ids ? { external_ids: reference.external_ids } : {}),
+      ...(reference.recording_ambiguous ? { recording_ambiguous: true } : {})
     }, signal))).then(lifetime.guard(resolved => resolved?.video_id ? resolved : null), lifetime.guard(() => null)).then(lifetime.guard((resolved): ContextMatchOutcome => {
       const videoId = resolved?.video_id;
       const at = state.playback.queue.findIndex(entry => entry.queueId === queueId);

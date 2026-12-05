@@ -34,8 +34,6 @@ downloader_bp = Blueprint("downloader", __name__, url_prefix="")
 _PEEK_CACHE_TTL_SEC = 60
 _peek_memo: Memo[dict] = Memo(ttl_sec=_PEEK_CACHE_TTL_SEC, maxsize=256)
 
-_SEARCH_CACHE_TTL_SEC = 300
-_search_memo: Memo[list] = Memo(ttl_sec=_SEARCH_CACHE_TTL_SEC, maxsize=256)
 
 
 def _get_api():
@@ -71,29 +69,10 @@ def youtube_search():
     # Note: Canonical ytmusic, youtube. support 'music' as legacy alias for ytmusic.
     use_ytmusic = (source in ("ytmusic", "music"))
     source_key = "ytmusic" if use_ytmusic else "youtube"
-    cache_key = f"{source_key}:{limit}:{1 if enrich else 0}:{q.casefold()}"
-    cached = _search_memo.get(cache_key)
-    if cached is not None:
-        return jsonify({
-            "results": cached,
-            "meta": {"source": source_key, "cached": True, "enriched": enrich},
-        })
-
-    def search() -> list:
-        dl = _get_api()["get_downloader"](open_browser=False)
-        return dl.downloader.search_youtube(
-            q,
-            max_results=limit,
-            use_ytmusic=use_ytmusic,
-            enrich_missing=enrich,
-        )
-
     try:
-        results = _search_memo.resolve(cache_key, search)
-        return jsonify({
-            "results": results,
-            "meta": {"source": source_key, "cached": False, "enriched": enrich},
-        })
+        dl = _get_api()["get_downloader"](open_browser=False)
+        results = dl.downloader.search_youtube(q, max_results=limit, use_ytmusic=use_ytmusic, enrich_missing=enrich)
+        return jsonify({"results": results, "meta": {"source": source_key, "enriched": enrich}})
     except Exception as e:
         logger.warning("API: YouTube search error: %s", e)
         return jsonify({"results": [], "error": sanitize_cli_message(str(e))}), 500
@@ -140,67 +119,30 @@ def youtube_peek():
         return jsonify({"peek": None, "error": sanitize_cli_message(str(e))}), 500
 
 
-_RELATED_CACHE_TTL_SEC = 300
-_related_memo: Memo[list] = Memo(ttl_sec=_RELATED_CACHE_TTL_SEC, maxsize=256)
-
-
 @downloader_bp.route("/api/downloader/youtube/related", methods=["GET"])
 @rate_limit("youtube_related", limit=30, window_sec=60)
 def youtube_related():
-    """Fetch related/mix videos for a seed video ID (YouTube Music Mix playlist).
-
-    Reads from the persistent SQLite ``related_mix_cache`` (7-day TTL) first — a
-    hit is a sub-millisecond read that survives restarts and is shared across
-    sessions. Only on a miss does it pay the yt-dlp extraction and write the
-    result back to the persistent cache. The in-memory dict is kept only as a
-    per-request fast-path within a single process's hot loop.
-    """
-    video_id = (request.args.get("id") or "").strip()
-    if not video_id or len(video_id) != 11:
-        return jsonify({"results": [], "error": "missing or invalid id"}), 400
-    limit = min(50, max(1, request.args.get("limit", 25, type=int)))
-    enrich = (request.args.get("enrich", "1") or "1").strip().lower() not in ("0", "false", "no", "off")
-    cache_key = f"{video_id}:{limit}:{int(enrich)}"
-
-    # Note: Per-process hot loop (same call within a second → skip even SQLite).
-    cached = _related_memo.get(cache_key)
-    if cached is not None:
-        from shared.discovery_intelligence import rank_recommendation_rows
-
-        return jsonify({"results": rank_recommendation_rows(cached, source="radio")})
-
     from shared.database import instance_db
+    from shared.discovery_intelligence import rank_recommendation_rows
+    from shared.downloader.youtube.search import enrich_creators
+    from shared.related_work import MIX_LIMIT, submit
+    from shared.url_utils import validate_youtube_video_id
 
-    db = instance_db()
-
-    def related() -> list:
-        # Note: The persistent cache stores the full related-mix list (untrimmed
-        # by limit/enrich — those are presentation-time concerns). A hit here
-        # means the yt-dlp extraction that the original call paid is reused for
-        # every future request for this seed, from any session. Re-checked inside
-        # the single-flight so a waiter released by the leader's write does not
-        # then go on to extract again.
-        persisted = db.get_related_mix(video_id)
-        if persisted is not None:
-            # Mixes cached before extraction read the song out of the upload
-            # still say the channel is the artist.
-            return adapt_youtube_rows(persisted[:limit])
-        results = _get_api()["get_downloader"](open_browser=False).downloader.get_related_videos(
-            video_id, max_results=limit, enrich=enrich
-        )
-        # Note: Persist the full-resolution list so future requests with a
-        # different limit/enrich still hit the cache.
-        db.set_related_mix(video_id, results)
-        return results
-
+    video_id = (request.args.get("id") or "").strip()
+    if not validate_youtube_video_id(video_id):
+        return jsonify({"results": [], "error": "missing or invalid id"}), 400
+    limit = min(MIX_LIMIT, max(1, request.args.get("limit", 25, type=int)))
+    enrich = (request.args.get("enrich", "1") or "1").strip().lower() not in ("0", "false", "no", "off")
     try:
-        from shared.discovery_intelligence import rank_recommendation_rows
-
-        raw_results = _related_memo.resolve(cache_key, related)
-        return jsonify({"results": rank_recommendation_rows(raw_results, source="radio")})
-    except Exception as e:
-        logger.warning("API: YouTube related error: %s", e)
-        return jsonify({"results": [], "error": sanitize_cli_message(str(e))}), 500
+        persisted = instance_db().get_related_mix(video_id, limit=limit)
+        rows = persisted if persisted is not None else submit(video_id, _get_api()["get_downloader"]).result()
+        results = adapt_youtube_rows(rows[:limit])
+        if enrich:
+            results = enrich_creators(results)
+        return jsonify({"results": rank_recommendation_rows(results, source="radio")})
+    except Exception as exc:
+        logger.warning("API: YouTube related error: %s", exc)
+        return jsonify({"results": [], "error": sanitize_cli_message(str(exc))}), 500
 
 
 @downloader_bp.route("/api/downloader/youtube/suggest", methods=["GET"])

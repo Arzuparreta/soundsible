@@ -2,7 +2,7 @@ import type { RuntimeLifetime } from '../lib/runtimeLifetime';
 import { api } from "../lib/api";
 import { toast } from "../lib/toast";
 import { downloadEvidence, isPodcastTrack } from "../lib/track";
-import { savedVideoId } from "../lib/saved";
+import { savedRecordingEvidence, savedVideoId } from "../lib/saved";
 import { trackKeys } from "../lib/playbackIdentity";
 import { t as tr } from "../lib/i18n";
 import type { Track, SavedEntry } from "../types/music";
@@ -95,7 +95,7 @@ export function createDownloadActions(ports: DownloadActionsPorts, lifetime: Run
       await withDownloadRequest(entry.keys, async current => {
         const t = toast.loading(tr('collection.resolving'));
         try {
-          const resolved = await api.resolveCatalogItem({ artist, title, duration: entry.duration });
+          const resolved = await api.resolveCatalogItem({ artist, title, duration: entry.duration, ...savedRecordingEvidence(entry) });
           if (!current()) return;
           if (!resolved.video_id) throw new Error('not-found');
           t.dismiss();

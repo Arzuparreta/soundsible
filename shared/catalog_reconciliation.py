@@ -7,8 +7,10 @@ release record in one canonical commit, keeping its audio and personal reference
 from dataclasses import replace
 import re
 
+from shared.catalog_resolution import cached_resolution
+from shared.deezer_catalog import is_ambiguous_recording
 from shared.library_lifecycle import LibraryPersistenceError, serialized
-from shared.resolution_confidence import classify_confidence, rerank_cached_resolution
+from shared.resolution_confidence import classify_confidence
 from shared.text_utils import identity_key
 
 
@@ -25,9 +27,10 @@ def recording_match(item, tracks, db):
     """
     artist, title = item.get('artist') or '', item.get('title') or ''
     external = item.get('external_ids') or {}
-    cached = db.get_cached_resolution(artist, title) if db is not None else None
-    if cached:
-        cached = {**cached, **(rerank_cached_resolution(artist, title, item.get('duration'), cached) or {})}
+    cached = None
+    ambiguous = item.get("recording_ambiguous") or is_ambiguous_recording(str(external.get("deezer_id") or ""))
+    if db is not None and not ambiguous:
+        cached = cached_resolution(db, artist, title, item.get("duration"))
     video = cached.get('id') if cached and classify_confidence(cached.get('confidence') or 0) == 'high' else None
     matches = []
     for track in tracks:

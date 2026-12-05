@@ -139,6 +139,19 @@ def test_catalog_search_resolve_and_save_keep_real_account_isolation(tmp_path):
                         if track.get("youtube_id") == "D1111111111"]
             assert len(acquired) == 1
             assert acquired[0]["album"] == "fixture review album choose" and acquired[0]["track_number"] == 1
+            review_params = {"name": acquired[0]["album"], "deezer_id": "920002"}
+            reviewed_album = member.get(origin + "/api/catalog/album", params=review_params, timeout=15).json()
+            reviewed_track = reviewed_album["tracklist"][0]
+            assert reviewed_track.get("track_id") == acquired[0]["id"]
+            assert reviewed_track.get("item_id") == acquired[0]["item_id"]
+            recording = {
+                "artist": reviewed_track["artist"], "title": reviewed_track["title"],
+                "duration": reviewed_track["duration"], "external_ids": reviewed_track["external_ids"],
+            }
+            resolved = member.post(origin + "/api/catalog/resolve", json=recording, timeout=15).json()
+            assert resolved["item_id"] == acquired[0]["item_id"]
+            assert resolved["video_id"] == "D1111111111"
+            assert resolved["confidence_reason"] == "owned_recording"
             owner = requests.Session()
             assert (
                 owner.post(
@@ -146,6 +159,14 @@ def test_catalog_search_resolve_and_save_keep_real_account_isolation(tmp_path):
                 ).status_code
                 == 200
             )
+            other_album = owner.get(origin + "/api/catalog/album", params=review_params, timeout=15).json()
+            assert "item_id" not in other_album["tracklist"][0]
+            other_resolution = owner.post(origin + "/api/catalog/resolve", json=recording, timeout=15).json()
+            assert other_resolution["status"] == "needs_review"
+            assert other_resolution["video_id"] is None
+            assert member.delete(origin + "/api/library/tracks/" + acquired[0]["id"], timeout=10).status_code == 200
+            after_removal = member.post(origin + "/api/catalog/resolve", json=recording, timeout=15).json()
+            assert after_removal["status"] == "needs_review"
             assert not any(
                 "yt:C1111111111" in row["keys"]
                 for row in owner.get(origin + "/api/library/saved", timeout=10).json()["saved"]

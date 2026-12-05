@@ -587,7 +587,7 @@ def test_release_radar_excludes_only_home_top35_profile_not_tail_artists(tmp_pat
             },
         )
         monkeypatch.setattr(deezer, "get", lambda path, params=None, **kw: {"data": []})
-        monkeypatch.setattr(route, "_deezer_json", lambda path, params=None, ttl_sec=None: {"data": []})
+        monkeypatch.setattr(route.deezer, "get", lambda path, params=None, ttl_sec=None: {"data": []})
 
         body = route._build_discovery_feed_body(limit=10, include_external=True)
         sections = {sec["id"]: sec["items"] for sec in body["browse_sections"]}

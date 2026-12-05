@@ -9,7 +9,7 @@ from shared.user_context import current_user_id
 def test_the_background_resolution_runs_as_the_account_that_saved_it(monkeypatch):
     seen = {}
 
-    def resolve(get_downloader, artist, title, duration):
+    def resolve(get_downloader, artist, title, duration, **kwargs):
         # A downloader built on first use reads the bound account's library.
         seen["user"] = current_user_id()
         return {"id": "abcdefghijk"}, []

@@ -12,7 +12,6 @@ from typing import Any, Callable, Dict, List, Optional
 
 from shared.constants import DEFAULT_CONFIG_DIR
 from shared.models import Track
-from shared.resolution_confidence import best_candidate
 from shared.stream_resolution import ResolvedStream
 from shared.process_runner import media_budget
 
@@ -27,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 # A title that does not match, a different version (live, remix, cover…), or a
 # score earned without the title: none of these is the song that was asked for.
-_UNACCEPTED_MATCHES = {"no_match", "other_version", "weak"}
+_UNACCEPTED_MATCHES = {"no_match", "other_version", "weak", "ambiguous_recording"}
 
 
 class YouTubeDownloader:
@@ -68,7 +67,7 @@ class YouTubeDownloader:
         use_ytmusic: bool = True,
         enrich_missing: bool = True,
     ) -> List[Dict[str, Any]]:
-        return search.search_youtube(
+        return search.search_cached(
             query, self.cookies,
             max_results=max_results, use_ytmusic=use_ytmusic, enrich_missing=enrich_missing,
         )
@@ -115,11 +114,17 @@ class YouTubeDownloader:
         hint = dict(metadata_hint or {})
         title = str(hint.get("title") or query or "").strip()
         artist = str(hint.get("artist") or "").strip()
-        candidates = search.search_match_candidates(artist, title, self.cookies)
-        best, score, reason, _ranked = best_candidate(artist, title, hint.get("duration_sec"), candidates)
+        from shared.catalog_resolution import resolve_upload
+
+        best, _ = resolve_upload(
+            self.search_match_candidates, artist, title, hint.get("duration_sec"), cookies=self.cookies,
+            external_ids=hint.get("external_ids"),
+            recording_ambiguous=hint.get("recording_ambiguous") is True,
+        )
+        score, reason = best.get("confidence"), best.get("confidence_reason")
         if not best or reason in _UNACCEPTED_MATCHES:
             raise Exception(f"No YouTube upload matches {query!r}")
-        logger.debug("Best match for %r: %s (%.2f, %s)", query, best.get("id"), score, reason)
+        logger.debug("Best match for %r: %s (%s, %s)", query, best.get("id"), score, reason)
         return self.process_video(
             best.get("webpage_url") or watch_url(best["id"]),
             metadata_hint=hint,

@@ -7,7 +7,6 @@ import threading
 import time
 from typing import Any
 
-import requests
 
 from shared.database import instance_db
 from shared.deezer_catalog import literal_artist_key
@@ -15,11 +14,11 @@ from shared.discovery_graph_store import resolve_artist_node
 from shared.discovery_intelligence import load_discovery_settings
 from shared.memo import Memo
 from shared.musicbrainz import normalize_recording_mbid
+from shared.providers import musicbrainz
 from shared.scrobble.clients import LastFmClient, ListenBrainzClient
 from shared.scrobble.service import LASTFM, LISTENBRAINZ, lastfm_app
 from shared.scrobble.store import ScrobbleStore, decrypt_secret
 from shared.user_context import user_context
-from shared.version import resolve_version
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +37,7 @@ _LB_INFLIGHT: set[tuple[str, str, str]] = set()
 def clear_federation_cache() -> None:
     """Reset in-memory ListenBrainz recommendation memo state (for tests)."""
     _MBID_LOOKUPS.clear()
+    musicbrainz.clear_cache()
     with _FED_LOCK:
         _LB_MEMO.clear()
         _LB_INFLIGHT.clear()
@@ -157,19 +157,7 @@ def _sync_lastfm_edges(
 def _musicbrainz_artist_id(deezer_id: str, *, timeout: float) -> str:
     """Use an explicit Deezer URL relationship to avoid matching homonyms."""
     def fetch() -> str:
-        response = requests.get(
-            "https://musicbrainz.org/ws/2/url",
-            params={
-                "resource": f"https://www.deezer.com/artist/{deezer_id}",
-                "inc": "artist-rels", "fmt": "json",
-            },
-            headers={"User-Agent": f"Soundsible/{resolve_version()} (https://github.com/Arzuparreta/soundsible)"},
-            timeout=timeout,
-        )
-        if response.status_code == 404:
-            return ""
-        response.raise_for_status()
-        relations = response.json().get("relations") or []
+        relations = musicbrainz.deezer_artist_relations(deezer_id, timeout=timeout)
         artist_ids = {
             mbid for relation in relations
             if isinstance(relation, dict) and not relation.get("ended")

@@ -128,7 +128,10 @@ class Memo(Generic[T]):
 
     # ── Single-flight surface ────────────────────────────────────────────────
 
-    def resolve(self, key: str, compute: Callable[[], T]) -> T:
+    def resolve(
+        self, key: str, compute: Callable[[], T], *,
+        ttl_sec: Optional[float] = None, wait_timeout_sec: Optional[float] = None,
+    ) -> T:
         """Return the cached value for `key`, computing it at most once.
 
         A cache hit returns immediately. On a miss the first caller runs
@@ -149,7 +152,8 @@ class Memo(Generic[T]):
 
         assert flight is not None
         if not leader:
-            if not flight.done.wait(self.wait_timeout_sec):
+            timeout = self.wait_timeout_sec if wait_timeout_sec is None else wait_timeout_sec
+            if not flight.done.wait(timeout):
                 raise TimeoutError(f"timed out waiting for in-flight resolution of {key!r}")
             if flight.error is not None:
                 raise flight.error
@@ -164,7 +168,7 @@ class Memo(Generic[T]):
             flight.done.set()
             raise
         else:
-            self.put(key, value)
+            self.put(key, value, ttl_sec=ttl_sec)
             flight.value = value
             with self._lock:
                 self._flights.pop(key, None)

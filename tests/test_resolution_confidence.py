@@ -207,7 +207,7 @@ def test_rerank_leaves_a_winner_that_was_chosen_outside_the_candidates_alone():
     assert rerank_cached_resolution("Artist", "Song", 235, cached) is None
 
 
-def test_cached_resolution_writes_the_correction_back():
+def test_cached_resolution_rescores_without_changing_the_legacy_winner():
     from shared.catalog_resolution import cached_resolution
 
     db = _make_db()
@@ -216,9 +216,9 @@ def test_cached_resolution_writes_the_correction_back():
 
     assert cached_resolution(db, "Artist", "Song", None)["id"] == "video"
     assert cached_resolution(db, "Artist", "Song", 235)["id"] == "audio"
-    # Callers that know no running time now get the corrected answer too.
+    # An assessment for another cut never modifies the stored evidence.
     stored = db.get_cached_resolution("Artist", "Song")
-    assert stored["id"] == "audio" and stored["requested_duration"] == 235
+    assert stored["id"] == "video" and stored["requested_duration"] is None
 
 
 def test_a_resolution_made_for_a_running_time_is_not_rewritten_by_another():
@@ -233,3 +233,18 @@ def test_a_resolution_made_for_a_running_time_is_not_rewritten_by_another():
     # ...without taking the stored answer away from everyone else.
     stored = db.get_cached_resolution("Artist", "Song")
     assert stored["id"] == "video" and stored["requested_duration"] == 251
+
+
+def test_a_same_length_live_or_acapella_upload_never_reaches_auto_acceptance():
+    for version in ("En Directo", "En Vivo", "A Cappella"):
+        row = {"title": f"Song ({version})", "channel": "Artist", "duration": 210}
+        confidence, reason = score_candidate("Artist", "Song", 210, row)
+        assert reason == "other_version"
+        assert classify_confidence(confidence) != "high"
+
+    score, reason = score_candidate(
+        "Artist", "Song (En Directo)", 210,
+        {"title": "Song (Live)", "channel": "Artist", "duration": 210},
+    )
+    assert reason == "title_artist_duration"
+    assert classify_confidence(score) == "high"

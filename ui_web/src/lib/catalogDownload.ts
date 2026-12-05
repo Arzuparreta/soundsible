@@ -20,6 +20,7 @@ function catalogSaveRequest(item: CatalogItem, artist: string, evidence: Release
     duration: item.duration,
     cover: item.cover,
     external_ids: item.external_ids,
+    ...(item.recording_ambiguous ? { recording_ambiguous: true } : {}),
     identity_keys: catalogItemKeys(item),
     ...evidence,
   };

@@ -22,6 +22,25 @@ def library(*tracks, playlists=None):
     return LibraryMetadata(version=1, tracks=list(tracks), playlists=playlists or {'Mix': []}, settings={})
 
 
+def test_catalog_acquisition_link_survives_file_repair_and_abstains_for_two_files(tmp_path):
+    db = DatabaseManager(str(tmp_path / 'library.db'))
+    collection = Collection(db)
+    metadata = library(file())
+    db.replace_library(metadata, acquisition_keys=(('deezer:42', 'file'),))
+    item_id = metadata.tracks[0].item_id
+    assert collection.owned_deezer_recording('42') == (item_id, VIDEO)
+
+    metadata.tracks = [replace(metadata.tracks[0], id='repaired', file_hash='repaired')]
+    db.replace_library(metadata, id_replacements={'file': 'repaired'})
+    assert collection.owned_deezer_recording('42') == (item_id, VIDEO)
+    row = {'id': 'deezer:track:42', 'type': 'track', 'external_ids': {'deezer_id': '42'}}
+    assert collection.annotate_catalog(row)['track_id'] == 'repaired'
+
+    metadata.add_track(replace(file('other'), youtube_id='rFF4W6VgTQY'))
+    db.replace_library(metadata, acquisition_keys=(('deezer:42', 'other'),))
+    assert collection.owned_deezer_recording('42') is None
+
+
 def test_one_item_survives_stream_download_repair_and_source_removal(tmp_path):
     db = DatabaseManager(str(tmp_path / 'library.db'))
     metadata = library()

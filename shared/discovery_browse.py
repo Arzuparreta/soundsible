@@ -64,18 +64,14 @@ def build_browse_sections(
     ref_today = today or datetime.date.today()
     db = instance_db()
 
-    def rows(path: str, params: dict | None = None) -> list[dict]:
+    def chart(kind: str, limit: int) -> list[dict]:
         nonlocal failed
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             failed = True
             return []
         try:
-            response = deezer.get(path, params, timeout=min(3, remaining))
-            if response.get("error"):
-                failed = True
-            data = response.get("data")
-            return [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []
+            return deezer.chart(kind, limit, timeout=min(3, remaining))
         except Exception:
             failed = True
             return []
@@ -103,7 +99,7 @@ def build_browse_sections(
 
     if popular:
         seen_pop: set[str] = set()
-        for row in rows("chart/0/artists", {"limit": 20}):
+        for row in chart("artists", 20):
             item = artist_item(row)
             if item and item["id"] not in seen_pop:
                 seen_pop.add(item["id"])
@@ -119,7 +115,7 @@ def build_browse_sections(
 
         seen_albums: set[str] = set()
         per_artist: Counter = Counter()
-        for row in rows("chart/0/albums", {"limit": 30}):
+        for row in chart("albums", 30):
             aid = str(row.get("id") or "")
             owner = row.get("artist") if isinstance(row.get("artist"), dict) else {}
             owner_id, name = str(owner.get("id") or ""), str(owner.get("name") or "").strip()

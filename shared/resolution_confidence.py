@@ -88,9 +88,16 @@ _REPACKAGE_MARKERS = (
 _OFFICIAL_BONUS = 0.15
 _REPACKAGE_PENALTY = 0.15
 
+_MARKER_ALIASES = {
+    "live": ("live", "en directo", "en vivo", "directo"),
+    "acapella": ("acapella", "a cappella", "a capela"),
+}
 _MARKER_RES = {
-    marker: re.compile(rf"(?<!\w){re.escape(marker)}(?!\w)", re.IGNORECASE)
-    for marker in _VERSION_MARKERS
+    marker: re.compile(
+        r"(?<!\w)(?:" + "|".join(re.escape(word) for word in _MARKER_ALIASES.get(marker, (marker,))) + r")(?!\w)",
+        re.IGNORECASE,
+    )
+    for marker in (*_VERSION_MARKERS, "acapella")
 }
 _REPACKAGE_RES = tuple(
     re.compile(rf"(?<!\w){re.escape(marker)}(?!\w)", re.IGNORECASE)
@@ -245,7 +252,7 @@ def score_candidate(
     # be the wrong recording to save.
     wrong_version = _version_mismatch(title, candidate.get("title") or "")
     if wrong_version:
-        score -= _VERSION_PENALTY
+        score = min(score - _VERSION_PENALTY, CONFIDENCE_HIGH - 0.01)
 
     # — Source preference —
     if not wrong_version:

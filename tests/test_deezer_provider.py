@@ -194,3 +194,28 @@ def test_image_skips_the_silhouette_deezer_serves_for_no_picture():
     assert deezer.image({"cover": "https://api.deezer.com/album/1/image"}, "cover") == "https://api.deezer.com/album/1/image"
     assert deezer.image({"cover": "https://api.deezer.com/album/1/image", "cover_xl": empty}, "cover") == ""
     assert deezer.image({}, "cover") == ""
+
+
+def test_artist_views_share_a_covering_prefix(monkeypatch):
+    def answer(url, params, timeout):
+        return _response({"data": [{"id": pos} for pos in range(params["limit"])]})
+
+    transport = MagicMock(side_effect=answer)
+    monkeypatch.setattr(deezer, "session", lambda: MagicMock(get=transport))
+
+    assert len(deezer.related_artists("346661", 6)) == 6
+    assert len(deezer.related_artists("346661", 10)) == 10
+    assert deezer.related_artists("346661", 20)[10]["id"] == 10
+    assert len(deezer.artist_top("346661", 1)) == 1
+    assert len(deezer.artist_top("346661", 8)) == 8
+    assert deezer.artist_top("346661", 50)[49]["id"] == 49
+    assert transport.call_count == 2
+
+
+def test_a_short_deezer_deadline_does_not_wait_out_quota(monkeypatch):
+    transport = MagicMock(return_value=_response({"error": {"code": 4}}))
+    monkeypatch.setattr(deezer, "session", lambda: MagicMock(get=transport))
+
+    with pytest.raises(deezer.DeezerQuotaError):
+        deezer.artist_top("346661", 1, timeout=0.1)
+    assert transport.call_count == 1

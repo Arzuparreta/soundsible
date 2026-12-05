@@ -42,6 +42,7 @@ class SourceTrack:
     disc_number: int = 0
     year: int = 0
     identity_keys: tuple[str, ...] = ()
+    recording_ambiguous: bool = False
 
     def key(self, provider: str = "external") -> str:
         identity = self.source_id or self.source_uri or metadata_key(self.title, self.artist, self.album)
@@ -59,6 +60,8 @@ class SourceTrack:
             "added_at": _clean(self.added_at, 80),
             "local_only": bool(self.local_only),
         }
+        if self.recording_ambiguous:
+            out["recording_ambiguous"] = True
         if self.album_artist:
             out["album_artist"] = _clean(self.album_artist)
         for name in ("track_number", "disc_number", "year"):
@@ -86,6 +89,7 @@ class SourceTrack:
             disc_number=_whole(data.get("disc_number")),
             year=_whole(data.get("year")),
             identity_keys=_identity_keys(data.get("identity_keys")),
+            recording_ambiguous=data.get("recording_ambiguous") is True,
         )
 
 

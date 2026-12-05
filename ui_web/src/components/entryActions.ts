@@ -5,7 +5,7 @@ import { songStatus } from '../lib/songStatus';
 import { player } from '../stores/player';
 import { catalogContextTrack, resolveCatalogTrack } from '../lib/catalogItem';
 import { guardDjPick } from '../lib/djErrand';
-import { savedToTrack, savedVideoId } from '../lib/saved';
+import { savedRecordingEvidence, savedToTrack, savedVideoId } from '../lib/saved';
 import { api } from '../lib/api';
 import { toast } from '../lib/toast';
 import { t } from '../lib/i18n';
@@ -78,6 +78,7 @@ async function startCatalogRadio(entry: SavedEntry, item?: CatalogItem): Promise
         artist: entry.artist,
         title: entry.title,
         duration: entry.duration,
+        ...savedRecordingEvidence(entry),
       });
       if (resolved.video_id) {
         const base = savedToTrack(entry, new Map());
@@ -112,7 +113,7 @@ function pendingEntryTrack(entry: SavedEntry, item?: CatalogItem): ContextTrack 
   if (!base) return null;
   return {
     ...base,
-    pendingResolve: { catalogItemId: entry.keys[0], title: entry.title, artist: entry.artist, duration: entry.duration },
+    pendingResolve: { catalogItemId: entry.keys[0], title: entry.title, artist: entry.artist, duration: entry.duration, ...savedRecordingEvidence(entry) },
   };
 }
 

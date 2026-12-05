@@ -145,7 +145,7 @@ def resolve_orientation(
         def search(query: str) -> Sequence[dict[str, Any]]:
             from shared.providers import deezer
 
-            return deezer.rows("search", {"q": query, "limit": 5})
+            return deezer.search_tracks(query, 5)
 
     # Normalised, because the raw pair is what a person typed into a video
     # title. "Lykke Li (La Vie d'Adèle/La Vida de Adele)" returns *nothing* from

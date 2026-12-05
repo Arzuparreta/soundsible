@@ -95,6 +95,7 @@ def _placed_source(item: dict[str, Any], *, album: str, album_artist: str, year:
         disc_number=raw.get("disc_number") or 0,
         year=year if isinstance(year, int) else 0,
         identity_keys=catalog_identity_keys(item),
+        recording_ambiguous=item.get("recording_ambiguous") is True,
     )
 
 
@@ -130,7 +131,8 @@ def artist_manifest(deezer_id: str, discography: dict[str, Any]) -> MigrationMan
     for release in discography.get("releases") or []:
         for song_id in release.get("track_ids") or []:
             _add(manifest, _placed_source(
-                songs.get(song_id), album=str(release.get("title") or ""), album_artist=name, year=release.get("year") or 0,
+                songs.get(song_id), album=str(release.get("title") or ""),
+                album_artist=str(release.get("artist", name) or ""), year=release.get("year") or 0,
             ))
     return manifest
 

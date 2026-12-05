@@ -16,8 +16,10 @@ try:
 except ImportError:  # pragma: no cover
     _HAS_GEVENT = False
 
+from shared.artist_aliases import primary_deezer_artist
 from shared import catalog_resolution, deezer_catalog, request_scope
 from shared.deezer_catalog import (
+    annotate_recording_variants,
     duration_seconds,
     extract_year,
     positive_int,
@@ -73,29 +75,56 @@ def catalog_search():
 @catalog_bp.route("/api/catalog/resolve", methods=["POST"])
 @rate_limit("catalog_resolve", limit=80, window_sec=60)
 def catalog_resolve():
+    from shared.collection import Collection
+    from shared.user_context import current_user_id
+
     data = request.get_json(silent=True) or {}
     artist = catalog_service.clean(data.get("artist"))
     title = catalog_service.clean(data.get("title"))
     duration_s = duration_seconds(data.get("duration"))
     if not artist or not title:
         return jsonify({"error": "artist and title are required"}), 400
+    external_ids = _recording_evidence(data)
+    deezer_id = external_ids.get("deezer_id")
+    if deezer_id and current_user_id() and (owned := Collection().owned_deezer_recording(deezer_id)):
+        item_id, video_id = owned
+        return jsonify({
+            "status": "resolved", "video_id": video_id, "item_id": item_id,
+            "confidence": 1.0, "confidence_level": "high", "confidence_reason": "owned_recording",
+            "best": None, "candidates": [],
+        })
     try:
-        best, candidates = catalog_resolution.resolve_candidates(catalog_service.engine_api()["get_downloader"], artist, title, duration_s)
+        best, candidates = catalog_resolution.resolve_candidates(
+            catalog_service.engine_api()["get_downloader"], artist, title, duration_s,
+            external_ids=external_ids, recording_ambiguous=data.get("recording_ambiguous") is True,
+        )
     except Exception as exc:
         logger.warning("Catalog resolve failed: %s", exc)
         return jsonify({"status": "failed", "reason": "search_error", "candidates": []}), 502
     if not best:
         return jsonify({"status": "failed", "reason": "not_found", "candidates": []}), 404
     score = float(best.get("confidence") or 0)
+    needs_review = best.get("confidence_reason") in {"ambiguous_recording", "other_version"}
     return jsonify({
-        "status": "resolved",
-        "video_id": best.get("id"),
+        "status": "needs_review" if needs_review else "resolved",
+        "video_id": None if needs_review else best.get("id"),
         "confidence": score,
         "confidence_level": classify_confidence(score),
         "confidence_reason": best.get("confidence_reason"),
         "best": best,
         "candidates": candidates,
     })
+
+
+def _recording_evidence(data: dict[str, Any]) -> dict[str, str]:
+    external = data.get("external_ids")
+    if not isinstance(external, dict):
+        return {}
+    return {
+        field: catalog_service.clean(external[field], 80)
+        for field in ("deezer_id", "isrc", "musicbrainz_id")
+        if isinstance(external.get(field), str) and external[field].strip()
+    }
 
 
 def _album_evidence(data: dict[str, Any]) -> dict[str, Any]:
@@ -142,7 +171,11 @@ def catalog_save():
 
     if not video_id:
         try:
-            best, candidates = catalog_resolution.resolve_candidates(catalog_service.engine_api()["get_downloader"], artist, title, duration_s)
+            best, candidates = catalog_resolution.resolve_candidates(
+                catalog_service.engine_api()["get_downloader"], artist, title, duration_s,
+                external_ids=_recording_evidence(data), warm_preview=False,
+                recording_ambiguous=data.get("recording_ambiguous") is True,
+            )
         except Exception as exc:
             logger.warning("Catalog save resolve failed: %s", exc)
             return jsonify({"status": "failed", "reason": "search_error", "candidates": []}), 502
@@ -185,7 +218,7 @@ def catalog_save():
     # the actual provider record and bind its image to this account/video.
     if re.fullmatch(r'deezer:track:[0-9]+', str(data.get('catalog_item_id') or '')) and data.get('album'):
         try:
-            record = deezer_catalog.deezer_get('track/' + data['catalog_item_id'].rsplit(':', 1)[-1])
+            record = deezer.track(data['catalog_item_id'].rsplit(':', 1)[-1])
             album = record.get('album') or {}
             if (fold_text(record.get('title') or '') == fold_text(title)
                     and fold_text((record.get('artist') or {}).get('name') or '') == fold_text(artist)
@@ -246,7 +279,7 @@ def catalog_save():
 
 
 def _deezer_artist_profile(artist_id: str) -> dict[str, Any]:
-    data = deezer_catalog.deezer_get(f"artist/{artist_id}")
+    data = deezer.artist(artist_id)
     return {
         "name": (data.get("name") or "").strip(),
         "picture": deezer.image(data, "picture"),
@@ -374,12 +407,12 @@ def _deezer_album_credits(data: dict[str, Any]) -> tuple[str, list[str], str | N
     if len(credits) == 1:
         candidate_id = credits[0][0] or str(artist_row.get("id") or "").strip()
         if candidate_id and candidate_id != _VARIOUS_ARTISTS_DEEZER_ID:
-            artist_deezer_id = candidate_id
+            artist_deezer_id = primary_deezer_artist(candidate_id)
     return ", ".join(names), names, artist_deezer_id
 
 
 def _deezer_album_profile(album_id: str, library_keys: set[str] | None = None) -> dict[str, Any]:
-    data = deezer_catalog.deezer_get(f"album/{album_id}")
+    data = deezer.album(album_id)
     artist_row = data.get("artist") if isinstance(data.get("artist"), dict) else {}
     title = catalog_service.clean(data.get("title"))
     artist, artists, artist_deezer_id = _deezer_album_credits(data)
@@ -439,7 +472,6 @@ def _deezer_album_profile(album_id: str, library_keys: set[str] | None = None) -
     }
 
 
-_ALBUM_TRACKS_PAGE = 100
 # No release runs this long; it bounds a malformed `total`.
 _ALBUM_TRACKS_MAX = 500
 
@@ -455,7 +487,7 @@ def _deezer_album_tracks(album_id: str, embedded: list[dict[str, Any]]) -> list[
     rows: list[dict[str, Any]] = []
     try:
         while len(rows) < _ALBUM_TRACKS_MAX:
-            page = deezer_catalog.deezer_get(f"album/{album_id}/tracks", {"limit": _ALBUM_TRACKS_PAGE, "index": len(rows)})
+            page = deezer.album_tracks(album_id, index=len(rows))
             listed = page.get("data") if isinstance(page.get("data"), list) else []
             listed = [row for row in listed if isinstance(row, dict)]
             rows.extend(listed)
@@ -476,6 +508,23 @@ _DISCOGRAPHY_MAX_SONGS = 2000
 _discography_memo = Memo(ttl_sec=600, maxsize=64)
 
 
+def _discography_release_credit(artist_id: str, name: str, release_id: str, rows: list[dict]) -> str:
+    performers = [row.get("artist") for row in rows if isinstance(row.get("artist"), dict)]
+    if performers and all(
+        primary_deezer_artist(str(row.get("id") or "")) == artist_id
+        for row in performers
+    ):
+        return name
+    # An artist's discography can list a jointly credited release. Check only
+    # the records whose track performers do not substantiate the page artist.
+    try:
+        credit, _, _ = _deezer_album_credits(deezer.album(release_id))
+        return credit
+    except Exception as exc:
+        logger.info("Discography release credit unavailable for %s: %s", release_id, exc)
+        return ""
+
+
 def _deezer_artist_discography(artist_id: str) -> dict[str, Any]:
     """Everything an artist released under their own name, each song once.
 
@@ -484,7 +533,7 @@ def _deezer_artist_discography(artist_id: str) -> dict[str, Any]:
     release whose listing cannot be read is named in `partial_failures` rather
     than silently missing.
     """
-    artist = deezer_catalog.deezer_get(f"artist/{artist_id}")
+    artist = deezer.artist(artist_id)
     name = catalog_service.clean(artist.get("name"))
     releases = _deezer_artist_releases(artist_id)
     ordered = [
@@ -505,14 +554,13 @@ def _deezer_artist_discography(artist_id: str) -> dict[str, Any]:
         if not rows:
             failures.append(release["title"])
             continue
+        credit = _discography_release_credit(artist_id, name, release["deezer_id"], rows)
         this_release = {
             "id": release["deezer_id"],
             "title": release["title"],
             "cover_xl": release["cover"],
             "release_date": release.get("year"),
-            # The discography is this artist's own records: albums, singles
-            # and EPs, never a compilation.
-            "artist": {"name": name},
+            "artist": {"name": credit},
         }
         songs: list[dict[str, Any]] = []
         for row in rows:
@@ -532,6 +580,7 @@ def _deezer_artist_discography(artist_id: str) -> dict[str, Any]:
             kept_releases.append({
                 "deezer_id": release["deezer_id"],
                 "title": release["title"],
+                "artist": credit,
                 "record_type": release["record_type"],
                 "year": release["year"],
                 "track_ids": [song["id"] for song in songs],
@@ -539,6 +588,7 @@ def _deezer_artist_discography(artist_id: str) -> dict[str, Any]:
             tracklist.extend(songs)
         if truncated:
             break
+    annotate_recording_variants(tracklist)
     return {
         "artist": name,
         "deezer_id": artist_id,
@@ -555,7 +605,7 @@ def catalog_artist_discography():
     """An artist's albums, singles and EPs as one list of songs, each once."""
     from shared.migration.collections import valid_deezer_id
 
-    deezer_id = valid_deezer_id(request.args.get("deezer_id"))
+    deezer_id = primary_deezer_artist(valid_deezer_id(request.args.get("deezer_id")) or "")
     if not deezer_id:
         return jsonify({"error": "deezer_id is required"}), 400
     try:
@@ -577,7 +627,7 @@ def catalog_artist_download():
     from shared.user_context import require_user_id
 
     data = request.get_json(silent=True) or {}
-    deezer_id = valid_deezer_id(data.get("deezer_id"))
+    deezer_id = primary_deezer_artist(valid_deezer_id(data.get("deezer_id")) or "")
     if not deezer_id:
         return jsonify({"error": "deezer_id is required"}), 400
     try:
@@ -600,51 +650,40 @@ def catalog_artist_download_status():
     """The latest download of an artist's discography, song by song, or null."""
     from shared.migration.collections import artist_provider, collection_job, valid_deezer_id
 
-    deezer_id = valid_deezer_id(request.args.get("deezer_id"))
+    deezer_id = primary_deezer_artist(valid_deezer_id(request.args.get("deezer_id")) or "")
     if not deezer_id:
         return jsonify({"error": "deezer_id is required"}), 400
     return jsonify({"job": collection_job(artist_provider(deezer_id))})
 
 
-def _resolve_album_deezer_id(name: str, artist: str) -> str | None:
-    """Search Deezer for an album by name + artist, return best match deezer_id.
+_RELEASE_EDITION_SUFFIX = re.compile(
+    r"\s*[\[(](?:remaster(?:ed)?(?: \d{4})?|\d{4} remaster(?:ed)?)[\])]$", re.IGNORECASE,
+)
 
-    A plain album search: Deezer's field syntax (`album:"…" artist:"…"`)
-    stopped answering in October 2026 and returned nothing, so every album
-    looked up by name came back unresolved.
-    """
-    data = deezer_catalog.deezer_get("search/album", {"q": f"{name} {artist}".strip(), "limit": 10})
-    rows = [row for row in (data.get("data") if isinstance(data.get("data"), list) else []) if isinstance(row, dict)]
-    name_folded, artist_folded = fold_text(name), fold_text(artist)
 
-    def album_id(row: dict) -> str:
-        return str(row.get("id") or "")
-
-    def title_matches(row: dict) -> bool:
-        return fold_text(catalog_service.clean(row.get("title"))) == name_folded
-
-    def edition_of(row: dict) -> bool:
-        # "Abbey Road (Remastered 2009)" is still Abbey Road.
-        bare = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", catalog_service.clean(row.get("title")))
-        return fold_text(bare) == name_folded
-
-    def artist_matches(row: dict) -> bool:
-        artist_row = row.get("artist") if isinstance(row.get("artist"), dict) else {}
-        return not artist_folded or fold_text(catalog_service.clean(artist_row.get("name"))) == artist_folded
-
-    # The artist asked for outranks a title: another artist's exact title is
-    # a cover or a tribute, the artist's own edition is the record.
-    for wanted in (
-        lambda row: title_matches(row) and artist_matches(row),
-        lambda row: edition_of(row) and artist_matches(row),
-        artist_matches,
-        title_matches,
-        lambda row: True,
-    ):
-        for row in rows:
-            if album_id(row) and wanted(row):
-                return album_id(row)
-    return None
+def _resolve_album_deezer_id(name: str, artist: str, artist_deezer_id: str = "") -> str | None:
+    """Resolve a release only when its title and credited artist agree."""
+    rows = deezer.search_albums(f"{name} {artist}".strip())
+    wanted_title, wanted_artist = fold_text(name), fold_text(artist)
+    exact: set[str] = set()
+    editions: set[str] = set()
+    for row in rows:
+        album_id = str(row.get("id") or "")
+        credit = row.get("artist") if isinstance(row.get("artist"), dict) else {}
+        credit_id = primary_deezer_artist(str(credit.get("id") or ""))
+        if artist_deezer_id:
+            matches_artist = credit_id == primary_deezer_artist(artist_deezer_id)
+        else:
+            matches_artist = fold_text(credit.get("name")) == wanted_artist
+        if not album_id.isdigit() or not matches_artist:
+            continue
+        title = catalog_service.clean(row.get("title"))
+        if fold_text(title) == wanted_title:
+            exact.add(album_id)
+        elif fold_text(_RELEASE_EDITION_SUFFIX.sub("", title)) == wanted_title:
+            editions.add(album_id)
+    matches = exact or editions
+    return next(iter(matches)) if len(matches) == 1 else None
 
 
 @catalog_bp.route("/api/catalog/artist", methods=["GET"])
@@ -655,6 +694,8 @@ def catalog_artist():
         return jsonify({"error": "name is required"}), 400
     deezer_id = catalog_service.clean(request.args.get("deezer_id", ""), 32) or None
 
+    if deezer_id:
+        deezer_id = primary_deezer_artist(deezer_id)
     cache_key = f"artist:{deezer_id or name.casefold()}"
     body, cached = catalog_service.memo_resolve(
         catalog_service.artist_memo, cache_key, lambda: _artist_profile_uncached(name, deezer_id)
@@ -732,13 +773,16 @@ def catalog_album():
         return jsonify({"error": "name is required"}), 400
     artist = catalog_service.clean(request.args.get("artist", ""), 200) or None
     deezer_id = catalog_service.clean(request.args.get("deezer_id", ""), 32) or None
+    artist_deezer_id = catalog_service.clean(request.args.get("artist_deezer_id", ""), 32)
 
     tracks = catalog_service.library_tracks()
     library_db = getattr(tracks, 'search_db', None)
     revision = library_db.get_library_revision() if library_db is not None else ''
-    cache_key = f"album:{deezer_id or (name + '|' + (artist or '')).casefold()}|library:{revision}"
+    lookup = deezer_id or (name + "|" + (artist or "") + "|" + artist_deezer_id).casefold()
+    cache_key = f"album:{lookup}|library:{revision}"
     body, cached = catalog_service.memo_resolve(
-        catalog_service.album_memo, cache_key, lambda: _album_profile_uncached(name, artist, deezer_id)
+        catalog_service.album_memo, cache_key,
+        lambda: _album_profile_uncached(name, artist, deezer_id, artist_deezer_id),
     )
     body["cached"] = cached
     return jsonify(annotate_owned_recordings(body, tracks, instance_db()))
@@ -820,7 +864,9 @@ def catalog_album_download_status():
     return jsonify({"job": collection_job(album_provider(deezer_id))})
 
 
-def _album_profile_uncached(name: str, artist: str | None, deezer_id: str | None) -> dict[str, Any]:
+def _album_profile_uncached(
+    name: str, artist: str | None, deezer_id: str | None, expected_artist_id: str = "",
+) -> dict[str, Any]:
     now = time.time()
     library_keys = catalog_service.library_album_keys(name, artist or "")
 
@@ -840,9 +886,9 @@ def _album_profile_uncached(name: str, artist: str | None, deezer_id: str | None
     resolved = False
     failures: list[dict[str, str]] = []
 
-    if not deezer_id and artist:
+    if not deezer_id and (artist or expected_artist_id):
         try:
-            deezer_id = _resolve_album_deezer_id(name, artist)
+            deezer_id = _resolve_album_deezer_id(name, artist or "", expected_artist_id)
         except Exception as exc:
             logger.info("Album resolve failed for %r: %s", name, exc)
             failures.append({"source": "deezer", "error": sanitize_cli_message(str(exc))})

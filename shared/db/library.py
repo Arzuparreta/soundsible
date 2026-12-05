@@ -207,6 +207,7 @@ class LibraryStore:
         operation_id: Optional[str] = None,
         playlist_entry=None,
         collection_membership: Optional[tuple[str, bool]] = None,
+        acquisition_keys: tuple[tuple[str, str], ...] = (),
     ) -> int:
         """Atomically replace the canonical library and return its revision.
 
@@ -261,7 +262,10 @@ class LibraryStore:
                 )
                 from shared.collection import sync as sync_collection, admit, entries, save_entries, set_membership
                 metadata.remap_track_ids(aliases, references=False)
-                sync_collection(conn, metadata, self.db_path, id_replacements)
+                sync_collection(
+                    conn, metadata, self.db_path, id_replacements,
+                    acquisition_keys=[(key, aliases.get(track_id, track_id)) for key, track_id in acquisition_keys],
+                )
                 if collection_membership is not None:
                     set_membership(conn, *collection_membership)
                 if playlist_entry is not None:
