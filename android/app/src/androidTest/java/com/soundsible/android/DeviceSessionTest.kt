@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.socket.client.Ack
 import io.socket.client.IO
 import io.socket.client.Socket
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
@@ -53,6 +54,8 @@ class DeviceSessionTest {
         var capture: ProgramPcmTap.Capture? = null
         var peer: Socket? = null
         val pcm = AtomicBoolean()
+        val peerId = java.util.UUID.randomUUID().toString()
+        var primary: Throwable? = null
         try {
             scenario = ActivityScenario.launch(MainActivity::class.java)
             val active = main { MediaBrowser.Builder(context, SessionToken(context, android.content.ComponentName(context, PlaybackService::class.java))).buildAsync() }.get(15, TimeUnit.SECONDS)
@@ -109,7 +112,6 @@ class DeviceSessionTest {
             request("/api/devices/$id/commands", "POST", JSONObject().put("name", "transport.pause").put("args", JSONObject()), cookie = otherCookie, expected = 404)
             assertTrue("Other account paused native playback", main { active.playWhenReady })
             // A browser-origin NORMAL session is transferred to Android through POST /api/devices/transfer.
-            val peerId = java.util.UUID.randomUUID().toString()
             request("/api/devices/register", "POST", JSONObject().put("device_id", peerId).put("device_name", "Remote fixture").put("device_type", "web"))
             val remoteQueue = JSONArray().put(JSONObject().put("id", "member-track").put("title", "Remote first").put("artist", "member artist")
                 .put("queueId", "remote-first").put("queueLane", "manual").put("queueSource", "library"))
@@ -169,6 +171,24 @@ class DeviceSessionTest {
             assertEquals(404, connection.client.newCall(okhttp3.Request.Builder().url(origin + "/api/devices/$id/commands").header("Cookie", otherCookie)
                 .post(JSONObject().put("name", "transport.play").put("args", JSONObject()).toString().toRequestBody("application/json".toMediaType())).build()).execute().use { it.code })
             assertFalse(NativeProgramOutput.playing)
-        } finally { capture?.close(); main { browser?.release() }; scenario?.close(); peer?.off(); peer?.disconnect(); connection.clearSession(true); client.dispatcher.cancelAll(); client.connectionPool.evictAll() }
+        } catch (failure: Throwable) { primary = failure; throw failure
+        } finally {
+            capture?.close(); main { browser?.release() }; scenario?.close(); peer?.off(); peer?.disconnect()
+            // Core offers a device's session to the account's other devices for a minute after its
+            // last state ("Resume playback?"), so the peer would open in whichever test runs next
+            // on this engine.
+            runCatching { forgetPeer(origin, peerId) }.onFailure { val first = primary; if (first == null) throw it else first.addSuppressed(it) }
+            connection.clearSession(true); client.dispatcher.cancelAll(); client.connectionPool.evictAll()
+        }
+    }
+
+    private fun forgetPeer(origin: String, peerId: String) {
+        val fixture = origin.toHttpUrl()
+        val client = FixtureClient.builder(fixture).callTimeout(10, TimeUnit.SECONDS).build()
+        try {
+            client.newCall(okhttp3.Request.Builder().url(fixture.resolve("/__fixture/forget-device")!!).header("X-Android-Fixture", "isolated")
+                .post(JSONObject().put("account", "member").put("device_id", peerId).toString().toRequestBody("application/json".toMediaType())).build())
+                .execute().use { check(it.code == 200) { "Fixture could not forget the peer: ${it.code}" } }
+        } finally { client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown() }
     }
 }
