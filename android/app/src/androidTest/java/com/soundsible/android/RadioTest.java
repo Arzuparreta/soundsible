@@ -58,6 +58,7 @@ public class RadioTest {
             }
             scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
             waitFor(web,scenario,"window.__radio.radio?.active && window.__radio.items.length>2");
+            assertEquals("true",web.evaluate(scenario,"window.__radio.continuation.kind==='fixed' && window.__radio.continuation.seed.id==='member-track'"));
             assertEquals(key,web.evaluate(scenario,"window.__radio.items[0].key"));
             assertEquals("true",web.evaluate(scenario,"!window.__radio.playWhenReady && Math.abs(window.__radio.positionMs-60000)<1000 && window.__radio.items[1].id==='member-radio-0' && new Set(window.__radio.items.map(i=>i.id)).size===window.__radio.items.length"));
             command(web,scenario,"action:'append',tracks:[{source:'local',id:'member-track',title:'Another manual occurrence',artist:'member artist'}]");
@@ -101,8 +102,8 @@ public class RadioTest {
             web.evaluate(scenario,"window.__staleRadio=false;Capacitor.Plugins.SoundsiblePlayback.command({...window.__radio,action:'radio',enabled:true,profile:'familiar',key:'stale-occurrence'}).catch(()=>window.__staleRadio=true)");
             waitFor(web,scenario,"window.__staleRadio===true");
             assertEquals(JSONObject.quote("explore"),web.evaluate(scenario,"window.__radio.radio.profile"));
-            command(web,scenario,"action:'radio',enabled:false,profile:'balanced'");
-            waitFor(web,scenario,"!window.__radio.radio?.active && window.__radio.items.length===3");
+            command(web,scenario,"action:'continuation',kind:'off'");
+            waitFor(web,scenario,"window.__radio.continuation?.kind==='off' && !window.__radio.radio?.active && window.__radio.items.length===3");
             assertEquals(key,web.evaluate(scenario,"window.__radio.items[0].key"));
             command(web,scenario,"action:'stop'");waitFor(web,scenario,"window.__radio.items.length===0");
         }finally{connection.clearSession(true);}

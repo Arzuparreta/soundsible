@@ -8,7 +8,7 @@ import { Chip } from '../design/ChipGroup';
 import { CollectionActions } from '../components/CollectionActions';
 import { blockedByPodcast, firstPlayable, startDjFromCatalog, startDjFromTracks } from '../lib/djStart';
 import { openActionMenu } from '../components/ActionMenu';
-import { PlayIcon, RadioIcon, menuIcons } from '../components/icons';
+import { PlayIcon, SimilarMusicIcon, menuIcons } from '../components/icons';
 import { CoverImage } from '../components/CoverImage';
 import { MusicLink } from '../components/MusicLinks';
 import { createEffect, createMemo, createResource, createSignal, on, Show, onCleanup } from 'solid-js';
@@ -343,7 +343,7 @@ export default function Artist() {
                 tracks={view() === 'library' ? libraryTrackList() : undefined}
                 items={view() === 'library' ? undefined : topTracks()} />
             </Show>
-            <Show when={hasPlayerFeature('radio')}><ActionButton icon={<RadioIcon size={16} />} label={radioLabel()} busy={radioBusy()}
+            <Show when={hasPlayerFeature('radio')}><ActionButton icon={<SimilarMusicIcon size={16} />} label={radioLabel()} busy={radioBusy()}
               disabled={!playable() || radioBusy()} onClick={() => void startArtistRadio()} /></Show>
             <Show when={hasPlayerFeature('stationCatalog')} fallback={
               <ActionButton icon={menuIcons.shuffle()} label={t('artist.shuffle')} disabled={!playable()} onClick={shuffle} />

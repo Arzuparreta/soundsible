@@ -127,19 +127,19 @@ export function futureEntries(
 }
 
 /**
- * Upcoming rows counted and listed by the dock badge and panel headers: in
- * Normal mode this returns explicit manual requests plus active radio picks
- * (excluding context continuation cards), and in Auto mode the whole planned route.
+ * Rows in the player list. Normal mode shows requests and visible
+ * suggestions, with the collection represented separately. Auto mode
+ * shows the whole planned route.
  */
 export function upcomingQueueEntries(
   queue: readonly PlaybackQueueEntry[] | undefined,
   index: number | undefined,
-  options: { auto: true } | { auto: false; radioMode: boolean },
+  options: { auto: true } | { auto: false; showSuggestions: boolean },
 ): PlaybackQueueEntry[] {
   const upcoming = futureEntries(queue ?? [], index ?? -1);
   if (options.auto) return upcoming;
   return upcoming.filter((entry) =>
-    entry.queueLane === 'manual' || (options.radioMode && entry.queueLane === 'generated'),
+    entry.queueLane === 'manual' || (options.showSuggestions && entry.queueLane === 'generated'),
   );
 }
 
@@ -167,10 +167,9 @@ export function sameQueueSection(a: PlaybackQueueEntry, b: PlaybackQueueEntry): 
 /**
  * What the queue shows once the listener's own requests run out.
  *
- * The context lane is a continuation, not a list of decisions, so the queue
- * draws it as one card. `remaining` counts what is still ahead of the current
- * entry; with repeat-all the context also goes round again, so it continues
- * for as long as anything of it is left to come back to.
+ * The queue draws the context lane as a collection row. `remaining` counts
+ * entries ahead of the current occurrence. Repeat-all also keeps the
+ * collection available when it will start another pass.
  */
 export interface ContextContinuation {
   context: PlaybackContextDescriptor;

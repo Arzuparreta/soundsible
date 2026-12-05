@@ -27,7 +27,7 @@ import { desktopShell } from '../lib/shellLayout';
 import { setNowPlayingOpen } from '../stores';
 import { PlayerStage } from './PlayerStage';
 import { PlayerMiniHeader } from './PlayerMiniHeader';
-import { PlayerTrackList, type PlayerTrackListEntry } from './PlayerTrackList';
+import { PlayerTrackList, TrackListAction, type PlayerTrackListEntry } from './PlayerTrackList';
 import { PlayerWorkspace } from './PlayerWorkspace';
 import { AutoReferences } from './AutoReferences';
 import { openMetadataEditor } from './MetadataEditor';
@@ -298,24 +298,21 @@ export function AutoMode(props: {
       count={routeEntries().length}
       empty={routeEmpty()}
       placing={Boolean(carriedTrack())}
-      headAction={[
-        // Fix mix rebuilds transitions and the bridges that carry them. With
-        // mixing off there are none to hear, so the action is omitted.
-        // Reordering opens joins the DJ never chose; the tooltip calls out
-        // stale seams when present while keeping the button quiet beside Add.
-        ...(player().playback.djMixing ? [{
-          label: player().autoMode.repairing ? t('autoMode.route.fixing') : t('autoMode.route.fix'),
-          title: mixPending() ? t('autoMode.route.mixPending') : t('autoMode.route.fixHint'),
-          disabled: player().autoMode.repairing
-            || player().autoMode.pendingDirection
-            || routeEntries().filter((entry) => !entry.locked).length < 2,
-          onClick: () => void player().actions.repairAutoRoute(),
-        }] : []),
-        {
-          label: t('autoMode.route.add'),
-          onClick: () => carriedTrack() ? placeCarriedInRoute() : openErrand('route'),
-        },
-      ]}
+      headerActions={<>
+        <Show when={player().playback.djMixing}>
+          <TrackListAction
+            label={player().autoMode.repairing ? t('autoMode.route.fixing') : t('autoMode.route.fix')}
+            title={mixPending() ? t('autoMode.route.mixPending') : t('autoMode.route.fixHint')}
+            disabled={player().autoMode.repairing || player().autoMode.pendingDirection
+              || routeEntries().filter(entry => !entry.locked).length < 2}
+            onClick={() => void player().actions.repairAutoRoute()}
+          />
+        </Show>
+        <TrackListAction
+          label={t('autoMode.route.add')}
+          onClick={() => carriedTrack() ? placeCarriedInRoute() : openErrand('route')}
+        />
+      </>}
       onDrop={(event) => {
         const transfer = readAutoTrackTransfer(event);
         if (!transfer) return;

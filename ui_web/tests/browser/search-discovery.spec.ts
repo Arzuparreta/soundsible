@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { mockMusicEngine, openMusicPlayer } from './music-browser-fixture';
+import { mockMusicEngine, openMiniPlayer, openMusicPlayer } from './music-browser-fixture';
+import { showPlayerPanel } from './playerPanels';
 
 const artwork = (index: number) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320"><rect width="320" height="320" fill="hsl(${index * 37},30%,28%)"/><circle cx="160" cy="135" r="75" fill="hsl(${index * 37},35%,55%)"/><path d="M0 280L160 180 320 280V320H0" fill="hsl(${index * 37},30%,15%)"/></svg>`)}`;
 const sections = [
@@ -174,6 +175,7 @@ test('discovery home exposes accessible section and navigation controls', async 
   await expect(page.getByRole('heading', { name: 'Artistas por descubrir' })).toBeVisible();
   const audit = await new AxeBuilder({ page }).include('[data-testid="search-discovery"]').analyze();
   expect(audit.violations).toEqual([]);
+
 });
 
 test('renders structured backend shelves with localized reasons and expands dynamic shelves cleanly', async ({ page }) => {
@@ -333,7 +335,7 @@ test('refresh control triggers rotation request and labels singles and EPs', asy
   expect(audit.violations).toEqual([]);
 });
 
-test('unresolved Deezer Discover rows expose reason, immediate dismissal with Undo, and Start Radio', async ({ page }, info) => {
+test('unresolved Deezer Discover rows expose reason, immediate dismissal with Undo, and Play similar music', async ({ page }, info) => {
   const feedbackPayloads: Array<Record<string, unknown>> = [];
   let undoCount = 0;
   let resolveCount = 0;
@@ -416,7 +418,7 @@ test('unresolved Deezer Discover rows expose reason, immediate dismissal with Un
   const menu = page.getByRole(menuContainerRole);
   await expect(menu).toBeVisible();
   await expect(menu.getByText('Conexión de tu grafo musical')).toBeVisible();
-  await expect(menu.getByRole(itemRole, { name: 'Iniciar radio' })).toBeVisible();
+  await expect(menu.getByRole(itemRole, { name: 'Reproducir música similar' })).toBeVisible();
   await menu.getByRole(itemRole, { name: 'No me interesa' }).click();
 
   await expect(firstRowTitle).toHaveCount(0);
@@ -439,12 +441,27 @@ test('unresolved Deezer Discover rows expose reason, immediate dismissal with Un
   await home.getByRole('button', { name: 'Más opciones: Canción Deezer', exact: true }).click();
   const reopened = page.getByRole(menuContainerRole);
   const preRadioResolveCount = resolveCount;
-  await reopened.getByRole(itemRole, { name: 'Iniciar radio' }).click();
+  await reopened.getByRole(itemRole, { name: 'Reproducir música similar' }).click();
   await expect.poll(() => resolveCount - preRadioResolveCount).toBe(1);
   await expect.poll(() => radioPlanned).toBeGreaterThanOrEqual(1);
 
   const audit = await new AxeBuilder({ page }).include('[data-testid="search-discovery"]').analyze();
   expect(audit.violations).toEqual([]);
+  await openMiniPlayer(page, /Canción Deezer/);
+  await showPlayerPanel(page, 'queue');
+  const queue = page.locator('[data-now-playing-tile="queue"]');
+  const autoplay = queue.locator('[data-queue-autoplay]');
+  const choices = page.getByRole(menuContainerRole, { name: 'Autoplay' });
+  const choiceRole = itemRole === 'menuitem' ? 'menuitemradio' : 'button';
+  await expect(autoplay).toHaveAccessibleName('Autoplay · Similares a Canción Deezer');
+  await expect(queue.locator('[data-section="generated"]')).toContainText('Tema de radio');
+  await autoplay.click();
+  await choices.getByRole(choiceRole, { name: 'Seguir la cola' }).click();
+  await expect(autoplay).toHaveAccessibleName('Autoplay · Seguir la cola');
+  await autoplay.click();
+  await choices.getByRole(choiceRole, { name: 'Desactivado' }).click();
+  await expect(autoplay).toHaveAccessibleName('Autoplay · Desactivado');
+  await expect(queue.locator('[data-section="generated"]')).toHaveCount(0);
 });
 
 test('renders release_radar rail with New badge, attribution, formatted date, and expansion', async ({ page }) => {

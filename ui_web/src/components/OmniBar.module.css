@@ -146,43 +146,6 @@
   text-overflow: ellipsis;
 }
 
-.radioBadge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  flex-shrink: 0;
-  border: 1px solid var(--accent-soft);
-  border-radius: var(--radius-pill, 999px);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  cursor: pointer;
-  transition: background var(--dur-short) var(--ease-out), color var(--dur-short) var(--ease-out);
-}
-
-@media (min-width: 1024px) {
-  .radioBadge {
-    width: 32px;
-    height: 32px;
-  }
-}
-
-@media (hover: hover) and (pointer: fine) {
-
-.radioBadge:hover {
-  background: var(--accent);
-  color: var(--ink-on-accent);
-}
-}
-
-.radioBadgeLoading {
-  --motion-pulse-start: 0.55;
-  animation: soundsible-pulse var(--motion-live-pulse-duration) var(--ease-out) infinite;
-  animation-play-state: var(--decorative-animation-state, running);
-}
-
 .sub {
   font-size: var(--text-caption);
   color: var(--ink-secondary);

@@ -329,7 +329,7 @@ describe('Artist route view mode', () => {
     expect(screen.getByRole('heading', { name: 'Latest release' })).toBeInTheDocument();
     expect(screen.getByText('Latest Single')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start radio' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play similar music' }));
     await waitFor(() => expect(storeMock.startRadio).toHaveBeenCalledWith(expect.objectContaining({ id: 'vid-dp-1', title: 'Daft Punk Hit' })));
 
     fireEvent.click(screen.getByRole('button', { name: 'Options' }));
@@ -359,7 +359,7 @@ describe('Artist route view mode', () => {
     renderAt('/artist/Daft%20Punk?view=discover');
     await screen.findByText('Working Track');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start radio' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play similar music' }));
     await waitFor(() => expect(storeMock.startRadio).toHaveBeenCalledWith(expect.objectContaining({ id: 'vid-good', title: 'Working Track' })));
 
     storeMock.currentTrack = { id: 'ep-1', title: 'Episode', artist: 'Show', media_kind: 'podcast_episode' };
@@ -381,7 +381,7 @@ describe('Artist route view mode', () => {
     ));
   });
 
-  it('re-enables Start radio when a DJ start makes the pending radio start stale', async () => {
+  it('re-enables Play similar music when a DJ start makes the pending radio start stale', async () => {
     apiMock.getArtistProfile.mockResolvedValue(profileFor('Daft Punk', false));
     let finishRadioResolve: (value: unknown) => void = () => {};
     apiMock.resolveCatalogItem
@@ -391,7 +391,7 @@ describe('Artist route view mode', () => {
     renderAt('/artist/Daft%20Punk?view=discover');
     await screen.findByText('Daft Punk Hit');
 
-    const radio = screen.getByRole('button', { name: 'Start radio' });
+    const radio = screen.getByRole('button', { name: 'Play similar music' });
     fireEvent.click(radio);
     await waitFor(() => expect(radio).toBeDisabled());
 
@@ -405,14 +405,14 @@ describe('Artist route view mode', () => {
     expect(storeMock.startRadio).not.toHaveBeenCalled();
   });
 
-  it('catches library Start radio errors with a toast instead of an unhandled rejection', async () => {
+  it('catches library Play similar music errors with a toast instead of an unhandled rejection', async () => {
     storeMock.library = [{ id: 'l1', title: 'Owned', artist: 'Owned Artist', album: 'A' }];
     storeMock.startRadio.mockRejectedValueOnce(new Error('offline'));
     apiMock.getArtistProfile.mockResolvedValue(profileFor('Owned Artist', true));
 
     renderAt('/artist/Owned%20Artist?view=library');
     await screen.findByText('Owned');
-    fireEvent.click(screen.getByRole('button', { name: 'Start radio' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play similar music' }));
     await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
   });
 });

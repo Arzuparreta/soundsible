@@ -25,8 +25,6 @@ vi.mock('../stores', async () => {
       } | null,
       volume: 0.8,
       muted: false,
-      radioMode: false,
-      radioLoading: false,
     },
   });
   harness.setState = setState as unknown as (...args: unknown[]) => void;
@@ -37,7 +35,6 @@ vi.mock('../stores', async () => {
 });
 vi.mock('../lib/i18n', () => ({ t: (key: string) => key }));
 vi.mock('../lib/deviceIdentity', () => ({ isTouchFormFactor: () => harness.touchFormFactor }));
-vi.mock('./RadioBadge', () => ({ onStopRadio: vi.fn() }));
 
 import { PlayerCompactDock } from './PlayerCompactDock';
 import styles from './PlayerCompactDock.module.css';
@@ -49,8 +46,6 @@ beforeEach(() => {
     currentTrack: { id: 'track-1', title: 'Track', artist: 'Artist' },
     volume: 0.8,
     muted: false,
-    radioMode: false,
-    radioLoading: false,
   });
   vi.clearAllMocks();
 });

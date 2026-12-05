@@ -82,7 +82,7 @@ async function playPreview(page: Page) {
 
 test('a downloaded song leaves no gap where the download button was', async ({ page, isMobile }) => {
   await openMusicPlayer(page);
-  await expectEvenRow(page, 'dock', [/letra/i, /Cola/, /radio/i, isMobile ? /Silenciar/ : /Volumen/]);
+  await expectEvenRow(page, 'dock', [/letra/i, /Cola/, isMobile ? /Silenciar/ : /Volumen/]);
   await expectEvenRow(page, 'song', [/favoritos/i, /Más opciones/], [/^(Guardar|Descargar)/]);
   const stage = page.locator('[data-player-stage-mode="now-playing"]');
   await expect(stage.getByRole('button', { name: /^(Guardar|Descargar)/ })).toHaveCount(0);
@@ -92,7 +92,7 @@ test('an unsaved song spaces its save button like the rest', async ({ page, isMo
   await openMusicPlayer(page);
   await playPreview(page);
   await expectEvenRow(page, 'song', [/^Guardar/, /Más opciones/], [/favoritos/i]);
-  await expectEvenRow(page, 'dock', [/letra/i, /Cola/, /radio/i, isMobile ? /Silenciar/ : /Volumen/]);
+  await expectEvenRow(page, 'dock', [/letra/i, /Cola/, isMobile ? /Silenciar/ : /Volumen/]);
 });
 
 test('a saved song still streaming keeps heart, download and more evenly spaced', async ({ page, isMobile }) => {
@@ -102,7 +102,7 @@ test('a saved song still streaming keeps heart, download and more evenly spaced'
   await stage.getByRole('button', { name: /^Guardar/ }).click();
   await expect(stage.getByRole('button', { name: /^Descargar/ })).toBeVisible();
   await expectEvenRow(page, 'song', [/favoritos/i, /^Descargar/, /Más opciones/]);
-  await expectEvenRow(page, 'dock', [/letra/i, /Cola/, /radio/i, isMobile ? /Silenciar/ : /Volumen/]);
+  await expectEvenRow(page, 'dock', [/letra/i, /Cola/, isMobile ? /Silenciar/ : /Volumen/]);
 });
 
 test('compact volume floats above the bottom dock without moving the player', async ({ page, isMobile }) => {

@@ -104,9 +104,6 @@
   "src/components/NowPlaying.module.css": {
     "styles": 69
   },
-  "src/components/NowPlaying.tsx": {
-    "controls": 2
-  },
   "src/components/OmniBar.module.css": {
     "styles": 68
   },
@@ -138,10 +135,7 @@
     "controls": 4
   },
   "src/components/PlayerTrackList.module.css": {
-    "styles": 77
-  },
-  "src/components/PlayerTrackList.tsx": {
-    "controls": 10
+    "styles": 29
   },
   "src/components/PlayerWorkspace.module.css": {
     "styles": 17

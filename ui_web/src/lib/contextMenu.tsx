@@ -13,6 +13,10 @@ function finePointer(): boolean {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches;
 }
 
+export function contextMenuPopup(): 'menu' | 'dialog' {
+  return finePointer() ? 'menu' : 'dialog';
+}
+
 interface PopoverState {
   opts: ActionMenuOptions;
   x: number;
@@ -67,8 +71,9 @@ export function placePopover(
  * Enter or Space on a button arrives as a click with no coordinates, so that
  * one hangs off the control and takes focus into the menu.
  */
-export function openContextMenu(opts: ActionMenuOptions, ev?: MenuEvent): void {
-  if (!ev || !finePointer()) {
+export function openContextMenu(opts: ActionMenuOptions, ev?: MenuEvent, anchor?: HTMLElement): void {
+  anchor?.focus({ preventScroll: true });
+  if (!ev || contextMenuPopup() === 'dialog') {
     openActionMenu(opts);
     return;
   }
@@ -82,11 +87,11 @@ export function openContextMenu(opts: ActionMenuOptions, ev?: MenuEvent): void {
     opts,
     x: 'clientX' in ev ? ev.clientX : 0,
     y: 'clientY' in ev ? ev.clientY : 0,
-    anchor: target?.getBoundingClientRect(),
+    anchor: (anchor ?? target)?.getBoundingClientRect(),
     keyboard,
   };
   closePopover = openOverlay(close => <ContextPopover state={initial} close={close} />, {
-    variant: 'popover', ariaLabel: opts.title, closeOnNavigation: true,
+    variant: 'popover', ariaLabel: opts.ariaLabel ?? opts.title, closeOnNavigation: true,
   });
 }
 
@@ -102,7 +107,7 @@ function ContextPopover(props: { state: PopoverState; close: (afterClose?: () =>
   const dismiss = () => props.close();
   let box: HTMLDivElement | undefined;
   const [pos, setPos] = createSignal({ x: props.state.x, y: props.state.y });
-  const items = () => [...box!.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')];
+  const items = () => [...box!.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled), [role="menuitemradio"]:not(:disabled)')];
 
   onMount(() => {
     const place = () => setPos(placePopover(
@@ -118,7 +123,9 @@ function ContextPopover(props: { state: PopoverState; close: (afterClose?: () =>
     onCleanup(() => resized?.disconnect());
     // A keyboard user lands on the first action; a pointer user gets the
     // arrow keys without a focus ring appearing on an item nobody chose.
-    (props.state.keyboard ? items()[0] ?? box! : box!).focus({ preventScroll: true });
+    const actions = items();
+    const selected = actions.find(item => item.matches('[role="menuitemradio"][aria-checked="true"]'));
+    (props.state.keyboard ? selected ?? actions[0] ?? box! : box!).focus({ preventScroll: true });
 
     // capture so a scroll anywhere dismisses it — except its own, when
     // the menu is taller than the window and scrolls inside itself
@@ -157,8 +164,8 @@ function ContextPopover(props: { state: PopoverState; close: (afterClose?: () =>
     list[next].focus();
   };
 
-  return <div ref={box} class={styles.popover} role="menu" aria-label={props.state.opts.title}
-    tabindex="-1" style={{ left: `${pos().x}px`, top: `${pos().y}px` }}
+  return <div ref={box} class={styles.popover} role="menu" aria-label={props.state.opts.ariaLabel ?? props.state.opts.title}
+    aria-description={props.state.opts.subtitle} tabindex="-1" style={{ left: `${pos().x}px`, top: `${pos().y}px` }}
     onClick={event => event.stopPropagation()} onKeyDown={onMenuKey}>
     <ActionMenuList opts={props.state.opts} close={props.close} deferSelection menu />
   </div>;

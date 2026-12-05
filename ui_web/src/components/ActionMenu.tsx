@@ -10,6 +10,8 @@ export interface MenuAction {
   danger?: boolean;
   disabled?: boolean;
   selected?: boolean;
+  /** When set, this item is one choice in a mutually exclusive group. */
+  checked?: boolean;
   onSelect: () => void;
 }
 
@@ -23,6 +25,7 @@ export interface ActionMenuSection {
 
 export interface ActionMenuOptions {
   title?: string;
+  ariaLabel?: string;
   subtitle?: string;
   /** Flat action list. Ignored when `sections` is set. */
   actions?: MenuAction[];
@@ -40,12 +43,14 @@ function ActionButton(props: { action: MenuAction; close: (afterClose?: () => vo
   return (
     <Control
       type="button"
-      role={props.menu ? 'menuitem' : undefined}
+      role={props.menu ? (props.action.checked === undefined ? 'menuitem' : 'menuitemradio') : undefined}
       tabindex={props.menu ? -1 : undefined}
       class={styles.item}
       classList={{ [styles.danger]: props.action.danger }}
       disabled={props.action.disabled}
       aria-current={props.action.selected ? 'true' : undefined}
+      aria-checked={props.menu ? props.action.checked : undefined}
+      aria-pressed={props.menu ? undefined : props.action.checked}
       data-pressable
       {...tap}
     >
@@ -53,7 +58,7 @@ function ActionButton(props: { action: MenuAction; close: (afterClose?: () => vo
         <span class={styles.icon}>{props.action.icon}</span>
       </Show>
       <span class={styles.label}>{props.action.label}</span>
-      <Show when={props.action.selected}><span aria-hidden="true">✓</span></Show>
+      <Show when={props.action.checked || props.action.selected}><span aria-hidden="true">✓</span></Show>
     </Control>
   );
 }
@@ -66,7 +71,7 @@ export function ActionMenuList(props: { opts: ActionMenuOptions; close: (afterCl
   return (
     <div class={styles.menu}>
       <Show when={props.opts.title}>
-        <header class={styles.head}>
+        <header class={styles.head} aria-hidden={props.menu || undefined}>
           <span class={styles.title}>{props.opts.title}</span>
           <Show when={props.opts.subtitle}>
             <span class={styles.sub}>{props.opts.subtitle}</span>
@@ -98,5 +103,5 @@ export function ActionMenuList(props: { opts: ActionMenuOptions; close: (afterCl
  * For a cursor-anchored context menu use `openContextMenu` (lib/contextMenu).
  */
 export function openActionMenu(opts: ActionMenuOptions, history = false): void {
-  openOverlay((close) => <ActionMenuList opts={opts} close={close} deferSelection={history} />, { ariaLabel: opts.title, history, closeOnNavigation: true });
+  openOverlay((close) => <ActionMenuList opts={opts} close={close} deferSelection={history} />, { ariaLabel: opts.ariaLabel ?? opts.title, history, closeOnNavigation: true });
 }

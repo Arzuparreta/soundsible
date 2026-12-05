@@ -1,3 +1,4 @@
+import { ChevronDownIcon } from '../components/icons';
 import { OverflowIcon } from './OverflowIcon';
 import type { MenuEvent } from '../lib/menuEvent';
 import { Control, IconButton } from './Control';
@@ -45,6 +46,8 @@ export interface MediaRowProps {
   favouritesKnown?: boolean;
   favourite?: boolean;
   actionLabel?: string;
+  /** A collection row can reveal a named group through its primary control. */
+  disclosure?: { expanded: boolean; controls: string };
   /** A named action the row carries in the open, beside the overflow menu.
    * Reserved for placement — asking for a song, putting one in the route —
    * where the whole list exists to be acted on and burying the verb in a menu
@@ -92,6 +95,8 @@ export function MediaRow(props: MediaRowProps) {
   });
   const playButton = (buttonClass: string, children: JSX.Element) => (<Control class={buttonClass} type="button" data-row-main data-pressable
     aria-label={label()} aria-current={props.active ? 'true' : undefined}
+    aria-expanded={props.disclosure?.expanded} aria-controls={props.disclosure?.controls}
+    data-row-disclosure={props.disclosure ? '' : undefined}
     aria-disabled={props.disabled || !props.onActivate || undefined} {...tap}
     onContextMenu={(event) => { if (props.onMenu) { event.preventDefault(); props.onMenu(event); } }}
     onKeyDown={(event) => {
@@ -100,6 +105,9 @@ export function MediaRow(props: MediaRowProps) {
       }
     }}>
     {children}
+    <Show when={props.disclosure}>
+      <ChevronDownIcon class={styles.disclosure} />
+    </Show>
   </Control>);
   const content = (linkedCredit?: JSX.Element) => (<>
     <Show when={props.artwork !== false}>

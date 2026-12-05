@@ -14,6 +14,7 @@ function actions() {
     playNow: vi.fn(),
     playFrom: vi.fn(),
     playShuffled: vi.fn(),
+    startRadio: vi.fn(),
     startDjSelection: vi.fn(() => true),
     startDjFromTrack: vi.fn().mockResolvedValue(true),
     placeAutoTrack: vi.fn().mockResolvedValue(undefined),
@@ -71,10 +72,10 @@ describe('DJ errands', () => {
     const wrapped = withDjErrand(base);
     wrapped.pausePlayback();
     wrapped.enqueue(song);
-    wrapped.playFrom([song], 0, { radio: true });
+    void wrapped.startRadio(song);
     expect(base.pausePlayback).toHaveBeenCalled();
     expect(base.enqueue).toHaveBeenCalledWith(song);
-    expect(base.playFrom).toHaveBeenCalledWith([song], 0, { radio: true });
+    expect(base.startRadio).toHaveBeenCalledWith(song);
     expect(djErrand()).toEqual({ kind: 'reference' });
   });
 

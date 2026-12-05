@@ -1,4 +1,5 @@
 import { createUniqueId, Show, type JSX, type ParentProps } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { t } from '../lib/i18n';
 import { Control } from './Control';
 import { SkeletonHeading } from './Skeleton';
@@ -32,18 +33,25 @@ export function Section(props: ParentProps<{
   const id = createUniqueId();
   return (
     <section class={[styles.section, props.class].filter(Boolean).join(' ')} aria-labelledby={id} data-testid={props['data-testid']}>
-      <div class={styles.head}>
-        <div class={styles.headText}>
-          {/* Focusable so a view that swaps its sections can move focus here. */}
-          <h2 id={id} class={styles.title} tabindex="-1">
-            <Show when={props.icon} fallback={props.title}>{icon => <><span class={styles.icon}>{icon()}</span><span>{props.title}</span></>}</Show>
-          </h2>
-          <Show when={props.note}><p class={styles.note}>{props.note}</p></Show>
-        </div>
-        <Show when={props.action}>{action => <div class={styles.actions}>{action()}</div>}</Show>
-      </div>
+      <SectionHeading id={id} title={props.title} icon={props.icon} note={props.note} action={props.action} />
       {props.children}
     </section>
+  );
+}
+
+/** Compact section headings sit inside a panel that already has a title. */
+export function SectionHeading(props: { id: string; title: string; icon?: JSX.Element; note?: string; action?: JSX.Element; compact?: boolean }) {
+  return (
+    <div class={styles.head} data-compact={props.compact ? '' : undefined}>
+      <div class={styles.headText}>
+        {/* Focusable so a view that swaps its sections can move focus here. */}
+        <Dynamic component={props.compact ? 'h3' : 'h2'} id={props.id} class={styles.title} tabindex="-1">
+          <Show when={props.icon} fallback={props.title}>{icon => <><span class={styles.icon}>{icon()}</span><span>{props.title}</span></>}</Show>
+        </Dynamic>
+        <Show when={props.note}><p class={styles.note}>{props.note}</p></Show>
+      </div>
+      <Show when={props.action}>{action => <div class={styles.actions}>{action()}</div>}</Show>
+    </div>
   );
 }
 

@@ -1,6 +1,7 @@
 package com.soundsible.android
 
 import android.os.Handler
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
@@ -12,9 +13,9 @@ import java.util.concurrent.Executors
 
 /** NORMAL recommendation runway. Its requests and timers belong to the service. */
 @UnstableApi
-class RadioProgram(private val connection: EngineConnection, private val player: Player, private val main: Handler,
+internal class RadioProgram(private val connection: EngineConnection, private val player: Player, private val main: Handler,
                    private val session: () -> MediaLibrarySession?, private val intent: String = "radio",
-                   private val allowPlan: () -> Boolean = { true }, private val selectSeed: () -> androidx.media3.common.MediaItem? = { player.currentMediaItem },
+                   private val allowPlan: () -> Boolean = { true }, private val selectSeed: () -> MediaItem? = { player.currentMediaItem },
                    private val onChanged: () -> Unit = {}) : AutoCloseable {
     private val worker = Executors.newSingleThreadExecutor()
     private var seed: JSONObject? = null
@@ -34,24 +35,33 @@ class RadioProgram(private val connection: EngineConnection, private val player:
     private val refill = Runnable { scheduled = false; plan() }
     fun active(): Boolean = seed != null
     fun currentProfile(): String = profile
-    fun generatedKeys(): Set<String> = generated.toSet()
-    fun snapshot(): JSONObject = JSONObject().put("active", seed != null).put("seedId", seed?.optString("id") ?: JSONObject.NULL)
-        .put("profile", profile).put("seed", seed?.let { JSONObject(it.toString()) } ?: JSONObject.NULL)
-    /** Keep the received runway; starting a new radio would remove it. */
-    fun restore(state: JSONObject, keys: Set<String>) {
-        require(state.optBoolean("active"))
-        val id = state.getString("seedId")
+    fun continuation(): MusicContinuation.Fixed? = seed?.let { MusicContinuation.Fixed(it, profile) }
+
+    /** Keep the received runway; starting a new mix would remove it. */
+    fun restore(selection: MusicContinuation.Fixed, keys: Set<String>) {
+        val reference = selection.seed
+        val id = reference.getString("id")
         require(id.isNotBlank() && id.length <= 512 && player.mediaItemCount > 0 && connection.cookieHeader(connection.generation) != null)
         require(player.currentMediaItem?.mediaMetadata?.extras?.getBoolean(ProgramQueue.PODCAST) != true)
-        val nextProfile = state.optString("profile", "balanced")
-        require(nextProfile in listOf("familiar", "balanced", "explore"))
         val known = (0 until player.mediaItemCount).map(player::getMediaItemAt).firstOrNull { it.mediaId == id }
-        val nextSeed = state.optJSONObject("seed")?.takeIf { it.optString("id") == id }?.let { JSONObject(it.toString()) }
-            ?: JSONObject().put("id", id).apply {
-                if (known != null) { put("title", known.mediaMetadata.title?.toString().orEmpty()); put("artist", known.mediaMetadata.artist?.toString().orEmpty()) }
-                put(if (known?.mediaMetadata?.extras?.getString(ProgramQueue.SOURCE) == "preview" || known == null && Regex("^[A-Za-z0-9_-]{11}$").matches(id)) "youtube_id" else "track_id", id)
-            }
-        clear(); profile = nextProfile; generation = connection.generation; seed = nextSeed; generated.addAll(keys); phase = "ready"; publish(); sync()
+        val fallback = known?.let(::seedFor) ?: JSONObject().put("id", id).apply {
+            put(if (Regex("^[A-Za-z0-9_-]{11}$").matches(id)) "youtube_id" else "track_id", id)
+        }
+        // Older publishers sent just a seed id. Fill whatever the snapshot omitted.
+        reference.keys().forEach { fallback.put(it, reference.get(it)) }
+        if (reference.optString("source") == "preview") fallback.remove("track_id")
+        clear(); profile = selection.profile; generation = connection.generation; seed = fallback
+        generated.addAll(keys); phase = "ready"; publish(); sync()
+    }
+
+    companion object {
+        fun seedFor(item: MediaItem): JSONObject {
+            val metadata = item.mediaMetadata
+            return JSONObject().put("id", item.mediaId).put("title", metadata.title?.toString().orEmpty())
+                .put("artist", metadata.artist?.toString().orEmpty()).put("album", metadata.albumTitle?.toString().orEmpty())
+                .put("item_id", metadata.extras?.getString(ProgramQueue.ITEM))
+                .put(if (metadata.extras?.getString(ProgramQueue.SOURCE) == "preview") "youtube_id" else "track_id", item.mediaId)
+        }
     }
     fun start(nextProfile: String) {
         require(nextProfile in listOf("familiar", "balanced", "explore"))
@@ -59,9 +69,7 @@ class RadioProgram(private val connection: EngineConnection, private val player:
         require(item.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) != "pending")
         require(item.mediaMetadata.extras?.getBoolean(ProgramQueue.PODCAST) != true && connection.cookieHeader(connection.generation) != null)
         stop(); profile = nextProfile; generation = connection.generation
-        seed = JSONObject().put("id", item.mediaId).put("title", item.mediaMetadata.title?.toString() ?: "").put("artist", item.mediaMetadata.artist?.toString() ?: "").put("album", item.mediaMetadata.albumTitle?.toString() ?: "")
-            .put(if (item.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) == "preview") "youtube_id" else "track_id", item.mediaId)
-        sync()
+        seed = seedFor(item); phase = "ready"; publish(); sync()
     }
     fun manualInsertion(): Int? = if (seed == null) null else (player.currentMediaItemIndex + 1 until player.mediaItemCount).firstOrNull { ProgramQueue.key(player, it) in generated }
     fun stop() {
@@ -87,8 +95,7 @@ class RadioProgram(private val connection: EngineConnection, private val player:
             val replacement = selectSeed()?.takeIf { it.mediaMetadata.extras?.getBoolean(ProgramQueue.PODCAST) != true &&
                 (it.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) != "local" || it.mediaId !in retired) }
             if (replacement == null) { clear(); return }
-            seed = JSONObject().put("id", replacement.mediaId).put("title", replacement.mediaMetadata.title?.toString() ?: "").put("artist", replacement.mediaMetadata.artist?.toString() ?: "").put("album", replacement.mediaMetadata.albumTitle?.toString() ?: "")
-                .put(if (replacement.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) == "preview") "youtube_id" else "track_id", replacement.mediaId)
+            seed = seedFor(replacement)
         }
         if (player.currentMediaItem?.mediaMetadata?.extras?.getString(ProgramQueue.SOURCE) == "pending") return
         val current = ProgramQueue.key(player, player.currentMediaItemIndex)
@@ -103,13 +110,12 @@ class RadioProgram(private val connection: EngineConnection, private val player:
         if (requestId == null && !scheduled && allowPlan() && phase !in listOf("exhausted", "blocked", "warming") && player.mediaItemCount - player.currentMediaItemIndex - 1 <= 5) { scheduled = true; main.post(refill) }
     }
     private fun publish() {
-        session()?.let { owner -> owner.setSessionExtras(android.os.Bundle(owner.sessionExtras).apply { putLong("${intent}Generation", connection.generation); putBoolean("${intent}Active", seed != null); putString("${intent}Phase", phase); putString("${intent}Profile", profile); putInt("${intent}ErrorStatus", errorStatus) }) }
+        session()?.let { owner -> owner.setSessionExtras(android.os.Bundle(owner.sessionExtras).apply { putLong("${intent}Generation", connection.generation); putBoolean("${intent}Active", seed != null); putString("${intent}Phase", phase); putString("${intent}Profile", profile); putInt("${intent}ErrorStatus", errorStatus); if (intent == "radio") putString("radioSeed", seed?.toString()) }) }
         onChanged()
     }
     private fun plan() {
         if (intent == "autoplay" && seed != null) selectSeed()?.let { item ->
-            seed = JSONObject().put("id", item.mediaId).put("title", item.mediaMetadata.title?.toString() ?: "").put("artist", item.mediaMetadata.artist?.toString() ?: "").put("album", item.mediaMetadata.albumTitle?.toString() ?: "")
-                .put(if (item.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) == "preview") "youtube_id" else "track_id", item.mediaId)
+            seed = seedFor(item)
         }
         val original = seed ?: return
         if (!allowPlan()) { phase = "following_queue"; publish(); return }

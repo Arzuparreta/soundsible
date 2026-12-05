@@ -58,8 +58,7 @@ export interface DjPorts {
   actions: Pick<PlayerActions, 'addAutoSource' | 'enterAutoMode' | 'exitAutoMode' | 'next' | 'placeAutoTrack' | 'placeAutoTracks' | 'repairAutoRoute' | 'resumePlayback' | 'retryCurrent'>;
   levelFor: (entry: PlaybackQueueEntry | Track | null | undefined) => number;
   trackPrepared: (track: Track) => boolean;
-  discardFutureAutoplay: () => void;
-  cancelPendingRadio: () => void;
+  discardFutureSuggestions: (source?: 'autoplay' | 'radio') => void;
   loadIndex: (i: number) => void;
   updateUpcomingPreparation: () => void;
   abandonContextMatches: (keep?: (queueId: string) => boolean) => void;
@@ -424,8 +423,7 @@ export function createDj(ports: DjPorts, lifetime: RuntimeLifetime) {
       setState('autoMode', 'activity', activity('working', 'autoMode.agent.immediateQueued', { title: track.title }));
       return;
     }
-    ports.discardFutureAutoplay();
-    ports.cancelPendingRadio();
+    ports.discardFutureSuggestions();
     pendingImmediateAutoTrack = null;
     if (audioService.mixPhase() !== 'idle') audioService.cancelMix('superseded');
     const explicit = explicitAutoRunway();
@@ -454,9 +452,7 @@ export function createDj(ports: DjPorts, lifetime: RuntimeLifetime) {
       setState('playback', {
         queue: [requested, ...explicit],
         index: -1,
-        radioMode: false,
-        radioLoading: false,
-        radioSeedId: null
+        continuation: null
       });
       ports.loadIndex(0);
       void ports.runway.ensureGeneratedQueue().start('auto_mode', requested, state.autoMode.profile);
@@ -465,9 +461,7 @@ export function createDj(ports: DjPorts, lifetime: RuntimeLifetime) {
     const prefix = pb.queue.slice(0, pb.index + 1);
     setState('playback', {
       queue: [...prefix, requested, ...explicit],
-      radioMode: false,
-      radioLoading: false,
-      radioSeedId: null
+      continuation: null
     });
     commitTransition(requested, queueIdentity(current), IMMEDIATE_TRANSITION, true);
     void ports.runway.ensureGeneratedQueue().start('auto_mode', requested, state.autoMode.profile);
@@ -511,9 +505,7 @@ export function createDj(ports: DjPorts, lifetime: RuntimeLifetime) {
       index: -1,
       shuffle: false,
       repeat: 'off',
-      radioMode: false,
-      radioLoading: false,
-      radioSeedId: null
+      continuation: null
     });
     ports.runway.ensureGeneratedQueue().adopt('auto_mode', openingEntry, state.autoMode.profile, {
       sessionId: response.session_id,
@@ -752,9 +744,7 @@ export function createDj(ports: DjPorts, lifetime: RuntimeLifetime) {
     }
     setState('playback', {
       queue,
-      radioMode: false,
-      radioLoading: false,
-      radioSeedId: null
+      continuation: null
     });
     // Every kept seam now has a different song in front of it. A cue is only
     // ever honoured for the song it was planned out of.
@@ -942,8 +932,7 @@ export function createDj(ports: DjPorts, lifetime: RuntimeLifetime) {
         shuffle: state.playback.shuffle,
         repeat: state.playback.repeat
       };
-      ports.discardFutureAutoplay();
-      ports.cancelPendingRadio();
+      ports.discardFutureSuggestions();
       ports.abandonContextMatches();
       // Take the wheel while preserving explicit queue occurrences.
       const prefix = state.playback.queue.slice(0, state.playback.index + 1);
@@ -951,9 +940,7 @@ export function createDj(ports: DjPorts, lifetime: RuntimeLifetime) {
       setState('playback', {
         shuffle: false,
         repeat: 'off',
-        radioMode: false,
-        radioLoading: false,
-        radioSeedId: null,
+        continuation: null,
         queue: [...prefix, ...manual]
       });
       setState('autoMode', {
@@ -1081,8 +1068,7 @@ export function createDj(ports: DjPorts, lifetime: RuntimeLifetime) {
       advanceAutoSession();
       autoHandoffFailures = 0;
       autoHandoffCooldownUntil = 0;
-      ports.discardFutureAutoplay();
-      ports.cancelPendingRadio();
+      ports.discardFutureSuggestions();
       ports.abandonContextMatches();
       commitSeq += 1;
       committedTransition = null;
@@ -1101,7 +1087,7 @@ export function createDj(ports: DjPorts, lifetime: RuntimeLifetime) {
         phase: 'planning', activity: null,
       });
       setState('playback', { queue: [opening], index: -1, shuffle: false, repeat: 'off',
-        radioMode: false, radioLoading: false, radioSeedId: null });
+        continuation: null });
       ports.loadIndex(0);
       void ports.runway.ensureGeneratedQueue().start('auto_mode', opening, state.autoMode.profile);
       ports.pushPlaybackState();

@@ -162,7 +162,13 @@ An account without a canonical marker is migrated once using the previous manife
   profile, diversity, exclusions, and intent/profile policy, then returns the
   final ordered segment. A single browser coordinator owns cancellation,
   retries, and refill; it never re-ranks the server response.
-- Radio remains the explicit “more of this now” mode and continuously refills.
+- Normal playback has one session continuation policy. The queue binds
+  to that policy and shows the chosen value next to Autoplay. The web runway
+  owns policy transitions and releases only unplayed generated entries.
+  Android applies the same command against its native program identity and
+  validates the sounding occurrence when pinning a seed. Both clients
+  project legacy Radio through their session codecs. See the
+  [playback queue contract](PLAYBACK_QUEUE_CONTRACT.md#normal-presentation).
   DJ uses the v6 compositional contract: route occurrences determine
   what will sound, while visible ephemeral sources independently steer the
   generated runway. Sources accumulate, and the most recent one opens a
@@ -183,8 +189,7 @@ An account without a canonical marker is migrated once using the previous manife
   route policies are in [DJ architecture](dj/ARCHITECTURE.md). The facade
   `shared/dj_engine.py` keeps the public imports; `shared/dj/store.py`
   owns the only cache and the jobs, and the musical modules are pure.
-  Autoplay remains an invisible finite-context continuation. Search does not
-  use the queue planner and its UI is unchanged.
+  Search does not use the queue planner and its UI is unchanged.
 - **Playback and downloads** resolve a catalog recording through the shared
   YouTube candidate service, then stream or acquire the selected upload. The
   provider layer shares evidence across requests. Search, Discover, Radio, DJ

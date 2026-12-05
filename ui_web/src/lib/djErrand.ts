@@ -92,7 +92,7 @@ export function withDjErrand(actions: PlayerActions): PlayerActions {
     playTrack: (track) => song(track),
     playNow: (track) => song(track),
     // A radio is started by the store itself, never picked.
-    playFrom: (tracks, index, opts) => (opts?.radio ? actions.playFrom(tracks, index, opts) : song(tracks[index])),
+    playFrom: (tracks, index) => song(tracks[index]),
     playShuffled: (tracks, context) => pickCollection(actions, current, tracks, context?.label ?? tracks[0]?.title ?? ''),
     startDjSelection: (tracks, label) => {
       if (tracks.length === 1) song(tracks[0]);

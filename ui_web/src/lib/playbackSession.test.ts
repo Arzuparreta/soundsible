@@ -44,8 +44,7 @@ function input(over: Partial<PlaybackSessionInput> = {}): PlaybackSessionInput {
     index: 1,
     shuffle: false,
     repeat: 'off',
-    radioMode: false,
-    radioSeedId: null,
+
     auto: idleAuto,
     ...over,
   };
@@ -66,6 +65,30 @@ const autoSession = (over: Partial<AutoModeState> = {}): AutoModeState => ({
 });
 
 describe('playback session snapshots', () => {
+  it('carries a fixed reference outside the queue window and reads legacy stations', () => {
+    const seed = { ...track('seed-outside-window'), source: 'preview' as const, discovery_youtube_id: 'aBcdef12345' };
+    const snapshot = buildPlaybackSession(input({
+      continuation: { kind: 'fixed', seed },
+    }));
+    expect(readPlaybackSession(snapshot)?.continuation).toEqual({ kind: 'fixed', seed });
+    expect(snapshot?.radio).toMatchObject({ active: true, seedId: seed.id });
+    const legacy = { ...buildPlaybackSession(input()), radio: { active: true, seedId: 'a' } };
+    expect(readPlaybackSession(legacy)?.continuation).toEqual({ kind: 'fixed', seed: track('a') });
+    const olderWindow = { ...legacy, radio: { active: true, seedId: 'anOldVideo1' } };
+    expect(readPlaybackSession(olderWindow)?.continuation).toMatchObject({
+      kind: 'fixed', seed: { id: 'anOldVideo1', source: 'preview' },
+    });
+    const stopped = { ...legacy, continuation: { kind: 'off' } };
+    expect(readPlaybackSession(stopped)).toMatchObject({
+      continuation: { kind: 'off' }, radio: { active: false, seedId: null },
+    });
+  });
+
+  it.each(['off', 'follow'] as const)('round trips a session with continuation %s', kind => {
+    const snapshot = buildPlaybackSession(input({ continuation: { kind } }));
+    expect(readPlaybackSession(snapshot)?.continuation).toEqual({ kind });
+  });
+
   it('carries the queue, the place in it and the transport the session owns', () => {
     const snapshot = buildPlaybackSession(input({ shuffle: true, repeat: 'all' }))!;
 
@@ -204,7 +227,6 @@ describe('playback session snapshots', () => {
   });
 });
 
-
 describe('session direction persistence', () => {
   it('restores the chosen direction without resurrecting heard requests as influences', () => {
     const chosen = { id: 'house', label: 'Oliver Heldens', tracks: [track('house')], activation: 1 };
@@ -217,7 +239,6 @@ describe('session direction persistence', () => {
     expect(restored.auto?.heard.map((row) => row.id)).toEqual(['rock', 'requested-rock']);
   });
 });
-
 
 it('persists the direction and exploration without promoting legacy heard requests', () => {
   const snapshot = buildPlaybackSession(input({ auto: autoSession({ exploration: [track('automatic')], directionRevision: 7 }) }))!;

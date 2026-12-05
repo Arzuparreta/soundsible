@@ -1,6 +1,7 @@
 import { batch, createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
 import { reconcile } from 'solid-js/store';
 import { randomId } from '../lib/randomId';
+import { readContinuation } from '../lib/continuation';
 import { vibrate } from '../lib/haptics';
 import { isPodcastTrack, podcastEpisodeToTrack } from '../lib/track';
 import { mixedProgram, programTrack, queueTrack } from '../lib/program/tracks';
@@ -43,6 +44,7 @@ export function createNativeProgramStore(options: {
       setState('playback', {
         phase: 'idle', isPlaying: false, isLoading: false, loadError: false,
         currentTrack: null, queue: [], index: -1, currentTime: 0, duration: 0,
+        continuation: null, continuationPlanning: false,
       });
       setState('autoMode', { active: false, phase: 'idle', transition: { status: 'idle' } });
       queueShape = '';
@@ -59,9 +61,9 @@ export function createNativeProgramStore(options: {
         index: current.items[current.index] ? current.index : -1,
         volume: current.volume ?? 1, muted: current.muted ?? false,
         shuffle: current.shuffle, repeat: current.repeat === 2 ? 'all' : current.repeat === 1 ? 'one' : 'off',
-        radioMode: current.radio?.active ?? false, radioLoading: current.radio?.phase === 'planning',
+        continuation: readContinuation(current.continuation),
         autoplayEnabled: current.autoplay?.enabled ?? state.playback.autoplayEnabled,
-        autoplayLoading: current.autoplay?.phase === 'planning',
+        continuationPlanning: current.radio?.phase === 'planning' || current.autoplay?.phase === 'planning',
         volumeLeveling: current.leveling?.enabled ?? state.playback.volumeLeveling,
         djMixing: current.mixing?.enabled ?? state.playback.djMixing,
       });
@@ -122,13 +124,14 @@ export function createNativeProgramStore(options: {
     if (current && item) run({ action, index, key: item.key, queueToken: current.queueToken });
   }
   function indexOf(key: string) { return program()?.items.findIndex(item => item.key === key) ?? -1; }
-  function replace(tracks: Track[], index: number, descriptor?: PlaybackContextDescriptor, shuffle?: boolean, positionSec?: number) {
+  function replace(tracks: Track[], index: number, descriptor?: PlaybackContextDescriptor, shuffle?: boolean, positionSec?: number, similar?: boolean) {
     const available = options.available(tracks, index);
     const queue = mixedProgram(available.tracks, available.index);
     if (queue.index < 0) return Promise.resolve(false);
     const sequence = ++requestSequence;
     return send({ action: 'queue', tracks: queue.tracks, index: queue.index, context: nativeContext(descriptor),
       shuffle, positionMs: positionSec === undefined ? undefined : Math.round(positionSec * 1000),
+      ...(similar && { similar }),
     }).then(accepted => {
       if (accepted && sequence === requestSequence) {
         setContext({ descriptor, token: program()?.programToken });
@@ -137,12 +140,13 @@ export function createNativeProgramStore(options: {
     });
   }
   async function startRadio(seed: Track) {
-    const previous = program();
-    if (!await replace([seed], 0)) return;
     const current = program();
     const item = current?.items[current.index];
-    if (!current || !item || item.id !== seed.id || item.key === previous?.items[previous.index]?.key) return;
-    await send({ action: 'radio', enabled: true, profile: current.radio?.profile ?? 'balanced', queueToken: current.queueToken, key: item.key });
+    if (current && item?.id === seed.id && item.source === programTrack(seed)?.source && !current.dj?.active) {
+      await send({ action: 'radio', enabled: true, profile: 'balanced', queueToken: current.queueToken, key: item.key, similar: true });
+      return;
+    }
+    await replace([seed], 0, undefined, undefined, undefined, true);
   }
   function startDj(tracks: Track[], label: string) {
     const current = program();
@@ -191,8 +195,7 @@ export function createNativeProgramStore(options: {
   function seek(position: number) { run({ action: 'seek', positionMs: Math.max(0, Math.round(position * 1000)) }); }
   const controller = {
     playFrom(tracks, index, opts) {
-      if (opts?.radio && tracks[index]) void startRadio(tracks[index]);
-      else void replace(tracks, index, opts?.context, opts?.shuffled, opts?.positionSec);
+      void replace(tracks, index, opts?.context, opts?.shuffled, opts?.positionSec);
     },
     playTrack: track => { void replace([track], 0); },
     playNow: track => { void replace([track], 0); },
@@ -234,6 +237,10 @@ export function createNativeProgramStore(options: {
     stopRadio() {
       const current = program();
       if (current) run({ action: 'radio', enabled: false, profile: current.radio?.profile ?? 'balanced', queueToken: current.queueToken });
+    },
+    setContinuation(selection) {
+      const current = program();
+      if (current?.programToken) run({ action: 'continuation', programToken: current.programToken, ...selection });
     },
     toggleShuffle: () => run({ action: 'shuffle', enabled: !program()?.shuffle }),
     cycleRepeat: () => run({ action: 'repeat', mode: program()?.repeat === 0 ? 2 : program()?.repeat === 2 ? 1 : 0 }),

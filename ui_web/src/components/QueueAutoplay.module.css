@@ -1,0 +1,23 @@
+.control {
+  flex: none;
+  gap: var(--space-xs);
+  padding-inline: var(--space-sm);
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+}
+
+.control[data-enabled] .icon {
+  color: var(--accent-ink);
+}
+
+.status {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-secondary);
+  font-size: var(--text-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

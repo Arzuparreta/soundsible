@@ -68,6 +68,28 @@
   margin-inline-end: calc(-1 * var(--space-sm));
 }
 
+.head[data-compact] {
+  min-height: var(--space-xl);
+  column-gap: var(--space-sm);
+  padding-inline: var(--list-inline-padding, var(--space-md));
+}
+
+.head[data-compact] .headText {
+  flex: 1 1 7ch;
+}
+
+.head[data-compact] .title {
+  color: var(--ink-secondary);
+  font-size: var(--text-label);
+  font-weight: var(--fw-semibold);
+  letter-spacing: normal;
+  text-wrap: initial;
+}
+
+.head[data-compact] .actions {
+  margin-inline-end: 0;
+}
+
 /* Rows keep their text on the heading's edge; their hover surface reaches
    past it by the same amount on both sides. */
 .rows {

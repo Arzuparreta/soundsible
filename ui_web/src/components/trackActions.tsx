@@ -115,7 +115,7 @@ export function buildTrackMenu(track: Track, ctx: TrackMenuContext = {}): MenuAc
   if (ctx.onAddToPlaylist && !isPodcast)
     list.push({ icon: icons.playlist(), label: t('trackActions.addToPlaylist'), onSelect: () => ctx.onAddToPlaylist!(track) });
   if (!isPodcast && !inRoute && hasPlayerFeature('radio'))
-    list.push({ icon: icons.radio(), label: inAuto ? t('modeChange.startRadio') : t('trackActions.startRadio'), onSelect: () => void player().actions.startRadio(track) });
+    list.push({ icon: icons.similarMusic(), label: inAuto ? t('modeChange.startRadio') : t('trackActions.startRadio'), onSelect: () => void player().actions.startRadio(track) });
   list.push(...musicLinkActions(ctx.music ?? trackMusic(track)));
   // The heart only makes sense over songs you have: it marks some of them out
   // from the others. The menu offers saving instead until then.

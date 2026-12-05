@@ -1,8 +1,8 @@
-import { hasPlayerFeature } from '../lib/playerPlatform';
 import { openPlaylistPicker } from './PlaylistPicker';
 import { openMetadataEditor } from './MetadataEditor';
 import { openPlayOnDevice } from './DeviceSheet';
 import { navigateMusic, trackMusic } from '../lib/musicNavigation';
+import { Control } from '../design/Control';
 import { buildTrackMenu } from './trackActions';
 import { menuIcons } from './icons';
 import { savedFromTrack } from '../lib/saved';
@@ -22,13 +22,14 @@ import {
 import { contextContinuation, futureEntries, sameQueueSection, upcomingQueueEntries, type PlaybackContextKind, type PlaybackQueueEntry } from '../lib/playbackQueue';
 import { contextDestination } from '../lib/playbackContext';
 import { dropIndex, type DropSlot } from '../lib/dragReorder';
-import { isPodcastTrack } from '../lib/track';
 import { trackCount } from '../lib/format';
 import { t } from '../lib/i18n';
+import { QueueAutoplay } from './QueueAutoplay';
 import { PlayerStage } from './PlayerStage';
 import { PlayerMiniHeader } from './PlayerMiniHeader';
 import {
   PlayerTrackList,
+  TrackListAction,
   type PlayerTrackListCard,
   type PlayerTrackListEntry,
   type PlayerTrackListSection,
@@ -67,7 +68,7 @@ export function NowPlaying(props: {
     const frame = requestAnimationFrame(() => setQueueMounted(true));
     onCleanup(() => cancelAnimationFrame(frame));
   });
-  let desktopQueueEl: HTMLDivElement | undefined;
+  let queueScrollport: HTMLDivElement | undefined;
 
   const panelActive = (panel: NowPlayingPanelId) => props.surfaceOpen && (props.panelsReady ?? true) && pageVisible()
     && (!playerCompact() || props.mobilePanel === panel);
@@ -80,32 +81,22 @@ export function NowPlaying(props: {
     new Map<string, number>(),
     () => [player().playback.queue],
   );
-  const currentQueueEntry = createActivityMemo(
-    queueActive,
-    () => player().playback.queue[player().playback.index],
-    undefined,
-    () => [player().playback.queue, player().playback.index],
-  );
   const upcomingList = createActivityMemo(
     queueActive,
     () => upcomingQueueEntries(player().playback.queue, player().playback.index, {
       auto: false,
-      radioMode: Boolean(player().playback.radioMode),
+      showSuggestions: player().playback.continuation?.kind === 'fixed',
     }),
     [],
-    () => [player().playback.radioMode, player().playback.queue, player().playback.index],
+    () => [player().playback.continuation?.kind, player().playback.queue, player().playback.index],
   );
   const manualQueue = () => upcomingList().filter((entry) => entry.queueLane === 'manual');
-  // The radio's picks are still songs to look through. Autoplay's are not: it
-  // is a continuation, drawn as its card, however many it has prepared.
-  const radioQueue = () => upcomingList().filter((entry) => entry.queueLane === 'generated');
-  const continuation = createActivityMemo(
+  const suggestedQueue = () => upcomingList().filter(entry => entry.queueLane === 'generated');
+  const queuedContext = createActivityMemo(
     queueActive,
-    () => player().playback.radioMode
-      ? null
-      : contextContinuation(player().playback.queue, player().playback.index, player().playback.repeat === 'all'),
+    () => contextContinuation(player().playback.queue, player().playback.index, player().playback.repeat === 'all'),
     null,
-    () => [player().playback.radioMode, player().playback.queue, player().playback.index, player().playback.repeat],
+    () => [player().playback.queue, player().playback.index, player().playback.repeat],
   );
   // The two minimums and the seam between them fit a 1024px window.
   const panelMinimum: Record<NowPlayingPanelId, number> = { stage: 330, queue: 280 };
@@ -118,37 +109,17 @@ export function NowPlaying(props: {
     }
   });
 
-  // Each lane keeps its own scroll offset; rewind them offscreen after the
-  // exit finishes so opening the surface never flushes layout synchronously.
+  // Rewind the queue offscreen after the exit finishes.
   createEffect(() => {
-    if (props.surfaceOpen || !desktopQueueEl) return;
+    if (props.surfaceOpen || !queueScrollport) return;
     const timer = window.setTimeout(() => {
-      if (!desktopQueueEl || props.surfaceOpen) return;
-      desktopQueueEl.scrollTop = 0;
-      for (const lane of desktopQueueEl.querySelectorAll<HTMLElement>('[data-section-rows]')) {
-        lane.scrollTop = 0;
-      }
+      if (!queueScrollport || props.surfaceOpen) return;
+      queueScrollport.scrollTop = 0;
     }, 320);
     onCleanup(() => window.clearTimeout(timer));
   });
 
-  const removeButton = (entry: PlaybackQueueEntry) => (
-    <button
-      type="button"
-      aria-label={t('nowPlaying.removeFromQueue')}
-      onClick={() => player().actions.removeQueueEntry(entry.queueId)}
-    >
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-        <path d="M6 6l12 12M18 6 6 18" />
-      </svg>
-    </button>
-  );
-
-  const queueRow = (
-    entry: PlaybackQueueEntry,
-    ordinal?: number,
-    current = false,
-  ): PlayerTrackListEntry => {
+  const queueRow = (entry: PlaybackQueueEntry): PlayerTrackListEntry => {
     const queueIndex = () => queuePositions().get(entry.queueId) ?? -1;
     return {
       id: entry.queueId,
@@ -156,12 +127,7 @@ export function NowPlaying(props: {
       artist: entry.artist,
       get music() { return trackMusic(entry, 'discover'); },
       get cover() { return trackCoverUrl(entry, 'thumb'); },
-      position: ordinal,
-      current,
-      // Transport state belongs to the current row, not the whole queue memo.
-      get paused() { return current && !player().playback.isPlaying; },
-      onActivate: current ? undefined : () => player().actions.playQueueEntry(entry.queueId),
-      get trailing() { return current ? undefined : removeButton(entry); },
+      onActivate: () => player().actions.playQueueEntry(entry.queueId),
       get entry() { return savedFromTrack(entry); },
       menu: () => [
         ...buildTrackMenu(entry, {
@@ -170,23 +136,23 @@ export function NowPlaying(props: {
           onEditMetadata: openMetadataEditor,
           onPlayOnDevice: openPlayOnDevice,
         }),
-        ...(!current ? [{ icon: menuIcons.remove(), label: t('nowPlaying.removeFromQueue'), danger: true,
-          onSelect: () => player().actions.removeQueueEntry(entry.queueId) }] : []),
+        { icon: menuIcons.remove(), label: t('nowPlaying.removeFromQueue'), danger: true,
+          onSelect: () => player().actions.removeQueueEntry(entry.queueId) },
       ],
       // Songs move within their lane; collection headers stay in place.
       get canMoveUp() {
         const above = player().playback.queue[queueIndex() - 1];
-        return !current && queueIndex() > player().playback.index + 1 && !!above && sameQueueSection(entry, above);
+        return queueIndex() > player().playback.index + 1 && !!above && sameQueueSection(entry, above);
       },
       get canMoveDown() {
         const below = player().playback.queue[queueIndex() + 1];
-        return !current && queueIndex() > player().playback.index && !!below && sameQueueSection(entry, below);
+        return queueIndex() > player().playback.index && !!below && sameQueueSection(entry, below);
       },
-      onMove: current ? undefined : (direction) => {
+      onMove: (direction) => {
         const from = queueIndex(); const to = from + direction;
         if (from > player().playback.index && to > player().playback.index && to < player().playback.queue.length) player().actions.moveInQueue(from, to);
       },
-      draggable: !current,
+      draggable: true,
     };
   };
 
@@ -200,21 +166,16 @@ export function NowPlaying(props: {
     if (from > player().playback.index && to > player().playback.index) player().actions.moveInQueue(from, to);
   };
 
-  /** The collection the music continues into, as one card. Opening it reveals
-   * its upcoming songs — or, for the library, the listener's whole collection
-   * and a tap away, goes to its page instead. Removing
-   * it stops the continuation and leaves the rest alone.
-   * What only changes its wording — shuffle, repeat — is read by the card
-   * itself, so flipping it does not rebuild the lanes around it. */
+  /** A collection occupies one row in playback order. The library opens its
+   * page; finite collections can reveal their upcoming occurrences inline. */
   const contextCard = (): PlayerTrackListCard | null => {
-    const next = continuation();
+    const next = queuedContext();
     if (!next) return null;
     const { context, remaining } = next;
     const title = context.label || t('nowPlaying.contextUntitled');
     const destination = contextDestination(context, next.next);
     const open = destination ? () => navigateMusic(destination) : undefined;
-    const kind = t(`nowPlaying.contextKind.${context.kind}`);
-    const remove = player().remote ? undefined : { label: t('nowPlaying.contextRemove', { name: title }), onSelect: () => player().actions.removeContext() };
+    const canRemove = !player().remote;
     const artworkFromSongs = context.kind === 'album' || context.kind === 'playlist' || context.kind === 'artist';
     const expands = EXPANDING_CONTEXTS.has(context.kind);
     return {
@@ -222,103 +183,49 @@ export function NowPlaying(props: {
       songs: expands ? {
         count: remaining,
         rows: (limit) => futureEntries(player().playback.queue, player().playback.index, 'context')
-          .slice(0, limit).map((entry, index) => queueRow(entry, index + 1)),
+          .slice(0, limit).map(queueRow),
       } : undefined,
       onOpen: expands ? undefined : open,
       openLabel: !expands && open ? t('nowPlaying.contextOpen', { name: title }) : undefined,
       title,
-      get detail() {
-        return [
-          kind,
-          remaining > 0 ? trackCount(remaining) : '',
-          player().playback.shuffle ? t('nowPlaying.contextShuffled') : '',
-          player().playback.repeat === 'all' ? t('nowPlaying.contextRepeats') : '',
-        ].filter(Boolean).join(' · ');
-      },
+      detail: remaining > 0 ? trackCount(remaining) : t(`nowPlaying.contextKind.${context.kind}`),
       seed: context.id,
       cover: context.cover || (artworkFromSongs ? trackCoverUrl(next.next, 'thumb') : undefined),
-      glyph: <ContextGlyph kind={context.kind} />,
-      menu: () => [
-        ...(open ? [{ icon: menuIcons.open(), label: t('nowPlaying.contextOpen', { name: title }), onSelect: open }] : []),
-        ...(remove ? [{ icon: menuIcons.remove(), label: t('nowPlaying.removeFromQueue'), danger: true, onSelect: remove.onSelect }] : []),
-      ],
-      remove,
+      menu: (open && expands) || canRemove ? () => [
+        ...(open && expands ? [{ icon: menuIcons.open(), label: t('nowPlaying.contextOpen', { name: title }), onSelect: open }] : []),
+        ...(canRemove ? [{ icon: menuIcons.remove(), label: t('nowPlaying.contextRemove', { name: title }), danger: true,
+          onSelect: () => player().actions.removeContext() }] : []),
+      ] : undefined,
     };
   };
 
-  /** Autoplay, always there for music: the setting itself, where the queue
-   * ends. Switched off it stays, quieter, so switching it back on is one tap.
-   * Its state is read by the card, not by the lanes: a refill starting and
-   * finishing would otherwise rebuild every row above it. */
-  const autoplayCard = (): PlayerTrackListCard | null => {
-    const current = player().playback.currentTrack;
-    // This device's setting; the controlled device does not publish its own.
-    if (!hasPlayerFeature('autoplay') || player().remote || player().playback.radioMode || !current || isPodcastTrack(current)) return null;
-    const label = t('nowPlaying.autoplayQueue');
-    const enabled = () => player().playback.autoplayEnabled;
-    return {
-      id: 'autoplay',
-      title: label,
-      get detail() {
-        if (!enabled()) return t('nowPlaying.autoplayOff');
-        return player().playback.autoplayLoading ? t('nowPlaying.autoplayPreparing') : t('nowPlaying.autoplayOn');
-      },
-      seed: 'autoplay',
-      glyph: <AutoplayGlyph />,
-      get dimmed() { return !enabled(); },
-      get toggle() {
-        return { label, checked: enabled(), onChange: () => void player().actions.setAutoplayEnabled(!enabled()) };
-      },
-    };
-  };
-
-  // Compact layouts show the sounding song in the sticky mini-player above the
-  // queue instead of repeating a static "Now playing" row inside the list.
-  const showCurrentRow = () => !playerCompact();
-  const initialEntry = player().playback.queue[player().playback.index];
-  const initialSections: PlayerTrackListSection[] = initialEntry && showCurrentRow()
-    ? [{ id: 'current', label: t('nowPlaying.nowPlayingSection'), entries: [queueRow(initialEntry, undefined, true)] }]
-    : [];
   const queueSections = createActivityMemo<PlayerTrackListSection[]>(queueActive, () => {
     const sections: PlayerTrackListSection[] = [];
-    const current = currentQueueEntry();
-    if (current && showCurrentRow()) {
-      sections.push({
-        id: 'current',
-        label: t('nowPlaying.nowPlayingSection'),
-        hint: t('nowPlaying.laneHintCurrent'),
-        entries: [queueRow(current, undefined, true)],
-      });
-    }
     sections.push({
       id: 'manual',
       label: t('nowPlaying.manualQueue'),
-      hint: t('nowPlaying.laneHintManual'),
-      count: manualQueue().length,
-      entries: manualQueue().map((entry, index) => queueRow(entry, index + 1)),
+      action: !player().remote || player().can('queue.remove')
+        ? { label: t('nowPlaying.clearRequestsAction'), accessibleLabel: t('nowPlaying.clearManualQueue'), onClick: () => player().actions.clearManualQueue() }
+        : undefined,
+      entries: manualQueue().map(queueRow),
     });
+    const card = contextCard();
+    sections.push({
+      id: 'continuation',
+      entries: [],
+      cards: card ? [card] : undefined,
+    });
+    const generated = suggestedQueue();
     sections.push({
       id: 'generated',
       label: t('nowPlaying.radioQueue'),
-      hint: t('nowPlaying.laneHintRadio'),
-      count: radioQueue().length,
-      entries: radioQueue().map((entry, index) => queueRow(entry, index + 1)),
-    });
-    const cards = [contextCard(), autoplayCard()].filter((card): card is PlayerTrackListCard => card !== null);
-    sections.push({
-      id: 'continuation',
-      label: t('nowPlaying.continuationSection'),
-      hint: t('nowPlaying.laneHintContinuation'),
-      entries: [],
-      cards,
+      entries: generated.map(queueRow),
     });
     return sections;
-  }, initialSections, () => [
-    showCurrentRow(),
-    currentQueueEntry(),
+  }, [], () => [
     upcomingList(),
-    continuation(),
-    player().playback.radioMode,
+    queuedContext(),
+    player().remote,
     player().playback.currentTrack,
   ]);
 
@@ -359,27 +266,24 @@ export function NowPlaying(props: {
                   <Show when={hostSession() && queueView() === 'chat'} fallback={
                     <PlayerTrackList
                       title={t('nowPlaying.queue')}
-                      count={upcomingList().length}
                       sections={queueSections()}
-                      virtualize
+                      queue
                       empty={t('nowPlaying.queueEmpty')}
                       onReorder={reorderQueue}
-                      headAction={[
-                        ...(hostSession() ? [{ label: t('live.chat'), onClick: () => setQueueView('chat') }] : []),
-                        {
-                          label: t('nowPlaying.clearManualQueue'),
-                          disabled: manualQueue().length === 0,
-                          onClick: () => player().actions.clearManualQueue(),
-                        },
-                      ]}
-                      setScrollerRef={(element) => { desktopQueueEl = element; }}
+                      headerActions={<>
+                        <QueueAutoplay />
+                        <Show when={hostSession()}>
+                          <TrackListAction label={t('live.chat')} onClick={() => setQueueView('chat')} />
+                        </Show>
+                      </>}
+                      setScrollerRef={(element) => { queueScrollport = element; }}
                     />
                   }>
                     <section class={styles.liveChat}>
                       <header>
-                        <button type="button" onClick={() => setQueueView('queue')}>
+                        <Control onClick={() => setQueueView('queue')}>
                           {t('nowPlaying.queue')}
-                        </button>
+                        </Control>
                         <strong>{t('live.chat')}</strong>
                       </header>
                       <LiveRoomPanel compact />
@@ -392,26 +296,5 @@ export function NowPlaying(props: {
         }}
       />
     </Show>
-  );
-}
-
-function ContextGlyph(props: { kind: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      {props.kind === 'favourites'
-        ? <path d="M12 20s-7-4.35-9.5-8.5C1 8.6 2.3 5 5.5 5 7.6 5 9 6.5 12 9c3-2.5 4.4-4 6.5-4 3.2 0 4.5 3.6 3 6.5C19 15.65 12 20 12 20z" />
-        : <><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></>}
-    </svg>
-  );
-}
-
-/** Autoplay's mark: music that carries on by itself. */
-function AutoplayGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M18.2 8.4A7 7 0 1 0 19 12" />
-      <path d="M19 4v4.5h-4.5" />
-      <path d="M10 9.5v5l4-2.5z" fill="currentColor" />
-    </svg>
   );
 }

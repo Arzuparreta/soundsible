@@ -27,8 +27,6 @@ const { actions, setNowPlayingOpen, state } = vi.hoisted(() => ({
       loadError: '',
       volume: 0.8,
       muted: false,
-      radioMode: true,
-      radioLoading: false,
     },
   },
 }));
@@ -46,12 +44,10 @@ describe('OmniBar interaction structure', () => {
     actions.setVolume.mockClear();
   });
 
-  it('keeps the radio action separate from the expand-player button', () => {
+  it('opens the player from the track while a continuation is active', () => {
     render(() => <OmniBar />);
 
     const expand = screen.getByRole('button', { name: /A track/ });
-    const radio = screen.getByRole('button', { name: 'nowPlaying.radioActiveAria' });
-    expect(expand).not.toContainElement(radio);
 
     fireEvent.click(expand);
     expect(setNowPlayingOpen).toHaveBeenCalledWith(true);

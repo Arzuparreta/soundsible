@@ -101,11 +101,8 @@ function createClient() {
     get resumeFromStarved() {
       return runway.resumeFromStarved;
     },
-    get discardFutureAutoplay() {
-      return queue.discardFutureAutoplay;
-    },
-    get cancelPendingRadio() {
-      return queue.cancelPendingRadio;
+    get discardFutureSuggestions() {
+      return queue.discardFutureSuggestions;
     },
     get confirmNormalMode() {
       return dj.confirmNormalMode;
@@ -187,11 +184,8 @@ function createClient() {
     get trackPrepared() {
       return transport.trackPrepared;
     },
-    get discardFutureAutoplay() {
-      return queue.discardFutureAutoplay;
-    },
-    get cancelPendingRadio() {
-      return queue.cancelPendingRadio;
+    get discardFutureSuggestions() {
+      return queue.discardFutureSuggestions;
     },
     get loadIndex() {
       return transport.loadIndex;
@@ -207,6 +201,7 @@ function createClient() {
     }
   }, lifetime);
   const runway = createRunway({
+    startFixedSelection: transport.startFixedSelection,
     get dj() {
       return dj.runwayPort;
     },
@@ -219,11 +214,8 @@ function createClient() {
     get stageNext() {
       return queue.stageNext;
     },
-    get discardFutureAutoplay() {
-      return queue.discardFutureAutoplay;
-    },
-    get cancelPendingRadio() {
-      return queue.cancelPendingRadio;
+    get discardFutureSuggestions() {
+      return queue.discardFutureSuggestions;
     },
     get abandonContextMatches() {
       return queue.abandonContextMatches;
@@ -396,11 +388,8 @@ function createClient() {
     get actions() {
       return actions;
     },
-    get discardFutureAutoplay() {
-      return queue.discardFutureAutoplay;
-    },
-    get cancelPendingRadio() {
-      return queue.cancelPendingRadio;
+    get discardFutureSuggestions() {
+      return queue.discardFutureSuggestions;
     },
     get userPlaybackStartedThisSession() {
       return transport.userPlaybackStartedThisSession;
@@ -490,8 +479,8 @@ function createClient() {
     get ensureAutoplay() {
       return runway.ensureAutoplay;
     },
-    get discardFutureAutoplay() {
-      return queue.discardFutureAutoplay;
+    get discardFutureSuggestions() {
+      return queue.discardFutureSuggestions;
     },
     get applyVolumeLeveling() {
       return transport.applyVolumeLeveling;

@@ -93,6 +93,22 @@ Existing imports from `components/Button`, `components/CoverImage` and
   and opens the action sheet. Selecting an action closes the menu and restores
   its opener before opening the next surface.
 
+## Hierarchy in list panels
+
+- Order the content by the listener's task. Use one vertical scrollport inside a
+  panel, with its title and persistent commands above it. A section heading
+  earns space when it identifies a different kind of content or a scoped
+  action. Use the compact `SectionHeading` in a titled panel.
+- Put songs and the collections they belong to on the same artwork and text
+  grid. A collection that opens inline uses the `MediaRow` disclosure. Its
+  primary control carries the artwork, title, chevron and expanded state.
+  Secondary collection actions belong in the row menu. The disclosure belongs
+  to the row primitive. The panel owns what expands and how much it mounts.
+- Give position, counts and labels space when they help someone navigate or
+  act. In a playback sequence the order is already visible. Keep full action
+  names for accessibility, put detailed choices inside their control, and
+  keep the current song in the player chrome where its transport lives.
+
 ## Navigation decision (U4)
 
 Artist and album detail pages are neutral: no primary navigation tab or

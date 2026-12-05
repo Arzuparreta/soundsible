@@ -124,12 +124,6 @@
   color: var(--accent-ink);
 }
 
-.dockIconPulse {
-  --motion-pulse-start: 0.55;
-  animation: soundsible-pulse var(--motion-live-pulse-duration) var(--ease-out) infinite;
-  animation-play-state: var(--decorative-animation-state, running);
-}
-
 .dockVolume {
   position: relative;
   display: inline-flex;
@@ -267,7 +261,4 @@
     transition-duration: 1ms;
   }
 
-  .dockIconPulse {
-    animation: none;
-  }
 }

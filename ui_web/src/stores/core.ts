@@ -11,6 +11,7 @@
  */
 
 import { createSignal } from 'solid-js';
+import type { Continuation } from '../lib/continuation';
 import { createStore, reconcile } from 'solid-js/store';
 import {
   detectDeviceName,
@@ -104,21 +105,11 @@ export interface PlaybackState {
   /** 0..1, persisted via the audio service. */
   volume: number;
   muted: boolean;
-  /** Whether the queue came from a radio session. Reset to false on any
-   * non-radio play (playTrack/playFrom without `{ radio: true }`, playNow,
-   * playEpisode). The seed COULD already be playing when radio started;
-   * see `startRadio` for the keep-currentTrack branch. */
-  radioMode: boolean;
-  /** True while the radio mix is still loading in the background. The UI
-   * badge pulses during this window; falls back to plain radio badge after. */
-  radioLoading: boolean;
-  /** Track id of the seed used to start the current radio. Useful to
-   * preserve the seed vs mix identity without inferring from the queue. */
-  radioSeedId: string | null;
   /** Account preference. Generated similar music is always the final lane,
    * behind explicit requests and the finite playback context. */
   autoplayEnabled: boolean;
-  autoplayLoading: boolean;
+  continuation: Continuation | null;
+  continuationPlanning: boolean;
   /** Play every song at a similar loudness. Account preference, but read from
    * localStorage at startup so the first track of a session is already levelled
    * rather than waiting on a round trip. */
@@ -268,11 +259,9 @@ function initialState(): AppState {
     repeat: 'off',
     volume: storedVolume(),
     muted: false,
-    radioMode: false,
-    radioLoading: false,
-    radioSeedId: null,
     autoplayEnabled: true,
-    autoplayLoading: false,
+    continuation: null,
+    continuationPlanning: false,
     volumeLeveling: loadVolumeLeveling(),
     djMixing: loadDjMixing(),
   },

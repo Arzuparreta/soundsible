@@ -570,12 +570,6 @@
   }
 }
 
-.actPulse {
-  --motion-pulse-start: 0.55;
-  animation: soundsible-pulse var(--motion-live-pulse-duration) var(--ease-out) infinite;
-  animation-play-state: var(--decorative-animation-state, running);
-}
-
 .volume {
   display: flex;
   align-items: center;
@@ -845,7 +839,6 @@
   }
 
   .desktopLyricsStage .collectionAction,
-  .desktopLyricsStage .radioAction,
   .desktopLyricsStage .favouriteAction {
     display: none;
   }

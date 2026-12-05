@@ -88,13 +88,9 @@ export function PlayerSurface() {
 
   const listPanel = createMemo<PlayerPanel>(() => (auto() ? 'route' : 'queue'));
   const isListPanel = createMemo(() => mobilePanel() === listPanel());
-  const listCount = createMemo(() =>
-    upcomingQueueEntries(
-      player().playback.queue,
-      player().playback.index,
-      auto() ? { auto: true } : { auto: false, radioMode: Boolean(player().playback.radioMode) },
-    ).length,
-  );
+  const routeCount = createMemo(() => auto()
+    ? upcomingQueueEntries(player().playback.queue, player().playback.index, { auto: true }).length
+    : 0);
 
   const setPanel = (panel: PlayerPanel) => {
     setCompactLyrics(false);
@@ -536,7 +532,7 @@ export function PlayerSurface() {
             auto={auto()}
             lyricsActive={compactLyrics()}
             listActive={!compactLyrics() && isListPanel()}
-            listCount={listCount()}
+            listCount={routeCount()}
             surfaceOpen={nowPlayingOpen()}
             onToggleLyrics={toggleCompactLyrics}
             onToggleList={toggleListPanel}

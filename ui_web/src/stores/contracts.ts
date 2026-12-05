@@ -1,3 +1,4 @@
+import type { ContinuationSelection } from '../lib/continuation';
 import { type LibraryScanStatus, type LivePlaybackState } from "../lib/api";
 import { type ProgramTransportOrigin } from "../lib/audio";
 import { type AutoActivity } from "../lib/generatedQueue";
@@ -130,7 +131,6 @@ export interface PlayerActions {
   repairAutoRoute: () => Promise<void>;
   autoSkip: () => Promise<void>;
   playFrom: (tracks: ContextTrack[], i: number, opts?: {
-    radio?: boolean;
     context?: PlaybackContextDescriptor;
     shuffled?: boolean;
     preserveManual?: boolean;
@@ -164,6 +164,7 @@ export interface PlayerActions {
   playQueueEntry: (queueId: string) => void;
   startRadio: (seed: Track) => Promise<void>;
   stopRadio: () => void;
+  setContinuation: (selection: ContinuationSelection) => void;
   deleteTrack: (id: string) => Promise<void>;
   removeCollectionTrack: (track: Track, keepSaved: boolean) => Promise<void>;
   updateTrackMetadata: (id: string, meta: {

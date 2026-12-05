@@ -57,9 +57,9 @@ describe('upcomingQueueEntries', () => {
     const playing = request('cur');
     const queue = [playing, manual, ctx, radio, autoplay];
 
-    expect(upcomingQueueEntries(queue, 0, { auto: false, radioMode: false })).toEqual([manual]);
-    expect(upcomingQueueEntries(queue, 0, { auto: false, radioMode: true })).toEqual([manual, radio, autoplay]);
+    expect(upcomingQueueEntries(queue, 0, { auto: false, showSuggestions: false })).toEqual([manual]);
+    expect(upcomingQueueEntries(queue, 0, { auto: false, showSuggestions: true })).toEqual([manual, radio, autoplay]);
     expect(upcomingQueueEntries(queue, 0, { auto: true })).toEqual([manual, ctx, radio, autoplay]);
-    expect(upcomingQueueEntries([manual, ctx], undefined, { auto: false, radioMode: false })).toEqual([manual]);
+    expect(upcomingQueueEntries([manual, ctx], undefined, { auto: false, showSuggestions: false })).toEqual([manual]);
   });
 });
