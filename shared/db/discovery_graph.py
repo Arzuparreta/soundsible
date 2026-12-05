@@ -305,6 +305,32 @@ class DiscoveryGraphStore:
             ).fetchall()
             return [dict(row) for row in rows]
 
+    def get_artist_related(self, artist_deezer_id: str, *, coverage: int, since: int) -> list[dict] | None:
+        with self._get_connection() as conn:
+            row = conn.execute(
+                """
+                SELECT rows_json FROM artist_related_snapshots
+                WHERE artist_deezer_id = ? AND coverage >= ? AND synced_at >= ?
+                ORDER BY synced_at DESC, coverage DESC LIMIT 1
+                """,
+                (artist_deezer_id, coverage, since),
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def set_artist_related(
+        self, artist_deezer_id: str, rows: list[dict], *, coverage: int, synced_at: int,
+    ) -> None:
+        with self._get_connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO artist_related_snapshots VALUES (?, ?, ?, ?)
+                ON CONFLICT(artist_deezer_id, coverage) DO UPDATE SET
+                    rows_json=excluded.rows_json, synced_at=excluded.synced_at
+                WHERE artist_related_snapshots.synced_at <= excluded.synced_at
+                """,
+                (artist_deezer_id, coverage, json.dumps(rows), synced_at),
+            )
+
     def get_artist_discography(self, artist_deezer_id: str) -> tuple[int, list[dict]] | None:
         with self._get_connection() as conn:
             row = conn.execute(

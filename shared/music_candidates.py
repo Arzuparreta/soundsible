@@ -14,8 +14,7 @@ from concurrent.futures import Future, wait
 from typing import NamedTuple
 
 
-from shared import catalog_resolution, deezer_catalog, request_scope
-from shared.database import instance_db
+from shared import catalog_resolution, deezer_catalog, related_work, request_scope
 from shared.discovery_intelligence import (
     rank_recommendation_rows,
 )
@@ -39,6 +38,7 @@ _PLAN_RESOLVE_EXECUTOR = ThreadPoolExecutor(max_workers=3, thread_name_prefix="s
 CANONICAL_RESOLVE_BUDGET_SEC = 2.5
 AUTO_CONTEXT_MAX = 5
 AUTO_GRAPH_ANCHORS = 4
+AUTO_GRAPH_DEPTH = 25
 AUTO_GRAPH_FETCH_MISSES = 4
 # How long a caller waits for a cold related mix before answering "still
 # warming". The fetch it started is never thrown away: it keeps running, fills
@@ -408,9 +408,7 @@ def planner_context(seed: dict, raw_context: object) -> list[dict]:
 
 
 def related_future(video_id: str) -> Future:
-    from shared.related_work import submit
-
-    return submit(video_id, engine_api()["get_downloader"])
+    return related_work.submit(video_id, engine_api()["get_downloader"])
 
 
 def context_related(
@@ -431,7 +429,7 @@ def context_related(
 
     mixes: dict[str, list[dict]] = {}
     misses: list[str] = []
-    cached_mixes = instance_db().get_related_mixes((video_id for video_id, _ in anchors), limit=25)
+    cached_mixes = related_work.cached_many((video_id for video_id, _ in anchors), min_coverage=AUTO_GRAPH_DEPTH)
     for video_id, _ in anchors:
         cached = cached_mixes.get(video_id)
         if cached is None:
@@ -459,7 +457,7 @@ def context_related(
     for video_id, recency in anchors:
         rows = mixes.get(video_id) or []
         ranked_rows = rank_recommendation_rows(rows, source="auto_mode") if personalise else rows
-        for rank, raw in enumerate(ranked_rows[:25]):
+        for rank, raw in enumerate(ranked_rows[:AUTO_GRAPH_DEPTH]):
             item = item_from_related(raw)
             if not item:
                 continue

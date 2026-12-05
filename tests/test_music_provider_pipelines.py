@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from unittest.mock import Mock
 
-from shared import catalog_resolution, catalog_search, discovery_graph_store, related_work
+from shared import catalog_resolution, catalog_search, deezer_catalog, discovery_graph_store, related_work
 from shared.api.routes import catalog
 from shared.database import DatabaseManager
 from shared.deezer_catalog import catalog_item
@@ -63,12 +63,37 @@ def test_partial_legacy_mix_cannot_satisfy_deeper_consumers(tmp_path, monkeypatc
     downloader = Mock()
     downloader.return_value.downloader.get_related_videos.return_value = [{"id": "whole"}, {"id": "more"}]
 
-    assert db.get_related_mix(seed, limit=1) == [{"id": "short"}]
-    assert db.get_related_mix(seed, limit=25) is None
-    assert related_work.submit(seed, downloader).result(timeout=5) == [{"id": "whole"}, {"id": "more"}]
-    assert db.get_related_mix(seed, limit=50) == [{"id": "whole"}, {"id": "more"}]
-    assert related_work.submit(seed, downloader).result(timeout=5) == [{"id": "whole"}, {"id": "more"}]
+    assert related_work.cached(seed, min_coverage=1) == [{"id": "short"}]
+    assert related_work.cached_many([seed], min_coverage=25) == {}
+    assert related_work.get(seed, downloader, min_coverage=25) == [{"id": "whole"}, {"id": "more"}]
+    assert related_work.cached_many([seed], min_coverage=50) == {seed: [{"id": "whole"}, {"id": "more"}]}
+    assert related_work.get(seed, downloader, min_coverage=50) == [{"id": "whole"}, {"id": "more"}]
     downloader.return_value.downloader.get_related_videos.assert_called_once_with(seed, max_results=50, enrich=False)
+
+
+def test_related_artists_share_ordered_evidence_before_graph_projection(tmp_path, monkeypatch):
+    db = DatabaseManager(str(tmp_path / "instance.db"))
+    monkeypatch.setattr(deezer_catalog, "instance_db", lambda: db)
+    monkeypatch.setattr(discovery_graph_store, "instance_db", lambda: db)
+    source = discovery_graph_store.resolve_artist_node("Seed", deezer_id="42")
+    rows = [
+        {"id": 318620741, "name": "Kase.O", "nb_fan": 120},
+        {"id": 903, "name": "Other artist", "nb_fan": 700},
+    ]
+    provider = Mock(return_value=rows)
+    monkeypatch.setattr(deezer, "related_artists", provider)
+
+    assert discovery_graph_store.sync_related_artists([source]) is False
+    assert [row["id"] for row in discovery_graph_store.related_artist_rows("42", 10)] == ["346661", "903"]
+    assert [(row["deezer_id"], row["nb_fans"]) for row in deezer_catalog.related_artists("42")] == [
+        ("318620741", 120), ("903", 700),
+    ]
+    provider.assert_called_once_with("42", 20, timeout=5.0)
+
+    # A wider request cannot be served by a short result from a smaller acquisition.
+    assert deezer_catalog.related_artist_evidence("42", 30) == rows
+    assert deezer_catalog.related_artist_evidence("42", 50) == rows
+    assert [call.args for call in provider.call_args_list] == [("42", 20), ("42", 50)]
 
 
 def test_kase_discography_combines_only_independently_attributed_profiles(tmp_path, monkeypatch):

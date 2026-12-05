@@ -713,6 +713,15 @@ class SchemaMixin:
             CREATE INDEX IF NOT EXISTS idx_artist_sim_edges_target
             ON artist_similarity_edges (target_artist_id)
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS artist_related_snapshots (
+                artist_deezer_id TEXT NOT NULL,
+                coverage INTEGER NOT NULL,
+                rows_json TEXT NOT NULL,
+                synced_at INTEGER NOT NULL,
+                PRIMARY KEY (artist_deezer_id, coverage)
+            )
+        """)
         legacy_releases = any(
             row[1] == "deezer_album_id" and row[5] == 1
             for row in conn.execute("PRAGMA table_info(artist_releases_cache)")

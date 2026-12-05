@@ -8,10 +8,12 @@ live outside either route module.
 from __future__ import annotations
 
 import re
+import time
 from typing import Any
 import unicodedata
 
 from shared.artist_aliases import primary_deezer_artist
+from shared.database import instance_db
 from shared.memo import Memo
 from shared.providers import deezer
 from shared.text_utils import collapse_text, fold_text, identity_key, normalize_text
@@ -334,8 +336,24 @@ def annotate_recording_variants(items: list[dict[str, Any]]) -> None:
                 item["recording_ambiguous"] = True
 
 
-def related_artists(artist_id: str, limit: int = 20) -> list[dict[str, Any]]:
-    rows = deezer.related_artists(artist_id, limit)
+def related_artist_evidence(
+    artist_id: str, limit: int = deezer.RELATED_ARTIST_LIMIT, *, timeout: float = deezer.DEFAULT_TIMEOUT_SEC,
+) -> list[dict[str, Any]]:
+    """Share the ordered provider rows, including IDs before graph projection."""
+    requested_at = int(time.time())
+    limit = min(limit, deezer.MAX_RELATED_ARTIST_LIMIT)
+    db = instance_db()
+    cached = db.get_artist_related(artist_id, coverage=limit, since=requested_at - deezer.DEFAULT_TTL_SEC)
+    if cached is not None:
+        return cached[:limit]
+    coverage = deezer.RELATED_ARTIST_LIMIT if limit <= deezer.RELATED_ARTIST_LIMIT else deezer.MAX_RELATED_ARTIST_LIMIT
+    rows = deezer.related_artists(artist_id, coverage, timeout=timeout)
+    db.set_artist_related(artist_id, rows, coverage=coverage, synced_at=requested_at)
+    return rows[:limit]
+
+
+def related_artists(artist_id: str, limit: int = deezer.RELATED_ARTIST_LIMIT) -> list[dict[str, Any]]:
+    rows = related_artist_evidence(artist_id, limit)
     out: list[dict[str, Any]] = []
     for row in rows:
         if not isinstance(row, dict):

@@ -25,6 +25,7 @@ def _load_module(name: str, rel_path: str):
     return mod
 
 
+from shared import related_work
 import shared.api.routes.discovery as _disc_routes
 import shared.api.routes.discovery_graph as _disc_graph
 discovery_bp = _disc_routes.discovery_bp
@@ -151,11 +152,8 @@ def test_feed_returns_cache_hits_immediately(monkeypatch):
     mock_db = MagicMock()
     mock_db.get_related_mix.return_value = cached_recs
     mock_db.get_cached_resolution.return_value = None
-    monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
-    monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
-
-    from shared import related_work
     monkeypatch.setattr(related_work, "instance_db", lambda: mock_db)
+    monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
 
     client = _make_app().test_client()
     res = client.get("/api/discover/feed?seeds=t1&limit=10")
@@ -189,10 +187,8 @@ def test_feed_schedules_async_expansion_for_cache_miss(monkeypatch):
     mock_db = MagicMock()
     mock_db.get_related_mix.return_value = None  # cache miss
     mock_db.get_cached_resolution.return_value = None
-    monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
-    monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
-    from shared import related_work
     monkeypatch.setattr(related_work, "instance_db", lambda: mock_db)
+    monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
 
     # Use a real (inline) executor so the expansion runs synchronously enough
     # to verify the side effects. We patch the executor to run inline.
@@ -246,7 +242,7 @@ def test_feed_inflight_dedup_does_not_double_extract(monkeypatch):
     mock_db = MagicMock()
     mock_db.get_related_mix.return_value = None
     mock_db.get_cached_resolution.return_value = None
-    monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
+    monkeypatch.setattr(related_work, "instance_db", lambda: mock_db)
     monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
 
     # Simulate an already-in-flight future for this video_id.
@@ -301,7 +297,7 @@ def test_feed_resolves_seed_without_youtube_id_via_resolution_cache(monkeypatch)
     mock_db = MagicMock()
     mock_db.get_related_mix.return_value = [{"id": "hit", "title": "Cached Rec"}]
     mock_db.get_cached_resolution.return_value = {"id": _VID4}
-    monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
+    monkeypatch.setattr(related_work, "instance_db", lambda: mock_db)
     monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
 
     client = _make_app().test_client()
@@ -327,9 +323,10 @@ def test_warm_endpoint_schedules_expansion_for_misses(monkeypatch):
     monkeypatch.setattr(_disc_graph, "_get_api", lambda: api)
 
     mock_db = MagicMock()
+    mock_db.get_related_mixes.return_value = {}
     mock_db.get_related_mix.return_value = None  # miss
     mock_db.get_cached_resolution.return_value = None
-    monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
+    monkeypatch.setattr(related_work, "instance_db", lambda: mock_db)
     monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
 
     # Inline executor so we can verify the scheduling without real threads.
@@ -388,7 +385,6 @@ def test_seed_resolution_stores_candidates_for_other_cuts(monkeypatch):
     monkeypatch.setattr(_disc_graph, "_get_api", lambda: api)
     mock_db = MagicMock()
     mock_db.get_cached_resolution.return_value = None
-    monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
     monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
 
     assert _disc_graph._resolve_seed_yt_id(track) == _VID4
@@ -397,16 +393,20 @@ def test_seed_resolution_stores_candidates_for_other_cuts(monkeypatch):
 
 
 def test_a_request_joining_a_running_expansion_is_told_when_it_lands(monkeypatch):
-    """Two feeds wanting one seed share an extraction, and both hear back."""
+    """An incomplete legacy mix triggers one refresh for two requested depths."""
     import threading
 
+    rows = [
+        {"id": f"video{index:06}", "title": f"Related {index}", "channel": "Other"}
+        for index in range(50)
+    ]
     metadata = LibraryMetadata(
         version=1,
         tracks=[_track("t1", "Song A", "Artist A", _VID3)],
         playlists={},
         settings={},
     )
-    api, mock_dl, fake_emit = _mock_api(metadata, related_results=[{"id": "rel4444444", "title": "R"}])
+    api, mock_dl, fake_emit = _mock_api(metadata, related_results=rows)
     release = threading.Event()
     real = mock_dl.downloader.get_related_videos.return_value
 
@@ -416,25 +416,25 @@ def test_a_request_joining_a_running_expansion_is_told_when_it_lands(monkeypatch
 
     mock_dl.downloader.get_related_videos.side_effect = slow
     monkeypatch.setattr(_disc_graph, "_get_api", lambda: api)
-    mock_db = MagicMock()
-    mock_db.get_related_mix.return_value = None
-    mock_db.get_cached_resolution.return_value = None
-    monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
-    monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
-    from shared import related_work
-    monkeypatch.setattr(related_work, "instance_db", lambda: mock_db)
+    related_work.instance_db().set_related_mix(_VID3, rows[:1])
 
     client = _make_app().test_client()
-    first = client.get("/api/discover/feed?seeds=t1&limit=10").get_json()
-    second = client.get("/api/discover/feed?seeds=t1&limit=10").get_json()
-    assert first["pending"] == second["pending"] == ["t1"]
-    future = _disc_graph._discover_inflight[_VID3]
-    release.set()
+    try:
+        first = client.get("/api/discover/feed?seeds=t1&limit=5").get_json()
+        second = client.get("/api/discover/feed?seeds=t1&limit=35").get_json()
+        assert first["pending"] == second["pending"] == ["t1"]
+        future = _disc_graph._discover_inflight[_VID3]
+    finally:
+        release.set()
     future.result(5)
 
-    assert mock_dl.downloader.get_related_videos.call_count == 1
-    told = {call.args[1]["request_id"] for call in fake_emit.call_args_list}
-    assert told == {first["request_id"], second["request_id"]}
+    told = {call.args[1]["request_id"]: call.args[1]["recs"] for call in fake_emit.call_args_list}
+    for response, limit in ((first, 5), (second, 35)):
+        warm = client.get(f"/api/discover/feed?seeds=t1&limit={limit}").get_json()
+        assert warm["pending"] == []
+        assert len(warm["ready"][0]["recs"]) == limit
+        assert warm["ready"][0]["recs"] == told[response["request_id"]]
+    mock_dl.downloader.get_related_videos.assert_called_once_with(_VID3, max_results=50, enrich=False)
     assert all(call.kwargs["user_id"] == current_user_id() for call in fake_emit.call_args_list)
 
 
@@ -444,7 +444,6 @@ def test_one_waiters_failed_ranking_does_not_silence_the_others(monkeypatch):
         "get_downloader": lambda open_browser=False: MagicMock(),
         "emit_to_user": lambda event, payload, user_id=None: calls.append((user_id, payload["recs"])),
     })
-    from shared import related_work
     monkeypatch.setattr(related_work, "submit", lambda key, fn: type("F", (), {"result": lambda self: [{"id": "rel"}]})())
 
     def rank(rows, source):
@@ -454,10 +453,12 @@ def test_one_waiters_failed_ranking_does_not_silence_the_others(monkeypatch):
         return rows
 
     monkeypatch.setattr(_disc_graph, "rank_recommendation_rows", rank)
-    _disc_graph._discover_subscribers[_VID3] = [("broken", "r1", "t1"), (current_user_id(), "r2", "t1")]
+    _disc_graph._discover_subscribers[_VID3] = [("broken", "r1", "t1", 25), (current_user_id(), "r2", "t1", 25)]
     _disc_graph._expand_seed(_VID3, current_user_id())
 
-    assert calls == [("broken", []), (current_user_id(), [{"id": "rel"}])]
+    assert [(user_id, [row["id"] for row in recs]) for user_id, recs in calls] == [
+        ("broken", []), (current_user_id(), ["rel"]),
+    ]
 
 
 def test_feed_without_seeds_selects_seeds_and_preserves_empty_seeds_400(monkeypatch):
@@ -479,7 +480,7 @@ def test_feed_without_seeds_selects_seeds_and_preserves_empty_seeds_400(monkeypa
     cached_recs = [{"id": "rec11111111", "title": "Related Auto", "channel": "Other", "duration": 200}]
     mock_db = MagicMock()
     mock_db.get_related_mix.return_value = cached_recs
-    monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
+    monkeypatch.setattr(related_work, "instance_db", lambda: mock_db)
     monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
 
     with patch("shared.discovery_intelligence.rank_recommendation_rows", side_effect=lambda rows, **kw: rows), \
@@ -503,7 +504,6 @@ def test_expand_seed_invalidates_discovery_feed_cache_and_schedules_refresh(monk
         "get_downloader": lambda open_browser=False: MagicMock(),
         "emit_to_user": MagicMock(),
     })
-    from shared import related_work
     monkeypatch.setattr(
         related_work,
         "submit",
@@ -521,7 +521,7 @@ def test_expand_seed_invalidates_discovery_feed_cache_and_schedules_refresh(monk
             (cache_key, uid, feed_limit, rotate)
         ),
     ):
-        _disc_graph._discover_subscribers[_VID4] = [(current_user_id(), "req-1", "t1")]
+        _disc_graph._discover_subscribers[_VID4] = [(current_user_id(), "req-1", "t1", 25)]
         _disc_graph._expand_seed(_VID4, current_user_id())
 
     inv_mock.assert_called_once_with(current_user_id())
@@ -632,7 +632,7 @@ def test_feed_without_seeds_rotates_and_handles_empty_library(monkeypatch):
     monkeypatch.setattr(_disc_graph, "_get_api", lambda: api)
     mock_db = MagicMock()
     mock_db.get_related_mix.return_value = [{"id": "rec11111111", "title": "Rec"}]
-    monkeypatch.setattr(_disc_graph, "instance_db", lambda: mock_db)
+    monkeypatch.setattr(related_work, "instance_db", lambda: mock_db)
     monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
     monkeypatch.setattr(_disc_graph, "rank_recommendation_rows", lambda rows, source: rows)
 
@@ -657,7 +657,6 @@ def test_expand_seed_refreshes_non_request_waiter_and_subscriber_across_users(mo
         "get_downloader": lambda open_browser=False: MagicMock(),
         "emit_to_user": MagicMock(),
     })
-    from shared import related_work
 
     fut = Future()
     monkeypatch.setattr(related_work, "submit", lambda key, fn: fut)

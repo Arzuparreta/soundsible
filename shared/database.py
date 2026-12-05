@@ -68,6 +68,7 @@ INSTANCE_TABLES = (
     "track_lyrics",
     "artist_graph_nodes",
     "artist_similarity_edges",
+    "artist_related_snapshots",
     "artist_releases_cache",
     "artist_discography_snapshots",
 )
