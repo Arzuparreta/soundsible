@@ -21,8 +21,6 @@ const { actions, state } = vi.hoisted(() => ({
       muted: false,
       volume: 0.8,
       queue: [{ id: 'track-1' }],
-      radioMode: false,
-      radioLoading: false,
       repeat: 'off' as const,
       shuffle: false,
     },

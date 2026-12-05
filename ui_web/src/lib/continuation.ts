@@ -1,8 +1,13 @@
 import type { Track } from '../types/music';
 
-export type Continuation = { kind: 'off' } | { kind: 'follow' } | { kind: 'fixed'; seed: Track };
+export type ContinuationKind = 'off' | 'follow' | 'fixed';
+export type FixedContinuation = { kind: 'fixed'; seed: Track };
+export type Continuation = { kind: 'off' | 'follow' } | FixedContinuation;
 
-export function fixedContinuation(track: Track): Continuation {
+/** A queue choice may pin only the occurrence the listener saw playing. */
+export type ContinuationSelection = { kind: 'off' | 'follow' } | { kind: 'fixed'; queueId: string };
+
+export function fixedContinuation(track: Track): FixedContinuation {
   const { id, title, artist, album, duration, source, item_id, youtube_id, discovery_youtube_id } = track;
   return { kind: 'fixed', seed: { id, title, artist, album, duration, source, item_id, youtube_id, discovery_youtube_id } };
 }
@@ -24,6 +29,6 @@ export function readContinuation(value: unknown): Continuation | null {
   });
 }
 
-export function followsQueue(override: Continuation | null | undefined, defaultEnabled: boolean): boolean {
-  return override ? override.kind === 'follow' : defaultEnabled;
+export function continuationKind(override: Continuation | null | undefined, defaultEnabled: boolean): ContinuationKind {
+  return override?.kind ?? (defaultEnabled ? 'follow' : 'off');
 }

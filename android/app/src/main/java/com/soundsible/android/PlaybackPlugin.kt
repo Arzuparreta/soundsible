@@ -68,14 +68,16 @@ class PlaybackPlugin : Plugin() {
         val radio = if (extras?.getLong("radioGeneration", -1L) == generation()) JSObject().put("active", extras.getBoolean("radioActive")).put("phase", extras.getString("radioPhase")).put("profile", extras.getString("radioProfile")) else null
         val autoplay = if (extras?.getLong("autoplayGeneration", -1L) == generation()) JSObject().put("enabled", if (extras.getBoolean("autoplayKnown")) extras.getBoolean("autoplayEnabled") else null).put("settingsPhase", extras.getString("autoplaySettingsPhase")).put("active", extras.getBoolean("autoplayActive")).put("phase", extras.getString("autoplayPhase")) else null
         val continuation = if (radio?.optBoolean("active") == true) {
-            extras?.getString("radioSeed")?.let { JSObject().put("kind", "fixed").put("seed", JSObject(it)) }
+            extras?.getString("radioSeed")?.let {
+                MusicContinuation.Fixed(JSObject(it), radio.optString("profile", "balanced"))
+            }
         } else if (autoplay != null) {
-            extras?.getString("continuationChoice")?.let { JSObject().put("kind", it) }
+            MusicContinuation.QueueChoice.read(extras?.getString("continuationChoice"))
         } else null
         val leveling = if (extras?.getLong("levelingGeneration", -1L) == generation()) JSObject().put("enabled", if (extras.getBoolean("levelingKnown")) extras.getBoolean("levelingEnabled") else null).put("settingsPhase", extras.getString("levelingSettingsPhase")) else null
         val mixing = if (extras?.getLong("mixingGeneration", -1L) == generation()) JSObject().put("enabled", if (extras.getBoolean("mixingKnown")) extras.getBoolean("mixingEnabled") else null).put("settingsPhase", extras.getString("mixingSettingsPhase")) else null
         val dj = if (extras?.getLong("djGeneration", -1L) == generation()) JSObject().put("active", extras.getBoolean("djActive")).put("phase", extras.getString("djPhase")).put("editRevision", extras.getLong("djEditRevision")).put("editableFrom", extras.getInt("djEditableFrom")).put("protectedKeys", extras.getString("djProtectedKeys")?.let { JSArray(it) }).put("editOutcome", extras.getString("djEditOutcome")).put("requestTitle", extras.getString("djRequestTitle")).put("sources", extras.getString("djSources")?.let { JSArray(it) }) else null
-        return JSObject().put("dj", dj).put("leveling", leveling).put("mixing", mixing).put("autoplay", autoplay).put("radio", radio).put("continuation", continuation).put("preview", preview).put("sequence", ++sequence).put("generation", generation())
+        return JSObject().put("dj", dj).put("leveling", leveling).put("mixing", mixing).put("autoplay", autoplay).put("radio", radio).put("continuation", continuation?.toWire()?.let { JSObject(it.toString()) }).put("preview", preview).put("sequence", ++sequence).put("generation", generation())
             .put("items", items).put("queueToken", if (p != null) ProgramQueue.token(p) else "").put("programToken", if (p != null) ProgramQueue.programToken(p) else "")
             .put("ready", ready(p)).put("playing", p?.isPlaying ?: false)
             .put("volume", p?.takeIf { it.isCommandAvailable(Player.COMMAND_GET_VOLUME) && it.isCommandAvailable(Player.COMMAND_SET_VOLUME) }?.volume)
@@ -241,6 +243,8 @@ class PlaybackPlugin : Plugin() {
                         putInt("seconds", call.getInt("seconds") ?: 0)
                         putLong("generation", generation())
                         putString("programToken", call.getString("programToken"))
+                        putString("continuationKind", call.getString("kind"))
+                        putString("queueId", call.getString("queueId"))
                         putString("beforeKey", call.getString("beforeKey"))
                         putString("id", call.getString("id"))
                         putString("action", call.getString("action")); putString("queueToken", if (call.getString("action") in listOf("play", "queue")) ProgramQueue.token(p) else call.getString("queueToken")); putString("key", if (call.getString("action") == "play" && p.mediaItemCount > 0) ProgramQueue.key(p, p.currentMediaItemIndex) else call.getString("key"))

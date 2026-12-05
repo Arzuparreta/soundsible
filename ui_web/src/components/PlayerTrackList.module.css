@@ -28,6 +28,8 @@
 .heading {
   display: flex;
   min-width: 0;
+  max-width: 46%;
+  flex: 0 0 auto;
   align-items: baseline;
   gap: 8px;
 }
@@ -69,6 +71,7 @@
 
 .headActions {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 2px;
 }
@@ -186,9 +189,23 @@
   text-transform: uppercase;
 }
 
-/* The label now carries the name of wherever the lane came from, which is as
- * long as an album title gets. */
-.sectionHead > span:first-child {
+.sectionHead .headAction {
+  margin-inline-start: var(--space-xs);
+  min-height: var(--control-h);
+  padding-inline: var(--space-sm);
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.sectionHeading {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--space-xs);
+}
+
+.sectionHeading > span:first-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -196,7 +213,6 @@
 
 .sectionCount {
   flex: 0 0 auto;
-  padding-left: 8px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -460,13 +476,6 @@
   white-space: nowrap;
 }
 
-/* Switched off, the card is still there and still operable — only what it
- * describes goes quiet. */
-.card[data-dimmed] .cardCover,
-.card[data-dimmed] .title {
-  opacity: 0.5;
-}
-
 .cardControls {
   position: relative;
   z-index: 2;
@@ -496,54 +505,11 @@
 }
 
 .cardExpand:focus-visible,
-.cardRemove:focus-visible,
-.switch:focus-visible {
+.cardRemove:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-width);
 }
 
-.switch {
-  position: relative;
-  width: 44px;
-  height: 26px;
-  flex-shrink: 0;
-  padding: 0;
-  background: var(--bg-inset);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-full);
-  cursor: pointer;
-  transition: background var(--dur-short) var(--ease-out), border-color var(--dur-short) var(--ease-out);
-}
-
-/* The switch is 26px tall; the touch target is not. */
-.switch::before {
-  position: absolute;
-  inset: -9px 0;
-  content: '';
-}
-
-.switch[aria-checked='true'] {
-  background: var(--accent);
-  border-color: transparent;
-}
-
-.knob {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 20px;
-  height: 20px;
-  --switch-knob-default: #fff;
-  background: var(--player-switch-knob-off, var(--switch-knob-default));
-  border-radius: 50%;
-  box-shadow: var(--shadow-1);
-  transition: transform var(--dur-short) var(--ease-out);
-}
-
-.switch[aria-checked='true'] .knob {
-  background: var(--switch-knob-on, var(--switch-knob-default));
-  transform: translateX(18px);
-}
 
 /* The phone row: name first, controls after it, artwork hard against the edge
  * in the same column as every song's cover above. */
@@ -585,26 +551,6 @@
   height: var(--cover-sm, 44px);
   border-radius: var(--radius-xs);
   box-shadow: 0 0 0 1px var(--hairline-soft);
-}
-
-.card[data-queue-card="continuation"] {
-  height: auto;
-  padding-block: var(--space-xs);
-}
-
-.card[data-queue-card="continuation"] :is(.title, .cardDetail) {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .switch,
-  .knob {
-    transition: none;
-  }
 }
 
 @media (hover: hover) and (pointer: fine) {

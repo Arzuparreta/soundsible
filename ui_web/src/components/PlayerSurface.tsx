@@ -92,7 +92,7 @@ export function PlayerSurface() {
     upcomingQueueEntries(
       player().playback.queue,
       player().playback.index,
-      auto() ? { auto: true } : { auto: false, radioMode: Boolean(player().playback.radioMode) },
+      auto() ? { auto: true } : { auto: false, showSuggestions: player().playback.continuation?.kind === 'fixed' },
     ).length,
   );
 

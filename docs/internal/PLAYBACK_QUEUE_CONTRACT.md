@@ -28,24 +28,28 @@ continuation. Reordering cannot cross lane or generator boundaries.
 
 ### NORMAL presentation
 
-The queue panel shows the current song and the pending requests as rows, then
-the continuation as cards, never as rows: one card for the active context while
-it has anything left to play (with repeat-all, while any of it can come round
-again), then one card for Autoplay, always present for music outside Radio.
-Cards are not reorderable and are not playable entries.
+The queue panel shows the current song, pending requests, a card for the
+remaining collection, and the suggestions from a fixed song mix. The header
+shows the session's Autoplay choice. Clear requests belongs to the requests
+section.
 
+- **Off** stops at the end of the queue. **Follow queue** finds similar music
+  from the tail. **Similar to this song** pins the current occurrence's
+  recording. The header and the checked menu item show the pinned song even
+  after playback has moved on. A song's **Play similar music** action starts
+  that song as the opening of a fresh mix and retains pending requests.
+- Changing Autoplay in place preserves the current occurrence, position,
+  history, manual requests, and remaining collection. The player cancels the
+  previous planner and removes its unplayed generated entries. A request to
+  pin a song is rejected if the current occurrence has changed.
 - The context card carries the context's artwork and page
-  (`PlaybackContextDescriptor.cover` / `destination`). Opening it navigates to
-  that page; a collection with no page of its own is named without offering
-  navigation. Sessions from older builds derive the page from the context id,
-  label and next song.
-- Removing the context card drops the context's remaining occurrences,
-  abandons their catalog matches and any staged deck, keeps the current song
-  and every request, and ends repeat-all. Autoplay is the next continuation.
-- The Autoplay card toggles the existing account preference. Switched off it is
-  dimmed, states its state in text, and its switch stays fully operable.
-  Disabling it discards future generated occurrences without cutting the
-  current one. Radio keeps its generated rows and gets no Autoplay card.
+  (`PlaybackContextDescriptor.cover` / `destination`). It can show its
+  upcoming songs or open the collection's page. Removing it drops its
+  remaining occurrences and cancels their pending matches and staged audio.
+  The current song and manual requests survive, and repeat-all ends.
+- The same header control and menu render on the web and Android. A remote
+  controller shows the target's explicit choice. The legacy stop command
+  allows it to turn off a fixed mix when the target supports that command.
 
 ### Catalog references in a context
 
@@ -68,14 +72,16 @@ Unmatched occurrences travel in published sessions and are matched on play.
   `POST /api/discovery/music/dj-place` for local placement in an existing route,
   and `POST /api/discovery/music/dj-repair` to re-seam a route the listener has
   rearranged. The browser never assembles provider pools.
-- **Autoplay** is an account preference, enabled by default. Near the end of a
-  finite music context it prepares a small related tail, shown only as its
-  card. It never runs for podcasts, Radio, DJ, or while repeat is active.
-  Failure ends playback normally.
-- **Radio** preserves pending manual requests, places its generated mix behind
-  them, resumes the mix afterwards, and replenishes its generated runway until
-  the listener stops Radio. Starting a new context or stopping Radio aborts
-  in-flight generation.
+- **Normal playback** owns one session override. With no override, it uses
+  the account's `autoplay_enabled` preference. A new listening context starts
+  from that default. The following policy uses planner intent `autoplay`; it
+  prepares a short tail near the end of a finite queue when repeat is off.
+  The fixed policy uses intent `radio` and keeps its recording reference for
+  refills. Both append behind deterministic entries and exclude podcasts.
+  DJ uses its own planner and route.
+- The bounded playback snapshot carries the fixed seed independently of the
+  queue. Read and write the legacy Radio state at the session boundary.
+  The web queue and controller projections consume the normalized override.
 - **DJ** has two independent, composable facts. A route occurrence will
   sound; a persisted session influence steers generation. The same song may participate
   in both without either fact implying the other. Sources may be tracks,

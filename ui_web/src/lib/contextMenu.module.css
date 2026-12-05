@@ -1,7 +1,10 @@
 .popover {
   position: fixed;
   z-index: var(--z-popover);
-  min-width: 224px;
+  /* Fixed-position shrink-to-fit changes width when placement changes left.
+     Size to the contents before clamping to the viewport. */
+  width: max-content;
+  min-width: min(224px, calc(100vw - 16px));
   max-width: min(280px, calc(100vw - 16px));
   /* Taller than the window: scroll inside, never run off the bottom edge. */
   max-height: calc(100vh - 16px);

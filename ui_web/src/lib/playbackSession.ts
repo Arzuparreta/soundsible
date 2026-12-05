@@ -78,10 +78,14 @@ export interface PlaybackSessionInput {
   index: number;
   shuffle: boolean;
   repeat: SessionRepeat;
-  radioMode: boolean;
-  radioSeedId: string | null;
   continuation?: Continuation | null;
   auto: AutoModeState;
+}
+
+function legacyRadio(continuation: Continuation | null | undefined): PlaybackSessionSnapshot['radio'] {
+  return continuation?.kind === 'fixed'
+    ? { active: true, seedId: continuation.seed.id, seed: continuation.seed }
+    : { active: false, seedId: null };
 }
 
 function isTrackLike(value: unknown): value is Track {
@@ -166,6 +170,7 @@ export function buildPlaybackSession(input: PlaybackSessionInput): PlaybackSessi
   if (queue.length === 0) return null;
   const queueIds = new Set(queue.map((entry) => entry.queueId));
   const auto = input.auto;
+  const continuation = auto.active ? null : input.continuation;
   return {
     v: PLAYBACK_SESSION_VERSION,
     mode: auto.active ? 'auto' : 'now_playing',
@@ -173,9 +178,8 @@ export function buildPlaybackSession(input: PlaybackSessionInput): PlaybackSessi
     index: index < 0 ? -1 : index - start,
     shuffle: input.shuffle,
     repeat: input.repeat,
-    radio: { active: input.radioMode, seedId: input.radioSeedId,
-      ...(input.continuation?.kind === 'fixed' && { seed: input.continuation.seed }) },
-    ...(input.continuation && { continuation: input.continuation }),
+    radio: legacyRadio(continuation),
+    ...(continuation && { continuation }),
     auto: auto.active
       ? {
           profile: auto.profile,
@@ -190,6 +194,19 @@ export function buildPlaybackSession(input: PlaybackSessionInput): PlaybackSessi
         }
       : null,
   };
+}
+
+function readLegacyRadio(radio: PlaybackSessionSnapshot['radio'] | undefined, queue: PlaybackQueueEntry[]): Continuation | null {
+  if (!radio?.active) return null;
+  const seed = readContinuation({ kind: 'fixed', seed: radio.seed });
+  if (seed) return seed;
+  const id = radio.seedId;
+  if (typeof id !== 'string' || !id || id.length > 512) return null;
+  const known = queue.find(entry => entry.id === id);
+  // Older publishers kept only the id when the anchor had already left the window.
+  return fixedContinuation(known ?? {
+    id, title: '', artist: '', source: /^[\w-]{11}$/.test(id) ? 'preview' : undefined,
+  });
 }
 
 /**
@@ -211,10 +228,7 @@ export function readPlaybackSession(value: unknown): PlaybackSessionSnapshot | n
   const queueIds = new Set(queue.map((entry) => entry.queueId));
   const rawAuto = raw.auto && typeof raw.auto === 'object' ? raw.auto as Partial<PlaybackSessionAuto> : null;
   const mode: SessionMode = raw.mode === 'auto' && rawAuto ? 'auto' : 'now_playing';
-  const legacySeed = raw.radio?.active && queue.find(entry => entry.id === raw.radio?.seedId);
-  const continuation = mode === 'auto' ? null : readContinuation(raw.continuation)
-    ?? (raw.radio?.active ? readContinuation({ kind: 'fixed', seed: raw.radio.seed }) : null)
-    ?? (legacySeed ? fixedContinuation(legacySeed) : null);
+  const continuation = mode === 'auto' ? null : readContinuation(raw.continuation) ?? readLegacyRadio(raw.radio, queue);
   return {
     v: PLAYBACK_SESSION_VERSION,
     mode,
@@ -222,10 +236,7 @@ export function readPlaybackSession(value: unknown): PlaybackSessionSnapshot | n
     index,
     shuffle: raw.shuffle === true,
     repeat: raw.repeat === 'all' || raw.repeat === 'one' ? raw.repeat : 'off',
-    radio: {
-      active: raw.radio?.active === true,
-      seedId: typeof raw.radio?.seedId === 'string' ? raw.radio.seedId : null,
-    },
+    radio: legacyRadio(continuation),
     ...(continuation && { continuation }),
     auto: mode === 'auto' && rawAuto
       ? {

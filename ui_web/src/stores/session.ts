@@ -63,8 +63,6 @@ export function createSession(ports: SessionPorts, lifetime: RuntimeLifetime) {
       index: pb.index,
       shuffle: pb.shuffle,
       repeat: pb.repeat,
-      radioMode: pb.radioMode,
-      radioSeedId: pb.radioSeedId,
       continuation: pb.continuation,
       auto: state.autoMode
     });
@@ -299,9 +297,7 @@ export function createSession(ports: SessionPorts, lifetime: RuntimeLifetime) {
       duration: entry.duration ?? 0,
       shuffle: snapshot.shuffle,
       repeat: snapshot.repeat,
-      radioMode: snapshot.continuation?.kind === 'fixed' || (!snapshot.continuation && snapshot.radio.active),
-      radioLoading: false,
-      radioSeedId: snapshot.continuation?.kind === 'fixed' ? snapshot.continuation.seed.id : snapshot.radio.seedId,
+      continuationPlanning: false,
       continuation: snapshot.continuation ?? null,
     });
     const auto = snapshot.auto;

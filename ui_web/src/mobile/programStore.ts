@@ -44,7 +44,7 @@ export function createNativeProgramStore(options: {
       setState('playback', {
         phase: 'idle', isPlaying: false, isLoading: false, loadError: false,
         currentTrack: null, queue: [], index: -1, currentTime: 0, duration: 0,
-        continuation: null, radioMode: false, radioSeedId: null,
+        continuation: null, continuationPlanning: false,
       });
       setState('autoMode', { active: false, phase: 'idle', transition: { status: 'idle' } });
       queueShape = '';
@@ -61,10 +61,9 @@ export function createNativeProgramStore(options: {
         index: current.items[current.index] ? current.index : -1,
         volume: current.volume ?? 1, muted: current.muted ?? false,
         shuffle: current.shuffle, repeat: current.repeat === 2 ? 'all' : current.repeat === 1 ? 'one' : 'off',
-        radioMode: current.radio?.active ?? false, radioLoading: current.radio?.phase === 'planning',
         continuation: readContinuation(current.continuation),
         autoplayEnabled: current.autoplay?.enabled ?? state.playback.autoplayEnabled,
-        autoplayLoading: current.autoplay?.phase === 'planning',
+        continuationPlanning: current.radio?.phase === 'planning' || current.autoplay?.phase === 'planning',
         volumeLeveling: current.leveling?.enabled ?? state.playback.volumeLeveling,
         djMixing: current.mixing?.enabled ?? state.playback.djMixing,
       });
@@ -196,8 +195,7 @@ export function createNativeProgramStore(options: {
   function seek(position: number) { run({ action: 'seek', positionMs: Math.max(0, Math.round(position * 1000)) }); }
   const controller = {
     playFrom(tracks, index, opts) {
-      if (opts?.radio && tracks[index]) void startRadio(tracks[index]);
-      else void replace(tracks, index, opts?.context, opts?.shuffled, opts?.positionSec);
+      void replace(tracks, index, opts?.context, opts?.shuffled, opts?.positionSec);
     },
     playTrack: track => { void replace([track], 0); },
     playNow: track => { void replace([track], 0); },
@@ -240,9 +238,9 @@ export function createNativeProgramStore(options: {
       const current = program();
       if (current) run({ action: 'radio', enabled: false, profile: current.radio?.profile ?? 'balanced', queueToken: current.queueToken });
     },
-    setContinuation(enabled) {
+    setContinuation(selection) {
       const current = program();
-      if (current) run({ action: 'continuation', enabled, queueToken: current.queueToken });
+      if (current?.programToken) run({ action: 'continuation', programToken: current.programToken, ...selection });
     },
     toggleShuffle: () => run({ action: 'shuffle', enabled: !program()?.shuffle }),
     cycleRepeat: () => run({ action: 'repeat', mode: program()?.repeat === 0 ? 2 : program()?.repeat === 2 ? 1 : 0 }),

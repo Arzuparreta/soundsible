@@ -2799,12 +2799,40 @@ describe('Radio mode', () => {
     const defaultEnabled = state.playback.autoplayEnabled;
     await actions.startRadio(seed);
     expect(state.playback.continuation).toMatchObject({ kind: 'fixed', seed: { id: seed.id } });
-    actions.setContinuation(false);
+    actions.setContinuation({ kind: 'off' });
     expect(state.playback.continuation).toEqual({ kind: 'off' });
     expect(state.playback.queue.map(row => row.id)).toEqual([seed.id, requested.id]);
     expect(state.playback.autoplayEnabled).toBe(defaultEnabled);
     actions.playFrom([seed], 0);
     expect(state.playback.continuation).toBeNull();
+  });
+
+  it('pins only the current occurrence and preserves the finite queue when the choice changes during planning', async () => {
+    const pending = deferred<Array<{ id: string; title: string; channel: string }>>();
+    const relatedYouTube = vi.fn().mockReturnValue(pending.promise);
+    const { actions, state, audioService } = await loadStore({ relatedYouTube });
+    await actions.setAutoplayEnabled(false);
+    const context: Track = { id: 'album-next', title: 'Album track', artist: 'Artist' };
+    const manual: Track = { id: 'manual-next', title: 'Request', artist: 'Artist' };
+    actions.playFrom([seed, context], 0);
+    actions.enqueue(manual);
+    const entries = state.playback.queue.map(row => row.queueId);
+    audioService.load.mockClear();
+
+    actions.setContinuation({ kind: 'fixed', queueId: entries[1] });
+    expect(state.playback.continuation).toBeNull();
+    actions.setContinuation({ kind: 'fixed', queueId: entries[0] });
+    expect(state.playback.continuation).toMatchObject({ kind: 'fixed', seed: { id: seed.id } });
+    await vi.waitFor(() => expect(relatedYouTube).toHaveBeenCalled());
+
+    actions.setContinuation({ kind: 'off' });
+    pending.resolve([{ id: 'stale-mix', title: 'Stale', channel: 'Radio' }]);
+    await pending.promise;
+
+    expect(state.playback.continuation).toEqual({ kind: 'off' });
+    expect(state.playback.queue.map(row => row.queueId)).toEqual(entries);
+    expect(state.playback.currentTrack?.id).toBe(seed.id);
+    expect(audioService.load).not.toHaveBeenCalled();
   });
 
   function mockRelated(otherId: string) {
@@ -2829,9 +2857,9 @@ describe('Radio mode', () => {
 
     // No audio reload — A keeps playing from currentTime.
     expect(audioService.load).not.toHaveBeenCalled();
-    expect(state.playback.radioMode).toBe(true);
-    expect(state.playback.radioLoading).toBe(false);
-    expect(state.playback.radioSeedId).toBe(seed.id);
+    expect(state.playback.continuation?.kind).toBe('fixed');
+    expect(state.playback.continuationPlanning).toBe(false);
+    expect(state.playback.continuation).toMatchObject({ seed: { id: seed.id } });
     expect(state.playback.queue.map((t) => t.id)).toEqual(['seed1', 'mix01']);
     expect(api.relatedYouTube).toHaveBeenCalledWith('yt111111111', expect.any(AbortSignal), false);
   });
@@ -2852,8 +2880,8 @@ describe('Radio mode', () => {
 
     expect(audioService.load).toHaveBeenCalledTimes(1);
     expect(audioService.load).toHaveBeenCalledWith('/preview/seed2', UNMEASURED_LEVEL);
-    expect(state.playback.radioMode).toBe(true);
-    expect(state.playback.radioSeedId).toBe('seed2');
+    expect(state.playback.continuation?.kind).toBe('fixed');
+    expect(state.playback.continuation).toMatchObject({ seed: { id: 'seed2' } });
     expect(state.playback.queue.map((t) => t.id)).toEqual(['seed2', 'mix02']);
   });
 
@@ -2893,7 +2921,7 @@ describe('Radio mode', () => {
     actions.jumpTo(6);
     await vi.waitFor(() => expect(planMusicQueue).toHaveBeenCalledTimes(2));
 
-    expect(state.playback.radioMode).toBe(true);
+    expect(state.playback.continuation?.kind).toBe('fixed');
     expect(state.playback.queue.filter((entry) => entry.queueSource === 'radio')).toHaveLength(17);
     actions.stopRadio();
   });
@@ -2908,23 +2936,21 @@ describe('Radio mode', () => {
     actions.playFrom([seed], 0);
     await actions.startRadio(seed);
 
-    expect(state.playback.radioMode).toBe(false);
-    expect(state.playback.radioLoading).toBe(false);
-    expect(state.playback.radioSeedId).toBeNull();
+    expect(state.playback.continuation?.kind).not.toBe('fixed');
+    expect(state.playback.continuationPlanning).toBe(false);
     // Queue truncated to current track (the seed).
     expect(state.playback.queue.map((t) => t.id)).toEqual(['seed1']);
   });
 
   it('playNow disables radio when a different track is requested', async () => {
     const t3: Track = { id: 't3', title: 'Three', artist: 'Artist', youtube_id: 'yt333333333' };
-    const { actions, state } = await loadStore();
-    actions.playFrom([seed], 0, { radio: true });
-    // Simulate radio active.
-    expect(state.playback.radioMode).toBe(true);
+    const { actions, state } = await loadStore({ relatedYouTube: mockRelated('mix') });
+    await actions.startRadio(seed);
+    expect(state.playback.continuation?.kind).toBe('fixed');
 
     // playNow a different track cancels radio.
     actions.playNow(t3);
-    expect(state.playback.radioMode).toBe(false);
+    expect(state.playback.continuation?.kind).not.toBe('fixed');
   });
 
   it('does not attach a stale radio mix after a new context is chosen', async () => {
@@ -2946,28 +2972,27 @@ describe('Radio mode', () => {
     pending.resolve([{ id: 'stale-mix', title: 'Stale', channel: 'Radio' }]);
     await starting;
 
-    expect(state.playback.radioMode).toBe(false);
+    expect(state.playback.continuation?.kind).not.toBe('fixed');
     expect(state.playback.queue.map((track) => track.id)).toEqual(['fresh', 'fresh-next']);
   });
 
   it('next/jumpTo keep radio active (navigating within the radio queue)', async () => {
-    const { actions, state } = await loadStore();
-    actions.playFrom([seed, { id: 'mixA', title: 'A', artist: 'x', source: 'preview' }, { id: 'mixB', title: 'B', artist: 'y', source: 'preview' }], 0, { radio: true });
-    expect(state.playback.radioMode).toBe(true);
+    const { actions, state } = await loadStore({ relatedYouTube: mockRelated('mix') });
+    await actions.startRadio(seed);
+    expect(state.playback.continuation?.kind).toBe('fixed');
     actions.jumpTo(1);
-    expect(state.playback.radioMode).toBe(true);
+    expect(state.playback.continuation?.kind).toBe('fixed');
     actions.next();
-    expect(state.playback.radioMode).toBe(true);
+    expect(state.playback.continuation?.kind).toBe('fixed');
   });
 
   it('stopRadio drops the rest of the mix but keeps the current track', async () => {
-    const { actions, state } = await loadStore();
-    actions.playFrom([seed, { id: 'mixA', title: 'A', artist: 'x', source: 'preview' }], 0, { radio: true });
-    expect(state.playback.radioMode).toBe(true);
+    const { actions, state } = await loadStore({ relatedYouTube: mockRelated('mixA') });
+    await actions.startRadio(seed);
+    expect(state.playback.continuation?.kind).toBe('fixed');
     actions.stopRadio();
-    expect(state.playback.radioMode).toBe(false);
-    expect(state.playback.radioLoading).toBe(false);
-    expect(state.playback.radioSeedId).toBeNull();
+    expect(state.playback.continuation?.kind).not.toBe('fixed');
+    expect(state.playback.continuationPlanning).toBe(false);
     expect(state.playback.queue.map((t) => t.id)).toEqual(['seed1']);
   });
 });

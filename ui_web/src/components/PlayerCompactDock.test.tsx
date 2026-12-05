@@ -25,8 +25,6 @@ vi.mock('../stores', async () => {
       } | null,
       volume: 0.8,
       muted: false,
-      radioMode: false,
-      radioLoading: false,
     },
   });
   harness.setState = setState as unknown as (...args: unknown[]) => void;
@@ -48,8 +46,6 @@ beforeEach(() => {
     currentTrack: { id: 'track-1', title: 'Track', artist: 'Artist' },
     volume: 0.8,
     muted: false,
-    radioMode: false,
-    radioLoading: false,
   });
   vi.clearAllMocks();
 });

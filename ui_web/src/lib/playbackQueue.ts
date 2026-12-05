@@ -134,12 +134,12 @@ export function futureEntries(
 export function upcomingQueueEntries(
   queue: readonly PlaybackQueueEntry[] | undefined,
   index: number | undefined,
-  options: { auto: true } | { auto: false; radioMode: boolean },
+  options: { auto: true } | { auto: false; showSuggestions: boolean },
 ): PlaybackQueueEntry[] {
   const upcoming = futureEntries(queue ?? [], index ?? -1);
   if (options.auto) return upcoming;
   return upcoming.filter((entry) =>
-    entry.queueLane === 'manual' || (options.radioMode && entry.queueLane === 'generated'),
+    entry.queueLane === 'manual' || (options.showSuggestions && entry.queueLane === 'generated'),
   );
 }
 

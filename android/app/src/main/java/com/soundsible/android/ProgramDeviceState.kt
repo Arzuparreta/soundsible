@@ -16,7 +16,7 @@ internal object ProgramDeviceState {
     private const val DEVICE_PLAN = "soundsible_device_plan"
     private const val DEVICE_ROUTE = ProgramQueue.ROUTE
     private const val DEVICE_YOUTUBE = "soundsible_device_youtube"
-    data class Restored(val rows: JSONArray, val index: Int, val positionMs: Long, val shuffle: Boolean, val repeat: Int, val workspace: JSONObject? = null, val entries: JSONArray? = null, val radio: JSONObject? = null, val continuationEnabled: Boolean? = null)
+    data class Restored(val rows: JSONArray, val index: Int, val positionMs: Long, val shuffle: Boolean, val repeat: Int, val workspace: JSONObject? = null, val entries: JSONArray? = null, val continuation: MusicContinuation? = null)
     fun track(item: MediaItem): JSONObject {
         val extras = item.mediaMetadata.extras
         val source = extras?.getString(ProgramQueue.SOURCE)
@@ -77,7 +77,7 @@ internal object ProgramDeviceState {
             dj = djLive,
         )
     }
-    fun snapshot(player: Player, radio: RadioProgram? = null, continuationChoice: String? = null): JSONObject? {
+    fun snapshot(player: Player, continuation: MusicContinuation? = null): JSONObject? {
         if (player.mediaItemCount == 0 || player.currentMediaItem?.mediaMetadata?.extras?.getString(ProgramQueue.SOURCE) == "live") return null
         val index = player.currentMediaItemIndex.coerceIn(0, player.mediaItemCount - 1)
         val start = (index - 5).coerceAtLeast(0)
@@ -85,7 +85,7 @@ internal object ProgramDeviceState {
         for (i in start until minOf(player.mediaItemCount, index + 41)) {
             val item = player.getMediaItemAt(i)
             val key = ProgramQueue.key(player, i); val extras = item.mediaMetadata.extras
-            val generated = key in (radio?.generatedKeys() ?: emptySet())
+            val generated = extras?.getBoolean("radioGenerated") == true
             val automatic = extras?.getBoolean("autoplayGenerated") == true
             queue.put(track(item).put("queueId", key).put("queueLane", if (generated || automatic) "generated" else extras?.getString(DEVICE_LANE) ?: "manual")
                 .put("queueSource", if (generated) "radio" else if (automatic) "autoplay" else extras?.getString(DEVICE_SOURCE) ?: "library").apply {
@@ -93,13 +93,10 @@ internal object ProgramDeviceState {
                     if (extras?.containsKey(DEVICE_CONTEXT_INDEX) == true) put("queueContextIndex", extras.getInt(DEVICE_CONTEXT_INDEX))
                 })
         }
-        val radioState = radio?.snapshot() ?: JSONObject().put("active", false).put("seedId", JSONObject.NULL)
-        val fixedSeed = radioState.optJSONObject("seed")
         val session = JSONObject().put("v", 1).put("mode", "now_playing").put("queue", queue).put("index", index - start)
             .put("shuffle", player.shuffleModeEnabled).put("repeat", when (player.repeatMode) { Player.REPEAT_MODE_ALL -> "all"; Player.REPEAT_MODE_ONE -> "one"; else -> "off" })
-            .put("radio", radioState).put("auto", JSONObject.NULL)
-        if (fixedSeed != null) session.put("continuation", JSONObject().put("kind", "fixed").put("seed", fixedSeed))
-        else if (continuationChoice != null) session.put("continuation", JSONObject().put("kind", continuationChoice))
+            .put("radio", MusicContinuation.legacyRadio(continuation)).put("auto", JSONObject.NULL)
+        continuation?.let { session.put("continuation", it.toWire()) }
         return JSONObject().put("track_id", track(player.getMediaItemAt(index)).getString("id")).put("track", track(player.getMediaItemAt(index)))
             .put("position_sec", player.currentPosition.coerceAtLeast(0) / 1000.0).put("is_playing", player.isPlaying)
             .put("live", live(player)).put("session", session)
@@ -110,7 +107,7 @@ internal object ProgramDeviceState {
             val lane = entry.optString("queueLane", "manual"); val source = entry.optString("queueSource", "library")
             require(lane in listOf("manual", "context", "generated") && source.length <= 64)
             putString(DEVICE_LANE, lane); putString(DEVICE_SOURCE, source)
-            if (source == "autoplay" && lane == "generated") putBoolean("autoplayGenerated", true)
+            if (lane == "generated" && source in listOf("autoplay", "radio")) putBoolean("${source}Generated", true)
             entry.optJSONObject("queueContext")?.let { require(it.toString().length <= 16384); putString(DEVICE_CONTEXT, it.toString()) }
             if (entry.has("queueContextIndex")) putInt(DEVICE_CONTEXT_INDEX, entry.optInt("queueContextIndex", 0).coerceIn(0, 1000000))
             entry.optString("youtube_id").takeIf { Regex("^[A-Za-z0-9_-]{11}$").matches(it) }?.let { putString(DEVICE_YOUTUBE, it) }
@@ -186,28 +183,6 @@ internal object ProgramDeviceState {
     }
     fun restoreState(state: JSONObject): Restored? {
         val session = state.optJSONObject("session")
-        val continuation = session?.optJSONObject("continuation")
-        val choice = continuation?.optString("kind")
-        val radio = when (choice) {
-            "fixed" -> {
-                val seed = requireNotNull(continuation).getJSONObject("seed")
-                val id = seed.getString("id")
-                val reference = JSONObject().put("id", id).put("title", seed.optString("title")).put("artist", seed.optString("artist"))
-                    .put("album", seed.optString("album")).put("duration", seed.optDouble("duration", 0.0))
-                val video = seed.optString("youtube_id").takeIf { it.isNotBlank() && it != "null" }
-                if (video != null) reference.put("youtube_id", video)
-                if (seed.optString("source") != "preview" && (video == null || video != id || seed.has("track_id"))) reference.put("track_id", id)
-                seed.optString("discovery_youtube_id").takeIf { it.isNotBlank() && it != "null" }?.let { reference.put("discovery_youtube_id", it) }
-                JSONObject().put("active", true).put("seedId", id).put("seed", reference)
-                    .put("profile", session?.optJSONObject("radio")?.optString("profile", "balanced") ?: "balanced")
-            }
-            "off", "follow" -> null
-            else -> session?.optJSONObject("radio")
-        }
-        if (radio?.optBoolean("active") == true) {
-            require(radio.optString("seedId").isNotBlank() && radio.optString("seedId").length <= 512)
-            require(radio.optString("profile", "balanced") in listOf("familiar", "balanced", "explore"))
-        }
         val workspace = if (session?.optString("mode") == "auto") session.optJSONObject("auto") ?: error("REMOTE_DJ_WORKSPACE_MISSING") else null
         if (workspace != null) {
             require(workspace.toString().length <= 131072)
@@ -225,8 +200,7 @@ internal object ProgramDeviceState {
                 }
                 val index = session.optInt("index", 0).coerceIn(0, rows.length() - 1)
                 return Restored(rows, index, (position * 1000).toLong(), session.optBoolean("shuffle"),
-                    when (session.optString("repeat")) { "all" -> Player.REPEAT_MODE_ALL; "one" -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }, workspace, queue, radio,
-                    when (choice) { "off" -> false; "follow" -> true; else -> null })
+                    when (session.optString("repeat")) { "all" -> Player.REPEAT_MODE_ALL; "one" -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }, workspace, queue, if (workspace == null) MusicContinuation.fromSession(session) else null)
             }
         }
         val track = state.optJSONObject("track") ?: return null

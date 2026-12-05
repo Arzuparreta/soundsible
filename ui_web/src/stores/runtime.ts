@@ -34,7 +34,7 @@ export interface RuntimePorts {
   updateMediaSession: (track: Track | null, reason?: MediaSessionSyncReason, forceMetadata?: boolean) => void;
   programMediaSession: ProgramMediaSession;
   ensureAutoplay: (force?: boolean) => Promise<boolean>;
-  discardFutureAutoplay: () => void;
+  discardFutureSuggestions: (source?: 'autoplay' | 'radio') => void;
   applyVolumeLeveling: (enabled: boolean) => void;
   applyDjMixing: (enabled: boolean) => void;
   clearStallTimer: () => void;
@@ -186,7 +186,7 @@ export function createRuntime(ports: RuntimePorts, lifetime: RuntimeLifetime) {
           setState('playback', 'autoplayEnabled', settings.autoplay_enabled);
           if (!state.playback.continuation) {
             if (settings.autoplay_enabled) queueMicrotask(() => void ports.ensureAutoplay());
-            else ports.discardFutureAutoplay();
+            else ports.discardFutureSuggestions('autoplay');
           }
         }
         // Reconcile the localStorage mirror the store booted from. A ramp

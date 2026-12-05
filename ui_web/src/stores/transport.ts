@@ -12,7 +12,7 @@ import { vibrate } from "../lib/haptics";
 import { isPodcastTrack } from "../lib/track";
 import { queueIdentity, queueIndexOf } from "../lib/queueDiscovery";
 import { GeneratedQueueController } from "../lib/generatedQueue";
-import { fixedContinuation, followsQueue } from '../lib/continuation';
+import { continuationKind, fixedContinuation, type FixedContinuation } from '../lib/continuation';
 import { t as tr } from "../lib/i18n";
 import { ListeningLearning } from "../lib/listeningLearning";
 import { createQueueEntry, defaultContext, futureEntries, isPendingEntry, contextSource, type ContextTrack, type PlaybackContextDescriptor, type PlaybackQueueEntry, type QueueSource } from "../lib/playbackQueue";
@@ -49,8 +49,7 @@ export interface TransportPorts {
   nextEntry: () => PlaybackQueueEntry | undefined;
   enterStarved: () => void;
   resumeFromStarved: () => void;
-  discardFutureAutoplay: () => void;
-  cancelPendingRadio: () => void;
+  discardFutureSuggestions: (source?: 'autoplay' | 'radio') => void;
   confirmNormalMode: (kind: 'podcast' | 'radio', proceed: () => void | Promise<void>) => Promise<void>;
   mixAutoTrackNow: (track: Track) => void;
   abandonContextMatches: (keep?: (queueId: string) => boolean) => void;
@@ -427,7 +426,7 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
     // matters most.
     queueMicrotask(() => {
       void ports.ensureAutoplay();
-      if (state.playback.radioMode || state.autoMode.active) {
+      if (state.playback.continuation?.kind === 'fixed' || state.autoMode.active) {
         void ports.generatedQueue?.ensureRunway();
       }
     });
@@ -679,8 +678,9 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
       ports.actions.next('ended');
       return;
     }
-    const continuousIntent = pb.radioMode ? 'radio' : state.autoMode.active ? 'auto_mode' : null;
-    if (!continuousIntent && !followsQueue(pb.continuation, pb.autoplayEnabled)) {
+    const kind = continuationKind(pb.continuation, pb.autoplayEnabled);
+    const continuousIntent = state.autoMode.active ? 'auto_mode' : kind === 'fixed' ? 'radio' : null;
+    if (!continuousIntent && (kind === 'off' || (pb.currentTrack && isPodcastTrack(pb.currentTrack)))) {
       // The listener turned continuous play off: the end of the queue is the end,
       // and saying "finding more music" would be a lie.
       setState('playback', {
@@ -703,51 +703,47 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
   const listeningLearning = new ListeningLearning((event, payload) => {
     void api.emitDiscoveryEvent(event, payload).catch(lifetime.guard(() => {}));
   });
+  function playContext(
+    tracks: ContextTrack[],
+    i: number,
+    opts?: Parameters<PlayerActions['playFrom']>[2],
+    fixed?: FixedContinuation,
+  ): void {
+    if (!tracks[i] || tracks[i].unavailable) return;
+    i = tracks.slice(0, i).filter(track => !track.unavailable).length;
+    tracks = tracks.filter(track => !track.unavailable);
+    ports.discardFutureSuggestions();
+    if (!fixed && state.autoMode.active) {
+      const selected = tracks[i];
+      if (isPodcastTrack(selected)) {
+        void ports.confirmNormalMode('podcast', () => ports.actions.playFrom(tracks, i, opts));
+      } else {
+        ports.actions.startDjSelection([selected], selected.title);
+      }
+      return;
+    }
+    // A new context owns the continuation from here: matches asked for the old
+    // one, and whatever the idle deck was holding for it, no longer apply.
+    ports.abandonContextMatches();
+    if (ports.stagedEntry) {
+      ports.stagedEntry = null;
+      audioService.clearStaged();
+    }
+    const context = opts?.context ?? defaultContext(tracks);
+    const source: QueueSource = fixed ? 'radio' : contextSource(context.kind);
+    const contextQueue = tracks.map((track, contextIndex) => createQueueEntry(track, 'context', source, context, contextIndex));
+    const preservedManual = opts?.preserveManual === false ? [] : futureEntries(state.playback.queue, state.playback.index, 'manual');
+    const queue = [...contextQueue.slice(0, i + 1), ...preservedManual, ...contextQueue.slice(i + 1)];
+    setState('playback', {
+      queue,
+      shuffle: opts?.shuffled === true,
+      continuation: fixed ?? null,
+    });
+    loadIndex(i, { positionSec: opts?.positionSec });
+  }
+
   const domainActions = {
-    playFrom(tracks: ContextTrack[], i: number, opts?: {
-      radio?: boolean;
-      context?: PlaybackContextDescriptor;
-      shuffled?: boolean;
-      preserveManual?: boolean;
-      positionSec?: number;
-    }): void {
-      if (!tracks[i] || tracks[i].unavailable) return;
-      i = tracks.slice(0, i).filter(track => !track.unavailable).length;
-      tracks = tracks.filter(track => !track.unavailable);
-      ports.discardFutureAutoplay();
-      const isRadio = opts?.radio === true;
-      if (!isRadio) ports.cancelPendingRadio();
-      if (!isRadio && state.autoMode.active) {
-        const selected = tracks[i];
-        if (isPodcastTrack(selected)) {
-          void ports.confirmNormalMode('podcast', () => ports.actions.playFrom(tracks, i, opts));
-        } else {
-          ports.actions.startDjSelection([selected], selected.title);
-        }
-        return;
-      }
-      // A new context owns the continuation from here: matches asked for the old
-      // one, and whatever the idle deck was holding for it, no longer apply.
-      ports.abandonContextMatches();
-      if (ports.stagedEntry) {
-        ports.stagedEntry = null;
-        audioService.clearStaged();
-      }
-      const context = opts?.context ?? defaultContext(tracks);
-      const source: QueueSource = isRadio ? 'radio' : contextSource(context.kind);
-      const contextQueue = tracks.map((track, contextIndex) => createQueueEntry(track, 'context', source, context, contextIndex));
-      const preservedManual = opts?.preserveManual === false ? [] : futureEntries(state.playback.queue, state.playback.index, 'manual');
-      const queue = [...contextQueue.slice(0, i + 1), ...preservedManual, ...contextQueue.slice(i + 1)];
-      setState('playback', {
-        queue,
-        shuffle: opts?.shuffled === true,
-        radioMode: isRadio,
-        radioLoading: isRadio ? state.playback.radioLoading : false,
-        radioSeedId: isRadio ? tracks[i]?.id ?? null : null,
-        continuation: isRadio ? fixedContinuation(tracks[i]) : null,
-      });
-      loadIndex(i, { positionSec: opts?.positionSec });
-    },
+    playFrom: playContext,
     playTrack(track: Track): void {
       ports.actions.playFrom([track], 0);
     },
@@ -896,11 +892,8 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
         phase: 'idle',
         currentTime: 0,
         duration: 0,
-        radioMode: false,
-        radioLoading: false,
-        radioSeedId: null,
         continuation: null,
-        autoplayLoading: false
+        continuationPlanning: false
       });
       ports.releasePreparation();
       setState('autoMode', {
@@ -1011,7 +1004,7 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
     },
     cycleRepeat(): void {
       const next: RepeatMode = state.playback.repeat === 'off' ? 'all' : state.playback.repeat === 'all' ? 'one' : 'off';
-      if (next !== 'off') ports.discardFutureAutoplay();
+      if (next !== 'off') ports.discardFutureSuggestions('autoplay');
       setState('playback', 'repeat', next);
       if (next === 'off') queueMicrotask(() => void ports.ensureAutoplay());
     },
@@ -1069,6 +1062,7 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
       return startSettled;
     },
     actions: domainActions,
+    startFixedSelection: (seed: Track) => playContext([seed], 0, undefined, fixedContinuation(seed)),
     get runWhenAudible() {
       return runWhenAudible;
     },

@@ -27,8 +27,6 @@ const { actions, setNowPlayingOpen, state } = vi.hoisted(() => ({
       loadError: '',
       volume: 0.8,
       muted: false,
-      radioMode: true,
-      radioLoading: false,
     },
   },
 }));

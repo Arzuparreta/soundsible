@@ -1,0 +1,30 @@
+.control {
+  min-width: 0;
+  gap: var(--space-xs);
+  border-radius: var(--radius-full);
+}
+
+.icon,
+.chevron,
+.label {
+  flex: none;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+}
+
+.value,
+.status {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-secondary);
+  font-weight: var(--fw-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  font-size: var(--text-caption);
+}

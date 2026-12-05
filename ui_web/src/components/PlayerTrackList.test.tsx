@@ -132,36 +132,6 @@ describe('continuation cards', () => {
     expect(container.querySelector('[data-card-expand]')).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('keeps a switched-off card quiet but fully operable', () => {
-    const [enabled, setEnabled] = createSignal(false);
-    const onChange = vi.fn(() => setEnabled(!enabled()));
-    const { container } = list(() => [{
-      id: 'continuation',
-      entries: [],
-      cards: [{
-        id: 'autoplay',
-        title: 'Autoplay',
-        detail: enabled() ? 'On' : 'Off',
-        seed: 'autoplay',
-        dimmed: !enabled(),
-        toggle: { label: 'Autoplay', checked: enabled(), onChange },
-      }],
-    }]);
-    const card = container.querySelector('[data-queue-card="autoplay"]')!;
-    expect(card.querySelector('[aria-expanded]')).toBeNull();
-    const toggle = screen.getByRole('switch', { name: 'Autoplay' });
-    expect(card).toHaveAttribute('data-dimmed');
-    expect(toggle).toHaveAttribute('aria-checked', 'false');
-    expect(toggle).not.toBeDisabled();
-    expect(screen.getByText('Off')).toBeInTheDocument();
-
-    fireEvent.click(toggle);
-    expect(onChange).toHaveBeenCalledOnce();
-    expect(screen.getByRole('switch', { name: 'Autoplay' })).toHaveAttribute('aria-checked', 'true');
-    expect(container.querySelector('[data-queue-card="autoplay"]')).not.toHaveAttribute('data-dimmed');
-    expect(screen.getByText('On')).toBeInTheDocument();
-  });
-
   it('leaves the phone row its name: holding the card opens its menu', () => {
     vi.useFakeTimers();
     try {

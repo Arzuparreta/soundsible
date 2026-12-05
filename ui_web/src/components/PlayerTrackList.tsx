@@ -6,7 +6,7 @@ import { MusicListRow } from './MusicListRow';
 import Button from './Button';
 import { CollectionRows } from './CollectionView';
 import { ArtworkSurface } from '../design/Artwork';
-import { IconButton } from '../design/Control';
+import { Control } from '../design/Control';
 import { openContextMenu } from '../lib/contextMenu';
 import { coverStyle } from '../lib/cover';
 import { t } from '../lib/i18n';
@@ -55,15 +55,7 @@ export interface PlayerTrackListEntry {
   onCarry?: () => void;
 }
 
-/**
- * Something the list continues into that is not a song of its own — the
- * collection the music was played from, or Autoplay.
- *
- * Drawn in the rows' language (artwork, a name, what it is, a menu) so it reads
- * as part of the same list, but it is never numbered, reordered or played as a
- * row: activating it expands a collection's upcoming songs, or opens the page
- * of one too large to read in the queue.
- */
+/** A finite collection in the queue. Its upcoming songs may expand inline. */
 export interface PlayerTrackListCard {
   id: string;
   title: string;
@@ -73,27 +65,19 @@ export interface PlayerTrackListCard {
   cover?: string;
   /** Drawn over the seeded gradient when there is no artwork. */
   glyph?: JSX.Element;
-  /** Present but switched off: drawn quieter, and every control on it still
-   * works exactly as it does when it is on. */
-  dimmed?: boolean;
-  /** The collection's upcoming songs, built only as far as the card shows
-   * them. Undefined for what does not expand: generators such as Autoplay, and
-   * collections that open their page instead. */
+  /** The collection's upcoming songs, built only as far as the card shows them. */
   songs?: { count: number; rows: (limit: number) => PlayerTrackListEntry[] };
   onOpen?: () => void;
   openLabel?: string;
   menu?: () => MenuAction[];
   remove?: { label: string; onSelect: () => void };
-  toggle?: { label: string; checked: boolean; onChange: () => void };
 }
 
 export interface PlayerTrackListSection {
   id: string;
   label?: string;
-  /** What the label means, for the hover of anyone the label alone leaves
-   * guessing. */
-  hint?: string;
   count?: number;
+  action?: TrackListActionProps;
   entries: PlayerTrackListEntry[];
   /** Drawn instead of rows. A section of cards keeps its full height: it is
    * the lanes of songs above it that give way and scroll. */
@@ -107,7 +91,7 @@ const sectionHasContent = (section: PlayerTrackListSection) =>
  * lanes at once cannot squeeze each other down to a sliver. */
 const LANE_FLOOR_ROWS = 3;
 
-export interface PlayerTrackListHeadAction {
+interface TrackListActionProps {
   label: string;
   title?: string;
   disabled?: boolean;
@@ -123,7 +107,7 @@ export function PlayerTrackList(props: {
   /** Plain copy for ordinary empty queues, or a richer status when emptiness
    * itself is a live state such as the DJ building its first route. */
   empty: JSX.Element;
-  headAction?: PlayerTrackListHeadAction | PlayerTrackListHeadAction[];
+  headerActions?: JSX.Element;
   /** Something dropped on the header. */
   onDrop?: (event: DragEvent) => void;
   /** A row of this list dragged to the seam nearest the pointer, within the
@@ -137,10 +121,6 @@ export function PlayerTrackList(props: {
   placing?: boolean;
   setScrollerRef?: (element: HTMLDivElement) => void;
 }) {
-  const headActions = () => {
-    const action = props.headAction;
-    return action ? (Array.isArray(action) ? action : [action]) : [];
-  };
   const [slot, setSlot] = createSignal<DropSlot | null>(null);
   const [dragging, setDragging] = createSignal(false);
   // Sections rebuild their entry objects when the queue moves. Editing belongs
@@ -250,23 +230,9 @@ export function PlayerTrackList(props: {
           <h2>{props.title}</h2>
           <span class={styles.count}>{props.count}</span>
         </span>
-        <Show when={headActions().length}>
-          <span class={styles.headActions}>
-            <For each={headActions()}>
-              {(action) => (
-                <button
-                  class={styles.headAction}
-                  type="button"
-                  title={action.title}
-                  disabled={action.disabled}
-                  onClick={action.onClick}
-                >
-                  {action.label}
-                </button>
-              )}
-            </For>
-          </span>
-        </Show>
+        <div class={styles.headActions}>
+          {props.headerActions}
+        </div>
       </header>
       <div
         class={styles.rows}
@@ -330,11 +296,14 @@ export function PlayerTrackList(props: {
                   data-section={section().id}
                 >
                   <Show when={section().label}>
-                    <div class={styles.sectionHead} title={section().hint}>
-                      <span>{section().label}</span>
-                      <Show when={section().count !== undefined}>
-                        <span class={styles.sectionCount}>{section().count}</span>
-                      </Show>
+                    <div class={styles.sectionHead}>
+                      <span class={styles.sectionHeading}>
+                        <span>{section().label}</span>
+                        <Show when={section().count !== undefined}>
+                          <span class={styles.sectionCount}>{section().count}</span>
+                        </Show>
+                      </span>
+                      <Show when={section().action}>{action => <TrackListAction {...action()} />}</Show>
                     </div>
                   </Show>
                   <Show when={section().cards?.length} fallback={
@@ -380,6 +349,15 @@ export function PlayerTrackList(props: {
         </Show>
       </div>
     </div>
+  );
+}
+
+export function TrackListAction(props: TrackListActionProps) {
+  return (
+    <Control class={styles.headAction} title={props.title}
+      disabled={props.disabled} onClick={() => props.onClick()}>
+      {props.label}
+    </Control>
   );
 }
 
@@ -453,7 +431,6 @@ function PlayerTrackListCardRow(props: { card: PlayerTrackListCard;
     <div
       class={styles.card}
       data-queue-card={props.card.id}
-      data-dimmed={props.card.dimmed ? '' : undefined}
       data-mobile={playerCompact() ? '' : undefined}
       onContextMenu={(event) => {
         if (!props.card.menu) return;
@@ -462,7 +439,7 @@ function PlayerTrackListCardRow(props: { card: PlayerTrackListCard;
       }}
     >
       <div class={styles.cardMain}>
-        <Show when={expandable() || props.card.onOpen || (props.card.menu && !props.card.toggle)}>
+        <Show when={expandable() || props.card.onOpen || props.card.menu}>
           <button
             class={styles.playButton}
             type="button"
@@ -491,26 +468,6 @@ function PlayerTrackListCardRow(props: { card: PlayerTrackListCard;
         </span>
       </div>
       <span class={styles.cardControls}>
-        <Show when={props.card.toggle}>
-          {(toggle) => (
-            <button
-              type="button"
-              class={styles.switch}
-              role="switch"
-              aria-checked={toggle().checked}
-              aria-label={toggle().label}
-              data-pressable
-              onClick={() => toggle().onChange()}
-            >
-              <span class={styles.knob} />
-            </button>
-          )}
-        </Show>
-        <Show when={props.card.toggle && props.card.menu}>
-          <IconButton class={styles.cardExpand} label={label()} aria-haspopup="dialog" onClick={openMenu}>
-            <MoreIcon size={16} />
-          </IconButton>
-        </Show>
         <Show when={expandable()}>
           <button class={styles.cardExpand} type="button" aria-label={label()} aria-expanded={expanded()} aria-controls={contentsId} onClick={props.onToggle}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style={{ transform: expanded() ? 'rotate(180deg)' : undefined }}><path d="m6 9 6 6 6-6" /></svg>

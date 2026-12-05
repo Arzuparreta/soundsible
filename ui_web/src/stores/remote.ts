@@ -95,12 +95,9 @@ export function projectPlayback(h: HeldState | null, offline: boolean, volume?: 
     repeat: session?.repeat ?? 'off',
     volume: volume ?? live?.volume?.level ?? 1,
     muted: live?.volume?.muted ?? false,
-    radioMode: session?.radio.active ?? false,
-    radioLoading: false,
-    radioSeedId: session?.radio.seedId ?? null,
     autoplayEnabled: false,
     continuation: session?.continuation ?? null,
-    autoplayLoading: false,
+    continuationPlanning: false,
     volumeLeveling: false,
     djMixing: live?.dj?.mixing ?? false,
   };
@@ -241,7 +238,7 @@ export function remoteActionsFor(local: PlayerActions): PlayerActions {
     enqueue: track => send('queue.add', { track: prepareRemoteTrack(track), at: 'end' }),
     startRadio: async seed => { await sendCommand('radio.start', { track: prepareRemoteTrack(seed) }); },
     stopRadio: () => send('radio.stop'),
-    setContinuation: (enabled) => { if (!enabled) send('radio.stop'); },
+    setContinuation: (choice) => { if (choice.kind === 'off') send('radio.stop'); },
     startDjSelection: (tracks, label) => {
       if (!music(tracks).length) return false;
       void dj('dj.start', tracks, label);

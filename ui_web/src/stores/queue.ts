@@ -110,18 +110,20 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
     };
     audioService.stage(stagedEntry.url, ports.levelFor(next));
   }
-  function discardFutureAutoplay(): void {
-    ports.generatedQueue?.stop('autoplay');
+  function discardFutureSuggestions(source?: 'autoplay' | 'radio'): void {
+    const intent = ports.generatedQueue?.activeIntent();
+    if (intent === 'autoplay' || intent === 'radio') {
+      if (!source || source === intent) ports.generatedQueue?.stop(intent);
+    }
     const pb = state.playback;
-    const queue = pb.queue.filter((entry, index) => index <= pb.index || !(entry.queueLane === 'generated' && entry.queueSource === 'autoplay'));
-    setState('playback', {
-      queue,
-      autoplayLoading: false
+    const queue = pb.queue.filter((entry, index) => {
+      if (index <= pb.index || entry.queueLane !== 'generated') return true;
+      return source ? entry.queueSource !== source : entry.queueSource !== 'autoplay' && entry.queueSource !== 'radio';
     });
-    updateUpcomingPreparation();
-  }
-  function cancelPendingRadio(): void {
-    ports.generatedQueue?.stop('radio');
+    if (queue.length !== pb.queue.length) {
+      setState('playback', 'queue', queue);
+      updateUpcomingPreparation();
+    }
   }
   const CONTEXT_MATCH_AHEAD = 3;
   const contextMatches = new Map<string, {
@@ -224,7 +226,7 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
         ports.actions.playTrack(track);
         return;
       }
-      discardFutureAutoplay();
+      discardFutureSuggestions('autoplay');
       const at = manualInsertIndex(state.playback.queue, ports.insertionFloor(), 'last');
       const entry = createQueueEntry(track, 'manual', 'add_to_queue');
       setState('playback', 'queue', q => [...q.slice(0, at), entry, ...q.slice(at)]);
@@ -241,7 +243,7 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
         ports.actions.playTrack(track);
         return;
       }
-      discardFutureAutoplay();
+      discardFutureSuggestions('autoplay');
       // Never in front of a handoff that is already loaded and cued.
       const at = ports.insertionFloor() + 1;
       const entry = createQueueEntry(track, 'manual', 'play_next');
@@ -275,7 +277,7 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
       setState('playback', 'queue', next);
       if (i < pb.index) setState('playback', 'index', pb.index - 1);
       prefetchUpcoming();
-      if (state.playback.radioMode || state.autoMode.active) {
+      if (state.playback.continuation?.kind === 'fixed' || state.autoMode.active) {
         void ports.generatedQueue?.ensureRunway();
       }
     },
@@ -383,8 +385,7 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
     },
     prefetchUpcoming,
     nextEntry,
-    discardFutureAutoplay,
-    cancelPendingRadio,
+    discardFutureSuggestions,
     abandonContextMatches,
     repeatCycle,
     updateUpcomingPreparation,

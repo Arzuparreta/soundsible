@@ -244,14 +244,13 @@ finishes and the most recent selection is mixed next.
 
 | Mode | Best for | What you control |
 | --- | --- | --- |
-| **Keep playing similar music** | Follow the end of the queue, or play music related to a song you choose | Turn it on or off in the queue, or open a song's menu and choose **Play and continue with similar music** |
+| **Autoplay** | Keep listening after the queue ends | Choose **Off**, **Follow queue**, or **Similar to this song** from the queue header |
 | **DJ** | A continuous set with deliberate transitions | Session influences, route, exact requests, and transitions |
 
-The queue shows whether suggestions follow the queue or stay similar to the
-selected song. Use its options to return to following the queue. Turning
-suggestions off keeps the song playing and preserves your requests. Set
-**Keep playing similar music by default** in Settings to choose how new
-playback sessions begin.
+Changing Autoplay keeps your place, requests, and remaining collection. If you
+want to start from a different song, open its menu and choose **Play similar
+music**. Set **Keep playing similar music by default** in Settings to choose
+how new playback sessions begin.
 
 DJ explores the active influences together with the last four automatic songs
 that actually started playing in the current direction. A pending recommendation

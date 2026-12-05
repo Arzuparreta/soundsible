@@ -18,8 +18,7 @@ export interface PodcastsPorts {
   activeAttempt: PlaybackAttempt | null;
   confirmNormalMode: (kind: 'podcast' | 'radio', proceed: () => void | Promise<void>) => Promise<void>;
   actions: Pick<PlayerActions, 'loadDownloads' | 'playEpisode'>;
-  discardFutureAutoplay: () => void;
-  cancelPendingRadio: () => void;
+  discardFutureSuggestions: (source?: 'autoplay' | 'radio') => void;
   userPlaybackStartedThisSession: boolean;
   beginLoad: () => number;
   releasePreparation: () => void;
@@ -56,8 +55,7 @@ export function createPodcasts(ports: PodcastsPorts, lifetime: RuntimeLifetime) 
         }
         return;
       }
-      ports.discardFutureAutoplay();
-      ports.cancelPendingRadio();
+      ports.discardFutureSuggestions();
       const track = podcastEpisodeToTrack(ep, showTitle, feedId, showImage);
       // Tapping the same episode again while its token is still being minted must
       // not mint a second one.
@@ -84,9 +82,6 @@ export function createPodcasts(ports: PodcastsPorts, lifetime: RuntimeLifetime) 
         phase: 'loading',
         currentTime: 0,
         duration: 0,
-        radioMode: false,
-        radioLoading: false,
-        radioSeedId: null,
         continuation: null,
       });
       ports.updateMediaSession(track);

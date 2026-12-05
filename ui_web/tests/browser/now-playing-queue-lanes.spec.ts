@@ -7,9 +7,8 @@ import { showPlayerPanel } from './playerPanels';
 
 /**
  * The queue shows what the listener decided — the song playing and the songs
- * they asked for — and then what the music continues into, as cards: the
- * collection it was played from, and Autoplay. A library of 320 songs used to
- * pour 319 rows into the queue; it is one card now.
+ * they asked for — and then the finite collection as one card. Autoplay stays
+ * in the queue header while songs scroll.
  */
 
 const newest = TRACKS[319];
@@ -67,18 +66,14 @@ test('the library continues as one card, not as a row per song', async ({ page }
   await expect(context).toContainText('Tu biblioteca');
   await expect(context.locator('[data-card-detail]')).toHaveText('Biblioteca · 319 pistas');
 
-  // Autoplay is there too, off in this account, and says so in words.
-  const autoplay = queue.locator('[data-queue-card="continuation"]');
-  await expect(autoplay).toHaveAttribute('data-dimmed', '');
-  await expect(autoplay.locator('[data-card-detail]')).toHaveText('Termina al acabar la cola');
-  await expect(autoplay.getByRole('switch', { name: 'Seguir con música similar' })).toHaveAttribute('aria-checked', 'false');
+  await expect(queue.getByRole('button', { name: 'Autoplay · Desactivado' })).toBeVisible();
 
   const violations = await new AxeBuilder({ page }).include('[data-now-playing-tile="queue"]').analyze();
   expect(violations.violations).toEqual([]);
 });
 
 test('removing the context keeps the song and lets its continuation be turned on for this session', async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 0) < 1024, 'desktop controls; the phone reaches them from the card menu');
+  test.skip((page.viewportSize()?.width ?? 0) < 1024, 'keyboard regression for the desktop popover');
   const settings: unknown[] = [];
   await page.route((url) => url.pathname === '/api/discovery/settings', async (route) => {
     if (route.request().method() !== 'GET') settings.push(route.request().postDataJSON());
@@ -91,13 +86,46 @@ test('removing the context keeps the song and lets its continuation be turned on
   await expect(queue.locator('[data-player-mini-header]')).toContainText('Canción de biblioteca 320');
   await expect(queue.locator('[data-drag-row]')).toHaveCount(0);
 
-  // Keyboard, not pointer: the switch is a real control even while dimmed.
-  const toggle = queue.getByRole('switch', { name: 'Seguir con música similar' });
-  await toggle.focus();
+  const autoplay = queue.locator('[data-queue-autoplay]');
+  await autoplay.focus();
   await page.keyboard.press('Enter');
-  await expect(toggle).toHaveAttribute('aria-checked', 'true');
-  await expect(queue.locator('[data-queue-card="continuation"]')).not.toHaveAttribute('data-dimmed', '');
+  const menu = page.getByRole('menu', { name: 'Autoplay' });
+  const off = menu.getByRole('menuitemradio', { name: 'Desactivado' });
+  await expect(off).toBeFocused();
+  await expect(off).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('menuitemradio', { name: 'Seguir la cola' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(autoplay).toHaveAccessibleName('Autoplay · Seguir la cola');
+  await expect(autoplay).toBeFocused();
   expect(settings).toEqual([]);
+});
+
+test('pinning the playing song from Autoplay keeps the collection and requests', async ({ page, isMobile }) => {
+  const queue = await restoreLongQueue(page, PLAYLIST);
+  const autoplay = queue.locator('[data-queue-autoplay]');
+  const requests = queue.locator('[data-section="manual"] [data-drag-row]');
+  const firstRequest = await requests.first().getAttribute('data-drag-row');
+  const options = page.getByRole(isMobile ? 'dialog' : 'menu', { name: 'Autoplay' });
+  const option = (name: string) => options.getByRole(isMobile ? 'button' : 'menuitemradio', { name, exact: true });
+
+  await autoplay.click();
+  await option('Similares a esta canción').click();
+  await expect(autoplay).toHaveAccessibleName('Autoplay · Similares a Canción de biblioteca 320');
+  await expect.poll(() => queue.getByRole('heading', { name: 'En cola' })
+    .evaluate(heading => heading.scrollWidth - heading.clientWidth)).toBe(0);
+  await expect(queue.locator('[data-queue-card="context"]')).toContainText('Viaje');
+  await expect(requests.first()).toHaveAttribute('data-drag-row', firstRequest!);
+  await expect(page.locator('[data-omni-player]')).toContainText('Canción de biblioteca 320');
+
+  await autoplay.click();
+  await expect(option('Similares a Canción de biblioteca 320')).toHaveAttribute(isMobile ? 'aria-pressed' : 'aria-checked', 'true');
+  const audit = await new AxeBuilder({ page }).include(isMobile ? '[role="dialog"]' : '[role="menu"]').analyze();
+  expect(audit.violations).toEqual([]);
+  await option('Desactivado').click();
+  await expect(autoplay).toHaveAccessibleName('Autoplay · Desactivado');
+  await expect(queue.locator('[data-queue-card="context"]')).toContainText('Viaje');
+  await expect(requests.first()).toHaveAttribute('data-drag-row', firstRequest!);
 });
 
 test('expanding the collection keeps the player open and exposes the real queue order', async ({ page, isMobile }) => {
@@ -127,7 +155,6 @@ test('expanding the collection keeps the player open and exposes the real queue 
   await expect(queue.locator('[data-card-songs]')).toBeVisible();
   await card.locator('button[aria-expanded]').last().click();
   await expect(queue.locator('[data-card-songs]')).toHaveCount(0);
-  await expect(queue.locator('[data-queue-card="continuation"] [aria-expanded]')).toHaveCount(0);
 });
 
 test('a request dragged with the mouse shows where it will land and lands there', async ({ page, isMobile }) => {
@@ -272,7 +299,7 @@ test('section labels never land on top of each other', async ({ page }) => {
     .toBeGreaterThan(40);
   // However long the requests get, the continuation stays in sight.
   await expect(queue.locator('[data-queue-card="context"]')).toBeInViewport();
-  await expect(queue.locator('[data-queue-card="continuation"]')).toBeInViewport();
+  await expect(queue.locator('[data-queue-autoplay]')).toBeInViewport();
 });
 
 test('NORMAL queue scrolls vertically without sideways drift at every interface size', async ({ page, isMobile }) => {

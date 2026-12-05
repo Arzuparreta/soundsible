@@ -49,8 +49,6 @@ function offer(active: boolean): RemotePlaybackState {
       index: 0,
       shuffle: false,
       repeat: 'off',
-      radioMode: false,
-      radioSeedId: null,
       auto: { ...auto, active },
     }),
   };

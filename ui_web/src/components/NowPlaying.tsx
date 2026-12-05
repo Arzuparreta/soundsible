@@ -1,10 +1,9 @@
-import { hasPlayerFeature } from '../lib/playerPlatform';
 import { openPlaylistPicker } from './PlaylistPicker';
 import { openMetadataEditor } from './MetadataEditor';
 import { openPlayOnDevice } from './DeviceSheet';
 import { navigateMusic, trackMusic } from '../lib/musicNavigation';
 import { buildTrackMenu } from './trackActions';
-import { menuIcons, SimilarMusicIcon } from './icons';
+import { menuIcons } from './icons';
 import { savedFromTrack } from '../lib/saved';
 import { createEffect, createSignal, onCleanup, Show } from 'solid-js';
 import { createActivityMemo } from '../lib/activityMemo';
@@ -22,14 +21,14 @@ import {
 import { contextContinuation, futureEntries, sameQueueSection, upcomingQueueEntries, type PlaybackContextKind, type PlaybackQueueEntry } from '../lib/playbackQueue';
 import { contextDestination } from '../lib/playbackContext';
 import { dropIndex, type DropSlot } from '../lib/dragReorder';
-import { isPodcastTrack } from '../lib/track';
 import { trackCount } from '../lib/format';
 import { t } from '../lib/i18n';
-import { followsQueue } from '../lib/continuation';
+import { QueueAutoplay } from './QueueAutoplay';
 import { PlayerStage } from './PlayerStage';
 import { PlayerMiniHeader } from './PlayerMiniHeader';
 import {
   PlayerTrackList,
+  TrackListAction,
   type PlayerTrackListCard,
   type PlayerTrackListEntry,
   type PlayerTrackListSection,
@@ -91,20 +90,18 @@ export function NowPlaying(props: {
     queueActive,
     () => upcomingQueueEntries(player().playback.queue, player().playback.index, {
       auto: false,
-      radioMode: Boolean(player().playback.radioMode),
+      showSuggestions: player().playback.continuation?.kind === 'fixed',
     }),
     [],
-    () => [player().playback.radioMode, player().playback.queue, player().playback.index],
+    () => [player().playback.continuation?.kind, player().playback.queue, player().playback.index],
   );
   const manualQueue = () => upcomingList().filter((entry) => entry.queueLane === 'manual');
-  const generatedQueue = () => futureEntries(player().playback.queue, player().playback.index, 'generated');
-  const continuation = createActivityMemo(
+  const suggestedQueue = () => upcomingList().filter(entry => entry.queueLane === 'generated');
+  const queuedContext = createActivityMemo(
     queueActive,
-    () => player().playback.radioMode
-      ? null
-      : contextContinuation(player().playback.queue, player().playback.index, player().playback.repeat === 'all'),
+    () => contextContinuation(player().playback.queue, player().playback.index, player().playback.repeat === 'all'),
     null,
-    () => [player().playback.radioMode, player().playback.queue, player().playback.index, player().playback.repeat],
+    () => [player().playback.queue, player().playback.index, player().playback.repeat],
   );
   // The two minimums and the seam between them fit a 1024px window.
   const panelMinimum: Record<NowPlayingPanelId, number> = { stage: 330, queue: 280 };
@@ -206,7 +203,7 @@ export function NowPlaying(props: {
    * What only changes its wording — shuffle, repeat — is read by the card
    * itself, so flipping it does not rebuild the lanes around it. */
   const contextCard = (): PlayerTrackListCard | null => {
-    const next = continuation();
+    const next = queuedContext();
     if (!next) return null;
     const { context, remaining } = next;
     const title = context.label || t('nowPlaying.contextUntitled');
@@ -245,41 +242,6 @@ export function NowPlaying(props: {
     };
   };
 
-  const continuationCard = (): PlayerTrackListCard | null => {
-    const view = player();
-    const pb = view.playback;
-    const current = pb.currentTrack;
-    const canFollow = !view.remote && hasPlayerFeature('autoplay');
-    if (!current || isPodcastTrack(current) || (!canFollow && !pb.radioMode)) return null;
-    const label = t('nowPlaying.autoplayQueue');
-    const enabled = () => pb.radioMode || followsQueue(pb.continuation, pb.autoplayEnabled);
-    const seedTitle = () => pb.continuation?.kind === 'fixed' ? pb.continuation.seed.title
-      : pb.queue.find(entry => entry.id === pb.radioSeedId)?.title;
-    return {
-      id: 'continuation',
-      title: label,
-      get detail() {
-        if (!enabled()) return t('nowPlaying.autoplayOff');
-        const title = seedTitle();
-        if (pb.radioMode && title) return t('nowPlaying.similarTo', { title });
-        return pb.radioLoading || pb.autoplayLoading ? t('nowPlaying.autoplayPreparing') : t('nowPlaying.autoplayOn');
-      },
-      seed: 'continuation',
-      glyph: <SimilarMusicIcon />,
-      get dimmed() { return !enabled(); },
-      get toggle() {
-        if (!canFollow && !view.can('radio.stop')) return undefined;
-        return { label, checked: enabled(), onChange: () => view.actions.setContinuation(!enabled()) };
-      },
-      get menu() {
-        return canFollow && pb.radioMode ? () => [{
-          icon: menuIcons.queue(), label: t('nowPlaying.followQueue'), onSelect: () => view.actions.setContinuation(true),
-        }] : undefined;
-      },
-      openLabel: t('nowPlaying.continuationOptions'),
-    };
-  };
-
   // Compact layouts show the sounding song in the sticky mini-player above the
   // queue instead of repeating a static "Now playing" row inside the list.
   const showCurrentRow = () => !playerCompact();
@@ -294,30 +256,29 @@ export function NowPlaying(props: {
       sections.push({
         id: 'current',
         label: t('nowPlaying.nowPlayingSection'),
-        hint: t('nowPlaying.laneHintCurrent'),
         entries: [queueRow(current, undefined, true)],
       });
     }
     sections.push({
       id: 'manual',
       label: t('nowPlaying.manualQueue'),
-      hint: t('nowPlaying.laneHintManual'),
       count: manualQueue().length,
+      action: !player().remote || player().can('queue.remove')
+        ? { label: t('nowPlaying.clearManualQueue'), onClick: () => player().actions.clearManualQueue() }
+        : undefined,
       entries: manualQueue().map((entry, index) => queueRow(entry, index + 1)),
     });
-    const cards = [contextCard(), continuationCard()].filter((card): card is PlayerTrackListCard => card !== null);
+    const card = contextCard();
     sections.push({
       id: 'continuation',
       label: t('nowPlaying.continuationSection'),
-      hint: t('nowPlaying.laneHintContinuation'),
       entries: [],
-      cards,
+      cards: card ? [card] : undefined,
     });
-    const generated = generatedQueue();
+    const generated = suggestedQueue();
     sections.push({
       id: 'generated',
       label: t('nowPlaying.radioQueue'),
-      hint: t('nowPlaying.laneHintRadio'),
       count: generated.length,
       entries: generated.map((entry, index) => queueRow(entry, index + 1)),
     });
@@ -326,8 +287,8 @@ export function NowPlaying(props: {
     showCurrentRow(),
     currentQueueEntry(),
     upcomingList(),
-    continuation(),
-    player().playback.radioMode,
+    queuedContext(),
+    player().remote,
     player().playback.currentTrack,
   ]);
 
@@ -373,14 +334,12 @@ export function NowPlaying(props: {
                       virtualize
                       empty={t('nowPlaying.queueEmpty')}
                       onReorder={reorderQueue}
-                      headAction={[
-                        ...(hostSession() ? [{ label: t('live.chat'), onClick: () => setQueueView('chat') }] : []),
-                        {
-                          label: t('nowPlaying.clearManualQueue'),
-                          disabled: manualQueue().length === 0,
-                          onClick: () => player().actions.clearManualQueue(),
-                        },
-                      ]}
+                      headerActions={<>
+                        <QueueAutoplay />
+                        <Show when={hostSession()}>
+                          <TrackListAction label={t('live.chat')} onClick={() => setQueueView('chat')} />
+                        </Show>
+                      </>}
                       setScrollerRef={(element) => { desktopQueueEl = element; }}
                     />
                   }>

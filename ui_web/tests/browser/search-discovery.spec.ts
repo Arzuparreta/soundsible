@@ -335,7 +335,7 @@ test('refresh control triggers rotation request and labels singles and EPs', asy
   expect(audit.violations).toEqual([]);
 });
 
-test('unresolved Deezer Discover rows expose reason, immediate dismissal with Undo, and Play and continue with similar music', async ({ page }, info) => {
+test('unresolved Deezer Discover rows expose reason, immediate dismissal with Undo, and Play similar music', async ({ page }, info) => {
   const feedbackPayloads: Array<Record<string, unknown>> = [];
   let undoCount = 0;
   let resolveCount = 0;
@@ -418,7 +418,7 @@ test('unresolved Deezer Discover rows expose reason, immediate dismissal with Un
   const menu = page.getByRole(menuContainerRole);
   await expect(menu).toBeVisible();
   await expect(menu.getByText('Conexión de tu grafo musical')).toBeVisible();
-  await expect(menu.getByRole(itemRole, { name: 'Reproducir y seguir con similares' })).toBeVisible();
+  await expect(menu.getByRole(itemRole, { name: 'Reproducir música similar' })).toBeVisible();
   await menu.getByRole(itemRole, { name: 'No me interesa' }).click();
 
   await expect(firstRowTitle).toHaveCount(0);
@@ -441,7 +441,7 @@ test('unresolved Deezer Discover rows expose reason, immediate dismissal with Un
   await home.getByRole('button', { name: 'Más opciones: Canción Deezer', exact: true }).click();
   const reopened = page.getByRole(menuContainerRole);
   const preRadioResolveCount = resolveCount;
-  await reopened.getByRole(itemRole, { name: 'Reproducir y seguir con similares' }).click();
+  await reopened.getByRole(itemRole, { name: 'Reproducir música similar' }).click();
   await expect.poll(() => resolveCount - preRadioResolveCount).toBe(1);
   await expect.poll(() => radioPlanned).toBeGreaterThanOrEqual(1);
 
@@ -450,16 +450,17 @@ test('unresolved Deezer Discover rows expose reason, immediate dismissal with Un
   await openMiniPlayer(page, /Canción Deezer/);
   await showPlayerPanel(page, 'queue');
   const queue = page.locator('[data-now-playing-tile="queue"]');
-  const continuation = queue.locator('[data-queue-card="continuation"]');
-  await expect(continuation).toContainText('Similares a Canción Deezer');
+  const autoplay = queue.locator('[data-queue-autoplay]');
+  const choices = page.getByRole(menuContainerRole, { name: 'Autoplay' });
+  const choiceRole = itemRole === 'menuitem' ? 'menuitemradio' : 'button';
+  await expect(autoplay).toHaveAccessibleName('Autoplay · Similares a Canción Deezer');
   await expect(queue.locator('[data-section="generated"]')).toContainText('Tema de radio');
-  await continuation.getByRole('button', { name: 'Opciones de música similar' }).click();
-  await page.getByRole(itemRole, { name: 'Seguir el hilo de la cola' }).click();
-  await expect(continuation).not.toContainText('Similares a Canción Deezer');
-  const toggle = continuation.getByRole('switch', { name: 'Seguir con música similar' });
-  await expect(toggle).toHaveAttribute('aria-checked', 'true');
-  await toggle.click();
-  await expect(continuation).toContainText('Termina al acabar la cola');
+  await autoplay.click();
+  await choices.getByRole(choiceRole, { name: 'Seguir la cola' }).click();
+  await expect(autoplay).toHaveAccessibleName('Autoplay · Seguir la cola');
+  await autoplay.click();
+  await choices.getByRole(choiceRole, { name: 'Desactivado' }).click();
+  await expect(autoplay).toHaveAccessibleName('Autoplay · Desactivado');
   await expect(queue.locator('[data-section="generated"]')).toHaveCount(0);
 });
 

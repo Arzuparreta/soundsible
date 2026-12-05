@@ -96,7 +96,7 @@ export function projectProgram(h: HeldState | null, target: string | null, offli
         protectedKeys: locked ? [locked] : [],
         sources: (session?.auto?.sources ?? []) as DjMusicSetSource[],
       } : null,
-      radio: session?.radio.active ? { active: true, phase: 'ready', profile: 'balanced' } : null,
+      radio: session?.continuation?.kind === 'fixed' ? { active: true, phase: 'ready', profile: 'balanced' } : null,
       continuation: session?.continuation ?? null,
       leveling: null,
       mixing: null,
@@ -168,7 +168,7 @@ export function contractCommands(command: ProgramCommand, view: Projection, posi
       return [['play.tracks', { tracks: tracks.slice(start, start + MAX_TRACKS).map(descriptor), index: index - start }]];
     }
     case 'continuation':
-      if (!command.enabled && state.radio?.active) return [['radio.stop', {}]];
+      if (command.kind === 'off' && command.programToken === state.programToken && state.continuation?.kind === 'fixed') return [['radio.stop', {}]];
       throw new RemoteProgramUnsupported();
     case 'radio': {
       if (!command.enabled) return [['radio.stop', {}]];

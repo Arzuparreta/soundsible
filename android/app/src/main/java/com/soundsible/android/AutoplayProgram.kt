@@ -13,11 +13,12 @@ import java.util.concurrent.Executors
 
 /** Account preferences and NORMAL continuation belong to the service. */
 @UnstableApi
-class AutoplayProgram(private val connection: EngineConnection, private val player: Player, private val main: Handler,
+internal class AutoplayProgram(private val connection: EngineConnection, private val player: Player, private val main: Handler,
                       private val session: () -> MediaLibrarySession?, private val radioActive: () -> Boolean) : AutoCloseable {
     private val worker = Executors.newSingleThreadExecutor()
     private var enabled: Boolean? = null
-    private var sessionEnabled: Boolean? = null
+    var choice: MusicContinuation.QueueChoice? = null
+        private set
     private var settingsPhase = "idle"
     private var epoch = -1L
     private var serial = 0L
@@ -27,7 +28,7 @@ class AutoplayProgram(private val connection: EngineConnection, private val play
     private fun future(): List<MediaItem> = (player.currentMediaItemIndex + 1 until player.mediaItemCount).map(player::getMediaItemAt)
     private fun seed(): MediaItem? = future().lastOrNull { it.mediaMetadata.extras?.getBoolean("autoplayGenerated") == true }
         ?: future().lastOrNull() ?: player.currentMediaItem
-    private fun eligible(): Boolean = (sessionEnabled ?: enabled) == true && !radioActive() && player.repeatMode == Player.REPEAT_MODE_OFF &&
+    private fun eligible(): Boolean = (choice?.enabled ?: enabled) == true && !radioActive() && player.repeatMode == Player.REPEAT_MODE_OFF &&
         player.currentMediaItem != null && player.currentMediaItem?.mediaMetadata?.extras?.getString(ProgramQueue.SOURCE) != "pending" &&
         future().none { it.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) == "pending" } && player.currentMediaItem?.mediaMetadata?.extras?.getBoolean(ProgramQueue.PODCAST) != true &&
         future().none { it.mediaMetadata.extras?.getBoolean(ProgramQueue.PODCAST) == true } &&
@@ -37,7 +38,7 @@ class AutoplayProgram(private val connection: EngineConnection, private val play
         session()?.let { owner -> owner.setSessionExtras(Bundle(owner.sessionExtras).apply {
             putLong("autoplayGeneration", connection.generation); putString("autoplaySettingsPhase", settingsPhase)
             putBoolean("autoplayKnown", enabled != null); putBoolean("autoplayEnabled", enabled == true)
-            putString("continuationChoice", choice())
+            putString("continuationChoice", choice?.wireName)
         }) }
     }
     fun sync() {
@@ -75,16 +76,15 @@ class AutoplayProgram(private val connection: EngineConnection, private val play
                 if (closed || token != serial || generation != connection.generation) return@post
                 requestId = null; settingsPhase = if (answer == null) "unavailable" else "ready"
                 if (answer != null) enabled = answer
-                if ((sessionEnabled ?: enabled) == false && runway.active()) runway.stop()
+                if ((choice?.enabled ?: enabled) == false && runway.active()) runway.stop()
                 publish(); sync()
             }
         }
     }
     fun suspend() { if (runway.active()) runway.stop() }
-    fun choice(): String? = sessionEnabled?.let { if (it) "follow" else "off" }
-    fun setContinuation(value: Boolean?) {
-        sessionEnabled = value
-        if ((sessionEnabled ?: enabled) != true) suspend()
+    fun setContinuation(value: MusicContinuation.QueueChoice?) {
+        choice = value
+        if ((choice?.enabled ?: enabled) != true) suspend()
         publish()
         sync()
     }
@@ -92,12 +92,12 @@ class AutoplayProgram(private val connection: EngineConnection, private val play
     fun restoreGenerated(keys: Set<String>) {
         if (keys.isEmpty() || player.currentMediaItem == null) return
         val item = seed() ?: return
-        runway.restore(JSONObject().put("active", true).put("seedId", item.mediaId).put("profile", "balanced"), keys)
+        runway.restore(MusicContinuation.Fixed(RadioProgram.seedFor(item), "balanced"), keys)
     }
     fun manualInsertion(): Int? = runway.manualInsertion()
     fun clear() {
         serial++; requestId?.let(connection::cancel); requestId = null
-        runway.clear(); enabled = null; sessionEnabled = null; epoch = connection.generation; settingsPhase = "idle"; publish()
+        runway.clear(); enabled = null; choice = null; epoch = connection.generation; settingsPhase = "idle"; publish()
     }
     override fun close() { closed = true; clear(); runway.close(); worker.shutdownNow() }
 }

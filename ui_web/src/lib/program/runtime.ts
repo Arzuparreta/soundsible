@@ -1,5 +1,5 @@
 import type { DjMusicSetSource, PreviewPreparation } from '../api';
-import type { Continuation } from '../continuation';
+import type { Continuation, ContinuationSelection } from '../continuation';
 /** Single-output async contract. Independent of Solid, Capacitor and the Web Audio mixer. */
 export interface ProgramState {
   generation: number; sequence: number; ready: boolean; playing: boolean;
@@ -38,7 +38,7 @@ export type ProgramCommand =
   | { action: 'radio'; enabled: boolean; profile: 'familiar' | 'balanced' | 'explore'; queueToken: string; key?: string; similar?: boolean }
   | { action: 'metadata'; tracks: { id: string; title: string; artist: string; album: string; album_artist?: string | null; album_id?: string | null; artist_id?: string | null }[] }
   | { action: 'autoplay' | 'leveling' | 'mixing'; enabled: boolean; reload?: boolean }
-  | { action: 'continuation'; enabled: boolean; queueToken: string }
+  | ({ action: 'continuation'; programToken: string } & ContinuationSelection)
   | { action: 'stop'; queueToken: string; programToken?: string }
   | { action: 'clearManual' | 'clearContext'; queueToken: string }
   | { action: 'retireSource'; id: string }
