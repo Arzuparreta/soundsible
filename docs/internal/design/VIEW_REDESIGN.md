@@ -41,8 +41,9 @@ to the final PR head; browser evidence is not physical iOS/Android acceptance.
 - Use existing typography, spacing, ink, radius and control tokens. Album and
   playlist artwork is square with `--radius-md`; artists remain circular.
 - Shared browse metrics: `--browse-card-min: 144px`,
-  `--browse-card-width: 156px`, `--browse-card-gap: var(--space-lg)`.
-  At desktop use 160px minimum, 180px rail width and `--space-xl` gap.
+  `--browse-card-gap: var(--space-lg)`. At desktop use 160px minimum and
+  `--space-xl` gap. A rail card is one grid column (`--browse-card-width`,
+  computed from the minimum and the gap), so rails and grids share card sizes.
   Put these variables in the shared tokens stylesheet, owned by the navigation
   implementation. Other agents may consume them with fallbacks until present.
 - Roots use ViewHeader. The touch shell owns the page title/back, avoiding

@@ -1,8 +1,11 @@
 /* Browse rail (Rail.tsx): every album, artist and release shelf. Card width,
    gap and grid columns come from the browse tokens (tokens.css). */
+/* Both are containers so a card, and the arrows centred on its artwork,
+   measure the column the rail sits in (--browse-card-width). */
 .frame {
   position: relative;
   min-width: 0;
+  container-type: inline-size;
 }
 
 /* Overflow on one axis clips the other, so the padding is all the room a card
@@ -15,12 +18,13 @@
   padding-block: var(--space-xs) max(var(--space-sm), 10px);
 }
 
-/* The rail runs out to the pane's edges: a card slides in from under the
-   gutter rather than being cut in the middle of the page, and the first and
-   last cards' focus rings have room. Scrolled to either end, cards still rest
-   on the column edge. Every host pads by the gutter. */
+/* The rail keeps to its column on every input, like the rest of the page:
+   at rest its whole cards span it from gutter to gutter. It bleeds past the
+   column only by the focus ring's reach, so the first and last cards' rings
+   are not cut. */
 .rail {
-  --rail-bleed: var(--gutter);
+  --rail-bleed: var(--space-xs);
+  container-type: inline-size;
   display: flex;
   align-items: flex-start;
   gap: var(--browse-card-gap);
