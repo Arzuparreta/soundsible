@@ -235,29 +235,3 @@ export function sameQueueSection(a: PlaybackQueueEntry, b: PlaybackQueueEntry): 
   if (a.queueLane !== 'generated') return true;
   return a.queueSource === b.queueSource;
 }
-
-/**
- * What the queue shows once the listener's own requests run out.
- *
- * The queue draws the context lane as a collection row. `remaining` counts
- * entries ahead of the current occurrence. Repeat-all also keeps the
- * collection available when it will start another pass.
- */
-export interface ContextContinuation {
-  context: PlaybackContextDescriptor;
-  remaining: number;
-  /** The next occurrence the context will play, for artwork and navigation. */
-  next: PlaybackQueueEntry;
-}
-
-export function contextContinuation(
-  queue: readonly PlaybackQueueEntry[],
-  index: number,
-  repeatAll: boolean,
-): ContextContinuation | null {
-  const ahead = futureEntries(queue, index, 'context');
-  const next = ahead[0]
-    ?? (repeatAll ? queue.find((entry, position) => position !== index && entry.queueLane === 'context') : undefined);
-  if (!next?.queueContext) return null;
-  return { context: next.queueContext, remaining: ahead.length, next };
-}

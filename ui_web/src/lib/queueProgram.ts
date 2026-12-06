@@ -1,11 +1,4 @@
 import type { Track } from '../types/music';
-import {
-  contextContinuation,
-  futureEntries,
-  type PlaybackContextDescriptor,
-  type PlaybackContextKind,
-  type PlaybackQueueEntry,
-} from './playbackQueue';
 
 export interface RadioProgram {
   readonly seed: Track;
@@ -34,43 +27,6 @@ export interface LegacyRadioWire {
   seedId: string | null;
   seed?: Track | null;
 }
-
-export const EXPANDING_COLLECTION_KINDS: ReadonlySet<PlaybackContextKind> = new Set([
-  'album',
-  'artist',
-  'playlist',
-  'favourites',
-  'search',
-]);
-
-export type QueueCollective =
-  | {
-      readonly kind: 'requests';
-      readonly id: 'manual';
-      readonly entries: PlaybackQueueEntry[];
-    }
-  | {
-      readonly kind: 'collection';
-      readonly id: 'context';
-      readonly context: PlaybackContextDescriptor;
-      readonly remaining: number;
-      readonly next: PlaybackQueueEntry;
-      readonly entries: PlaybackQueueEntry[];
-      readonly expands: boolean;
-    }
-  | {
-      readonly kind: 'radio';
-      readonly id: 'radio';
-      readonly seed: Track;
-      readonly entries: PlaybackQueueEntry[];
-      readonly planning: boolean;
-    }
-  | {
-      readonly kind: 'autoplay';
-      readonly id: 'autoplay';
-      readonly entries: PlaybackQueueEntry[];
-      readonly planning: boolean;
-    };
 
 function boundedSeedTrack(track: Track): Track {
   const { id, title, artist, album, duration, source, item_id, youtube_id, discovery_youtube_id } = track;
@@ -167,68 +123,4 @@ export function policyFromWire(
     }
   }
   return DEFAULT_NORMAL_POLICY;
-}
-
-/**
- * Project the normal playback queue into its ordered, mutually consistent
- * collectives: explicit Requests, then either Radio or Collection + Autoplay.
- */
-export function projectNormalQueue(input: {
-  queue: readonly PlaybackQueueEntry[];
-  index: number;
-  repeat: 'off' | 'all' | 'one';
-  policy: NormalSessionPolicy;
-  autoplayEnabled: boolean;
-  planning: boolean;
-}): QueueCollective[] {
-  const ahead = futureEntries(input.queue, input.index);
-  const collectives: QueueCollective[] = [];
-
-  const requests = ahead.filter((entry) => entry.queueLane === 'manual');
-  if (requests.length > 0) {
-    collectives.push({ kind: 'requests', id: 'manual', entries: requests });
-  }
-
-  // Radio is an active program source and excludes collections and end-of-queue Autoplay.
-  if (input.policy.radio) {
-    const radioEntries = ahead.filter((entry) => entry.queueLane === 'generated' && entry.queueSource === 'radio');
-    collectives.push({
-      kind: 'radio',
-      id: 'radio',
-      seed: input.policy.radio.seed,
-      entries: radioEntries,
-      planning: input.planning,
-    });
-    return collectives;
-  }
-
-  const context = contextContinuation(input.queue, input.index, input.repeat === 'all');
-  if (context) {
-    collectives.push({
-      kind: 'collection',
-      id: 'context',
-      context: context.context,
-      remaining: context.remaining,
-      next: context.next,
-      entries: ahead.filter((entry) => entry.queueLane === 'context'),
-      expands: EXPANDING_COLLECTION_KINDS.has(context.context.kind),
-    });
-  }
-
-  const autoplayEntries = ahead.filter((entry) => entry.queueLane === 'generated' && entry.queueSource === 'autoplay');
-  const autoplayOn = isAutoplayActive(input.policy, input.autoplayEnabled);
-  if (
-    input.repeat === 'off'
-    && input.policy.autoplay !== false
-    && (autoplayEntries.length > 0 || (autoplayOn && input.planning))
-  ) {
-    collectives.push({
-      kind: 'autoplay',
-      id: 'autoplay',
-      entries: autoplayEntries,
-      planning: input.planning,
-    });
-  }
-
-  return collectives;
 }

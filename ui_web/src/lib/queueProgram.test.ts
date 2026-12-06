@@ -8,8 +8,8 @@ import {
   legacyRadioProjection,
   policyFromWire,
   policyToWireContinuation,
-  projectNormalQueue,
 } from './queueProgram';
+import { projectNormalQueue } from './queueProjection';
 
 const song = (id: string, over: Partial<Track> = {}): Track => ({
   id,

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   clearRequestEntries,
-  contextContinuation,
   createQueueEntry,
   isPendingEntry,
   removeCollectionEntries,
@@ -11,6 +10,7 @@ import {
   shuffleCollectionEntries,
   type PlaybackContextDescriptor,
 } from './playbackQueue';
+import { contextContinuation } from './queueProjection';
 import type { Track } from '../types/music';
 
 const album: PlaybackContextDescriptor = { id: 'album:record', kind: 'album', label: 'Record' };

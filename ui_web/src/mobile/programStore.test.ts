@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { installHapticTransport } from '../lib/haptics';
 import { createNativeProgramStore } from './programStore';
 import { state } from '../stores/core';
-import { contextContinuation } from '../lib/playbackQueue';
+import { contextContinuation } from '../lib/queueProjection';
 import type { ProgramState } from '../lib/program/runtime';
 
 const occurrence = (key: string, title: string) => ({ key, source: 'local' as const, id: key, title, artist: 'Artist' });

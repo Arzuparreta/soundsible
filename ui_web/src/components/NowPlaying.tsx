@@ -21,7 +21,7 @@ import {
   type NowPlayingPanelId,
 } from '../lib/nowPlayingLayout';
 import { sameQueueSection, type PlaybackQueueEntry } from '../lib/playbackQueue';
-import { projectNormalQueue, type QueueCollective } from '../lib/queueProgram';
+import { projectNormalQueue, type QueueCollective } from '../lib/queueProjection';
 import { contextDestination } from '../lib/playbackContext';
 import { dropIndex, type DropSlot } from '../lib/dragReorder';
 import { trackCount } from '../lib/format';
