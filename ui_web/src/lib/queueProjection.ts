@@ -1,135 +1,93 @@
 import type { Track } from '../types/music';
+import { continuationKind, type Continuation } from './continuation';
 import {
+  collectiveOf,
+  contextContinuation,
   futureEntries,
   type PlaybackContextDescriptor,
   type PlaybackContextKind,
   type PlaybackQueueEntry,
+  type QueueCollectiveKind,
 } from './playbackQueue';
-import { isAutoplayActive, type NormalSessionPolicy } from './queueProgram';
 
-export const EXPANDING_COLLECTION_KINDS: ReadonlySet<PlaybackContextKind> = new Set([
-  'album',
-  'artist',
-  'playlist',
-  'favourites',
-  'search',
-]);
-
-/**
- * What the queue shows once the listener's own requests run out.
- *
- * The queue draws the context lane as a collection row. `remaining` counts
- * entries ahead of the current occurrence. Repeat-all also keeps the
- * collection available when it will start another pass.
- */
-export interface ContextContinuation {
-  context: PlaybackContextDescriptor;
-  remaining: number;
-  /** The next occurrence the context will play, for artwork and navigation. */
-  next: PlaybackQueueEntry;
-}
-
-export function contextContinuation(
-  queue: readonly PlaybackQueueEntry[],
-  index: number,
-  repeatAll: boolean,
-): ContextContinuation | null {
-  const ahead = futureEntries(queue, index, 'context');
-  const next = ahead[0]
-    ?? (repeatAll ? queue.find((entry, position) => position !== index && entry.queueLane === 'context') : undefined);
-  if (!next?.queueContext) return null;
-  return { context: next.queueContext, remaining: ahead.length, next };
-}
+/** Collections whose card unfolds its upcoming songs in the queue, a page at
+ * a time. The library — the listener's whole collection, a tap away in the
+ * navigation — opens its page instead; a single song or episode has nothing
+ * further to show. */
+const EXPANDING_COLLECTIONS: ReadonlySet<PlaybackContextKind> = new Set(['album', 'artist', 'playlist', 'favourites', 'search']);
 
 export type QueueCollective =
-  | {
-      readonly kind: 'requests';
-      readonly id: 'manual';
-      readonly entries: PlaybackQueueEntry[];
-    }
+  | { readonly kind: 'requests'; readonly entries: PlaybackQueueEntry[] }
   | {
       readonly kind: 'collection';
-      readonly id: 'context';
-      readonly context: PlaybackContextDescriptor;
-      readonly remaining: number;
-      readonly next: PlaybackQueueEntry;
       readonly entries: PlaybackQueueEntry[];
+      readonly context: PlaybackContextDescriptor;
+      /** The next occurrence the collection plays, for artwork and navigation. */
+      readonly next: PlaybackQueueEntry;
       readonly expands: boolean;
     }
+  | { readonly kind: 'radio'; readonly entries: PlaybackQueueEntry[]; readonly seed: Track; readonly planning: boolean }
   | {
-      readonly kind: 'radio';
-      readonly id: 'radio';
-      readonly seed: Track;
-      readonly entries: PlaybackQueueEntry[];
-      readonly planning: boolean;
-    }
-  | {
+      /** The end of the queue: what happens after the last requested or
+       * collection song. Present whenever Autoplay could apply, on or off. */
       readonly kind: 'autoplay';
-      readonly id: 'autoplay';
       readonly entries: PlaybackQueueEntry[];
+      readonly on: boolean;
+      /** What Autoplay follows: the collection's name, else the last song before it. */
+      readonly after: string;
       readonly planning: boolean;
     };
 
 /**
- * Project the normal playback queue into its ordered, mutually consistent
- * collectives: explicit Requests, then either Radio or Collection + Autoplay.
+ * The NORMAL queue as the listener reads it, top to bottom in play order:
+ * requests, then the collection, then the end of the queue — Radio, or
+ * Autoplay on or off. Radio replaced the collection when it started, so the
+ * two never appear together.
  */
 export function projectNormalQueue(input: {
   queue: readonly PlaybackQueueEntry[];
   index: number;
   repeat: 'off' | 'all' | 'one';
-  policy: NormalSessionPolicy;
+  continuation: Continuation | null;
   autoplayEnabled: boolean;
   planning: boolean;
+  /** Autoplay never follows a podcast. */
+  music: boolean;
 }): QueueCollective[] {
   const ahead = futureEntries(input.queue, input.index);
+  const members = (kind: QueueCollectiveKind) => ahead.filter((entry) => collectiveOf(entry) === kind);
   const collectives: QueueCollective[] = [];
 
-  const requests = ahead.filter((entry) => entry.queueLane === 'manual');
-  if (requests.length > 0) {
-    collectives.push({ kind: 'requests', id: 'manual', entries: requests });
-  }
+  const requests = members('requests');
+  if (requests.length > 0) collectives.push({ kind: 'requests', entries: requests });
 
-  // Radio is an active program source and excludes collections and end-of-queue Autoplay.
-  if (input.policy.radio) {
-    const radioEntries = ahead.filter((entry) => entry.queueLane === 'generated' && entry.queueSource === 'radio');
-    collectives.push({
-      kind: 'radio',
-      id: 'radio',
-      seed: input.policy.radio.seed,
-      entries: radioEntries,
-      planning: input.planning,
-    });
-    return collectives;
-  }
-
-  const context = contextContinuation(input.queue, input.index, input.repeat === 'all');
-  if (context) {
+  const collection = contextContinuation(input.queue, input.index, input.repeat === 'all');
+  if (collection) {
     collectives.push({
       kind: 'collection',
-      id: 'context',
-      context: context.context,
-      remaining: context.remaining,
-      next: context.next,
-      entries: ahead.filter((entry) => entry.queueLane === 'context'),
-      expands: EXPANDING_COLLECTION_KINDS.has(context.context.kind),
+      entries: members('collection'),
+      context: collection.context,
+      next: collection.next,
+      expands: EXPANDING_COLLECTIONS.has(collection.context.kind),
     });
   }
 
-  const autoplayEntries = ahead.filter((entry) => entry.queueLane === 'generated' && entry.queueSource === 'autoplay');
-  const autoplayOn = isAutoplayActive(input.policy, input.autoplayEnabled);
-  if (
-    input.repeat === 'off'
-    && input.policy.autoplay !== false
-    && (autoplayEntries.length > 0 || (autoplayOn && input.planning))
-  ) {
+  const kind = continuationKind(input.continuation, input.autoplayEnabled);
+  if (input.continuation?.kind === 'fixed') {
+    collectives.push({ kind: 'radio', entries: members('radio'), seed: input.continuation.seed, planning: input.planning });
+  } else if (input.music && input.repeat === 'off') {
+    // A remote target's songs say Autoplay is on there even when its
+    // account default, which this device cannot read, is what turned it on.
+    const entries = members('autoplay');
+    const on = kind === 'follow' || entries.length > 0;
+    const last = requests.at(-1) ?? input.queue[input.index];
     collectives.push({
       kind: 'autoplay',
-      id: 'autoplay',
-      entries: autoplayEntries,
-      planning: input.planning,
+      entries,
+      on,
+      after: collection ? collection.context.label : last?.title ?? '',
+      planning: on && input.planning,
     });
   }
-
   return collectives;
 }

@@ -28,6 +28,8 @@ vi.mock('../stores', async () => {
         cover?: string;
         podcast_guid?: string;
       } | null,
+      queue: [],
+      index: 0,
     },
     autoMode: { active: false },
   });

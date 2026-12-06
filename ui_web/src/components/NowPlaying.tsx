@@ -26,7 +26,8 @@ import { contextDestination } from '../lib/playbackContext';
 import { dropIndex, type DropSlot } from '../lib/dragReorder';
 import { trackCount } from '../lib/format';
 import { t } from '../lib/i18n';
-import { QueueAutoplay } from './QueueAutoplay';
+import { hasPlayerFeature } from '../lib/playerPlatform';
+import { isPodcastTrack } from '../lib/track';
 import { PlayerStage } from './PlayerStage';
 import { PlayerMiniHeader } from './PlayerMiniHeader';
 import {
@@ -81,13 +82,15 @@ export function NowPlaying(props: {
     queueActive,
     () => {
       const playback = player().playback;
+      const track = playback.currentTrack;
       return projectNormalQueue({
         queue: playback.queue,
         index: playback.index,
         repeat: playback.repeat,
-        policy: { radio: playback.radio, autoplay: playback.autoplayOverride },
+        continuation: playback.continuation,
         autoplayEnabled: playback.autoplayEnabled,
         planning: playback.continuationPlanning,
+        music: Boolean(track) && !isPodcastTrack(track!),
       });
     },
     [],
@@ -95,8 +98,7 @@ export function NowPlaying(props: {
       player().playback.queue,
       player().playback.index,
       player().playback.repeat,
-      player().playback.radio,
-      player().playback.autoplayOverride,
+      player().playback.continuation,
       player().playback.autoplayEnabled,
       player().playback.continuationPlanning,
     ],
@@ -174,7 +176,8 @@ export function NowPlaying(props: {
   const collectionCard = (
     collective: Extract<QueueCollective, { kind: 'collection' }>,
   ): PlayerTrackListCard => {
-    const { context, remaining, next, expands } = collective;
+    const { context, entries, next, expands } = collective;
+    const remaining = entries.length;
     const title = context.label || t('nowPlaying.contextUntitled');
     const destination = contextDestination(context, next);
     const open = destination ? () => navigateMusic(destination) : undefined;
@@ -184,7 +187,7 @@ export function NowPlaying(props: {
       id: 'context',
       songs: expands ? {
         count: remaining,
-        rows: (limit) => collective.entries.slice(0, limit).map(queueRow),
+        rows: (limit) => entries.slice(0, limit).map(queueRow),
       } : undefined,
       onOpen: expands ? undefined : open,
       openLabel: !expands && open ? t('nowPlaying.contextOpen', { name: title }) : undefined,
@@ -194,12 +197,8 @@ export function NowPlaying(props: {
       cover: context.cover || (artworkFromSongs ? trackCoverUrl(next, 'thumb') : undefined),
       menu: (open && expands) || canRemove ? () => [
         ...(open && expands ? [{ icon: menuIcons.open(), label: t('nowPlaying.contextOpen', { name: title }), onSelect: open }] : []),
-        ...(canRemove ? [{
-          icon: menuIcons.remove(),
-          label: t('nowPlaying.contextRemove', { name: title }),
-          danger: true,
-          onSelect: () => player().actions.removeContext(),
-        }] : []),
+        ...(canRemove ? [{ icon: menuIcons.remove(), label: t('nowPlaying.contextRemove', { name: title }), danger: true,
+          onSelect: () => player().actions.removeContext() }] : []),
       ] : undefined,
     };
   };
@@ -207,6 +206,8 @@ export function NowPlaying(props: {
   const queueSections = createActivityMemo<PlayerTrackListSection[]>(queueActive, () => {
     const canClearRequests = !player().remote || player().can('queue.remove');
     const canStopRadio = !player().remote || player().can('radio.stop');
+    // Another device keeps its own Autoplay setting; only this one's can change here.
+    const canSwitchAutoplay = !player().remote && hasPlayerFeature('autoplay');
     const planningStatus = () => (
       <>
         <ProgressRing size={16} />
@@ -214,7 +215,9 @@ export function NowPlaying(props: {
       </>
     );
 
-    return collectives().map((collective): PlayerTrackListSection => {
+    return collectives().map(section).filter((value): value is PlayerTrackListSection => value !== null);
+
+    function section(collective: QueueCollective): PlayerTrackListSection | null {
       switch (collective.kind) {
         case 'requests':
           return {
@@ -252,15 +255,26 @@ export function NowPlaying(props: {
             entries: collective.entries.map(queueRow),
             status: collective.planning && collective.entries.length === 0 ? planningStatus : undefined,
           };
-        case 'autoplay':
+        case 'autoplay': {
+          if (!canSwitchAutoplay && !collective.on) return null;
+          const after = collective.after || t('nowPlaying.contextUntitled');
           return {
             id: 'autoplay',
             label: t('nowPlaying.autoplay'),
+            note: t(collective.on ? 'nowPlaying.autoplayAfter' : 'nowPlaying.autoplayStops', { name: after }),
+            action: canSwitchAutoplay
+              ? {
+                label: t(collective.on ? 'nowPlaying.turnOff' : 'nowPlaying.turnOn'),
+                accessibleLabel: t(collective.on ? 'nowPlaying.autoplayTurnOff' : 'nowPlaying.autoplayTurnOn'),
+                onClick: () => player().actions.setContinuation({ kind: collective.on ? 'off' : 'follow' }),
+              }
+              : undefined,
             entries: collective.entries.map(queueRow),
             status: collective.planning && collective.entries.length === 0 ? planningStatus : undefined,
           };
+        }
       }
-    });
+    }
   }, [], () => [
     collectives(),
     player().remote,
@@ -308,12 +322,9 @@ export function NowPlaying(props: {
                       queue
                       empty={t('nowPlaying.queueEmpty')}
                       onReorder={reorderQueue}
-                      headerActions={<>
-                        <QueueAutoplay />
-                        <Show when={hostSession()}>
-                          <TrackListAction label={t('live.chat')} onClick={() => setQueueView('chat')} />
-                        </Show>
-                      </>}
+                      headerActions={<Show when={hostSession()}>
+                        <TrackListAction label={t('live.chat')} onClick={() => setQueueView('chat')} />
+                      </Show>}
                       setScrollerRef={(element) => { queueScrollport = element; }}
                     />
                   }>

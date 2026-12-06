@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { installHapticTransport } from '../lib/haptics';
 import { createNativeProgramStore } from './programStore';
 import { state } from '../stores/core';
-import { contextContinuation } from '../lib/queueProjection';
+import { contextContinuation } from '../lib/playbackQueue';
 import type { ProgramState } from '../lib/program/runtime';
 
 const occurrence = (key: string, title: string) => ({ key, source: 'local' as const, id: key, title, artist: 'Artist' });
@@ -85,37 +85,6 @@ describe('a native programme the shared player did not start', () => {
     expect(after.map(entry => entry.queueId)).toEqual(['a']);
     setCurrent({ ...program([occurrence('a', 'First')]), positionMs: 2000 } as unknown as ProgramState);
     expect(state.playback.queue).toBe(after);
-    dispose();
-  });
-
-  it('projects radio seed and session autoplay override, and sends autoplaySession on toggle', () => {
-    const execute = vi.fn().mockResolvedValue(undefined);
-    let controller!: ReturnType<typeof createNativeProgramStore>;
-    const [current, setCurrent] = createSignal<ProgramState | null>({
-      ...program([occurrence('a', 'First')]),
-      radio: {
-        active: true,
-        phase: 'ready',
-        profile: 'balanced',
-        seed: { id: 'a', title: 'First', artist: 'Artist' },
-      },
-      autoplay: { enabled: true, sessionOverride: false, settingsPhase: 'ready', active: false, phase: 'idle' },
-    } as unknown as ProgramState);
-    const dispose = createRoot(dispose => {
-      controller = createNativeProgramStore({ program: current, execute, available: (tracks, index) => ({ tracks, index }) });
-      return dispose;
-    });
-    expect(state.playback.radio?.seed.id).toBe('a');
-    expect(state.playback.autoplayOverride).toBe(false);
-    setCurrent({
-      ...program([occurrence('a', 'First')]),
-      radio: { active: false, phase: 'idle', profile: 'balanced' },
-      autoplay: { enabled: true, sessionOverride: true, settingsPhase: 'ready', active: false, phase: 'idle' },
-    } as unknown as ProgramState);
-    expect(state.playback.radio).toBeNull();
-    expect(state.playback.autoplayOverride).toBe(true);
-    controller.setSessionAutoplay(false);
-    expect(execute).toHaveBeenCalledWith({ action: 'autoplaySession', programToken: 'program', enabled: false });
     dispose();
   });
 });

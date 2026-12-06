@@ -7,18 +7,8 @@ import { toast } from "../lib/toast";
 import { isPodcastTrack } from "../lib/track";
 import { GeneratedQueueController } from "../lib/generatedQueue";
 import { t as tr } from "../lib/i18n";
-import {
-  clearRequestEntries,
-  createQueueEntry,
-  isPendingEntry,
-  manualInsertIndex,
-  removeCollectionEntries,
-  removeGeneratedEntries,
-  sameQueueSection,
-  shuffleCollectionEntries,
-  type ContextTrack,
-  type PlaybackQueueEntry,
-} from "../lib/playbackQueue";
+import { createQueueEntry, futureEntries, isPendingEntry, manualInsertIndex, sameQueueSection, withoutUpcoming, type ContextTrack, type PlaybackQueueEntry } from "../lib/playbackQueue";
+import { shuffled } from "../lib/shuffle";
 import type { Track } from "../types/music";
 import { state, setState, randomId } from "./core";
 import type { EmitPlaybackEvent, PlayerActions, ContextMatchOutcome, LoadOptions } from "./contracts";
@@ -126,7 +116,7 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
       if (!source || source === intent) ports.generatedQueue?.stop(intent);
     }
     const pb = state.playback;
-    const queue = removeGeneratedEntries(pb.queue, pb.index, source);
+    const queue = withoutUpcoming(pb.queue, pb.index, source ? [source] : ['radio', 'autoplay']);
     if (queue.length !== pb.queue.length) {
       setState('playback', 'queue', queue);
       updateUpcomingPreparation();
@@ -239,7 +229,6 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
       setState('playback', 'queue', q => [...q.slice(0, at), entry, ...q.slice(at)]);
       toast.success(tr('toast.addedToQueue'));
       prefetchUpcoming();
-      queueMicrotask(() => void ports.ensureAutoplay());
     },
     playNext(track: ContextTrack): void {
       if (state.autoMode.active && !isPodcastTrack(track)) {
@@ -258,7 +247,6 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
       setState('playback', 'queue', q => [...q.slice(0, at), entry, ...q.slice(at)]);
       toast.success(tr('toast.playNextConfirmed'));
       prefetchUpcoming();
-      queueMicrotask(() => void ports.ensureAutoplay());
     },
     removeFromQueue(i: number): void {
       const pb = state.playback;
@@ -286,7 +274,7 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
       setState('playback', 'queue', next);
       if (i < pb.index) setState('playback', 'index', pb.index - 1);
       prefetchUpcoming();
-      if (state.playback.radio || state.autoMode.active) {
+      if (state.playback.continuation?.kind === 'fixed' || state.autoMode.active) {
         void ports.generatedQueue?.ensureRunway();
       } else {
         queueMicrotask(() => void ports.ensureAutoplay());
@@ -312,7 +300,7 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
     },
     clearManualQueue(): void {
       const pb = state.playback;
-      setState('playback', 'queue', clearRequestEntries(pb.queue, pb.index));
+      setState('playback', 'queue', withoutUpcoming(pb.queue, pb.index, ['requests']));
       prefetchUpcoming();
     },
     clearQueue(): void {
@@ -322,16 +310,16 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
       if (state.autoMode.active) return;
       const pb = state.playback;
       const current = pb.queue[pb.index];
-      const { queue, removedIds } = removeCollectionEntries(pb.queue, pb.index);
+      const removed = new Set(futureEntries(pb.queue, pb.index, 'context').map(entry => entry.queueId));
       const cycling = pb.repeat === 'all';
-      if (removedIds.size === 0 && !cycling) return;
+      if (removed.size === 0 && !cycling) return;
       abandonContextMatches(queueId => queueId === current?.queueId);
-      if (stagedEntry && removedIds.has(stagedEntry.queueId)) {
+      if (stagedEntry && removed.has(stagedEntry.queueId)) {
         stagedEntry = null;
         audioService.clearStaged();
       }
       setState('playback', {
-        queue,
+        queue: withoutUpcoming(pb.queue, pb.index, ['collection']),
         ...(cycling ? {
           repeat: 'off' as const
         } : {})
@@ -358,9 +346,15 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
     toggleShuffle(): void {
       const pb = state.playback;
       const nextShuffle = !pb.shuffle;
+      const prefix = pb.queue.slice(0, pb.index + 1);
+      const upcoming = futureEntries(pb.queue, pb.index);
+      const manual = upcoming.filter(entry => entry.queueLane === 'manual');
+      const context = upcoming.filter(entry => entry.queueLane === 'context');
+      const generated = upcoming.filter(entry => entry.queueLane === 'generated');
+      const orderedContext = nextShuffle ? shuffled(context) : context.slice().sort((a, b) => (a.queueContextIndex ?? 0) - (b.queueContextIndex ?? 0));
       setState('playback', {
         shuffle: nextShuffle,
-        queue: shuffleCollectionEntries(pb.queue, pb.index, nextShuffle),
+        queue: [...prefix, ...manual, ...orderedContext, ...generated]
       });
       prefetchUpcoming();
     }

@@ -5,8 +5,8 @@ import { settle } from './settle';
 import { snapPlayerCarousel } from './playerGestures';
 import { showPlayerPanel } from './playerPanels';
 
-/** Requests, the collection and similar music share one scrollport.
- * Autoplay stays in the queue header. */
+/** Requests, the collection and similar music share one scrollport. The
+ * end of the queue says what follows it and holds the Autoplay switch. */
 const newest = TRACKS[319];
 /** Enough requests for the queue to overflow. */
 const REQUESTS = TRACKS.slice(200, 230);
@@ -61,7 +61,9 @@ test('the library continues as one card, not as a row per song', async ({ page }
   await expect(context).toContainText('Tu biblioteca');
   await expect(context.locator('[data-row-detail]')).toHaveText('319 pistas');
 
-  await expect(queue.getByRole('button', { name: 'Autoplay · Desactivado' })).toBeVisible();
+  const end = queue.locator('[data-section="autoplay"]');
+  await expect(end).toContainText('La reproducción se detiene después de Tu biblioteca');
+  await expect(end.getByRole('button', { name: 'Activar Autoplay' })).toBeVisible();
 
   const violations = await new AxeBuilder({ page }).include('[data-now-playing-tile="queue"]').analyze();
   expect(violations.violations).toEqual([]);
@@ -101,20 +103,21 @@ test('removing the context keeps the song and lets its continuation be turned on
   await expect(queue.locator('[data-player-mini-header]')).toContainText('Canción de biblioteca 320');
   await expect(queue.locator('[data-drag-row]')).toHaveCount(0);
 
-  const autoplay = queue.locator('[data-queue-autoplay]');
+  const end = queue.locator('[data-section="autoplay"]');
+  const autoplay = end.getByRole('button', { name: /Autoplay$/ });
+  await expect(end).toContainText('La reproducción se detiene después de Canción de biblioteca 320');
   await autoplay.focus();
-  await expect(autoplay).toHaveAttribute('aria-pressed', 'false');
+  await expect(autoplay).toHaveAccessibleName('Activar Autoplay');
   await page.keyboard.press('Enter');
-  await expect(autoplay).toHaveAttribute('aria-pressed', 'true');
-  await expect(autoplay).toHaveAccessibleName('Autoplay · Activado');
+  await expect(autoplay).toHaveAccessibleName('Desactivar Autoplay');
   await expect(autoplay).toBeFocused();
-  await expect(queue.locator('[data-section="autoplay"]')).toContainText('Tema automático');
+  await expect(end).toContainText('Música similar después de Canción de biblioteca 320');
+  await expect(end).toContainText('Tema automático');
   expect(settings).toEqual([]);
 
   await page.keyboard.press('Enter');
-  await expect(autoplay).toHaveAttribute('aria-pressed', 'false');
-  await expect(autoplay).toHaveAccessibleName('Autoplay · Desactivado');
-  await expect(queue.locator('[data-section="autoplay"]')).toHaveCount(0);
+  await expect(autoplay).toHaveAccessibleName('Activar Autoplay');
+  await expect(end).not.toContainText('Tema automático');
 });
 
 test('starting Radio replaces the active collection while keeping requests, and stopping Radio restores Autoplay', async ({ page, isMobile }) => {
@@ -138,7 +141,7 @@ test('starting Radio replaces the active collection while keeping requests, and 
     });
   });
   const queue = await restoreLongQueue(page, PLAYLIST);
-  const autoplay = queue.locator('[data-queue-autoplay]');
+  const autoplay = queue.locator('[data-section="autoplay"]');
   const requests = queue.locator('[data-section="manual"] [data-drag-row]');
   const firstRequest = await requests.first().getAttribute('data-drag-row');
 
@@ -167,8 +170,8 @@ test('starting Radio replaces the active collection while keeping requests, and 
 
   await radioSection.getByRole('button', { name: 'Detener radio' }).click();
   await expect(radioSection).toHaveCount(0);
-  await expect(autoplay).toHaveAccessibleName('Autoplay · Desactivado');
-  await expect(autoplay).toHaveAttribute('aria-pressed', 'false');
+  await expect(autoplay).toContainText('La reproducción se detiene después de Canción de biblioteca 230');
+  await expect(autoplay.getByRole('button', { name: 'Activar Autoplay' })).toBeVisible();
   await expect(queue.locator('[data-queue-card="context"]')).toHaveCount(0);
   await queue.locator('[data-player-list-scroll]').evaluate(node => { node.scrollTop = 0; });
   await expect(requests.first()).toHaveAttribute('data-drag-row', firstRequest!);
@@ -324,7 +327,7 @@ test('the queue follows playback order in one scrollport', async ({ page }) => {
   await scrollport.evaluate(node => { node.scrollTop = node.scrollHeight; });
   await expect(lastRequest).toBeInViewport();
   await expect(collection).toBeInViewport();
-  await expect(queue.locator('[data-queue-autoplay]')).toBeInViewport();
+  await expect(queue.locator('[data-section="autoplay"]')).toBeInViewport();
   const last = (await lastRequest.boundingBox())!;
   const source = (await collection.boundingBox())!;
   expect(last.y + last.height).toBeLessThanOrEqual(source.y);

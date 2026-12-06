@@ -82,9 +82,7 @@ export function createPodcasts(ports: PodcastsPorts, lifetime: RuntimeLifetime) 
         phase: 'loading',
         currentTime: 0,
         duration: 0,
-        radio: null,
-        autoplayOverride: null,
-        continuationPlanning: false,
+        continuation: null,
       });
       ports.updateMediaSession(track);
       try {

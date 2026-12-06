@@ -201,7 +201,7 @@ function createClient() {
     }
   }, lifetime);
   const runway = createRunway({
-    startRadioSelection: transport.startRadioSelection,
+    startFixedSelection: transport.startFixedSelection,
     get dj() {
       return dj.runwayPort;
     },
@@ -313,9 +313,6 @@ function createClient() {
     },
     get abandonContextMatches() {
       return queue.abandonContextMatches;
-    },
-    get discardFutureSuggestions() {
-      return queue.discardFutureSuggestions;
     },
     get actions() {
       return actions;

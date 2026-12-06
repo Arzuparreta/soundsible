@@ -184,7 +184,7 @@ export function createRuntime(ports: RuntimePorts, lifetime: RuntimeLifetime) {
       void api.getDiscoverySettings().then(lifetime.guard(settings => {
         if (typeof settings.autoplay_enabled === 'boolean') {
           setState('playback', 'autoplayEnabled', settings.autoplay_enabled);
-          if (!state.playback.radio && state.playback.autoplayOverride === null) {
+          if (!state.playback.continuation) {
             if (settings.autoplay_enabled) queueMicrotask(() => void ports.ensureAutoplay());
             else ports.discardFutureSuggestions('autoplay');
           }

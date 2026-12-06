@@ -240,19 +240,24 @@ shown before starting incompatible Podcast or Radio playback, leaves DJ mode.
 If another song is selected while a blend is already audible, that blend
 finishes and the most recent selection is mixed next.
 
-## Radio, Autoplay, and DJ
+## Autoplay, Radio and DJ
 
 | Mode | Best for | What you control |
 | --- | --- | --- |
-| **Autoplay** | Keep listening after a finite queue ends | Binary toggle in the queue header; planned tracks appear in **Autoplay** behind your collection |
-| **Radio** | Infinite stream seeded from one song | Choose **Start radio** on any song; shows **Radio** (`Based on {song}`) with a **Stop** button |
+| **Autoplay** | Keep listening after your requests and collection end | **Turn on** / **Turn off** at the end of the queue |
+| **Radio** | Endless music similar to one song, instead of your collection | **Start radio** in any song's menu; **Stop** in the queue's **Radio** section |
 | **DJ** | A continuous set with deliberate transitions | Session influences, route, exact requests, and transitions |
 
-Toggling Autoplay keeps your current song, manual requests, and remaining
-collection untouched for this session without altering your default setting.
-Starting Radio replaces any collection queue ahead while keeping your manual
-requests; set **Keep playing similar music by default** in Settings to choose
-whether finite queues enable Autoplay automatically.
+The last section of the queue says what happens when everything above it has
+played: **Similar music after…** when Autoplay is on, **Playback stops
+after…** when it is off. Turning Autoplay on or off there keeps your place,
+requests and remaining collection, and lasts until you play something new.
+**Keep playing similar music by default** in Settings chooses how new playback
+starts.
+
+**Start radio** replaces the rest of the collection with music similar to that
+song and keeps your requests. **Stop** ends Radio and leaves the current song
+and your requests; nothing plays after them until you turn Autoplay on.
 
 DJ explores the active influences together with the last four automatic songs
 that actually started playing in the current direction. A pending recommendation

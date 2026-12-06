@@ -1,7 +1,6 @@
 import { createEffect, createMemo, createRoot, onCleanup } from 'solid-js';
 import type { DjMusicSetSource } from '../api';
 import { sameQueueSection, type ContextTrack, type PlaybackQueueEntry } from '../playbackQueue';
-import { sessionPolicy } from '../playbackSession';
 import { heldPosition, type HeldState, type RemoteControl } from '../remoteControl';
 import { prepareRemoteTrack } from '../remotePlayback';
 import { shuffled } from '../shuffle';
@@ -66,7 +65,6 @@ export function projectProgram(h: HeldState | null, target: string | null, offli
   const djActive = live ? dj !== null : session?.mode === 'auto';
   const locked = dj && dj.transition.status !== 'idle' ? dj.transition.next_queue_id : undefined;
   const repeat = session?.repeat ?? 'off';
-  const policy = sessionPolicy(session);
   const controls = CONTROL_COMMANDS.filter(([, names]) => names.every(name => commands.includes(name))).map(([control]) => control);
   const durationSec = live?.duration || current?.duration || 0;
   const token = `remote:${target ?? ''}`;
@@ -98,7 +96,8 @@ export function projectProgram(h: HeldState | null, target: string | null, offli
         protectedKeys: locked ? [locked] : [],
         sources: (session?.auto?.sources ?? []) as DjMusicSetSource[],
       } : null,
-      radio: policy.radio ? { active: true, phase: 'ready', profile: 'balanced', seed: policy.radio.seed } : null,
+      radio: session?.continuation?.kind === 'fixed' ? { active: true, phase: 'ready', profile: 'balanced' } : null,
+      continuation: session?.continuation ?? null,
       leveling: null,
       mixing: null,
       autoplay: null,
@@ -168,7 +167,7 @@ export function contractCommands(command: ProgramCommand, view: Projection, posi
       const start = Math.max(0, Math.min(index - 100, tracks.length - MAX_TRACKS));
       return [['play.tracks', { tracks: tracks.slice(start, start + MAX_TRACKS).map(descriptor), index: index - start }]];
     }
-    case 'autoplaySession':
+    case 'continuation':
       throw new RemoteProgramUnsupported();
     case 'radio': {
       if (!command.enabled) return [['radio.stop', {}]];

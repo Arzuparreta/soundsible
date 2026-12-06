@@ -452,8 +452,7 @@ export function createDj(ports: DjPorts, lifetime: RuntimeLifetime) {
       setState('playback', {
         queue: [requested, ...explicit],
         index: -1,
-        radio: null,
-        autoplayOverride: null,
+        continuation: null
       });
       ports.loadIndex(0);
       void ports.runway.ensureGeneratedQueue().start('auto_mode', requested, state.autoMode.profile);
@@ -462,8 +461,7 @@ export function createDj(ports: DjPorts, lifetime: RuntimeLifetime) {
     const prefix = pb.queue.slice(0, pb.index + 1);
     setState('playback', {
       queue: [...prefix, requested, ...explicit],
-      radio: null,
-      autoplayOverride: null,
+      continuation: null
     });
     commitTransition(requested, queueIdentity(current), IMMEDIATE_TRANSITION, true);
     void ports.runway.ensureGeneratedQueue().start('auto_mode', requested, state.autoMode.profile);
@@ -507,8 +505,7 @@ export function createDj(ports: DjPorts, lifetime: RuntimeLifetime) {
       index: -1,
       shuffle: false,
       repeat: 'off',
-      radio: null,
-      autoplayOverride: null
+      continuation: null
     });
     ports.runway.ensureGeneratedQueue().adopt('auto_mode', openingEntry, state.autoMode.profile, {
       sessionId: response.session_id,
@@ -747,8 +744,7 @@ export function createDj(ports: DjPorts, lifetime: RuntimeLifetime) {
     }
     setState('playback', {
       queue,
-      radio: null,
-      autoplayOverride: null
+      continuation: null
     });
     // Every kept seam now has a different song in front of it. A cue is only
     // ever honoured for the song it was planned out of.
@@ -944,8 +940,7 @@ export function createDj(ports: DjPorts, lifetime: RuntimeLifetime) {
       setState('playback', {
         shuffle: false,
         repeat: 'off',
-        radio: null,
-        autoplayOverride: null,
+        continuation: null,
         queue: [...prefix, ...manual]
       });
       setState('autoMode', {
@@ -1092,7 +1087,7 @@ export function createDj(ports: DjPorts, lifetime: RuntimeLifetime) {
         phase: 'planning', activity: null,
       });
       setState('playback', { queue: [opening], index: -1, shuffle: false, repeat: 'off',
-        radio: null, autoplayOverride: null });
+        continuation: null });
       ports.loadIndex(0);
       void ports.runway.ensureGeneratedQueue().start('auto_mode', opening, state.autoMode.profile);
       ports.pushPlaybackState();

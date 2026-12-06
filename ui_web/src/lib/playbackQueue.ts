@@ -1,5 +1,4 @@
 import type { Track } from '../types/music';
-import { shuffled } from './shuffle';
 
 export type QueueLane = 'manual' | 'context' | 'generated';
 export type QueueSource =
@@ -119,100 +118,38 @@ export function defaultContext(tracks: { readonly length: number }): PlaybackCon
 }
 
 export function futureEntries(
-  queue: readonly PlaybackQueueEntry[] | undefined,
-  index: number | undefined,
+  queue: readonly PlaybackQueueEntry[],
+  index: number,
   lane?: QueueLane,
 ): PlaybackQueueEntry[] {
-  const upcoming = (queue ?? []).slice(Math.max(0, (index ?? -1) + 1));
+  const upcoming = queue.slice(Math.max(0, index + 1));
   return lane ? upcoming.filter((entry) => entry.queueLane === lane) : upcoming;
 }
 
 /**
- * Replace the active playback context while optionally keeping explicit user
- * requests immediately after the newly selected track.
+ * The NORMAL queue's sections, in play order: the listener's requests, the
+ * collection they chose, then generated music from Radio or Autoplay. Every
+ * entry belongs to exactly one, and DJ route entries to none. The queue view,
+ * the store's removals and reordering all read membership from here.
  */
-export function replaceWithCollection(
+export type QueueCollectiveKind = 'requests' | 'collection' | 'radio' | 'autoplay';
+
+export function collectiveOf(entry: PlaybackQueueEntry): QueueCollectiveKind | null {
+  if (entry.queueLane === 'manual') return 'requests';
+  if (entry.queueLane === 'context') return 'collection';
+  return entry.queueSource === 'radio' || entry.queueSource === 'autoplay' ? entry.queueSource : null;
+}
+
+/** The queue without the upcoming entries of the given collectives. */
+export function withoutUpcoming(
   queue: readonly PlaybackQueueEntry[],
-  currentIndex: number,
-  tracks: readonly ContextTrack[],
-  startIndex: number,
-  descriptor: PlaybackContextDescriptor,
-  source: QueueSource = contextSource(descriptor.kind),
-  preserveManual = true,
+  index: number,
+  kinds: readonly QueueCollectiveKind[],
 ): PlaybackQueueEntry[] {
-  const contextQueue = tracks.map((track, contextIndex) =>
-    createQueueEntry(track, 'context', source, descriptor, contextIndex),
-  );
-  const requests = preserveManual ? futureEntries(queue, currentIndex, 'manual') : [];
-  return [...contextQueue.slice(0, startIndex + 1), ...requests, ...contextQueue.slice(startIndex + 1)];
-}
-
-/**
- * Promote the current track to the active Radio program seed without
- * interrupting playback: clears any remaining collection and prior generated
- * entries while preserving pending manual requests.
- */
-export function replaceWithRadioInPlace(
-  queue: readonly PlaybackQueueEntry[],
-  currentIndex: number,
-  seed: Track,
-): { queue: PlaybackQueueEntry[]; index: number } {
-  const current = queue[currentIndex];
-  if (!current) return { queue: queue.slice(), index: currentIndex };
-  const requests = futureEntries(queue, currentIndex, 'manual');
-  const root: PlaybackQueueEntry = {
-    ...current,
-    queueSource: 'radio',
-    queueLane: 'context',
-    queueContextIndex: 0,
-    queueContext: { id: `radio:${seed.id}`, kind: 'single', label: seed.title },
-  };
-  return { queue: [root, ...requests], index: 0 };
-}
-
-export function removeCollectionEntries(
-  queue: readonly PlaybackQueueEntry[],
-  currentIndex: number,
-): { queue: PlaybackQueueEntry[]; removedIds: Set<string> } {
-  const removedIds = new Set(futureEntries(queue, currentIndex, 'context').map((entry) => entry.queueId));
-  if (removedIds.size === 0) return { queue: queue.slice(), removedIds };
-  return { queue: queue.filter((entry) => !removedIds.has(entry.queueId)), removedIds };
-}
-
-export function removeGeneratedEntries(
-  queue: readonly PlaybackQueueEntry[],
-  currentIndex: number,
-  source?: 'autoplay' | 'radio',
-): PlaybackQueueEntry[] {
-  return queue.filter((entry, index) => {
-    if (index <= currentIndex || entry.queueLane !== 'generated') return true;
-    return source
-      ? entry.queueSource !== source
-      : entry.queueSource !== 'autoplay' && entry.queueSource !== 'radio';
+  return queue.filter((entry, position) => {
+    const kind = collectiveOf(entry);
+    return position <= index || kind === null || !kinds.includes(kind);
   });
-}
-
-export function clearRequestEntries(
-  queue: readonly PlaybackQueueEntry[],
-  currentIndex: number,
-): PlaybackQueueEntry[] {
-  return queue.filter((entry, index) => index <= currentIndex || entry.queueLane !== 'manual');
-}
-
-export function shuffleCollectionEntries(
-  queue: readonly PlaybackQueueEntry[],
-  currentIndex: number,
-  shuffleOn: boolean,
-): PlaybackQueueEntry[] {
-  const prefix = queue.slice(0, currentIndex + 1);
-  const upcoming = futureEntries(queue, currentIndex);
-  const manual = upcoming.filter((entry) => entry.queueLane === 'manual');
-  const context = upcoming.filter((entry) => entry.queueLane === 'context');
-  const generated = upcoming.filter((entry) => entry.queueLane === 'generated');
-  const orderedContext = shuffleOn
-    ? shuffled(context)
-    : context.slice().sort((a, b) => (a.queueContextIndex ?? 0) - (b.queueContextIndex ?? 0));
-  return [...prefix, ...manual, ...orderedContext, ...generated];
 }
 
 export function manualInsertIndex(
@@ -231,7 +168,31 @@ export function contextSource(kind: PlaybackContextKind): QueueSource {
 }
 
 export function sameQueueSection(a: PlaybackQueueEntry, b: PlaybackQueueEntry): boolean {
-  if (a.queueLane !== b.queueLane) return false;
-  if (a.queueLane !== 'generated') return true;
-  return a.queueSource === b.queueSource;
+  return a.queueLane === b.queueLane && collectiveOf(a) === collectiveOf(b);
+}
+
+/**
+ * What the queue shows once the listener's own requests run out.
+ *
+ * The queue draws the context lane as a collection row. `remaining` counts
+ * entries ahead of the current occurrence. Repeat-all also keeps the
+ * collection available when it will start another pass.
+ */
+export interface ContextContinuation {
+  context: PlaybackContextDescriptor;
+  remaining: number;
+  /** The next occurrence the context will play, for artwork and navigation. */
+  next: PlaybackQueueEntry;
+}
+
+export function contextContinuation(
+  queue: readonly PlaybackQueueEntry[],
+  index: number,
+  repeatAll: boolean,
+): ContextContinuation | null {
+  const ahead = futureEntries(queue, index, 'context');
+  const next = ahead[0]
+    ?? (repeatAll ? queue.find((entry, position) => position !== index && entry.queueLane === 'context') : undefined);
+  if (!next?.queueContext) return null;
+  return { context: next.queueContext, remaining: ahead.length, next };
 }

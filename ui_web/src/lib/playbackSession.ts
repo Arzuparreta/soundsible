@@ -1,14 +1,7 @@
 import type { AutoModeState, AutoMusicSet, AutoPlanItem, AutoProfile } from './generatedQueue';
 import type { PlaybackQueueEntry } from './playbackQueue';
 import type { Track } from '../types/music';
-import {
-  DEFAULT_NORMAL_POLICY,
-  legacyRadioProjection,
-  policyFromWire,
-  policyToWireContinuation,
-  type NormalSessionPolicy,
-  type WireContinuation,
-} from './queueProgram';
+import { fixedContinuation, readContinuation, type Continuation } from './continuation';
 
 /**
  * The listening session as another device has to rebuild it.
@@ -76,7 +69,7 @@ export interface PlaybackSessionSnapshot {
   shuffle: boolean;
   repeat: SessionRepeat;
   radio: { active: boolean; seedId: string | null; seed?: Track | null };
-  continuation?: WireContinuation | null;
+  continuation?: Continuation | null;
   auto: PlaybackSessionAuto | null;
 }
 
@@ -85,8 +78,14 @@ export interface PlaybackSessionInput {
   index: number;
   shuffle: boolean;
   repeat: SessionRepeat;
-  policy?: NormalSessionPolicy;
+  continuation?: Continuation | null;
   auto: AutoModeState;
+}
+
+function legacyRadio(continuation: Continuation | null | undefined): PlaybackSessionSnapshot['radio'] {
+  return continuation?.kind === 'fixed'
+    ? { active: true, seedId: continuation.seed.id, seed: continuation.seed }
+    : { active: false, seedId: null };
 }
 
 function isTrackLike(value: unknown): value is Track {
@@ -171,8 +170,7 @@ export function buildPlaybackSession(input: PlaybackSessionInput): PlaybackSessi
   if (queue.length === 0) return null;
   const queueIds = new Set(queue.map((entry) => entry.queueId));
   const auto = input.auto;
-  const policy = auto.active ? DEFAULT_NORMAL_POLICY : (input.policy ?? DEFAULT_NORMAL_POLICY);
-  const continuation = policyToWireContinuation(policy);
+  const continuation = auto.active ? null : input.continuation;
   return {
     v: PLAYBACK_SESSION_VERSION,
     mode: auto.active ? 'auto' : 'now_playing',
@@ -180,8 +178,8 @@ export function buildPlaybackSession(input: PlaybackSessionInput): PlaybackSessi
     index: index < 0 ? -1 : index - start,
     shuffle: input.shuffle,
     repeat: input.repeat,
-    radio: legacyRadioProjection(policy),
-    ...(continuation ? { continuation } : {}),
+    radio: legacyRadio(continuation),
+    ...(continuation && { continuation }),
     auto: auto.active
       ? {
           profile: auto.profile,
@@ -198,9 +196,17 @@ export function buildPlaybackSession(input: PlaybackSessionInput): PlaybackSessi
   };
 }
 
-export function sessionPolicy(snapshot: PlaybackSessionSnapshot | null | undefined): NormalSessionPolicy {
-  if (!snapshot || snapshot.mode === 'auto') return DEFAULT_NORMAL_POLICY;
-  return policyFromWire(snapshot.continuation, snapshot.radio, snapshot.queue);
+function readLegacyRadio(radio: PlaybackSessionSnapshot['radio'] | undefined, queue: PlaybackQueueEntry[]): Continuation | null {
+  if (!radio?.active) return null;
+  const seed = readContinuation({ kind: 'fixed', seed: radio.seed });
+  if (seed) return seed;
+  const id = radio.seedId;
+  if (typeof id !== 'string' || !id || id.length > 512) return null;
+  const known = queue.find(entry => entry.id === id);
+  // Older publishers kept only the id when the anchor had already left the window.
+  return fixedContinuation(known ?? {
+    id, title: '', artist: '', source: /^[\w-]{11}$/.test(id) ? 'preview' : undefined,
+  });
 }
 
 /**
@@ -222,10 +228,7 @@ export function readPlaybackSession(value: unknown): PlaybackSessionSnapshot | n
   const queueIds = new Set(queue.map((entry) => entry.queueId));
   const rawAuto = raw.auto && typeof raw.auto === 'object' ? raw.auto as Partial<PlaybackSessionAuto> : null;
   const mode: SessionMode = raw.mode === 'auto' && rawAuto ? 'auto' : 'now_playing';
-  const policy = mode === 'auto'
-    ? DEFAULT_NORMAL_POLICY
-    : policyFromWire(raw.continuation, raw.radio, queue);
-  const continuation = policyToWireContinuation(policy);
+  const continuation = mode === 'auto' ? null : readContinuation(raw.continuation) ?? readLegacyRadio(raw.radio, queue);
   return {
     v: PLAYBACK_SESSION_VERSION,
     mode,
@@ -233,8 +236,8 @@ export function readPlaybackSession(value: unknown): PlaybackSessionSnapshot | n
     index,
     shuffle: raw.shuffle === true,
     repeat: raw.repeat === 'all' || raw.repeat === 'one' ? raw.repeat : 'off',
-    radio: legacyRadioProjection(policy),
-    ...(continuation ? { continuation } : {}),
+    radio: legacyRadio(continuation),
+    ...(continuation && { continuation }),
     auto: mode === 'auto' && rawAuto
       ? {
           profile: rawAuto.profile === 'familiar' || rawAuto.profile === 'explore'

@@ -7,8 +7,7 @@ import { ProgramMediaSession, type MediaSessionSyncReason } from "../lib/mediaSe
 import { isPodcastTrack } from "../lib/track";
 import { GeneratedQueueController } from "../lib/generatedQueue";
 import { createQueueEntry, futureEntries, isPendingEntry, type PlaybackQueueEntry } from "../lib/playbackQueue";
-import { isAutoplayActive } from "../lib/queueProgram";
-import { buildPlaybackSession, readPlaybackSession, sessionPolicy, type PlaybackSessionSnapshot } from "../lib/playbackSession";
+import { buildPlaybackSession, readPlaybackSession, type PlaybackSessionSnapshot } from "../lib/playbackSession";
 import type { Track } from "../types/music";
 import { state, setState, resumeState, setResumeState, type RepeatMode } from "./core";
 import type { CommittedTransition, PlayerActions, LoadOptions, PublishedPlaybackState } from "./contracts";
@@ -21,7 +20,6 @@ export interface SessionPorts {
     paused: boolean;
   } | null;
   abandonContextMatches: (keep?: (queueId: string) => boolean) => void;
-  discardFutureSuggestions: (source?: 'autoplay' | 'radio') => void;
   actions: Pick<PlayerActions, 'checkResume' | 'exitAutoMode' | 'playTrack' | 'seek'>;
   generatedQueue: GeneratedQueueController | null;
   stagedEntry: {
@@ -65,7 +63,7 @@ export function createSession(ports: SessionPorts, lifetime: RuntimeLifetime) {
       index: pb.index,
       shuffle: pb.shuffle,
       repeat: pb.repeat,
-      policy: { radio: pb.radio, autoplay: pb.autoplayOverride },
+      continuation: pb.continuation,
       auto: state.autoMode
     });
   }
@@ -286,7 +284,6 @@ export function createSession(ports: SessionPorts, lifetime: RuntimeLifetime) {
     ports.generatedQueue?.stop();
     ports.stagedEntry = null;
     audioService.clearStaged();
-    const policy = sessionPolicy(snapshot);
     setState('playback', {
       currentTrack: entry,
       queue,
@@ -301,14 +298,11 @@ export function createSession(ports: SessionPorts, lifetime: RuntimeLifetime) {
       shuffle: snapshot.shuffle,
       repeat: snapshot.repeat,
       continuationPlanning: false,
-      radio: policy.radio,
-      autoplayOverride: policy.autoplay,
+      continuation: snapshot.continuation ?? null,
     });
     const auto = snapshot.auto;
-    if (!auto && policy.radio) {
-      ports.ensureGeneratedQueue().adopt('radio', policy.radio.seed);
-    } else if (!auto && !isAutoplayActive(policy, state.playback.autoplayEnabled)) {
-      ports.discardFutureSuggestions('autoplay');
+    if (!auto && snapshot.continuation?.kind === 'fixed') {
+      ports.ensureGeneratedQueue().adopt('radio', snapshot.continuation.seed);
     }
     if (auto) {
       ports.autoSessionEpoch += 1;
