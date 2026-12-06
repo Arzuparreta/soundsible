@@ -22,7 +22,7 @@
     "@capacitor/cli": "8.6.3",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/plus-jakarta-sans": "^5.3.1",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "1.64.0",
     "@solidjs/testing-library": "^0.8.10",
     "@testing-library/jest-dom": "^7.0.1",
     "@types/node": "^24.19.4",

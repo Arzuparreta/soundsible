@@ -13,7 +13,7 @@
     "test:ui": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "1.64.0",
     "@tauri-apps/cli": "^2.13.0",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
