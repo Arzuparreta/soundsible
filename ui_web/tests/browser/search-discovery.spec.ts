@@ -450,7 +450,7 @@ test('unresolved Deezer Discover rows expose reason, immediate dismissal with Un
   await openMiniPlayer(page, /Canción Deezer/);
   await showPlayerPanel(page, 'queue');
   const queue = page.locator('[data-now-playing-tile="queue"]');
-  const autoplay = queue.locator('[data-queue-autoplay]');
+  const autoplay = queue.locator('[data-section="autoplay"]');
   const radioSection = queue.locator('[data-section="radio"]');
   await expect(autoplay).toHaveCount(0);
   await expect(radioSection).toContainText('Radio');
@@ -458,9 +458,9 @@ test('unresolved Deezer Discover rows expose reason, immediate dismissal with Un
   await expect(radioSection).toContainText('Tema de radio');
   await radioSection.getByRole('button', { name: 'Detener radio' }).click();
   await expect(radioSection).toHaveCount(0);
-  await expect(autoplay).toHaveAccessibleName('Autoplay · Desactivado');
-  await expect(autoplay).toHaveAttribute('aria-pressed', 'false');
-  await expect(queue.locator('[data-section="autoplay"]')).toHaveCount(0);
+  // Stopping Radio leaves nothing after the current song until Autoplay is turned on.
+  await expect(autoplay).toContainText('La reproducción se detiene después de Canción Deezer');
+  await expect(autoplay.getByRole('button', { name: 'Activar Autoplay' })).toBeVisible();
 });
 
 test('renders release_radar rail with New badge, attribution, formatted date, and expansion', async ({ page }) => {
