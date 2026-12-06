@@ -69,6 +69,10 @@ def test_public_worker_and_branding_invalidate_the_bundle(tmp_path: Path):
     assert ui_dist_is_stale(ui_web)
 
     _touch(ui_web / "public" / "sw.js", mtime=100)
+    _touch(tmp_path / "branding" / "logo-app-rounded.svg", mtime=300)
+    assert ui_dist_is_stale(ui_web)
+
+    _touch(tmp_path / "branding" / "logo-app-rounded.svg", mtime=100)
     _touch(tmp_path / "branding" / "logo-mark.svg", mtime=300)
     assert ui_dist_is_stale(ui_web)
 

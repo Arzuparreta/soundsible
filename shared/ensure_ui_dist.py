@@ -70,13 +70,14 @@ def _input_signature(root: Path):
                         record(relative + '/' + entry.name, entry.stat())
         except FileNotFoundError:
             continue
-    logo = root.parent / 'branding' / 'logo-mark.svg'
-    try:
-        info = logo.stat()
-        if stat.S_ISREG(info.st_mode):
-            record('../branding/logo-mark.svg', info)
-    except FileNotFoundError:
-        pass
+    for name in ('logo-app-rounded.svg', 'logo-mark.svg'):
+        logo = root.parent / 'branding' / name
+        try:
+            info = logo.stat()
+            if stat.S_ISREG(info.st_mode):
+                record(f'../branding/{name}', info)
+        except FileNotFoundError:
+            pass
     return digest.hexdigest(), newest
 
 

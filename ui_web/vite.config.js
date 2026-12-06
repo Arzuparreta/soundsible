@@ -23,7 +23,7 @@ function playbackSourceRevision() {
   };
   visit(resolve(root, 'src'));
   visit(resolve(root, 'public'));
-  for (const name of ['index.html', 'tv.html', 'package.json', '../branding/logo-mark.svg']) {
+  for (const name of ['index.html', 'tv.html', 'package.json', '../branding/logo-app-rounded.svg', '../branding/logo-mark.svg']) {
     hash.update(readFileSync(resolve(root, name)));
   }
   hash.update(readFileSync(resolve(root, 'package-lock.json')));

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Regenerate bundle + tray icons from branding/logo-mark.svg (DT3).
+# Regenerate bundle + tray icons from branding/logo-app-rounded.svg (DT3).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-SVG="$ROOT/branding/logo-mark.svg"
+SVG="$ROOT/branding/logo-app-rounded.svg"
 ICONS="$ROOT/desktop-shell/src-tauri/icons"
 TMP="$(mktemp /tmp/soundsible-icon-XXXXXX.png)"
 

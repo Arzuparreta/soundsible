@@ -3,12 +3,12 @@ import { polarToHex, toPolar } from './oklch';
 
 const SAMPLE_EDGE = 24;
 // 4×4 block averages from the shipped 192 px placeholder sent by the cover API.
-// Comparing the layout as well as color keeps an orange cover eligible.
+// Comparing the layout as well as color keeps a blue-slate cover eligible.
 const PLACEHOLDER_RGB = [
-  '734b1d', 'a56114', 'a35f11', 'c3700e',
-  '262423', '5e3e1b', '663e12', 'ad630e',
-  '262322', '62411c', '49321a', 'a86415',
-  '704a1f', '583c1e', '2b2622', '69451e',
+  '40506c', '6c7e9b', '8190a8', '9fb0ca',
+  '1e222a', '646971', '454f61', '8091ad',
+  '1a1d24', '6a6e76', '313743', '5a6c8a',
+  '293245', '4a4e55', '1d2026', '202839',
 ];
 
 function isPlaceholder(pixels: Uint8ClampedArray): boolean {
