@@ -119,7 +119,7 @@ public class AutoplayTest {
             String programBeforeRadio=web.evaluate(scenario,"window.__radio.programToken");
             String beforePinnedKey=web.evaluate(scenario,"window.__radio.items[window.__radio.index].key");
             command(web,scenario,"action:'radio',enabled:true,profile:'balanced',key:window.__radio.items[window.__radio.index].key");
-            waitFor(web,scenario,"window.__radio.radio?.active && window.__radio.radio?.seed?.id===window.__radio.id && !window.__radio.autoplay.active && window.__radio.autoplay.sessionOverride===null && window.__radio.items.slice(window.__radio.index+1).every(i=>i.generatedSource==='radio')");
+            waitFor(web,scenario,"window.__radio.radio?.active && window.__radio.radio?.seed?.id===window.__radio.id && !window.__radio.autoplay.active && window.__radio.autoplay.sessionOverride==null && window.__radio.items.slice(window.__radio.index+1).every(i=>i.generatedSource==='radio')");
             assertEquals(beforePinnedKey,web.evaluate(scenario,"window.__radio.items[window.__radio.index].key"));
             waitFor(web,scenario,"window.__radio.queueToken!=="+beforeRadio);
             assertEquals(programBeforeRadio,web.evaluate(scenario,"window.__radio.programToken"));
