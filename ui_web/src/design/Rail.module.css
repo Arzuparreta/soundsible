@@ -15,10 +15,12 @@
   padding-block: var(--space-xs) max(var(--space-sm), 10px);
 }
 
-/* The rail bleeds past its column by the focus ring's reach, so the first and
-   last cards' rings are not cut, while cards still rest on the column edge. */
+/* The rail runs out to the pane's edges: a card slides in from under the
+   gutter rather than being cut in the middle of the page, and the first and
+   last cards' focus rings have room. Scrolled to either end, cards still rest
+   on the column edge. Every host pads by the gutter. */
 .rail {
-  --rail-bleed: var(--space-xs);
+  --rail-bleed: var(--gutter);
   display: flex;
   align-items: flex-start;
   gap: var(--browse-card-gap);
@@ -36,12 +38,6 @@
   flex: 0 0 var(--browse-card-width);
   min-width: 0;
   scroll-snap-align: start;
-}
-
-/* On touch the rail runs out to the screen edges: a card slides in from under
-   the gutter rather than being cut at it. Every host pads by the gutter. */
-@media (hover: none), (pointer: coarse) {
-  .rail { --rail-bleed: var(--gutter); }
 }
 
 .grid {

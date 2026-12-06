@@ -16,7 +16,9 @@ Existing imports from `components/Button`, `components/CoverImage` and
 - `Rail` lays out every album, artist and release shelf: one row of browse
   cards that scrolls sideways, or the browse grid once the shelf is opened
   (`expanded`, "See all"). Each child is one artwork-first card; the rail sizes
-  it and keeps it mounted across both layouts. A mouse wheel cannot scroll a
+  it and keeps it mounted across both layouts. On every input the row runs
+  out under the page gutter to the pane's edges, so a card that does not fit
+  slides out of view at the edge rather than being cut inside the page. A mouse wheel cannot scroll a
   sideways rail, so on mouse or pen input an arrow appears while the pointer is
   in the outer quarter of the rail on that side and there is more to see that
   way. A press scrolls by whole cards: the card the far edge cuts becomes the

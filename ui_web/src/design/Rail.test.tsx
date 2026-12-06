@@ -71,7 +71,7 @@ describe('Rail', () => {
     });
     const scrollTo = vi.fn();
     track.scrollTo = scrollTo;
-    // The track bleeds 8px each side, so 984px of it shows cards; card 5 is cut.
+    // The first card rests 8px inside the track, so 984px of it shows cards; card 5 is cut.
     fireEvent.click(container.querySelector('[data-rail-arrow="next"]')!);
     expect(scrollTo).toHaveBeenCalledWith({ left: 940, behavior: 'smooth' });
   });
