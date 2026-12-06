@@ -191,12 +191,16 @@
   --mini-player-inset: 10px;
   /* Browse cards (album, artist and playlist artwork in rails and grids).
      A grid column is at least `min` wide, narrower only where two columns
-     would not otherwise fit a small phone; a rail card is `width` wide; both
-     share `gap`. */
+     would not otherwise fit a small phone, and the columns share the row
+     between them. A rail card is one of those columns: `--browse-columns`
+     repeats the grid's count against the nearest container (tan(atan2(a, b))
+     is a / b for two lengths), so a rail at rest ends on the column edge, and
+     opening it into the grid keeps every card's size. */
   --browse-grid-columns: repeat(auto-fill, minmax(min(var(--browse-card-min), calc((100% - var(--browse-card-gap)) / 2)), 1fr));
   --browse-grid-row-gap: var(--space-xl);
   --browse-card-min: 144px;
-  --browse-card-width: 156px;
+  --browse-columns: max(2, round(down, tan(atan2(100cqi + var(--browse-card-gap), var(--browse-card-min) + var(--browse-card-gap))) + 0.001, 1));
+  --browse-card-width: calc((100cqi - (var(--browse-columns) - 1) * var(--browse-card-gap)) / var(--browse-columns));
   --browse-card-gap: var(--space-lg);
 }
 
@@ -272,9 +276,6 @@
   --gutter: 20px;
   --list-gap: 3px;
   --mini-player-h: 76px;
-  /* Larger type needs a wider rail card for two readable title lines; the
-     grid minimum stays put so phones keep two columns. */
-  --browse-card-width: 172px;
 }
 
 /* Light theme: token overrides only (every surface reads these vars). */
@@ -699,7 +700,6 @@
     --list-gap: 1px;
     --text-body: 14px;
     --browse-card-min: 160px;
-    --browse-card-width: 180px;
     --browse-card-gap: var(--space-xl);
     --sidebar-item-h: 36px;
     --sidebar-rail-item-w: 40px;
@@ -744,7 +744,6 @@
     --cover-sm: 52px;
     --gutter: 28px;
     --browse-card-min: 184px;
-    --browse-card-width: 204px;
     --sidebar-item-h: 44px;
     --sidebar-rail-item-w: 48px;
     --sidebar-brand-size: 22px;
