@@ -27,6 +27,13 @@
   recommendation ranking/sources, or discovery UI/flows, and update its status
   table, decision log and iteration log when items change or close.
 
+- README demo GIF (`docs/images/demo-dark.gif` and `docs/images/demo-light.gif`):
+  read `docs/internal/showcase/README.md` before regenerating it. The GIF is
+  used in three places — Soundsible's `README.md`, the Soundsible landing page
+  (`Arzuparreta/soundsible.github.io`), and the maintainer's personal landing
+  page (`Arzuparreta/Arzuparreta.github.io`) — so regenerating it requires
+  updating all three sites once the updated GIFs land on `main`.
+
 - Documentation has two audiences, kept in two places. `docs/*.md` (directly in
   `docs/`, no subfolders) are user guides: installing, configuring and using
   Soundsible. The Soundsible website publishes exactly these files, and the

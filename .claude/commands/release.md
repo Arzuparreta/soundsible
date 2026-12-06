@@ -40,17 +40,17 @@ like reaching 1.0).
    this only when the `SITE_DISPATCH_TOKEN` secret is set, and the site's
    hourly schedule has run hours apart. Check its `docs-release.json` names
    the new tag once the run finishes.
-7. Refresh the Soundsible picture on the user's personal landing,
+7. Refresh the Soundsible demo GIFs on the user's personal landing,
    `Arzuparreta/Arzuparreta.github.io` (usually checked out beside this
-   repository). Follow its `docs/projects.md`: the picture is
-   `docs/images/screenshots/dark/desktop-now-playing.webp` from `origin/main`
-   — the library with the player docked beside it, retaken in step 2 — copied
-   to `assets/projects/soundsible.webp`, with the `?ref=` of its `<img>` and
-   the provenance table in `assets/projects/README.md` set to the commit that
-   last changed it. If that commit is the one the table already names, the
-   landing is up to date. Otherwise look at the page served locally, commit,
-   and push to its `main`, which publishes it on GitHub Pages; asking for a
-   release authorises that push.
+   repository; see also `docs/internal/showcase/README.md`). The landing uses
+   `docs/images/demo-light.gif` and `docs/images/demo-dark.gif` from
+   `origin/main` copied to `assets/projects/soundsible-light.gif` and
+   `assets/projects/soundsible-dark.gif`, with the `?ref=` of both `<img>` tags
+   in `index.html` and the provenance table in `assets/projects/README.md` set
+   to the commit that last changed them. If that commit is the one the table
+   already names, the landing is up to date. Otherwise verify the page served
+   locally, commit, and push to its `main`, which publishes it on GitHub Pages;
+   asking for a release authorises that push.
 
 Report the release URL when it exists. Do not hand-edit a version anywhere:
 every version in this repository is written by `scripts/version_sync.py`.
