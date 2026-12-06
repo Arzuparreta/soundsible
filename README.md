@@ -10,10 +10,6 @@ A free, self-hosted music experience with everything baked into a single service
 
 <sub>The music shown is CC BY from Jamendo: [credits](ui_web/showcase/CREDITS.md).</sub>
 
-## How it works
-
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/how-it-works-light.svg"><img src="docs/images/how-it-works-dark.svg" alt="Sources (YouTube, YT Music, podcasts, or local files) flow into your self-hosted Soundsible server and out to your devices (Browser/PWA, Windows app, Android app, or OpenSubsonic clients)" width="100%"></picture>
-
 ## Get started
 
 **Docker** (recommended — Linux, macOS, NAS, Raspberry Pi):
