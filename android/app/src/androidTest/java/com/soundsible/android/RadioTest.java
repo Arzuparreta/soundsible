@@ -102,7 +102,8 @@ public class RadioTest {
             web.evaluate(scenario,"window.__staleRadio=false;Capacitor.Plugins.SoundsiblePlayback.command({...window.__radio,action:'radio',enabled:true,profile:'familiar',key:'stale-occurrence'}).catch(()=>window.__staleRadio=true)");
             waitFor(web,scenario,"window.__staleRadio===true");
             assertEquals(JSONObject.quote("explore"),web.evaluate(scenario,"window.__radio.radio.profile"));
-            command(web,scenario,"action:'continuation',kind:'off'");
+            // The Radio section's Stop; the Autoplay switch is refused while Radio plays.
+            command(web,scenario,"action:'radio',enabled:false,profile:'explore'");
             waitFor(web,scenario,"window.__radio.continuation?.kind==='off' && !window.__radio.radio?.active && window.__radio.items.length===3");
             assertEquals(key,web.evaluate(scenario,"window.__radio.items[0].key"));
             command(web,scenario,"action:'stop'");waitFor(web,scenario,"window.__radio.items.length===0");
