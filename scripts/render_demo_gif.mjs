@@ -12,6 +12,12 @@
  * Usage:
  *   node scripts/render_demo_gif.mjs              # renders dark & light into docs/images/
  *   node scripts/render_demo_gif.mjs --theme dark # renders dark only
+ *
+ * Downstream sync:
+ *   The generated GIFs are used in three places: Soundsible's README.md,
+ *   the Soundsible landing page (Arzuparreta/soundsible.github.io), and the
+ *   personal landing page (Arzuparreta/Arzuparreta.github.io). After merging
+ *   regenerated GIFs to main, update all three (see docs/internal/showcase/README.md).
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';

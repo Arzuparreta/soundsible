@@ -35,6 +35,38 @@ node scripts/render_demo_gif.mjs
 
 Pass `--theme dark` or `--theme light` to regenerate a single variant.
 
+### Where the demo GIF is used (update all three)
+
+`docs/images/demo-dark.gif` and `docs/images/demo-light.gif` are published in
+**three places**. Whenever the demo GIF is regenerated, inspect both outputs
+visually and update all three sites:
+
+1. **Soundsible README (`Arzuparreta/soundsible`)**: `README.md` embeds
+   `docs/images/demo-light.gif` and `docs/images/demo-dark.gif` directly via
+   `<picture>` (`prefers-color-scheme`). Open a pull request labelled
+   `impact:none` and merge it into `main` first so the other two sites consume
+   committed assets from `origin/main`.
+2. **Soundsible landing page (`Arzuparreta/soundsible.github.io`, usually
+   checked out beside this repository at `../soundsible.github.io`)**:
+   `src/components/HomePage.astro` displays both GIFs from
+   `content/upstream/docs/images/`, which `scripts/sync-docs.mjs` imports from
+   `Arzuparreta/soundsible`'s `main` branch. After merging to `main`, refresh
+   the site snapshot with `npm run docs:sync` (and commit/push if updating the
+   checked-in snapshot) or trigger
+   `gh workflow run deploy.yml -R Arzuparreta/soundsible.github.io` so the live
+   landing page republishes with the new GIFs right away.
+3. **Personal landing page (`Arzuparreta/Arzuparreta.github.io`, usually
+   checked out beside this repository at `../Arzuparreta.github.io`)**:
+   `index.html` embeds local copies at `assets/projects/soundsible-light.gif`
+   and `assets/projects/soundsible-dark.gif`. After merging to `origin/main`,
+   copy both files from `origin/main` (`docs/images/demo-light.gif` →
+   `assets/projects/soundsible-light.gif`, `docs/images/demo-dark.gif` →
+   `assets/projects/soundsible-dark.gif`), update the `?ref=<short-sha>` query
+   parameter (and `width`/`height` if dimensions changed) on both `<img>` tags
+   in `index.html`, and update the provenance table (`Commit de origen`,
+   dimensions and review date) in `assets/projects/README.md`, then commit and
+   push to publish.
+
 ## Social card
 
 `ui_web/showcase/card.html` renders `docs/images/social-card.png` at 1280×640.

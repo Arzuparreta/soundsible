@@ -46,6 +46,7 @@ Read the matching handoff before continuing one of these lines of work.
 | [`performance/`](performance/) | Performance investigations with their raw results. |
 | [`engineering/`](engineering/) | Library integrity, recovery and catalog reconciliation. |
 | [`design/`](design/) | View redesign notes. |
+| [`showcase/`](showcase/) | README device composition, demo GIF (and its downstream landing pages), and social card. |
 | [`measurements/`](measurements/) | Raw measurement records. |
 
 ## Other notes
