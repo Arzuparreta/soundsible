@@ -127,20 +127,29 @@ export function futureEntries(
 }
 
 /**
- * Rows in the player list. Normal mode shows requests and visible
- * suggestions, with the collection represented separately. Auto mode
- * shows the whole planned route.
+ * The NORMAL queue's sections, in play order: the listener's requests, the
+ * collection they chose, then generated music from Radio or Autoplay. Every
+ * entry belongs to exactly one, and DJ route entries to none. The queue view,
+ * the store's removals and reordering all read membership from here.
  */
-export function upcomingQueueEntries(
-  queue: readonly PlaybackQueueEntry[] | undefined,
-  index: number | undefined,
-  options: { auto: true } | { auto: false; showSuggestions: boolean },
+export type QueueCollectiveKind = 'requests' | 'collection' | 'radio' | 'autoplay';
+
+export function collectiveOf(entry: PlaybackQueueEntry): QueueCollectiveKind | null {
+  if (entry.queueLane === 'manual') return 'requests';
+  if (entry.queueLane === 'context') return 'collection';
+  return entry.queueSource === 'radio' || entry.queueSource === 'autoplay' ? entry.queueSource : null;
+}
+
+/** The queue without the upcoming entries of the given collectives. */
+export function withoutUpcoming(
+  queue: readonly PlaybackQueueEntry[],
+  index: number,
+  kinds: readonly QueueCollectiveKind[],
 ): PlaybackQueueEntry[] {
-  const upcoming = futureEntries(queue ?? [], index ?? -1);
-  if (options.auto) return upcoming;
-  return upcoming.filter((entry) =>
-    entry.queueLane === 'manual' || (options.showSuggestions && entry.queueLane === 'generated'),
-  );
+  return queue.filter((entry, position) => {
+    const kind = collectiveOf(entry);
+    return position <= index || kind === null || !kinds.includes(kind);
+  });
 }
 
 export function manualInsertIndex(
@@ -159,9 +168,7 @@ export function contextSource(kind: PlaybackContextKind): QueueSource {
 }
 
 export function sameQueueSection(a: PlaybackQueueEntry, b: PlaybackQueueEntry): boolean {
-  if (a.queueLane !== b.queueLane) return false;
-  if (a.queueLane !== 'generated') return true;
-  return a.queueSource === b.queueSource;
+  return a.queueLane === b.queueLane && collectiveOf(a) === collectiveOf(b);
 }
 
 /**

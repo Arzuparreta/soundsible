@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contextContinuation, createQueueEntry, isPendingEntry, upcomingQueueEntries, type PlaybackContextDescriptor } from './playbackQueue';
+import { collectiveOf, contextContinuation, createQueueEntry, isPendingEntry, sameQueueSection, withoutUpcoming, type PlaybackContextDescriptor } from './playbackQueue';
 import type { Track } from '../types/music';
 
 const album: PlaybackContextDescriptor = { id: 'album:record', kind: 'album', label: 'Record' };
@@ -48,18 +48,23 @@ describe('unmatched context songs', () => {
   });
 });
 
-describe('upcomingQueueEntries', () => {
-  it('keeps manual requests in Normal mode, includes generated picks in Radio mode, returns the full route in Auto mode, and treats omitted index as -1', () => {
-    const manual = request('m1');
-    const ctx = createQueueEntry(song('c1'), 'context', 'album', album, 0);
-    const radio = createQueueEntry(song('r1'), 'generated', 'radio');
-    const autoplay = createQueueEntry(song('a1'), 'generated', 'autoplay');
-    const playing = request('cur');
-    const queue = [playing, manual, ctx, radio, autoplay];
+describe('queue collectives', () => {
+  const [playing, ctx] = context('cur', 'c1');
+  const manual = request('m1');
+  const radio = createQueueEntry(song('r1'), 'generated', 'radio');
+  const autoplay = createQueueEntry(song('a1'), 'generated', 'autoplay');
+  const route = createQueueEntry(song('d1'), 'generated', 'auto_mode');
+  const queue = [playing, manual, ctx, radio, autoplay, route];
 
-    expect(upcomingQueueEntries(queue, 0, { auto: false, showSuggestions: false })).toEqual([manual]);
-    expect(upcomingQueueEntries(queue, 0, { auto: false, showSuggestions: true })).toEqual([manual, radio, autoplay]);
-    expect(upcomingQueueEntries(queue, 0, { auto: true })).toEqual([manual, ctx, radio, autoplay]);
-    expect(upcomingQueueEntries([manual, ctx], undefined, { auto: false, showSuggestions: false })).toEqual([manual]);
+  it('gives every NORMAL entry exactly one collective and DJ route entries none', () => {
+    expect(queue.map(collectiveOf)).toEqual(['collection', 'requests', 'collection', 'radio', 'autoplay', null]);
+    expect(sameQueueSection(radio, autoplay)).toBe(false);
+    expect(sameQueueSection(route, createQueueEntry(song('d2'), 'generated', 'auto_mode'))).toBe(true);
+  });
+
+  it('removes only upcoming members of the named collectives', () => {
+    expect(withoutUpcoming(queue, 0, ['collection'])).toEqual([playing, manual, radio, autoplay, route]);
+    expect(withoutUpcoming(queue, 0, ['radio', 'autoplay'])).toEqual([playing, manual, ctx, route]);
+    expect(withoutUpcoming(queue, 2, ['requests', 'collection'])).toEqual(queue);
   });
 });

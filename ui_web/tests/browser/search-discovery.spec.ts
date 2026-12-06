@@ -418,7 +418,7 @@ test('unresolved Deezer Discover rows expose reason, immediate dismissal with Un
   const menu = page.getByRole(menuContainerRole);
   await expect(menu).toBeVisible();
   await expect(menu.getByText('Conexión de tu grafo musical')).toBeVisible();
-  await expect(menu.getByRole(itemRole, { name: 'Reproducir música similar' })).toBeVisible();
+  await expect(menu.getByRole(itemRole, { name: 'Iniciar radio' })).toBeVisible();
   await menu.getByRole(itemRole, { name: 'No me interesa' }).click();
 
   await expect(firstRowTitle).toHaveCount(0);
@@ -441,7 +441,7 @@ test('unresolved Deezer Discover rows expose reason, immediate dismissal with Un
   await home.getByRole('button', { name: 'Más opciones: Canción Deezer', exact: true }).click();
   const reopened = page.getByRole(menuContainerRole);
   const preRadioResolveCount = resolveCount;
-  await reopened.getByRole(itemRole, { name: 'Reproducir música similar' }).click();
+  await reopened.getByRole(itemRole, { name: 'Iniciar radio' }).click();
   await expect.poll(() => resolveCount - preRadioResolveCount).toBe(1);
   await expect.poll(() => radioPlanned).toBeGreaterThanOrEqual(1);
 
@@ -450,18 +450,17 @@ test('unresolved Deezer Discover rows expose reason, immediate dismissal with Un
   await openMiniPlayer(page, /Canción Deezer/);
   await showPlayerPanel(page, 'queue');
   const queue = page.locator('[data-now-playing-tile="queue"]');
-  const autoplay = queue.locator('[data-queue-autoplay]');
-  const choices = page.getByRole(menuContainerRole, { name: 'Autoplay' });
-  const choiceRole = itemRole === 'menuitem' ? 'menuitemradio' : 'button';
-  await expect(autoplay).toHaveAccessibleName('Autoplay · Similares a Canción Deezer');
-  await expect(queue.locator('[data-section="generated"]')).toContainText('Tema de radio');
-  await autoplay.click();
-  await choices.getByRole(choiceRole, { name: 'Seguir la cola' }).click();
-  await expect(autoplay).toHaveAccessibleName('Autoplay · Seguir la cola');
-  await autoplay.click();
-  await choices.getByRole(choiceRole, { name: 'Desactivado' }).click();
-  await expect(autoplay).toHaveAccessibleName('Autoplay · Desactivado');
-  await expect(queue.locator('[data-section="generated"]')).toHaveCount(0);
+  const autoplay = queue.locator('[data-section="autoplay"]');
+  const radioSection = queue.locator('[data-section="radio"]');
+  await expect(autoplay).toHaveCount(0);
+  await expect(radioSection).toContainText('Radio');
+  await expect(radioSection).toContainText('Basada en Canción Deezer');
+  await expect(radioSection).toContainText('Tema de radio');
+  await radioSection.getByRole('button', { name: 'Detener radio' }).click();
+  await expect(radioSection).toHaveCount(0);
+  // Stopping Radio leaves nothing after the current song until Autoplay is turned on.
+  await expect(autoplay).toContainText('La reproducción se detiene después de Canción Deezer');
+  await expect(autoplay.getByRole('button', { name: 'Activar Autoplay' })).toBeVisible();
 });
 
 test('renders release_radar rail with New badge, attribution, formatted date, and expansion', async ({ page }) => {

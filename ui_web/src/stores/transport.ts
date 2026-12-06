@@ -737,6 +737,7 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
     setState('playback', {
       queue,
       shuffle: opts?.shuffled === true,
+      ...(fixed && state.playback.repeat === 'all' ? { repeat: 'off' as const } : {}),
       continuation: fixed ?? null,
     });
     loadIndex(i, { positionSec: opts?.positionSec });

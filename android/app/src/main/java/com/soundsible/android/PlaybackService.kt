@@ -745,6 +745,7 @@ class PlaybackService : MediaLibraryService() {
         restoreNormal(); publishDj("idle", 0)
         queueContinuation = null; autoplay.clear(); radio.clear()
         player.shuffleModeEnabled = false
+        if (player.repeatMode == Player.REPEAT_MODE_ALL) player.repeatMode = Player.REPEAT_MODE_OFF
         player.setMediaItems(listOf(seed) + manual, 0, 0)
         radio.start("balanced"); player.prepare(); player.play()
     }
@@ -855,15 +856,9 @@ class PlaybackService : MediaLibraryService() {
             require(args.getString("programToken") == ProgramQueue.programToken(player))
             val current = requireNotNull(player.currentMediaItem)
             require(dj == null && liveListener == null && current.mediaMetadata.extras?.getBoolean(ProgramQueue.PODCAST) != true)
-            val choice = args.getString("continuationKind")
-            if (choice == "fixed") {
-                require(args.getString("queueId") == ProgramQueue.key(player, player.currentMediaItemIndex))
-                require(current.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) != "pending")
-                autoplay.suspend()
-                radio.start("balanced")
-            } else {
-                setQueueContinuation(requireNotNull(MusicContinuation.QueueChoice.read(choice)))
-            }
+            // The Autoplay switch. Radio starts and stops through the "radio" action.
+            require(!radio.active())
+            setQueueContinuation(requireNotNull(MusicContinuation.QueueChoice.read(args.getString("continuationKind"))))
             deviceSession?.changed(immediate = true)
         } else if (args.getString("action") in listOf("leveling", "mixing")) {
             require(args.getLong("generation", -1) == connection.generation)
@@ -877,6 +872,8 @@ class PlaybackService : MediaLibraryService() {
                 if (dj != null) exitDj(keepUserRequests = false)
                 queueContinuation = null
                 autoplay.suspend()
+                // Radio never ends, so a repeating collection has nothing left to repeat.
+                if (player.repeatMode == Player.REPEAT_MODE_ALL) player.repeatMode = Player.REPEAT_MODE_OFF
                 val similar = args.getBoolean("similar")
                 if (similar) {
                     radio.stop()

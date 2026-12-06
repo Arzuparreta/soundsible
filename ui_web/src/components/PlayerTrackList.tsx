@@ -69,14 +69,16 @@ export interface PlayerTrackListCard {
 export interface PlayerTrackListSection {
   id: string;
   label?: string;
+  note?: string;
   action?: TrackListActionProps;
+  status?: () => JSX.Element;
   entries: PlayerTrackListEntry[];
   /** Collection rows may stand in for their upcoming songs. */
   cards?: PlayerTrackListCard[];
 }
 
 const sectionHasContent = (section: PlayerTrackListSection) =>
-  section.entries.length > 0 || Boolean(section.cards?.length);
+  section.entries.length > 0 || Boolean(section.cards?.length) || Boolean(section.status) || Boolean(section.note);
 
 interface TrackListActionProps {
   label: string;
@@ -289,11 +291,12 @@ export function PlayerTrackList(props: {
                   <section class={styles.section} aria-labelledby={section().label ? headingId : undefined}
                     data-section={section().id}>
                     <Show when={section().label}>{label => <SectionHeading compact id={headingId} title={label()}
+                      note={section().note}
                       action={<Show when={section().action}>{action =>
                         <TrackListAction {...action()} compact onClick={event => runSectionAction(action(), event)} />
                       }</Show>} />}
                     </Show>
-                    <Show when={section().cards?.length} fallback={
+                    <Show when={section().cards?.length} fallback={<>
                       <PlayerLane scrollElement={props.queue ? () => rowsEl ?? null : undefined}
                         entries={section().entries} editingId={editingId()}>
                         {(entry) => <>
@@ -303,7 +306,16 @@ export function PlayerTrackList(props: {
                             onEditingChange={(editing) => { const id = entry().id; setEditingId(editing ? id : null); focusRowControl(id); }}
                             onMove={(direction) => { const row = entry(); row.onMove?.(direction); focusRowControl(row.id, direction < 0 ? 'up' : 'down'); }} />
                         </>}
-                      </PlayerLane>}>
+                      </PlayerLane>
+                      {/* What the section is waiting for, until its first songs land. */}
+                      <Show when={section().entries.length === 0 && section().status}>
+                        {renderStatus => (
+                          <div class={styles.sectionStatus} role="status" aria-live="polite" aria-busy="true">
+                            {renderStatus()()}
+                          </div>
+                        )}
+                      </Show>
+                    </>}>
                       <div class={styles.sectionCards}>
                         <KeyedItems items={section().cards ?? []} getKey={cardKey}>{(card) => <PlayerTrackListCardRow card={card()} rows={cardRows().get(cardKey(card()))}
                           onToggle={() => showCardSongs(card(), expandedCards().has(cardKey(card())) ? null : CARD_PAGE)}

@@ -292,9 +292,12 @@ The optional `session.continuation` field carries a session choice of
 when it has left the bounded queue. New readers prefer a valid explicit choice,
 fall back to legacy Radio, and otherwise use the receiving player's account
 preference. Publishers derive the legacy `radio` projection for older readers.
-The `radio.start` and `radio.stop` commands keep their existing wire shape.
-A controller can show an explicit choice from the target and use `radio.stop`
-to stop a fixed mix if the target declares it.
+The `radio.start` and `radio.stop` commands keep their existing wire shape;
+`radio.start` replaces the target's remaining collection and keeps its
+requests. A controller shows the target's Radio with **Stop** when the target
+declares `radio.stop`. There is no command to change the target's Autoplay: the
+controller shows the target's Autoplay section only while it holds Autoplay
+songs, without a switch.
 
 The answer has the command answer's shape plus `"step": "export | import"` on a
 failure.

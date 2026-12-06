@@ -240,4 +240,20 @@ describe('dragging a row', () => {
     expect(drag(row, 'dragover').defaultPrevented).toBe(false);
     fireEvent(window, new Event('dragend'));
   });
+
+  it('renders a section note and an empty planning status region when provided', () => {
+    const { container } = list(() => [{
+      id: 'radio',
+      label: 'nowPlaying.radioQueue',
+      note: 'nowPlaying.radioBasedOn',
+      entries: [],
+      status: () => <span>Finding similar music…</span>,
+    }]);
+    const section = container.querySelector('[data-section="radio"]')!;
+    expect(section).toBeInTheDocument();
+    expect(screen.getByText('nowPlaying.radioBasedOn')).toBeInTheDocument();
+    const status = screen.getByRole('status');
+    expect(status).toHaveAttribute('aria-busy', 'true');
+    expect(status).toHaveTextContent('Finding similar music…');
+  });
 });

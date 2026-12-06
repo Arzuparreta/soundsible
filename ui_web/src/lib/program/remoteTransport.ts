@@ -168,7 +168,6 @@ export function contractCommands(command: ProgramCommand, view: Projection, posi
       return [['play.tracks', { tracks: tracks.slice(start, start + MAX_TRACKS).map(descriptor), index: index - start }]];
     }
     case 'continuation':
-      if (command.kind === 'off' && command.programToken === state.programToken && state.continuation?.kind === 'fixed') return [['radio.stop', {}]];
       throw new RemoteProgramUnsupported();
     case 'radio': {
       if (!command.enabled) return [['radio.stop', {}]];

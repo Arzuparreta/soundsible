@@ -18,7 +18,7 @@ import {
 import { readAutoTrackTransfer, writeAutoTrackTransfer } from '../lib/autoMusicTransfer';
 import { dropBeforeId, isNoopMove } from '../lib/dragReorder';
 import { editableFrom, routeRows } from '../lib/djRoute';
-import { upcomingQueueEntries } from '../lib/playbackQueue';
+import { futureEntries } from '../lib/playbackQueue';
 import { trackCoverUrl } from '../lib/media';
 import type { Track } from '../types/music';
 import { t } from '../lib/i18n';
@@ -110,7 +110,7 @@ export function AutoMode(props: {
   const routeActive = () => panelActive('route');
   const upcoming = createActivityMemo(
     routeActive,
-    () => upcomingQueueEntries(player().playback.queue, player().playback.index, { auto: true }),
+    () => futureEntries(player().playback.queue, player().playback.index),
     [],
     () => [player().playback.queue, player().playback.index],
   );

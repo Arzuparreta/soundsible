@@ -148,7 +148,7 @@ it('dismisses a recommended Deezer song on Not interested and restores it on Und
   fireEvent.click(view.getByRole('button', { name: 'More options: Midnight City' }));
   const menuActions = mocks.openContextMenu.mock.calls[0][0].actions as Array<{ label: string; disabled?: boolean; onSelect: () => void }>;
   expect(menuActions.map(action => [action.label, Boolean(action.disabled)])).toEqual(expect.arrayContaining([
-    ['Play similar music', false],
+    ['Start radio', false],
     ['Related to music in your library.', true],
     ['Not interested', false],
   ]));
