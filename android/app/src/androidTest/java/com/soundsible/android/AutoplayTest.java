@@ -112,7 +112,8 @@ public class AutoplayTest {
             settingsToggle(web,scenario,true);
             waitFor(web,scenario,"window.__radio.continuation?.kind==='off' && !window.__radio.autoplay.active && window.__radio.items.length===4");
             command(web,scenario,"action:'repeat',mode:1");
-            switchQueueAutoplay(ui, true);
+            // Under repeat nothing ends, so the queue has no Autoplay section; send the switch's command.
+            command(web,scenario,"action:'continuation',kind:'follow'");
             waitFor(web,scenario,"window.__radio.continuation?.kind==='follow'");
             command(web,scenario,"action:'select',index:1,key:window.__radio.items[1].key");
             assertEquals("true",web.evaluate(scenario,"window.__radio.items.length===4 && !window.__radio.autoplay.active"));
