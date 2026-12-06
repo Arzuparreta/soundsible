@@ -22,6 +22,17 @@ experience comparable to Apple Music Classical:
 Interpretations per work are desirable, not a hard requirement, and depend on
 what the sources allow. The study below shows they are feasible.
 
+This is not about the maintainer's current use. Today they already listen to
+classical music in Soundsible and build playlists from the YouTube
+interpretations they choose. The goal is a different experience: the listener
+enters a library holding as much classical music as possible, organised the
+way the repertoire is organised, with every UI/UX decision made for that
+listening. Classical music is not organised by artist and album; its data
+structure is different, so it gets its own experience (decision of
+2026-12-07). The open engineering questions are how to reuse as much existing
+code as possible, keep both experiences evolving in parallel, and join them
+for the listener.
+
 ## How to work with this document
 
 - Read it before working on composers, works, interpretations, classical
@@ -52,12 +63,16 @@ All items are proposals until the open decisions are answered.
 | **C3** | One constant gain for a whole recording, whatever the queue context. | `levelFor()` / `albumReference()` in `ui_web/src/lib/loudness.ts` | Proposed |
 | **C4** | Folder scan reads composer, work and movement tags. | `shared/audio_files.py`, `shared/models.py` | Proposed |
 | **C5** | Work catalogue: composers, works, movements, catalogue numbers, keys, aliases. Prebuilt snapshot plus live MusicBrainz fallback. | new | Proposed |
-| **C6** | Composer and work pages. | `ui_web/src/routes/` (lazy route), `shared/api/routes/` | Proposed |
+| **C6** | Classical shell screens: home, composer, work, recording and performer pages, now playing. | `ui_web/src/classical/`, `/api/classical/*` | Proposed |
 | **C7** | Interpretations of a work from Deezer track search, grouped into recordings, reissues merged, excerpts and compilations marked. | `shared/providers/deezer.py`, new | Proposed |
 | **C8** | Audio for one interpretation: resolve the whole release as a YouTube Music album and match its tracks; abstain on insufficient evidence. | `shared/catalog_resolution.py`, `shared/downloader/youtube/search.py` | Proposed |
 | **C9** | Classical-aware search: catalogue numbers (Op., BWV, K., D., Hob., RV, HWV, TWV, ZWV, WoO, S., Sz., BB…), keys, "No. N", nicknames. | `shared/catalog_search.py` | Proposed |
-| **C10** | Library: browse by composer and work, save an interpretation, keep work identity on collection items. | `shared/collection.py`, `collection_keys` | Proposed |
+| **C10** | Classical library: works, recordings, composers, performers and playlists; save an interpretation; link classical tracks to collection items. | `shared/classical/`, `shared/collection.py`, `collection_keys` | Proposed |
 | **C11** | Extras: Radio by composer or period, scrobbling with work MBIDs, work notes. | — | Proposed |
+| **C12** | Platform boundary: make the headless player runtime, API client, device and remote layers, and design primitives importable by a second shell without pulling in the regular player's screens; enforce the import rule in tests. | `ui_web/src/stores/`, `ui_web/src/lib/`, `ui_web/src/design/` | Proposed |
+| **C13** | Classical entry: `ui_web/classical.html` as a third Vite input with its own shell, routes, string catalogue, payload budget and web app manifest, served at `/classical/`. | `ui_web/vite.config.js`, engine static routes, `shared/ensure_ui_dist.py` | Proposed |
+| **C14** | Bridges between the two experiences: switcher, "Open in Classical" on recognised classical items, shared now-playing, import of existing classical playlists. | both shells | Proposed |
+| **C15** | Android: second launcher entry for the classical shell on the same native playback service. | Android manifest, shell loader | Proposed — not verified |
 
 ## Open decisions
 
@@ -70,14 +85,18 @@ Questions for the maintainer. Answer here, then move the answer to
 | **Q2** | A chosen interpretation has no matching YouTube Music album. | Resolve movement by movement (risk of mixing performers), or show the interpretation as unavailable. |
 | **Q3** | Language of canonical titles. | English (Open Opus, Apple), the listener's language, or the original language. |
 | **Q4** | Opera and lied texts (librettos, song texts). | In scope or out of scope. |
-| **Q5** | How the classical surfaces are enabled. | Per-account switch, or always visible. |
-| **Q6** | Where the feature lives. | Inside Soundsible (proposed below), separate repository, or a plugin system. |
+| **Q5** | How the listener reaches the classical experience. | Its own installable app (own icon, own URL) plus a switcher inside both shells; or only a switcher. |
+| **Q6** | Code placement for the separate experience. | Same repository and engine with a third UI entry (proposed below, like `/tv/`); separate repository consuming the engine API; separate service. |
+| **Q7** | Library relation between the experiences. | Separate libraries with a bridge (classical items already in the regular library appear in Classical; saving in Classical does not add to the regular library), or one shared library seen two ways. |
+| **Q8** | Name of the experience. | For example "Soundsible Classical". |
+| **Q9** | iOS. | The iOS client is a separate Swift app; a classical iOS experience is a separate project. In scope later or not. |
 
 ## Decisions
 
 | Date | Decision | Rationale |
 | --- | --- | --- |
 | 2026-12-07 | This handoff is the single living record for the classical initiative. | Maintainer request. |
+| 2026-12-07 | Classical music gets its own experience, with its own information architecture, data model and UI/UX, not surfaces inside the regular player. | Maintainer decision: classical music is organised by composer, work, movement and performance, not by artist and album; a listener needs an experience built for that structure. Supersedes the "classical surfaces behind a per-account switch" proposal. |
 
 ## Current gaps in Soundsible
 
@@ -150,28 +169,104 @@ The hard problems are identity, not cost:
 
 ## Architecture proposal
 
-Pending **Q6**. Proposed:
+Pending **Q5**–**Q7**. The decided part is that classical music has its own
+experience. The proposal below separates what the listener sees from what the
+code shares.
 
-- **Inside Soundsible.** A separate repository would duplicate accounts,
-  library, devices, playback and the web, Android and iOS clients, and the
-  playback gaps (C1–C3) would still have to be fixed in Soundsible. Soundsible
-  has no plugin system; building one for one consumer adds a general mechanism
-  without benefit. Lazily loaded routes (the `Podcasts` pattern with
-  `asyncPage` in `ui_web/src/AuthenticatedPlayer.tsx`) already keep the code
-  out of the initial bundle.
-- **Core changes** (C1–C4) are general playback and library improvements and
-  apply to every account.
-- **Classical surfaces** (C6–C10) behind a per-account switch (pending **Q5**).
-- **Instance data:** a shared SQLite store for composers, works, movements and
-  the interpretation cache, keyed like the other content-addressed caches.
-- **Account data:** work and recording identity on collection items through
-  `collection_keys` (for example `mbwork:<mbid>`, `oowork:<id>`), following the
-  [collection identity contract](../audits/COLLECTION_IDENTITY.md).
-- **Catalogue delivery:** a script builds a snapshot of the main composers'
-  works (Open Opus titles plus MusicBrainz movements, keys and identifiers),
-  downloaded when the feature is enabled. Missing works are looked up live in
-  MusicBrainz and cached, so normal use does not depend on the 1 request/s
-  limit.
+### Precedent: the TV experience
+
+`/tv/` is already a second experience on the same engine:
+`ui_web/tv.html` is a second Vite input (`rollupOptions.input` in
+`ui_web/vite.config.js`), `ui_web/src/tv/` holds its own shell, router, focus
+navigation and screens, and it reuses the existing account, catalogue,
+collection, queue, audio, session and remote-command code
+([TV handoff](../tv/HANDOFF.md)). The stores under `ui_web/src/stores/` import no
+component or route, so the headless player runtime is already separable from
+the regular player's screens. Classical follows the same pattern.
+
+### Layers
+
+| Layer | Shared or separate | Content |
+| --- | --- | --- |
+| Engine process, accounts, sessions, pairing, devices, remote control, Socket.IO, Live | Shared, unchanged | One station, one login, one device list for both experiences. |
+| Audio acquisition and playback infrastructure | Shared | YouTube candidates and stream extraction (`shared/catalog_resolution.py`, `shared/preview_streams.py`, `shared/preview_cache.py`), downloads and the content-addressed audio pool, loudness measurement, scrobbling, Android Media3 and offline copies. |
+| Player runtime | Shared, extended | `ui_web/src/stores/` (transport, queue, runtime, remote commands), `ui_web/src/lib/audio.ts`, loudness rules. Extended once for both experiences: playback units (C1), gapless (C2), unit-level gain (C3). |
+| Providers | Shared, extended | `shared/providers/deezer.py`, `shared/providers/musicbrainz.py` (work, recording and ISRC lookups added), Open Opus and Wikidata clients added. |
+| Domain model and catalogue | Separate | `shared/classical/`: composers, work trees, recordings with performer roles, releases, title and catalogue-number parsing, recording grouping, release-to-album matching. Instance store for the catalogue and interpretation cache; account tables for the classical library. |
+| API | Separate | `/api/classical/*` blueprint. The regular `/api/catalog/*` contract does not change. |
+| UI shell, information architecture, screens | Separate | `ui_web/classical.html` + `ui_web/src/classical/`: its own navigation, home, composer, work, recording and performer pages, library, search, now playing and queue presentation. |
+| Design system | Shared primitives, separate compositions | `ui_web/src/design/` primitives (buttons, rows, rails, sections, artwork, skeletons, menus) and tokens; classical-specific components live in `ui_web/src/classical/`. |
+| Strings | Separate catalogue | Classical strings ship with the classical entry, so they do not count against the regular player's `ui_build` gzip ceiling. |
+
+### Import rule
+
+- `ui_web/src/classical/**` may import the platform (`stores/`, `lib/`,
+  `design/`, `types/`) and never the regular player's `routes/` or
+  `components/`.
+- The platform never imports `src/classical/`, `src/tv/` or regular screens.
+- The regular player never imports `src/classical/`.
+- C12 turns this into a test so a violation fails CI. Where the regular player
+  keeps logic inside a component that classical also needs, it moves to the
+  platform first.
+
+### Keeping both experiences in parallel
+
+- One repository, one engine, one CI. A change to a shared layer runs the
+  tests and browser specs of every shell that uses it, so drift shows up in
+  the pull request that causes it.
+- Shared behaviour is specified once: the playback-unit semantics go in the
+  [playback queue contract](../PLAYBACK_QUEUE_CONTRACT.md), not in each shell.
+- Each experience owns its screens outright. There is no shared screen with
+  "if classical" branches.
+
+### Joining the experiences
+
+- Same account, same station, same devices. What plays on a device is one
+  program: the classical shell and the regular shell both show it, each in its
+  own presentation, and tapping it opens the experience that started it.
+- A switcher in both shells. With Q5, also a separately installable web app
+  (own manifest, icon and start URL) and, on Android, a second launcher entry
+  on the same playback service (C15, not verified).
+- "Open in Classical" on regular-player items that resolve to a classical work
+  (ISRC → MusicBrainz work, Deezer composer credit, parsed catalogue number).
+  Apple links Apple Music and Apple Music Classical the same way.
+- Classical items already in the listener's library and playlists can be
+  identified and shown in the classical library (Q7), so the playlists built
+  today are not lost.
+- Listening history and scrobbling are shared; recommendation logic is
+  separate per experience.
+
+### Classical domain model
+
+| Entity | Meaning | Main source |
+| --- | --- | --- |
+| Composer | Person with dates, period, portrait. | Open Opus, MusicBrainz, Wikidata |
+| Work | Composition with canonical title, catalogue number, key, genre/form, year, instrumentation; a tree of parts (movements, acts, numbers). | MusicBrainz `parts` tree, Open Opus titles |
+| Recording | One performance of a work: performers with roles, year, completeness. Reissues of the same performance are one recording. | Deezer releases, ISRC, MusicBrainz |
+| Release | A published album carrying one or more recordings, with label and track list. | Deezer |
+| Track | Audio unit of one part of one recording on one release. | Deezer, YouTube Music, local files |
+| Source | Playable bytes: YouTube video, downloaded file. | Existing acquisition layer |
+
+The regular player's collection items remain tracks. A classical track links
+to the same collection item and audio source through `collection_keys`, so a
+download made from either experience is one file in the pool.
+
+### Rejected alternatives
+
+| Alternative | Why not |
+| --- | --- |
+| Classical surfaces inside the regular player | Rejected by the maintainer (decision of 2026-12-07). |
+| Separate repository | The classical experience still needs accounts, devices, playback, acquisition and clients; it would copy them or depend on them across repositories, and shared changes would no longer be tested against both experiences in one pull request. |
+| Plugin system | Soundsible has none; a Vite entry already gives a separate bundle, and the engine already registers blueprints. |
+| Separate engine or service | Two processes, two logins, two device registries for one listener. |
+
+### Catalogue delivery
+
+A script builds a snapshot of the main composers' works (Open Opus titles
+plus MusicBrainz movements, keys and identifiers), downloaded when the
+classical experience is first used. Missing works are looked up live in
+MusicBrainz and cached, so normal use does not depend on the 1 request/s
+limit.
 
 ## Constraints
 
@@ -183,7 +278,7 @@ Pending **Q6**. Proposed:
 - `/api/catalog/search` stays query-only (`docs/internal/ARCHITECTURE.md`).
 - Levelling is one constant gain per playback unit; no limiter or compressor.
 - New English UI strings count against the `ui_build` gzip ceiling; ship
-  classical strings with the lazy route.
+  classical strings with the classical entry.
 - Android shares the Solid shell; iOS is a separate Swift client.
 - Measure against objective references; no hand-tuned taste constants.
 
@@ -209,6 +304,10 @@ C0 replaces these with a reproducible harness committed with its results.
 
 - **2026-12-07** — Initial study: current gaps, source evidence, cost model,
   architecture proposal, phases C0–C11 and open decisions Q1–Q6.
+- **2026-12-07** — Maintainer decided classical gets its own experience.
+  Architecture rewritten around the `/tv/` precedent: one engine and
+  repository, a third UI entry with its own shell and domain model, shared
+  platform layers. Added C12–C15 and Q7–Q9; Q5 and Q6 reworded.
 
 ## Sources
 
