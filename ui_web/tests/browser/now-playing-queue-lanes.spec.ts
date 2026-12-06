@@ -74,6 +74,25 @@ test('removing the context keeps the song and lets its continuation be turned on
     if (route.request().method() !== 'GET') settings.push(route.request().postDataJSON());
     await route.fulfill({ json: { learning_enabled: true, autoplay_enabled: false } });
   });
+  await page.route('**/api/discovery/music/plan', async (route) => {
+    await route.fulfill({
+      json: {
+        v: 1,
+        plan_id: 'auto-plan-1',
+        intent: 'autoplay',
+        items: [
+          {
+            id: 'auto-mix-1',
+            title: 'Tema automático',
+            artist: 'Fito & Fitipaldis',
+            source: 'preview',
+            youtube_id: 'aut11111111',
+            duration: 200,
+          },
+        ],
+      },
+    });
+  });
   const queue = await playFromLibrary(page);
 
   await queue.locator('[data-queue-card="context"] [data-row-menu]').click();
@@ -84,44 +103,74 @@ test('removing the context keeps the song and lets its continuation be turned on
 
   const autoplay = queue.locator('[data-queue-autoplay]');
   await autoplay.focus();
+  await expect(autoplay).toHaveAttribute('aria-pressed', 'false');
   await page.keyboard.press('Enter');
-  const menu = page.getByRole('menu', { name: 'Autoplay' });
-  const off = menu.getByRole('menuitemradio', { name: 'Desactivado' });
-  await expect(off).toBeFocused();
-  await expect(off).toHaveAttribute('aria-checked', 'true');
-  await page.keyboard.press('ArrowDown');
-  await expect(menu.getByRole('menuitemradio', { name: 'Seguir la cola' })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(autoplay).toHaveAccessibleName('Autoplay · Seguir la cola');
+  await expect(autoplay).toHaveAttribute('aria-pressed', 'true');
+  await expect(autoplay).toHaveAccessibleName('Autoplay · Activado');
   await expect(autoplay).toBeFocused();
+  await expect(queue.locator('[data-section="autoplay"]')).toContainText('Tema automático');
   expect(settings).toEqual([]);
+
+  await page.keyboard.press('Enter');
+  await expect(autoplay).toHaveAttribute('aria-pressed', 'false');
+  await expect(autoplay).toHaveAccessibleName('Autoplay · Desactivado');
+  await expect(queue.locator('[data-section="autoplay"]')).toHaveCount(0);
 });
 
-test('pinning the playing song from Autoplay keeps the collection and requests', async ({ page, isMobile }) => {
+test('starting Radio replaces the active collection while keeping requests, and stopping Radio restores Autoplay', async ({ page, isMobile }) => {
+  await page.route('**/api/discovery/music/plan', async (route) => {
+    await route.fulfill({
+      json: {
+        v: 1,
+        plan_id: 'radio-plan-1',
+        intent: 'radio',
+        items: [
+          {
+            id: 'radio-mix-1',
+            title: 'Tema de radio 1',
+            artist: 'Marea',
+            source: 'preview',
+            youtube_id: 'rad11111111',
+            duration: 200,
+          },
+        ],
+      },
+    });
+  });
   const queue = await restoreLongQueue(page, PLAYLIST);
   const autoplay = queue.locator('[data-queue-autoplay]');
   const requests = queue.locator('[data-section="manual"] [data-drag-row]');
   const firstRequest = await requests.first().getAttribute('data-drag-row');
-  const options = page.getByRole(isMobile ? 'dialog' : 'menu', { name: 'Autoplay' });
-  const option = (name: string) => options.getByRole(isMobile ? 'button' : 'menuitemradio', { name, exact: true });
 
-  await autoplay.click();
-  await option('Similares a esta canción').click();
-  await expect(autoplay).toHaveAccessibleName('Autoplay · Similares a Canción de biblioteca 320');
-  await expect(autoplay).toHaveText('Autoplay');
-  await expect.poll(() => queue.getByRole('heading', { name: 'En cola' })
-    .evaluate(heading => heading.scrollWidth - heading.clientWidth)).toBe(0);
+  await expect(autoplay).toBeVisible();
   await expect(queue.locator('[data-queue-card="context"]')).toContainText('Viaje');
+
+  await showPlayerPanel(page, 'stage');
+  await page.locator('[data-now-playing-tile="stage"]').getByRole('button', { name: 'Más opciones' }).locator('visible=true').first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Iniciar radio', exact: true }).click();
+  await showPlayerPanel(page, 'queue');
+
+  await expect(autoplay).toHaveCount(0);
+  await expect(queue.locator('[data-queue-card="context"]')).toHaveCount(0);
   await expect(requests.first()).toHaveAttribute('data-drag-row', firstRequest!);
   await expect(page.locator('[data-omni-player]')).toContainText('Canción de biblioteca 320');
 
-  await autoplay.click();
-  await expect(option('Similares a Canción de biblioteca 320')).toHaveAttribute(isMobile ? 'aria-pressed' : 'aria-checked', 'true');
-  const audit = await new AxeBuilder({ page }).include(isMobile ? '[role="dialog"]' : '[role="menu"]').analyze();
+  const radioSection = queue.locator('[data-section="radio"]');
+  await expect(radioSection).toContainText('Radio');
+  await expect(radioSection).toContainText('Basada en Canción de biblioteca 320');
+  await expect(radioSection).toContainText('Tema de radio 1');
+  await expect.poll(() => queue.getByRole('heading', { name: 'En cola' })
+    .evaluate(heading => heading.scrollWidth - heading.clientWidth)).toBe(0);
+
+  const audit = await new AxeBuilder({ page }).include('[data-now-playing-tile="queue"]').analyze();
   expect(audit.violations).toEqual([]);
-  await option('Desactivado').click();
+
+  await radioSection.getByRole('button', { name: 'Detener radio' }).click();
+  await expect(radioSection).toHaveCount(0);
   await expect(autoplay).toHaveAccessibleName('Autoplay · Desactivado');
-  await expect(queue.locator('[data-queue-card="context"]')).toContainText('Viaje');
+  await expect(autoplay).toHaveAttribute('aria-pressed', 'false');
+  await expect(queue.locator('[data-queue-card="context"]')).toHaveCount(0);
+  await queue.locator('[data-player-list-scroll]').evaluate(node => { node.scrollTop = 0; });
   await expect(requests.first()).toHaveAttribute('data-drag-row', firstRequest!);
 });
 

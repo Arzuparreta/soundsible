@@ -42,8 +42,10 @@ public class RadioTest {
             waitFor(web,scenario,"window.__radio?.ready===true");
             command(web,scenario,"action:'leveling',reload:true,enabled:true");
             waitFor(web,scenario,"window.__radio.leveling?.settingsPhase==='ready'&&window.__radio.leveling.enabled===true");
-            command(web,scenario,"action:'queue',tracks:[{source:'local',id:'member-track',title:'member private song',artist:'member artist'},{source:'local',id:'member-radio-0',title:'Manual',artist:'member artist'}],index:0");
+            command(web,scenario,"action:'queue',tracks:[{source:'local',id:'member-track',title:'member private song',artist:'member artist'},{source:'local',id:'member-radio-1',title:'Context dropped',artist:'member artist'}],index:0");
             waitFor(web,scenario,"window.__radio?.playing && window.__radio.items.length===2");
+            command(web,scenario,"action:'append',tracks:[{source:'local',id:'member-radio-0',title:'Manual',artist:'member artist'}]");
+            waitFor(web,scenario,"window.__radio.items.length===3 && window.__radio.items[1]?.id==='member-radio-0' && window.__radio.items[1]?.lane==='manual'");
             command(web,scenario,"action:'pause'");command(web,scenario,"action:'seek',positionMs:60000");
             waitFor(web,scenario,"!window.__radio.playWhenReady && Math.abs(window.__radio.positionMs-60000)<1000");
             String key=web.evaluate(scenario,"window.__radio.items[0].key");
@@ -58,9 +60,9 @@ public class RadioTest {
             }
             scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
             waitFor(web,scenario,"window.__radio.radio?.active && window.__radio.items.length>2");
-            assertEquals("true",web.evaluate(scenario,"window.__radio.continuation.kind==='fixed' && window.__radio.continuation.seed.id==='member-track'"));
+            assertEquals("true",web.evaluate(scenario,"window.__radio.radio?.active===true && window.__radio.radio?.seed?.id==='member-track'"));
             assertEquals(key,web.evaluate(scenario,"window.__radio.items[0].key"));
-            assertEquals("true",web.evaluate(scenario,"!window.__radio.playWhenReady && Math.abs(window.__radio.positionMs-60000)<1000 && window.__radio.items[1].id==='member-radio-0' && new Set(window.__radio.items.map(i=>i.id)).size===window.__radio.items.length"));
+            assertEquals("true",web.evaluate(scenario,"!window.__radio.playWhenReady && Math.abs(window.__radio.positionMs-60000)<1000 && window.__radio.items[1].id==='member-radio-0' && window.__radio.items.slice(2).every(i=>i.generatedSource==='radio') && new Set(window.__radio.items.map(i=>i.id)).size===window.__radio.items.length"));
             command(web,scenario,"action:'append',tracks:[{source:'local',id:'member-track',title:'Another manual occurrence',artist:'member artist'}]");
             // As on the web, a request plays right after the current song, ahead of the generated runway.
             waitFor(web,scenario,"window.__radio.items[1]?.title==='Another manual occurrence' && !window.__radio.items[1]?.generated && window.__radio.items[1]?.lane==='manual' && window.__radio.items[2]?.id==='member-radio-0'");
@@ -102,8 +104,8 @@ public class RadioTest {
             web.evaluate(scenario,"window.__staleRadio=false;Capacitor.Plugins.SoundsiblePlayback.command({...window.__radio,action:'radio',enabled:true,profile:'familiar',key:'stale-occurrence'}).catch(()=>window.__staleRadio=true)");
             waitFor(web,scenario,"window.__staleRadio===true");
             assertEquals(JSONObject.quote("explore"),web.evaluate(scenario,"window.__radio.radio.profile"));
-            command(web,scenario,"action:'continuation',kind:'off'");
-            waitFor(web,scenario,"window.__radio.continuation?.kind==='off' && !window.__radio.radio?.active && window.__radio.items.length===3");
+            command(web,scenario,"action:'radio',enabled:false");
+            waitFor(web,scenario,"window.__radio.autoplay?.sessionOverride===false && !window.__radio.radio?.active && window.__radio.items.length===3");
             assertEquals(key,web.evaluate(scenario,"window.__radio.items[0].key"));
             command(web,scenario,"action:'stop'");waitFor(web,scenario,"window.__radio.items.length===0");
         }finally{connection.clearSession(true);}

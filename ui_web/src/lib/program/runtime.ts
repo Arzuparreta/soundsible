@@ -1,5 +1,5 @@
+import type { Track } from '../../types/music';
 import type { DjMusicSetSource, PreviewPreparation } from '../api';
-import type { Continuation, ContinuationSelection } from '../continuation';
 /** Single-output async contract. Independent of Solid, Capacitor and the Web Audio mixer. */
 export interface ProgramState {
   generation: number; sequence: number; ready: boolean; playing: boolean;
@@ -7,11 +7,10 @@ export interface ProgramState {
   state: number; index: number; id: string; title: string; artist: string;
   items: ProgramOccurrence[]; queueToken: string; programToken?: string; queue: string[]; positionMs: number; durationMs: number; error: number; errorStatus: number;
   dj?: { active: boolean; phase: string; editRevision?: number; editableFrom?: number; protectedKeys?: string[]; editOutcome?: string; requestTitle?: string; sources?: DjMusicSetSource[] } | null;
-  radio?: { active: boolean; phase: string; profile: 'familiar' | 'balanced' | 'explore' } | null;
+  radio?: { active: boolean; phase: string; profile: 'familiar' | 'balanced' | 'explore'; seed?: Track | null } | null;
   leveling?: { enabled: boolean | null; settingsPhase: string } | null;
   mixing?: { enabled: boolean | null; settingsPhase: string } | null;
-  autoplay?: { enabled: boolean | null; settingsPhase: string; active: boolean; phase: string } | null;
-  continuation?: Continuation | null;
+  autoplay?: { enabled: boolean | null; settingsPhase: string; active: boolean; phase: string; sessionOverride?: boolean | null } | null;
   seekable?: boolean;
   volume?: number;
   muted?: boolean;
@@ -38,7 +37,7 @@ export type ProgramCommand =
   | { action: 'radio'; enabled: boolean; profile: 'familiar' | 'balanced' | 'explore'; queueToken: string; key?: string; similar?: boolean }
   | { action: 'metadata'; tracks: { id: string; title: string; artist: string; album: string; album_artist?: string | null; album_id?: string | null; artist_id?: string | null }[] }
   | { action: 'autoplay' | 'leveling' | 'mixing'; enabled: boolean; reload?: boolean }
-  | ({ action: 'continuation'; programToken: string } & ContinuationSelection)
+  | { action: 'autoplaySession'; programToken: string; enabled: boolean }
   | { action: 'stop'; queueToken: string; programToken?: string }
   | { action: 'clearManual' | 'clearContext'; queueToken: string }
   | { action: 'retireSource'; id: string }

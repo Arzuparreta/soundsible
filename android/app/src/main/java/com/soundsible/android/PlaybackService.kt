@@ -521,7 +521,7 @@ class PlaybackService : MediaLibraryService() {
                 }
                 pendingCarRadio?.let { key ->
                     if (player.currentMediaItem?.mediaMetadata?.extras?.getString(ProgramQueue.KEY) == key) {
-                        pendingCarRadio = null; autoplay.suspend(); radio.start("balanced")
+                        pendingCarRadio = null; replaceProgramWithRadio("balanced")
                     }
                 }
                 previews.sync(); radio.sync()
@@ -731,7 +731,7 @@ class PlaybackService : MediaLibraryService() {
     private fun newDeviceSession() = NativeDeviceSession(this, connection, main, {
             val activeDj = dj
             if (activeDj != null) ProgramDeviceState.snapshotDj(player, activeDj, djPlanner, djPhase, mixing.active())
-            else ProgramDeviceState.snapshot(player, radio.continuation() ?: autoplay.choice)
+            else ProgramDeviceState.snapshot(player, NormalSessionPolicy(radio.radioSeed(), autoplay.sessionOverride))
         }, ::executeRemoteCommand) { state ->
             session?.let { active -> active.setSessionExtras(Bundle(active.sessionExtras).apply { putString("nativeDevice", state.toString()) }) }
         }
@@ -743,15 +743,27 @@ class PlaybackService : MediaLibraryService() {
             .filter { ProgramQueue.lane(player, it) == "manual" }.map(player::getMediaItemAt)
         djRouteEditor?.clear(); djRefiner?.clear(); djPlanner.clear(); refillAnchor = ""
         restoreNormal(); publishDj("idle", 0)
-        queueContinuation = null; autoplay.clear(); radio.clear()
+        queueContinuation = null; autoplay.resetSession(); radio.clear()
         player.shuffleModeEnabled = false
+        if (player.repeatMode == Player.REPEAT_MODE_ALL) player.repeatMode = Player.REPEAT_MODE_OFF
         player.setMediaItems(listOf(seed) + manual, 0, 0)
         radio.start("balanced"); player.prepare(); player.play()
     }
 
-    private fun setQueueContinuation(choice: MusicContinuation.QueueChoice) {
+    private fun replaceProgramWithRadio(profile: String, play: Boolean = false) {
+        val current = player.currentMediaItem
+        require(current != null &&
+            current.mediaMetadata.extras?.getBoolean(ProgramQueue.PODCAST) != true &&
+            current.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) != "pending" &&
+            connection.cookieHeader(connection.generation) != null)
+        queueContinuation = null
+        autoplay.resetSession()
+        if (player.repeatMode == Player.REPEAT_MODE_ALL) player.repeatMode = Player.REPEAT_MODE_OFF
         radio.stop()
-        autoplay.setContinuation(choice)
+        val future = (player.currentMediaItemIndex + 1 until player.mediaItemCount).reversed()
+        for (i in future) if (ProgramQueue.lane(player, i) != "manual") player.removeMediaItem(i)
+        radio.start(profile)
+        if (play) player.play()
     }
 
     /** Shared by MediaSession commands from the Android UI and remote commands from other devices. */
@@ -838,7 +850,7 @@ class PlaybackService : MediaLibraryService() {
             }
             if (publishesStation()) {
                 djRouteEditor?.clear(); djPlanner.clear(); restoreNormal(); publishDj("idle", 0)
-                autoplay.clear(); radio.clear()
+                autoplay.resetSession(); radio.clear()
             }
             player.shuffleModeEnabled = args.getBoolean("shuffle")
             queueContinuation = pages?.let { QueueContinuation(connection.generation, replacement, kind, id, it) }
@@ -851,19 +863,11 @@ class PlaybackService : MediaLibraryService() {
         } else if (args.getString("action") == "autoplay") {
             require(args.getLong("generation", -1) == connection.generation)
             autoplay.settings(if (args.getBoolean("reload")) null else args.getBoolean("enabled"))
-        } else if (args.getString("action") == "continuation") {
+        } else if (args.getString("action") == "autoplaySession") {
             require(args.getString("programToken") == ProgramQueue.programToken(player))
             val current = requireNotNull(player.currentMediaItem)
-            require(dj == null && liveListener == null && current.mediaMetadata.extras?.getBoolean(ProgramQueue.PODCAST) != true)
-            val choice = args.getString("continuationKind")
-            if (choice == "fixed") {
-                require(args.getString("queueId") == ProgramQueue.key(player, player.currentMediaItemIndex))
-                require(current.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) != "pending")
-                autoplay.suspend()
-                radio.start("balanced")
-            } else {
-                setQueueContinuation(requireNotNull(MusicContinuation.QueueChoice.read(choice)))
-            }
+            require(dj == null && liveListener == null && !radio.active() && current.mediaMetadata.extras?.getBoolean(ProgramQueue.PODCAST) != true)
+            autoplay.setSessionOverride(args.getBoolean("enabled"))
             deviceSession?.changed(immediate = true)
         } else if (args.getString("action") in listOf("leveling", "mixing")) {
             require(args.getLong("generation", -1) == connection.generation)
@@ -875,17 +879,12 @@ class PlaybackService : MediaLibraryService() {
                 val profile = args.getString("profile") ?: "balanced"
                 require(profile in listOf("familiar", "balanced", "explore"))
                 if (dj != null) exitDj(keepUserRequests = false)
-                queueContinuation = null
-                autoplay.suspend()
-                val similar = args.getBoolean("similar")
-                if (similar) {
-                    radio.stop()
-                    val future = (player.currentMediaItemIndex + 1 until player.mediaItemCount).reversed()
-                    for (i in future) if (ProgramQueue.lane(player, i) != "manual") player.removeMediaItem(i)
-                }
-                radio.start(profile)
-                if (similar) player.play()
-            } else setQueueContinuation(MusicContinuation.QueueChoice.OFF)
+                replaceProgramWithRadio(profile, play = args.getBoolean("similar"))
+            } else {
+                radio.stop()
+                autoplay.setSessionOverride(false)
+                deviceSession?.changed(immediate = true)
+            }
         } else if (args.getString("action") == "stop") {
             require(args.getLong("generation", -1) == connection.generation)
             // Refills retain the program identity; replacement starts another.
@@ -1131,9 +1130,9 @@ class PlaybackService : MediaLibraryService() {
             player.play(); publishDj("ready", 0)
         } else {
             val items = ProgramDeviceState.items(connection, restored)
-            val continuation = restored.continuation
+            val policy = restored.policy
             val generated = items.any { it.mediaMetadata.extras?.getBoolean("autoplayGenerated") == true }
-            if (continuation is MusicContinuation.Fixed || generated) {
+            if (policy.radio != null || generated) {
                 require(items[restored.index].mediaMetadata.extras?.getBoolean(ProgramQueue.PODCAST) != true)
             }
             djRouteEditor?.clear(); djPlanner.clear(); restoreNormal(); publishDj("idle", 0)
@@ -1143,12 +1142,11 @@ class PlaybackService : MediaLibraryService() {
             fun generatedKeys(source: String) = items.mapNotNull { item ->
                 item.mediaMetadata.extras?.takeIf { it.getBoolean("${source}Generated") }?.getString(ProgramQueue.KEY)
             }.toSet()
-            when (continuation) {
-                is MusicContinuation.Fixed -> radio.restore(continuation, generatedKeys("radio"))
-                is MusicContinuation.QueueChoice, null -> {
-                    autoplay.restoreGenerated(generatedKeys("autoplay"))
-                    autoplay.setContinuation(continuation as? MusicContinuation.QueueChoice)
-                }
+            if (policy.radio != null) {
+                radio.restore(policy.radio, generatedKeys("radio"))
+            } else {
+                autoplay.restoreGenerated(generatedKeys("autoplay"))
+                autoplay.setSessionOverride(policy.autoplayOverride)
             }
             player.prepare(); player.play()
         }

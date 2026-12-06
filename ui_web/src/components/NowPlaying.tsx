@@ -3,6 +3,7 @@ import { openMetadataEditor } from './MetadataEditor';
 import { openPlayOnDevice } from './DeviceSheet';
 import { navigateMusic, trackMusic } from '../lib/musicNavigation';
 import { Control } from '../design/Control';
+import { ProgressRing } from '../design/ProgressRing';
 import { buildTrackMenu } from './trackActions';
 import { menuIcons } from './icons';
 import { savedFromTrack } from '../lib/saved';
@@ -19,7 +20,8 @@ import {
   parseNowPlayingLayout,
   type NowPlayingPanelId,
 } from '../lib/nowPlayingLayout';
-import { contextContinuation, futureEntries, sameQueueSection, upcomingQueueEntries, type PlaybackContextKind, type PlaybackQueueEntry } from '../lib/playbackQueue';
+import { sameQueueSection, type PlaybackQueueEntry } from '../lib/playbackQueue';
+import { projectNormalQueue, type QueueCollective } from '../lib/queueProgram';
 import { contextDestination } from '../lib/playbackContext';
 import { dropIndex, type DropSlot } from '../lib/dragReorder';
 import { trackCount } from '../lib/format';
@@ -40,12 +42,6 @@ import { hostSession } from '../lib/community';
 import styles from './NowPlaying.module.css';
 
 export type NowPlayingMobilePanel = NowPlayingPanelId;
-
-/** Collections whose card unfolds its upcoming songs in the queue, a page at
- * a time. The library — the listener's whole collection, a tap away in the
- * navigation — opens its page instead; a single song or episode has nothing
- * further to show. */
-const EXPANDING_CONTEXTS: ReadonlySet<PlaybackContextKind> = new Set(['album', 'artist', 'playlist', 'favourites', 'search']);
 
 export function NowPlaying(props: {
   mobilePanel: NowPlayingMobilePanel;
@@ -81,22 +77,29 @@ export function NowPlaying(props: {
     new Map<string, number>(),
     () => [player().playback.queue],
   );
-  const upcomingList = createActivityMemo(
+  const collectives = createActivityMemo<QueueCollective[]>(
     queueActive,
-    () => upcomingQueueEntries(player().playback.queue, player().playback.index, {
-      auto: false,
-      showSuggestions: player().playback.continuation?.kind === 'fixed',
-    }),
+    () => {
+      const playback = player().playback;
+      return projectNormalQueue({
+        queue: playback.queue,
+        index: playback.index,
+        repeat: playback.repeat,
+        policy: { radio: playback.radio, autoplay: playback.autoplayOverride },
+        autoplayEnabled: playback.autoplayEnabled,
+        planning: playback.continuationPlanning,
+      });
+    },
     [],
-    () => [player().playback.continuation?.kind, player().playback.queue, player().playback.index],
-  );
-  const manualQueue = () => upcomingList().filter((entry) => entry.queueLane === 'manual');
-  const suggestedQueue = () => upcomingList().filter(entry => entry.queueLane === 'generated');
-  const queuedContext = createActivityMemo(
-    queueActive,
-    () => contextContinuation(player().playback.queue, player().playback.index, player().playback.repeat === 'all'),
-    null,
-    () => [player().playback.queue, player().playback.index, player().playback.repeat],
+    () => [
+      player().playback.queue,
+      player().playback.index,
+      player().playback.repeat,
+      player().playback.radio,
+      player().playback.autoplayOverride,
+      player().playback.autoplayEnabled,
+      player().playback.continuationPlanning,
+    ],
   );
   // The two minimums and the seam between them fit a 1024px window.
   const panelMinimum: Record<NowPlayingPanelId, number> = { stage: 330, queue: 280 };
@@ -168,63 +171,98 @@ export function NowPlaying(props: {
 
   /** A collection occupies one row in playback order. The library opens its
    * page; finite collections can reveal their upcoming occurrences inline. */
-  const contextCard = (): PlayerTrackListCard | null => {
-    const next = queuedContext();
-    if (!next) return null;
-    const { context, remaining } = next;
+  const collectionCard = (
+    collective: Extract<QueueCollective, { kind: 'collection' }>,
+  ): PlayerTrackListCard => {
+    const { context, remaining, next, expands } = collective;
     const title = context.label || t('nowPlaying.contextUntitled');
-    const destination = contextDestination(context, next.next);
+    const destination = contextDestination(context, next);
     const open = destination ? () => navigateMusic(destination) : undefined;
     const canRemove = !player().remote;
     const artworkFromSongs = context.kind === 'album' || context.kind === 'playlist' || context.kind === 'artist';
-    const expands = EXPANDING_CONTEXTS.has(context.kind);
     return {
       id: 'context',
       songs: expands ? {
         count: remaining,
-        rows: (limit) => futureEntries(player().playback.queue, player().playback.index, 'context')
-          .slice(0, limit).map(queueRow),
+        rows: (limit) => collective.entries.slice(0, limit).map(queueRow),
       } : undefined,
       onOpen: expands ? undefined : open,
       openLabel: !expands && open ? t('nowPlaying.contextOpen', { name: title }) : undefined,
       title,
       detail: remaining > 0 ? trackCount(remaining) : t(`nowPlaying.contextKind.${context.kind}`),
       seed: context.id,
-      cover: context.cover || (artworkFromSongs ? trackCoverUrl(next.next, 'thumb') : undefined),
+      cover: context.cover || (artworkFromSongs ? trackCoverUrl(next, 'thumb') : undefined),
       menu: (open && expands) || canRemove ? () => [
         ...(open && expands ? [{ icon: menuIcons.open(), label: t('nowPlaying.contextOpen', { name: title }), onSelect: open }] : []),
-        ...(canRemove ? [{ icon: menuIcons.remove(), label: t('nowPlaying.contextRemove', { name: title }), danger: true,
-          onSelect: () => player().actions.removeContext() }] : []),
+        ...(canRemove ? [{
+          icon: menuIcons.remove(),
+          label: t('nowPlaying.contextRemove', { name: title }),
+          danger: true,
+          onSelect: () => player().actions.removeContext(),
+        }] : []),
       ] : undefined,
     };
   };
 
   const queueSections = createActivityMemo<PlayerTrackListSection[]>(queueActive, () => {
-    const sections: PlayerTrackListSection[] = [];
-    sections.push({
-      id: 'manual',
-      label: t('nowPlaying.manualQueue'),
-      action: !player().remote || player().can('queue.remove')
-        ? { label: t('nowPlaying.clearRequestsAction'), accessibleLabel: t('nowPlaying.clearManualQueue'), onClick: () => player().actions.clearManualQueue() }
-        : undefined,
-      entries: manualQueue().map(queueRow),
+    const canClearRequests = !player().remote || player().can('queue.remove');
+    const canStopRadio = !player().remote || player().can('radio.stop');
+    const planningStatus = () => (
+      <>
+        <ProgressRing size={16} />
+        <span>{t('nowPlaying.findingSimilar')}</span>
+      </>
+    );
+
+    return collectives().map((collective): PlayerTrackListSection => {
+      switch (collective.kind) {
+        case 'requests':
+          return {
+            id: 'manual',
+            label: t('nowPlaying.manualQueue'),
+            action: canClearRequests
+              ? {
+                label: t('nowPlaying.clearRequestsAction'),
+                accessibleLabel: t('nowPlaying.clearManualQueue'),
+                onClick: () => player().actions.clearManualQueue(),
+              }
+              : undefined,
+            entries: collective.entries.map(queueRow),
+          };
+        case 'collection':
+          return {
+            id: 'collection',
+            entries: [],
+            cards: [collectionCard(collective)],
+          };
+        case 'radio':
+          return {
+            id: 'radio',
+            label: t('nowPlaying.radioQueue'),
+            note: collective.seed.title
+              ? t('nowPlaying.radioBasedOn', { title: collective.seed.title })
+              : undefined,
+            action: canStopRadio
+              ? {
+                label: t('nowPlaying.stopRadioAction'),
+                accessibleLabel: t('nowPlaying.stopRadio'),
+                onClick: () => player().actions.stopRadio(),
+              }
+              : undefined,
+            entries: collective.entries.map(queueRow),
+            status: collective.planning && collective.entries.length === 0 ? planningStatus : undefined,
+          };
+        case 'autoplay':
+          return {
+            id: 'autoplay',
+            label: t('nowPlaying.autoplay'),
+            entries: collective.entries.map(queueRow),
+            status: collective.planning && collective.entries.length === 0 ? planningStatus : undefined,
+          };
+      }
     });
-    const card = contextCard();
-    sections.push({
-      id: 'continuation',
-      entries: [],
-      cards: card ? [card] : undefined,
-    });
-    const generated = suggestedQueue();
-    sections.push({
-      id: 'generated',
-      label: t('nowPlaying.radioQueue'),
-      entries: generated.map(queueRow),
-    });
-    return sections;
   }, [], () => [
-    upcomingList(),
-    queuedContext(),
+    collectives(),
     player().remote,
     player().playback.currentTrack,
   ]);

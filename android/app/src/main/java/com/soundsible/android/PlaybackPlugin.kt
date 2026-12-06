@@ -65,19 +65,27 @@ class PlaybackPlugin : Plugin() {
         val djError = if (extras?.getLong("djGeneration", -1L) == generation()) extras.getInt("djErrorStatus") else 0
         val plannerError = if (djError != 0) djError else if (radioError != 0) radioError else autoplayError
         val authFailure = (preview != null && extras?.getBoolean("previewAuthFailure") == true) || plannerError == 401
-        val radio = if (extras?.getLong("radioGeneration", -1L) == generation()) JSObject().put("active", extras.getBoolean("radioActive")).put("phase", extras.getString("radioPhase")).put("profile", extras.getString("radioProfile")) else null
-        val autoplay = if (extras?.getLong("autoplayGeneration", -1L) == generation()) JSObject().put("enabled", if (extras.getBoolean("autoplayKnown")) extras.getBoolean("autoplayEnabled") else null).put("settingsPhase", extras.getString("autoplaySettingsPhase")).put("active", extras.getBoolean("autoplayActive")).put("phase", extras.getString("autoplayPhase")) else null
-        val continuation = if (radio?.optBoolean("active") == true) {
-            extras?.getString("radioSeed")?.let {
-                MusicContinuation.Fixed(JSObject(it), radio.optString("profile", "balanced"))
-            }
-        } else if (autoplay != null) {
-            MusicContinuation.QueueChoice.read(extras?.getString("continuationChoice"))
+        val radio = if (extras?.getLong("radioGeneration", -1L) == generation()) JSObject().apply {
+            put("active", extras.getBoolean("radioActive"))
+            put("phase", extras.getString("radioPhase"))
+            put("profile", extras.getString("radioProfile"))
+            extras.getString("radioSeed")?.let { put("seed", JSObject(it)) }
         } else null
+        val sessionOverride = when (extras?.getString("autoplayOverride")) {
+            "on" -> true
+            "off" -> false
+            else -> null
+        }
+        val autoplay = if (extras?.getLong("autoplayGeneration", -1L) == generation()) JSObject()
+            .put("enabled", if (extras.getBoolean("autoplayKnown")) extras.getBoolean("autoplayEnabled") else null)
+            .put("sessionOverride", sessionOverride)
+            .put("settingsPhase", extras.getString("autoplaySettingsPhase"))
+            .put("active", extras.getBoolean("autoplayActive"))
+            .put("phase", extras.getString("autoplayPhase")) else null
         val leveling = if (extras?.getLong("levelingGeneration", -1L) == generation()) JSObject().put("enabled", if (extras.getBoolean("levelingKnown")) extras.getBoolean("levelingEnabled") else null).put("settingsPhase", extras.getString("levelingSettingsPhase")) else null
         val mixing = if (extras?.getLong("mixingGeneration", -1L) == generation()) JSObject().put("enabled", if (extras.getBoolean("mixingKnown")) extras.getBoolean("mixingEnabled") else null).put("settingsPhase", extras.getString("mixingSettingsPhase")) else null
         val dj = if (extras?.getLong("djGeneration", -1L) == generation()) JSObject().put("active", extras.getBoolean("djActive")).put("phase", extras.getString("djPhase")).put("editRevision", extras.getLong("djEditRevision")).put("editableFrom", extras.getInt("djEditableFrom")).put("protectedKeys", extras.getString("djProtectedKeys")?.let { JSArray(it) }).put("editOutcome", extras.getString("djEditOutcome")).put("requestTitle", extras.getString("djRequestTitle")).put("sources", extras.getString("djSources")?.let { JSArray(it) }) else null
-        return JSObject().put("dj", dj).put("leveling", leveling).put("mixing", mixing).put("autoplay", autoplay).put("radio", radio).put("continuation", continuation?.toWire()?.let { JSObject(it.toString()) }).put("preview", preview).put("sequence", ++sequence).put("generation", generation())
+        return JSObject().put("dj", dj).put("leveling", leveling).put("mixing", mixing).put("autoplay", autoplay).put("radio", radio).put("preview", preview).put("sequence", ++sequence).put("generation", generation())
             .put("items", items).put("queueToken", if (p != null) ProgramQueue.token(p) else "").put("programToken", if (p != null) ProgramQueue.programToken(p) else "")
             .put("ready", ready(p)).put("playing", p?.isPlaying ?: false)
             .put("volume", p?.takeIf { it.isCommandAvailable(Player.COMMAND_GET_VOLUME) && it.isCommandAvailable(Player.COMMAND_SET_VOLUME) }?.volume)
@@ -223,7 +231,7 @@ class PlaybackPlugin : Plugin() {
             require((call.getInt("generation")?.toLong() ?: -1L) == generation())
             val p = controller?.takeIf(::ready) ?: error("NOT_READY")
             when (call.getString("action")) {
-                "djSelection", "djContext", "djRequest", "djRepair", "djSettings", "dj", "djStop", "queue", "play", "select", "move", "remove", "append", "insertAfter", "clearManual", "clearContext", "retry", "stop", "skip", "radio", "autoplay", "continuation", "leveling", "mixing", "metadata", "retireSource" -> {
+                "djSelection", "djContext", "djRequest", "djRepair", "djSettings", "dj", "djStop", "queue", "play", "select", "move", "remove", "append", "insertAfter", "clearManual", "clearContext", "retry", "stop", "skip", "radio", "autoplay", "autoplaySession", "leveling", "mixing", "metadata", "retireSource" -> {
                     val queue = call.getString("action") == "queue"
                     val shuffle = call.getBoolean("shuffle") ?: false
                     val opening = if (queue) ProgramQueueWindow.split(
@@ -243,7 +251,6 @@ class PlaybackPlugin : Plugin() {
                         putInt("seconds", call.getInt("seconds") ?: 0)
                         putLong("generation", generation())
                         putString("programToken", call.getString("programToken"))
-                        putString("continuationKind", call.getString("kind"))
                         putString("queueId", call.getString("queueId"))
                         putString("beforeKey", call.getString("beforeKey"))
                         putString("id", call.getString("id"))

@@ -11,7 +11,7 @@
  */
 
 import { createSignal } from 'solid-js';
-import type { Continuation } from '../lib/continuation';
+import type { RadioProgram } from '../lib/queueProgram';
 import { createStore, reconcile } from 'solid-js/store';
 import {
   detectDeviceName,
@@ -108,7 +108,10 @@ export interface PlaybackState {
   /** Account preference. Generated similar music is always the final lane,
    * behind explicit requests and the finite playback context. */
   autoplayEnabled: boolean;
-  continuation: Continuation | null;
+  /** Active Radio program; mutually exclusive with finite collections and Autoplay. */
+  radio: RadioProgram | null;
+  /** Session-only ON/OFF override for Autoplay; null inherits `autoplayEnabled`. */
+  autoplayOverride: boolean | null;
   continuationPlanning: boolean;
   /** Play every song at a similar loudness. Account preference, but read from
    * localStorage at startup so the first track of a session is already levelled
@@ -260,7 +263,8 @@ function initialState(): AppState {
     volume: storedVolume(),
     muted: false,
     autoplayEnabled: true,
-    continuation: null,
+    radio: null,
+    autoplayOverride: null,
     continuationPlanning: false,
     volumeLeveling: loadVolumeLeveling(),
     djMixing: loadDjMixing(),

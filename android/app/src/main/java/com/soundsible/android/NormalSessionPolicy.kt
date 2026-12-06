@@ -2,47 +2,49 @@ package com.soundsible.android
 
 import org.json.JSONObject
 
-/** The normal queue's override. A missing override uses the account default. */
-internal sealed interface MusicContinuation {
-    enum class QueueChoice(val wireName: String, val enabled: Boolean) : MusicContinuation {
-        OFF("off", false),
-        FOLLOW("follow", true);
+/** Orthogonal continuation and active-program policy for a NORMAL session. */
+internal data class NormalSessionPolicy(
+    val radio: RadioSeed? = null,
+    val autoplayOverride: Boolean? = null,
+) {
+    data class RadioSeed(val seed: JSONObject, val profile: String = "balanced")
 
-        companion object {
-            fun read(value: String?): QueueChoice? = entries.firstOrNull { it.wireName == value }
-        }
+    fun toWireContinuation(): JSONObject? = when {
+        radio != null -> JSONObject().put("kind", "fixed").put("seed", radio.seed)
+        autoplayOverride == true -> JSONObject().put("kind", "follow")
+        autoplayOverride == false -> JSONObject().put("kind", "off")
+        else -> null
     }
 
-    data class Fixed(val seed: JSONObject, val profile: String) : MusicContinuation
-
-    fun toWire(): JSONObject = when (this) {
-        is QueueChoice -> JSONObject().put("kind", wireName)
-        is Fixed -> JSONObject().put("kind", "fixed").put("seed", seed)
+    fun legacyRadio(): JSONObject = if (radio != null) {
+        JSONObject()
+            .put("active", true)
+            .put("seedId", radio.seed.getString("id"))
+            .put("seed", radio.seed)
+            .put("profile", radio.profile)
+    } else {
+        JSONObject().put("active", false).put("seedId", JSONObject.NULL)
     }
 
     companion object {
         private fun JSONObject.text(key: String): String? =
             (opt(key) as? String)?.takeIf { it.isNotBlank() }?.take(512)
 
-        fun legacyRadio(choice: MusicContinuation?): JSONObject = if (choice is Fixed) {
-            JSONObject().put("active", true).put("seedId", choice.seed.getString("id"))
-                .put("seed", choice.seed).put("profile", choice.profile)
-        } else {
-            JSONObject().put("active", false).put("seedId", JSONObject.NULL)
-        }
-
-        fun fromSession(session: JSONObject?): MusicContinuation? {
+        fun fromSession(session: JSONObject?): NormalSessionPolicy {
             val selection = session?.optJSONObject("continuation")
             val legacy = session?.optJSONObject("radio")
             val kind = selection?.optString("kind")
-            QueueChoice.read(kind)?.let { return it }
+            when (kind) {
+                "off" -> return NormalSessionPolicy(autoplayOverride = false)
+                "follow" -> return NormalSessionPolicy(autoplayOverride = true)
+            }
 
             val fixed = if (kind == "fixed") selection?.optJSONObject("seed") else null
             val legacyId = legacy?.takeIf { it.optBoolean("active") }?.text("seedId")
             val seed = fixed ?: legacyId?.let { id ->
                 legacy?.optJSONObject("seed")?.takeIf { it.optString("id") == id }
                     ?: JSONObject().put("id", id)
-            } ?: return null
+            } ?: return NormalSessionPolicy()
             val id = seed.getString("id")
             require(id.isNotBlank() && id.length <= 512)
             val profile = legacy?.optString("profile", "balanced") ?: "balanced"
@@ -58,7 +60,7 @@ internal sealed interface MusicContinuation {
             } else if (fixed != null || seed.has("track_id")) {
                 reference.put("track_id", id)
             }
-            return Fixed(reference, profile)
+            return NormalSessionPolicy(radio = RadioSeed(reference, profile))
         }
     }
 }

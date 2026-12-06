@@ -8,10 +8,16 @@ import { isPodcastTrack } from '../lib/track';
 import { queueIdentity, queueIndexOf } from '../lib/queueDiscovery';
 import { GeneratedQueueController } from '../lib/generatedQueue';
 import { t as tr } from '../lib/i18n';
-import { createQueueEntry, futureEntries, isPendingEntry, type PlaybackQueueEntry } from '../lib/playbackQueue';
+import {
+  createQueueEntry,
+  futureEntries,
+  isPendingEntry,
+  replaceWithRadioInPlace,
+  type PlaybackQueueEntry,
+} from '../lib/playbackQueue';
 import { replanRunway, routeKind, routeRows, runwayReplacement } from '../lib/djRoute';
 import { planItemTrack, planSeed } from '../lib/planItems';
-import { continuationKind, fixedContinuation, type ContinuationSelection } from '../lib/continuation';
+import { createRadioProgram, isAutoplayActive } from '../lib/queueProgram';
 import type { Track } from '../types/music';
 import { state, setState } from './core';
 import type { EmitPlaybackEvent, PlayerActions } from './contracts';
@@ -43,7 +49,7 @@ export interface DjRunwayPort {
 export interface RunwayPorts {
   dj: DjRunwayPort;
   actions: Pick<PlayerActions, 'startRadio'>;
-  startFixedSelection: (seed: Track) => void;
+  startRadioSelection: (seed: Track) => void;
   prefetchUpcoming: () => void;
   stageNext: () => void;
   discardFutureSuggestions: (source?: 'autoplay' | 'radio') => void;
@@ -143,7 +149,8 @@ export function createRunway(ports: RunwayPorts, lifetime: RuntimeLifetime) {
   async function ensureAutoplay(force = false): Promise<boolean> {
     const pb = state.playback;
     const current = pb.currentTrack;
-    if (continuationKind(pb.continuation, pb.autoplayEnabled) !== 'follow' || !current || isPendingEntry(current) || isPodcastTrack(current) || state.autoMode.active || pb.repeat !== 'off') {
+    if (!isAutoplayActive({ radio: pb.radio, autoplay: pb.autoplayOverride }, pb.autoplayEnabled)
+      || !current || isPendingEntry(current) || isPodcastTrack(current) || state.autoMode.active || pb.repeat !== 'off') {
       return false;
     }
     const upcoming = futureEntries(pb.queue, pb.index);
@@ -164,7 +171,7 @@ export function createRunway(ports: RunwayPorts, lifetime: RuntimeLifetime) {
     ports.emitPlaybackEvent('ui_queue_starved', {
       lane_remaining: futureEntries(state.playback.queue, state.playback.index).length,
       auto_mode: state.autoMode.active,
-      radio: state.playback.continuation?.kind === 'fixed',
+      radio: Boolean(state.playback.radio),
       // Starving in the foreground is a spinner; starving with the phone locked is
       // a drive that goes quiet, because the refill it waits on cannot complete.
       hidden: typeof document !== 'undefined' && document.visibilityState === 'hidden',
@@ -249,7 +256,7 @@ export function createRunway(ports: RunwayPorts, lifetime: RuntimeLifetime) {
     // means asking the network from a page iOS has already frozen, which is how a
     // drive ends in silence — the answer arrives when the phone is unlocked.
     void ensureAutoplay(empty);
-    if (pb.continuation?.kind === 'fixed' || state.autoMode.active) {
+    if (pb.radio || state.autoMode.active) {
       void (empty ? generatedQueue?.refillNow() : generatedQueue?.ensureRunway());
     }
   }
@@ -309,7 +316,7 @@ export function createRunway(ports: RunwayPorts, lifetime: RuntimeLifetime) {
     resumeFromStarved();
   }
 
-  let fixedStart = 0;
+  let radioStart = 0;
   const actions = {
     async startRadio(seed: Track): Promise<void> {
       const isCurrent = lifetime.capture();
@@ -322,32 +329,34 @@ export function createRunway(ports: RunwayPorts, lifetime: RuntimeLifetime) {
         return;
       }
       const t = toast.loading(tr('toast.startingRadio'));
-      const start = ++fixedStart;
+      const start = ++radioStart;
       const pb = state.playback;
       const current = pb.queue[pb.index];
       batch(() => {
         if (current?.id === seed.id && pb.isPlaying) {
           ports.discardFutureSuggestions();
           ports.abandonContextMatches();
-          const manual = futureEntries(pb.queue, pb.index, 'manual');
+          const { queue, index } = replaceWithRadioInPlace(pb.queue, pb.index, seed);
+          if (ports.stagedEntry && !queue.some(entry => entry.queueId === ports.stagedEntry!.queueId)) {
+            ports.stagedEntry = null;
+            audioService.clearStaged();
+          }
           setState('playback', {
-            queue: [{
-              ...current, queueSource: 'radio', queueLane: 'context', queueContextIndex: 0,
-              queueContext: { id: `radio:${seed.id}`, kind: 'single', label: seed.title },
-            }, ...manual],
-            index: 0,
-            continuation: fixedContinuation(seed),
+            queue,
+            index,
+            repeat: pb.repeat === 'all' ? 'off' : pb.repeat,
+            radio: createRadioProgram(seed),
+            autoplayOverride: null,
           });
           ports.prefetchUpcoming();
           ports.stageNext();
         } else {
-          ports.startFixedSelection(seed);
+          ports.startRadioSelection(seed);
         }
       });
       const ready = await ensureGeneratedQueue().start('radio', seed);
       if (!isCurrent()) return;
-      const choice = state.playback.continuation;
-      if (start !== fixedStart || choice?.kind !== 'fixed' || choice.seed.id !== seed.id) {
+      if (start !== radioStart || state.playback.radio?.seed.id !== seed.id) {
         t.dismiss();
         return;
       }
@@ -363,26 +372,37 @@ export function createRunway(ports: RunwayPorts, lifetime: RuntimeLifetime) {
         t.update('success', tr('toast.radioStarted'));
       } else {
         t.update('error', tr('toast.radioFailed', { ytId: seed.youtube_id || tr('toast.radioFailedFallback') }));
-        actions.setContinuation({ kind: 'off' });
+        actions.stopRadio();
       }
     },
     stopRadio(): void {
-      actions.setContinuation({ kind: 'off' });
+      const pb = state.playback;
+      if (!pb.radio) return;
+      radioStart += 1;
+      batch(() => {
+        ports.discardFutureSuggestions('radio');
+        setState('playback', {
+          radio: null,
+          autoplayOverride: false,
+          continuationPlanning: false,
+          ...(pb.phase === 'starved' && pb.index === pb.queue.length - 1 ? { phase: 'paused' as const } : {}),
+        });
+      });
     },
-    setContinuation(selection: ContinuationSelection): void {
+    setSessionAutoplay(enabled: boolean): void {
       const pb = state.playback;
       const current = pb.queue[pb.index];
-      if (!current || isPodcastTrack(current) || state.autoMode.active) return;
-      if (selection.kind === 'fixed' && (current.queueId !== selection.queueId || isPendingEntry(current) || current.unavailable)) return;
-      fixedStart += 1;
+      if (!current || isPodcastTrack(current) || state.autoMode.active || pb.radio) return;
       batch(() => {
-        ports.discardFutureSuggestions();
-        // Assign at the playback level so Solid replaces the discriminated value.
-        setState('playback', { continuation: selection.kind === 'fixed' ? fixedContinuation(current) : selection });
-        if (selection.kind === 'fixed') void ensureGeneratedQueue().start('radio', current);
-        else if (selection.kind === 'follow') void ensureAutoplay();
-        else if (pb.phase === 'starved' && pb.index === pb.queue.length - 1) {
-          setState('playback', 'phase', 'paused');
+        setState('playback', 'autoplayOverride', enabled);
+        if (enabled) {
+          void ensureAutoplay();
+        } else {
+          ports.discardFutureSuggestions('autoplay');
+          setState('playback', 'continuationPlanning', false);
+          if (pb.phase === 'starved' && pb.index === pb.queue.length - 1) {
+            setState('playback', 'phase', 'paused');
+          }
         }
       });
     },
@@ -391,7 +411,7 @@ export function createRunway(ports: RunwayPorts, lifetime: RuntimeLifetime) {
       const previous = state.playback.autoplayEnabled;
       if (enabled === previous) return true;
       setState('playback', 'autoplayEnabled', enabled);
-      if (!state.playback.continuation) {
+      if (!state.playback.radio && state.playback.autoplayOverride === null) {
         if (enabled) queueMicrotask(() => void ensureAutoplay());
         else ports.discardFutureSuggestions('autoplay');
       }
@@ -401,7 +421,7 @@ export function createRunway(ports: RunwayPorts, lifetime: RuntimeLifetime) {
       } catch {
         if (!isCurrent()) return false;
         setState('playback', 'autoplayEnabled', previous);
-        if (!state.playback.continuation) {
+        if (!state.playback.radio && state.playback.autoplayOverride === null) {
           if (previous) queueMicrotask(() => void ensureAutoplay(true));
           else ports.discardFutureSuggestions('autoplay');
         }

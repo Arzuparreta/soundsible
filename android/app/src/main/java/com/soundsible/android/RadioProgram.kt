@@ -35,10 +35,10 @@ internal class RadioProgram(private val connection: EngineConnection, private va
     private val refill = Runnable { scheduled = false; plan() }
     fun active(): Boolean = seed != null
     fun currentProfile(): String = profile
-    fun continuation(): MusicContinuation.Fixed? = seed?.let { MusicContinuation.Fixed(it, profile) }
+    fun radioSeed(): NormalSessionPolicy.RadioSeed? = seed?.let { NormalSessionPolicy.RadioSeed(it, profile) }
 
     /** Keep the received runway; starting a new mix would remove it. */
-    fun restore(selection: MusicContinuation.Fixed, keys: Set<String>) {
+    fun restore(selection: NormalSessionPolicy.RadioSeed, keys: Set<String>) {
         val reference = selection.seed
         val id = reference.getString("id")
         require(id.isNotBlank() && id.length <= 512 && player.mediaItemCount > 0 && connection.cookieHeader(connection.generation) != null)

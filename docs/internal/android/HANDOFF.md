@@ -163,11 +163,15 @@ Behaviour that now follows the web instead of the former native screens:
 
 - Podcast charts have no "Not interested" action.
 - Discover shows no notice when some sources did not answer.
-- Normal playback uses the shared queue scrollport, collection disclosure,\n  song menu and Autoplay chooser.
-  The native service checks the program identity and sounding occurrence when
-  pinning a song from the queue. It preserves current playback, the collection,
-  and manual requests on an in-place change. The session codec carries its
-  fixed seed even after the corresponding occurrence has left the queue window.
+- Normal playback uses the shared queue scrollport, collection disclosure,
+  song menu, binary Autoplay session toggle, and dedicated Radio section.
+  Starting Radio (`replaceProgramWithRadio` / `playWithSimilarMusic`) replaces
+  any non-manual context entries and resets `REPEAT_MODE_ALL` to
+  `REPEAT_MODE_OFF` while preserving manual requests; `AutoplayProgram` tracks
+  the session's `sessionOverride` and keeps the account preference warm via
+  `resetSession()`. `PlaybackPlugin` exposes `radio.seed` and
+  `autoplay.sessionOverride`, and `NormalSessionPolicy` preserves v1 session
+  handoff compatibility (`continuation` + `radio`).
 - "Start DJ from this song" starts the session from that song.
 - There is no "Only on this device" library view; "Manage offline music" lists the copies.
 - A Live listener has no volume slider (the system volume applies).

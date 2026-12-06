@@ -3,7 +3,7 @@ import { createEffect, createMemo, createRenderEffect, createSignal, onCleanup, 
 import { Portal } from 'solid-js/web';
 import { nowPlayingOpen, setNowPlayingOpen } from '../stores';
 import { isCurrentTrackPodcast, player } from '../stores/player';
-import { upcomingQueueEntries } from '../lib/playbackQueue';
+import { futureEntries } from '../lib/playbackQueue';
 import { createEdgeSurface } from '../design/motion/edgeSurface';
 import { isEditableTextControl } from '../lib/shortcuts';
 import { t } from '../lib/i18n';
@@ -89,7 +89,7 @@ export function PlayerSurface() {
   const listPanel = createMemo<PlayerPanel>(() => (auto() ? 'route' : 'queue'));
   const isListPanel = createMemo(() => mobilePanel() === listPanel());
   const routeCount = createMemo(() => auto()
-    ? upcomingQueueEntries(player().playback.queue, player().playback.index, { auto: true }).length
+    ? futureEntries(player().playback.queue, player().playback.index).length
     : 0);
 
   const setPanel = (panel: PlayerPanel) => {

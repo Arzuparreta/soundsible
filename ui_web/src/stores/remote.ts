@@ -3,6 +3,7 @@ import { createStore } from 'solid-js/store';
 import type { AutoModeState } from '../lib/generatedQueue';
 import { pageVisible } from '../lib/pageVisibility';
 import { createQueueEntry, sameQueueSection, type ContextTrack, type PlaybackContextDescriptor } from '../lib/playbackQueue';
+import { sessionPolicy } from '../lib/playbackSession';
 import { createRemoteControl, heldPosition, type HeldState, type RemoteKey } from '../lib/remoteControl';
 import { prepareRemoteTrack } from '../lib/remotePlayback';
 import type { RuntimeLifetime } from '../lib/runtimeLifetime';
@@ -80,6 +81,7 @@ export function projectPlayback(h: HeldState | null, offline: boolean, volume?: 
   const phase = !currentTrack ? 'idle' : offline ? 'paused'
     : live?.phase === 'loading' || live?.phase === 'buffering' || live?.phase === 'playing' ? live.phase
     : h?.isPlaying ? 'playing' : 'paused';
+  const policy = sessionPolicy(session);
   return {
     currentTrack,
     isPlaying: !offline && Boolean(h?.isPlaying),
@@ -96,7 +98,8 @@ export function projectPlayback(h: HeldState | null, offline: boolean, volume?: 
     volume: volume ?? live?.volume?.level ?? 1,
     muted: live?.volume?.muted ?? false,
     autoplayEnabled: false,
-    continuation: session?.continuation ?? null,
+    radio: policy.radio,
+    autoplayOverride: policy.autoplay,
     continuationPlanning: false,
     volumeLeveling: false,
     djMixing: live?.dj?.mixing ?? false,
@@ -238,7 +241,7 @@ export function remoteActionsFor(local: PlayerActions): PlayerActions {
     enqueue: track => send('queue.add', { track: prepareRemoteTrack(track), at: 'end' }),
     startRadio: async seed => { await sendCommand('radio.start', { track: prepareRemoteTrack(seed) }); },
     stopRadio: () => send('radio.stop'),
-    setContinuation: (choice) => { if (choice.kind === 'off') send('radio.stop'); },
+    setSessionAutoplay: () => {},
     startDjSelection: (tracks, label) => {
       if (!music(tracks).length) return false;
       void dj('dj.start', tracks, label);

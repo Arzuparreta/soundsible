@@ -287,14 +287,18 @@ Body `{"from_device_id", "to_device_id"}`. In this order:
 3. Only after `applied` from step 2: `session.release` to the source when it is
    online. A failure here is logged; the answer stays `applied`.
 
-The optional `session.continuation` field carries a session choice of
-`off`, `follow`, or `fixed`. A fixed choice includes the recording seed even
-when it has left the bounded queue. New readers prefer a valid explicit choice,
-fall back to legacy Radio, and otherwise use the receiving player's account
-preference. Publishers derive the legacy `radio` projection for older readers.
-The `radio.start` and `radio.stop` commands keep their existing wire shape.
-A controller can show an explicit choice from the target and use `radio.stop`
-to stop a fixed mix if the target declares it.
+The optional `session.continuation` field encodes the orthogonal
+`NormalSessionPolicy` in the v1 wire format (`off` for `autoplay: false`,
+`follow` for `autoplay: true`, or `fixed` for an active `RadioProgram`). A
+`fixed` payload carries the Radio seed recording even when it has left the
+bounded queue window. New readers parse both `continuation` and the legacy
+`radio` object into `NormalSessionPolicy`, falling back to the receiving
+player's account Autoplay preference when neither overrides it. Publishers keep
+emitting both `continuation` and the derived legacy `radio` object for older
+readers. The `radio.start` and `radio.stop` commands keep their existing wire
+shape: `radio.start` replaces any active collection context and clears
+`repeat: 'all'` while keeping manual requests, and `radio.stop` stops Radio
+and suppresses session Autoplay (`autoplay: false`).
 
 The answer has the command answer's shape plus `"step": "export | import"` on a
 failure.

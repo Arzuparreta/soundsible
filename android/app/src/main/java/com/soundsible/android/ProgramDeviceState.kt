@@ -16,7 +16,7 @@ internal object ProgramDeviceState {
     private const val DEVICE_PLAN = "soundsible_device_plan"
     private const val DEVICE_ROUTE = ProgramQueue.ROUTE
     private const val DEVICE_YOUTUBE = "soundsible_device_youtube"
-    data class Restored(val rows: JSONArray, val index: Int, val positionMs: Long, val shuffle: Boolean, val repeat: Int, val workspace: JSONObject? = null, val entries: JSONArray? = null, val continuation: MusicContinuation? = null)
+    data class Restored(val rows: JSONArray, val index: Int, val positionMs: Long, val shuffle: Boolean, val repeat: Int, val workspace: JSONObject? = null, val entries: JSONArray? = null, val policy: NormalSessionPolicy = NormalSessionPolicy())
     fun track(item: MediaItem): JSONObject {
         val extras = item.mediaMetadata.extras
         val source = extras?.getString(ProgramQueue.SOURCE)
@@ -77,7 +77,7 @@ internal object ProgramDeviceState {
             dj = djLive,
         )
     }
-    fun snapshot(player: Player, continuation: MusicContinuation? = null): JSONObject? {
+    fun snapshot(player: Player, policy: NormalSessionPolicy = NormalSessionPolicy()): JSONObject? {
         if (player.mediaItemCount == 0 || player.currentMediaItem?.mediaMetadata?.extras?.getString(ProgramQueue.SOURCE) == "live") return null
         val index = player.currentMediaItemIndex.coerceIn(0, player.mediaItemCount - 1)
         val start = (index - 5).coerceAtLeast(0)
@@ -95,8 +95,8 @@ internal object ProgramDeviceState {
         }
         val session = JSONObject().put("v", 1).put("mode", "now_playing").put("queue", queue).put("index", index - start)
             .put("shuffle", player.shuffleModeEnabled).put("repeat", when (player.repeatMode) { Player.REPEAT_MODE_ALL -> "all"; Player.REPEAT_MODE_ONE -> "one"; else -> "off" })
-            .put("radio", MusicContinuation.legacyRadio(continuation)).put("auto", JSONObject.NULL)
-        continuation?.let { session.put("continuation", it.toWire()) }
+            .put("radio", policy.legacyRadio()).put("auto", JSONObject.NULL)
+        policy.toWireContinuation()?.let { session.put("continuation", it) }
         return JSONObject().put("track_id", track(player.getMediaItemAt(index)).getString("id")).put("track", track(player.getMediaItemAt(index)))
             .put("position_sec", player.currentPosition.coerceAtLeast(0) / 1000.0).put("is_playing", player.isPlaying)
             .put("live", live(player)).put("session", session)
@@ -200,7 +200,7 @@ internal object ProgramDeviceState {
                 }
                 val index = session.optInt("index", 0).coerceIn(0, rows.length() - 1)
                 return Restored(rows, index, (position * 1000).toLong(), session.optBoolean("shuffle"),
-                    when (session.optString("repeat")) { "all" -> Player.REPEAT_MODE_ALL; "one" -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }, workspace, queue, if (workspace == null) MusicContinuation.fromSession(session) else null)
+                    when (session.optString("repeat")) { "all" -> Player.REPEAT_MODE_ALL; "one" -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }, workspace, queue, if (workspace == null) NormalSessionPolicy.fromSession(session) else NormalSessionPolicy())
             }
         }
         val track = state.optJSONObject("track") ?: return null

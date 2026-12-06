@@ -240,17 +240,19 @@ shown before starting incompatible Podcast or Radio playback, leaves DJ mode.
 If another song is selected while a blend is already audible, that blend
 finishes and the most recent selection is mixed next.
 
-## Similar music and DJ
+## Radio, Autoplay, and DJ
 
 | Mode | Best for | What you control |
 | --- | --- | --- |
-| **Autoplay** | Keep listening after the queue ends | Choose **Off**, **Follow queue**, or **Similar to this song** from the queue header |
+| **Autoplay** | Keep listening after a finite queue ends | Binary toggle in the queue header; planned tracks appear in **Autoplay** behind your collection |
+| **Radio** | Infinite stream seeded from one song | Choose **Start radio** on any song; shows **Radio** (`Based on {song}`) with a **Stop** button |
 | **DJ** | A continuous set with deliberate transitions | Session influences, route, exact requests, and transitions |
 
-Changing Autoplay keeps your place, requests, and remaining collection. If you
-want to start from a different song, open its menu and choose **Play similar
-music**. Set **Keep playing similar music by default** in Settings to choose
-how new playback sessions begin.
+Toggling Autoplay keeps your current song, manual requests, and remaining
+collection untouched for this session without altering your default setting.
+Starting Radio replaces any collection queue ahead while keeping your manual
+requests; set **Keep playing similar music by default** in Settings to choose
+whether finite queues enable Autoplay automatically.
 
 DJ explores the active influences together with the last four automatic songs
 that actually started playing in the current direction. A pending recommendation

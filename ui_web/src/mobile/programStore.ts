@@ -1,7 +1,7 @@
 import { batch, createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
 import { reconcile } from 'solid-js/store';
 import { randomId } from '../lib/randomId';
-import { readContinuation } from '../lib/continuation';
+import { createRadioProgram, readRadioSeed } from '../lib/queueProgram';
 import { vibrate } from '../lib/haptics';
 import { isPodcastTrack, podcastEpisodeToTrack } from '../lib/track';
 import { mixedProgram, programTrack, queueTrack } from '../lib/program/tracks';
@@ -44,7 +44,7 @@ export function createNativeProgramStore(options: {
       setState('playback', {
         phase: 'idle', isPlaying: false, isLoading: false, loadError: false,
         currentTrack: null, queue: [], index: -1, currentTime: 0, duration: 0,
-        continuation: null, continuationPlanning: false,
+        radio: null, autoplayOverride: null, continuationPlanning: false,
       });
       setState('autoMode', { active: false, phase: 'idle', transition: { status: 'idle' } });
       queueShape = '';
@@ -53,15 +53,20 @@ export function createNativeProgramStore(options: {
     const value = phase(current);
     const heldContext = context();
     batch(() => {
+      const currentTrack = current.items[current.index];
+      const radioSeed = current.radio?.active
+        ? (readRadioSeed(current.radio.seed) ?? (currentTrack ? queueTrack(currentTrack) : null))
+        : null;
       setState('playback', {
         phase: value, isPlaying: current.playing, loadError: value === 'failed',
         isLoading: value === 'loading' || value === 'buffering',
         currentTime: current.positionMs / 1000, duration: current.durationMs / 1000,
         previewPreparation: current.preview?.preparation ?? null,
-        index: current.items[current.index] ? current.index : -1,
+        index: currentTrack ? current.index : -1,
         volume: current.volume ?? 1, muted: current.muted ?? false,
         shuffle: current.shuffle, repeat: current.repeat === 2 ? 'all' : current.repeat === 1 ? 'one' : 'off',
-        continuation: readContinuation(current.continuation),
+        radio: radioSeed ? createRadioProgram(radioSeed) : null,
+        autoplayOverride: current.autoplay?.sessionOverride ?? null,
         autoplayEnabled: current.autoplay?.enabled ?? state.playback.autoplayEnabled,
         continuationPlanning: current.radio?.phase === 'planning' || current.autoplay?.phase === 'planning',
         volumeLeveling: current.leveling?.enabled ?? state.playback.volumeLeveling,
@@ -238,9 +243,9 @@ export function createNativeProgramStore(options: {
       const current = program();
       if (current) run({ action: 'radio', enabled: false, profile: current.radio?.profile ?? 'balanced', queueToken: current.queueToken });
     },
-    setContinuation(selection) {
+    setSessionAutoplay(enabled) {
       const current = program();
-      if (current?.programToken) run({ action: 'continuation', programToken: current.programToken, ...selection });
+      if (current?.programToken) run({ action: 'autoplaySession', programToken: current.programToken, enabled });
     },
     toggleShuffle: () => run({ action: 'shuffle', enabled: !program()?.shuffle }),
     cycleRepeat: () => run({ action: 'repeat', mode: program()?.repeat === 0 ? 2 : program()?.repeat === 2 ? 1 : 0 }),

@@ -1,4 +1,5 @@
 import type { Track } from '../types/music';
+import { shuffled } from './shuffle';
 
 export type QueueLane = 'manual' | 'context' | 'generated';
 export type QueueSource =
@@ -118,29 +119,100 @@ export function defaultContext(tracks: { readonly length: number }): PlaybackCon
 }
 
 export function futureEntries(
-  queue: readonly PlaybackQueueEntry[],
-  index: number,
+  queue: readonly PlaybackQueueEntry[] | undefined,
+  index: number | undefined,
   lane?: QueueLane,
 ): PlaybackQueueEntry[] {
-  const upcoming = queue.slice(Math.max(0, index + 1));
+  const upcoming = (queue ?? []).slice(Math.max(0, (index ?? -1) + 1));
   return lane ? upcoming.filter((entry) => entry.queueLane === lane) : upcoming;
 }
 
 /**
- * Rows in the player list. Normal mode shows requests and visible
- * suggestions, with the collection represented separately. Auto mode
- * shows the whole planned route.
+ * Replace the active playback context while optionally keeping explicit user
+ * requests immediately after the newly selected track.
  */
-export function upcomingQueueEntries(
-  queue: readonly PlaybackQueueEntry[] | undefined,
-  index: number | undefined,
-  options: { auto: true } | { auto: false; showSuggestions: boolean },
+export function replaceWithCollection(
+  queue: readonly PlaybackQueueEntry[],
+  currentIndex: number,
+  tracks: readonly ContextTrack[],
+  startIndex: number,
+  descriptor: PlaybackContextDescriptor,
+  source: QueueSource = contextSource(descriptor.kind),
+  preserveManual = true,
 ): PlaybackQueueEntry[] {
-  const upcoming = futureEntries(queue ?? [], index ?? -1);
-  if (options.auto) return upcoming;
-  return upcoming.filter((entry) =>
-    entry.queueLane === 'manual' || (options.showSuggestions && entry.queueLane === 'generated'),
+  const contextQueue = tracks.map((track, contextIndex) =>
+    createQueueEntry(track, 'context', source, descriptor, contextIndex),
   );
+  const requests = preserveManual ? futureEntries(queue, currentIndex, 'manual') : [];
+  return [...contextQueue.slice(0, startIndex + 1), ...requests, ...contextQueue.slice(startIndex + 1)];
+}
+
+/**
+ * Promote the current track to the active Radio program seed without
+ * interrupting playback: clears any remaining collection and prior generated
+ * entries while preserving pending manual requests.
+ */
+export function replaceWithRadioInPlace(
+  queue: readonly PlaybackQueueEntry[],
+  currentIndex: number,
+  seed: Track,
+): { queue: PlaybackQueueEntry[]; index: number } {
+  const current = queue[currentIndex];
+  if (!current) return { queue: queue.slice(), index: currentIndex };
+  const requests = futureEntries(queue, currentIndex, 'manual');
+  const root: PlaybackQueueEntry = {
+    ...current,
+    queueSource: 'radio',
+    queueLane: 'context',
+    queueContextIndex: 0,
+    queueContext: { id: `radio:${seed.id}`, kind: 'single', label: seed.title },
+  };
+  return { queue: [root, ...requests], index: 0 };
+}
+
+export function removeCollectionEntries(
+  queue: readonly PlaybackQueueEntry[],
+  currentIndex: number,
+): { queue: PlaybackQueueEntry[]; removedIds: Set<string> } {
+  const removedIds = new Set(futureEntries(queue, currentIndex, 'context').map((entry) => entry.queueId));
+  if (removedIds.size === 0) return { queue: queue.slice(), removedIds };
+  return { queue: queue.filter((entry) => !removedIds.has(entry.queueId)), removedIds };
+}
+
+export function removeGeneratedEntries(
+  queue: readonly PlaybackQueueEntry[],
+  currentIndex: number,
+  source?: 'autoplay' | 'radio',
+): PlaybackQueueEntry[] {
+  return queue.filter((entry, index) => {
+    if (index <= currentIndex || entry.queueLane !== 'generated') return true;
+    return source
+      ? entry.queueSource !== source
+      : entry.queueSource !== 'autoplay' && entry.queueSource !== 'radio';
+  });
+}
+
+export function clearRequestEntries(
+  queue: readonly PlaybackQueueEntry[],
+  currentIndex: number,
+): PlaybackQueueEntry[] {
+  return queue.filter((entry, index) => index <= currentIndex || entry.queueLane !== 'manual');
+}
+
+export function shuffleCollectionEntries(
+  queue: readonly PlaybackQueueEntry[],
+  currentIndex: number,
+  shuffleOn: boolean,
+): PlaybackQueueEntry[] {
+  const prefix = queue.slice(0, currentIndex + 1);
+  const upcoming = futureEntries(queue, currentIndex);
+  const manual = upcoming.filter((entry) => entry.queueLane === 'manual');
+  const context = upcoming.filter((entry) => entry.queueLane === 'context');
+  const generated = upcoming.filter((entry) => entry.queueLane === 'generated');
+  const orderedContext = shuffleOn
+    ? shuffled(context)
+    : context.slice().sort((a, b) => (a.queueContextIndex ?? 0) - (b.queueContextIndex ?? 0));
+  return [...prefix, ...manual, ...orderedContext, ...generated];
 }
 
 export function manualInsertIndex(

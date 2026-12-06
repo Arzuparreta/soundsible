@@ -2,6 +2,17 @@
   flex: none;
   gap: var(--space-xs);
   padding-inline: var(--space-sm);
+  border: 1px solid transparent;
+  transition:
+    color var(--dur-short) var(--ease-in-out),
+    background-color var(--dur-short) var(--ease-in-out),
+    border-color var(--dur-short) var(--ease-in-out);
+}
+
+.control[aria-pressed='true'] {
+  color: var(--accent-ink);
+  background: var(--accent-faint);
+  border-color: var(--accent-soft);
 }
 
 .icon {
@@ -11,13 +22,4 @@
 
 .control[data-enabled] .icon {
   color: var(--accent-ink);
-}
-
-.status {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--ink-secondary);
-  font-size: var(--text-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }

@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildPlaybackSession,
   readPlaybackSession,
+  sessionPolicy,
   PLAYBACK_SESSION_VERSION,
   type PlaybackSessionInput,
 } from './playbackSession';
+import { createRadioProgram } from './queueProgram';
 import type { AutoModeState } from './generatedQueue';
 import type { PlaybackQueueEntry } from './playbackQueue';
 import type { Track } from '../types/music';
@@ -68,25 +70,26 @@ describe('playback session snapshots', () => {
   it('carries a fixed reference outside the queue window and reads legacy stations', () => {
     const seed = { ...track('seed-outside-window'), source: 'preview' as const, discovery_youtube_id: 'aBcdef12345' };
     const snapshot = buildPlaybackSession(input({
-      continuation: { kind: 'fixed', seed },
+      policy: { radio: createRadioProgram(seed), autoplay: null },
     }));
-    expect(readPlaybackSession(snapshot)?.continuation).toEqual({ kind: 'fixed', seed });
+    expect(sessionPolicy(readPlaybackSession(snapshot))).toEqual({ radio: { seed }, autoplay: null });
     expect(snapshot?.radio).toMatchObject({ active: true, seedId: seed.id });
     const legacy = { ...buildPlaybackSession(input()), radio: { active: true, seedId: 'a' } };
-    expect(readPlaybackSession(legacy)?.continuation).toEqual({ kind: 'fixed', seed: track('a') });
+    expect(sessionPolicy(readPlaybackSession(legacy))).toEqual({ radio: { seed: track('a') }, autoplay: null });
     const olderWindow = { ...legacy, radio: { active: true, seedId: 'anOldVideo1' } };
-    expect(readPlaybackSession(olderWindow)?.continuation).toMatchObject({
-      kind: 'fixed', seed: { id: 'anOldVideo1', source: 'preview' },
+    expect(sessionPolicy(readPlaybackSession(olderWindow))).toMatchObject({
+      radio: { seed: { id: 'anOldVideo1', source: 'preview' } },
+      autoplay: null,
     });
-    const stopped = { ...legacy, continuation: { kind: 'off' } };
-    expect(readPlaybackSession(stopped)).toMatchObject({
-      continuation: { kind: 'off' }, radio: { active: false, seedId: null },
-    });
+    const stopped = { ...legacy, continuation: { kind: 'off' as const } };
+    const readStopped = readPlaybackSession(stopped);
+    expect(sessionPolicy(readStopped)).toEqual({ radio: null, autoplay: false });
+    expect(readStopped?.radio).toEqual({ active: false, seedId: null });
   });
 
-  it.each(['off', 'follow'] as const)('round trips a session with continuation %s', kind => {
-    const snapshot = buildPlaybackSession(input({ continuation: { kind } }));
-    expect(readPlaybackSession(snapshot)?.continuation).toEqual({ kind });
+  it.each([true, false])('round trips a session with autoplay override %s', autoplay => {
+    const snapshot = buildPlaybackSession(input({ policy: { radio: null, autoplay } }));
+    expect(sessionPolicy(readPlaybackSession(snapshot))).toEqual({ radio: null, autoplay });
   });
 
   it('carries the queue, the place in it and the transport the session owns', () => {

@@ -162,12 +162,14 @@ An account without a canonical marker is migrated once using the previous manife
   profile, diversity, exclusions, and intent/profile policy, then returns the
   final ordered segment. A single browser coordinator owns cancellation,
   retries, and refill; it never re-ranks the server response.
-- Normal playback has one session continuation policy. The queue binds
-  to that policy and shows the chosen value next to Autoplay. The web runway
-  owns policy transitions and releases only unplayed generated entries.
-  Android applies the same command against its native program identity and
-  validates the sounding occurrence when pinning a seed. Both clients
-  project legacy Radio through their session codecs. See the
+- Normal playback separates the **Program Source** (`collection` XOR `Radio`) from
+  the binary **Autoplay** session toggle through an orthogonal
+  `NormalSessionPolicy` and a pure `projectNormalQueue` projection into reusable
+  `QueueCollective` sections (`requests`, `collection`, `radio`, `autoplay`).
+  `playbackQueue` owns immutable lane/collective mutations, while
+  `NormalSessionPolicy.kt`, `AutoplayProgram.sessionOverride`, and
+  `PlaybackService.replaceProgramWithRadio` enforce identical invariants on
+  Android. Both clients share the v1 session wire codecs. See the
   [playback queue contract](PLAYBACK_QUEUE_CONTRACT.md#normal-presentation).
   DJ uses the v6 compositional contract: route occurrences determine
   what will sound, while visible ephemeral sources independently steer the

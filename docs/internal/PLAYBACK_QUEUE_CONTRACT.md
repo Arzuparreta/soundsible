@@ -9,8 +9,8 @@ the occurrence.
 Upcoming playback is always:
 
 1. explicit user requests (`manual`);
-2. the finite source the user chose (`context`);
-3. generated continuation (`generated`).
+2. the active collection (`context`, or an active `radio` runway — never both);
+3. generated continuation (`generated`, via Radio or end-of-queue Autoplay).
 
 `Add to queue` appends to the manual lane (FIFO). `Play next` inserts at its
 front (LIFO). Both keep the context. Playing a song from an album, playlist,
@@ -28,32 +28,37 @@ continuation. Reordering cannot cross lane or generator boundaries.
 
 ### NORMAL presentation
 
-Up next lists requests, the remaining collection, and suggestions from a fixed
-song mix in playback order within one scrollport. Compact layouts show the
-current song in the mini-player. Fullscreen desktop shows it in the stage.
-Clear requests acts on the requests section only. The queue control in the
-player footer opens the panel.
+Up next projects the queue into ordered `QueueCollective` sections within one
+scrollport via `projectNormalQueue` (`requests`, then `collection` XOR `radio`,
+then `autoplay` when active). Compact layouts show the current song in the
+mini-player. Fullscreen desktop shows it in the stage. Clear requests acts on
+the requests section only. The queue control in the player footer opens the
+panel.
 
-- **Autoplay** stays in the queue header. Its glyph marks whether continuation
-  is on. The checked choice and accessible name identify the current policy.
-  **Off** stops at the end of the queue. **Follow queue** finds similar music
-  from the tail. **Similar to this song** pins the current occurrence's
-  recording. The chooser keeps naming the pinned song as playback advances.
-  A song's **Play similar music** action starts that song as the opening of a
-  fresh mix and retains pending requests.
-- Changing Autoplay in place preserves the current occurrence, position,
-  history, manual requests, and remaining collection. The player cancels the
-  previous planner and removes its unplayed generated entries. A request to
-  pin a song is rejected if the current occurrence has changed.
-- The collection row carries its artwork, title and remaining song count.
-  Finite collections expand in place. The library row opens the library.
-  The row menu exposes secondary commands, including removal and opening a
-  collection that expands inline. Removing the collection drops its remaining
-  occurrences and cancels their pending matches and staged audio. The current
-  song and manual requests survive, and repeat-all ends.
-- The same header control and menu render on the web and Android. A remote
-  controller shows the target's explicit choice. The legacy stop command
-  allows it to turn off a fixed mix when the target supports that command.
+- **Autoplay** is a direct binary toggle (`aria-pressed`) in the queue header.
+  It is hidden during Radio, podcasts, and remote sessions. When active (by
+  session override or account default) and repeat is off, prepared tail
+  suggestions (or an inline planning indicator) appear in the **Autoplay**
+  section behind any remaining collection. Turning it off drops unplayed
+  Autoplay entries for the current session without altering the account's
+  `autoplay_enabled` preference.
+- **Radio** is a mutually exclusive program source started from a song's
+  **Start radio** action. Starting Radio replaces any active collection context
+  (keeping explicit manual requests and continuing playback without reloading
+  when the seed is already playing) and drops `repeat: 'all'` to `'off'`. It
+  renders a dedicated **Radio** section with a `"Based on {title}"` subtitle,
+  its planned tracks, an inline planning indicator before the first batch lands,
+  and a **Stop** action (`radio.stop` remotely when supported). Stopping Radio
+  removes unplayed Radio tracks and sets the session's Autoplay override to
+  `false` without changing the account default.
+- **Collection** renders its artwork, title, and remaining song count when no
+  Radio is active. Finite collections expand in place; the library row opens
+  the library. Removing the collection drops its remaining occurrences and
+  cancels their pending matches and staged audio while preserving the current
+  song and manual requests and ending repeat-all.
+- Both Web and Android enforce the same state machine and render the same
+  collectives; Android exposes `radio.seed` and `autoplay.sessionOverride` via
+  `PlaybackPlugin` and `NormalSessionPolicy`.
 
 ### Catalog references in a context
 
@@ -76,16 +81,19 @@ Unmatched occurrences travel in published sessions and are matched on play.
   `POST /api/discovery/music/dj-place` for local placement in an existing route,
   and `POST /api/discovery/music/dj-repair` to re-seam a route the listener has
   rearranged. The browser never assembles provider pools.
-- **Normal playback** owns one session override. With no override, it uses
-  the account's `autoplay_enabled` preference. A new listening context starts
-  from that default. The following policy uses planner intent `autoplay`; it
-  prepares a short tail near the end of a finite queue when repeat is off.
-  The fixed policy uses intent `radio` and keeps its recording reference for
-  refills. Both append behind deterministic entries and exclude podcasts.
-  DJ uses its own planner and route.
-- The bounded playback snapshot carries the fixed seed independently of the
-  queue. Read and write the legacy Radio state at the session boundary.
-  The web queue and controller projections consume the normalized override.
+- **Normal playback** owns an orthogonal `NormalSessionPolicy`
+  (`{ radio: RadioProgram | null, autoplay: boolean | null }`). When no
+  session Autoplay override is set (`null`), it falls back to the account's
+  `autoplay_enabled` preference; starting a new collection resets the policy to
+  defaults while keeping the confirmed preference warm on Android. Active Radio
+  uses planner intent `radio` from its seed recording and excludes Autoplay and
+  collection cards; otherwise Autoplay uses intent `autoplay` near the tail of
+  a finite queue when repeat is off. Both append behind deterministic entries
+  and exclude podcasts. DJ uses its own planner and route.
+- The bounded playback snapshot projects `NormalSessionPolicy` through the v1
+  session wire codecs (`policyToWireContinuation` / `legacyRadioProjection` /
+  `policyFromWire` on web, `NormalSessionPolicy` on Android) so older and
+  newer peers stay interoperable.
 - **DJ** has two independent, composable facts. A route occurrence will
   sound; a persisted session influence steers generation. The same song may participate
   in both without either fact implying the other. Sources may be tracks,

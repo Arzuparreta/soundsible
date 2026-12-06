@@ -1,4 +1,3 @@
-import type { ContinuationSelection } from '../lib/continuation';
 import { type LibraryScanStatus, type LivePlaybackState } from "../lib/api";
 import { type ProgramTransportOrigin } from "../lib/audio";
 import { type AutoActivity } from "../lib/generatedQueue";
@@ -164,7 +163,7 @@ export interface PlayerActions {
   playQueueEntry: (queueId: string) => void;
   startRadio: (seed: Track) => Promise<void>;
   stopRadio: () => void;
-  setContinuation: (selection: ContinuationSelection) => void;
+  setSessionAutoplay: (enabled: boolean) => void;
   deleteTrack: (id: string) => Promise<void>;
   removeCollectionTrack: (track: Track, keepSaved: boolean) => Promise<void>;
   updateTrackMetadata: (id: string, meta: {
