@@ -27,6 +27,11 @@
   recommendation ranking/sources, or discovery UI/flows, and update its status
   table, decision log and iteration log when items change or close.
 
+- Classical music (composers, works, movements, interpretations, classical
+  search, and the playback changes a multi-movement work needs): read
+  `docs/internal/classical/HANDOFF.md` before working on it, and update its
+  status table, decisions, open decisions and iteration log as items change.
+
 - README demo GIF (`docs/images/demo-dark.gif` and `docs/images/demo-light.gif`):
   read `docs/internal/showcase/README.md` before regenerating it. The GIF is
   used in three places — Soundsible's `README.md`, the Soundsible landing page

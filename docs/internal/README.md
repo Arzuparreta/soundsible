@@ -34,6 +34,7 @@ Read the matching handoff before continuing one of these lines of work.
 | Resource optimization | [audits/ENGINEERING_HANDOFF.md](audits/ENGINEERING_HANDOFF.md) |
 | Web UI architecture review | [audits/WEB_UI_REVIEW_HANDOFF.md](audits/WEB_UI_REVIEW_HANDOFF.md) |
 | Remote control | [remote/HANDOFF.md](remote/HANDOFF.md) — wire contract in [remote/CONTRACT.md](remote/CONTRACT.md) |
+| Classical music | [classical/HANDOFF.md](classical/HANDOFF.md) — study, sources, proposal and status |
 
 ## Folders
 
@@ -41,6 +42,7 @@ Read the matching handoff before continuing one of these lines of work.
 | --- | --- |
 | [`android/`](android/) | Port plan, slices, release gates, evidence and capability files read by the release scripts. |
 | [`dj/`](dj/) | DJ analysis work packages (P12–P18), detector comparison and probes. |
+| [`classical/`](classical/) | Classical music study, specification and status handoff. |
 | [`discovery/`](discovery/) | Discovery, recommendations and music sources study, backlog and iteration handoff. |
 | [`audits/`](audits/) | Dated engineering and architecture reviews. |
 | [`performance/`](performance/) | Performance investigations with their raw results. |
