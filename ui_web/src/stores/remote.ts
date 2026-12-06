@@ -238,7 +238,8 @@ export function remoteActionsFor(local: PlayerActions): PlayerActions {
     enqueue: track => send('queue.add', { track: prepareRemoteTrack(track), at: 'end' }),
     startRadio: async seed => { await sendCommand('radio.start', { track: prepareRemoteTrack(seed) }); },
     stopRadio: () => send('radio.stop'),
-    setContinuation: (choice) => { if (choice.kind === 'off') send('radio.stop'); },
+    // A remote device keeps its own Autoplay setting; the queue hides the switch.
+    setContinuation: () => {},
     startDjSelection: (tracks, label) => {
       if (!music(tracks).length) return false;
       void dj('dj.start', tracks, label);

@@ -2807,7 +2807,7 @@ describe('Radio mode', () => {
     expect(state.playback.continuation).toBeNull();
   });
 
-  it('pins only the current occurrence and preserves the finite queue when the choice changes during planning', async () => {
+  it('replaces the collection but keeps requests, ends repeat-all and drops a stale answer once stopped', async () => {
     const pending = deferred<Array<{ id: string; title: string; channel: string }>>();
     const relatedYouTube = vi.fn().mockReturnValue(pending.promise);
     const { actions, state, audioService } = await loadStore({ relatedYouTube });
@@ -2816,23 +2816,38 @@ describe('Radio mode', () => {
     const manual: Track = { id: 'manual-next', title: 'Request', artist: 'Artist' };
     actions.playFrom([seed, context], 0);
     actions.enqueue(manual);
-    const entries = state.playback.queue.map(row => row.queueId);
+    actions.cycleRepeat();
+    expect(state.playback.repeat).toBe('all');
     audioService.load.mockClear();
 
-    actions.setContinuation({ kind: 'fixed', queueId: entries[1] });
-    expect(state.playback.continuation).toBeNull();
-    actions.setContinuation({ kind: 'fixed', queueId: entries[0] });
+    const starting = actions.startRadio(seed);
     expect(state.playback.continuation).toMatchObject({ kind: 'fixed', seed: { id: seed.id } });
+    expect(state.playback.repeat).toBe('off');
+    expect(state.playback.queue.map(row => row.id)).toEqual([seed.id, manual.id]);
     await vi.waitFor(() => expect(relatedYouTube).toHaveBeenCalled());
 
-    actions.setContinuation({ kind: 'off' });
+    actions.stopRadio();
     pending.resolve([{ id: 'stale-mix', title: 'Stale', channel: 'Radio' }]);
-    await pending.promise;
+    await starting;
 
     expect(state.playback.continuation).toEqual({ kind: 'off' });
-    expect(state.playback.queue.map(row => row.queueId)).toEqual(entries);
-    expect(state.playback.currentTrack?.id).toBe(seed.id);
+    expect(state.playback.queue.map(row => row.id)).toEqual([seed.id, manual.id]);
     expect(audioService.load).not.toHaveBeenCalled();
+  });
+
+  it('switches Autoplay for this session only, dropping its songs when turned off', async () => {
+    const { actions, state, api } = await loadStore({ relatedYouTube: mockRelated('auto01') });
+    await actions.setAutoplayEnabled(false);
+    api.setAutoplayEnabled.mockClear();
+    actions.playFrom([seed], 0);
+
+    actions.setContinuation({ kind: 'follow' });
+    expect(state.playback.autoplayEnabled).toBe(false);
+    expect(api.setAutoplayEnabled).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(state.playback.queue.map(row => row.id)).toEqual([seed.id, 'auto01']));
+
+    actions.setContinuation({ kind: 'off' });
+    expect(state.playback.queue.map(row => row.id)).toEqual([seed.id]);
   });
 
   function mockRelated(otherId: string) {

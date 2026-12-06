@@ -9,8 +9,9 @@ the occurrence.
 Upcoming playback is always:
 
 1. explicit user requests (`manual`);
-2. the finite source the user chose (`context`);
-3. generated continuation (`generated`).
+2. the collection the user chose (`context`), which Radio replaces;
+3. generated continuation (`generated`): Radio, or Autoplay behind the
+   collection — never both.
 
 `Add to queue` appends to the manual lane (FIFO). `Play next` inserts at its
 front (LIFO). Both keep the context. Playing a song from an album, playlist,
@@ -28,32 +29,44 @@ continuation. Reordering cannot cross lane or generator boundaries.
 
 ### NORMAL presentation
 
-Up next lists requests, the remaining collection, and suggestions from a fixed
-song mix in playback order within one scrollport. Compact layouts show the
-current song in the mini-player. Fullscreen desktop shows it in the stage.
-Clear requests acts on the requests section only. The queue control in the
-player footer opens the panel.
+Up next reads top to bottom in playback order within one scrollport, one
+section per queue collective (`projectNormalQueue`): **Requests**, the
+collection, then the end of the queue — **Radio**, or **Autoplay** on or off.
+Every section has the same anatomy: a heading, an optional note saying where
+its music comes from, at most one command, then its songs. Compact layouts
+show the current song in the mini-player. Fullscreen desktop shows it in the
+stage. The queue control in the player footer opens the panel.
 
-- **Autoplay** stays in the queue header. Its glyph marks whether continuation
-  is on. The checked choice and accessible name identify the current policy.
-  **Off** stops at the end of the queue. **Follow queue** finds similar music
-  from the tail. **Similar to this song** pins the current occurrence's
-  recording. The chooser keeps naming the pinned song as playback advances.
-  A song's **Play similar music** action starts that song as the opening of a
-  fresh mix and retains pending requests.
-- Changing Autoplay in place preserves the current occurrence, position,
-  history, manual requests, and remaining collection. The player cancels the
-  previous planner and removes its unplayed generated entries. A request to
-  pin a song is rejected if the current occurrence has changed.
+- **Requests** carries **Clear**, which acts on this section only.
 - The collection row carries its artwork, title and remaining song count.
   Finite collections expand in place. The library row opens the library.
   The row menu exposes secondary commands, including removal and opening a
   collection that expands inline. Removing the collection drops its remaining
   occurrences and cancels their pending matches and staged audio. The current
   song and manual requests survive, and repeat-all ends.
-- The same header control and menu render on the web and Android. A remote
-  controller shows the target's explicit choice. The legacy stop command
-  allows it to turn off a fixed mix when the target supports that command.
+- **Autoplay** is the last section whenever it could apply: NORMAL music,
+  no Radio, repeat off. Its note names what it follows — the collection, else
+  the last request, else the current song: **Similar music after {name}**
+  when on, **Playback stops after {name}** when off. Its one command,
+  **Turn on** / **Turn off**, sets the continuation for this session and
+  never the account's `autoplay_enabled`. Prepared suggestions list under it;
+  a planning indicator stands in for them until the first ones land.
+  Turning it off removes its unplayed songs. The switch lives here, at the
+  point in the queue where it takes effect, and not in the queue header: a
+  header control reads as a mode for the whole queue, and listeners took
+  Autoplay for a replacement of their collection.
+- **Radio** is started from a song's **Start radio** action. It replaces the
+  rest of the collection, keeps manual requests, ends repeat-all, and keeps
+  playing without a reload when the seed is the sounding song. Its section
+  notes **Based on {title}** and carries **Stop**, which removes its unplayed
+  songs and leaves the continuation off. While Radio plays there is no
+  Autoplay section: Radio never ends.
+- A remote controller shows the target's Requests, collection and Radio (with
+  **Stop** when the target declares `radio.stop`). The target keeps its own
+  Autoplay setting, so the controller shows the Autoplay section only while the
+  target's queue holds Autoplay songs, and never its switch.
+- Web and Android render the same sections; Android's native service applies
+  the same commands to its own queue.
 
 ### Catalog references in a context
 

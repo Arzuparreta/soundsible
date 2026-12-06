@@ -1,11 +1,19 @@
 import type { Track } from '../types/music';
 
+/**
+ * What NORMAL playback does once the listener's requests and collection run
+ * out. The three kinds exclude each other: `off` stops there, `follow` is
+ * Autoplay (similar music behind the collection) and `fixed` is Radio, which
+ * replaces the collection with music generated from its seed. `null` in the
+ * store means no choice this session, so the account's Autoplay default
+ * applies. The names are the `playbackSession` v1 wire names.
+ */
 export type ContinuationKind = 'off' | 'follow' | 'fixed';
 export type FixedContinuation = { kind: 'fixed'; seed: Track };
 export type Continuation = { kind: 'off' | 'follow' } | FixedContinuation;
 
-/** A queue choice may pin only the occurrence the listener saw playing. */
-export type ContinuationSelection = { kind: 'off' | 'follow' } | { kind: 'fixed'; queueId: string };
+/** The Autoplay switch. Radio starts from a song's menu and has its own Stop. */
+export type ContinuationSelection = { kind: 'off' | 'follow' };
 
 export function fixedContinuation(track: Track): FixedContinuation {
   const { id, title, artist, album, duration, source, item_id, youtube_id, discovery_youtube_id } = track;

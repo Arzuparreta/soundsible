@@ -336,6 +336,8 @@ export function createRunway(ports: RunwayPorts, lifetime: RuntimeLifetime) {
               queueContext: { id: `radio:${seed.id}`, kind: 'single', label: seed.title },
             }, ...manual],
             index: 0,
+            // Radio never ends, so a repeating collection has nothing left to repeat.
+            ...(pb.repeat === 'all' ? { repeat: 'off' as const } : {}),
             continuation: fixedContinuation(seed),
           });
           ports.prefetchUpcoming();
@@ -373,14 +375,12 @@ export function createRunway(ports: RunwayPorts, lifetime: RuntimeLifetime) {
       const pb = state.playback;
       const current = pb.queue[pb.index];
       if (!current || isPodcastTrack(current) || state.autoMode.active) return;
-      if (selection.kind === 'fixed' && (current.queueId !== selection.queueId || isPendingEntry(current) || current.unavailable)) return;
       fixedStart += 1;
       batch(() => {
         ports.discardFutureSuggestions();
         // Assign at the playback level so Solid replaces the discriminated value.
-        setState('playback', { continuation: selection.kind === 'fixed' ? fixedContinuation(current) : selection });
-        if (selection.kind === 'fixed') void ensureGeneratedQueue().start('radio', current);
-        else if (selection.kind === 'follow') void ensureAutoplay();
+        setState('playback', { continuation: selection });
+        if (selection.kind === 'follow') void ensureAutoplay();
         else if (pb.phase === 'starved' && pb.index === pb.queue.length - 1) {
           setState('playback', 'phase', 'paused');
         }

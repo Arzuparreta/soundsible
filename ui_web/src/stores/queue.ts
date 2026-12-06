@@ -7,7 +7,7 @@ import { toast } from "../lib/toast";
 import { isPodcastTrack } from "../lib/track";
 import { GeneratedQueueController } from "../lib/generatedQueue";
 import { t as tr } from "../lib/i18n";
-import { createQueueEntry, futureEntries, isPendingEntry, manualInsertIndex, sameQueueSection, type ContextTrack, type PlaybackQueueEntry } from "../lib/playbackQueue";
+import { createQueueEntry, futureEntries, isPendingEntry, manualInsertIndex, sameQueueSection, withoutUpcoming, type ContextTrack, type PlaybackQueueEntry } from "../lib/playbackQueue";
 import { shuffled } from "../lib/shuffle";
 import type { Track } from "../types/music";
 import { state, setState, randomId } from "./core";
@@ -116,10 +116,7 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
       if (!source || source === intent) ports.generatedQueue?.stop(intent);
     }
     const pb = state.playback;
-    const queue = pb.queue.filter((entry, index) => {
-      if (index <= pb.index || entry.queueLane !== 'generated') return true;
-      return source ? entry.queueSource !== source : entry.queueSource !== 'autoplay' && entry.queueSource !== 'radio';
-    });
+    const queue = withoutUpcoming(pb.queue, pb.index, source ? [source] : ['radio', 'autoplay']);
     if (queue.length !== pb.queue.length) {
       setState('playback', 'queue', queue);
       updateUpcomingPreparation();
@@ -279,6 +276,8 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
       prefetchUpcoming();
       if (state.playback.continuation?.kind === 'fixed' || state.autoMode.active) {
         void ports.generatedQueue?.ensureRunway();
+      } else {
+        queueMicrotask(() => void ports.ensureAutoplay());
       }
     },
     moveInQueue(from: number, to: number): void {
@@ -301,8 +300,7 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
     },
     clearManualQueue(): void {
       const pb = state.playback;
-      const queue = pb.queue.filter((entry, index) => index <= pb.index || entry.queueLane !== 'manual');
-      setState('playback', 'queue', queue);
+      setState('playback', 'queue', withoutUpcoming(pb.queue, pb.index, ['requests']));
       prefetchUpcoming();
     },
     clearQueue(): void {
@@ -321,7 +319,7 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
         audioService.clearStaged();
       }
       setState('playback', {
-        queue: pb.queue.filter(entry => !removed.has(entry.queueId)),
+        queue: withoutUpcoming(pb.queue, pb.index, ['collection']),
         ...(cycling ? {
           repeat: 'off' as const
         } : {})
