@@ -583,7 +583,7 @@ def serve_web_tv():
 @app.route('/favicon.ico')
 def serve_favicon():
     # Browsers request /favicon.ico at the root regardless of <link> tags.
-    return send_from_directory(BRANDING_PATH, 'logo-mark.svg', mimetype='image/svg+xml')
+    return send_from_directory(BRANDING_PATH, 'logo-app-rounded.svg', mimetype='image/svg+xml')
 
 @app.route('/player/branding/<path:path>')
 def serve_branding(path):

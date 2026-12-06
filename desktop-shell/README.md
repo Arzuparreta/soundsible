@@ -132,7 +132,7 @@ the tray; **Quit** stops the engine and exits.
 
 ## Icons (DT3)
 
-Tray and bundle icons are generated from `branding/logo-mark.svg`:
+Tray and bundle icons are generated from `branding/logo-app-rounded.svg`:
 
 ```bash
 ./desktop-shell/scripts/generate-icons.sh

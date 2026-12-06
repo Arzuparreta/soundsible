@@ -69,7 +69,7 @@ export function startupScreen(): Plugin {
           .map(([theme, background]) =>
             `html[data-booting][data-theme='${theme}'], html[data-booting][data-theme='${theme}'] body { background: var(--custom-bg-base, ${background}); }`)
           .join('\n');
-        const logo = Buffer.from(read('../../../branding/logo-mark.svg')).toString('base64');
+        const logo = Buffer.from(read('../../../branding/logo-app-rounded.svg')).toString('base64');
         const script = read('./startup.js').replace('__BOOT_STYLE_COUNT__', String(styles));
         return html
           .replace('<!-- soundsible:boot-theme -->', `<script>${themeBootScript()}</script>`)
