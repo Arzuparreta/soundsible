@@ -70,11 +70,11 @@ All items are proposals until the open decisions are answered.
 | **C9** | Classical-aware search: catalogue numbers (Op., BWV, K., D., Hob., RV, HWV, TWV, ZWV, WoO, S., Sz., BB…), keys, "No. N", nicknames. | `shared/catalog_search.py` | Proposed |
 | **C10** | Classic library: works, recordings, composers, performers and playlists; save an interpretation. Its own store, separate from the regular library (pending Q7). | `shared/classic/` | Proposed |
 | **C11** | Extras: Radio by composer or period, scrobbling with work MBIDs, work notes. | — | Proposed |
-| **C12** | Platform boundary: the player runtime (stores, audio, sockets, devices, remote commands) starts outside any shell and survives a shell switch; design primitives and the API client are importable by both shells; the import rule is a test. | `ui_web/src/main.tsx`, `ui_web/src/AuthenticatedPlayer.tsx`, `ui_web/src/stores/`, `ui_web/src/lib/`, `ui_web/src/design/` | Proposed |
-| **C13** | Shell selection at boot: `AuthenticatedBoundary` imports only the shell of the experience in use (regular or Classic); the switch imports the other shell on first use without reloading the document, so playback continues. Each shell has its own string catalogue and payload budget. | `ui_web/src/main.tsx`, `ui_web/vite.config.js`, `ui_build` budget check | Proposed |
-| **C14** | Switch and joins: in-app switch shown only to accounts that use both experiences; one program per device shown by whichever shell is open. | both shells | Proposed |
-| **C15** | Android and iOS delivery of the Classic shell (pending Q10). | `android/`, `ios/App`, `ios/SoundsibleKit` | Proposed |
-| **C16** | Optional experiences in the engine: Classic routes, data and jobs load only when the instance enables Classic; regular-only features (Discover feed, DJ analysis, podcasts, Live, catalogue search, OpenSubsonic) become switchable so a Classic-only station does not run them. | `shared/api/__init__.py` blueprint registration, background services | Proposed — large; regular half needs its own audit |
+| **C12** | Code boundary: player runtime, API client, device and remote layers, and design primitives importable by the Classic app without pulling in the regular player's screens; the import rule is a test. | `ui_web/src/stores/`, `ui_web/src/lib/`, `ui_web/src/design/` | Proposed |
+| **C13** | Classic web app: `ui_web/classic.html` as its own Vite input, served at `/classic/`, with its own web app manifest (`id` and `scope` `/classic/`), service worker, string catalogue and payload budget. | `ui_web/vite.config.js`, `ui_web/public/`, `ui_web/src/lib/pwa.ts`, engine static routes, `shared/ensure_ui_dist.py` | Proposed |
+| **C14** | Links between the apps: "Open in Soundsible Classic" and "Open in Soundsible", shown only to accounts that use both. | both apps | Proposed |
+| **C15** | Mobile apps: Android as a second app from the same Gradle project (own `applicationId`, own web assets, shared native code); iOS as a second target in `ios/project.yml` sharing `SoundsibleKit`. Both ship in each `v*` release. | `android/app/build.gradle`, `ios/project.yml`, release workflows | Proposed — not verified |
+| **C16** | Optional experiences in the engine: Classic routes, data and jobs load only when the instance enables Classic (form depends on Q6); regular-only features (Discover feed, DJ analysis, podcasts, Live, catalogue search, OpenSubsonic) become switchable so a Classic-only station does not run them. | `shared/api/__init__.py` blueprint registration, background services | Proposed — large; regular half needs its own audit |
 
 ## Open decisions
 
@@ -87,9 +87,9 @@ Questions for the maintainer. Answer here, then move the answer to
 | **Q2** | A chosen interpretation has no matching YouTube Music album. | Resolve movement by movement (risk of mixing performers), or show the interpretation as unavailable. |
 | **Q3** | Language of canonical titles. | English (Open Opus, Apple), the listener's language, or the original language. |
 | **Q4** | Opera and lied texts (librettos, song texts). | In scope or out of scope. |
-| **Q6** | Code placement. | Same repository and engine, shells chosen at boot (proposed below); separate repository consuming the engine API; separate service. |
+| **Q6** | Where Classic's server code lives. | Module in the Soundsible engine, loaded only when the instance enables Classic (files present on disk for everyone); separately installed package the engine detects at startup (no files for those who do not install it; needs an extension mechanism, a second image or install step, and version matching); separate service talking to the engine (two processes, authentication across them, an internal API to keep stable). |
 | **Q7** | What the two experiences share of the listener's own data. Proposed: nothing visible. Separate saved music, playlists and listening history per experience; shared only what the listener does not see (account, devices, one player per device, downloaded audio files deduplicated on disk). Optional explicit action in Classic, "Import from Soundsible", that reads the regular playlists once and adds the works it recognises. | Proposed option; or Classic shows classical items from the regular library automatically; or one library seen two ways. |
-| **Q10** | Mobile delivery. Android bundles the web assets in the APK; iOS compiles screens into the binary and may not download executable code. | Android: one APK carrying both shells (bytes on disk for everyone, never loaded unless used), separate APK builds per experience, or the Classic shell fetched from the station on enable. iOS: Classic screens compiled into the same app (bytes on disk only), or a separate app. |
+| **Q11** | Both apps playing at the same time on one device. Android and iOS already make one app's playback stop the other's (audio focus, audio session). On the web, two installed apps on one origin are two players. | Allow both, or make one pause the other in the browser. |
 
 ## Decisions
 
@@ -98,8 +98,9 @@ Questions for the maintainer. Answer here, then move the answer to
 | 2026-12-07 | This handoff is the single living record for the classical initiative. | Maintainer request. |
 | 2026-12-07 | Classical music gets its own experience, with its own information architecture, data model and UI/UX, not surfaces inside the regular player. | Maintainer decision: classical music is organised by composer, work, movement and performance, not by artist and album; a listener needs an experience built for that structure. Supersedes the "classical surfaces behind a per-account switch" proposal. |
 | 2026-12-07 | Name: **Soundsible Classic**. Code names `classic` (`shared/classic/`, `ui_web/src/classic/`, `/api/classic/*`). | Maintainer decision (Q8). |
-| 2026-12-07 | The listener moves between the experiences with a switch inside the app, not a separate app. | Maintainer decision (Q5). |
+| 2026-12-07 | ~~The listener moves between the experiences with a switch inside the app, not a separate app.~~ Superseded the same day, see below. | Maintainer decision (Q5). |
 | 2026-12-07 | Isolation requirement: someone who uses only Soundsible or only Soundsible Classic must not carry the other in the engine, in the app payload or anywhere else; only people who use both carry both. For people who use both, the experience not in use must cost as little as possible while the other is in use. Applies as far as technically possible; each remaining cost is listed in **Isolation**. | Maintainer requirement (Q5). |
+| 2026-12-07 | Soundsible Classic is its own product, installed separately: its own installable web app, its own Android app and its own iOS app, each with its own icon. No switch inside either app; links open the other. Same station, same account. | Maintainer decision after comparing four architectures (one app with sections; one app, two interfaces in one document; one app, two documents; two apps). Two apps is the only option where someone using one carries nothing of the other on their device. Supersedes the in-app switch and resolves the former Q10 (mobile delivery). |
 | 2026-12-07 | iOS is in scope. | Maintainer decision (Q9). The iOS client has never been installed on a device; Classic on iOS depends on that client being validated first. |
 
 ## Current gaps in Soundsible
@@ -173,9 +174,10 @@ The hard problems are identity, not cost:
 
 ## Architecture proposal
 
-Decided: a separate experience, reached by a switch inside the app, under the
-isolation requirement. Pending: **Q6**, **Q7**, **Q10**. The proposal separates
-what the listener sees from what the code shares.
+Decided: Soundsible Classic is a separate product with its own web, Android
+and iOS apps, under the isolation requirement. Pending: **Q6**, **Q7**,
+**Q11**. The proposal separates what the listener sees from what the code
+shares.
 
 ### Precedent: the TV experience
 
@@ -186,13 +188,9 @@ navigation and screens, and it reuses the existing account, catalogue,
 collection, queue, audio, session and remote-command code
 ([TV handoff](../tv/HANDOFF.md)). The stores under `ui_web/src/stores/` import no
 component or route, so the headless player runtime is already separable from
-the regular player's screens. Classic follows the same pattern with one
-difference: `/tv/` is a separate document, and switching documents in a
-browser stops the audio element. Classic is switched inside the app, so both
-shells load into one document and the player runtime outlives the switch.
-`AuthenticatedBoundary` in `ui_web/src/main.tsx` already loads the player with
-`import('./AuthenticatedPlayer')` after login; that is where the shell of the
-experience in use is chosen (C13).
+the regular player's screens. The Classic web app follows the same pattern:
+its own HTML entry at `/classic/`, its own installable manifest and service
+worker, sharing the platform code at build time.
 
 ### Layers
 
@@ -214,8 +212,9 @@ experience in use is chosen (C13).
   `design/`, `types/`) and never the regular player's `routes/` or
   `components/`.
 - The platform never imports `src/classic/`, `src/tv/` or regular screens.
-- The regular player never imports `src/classic/`; the switch reaches the
-  Classic shell only through the boot's dynamic import.
+- The regular player never imports `src/classic/`, and the Classic app never
+  imports the regular player; each Vite entry bundles only the platform plus
+  its own code.
 - C12 turns this into a test so a violation fails CI. Where the regular player
   keeps logic inside a component that classical also needs, it moves to the
   platform first.
@@ -232,34 +231,31 @@ experience in use is chosen (C13).
 
 ### Joining the experiences
 
-- Same account, same station, same devices.
-- A switch inside the app, shown only to accounts that use both experiences.
-- One player per device: playing something in one experience replaces what
-  the other was playing on that device. The shell in view shows the current
-  program in its own presentation.
-- What else is shared of the listener's own data is **Q7**.
+- Same station and account: signing in to one app on a station signs in to
+  the other on the same origin (same session cookie); mobile apps pair with
+  the station each on their own.
+- Links between the apps (C14), shown only to accounts that use both.
+- What else is shared of the listener's own data is **Q7**; two apps playing
+  at once is **Q11**.
 
 ### Isolation
 
-Who carries what, as proposed. "Regular" is the existing Soundsible
-experience.
+Who carries what. "Regular" is the existing Soundsible.
 
 | Resource | Regular only | Classic only | Both, while using one |
 | --- | --- | --- | --- |
-| Engine code loaded | Classic package never imported; a stub of a few lines answers `/api/classic/*` with 404 while Classic is disabled (Flask cannot register a blueprint after the first request) | Regular-only features off once C16 lands; until then they load as today | Both loaded |
-| Engine background work | None from Classic | None from regular features once C16 lands | Demand-owned jobs (`shared/work.py`) only while a client of that experience holds interest; no scheduled Classic job |
-| Databases | Classic catalogue and Classic library are separate SQLite files, created on first use | Regular discovery and DJ stores unused | Both on disk; queries of one never touch the other's files |
+| Web app | Classic is never requested or installed | Regular is never requested or installed | Each app loads only its own code; the other uses no memory |
+| Android | Classic app not installed | Regular app not installed | Two apps; the one not open runs nothing |
+| iOS | Classic app not installed | Regular app not installed | Same |
+| Engine code | Depends on **Q6**: module never imported, with files on disk and a stub of a few lines answering `/api/classic/*` with 404 (Flask cannot register a blueprint after the first request); or no files at all with a separate package | Regular-only features off once C16 lands; until then they load as today | Both loaded |
+| Engine background work | None from Classic | None from regular features once C16 lands | Demand-owned jobs (`shared/work.py`) only while a client of that app holds interest; no scheduled Classic job |
+| Databases | Classic catalogue and Classic library are separate SQLite files, created on first use | Regular discovery and DJ stores unused | Queries of one never touch the other's files |
 | Catalogue snapshot | Never downloaded | Downloaded on first use | Downloaded once |
-| Web payload | Classic chunks never requested; the switch is not rendered | Regular shell chunk never requested | The other shell's chunk is fetched on the first switch and cached |
-| Web runtime | — | — | Only the shell in view is mounted; the other has no reactive roots, socket listeners or timers. Its module code stays in memory after the first switch (a browser cannot unload modules) |
-| Shared player runtime | Carries the playback-unit, gapless and unit-gain features (C1–C3) | Same | Same |
-| Android APK on disk | Depends on **Q10** | Depends on **Q10** | Both |
-| iOS app on disk | Classic screens compiled in, never shown, unless Classic is a separate app (**Q10**) | Same for regular screens | Both |
-| Files in the repository and the Docker image | Present, never executed | Present, never executed | Present |
+| Shared player code (C1–C3) | Included in the regular app | Included in the Classic app | In both |
 
-Costs that cannot be removed without separate distributions: source files and
-built assets present on disk, the shared player features C1–C3, and the 404
-stub. Each is small; C0/C13 measure the actual bytes.
+Remaining costs: with the engine module option, Classic's files on disk in
+every installation; the shared player features C1–C3; and until C16, the
+regular engine features for a Classic-only station.
 
 ### Classical domain model
 
@@ -281,7 +277,9 @@ download made from either experience is one file in the pool.
 | Alternative | Why not |
 | --- | --- |
 | Classical surfaces inside the regular player | Rejected by the maintainer (decision of 2026-12-07). |
-| Separate repository | The classical experience still needs accounts, devices, playback, acquisition and clients; it would copy them or depend on them across repositories, and shared changes would no longer be tested against both experiences in one pull request. |
+| One app with a switch, both interfaces in one document | Instant switch with playback continuing, but the other interface stays in memory after the first switch and the mobile binaries carry both. Superseded by the two-app decision. |
+| One app with a switch, two documents | Switch reloads the page and stops playback on the web; mobile binaries carry both. Superseded by the two-app decision. |
+| Separate repository | The Classic app still needs accounts, devices, playback, acquisition and clients; it would copy them or depend on them across repositories, and shared changes would no longer be tested against both experiences in one pull request. |
 | Plugin system | Soundsible has none; dynamic imports already keep a shell out of the payload of people who do not use it, and an enable switch already keeps engine code from loading. |
 | Separate engine or service | Two processes, two logins, two device registries for one listener. |
 
@@ -338,6 +336,13 @@ C0 replaces these with a reproducible harness committed with its results.
   Replaced the separate `/classical/` document with shell selection at boot
   in one document, added the **Isolation** table, C16 and Q10, and reworded
   Q7 as concrete data-sharing cases.
+
+- **2026-12-07** — Compared four architectures (one app with sections; one
+  app with two interfaces in one document; one app with two documents; two
+  apps; plus a separate product). Maintainer chose two apps: Soundsible Classic
+  is installed separately on web, Android and iOS. Rewrote C12–C15, the
+  joining and isolation sections; Q6 now covers the engine placement; former
+  Q10 resolved; added Q11.
 
 ## Sources
 
