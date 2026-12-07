@@ -52,8 +52,9 @@ sharing a common base with it and as little else as possible.
 
 ## Status
 
-No decisions are open. Every item is ready to specify in detail and
-implement in the order given in **Implementation order**.
+C21–C29 come from the structural review of PR #611 (see **Structural
+review**). They are done in PR #611, in the order given there, before it
+merges. S1 in **Open decisions** decides the layout C27 moves to.
 
 | ID | Item | Key files | Status |
 | --- | --- | --- | --- |
@@ -78,6 +79,15 @@ implement in the order given in **Implementation order**.
 | **C18** | Sung texts for opera, oratorio and lied. | — | Deferred until the architecture is settled and Classic has been tried (Q4 decision) |
 | **C19** | Observability of resolution: each Classic resolution writes a structured trace with sources tried, candidates, evidence, scores, the outcome and its reason. | `shared/classic/traces.py`, `ui_web/src/classic/TraceInspector.tsx` | Implemented (`classic-resolution.jsonl` + SQLite + Trace Inspector overlay) |
 | **C20** | Verify that the frozen Windows desktop engine (PyInstaller sidecar) can load component wheels downloaded at runtime, including binary dependencies such as `onnxruntime`; otherwise define the fallback (separate installers per combination). | `desktop-shell/`, PyInstaller spec | Proposed — to verify |
+| **C21** | One route page frame. A `Page` component in `shell/` renders the `.view` column, the `[data-primary-scroll]` scroller and its `registerPrimaryScroll` registration; every Soundsible and Classic route uses it instead of writing the three by hand. Fixes the Classic entity pages that do not scroll. | `ui_web/src/shell/`, `ui_web/src/routes/`, `ui_web/src/classic/screens/`, `ui_web/src/styles/app.css` | Open |
+| **C22** | Settings sections both products have are defined once. `shell/` exports appearance, accessibility, downloads, devices, about, account and users with their icon, tone and catalogue entry; a product lists only its own sections and the group order. | `ui_web/src/shell/commonSettings.tsx`, `ui_web/src/components/SettingsSections.tsx`, `ui_web/src/classic/classicSettings.tsx` | Open |
+| **C23** | One web-app definition per app. A descriptor per app (path, HTML entry, manifest, service-worker scope, cache prefix, brand) feeds the Vite inputs, one service-worker source generated per app, one registration function with update detection, and one engine route family that serves `/player/`, `/tv/` and `/classic/` and their "not available" page. Each brand is declared once. | `ui_web/public/{sw,classic-sw}.js`, `ui_web/src/lib/pwa.ts`, `ui_web/src/classic/{pwa,main}.tsx`, `ui_web/{index,classic,tv}.html`, `ui_web/vite.config.js`, `shared/api/__init__.py` | Open |
+| **C24** | Strings live with the code that uses them. Product catalogues in one place per product; keys referenced only by Soundsible code leave the shell catalogue; a test fails when a shell key is referenced by only one product. | `ui_web/src/lib/i18n/{shell,main,tv}/`, `ui_web/src/classic/i18n/` | Open |
+| **C25** | Remove duplicated helpers and types: `formatTime` (`classic/playback.ts`) against `formatDuration`/`clockTime` (`lib/format.ts`); `ComponentsPayload` (`classic/types.ts`) against `StationComponentsResponse` (`shell/ComponentsNotice.tsx`). | `ui_web/src/classic/`, `ui_web/src/lib/format.ts`, `ui_web/src/types/` | Open |
+| **C26** | TV uses the shared layer through declared modules only. What TV and the touch shell both use moves to `design/` or a declared shell export, and `tv/` joins the import-rule tests. | `ui_web/src/tv/`, `ui_web/src/shell/`, `ui_web/src/design/`, `ui_web/src/classic/boundary.test.ts` | Open |
+| **C27** | The source layout shows the three packages: shared code, Soundsible, Classic (and TV inside Soundsible), in the frontend and in the engine. Layout decided by S1. Pure moves in their own commit. | `ui_web/src/`, `shared/` | Open — waits for S1 |
+| **C28** | The engine mounts every product through the component registry. `shared/api/__init__.py` stops registering Soundsible blueprints directly and stops importing `shared.classic` unconditionally; the base imports no product. Then the remaining base→Soundsible edges of [C16_IMPORT_AUDIT.md](C16_IMPORT_AUDIT.md) are inverted. | `shared/api/__init__.py`, `shared/components.py`, `shared/classic/__init__.py` | Open |
+| **C29** | Classic stores on the base database layer, and the Soundsible import through an interface. `ClassicCatalogueStore` and `ClassicLibraryStore` use `shared.database` instead of their own connection, PRAGMA and lock code; "Import from Soundsible" reads through an export the Soundsible package registers in the base instead of opening Soundsible's `library.db`. | `shared/classic/{catalogue,library}.py`, `shared/database.py` | Open |
 
 ## Open decisions
 
@@ -86,7 +96,7 @@ Questions for the maintainer. Answer here, then move the answer to
 
 | ID | Question | Options considered |
 | --- | --- | --- |
-| — | None open. | — |
+| **S1** | Source layout for C27. | **A (recommended):** one folder per package. Frontend: `ui_web/src/main/` takes `routes/`, `components/`, `app.tsx`, `main.tsx`, `AuthenticatedPlayer.tsx`, `mobile/`, `pages/` and the `main` strings; `ui_web/src/tv/` moves under it as `main/tv/` or stays beside it; `classic/` stays; `shell/`, `design/`, `stores/`, `lib/`, `types/`, `styles/` are the shared layer. Engine: `shared/` stays the base, the Soundsible-only modules (58 in the C16 audit) move to `shared/main/` beside `shared/classic/`. Large diff of pure moves; `git log --follow` keeps history. **B:** keep today's folders and enforce the boundaries with the import tests only. No moves, but the product a file belongs to is not visible from its path. |
 
 ## Decisions
 
@@ -113,6 +123,45 @@ Questions for the maintainer. Answer here, then move the answer to
 | 2026-12-07 | Components are downloaded from the assets of each `v*` GitHub release, verified with a SHA-256 manifest, and carry the base's version. Uninstalling keeps the component's data, so reinstalling restores it; deleting the data is a separate explicit action. Whether the Windows desktop engine can load downloaded components is verified when possible (C20). | Maintainer decision (Q13). |
 | 2026-12-07 | iOS is in scope. | Maintainer decision (Q9). The iOS client has never been installed on a device; Classic on iOS depends on that client being validated first. |
 | 2026-12-07 | Soundsible Classic uses the Soundsible application shell and visual style: the same layout, navigation chrome, mini player, Now Playing, queue, sheets, sign-in, settings shell, design primitives, tokens and themes, as code both web apps import (`ui_web/src/shell/`, `ui_web/src/design/`). What differs between the products is the information architecture and the domain screens. Supersedes the separate-shell row of **Layers** and the import rule that forbade Classic any import from `ui_web/src/components/`. | Maintainer decision after the first implementation wrote a second shell, player bar, Now Playing, sign-in and settings and its own visual style (gold palette, Georgia serif, about 690 lines of CSS in `classic.module.css`), using only `Button` and `Control` from `design/`. Classic is separated by the structure of its data, not by its look (Q5 discussion). The earlier wording of this handoff made the duplication unavoidable: it marked the shell as separate and forbade importing `components/`, where the shell lives. |
+
+## Structural review
+
+Review of PR #611 at `aa435711` after the first listening test, to check that
+Soundsible, Soundsible Classic and Soundsible TV share everything they can and
+that the structure holds up for long-term maintenance. Measured 2026-12-07.
+
+### Frontend
+
+| Finding | Evidence | Item |
+| --- | --- | --- |
+| Classic composer, performer, work and recording pages do not scroll, with the mouse wheel or by touch. | `Composer.tsx`, `Performer.tsx`, `Work.tsx` and `Recording.tsx` render `entityLayout.page` with `data-primary-scroll` but without the `<div class="view">` wrapper that every Soundsible route has. The page grows to its content (2,830 px inside a 711 px outlet on `chromium-mobile`, 2,441 px in 699 px on `chromium-desktop`), so it never overflows, and `overscroll-behavior-y: contain` on `[data-primary-scroll]` (`styles/app.css`) stops the wheel and touch scroll from passing to the shell outlet. Setting `scrollTop` on the outlet by script works; the wheel moves neither element. | C21 |
+| Every route writes its page frame by hand. | 23 files call `registerPrimaryScroll`, 30 places set `data-primary-scroll`. Nothing checks that a new route gets all three parts, which is how four Classic screens missed one. | C21 |
+| Classic redefines the settings sections both products have. | `classic/classicSettings.tsx` declares appearance, accessibility, downloads, devices, about, account and users again, with their own SVG icons and tones, as `components/SettingsSections.tsx` does for Soundsible. Only the content components are shared (`shell/commonSettings.tsx`). | C22 |
+| Each web app is set up by copying another. | `public/classic-sw.js` is `public/sw.js` with other constants and has already diverged (no legacy-cache cleanup, a different rule for shared static files). `classic/pwa.ts` is a reduced copy of `lib/pwa.ts` without update detection. `classic.html` is a copy of `index.html`. The Classic brand is declared twice (`classic/main.tsx` and `classic/classicProduct.tsx`). | C23 |
+| Soundsible strings ship in Classic. | Of 932 keys in the shared shell catalogue (`lib/i18n/shell/en.ts`), 263 are referenced only by Soundsible code (`components/`, `routes/`, `mobile/`, `pages/`), among them the whole `android.*` group. Product catalogues live in two places: `lib/i18n/{main,tv}/` and `classic/i18n/`. | C24 |
+| Duplicated helpers and types. | `formatTime` in `classic/playback.ts` repeats `clockTime` in `lib/format.ts`. `ComponentsPayload` in `classic/types.ts` and `StationComponentsResponse` in `shell/ComponentsNotice.tsx` describe the same `/api/components` response. | C25 |
+| TV reaches into shell internals. | `tv/` imports `shell/NavigationMenu.module.css`, `shell/StageBackdrop.module.css`, `CollectionRows` from `shell/CollectionView`, `BrandIcon` and `NavigationItemContent`. No import test covers `tv/`. | C26 |
+| The folder a file is in does not say which product it belongs to. | Soundsible's code sits at the root of `ui_web/src/` (`routes/`, `components/`, `app.tsx`, `main.tsx`, `AuthenticatedPlayer.tsx`, `mobile/`, `pages/`) next to the shared layer; Classic and TV have their own folders. | C27 |
+
+### Engine
+
+| Finding | Evidence | Item |
+| --- | --- | --- |
+| Only Classic is mounted through the component registry. | `shared/api/__init__.py` registers 19 Soundsible blueprints directly and imports `shared.classic` unconditionally (`from shared.classic import register_classic_component`). Once `soundsible-classic` is a separate package that is not installed, that import fails and the engine does not start. | C28 |
+| The base still depends on Soundsible. | 55 base→Soundsible import edges ([C16_IMPORT_AUDIT.md](C16_IMPORT_AUDIT.md)). | C28 |
+| Classic has its own database plumbing. | `ClassicCatalogueStore` (`shared/classic/catalogue.py`) and `ClassicLibraryStore` (`shared/classic/library.py`) each open `sqlite3` connections and set `busy_timeout`, WAL and `synchronous` themselves, beside `shared.database.DatabaseManager` and its `ConnectionPool`. | C29 |
+| Classic reads Soundsible's store directly. | "Import from Soundsible" (`shared/classic/library.py`) opens the Soundsible `library.db` through `shared.database.user_db`. | C29 |
+| Web-app serving is written three times. | `/player/`, `/tv/` and `/classic/` each have their own Flask handlers and their own "not available" HTML in `shared/api/__init__.py`. | C23 |
+
+### Order inside PR #611
+
+1. C21 (fixes the reported scroll failure) with a browser spec that scrolls
+   every Classic route on both Chromium profiles.
+2. C25, C22, C24: duplicates removed, no layout change.
+3. C23: one web-app definition, frontend and engine.
+4. C28 and C29: engine mounting and Classic stores.
+5. C27 after S1, as commits of pure moves, then C26 with the import tests
+   extended to the final layout.
 
 ## Current gaps in Soundsible
 
@@ -452,6 +501,7 @@ C0 replaces these with a reproducible harness committed with its results.
 - **2026-12-07** — Completed the shared-shell C12 extraction (`ui_web/src/shell/` with `ShellProductConfig`, `bootstrap.tsx`, `commonSettings.tsx`, split string catalogs `shell`/`main`/`tv`/`classic` across `en`/`es`/`fr`/`zh`) and rebuilt Classic (`C6`, `C14`, `C17`, `C19`) strictly on top of shared shell and `ui_web/src/design/` primitives (adding `Notice` and `Tag`) with zero bespoke CSS or raw HTML controls under `ui_web/src/classic/`. Added static boundary enforcement (`boundary.test.ts`), Rollup `.vite/chunk-graph.json` emission and `check-chunks.mjs` isolation verification wired into `check-payload.mjs`, and shared-shell Playwright E2E coverage (`classic.spec.ts` passing desktop & mobile + Axe WCAG AA alongside the full Chromium browser suite).
 - **2026-12-07** — Addressed PR #611 UI & shell alignment review feedback: eliminated all 63 JSX `style=` attributes from `ui_web/src/classic/` via shared `ui_web/src/design/{Stack,ListRow.index}` primitives and token-only Classic CSS modules (`classicPlayer.module.css`, `TraceInspector.module.css`, `ResolutionChoicesPanel.module.css`, `ClassicScreens.module.css`), enforced AST `inlineStyleDebt` in `scripts/check-design.mjs` and PostCSS/AST CSS rules in `boundary.test.ts`, deduplicated catalogue numbers and movement prefixes via normalized `formatClassicWorkLine` and `formatMovementTitle` (with unit tests in `playbackUnits.test.ts`) and removed redundant queue track numbers, aligned Now Playing stage typography (`Plus Jakarta Sans` + `NowPlaying.module.css` classes `.title`, `.byline`, `.actBtn`), reused shared `CommonVolumeLevelingRow` (`settings.volumeLeveling`) and canonical Settings group keys in `classicSettings.tsx`, and removed renamed theme labels and Home promotional copy across all four `classic/i18n` locales.
 - **2026-12-07** — Addressed second PR #611 review findings: aligned `Work` and `Recording` movement lists to Soundsible's album tracklist pattern via `splitMovementLabel`, `ListRow.titleBadge` (placing `attacca` adjacent to the movement title), tabular right-aligned index column and right-aligned duration; rebuilt `Work` interpretations on shared `MediaRow` with `primaryAction` Play, row tap opening `Recording`, and `openActionMenu` overflow actions (`Play work next`, `Add work to queue`, `Inspect recording`); grouped Now Playing queue sections by work title and delegated single-work empty queues to shared `nowPlaying.queueEmpty`; switched empty OmniBar copy to `nowPlaying.nothingPlaying` and verified Socket.IO `state.online` handshake in `classic.spec.ts`; removed duplicate Search/Import header buttons on `Home` (adding an Import CTA inside `Library`'s empty works state); removed the repeated `Catalogue & Display` Settings group heading; and refreshed PR screenshots with real `Artwork` fallbacks and online state.
+- **2026-12-07** — Structural review after the first listening test (scroll failure on Classic entity pages). Added **Structural review** with measured findings, items C21–C29 and open decision S1 (source layout). Root cause of the scroll failure: four Classic screens lack the `.view` wrapper, and `overscroll-behavior-y: contain` stops the scroll from reaching the shell outlet.
 
 ## Sources
 
