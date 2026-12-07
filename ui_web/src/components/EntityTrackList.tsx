@@ -10,7 +10,7 @@ import type { PlaybackContextDescriptor } from '../lib/playbackQueue';
 import type { Track } from '../types/music';
 import { sectionLayout } from '../design/Section';
 import SongRow from './SongRow';
-import { CollectionRows, WHOLE_LIST_ROWS } from './CollectionView';
+import { CollectionRows, WHOLE_LIST_ROWS } from '../shell/CollectionView';
 import { openLibraryTrackMenu } from './TrackList';
 
 /**

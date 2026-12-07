@@ -6,7 +6,7 @@ import { promptDialog } from '../lib/prompt';
 import { t } from '../lib/i18n';
 import type { Track } from '../types/music';
 import styles from './PlaylistPicker.module.css';
-import { EmptyState } from './EmptyState';
+import { EmptyState } from '../shell/EmptyState';
 import { createResponsiveTap } from '../lib/responsiveTap';
 
 /** Sheet to add a track to an existing playlist, or create a new one inline. */

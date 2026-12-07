@@ -1,7 +1,7 @@
 import { For, Show } from 'solid-js';
 import { t } from '../lib/i18n';
 import { openOverlay } from '../lib/overlay';
-import type { MenuAction } from '../components/ActionMenu';
+import type { MenuAction } from '../design/ActionMenu';
 import type { Track } from '../types/music';
 import { ProgressRing } from '../design/ProgressRing';
 import { countedFraction } from '../lib/downloadProgress';

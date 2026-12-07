@@ -1,4 +1,4 @@
-import { ChevronDownIcon } from '../components/icons';
+import { ChevronDownIcon } from './icons';
 import { OverflowIcon } from './OverflowIcon';
 import type { MenuEvent } from '../lib/menuEvent';
 import { Control, IconButton } from './Control';

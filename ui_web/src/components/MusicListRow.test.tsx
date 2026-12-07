@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MusicListRow } from './MusicListRow';
 import { applyDownloadEvent, setState } from '../stores';
 import { withDownloadRequest } from '../stores/downloads';
-import { PlayerTrackList } from './PlayerTrackList';
+import { PlayerTrackList } from '../shell/PlayerTrackList';
 
 vi.mock('../lib/listLayout', () => ({ mobileListLayout: () => true }));
 // The queue's rows follow the player's own width.

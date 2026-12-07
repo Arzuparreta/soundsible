@@ -1,8 +1,8 @@
 import { Show } from 'solid-js';
 import type { CommunityConfig } from '../lib/community';
 import { t } from '../lib/i18n';
-import { ActionRow, SettingsGroup, ValueRow } from './SettingsRows';
-import styles from './SettingsSections.module.css';
+import { ActionRow, SettingsGroup, ValueRow } from '../shell/SettingsRows';
+import styles from '../shell/SettingsSections.module.css';
 
 /** Which community relay this server uses and whether it answers; read-only. */
 export function CommunitySettingsView(props: { config: CommunityConfig | null; loading: boolean; disabled?: boolean; onRetry: () => void }) {

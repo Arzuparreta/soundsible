@@ -1,7 +1,13 @@
 import { createEffect, onMount, onCleanup, type Component } from 'solid-js';
 import { HashRouter, Route, useLocation, useNavigate } from '@solidjs/router';
 import Shell from './app';
-import { asyncPage } from './components/AsyncPage';
+import { asyncPage } from './shell/AsyncPage';
+import { registerProductStrings, t } from './lib/i18n';
+import { mainProductStrings } from './lib/i18n/mainCatalog';
+import { configureSoundsibleNavigation } from './components/primaryNavigation';
+
+registerProductStrings(mainProductStrings);
+configureSoundsibleNavigation();
 
 const Home = asyncPage(() => import('./routes/Home'), () => t('nav.home'));
 
@@ -44,7 +50,6 @@ const Placeholder = asyncPage(() =>
   () => t('placeholder.notFoundTitle'),
 );
 import { initStore, disposeStore } from './stores';
-import { t } from './lib/i18n';
 import { hasPlayerFeature } from './lib/playerPlatform';
 
 function DiscoverRedirect() {

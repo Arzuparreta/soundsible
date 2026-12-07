@@ -1,5 +1,5 @@
 import { t } from '../lib/i18n';
-import { ActionRow, SettingsGroup, SwitchRow } from './SettingsRows';
+import { ActionRow, SettingsGroup, SwitchRow } from '../shell/SettingsRows';
 
 /** Preference values and mutations belong to the client's scoped controller. */
 export function RecommendationSettingsView(props: { learning: boolean; disabled?: boolean; onToggle: () => void; onReset: () => void }) {

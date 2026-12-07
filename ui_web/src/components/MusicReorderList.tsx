@@ -2,7 +2,7 @@ import { createSignal, type JSX } from 'solid-js';
 import { IconButton } from '../design/Control';
 import { dropTarget } from '../lib/dragReorder';
 import { t } from '../lib/i18n';
-import { CollectionRows, WHOLE_LIST_ROWS } from './CollectionView';
+import { CollectionRows, WHOLE_LIST_ROWS } from '../shell/CollectionView';
 import styles from './MusicReorderList.module.css';
 
 /** Explicit edit-mode ordering, shared by playlists and their occurrences. */

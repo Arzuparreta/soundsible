@@ -285,4 +285,4 @@ describe('Migrate route', () => {
 
 });
 
-vi.mock('../components/NavigationMenu', () => ({ NavigationMenuButton: () => null }));
+vi.mock('../shell/NavigationMenu', () => ({ NavigationMenuButton: () => null }));

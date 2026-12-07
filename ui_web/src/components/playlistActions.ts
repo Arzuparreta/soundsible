@@ -1,8 +1,8 @@
 import { hasPlayerFeature } from '../lib/playerPlatform';
 import type { MenuEvent } from '../lib/menuEvent';
 import { collectionIndex, resolveCollectionTracks } from '../lib/collectionIdentity';
-import { type ActionMenuOptions } from './ActionMenu';
-import { menuIcons } from './icons';
+import { type ActionMenuOptions } from '../design/ActionMenu';
+import { menuIcons } from '../design/icons';
 import { collectionActions, type MusicCollection } from './collectionCommands';
 import { openContextMenu } from '../lib/contextMenu';
 import { openPlaylistCoverPicker } from './CoverPicker';

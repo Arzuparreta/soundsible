@@ -37,7 +37,7 @@ const { actions, buildTrackMenu, openActionMenu, openContextMenu, openPlaylistPi
 const setNowPlayingOpen = vi.hoisted(() => vi.fn());
 vi.mock('../stores', () => ({ actions, state, setNowPlayingOpen }));
 vi.mock('../lib/contextMenu', () => ({ openContextMenu }));
-vi.mock('./ActionMenu', () => ({ openActionMenu }));
+vi.mock('../design/ActionMenu', () => ({ openActionMenu }));
 // What the track menu offers is `trackActions.test.ts`'s business. Here it is
 // one entry, so the route's own composition and order stay readable.
 vi.mock('./trackActions', () => ({ buildTrackMenu }));
@@ -51,7 +51,7 @@ vi.mock('../lib/i18n', () => ({
   locale: () => 'en',
   t: (key: string, params?: Record<string, string | number>) => params ? `${key}:${Object.values(params).join(',')}` : key,
 }));
-vi.mock('./PlayerStage', () => ({ PlayerStage: (props: { mode: string; empty?: unknown }) => (
+vi.mock('../shell/PlayerStage', () => ({ PlayerStage: (props: { mode: string; empty?: unknown }) => (
   <div data-testid="shared-stage" data-mode={props.mode}>{state.playback.currentTrack ? null : props.empty as never}</div>
 ) }));
 

@@ -1,5 +1,5 @@
 import { createResource, createSignal, onCleanup, Show } from 'solid-js';
-import PasswordFields from '../components/PasswordFields';
+import PasswordFields from '../shell/PasswordFields';
 import { request } from '../lib/http';
 import { t } from '../lib/i18n';
 import styles from './AndroidStart.module.css';

@@ -1,8 +1,8 @@
 import { createMemo, createSignal, Show, type Accessor, type JSX } from 'solid-js';
 import { t } from '../lib/i18n';
 import { filterLocalCollection, normalizeLibraryQuery, type SearchFieldValue } from '../lib/librarySearch';
-import { EmptyState } from './EmptyState';
-import { createSearchReveal } from './SearchReveal';
+import { EmptyState } from '../shell/EmptyState';
+import { createSearchReveal } from '../shell/SearchReveal';
 import { collectionSearchField } from './collectionSearchField';
 
 /** Filters available rows in place. The source array still owns their order and identity. */

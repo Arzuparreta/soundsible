@@ -1,6 +1,6 @@
 import { hasPlayerFeature } from '../lib/playerPlatform';
 import { NoCollectionMatches, createCollectionSearch } from '../components/CollectionSearch';
-import { CollectionGrid } from '../components/CollectionView';
+import { CollectionGrid } from '../shell/CollectionView';
 import { IconButton } from '../design/Control';
 import { playlistNames } from '../lib/playlistOrder';
 import { collectionIndex } from '../lib/collectionIdentity';
@@ -9,21 +9,21 @@ import { NEUTRAL_COVER } from '../lib/cover';
 import { createMemo, createSignal, Show } from 'solid-js';
 import { A, useNavigate } from '@solidjs/router';
 import { actions, state, musicLibrary } from '../stores';
-import { ViewHeader } from '../components/ViewHeader';
+import { ViewHeader } from '../shell/ViewHeader';
 import { trackCoverUrl } from '../lib/media';
 import { trackCount } from '../lib/format';
-import { CoverImage } from '../components/CoverImage';
+import { CoverImage } from '../shell/CoverImage';
 import { pickPlaylistCoverTrack } from '../lib/playlists';
 import { createPlaylistDialog, openPlaylistMenu, playlistMenuOptions } from '../components/playlistActions';
 import { attachContextMenu } from '../lib/contextMenu';
 import { t } from '../lib/i18n';
 import metadata from '../design/CollectionMetadata.module.css';
 import styles from './Playlists.module.css';
-import { EmptyState } from '../components/EmptyState';
+import { EmptyState } from '../shell/EmptyState';
 import { createResponsiveTap } from '../lib/responsiveTap';
 import { registerPrimaryScroll } from '../lib/scrollHistory';
 import { MusicReorderList } from '../components/MusicReorderList';
-import { CheckIcon, MoveIcon, PlusIcon } from '../components/icons';
+import { CheckIcon, MoveIcon, PlusIcon } from '../design/icons';
 
 export default function Playlists() {
   const navigate = useNavigate();

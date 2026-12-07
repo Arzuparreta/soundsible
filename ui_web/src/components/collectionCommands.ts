@@ -20,8 +20,8 @@ import type { PlaybackContextDescriptor } from '../lib/playbackQueue';
 import { toast } from '../lib/toast';
 import { t } from '../lib/i18n';
 import type { CatalogItem, Track } from '../types/music';
-import type { MenuAction } from './ActionMenu';
-import { menuIcons } from './icons';
+import type { MenuAction } from '../design/ActionMenu';
+import { menuIcons } from '../design/icons';
 import { hasPlayerFeature, playerPlatform } from '../lib/playerPlatform';
 
 type Maybe<T> = T | Promise<T>;

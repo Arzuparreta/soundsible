@@ -11,7 +11,7 @@ vi.mock('../lib/podcastCountry', async () => {
   return { podcastCountry: mocks.country, countryName: (code: string) => code };
 });
 vi.mock('../components/PodcastCountryPicker', () => ({ PodcastCountryPicker: () => null }));
-vi.mock('../components/NavigationMenu', () => ({ NavigationMenuButton: () => null }));
+vi.mock('../shell/NavigationMenu', () => ({ NavigationMenuButton: () => null }));
 vi.mock('../lib/appBar', () => ({ useAppBar: vi.fn() }));
 vi.mock('@solidjs/router', () => ({ useNavigate: () => vi.fn(), useSearchParams: () => [{}, vi.fn()],
   A: (props: { href: string; children: JSX.Element }) => <a href={props.href}>{props.children}</a> }));

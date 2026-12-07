@@ -1,5 +1,5 @@
 import { Show } from 'solid-js';
-import { PauseFilledIcon, PlayFilledIcon } from '../../components/icons';
+import { PauseFilledIcon, PlayFilledIcon } from '../../design/icons';
 import { Control } from '../../design/Control';
 import { t } from '../../lib/i18n';
 import { trackCoverUrl } from '../../lib/media';

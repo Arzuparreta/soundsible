@@ -1,8 +1,8 @@
 import { Show } from 'solid-js';
 import type { SubsonicAccess } from '../lib/api';
 import { t } from '../lib/i18n';
-import { ActionRow, SettingRow, SettingsGroup, ValueRow } from './SettingsRows';
-import styles from './SettingsSections.module.css';
+import { ActionRow, SettingRow, SettingsGroup, ValueRow } from '../shell/SettingsRows';
+import styles from '../shell/SettingsSections.module.css';
 
 /** Pure presentation; the client supplies the actual engine URL and credential lifetime. */
 export function SubsonicAccessView(props: { access: SubsonicAccess | null; password: string; busy: boolean; unavailable?: boolean;

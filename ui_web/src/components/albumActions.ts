@@ -1,8 +1,8 @@
 import type { MenuEvent } from '../lib/menuEvent';
 import { savedEntityAction } from './savedEntityActions';
 import { collectionActions, type MusicCollection } from './collectionCommands';
-import { type ActionMenuOptions, type MenuAction } from './ActionMenu';
-import { menuIcons } from './icons';
+import { type ActionMenuOptions, type MenuAction } from '../design/ActionMenu';
+import { menuIcons } from '../design/icons';
 import { openContextMenu } from '../lib/contextMenu';
 import { api } from '../lib/api';
 import { tracksByIds } from '../lib/catalogTracks';

@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show } from 'solid-js';
-import { BackIcon, PlayFilledIcon } from '../../components/icons';
+import { BackIcon, PlayFilledIcon } from '../../design/icons';
 import { EntityIdentity } from '../../design/EntityIdentity';
 import { Control } from '../../design/Control';
 import { api } from '../../lib/api';

@@ -1,5 +1,5 @@
 import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js';
-import { NextFilledIcon, PauseFilledIcon, PlayFilledIcon, PrevFilledIcon, QueueListIcon } from '../../components/icons';
+import { NextFilledIcon, PauseFilledIcon, PlayFilledIcon, PrevFilledIcon, QueueListIcon } from '../../design/icons';
 import { Control } from '../../design/Control';
 import { clockTime } from '../../lib/format';
 import { t } from '../../lib/i18n';

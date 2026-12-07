@@ -11,7 +11,7 @@ vi.mock('@solidjs/router', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('./trackActions', () => ({ openTrackMenu: vi.fn() }));
 vi.mock('./PlaylistPicker', () => ({ openPlaylistPicker: vi.fn() }));
 vi.mock('./MetadataEditor', () => ({ openMetadataEditor: vi.fn() }));
-vi.mock('./DeviceSheet', () => ({ openPlayOnDevice: vi.fn() }));
+vi.mock('../shell/DeviceSheet', () => ({ openPlayOnDevice: vi.fn() }));
 vi.mock('../stores', () => ({
   actions: { playFrom: vi.fn(), toggleFavourite: vi.fn(), toggleSaved: vi.fn() },
   state: { interfaceSize: 'normal' },

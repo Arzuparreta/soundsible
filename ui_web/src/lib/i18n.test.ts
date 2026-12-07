@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { LOCALES, locale, setLocale, t } from './i18n';
+import { LOCALES, locale, registerProductStrings, setLocale, t, tEn } from './i18n';
 import { en } from './i18n/en';
+import { en as shellEn } from './i18n/shell/en';
 
 beforeEach(async () => {
   await setLocale('en');
@@ -17,6 +18,20 @@ describe('translation lookup', () => {
 
   it('interpolates named parameters', () => {
     expect(t('nav.library', { unused: 1 })).toBe(en.nav.library);
+  });
+
+  it('merges product string catalogs without clobbering shell keys', async () => {
+    registerProductStrings({
+      id: 'test-product',
+      en: { testProduct: { heading: 'Hello World' } },
+      loaders: { es: async () => ({ testProduct: { heading: 'Hola Mundo' } }) },
+    });
+    expect(t('testProduct.heading')).toBe('Hello World');
+    expect(tEn('testProduct.heading')).toBe('Hello World');
+    expect(t('nav.home')).toBe(shellEn.nav.home);
+    await setLocale('es');
+    expect(t('testProduct.heading')).toBe('Hola Mundo');
+    expect(tEn('testProduct.heading')).toBe('Hello World');
   });
 });
 
@@ -69,14 +84,21 @@ describe('keys the source asks for', () => {
    * back and the screen shows `common.nothingPlaying` where a sentence belongs.
    * Component tests mock `t` to echo keys, so they cannot notice either. This
    * reads every literal key the app passes to `t`/`tr` and looks it up. */
-  it('finds every literal key in the English dictionary', () => {
-    const sources = import.meta.glob<string>(['../**/*.{ts,tsx}', '!../**/*.test.{ts,tsx}', '!./i18n/**'], {
+  it('finds every shell/platform literal key in shell/en and every product key in main/en', () => {
+    const sources = import.meta.glob<string>([
+      '../**/*.{ts,tsx}',
+      '!../**/*.test.{ts,tsx}',
+      '!./i18n/**',
+      '!../classic/**',
+    ], {
       query: '?raw', import: 'default', eager: true,
     });
     const missing: string[] = [];
     for (const [file, text] of Object.entries(sources)) {
-      for (const [, key] of text.matchAll(/\b(?:t|tr)\(\s*['"]([a-zA-Z]\w*(?:\.\w+)+)['"]/g)) {
-        const value = key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], en);
+      const isShellOrPlatform = /^\.\.\/(?:shell|design|lib|stores|boot)\//.test(file);
+      const targetDict = isShellOrPlatform ? shellEn : en;
+      for (const [, key] of text.matchAll(/\b(?:t|tr|tEn)\(\s*['"]([a-zA-Z]\w*(?:\.\w+)+)['"]/g)) {
+        const value = key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], targetDict);
         if (typeof value !== 'string') missing.push(`${file}: ${key}`);
       }
     }

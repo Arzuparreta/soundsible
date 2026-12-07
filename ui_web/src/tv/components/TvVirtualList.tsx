@@ -1,5 +1,5 @@
 import { createMemo, createSignal, onCleanup, onMount, type Accessor, type JSX } from 'solid-js';
-import { CollectionRows } from '../../components/CollectionView';
+import { CollectionRows } from '../../shell/CollectionView';
 import { useTvFocus } from '../nav/spatial';
 import styles from '../styles/tv.module.css';
 

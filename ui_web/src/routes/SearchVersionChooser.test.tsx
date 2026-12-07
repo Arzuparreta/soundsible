@@ -26,7 +26,7 @@ vi.mock('../components/CatalogResultRow', () => ({
   CatalogResultRow: (props: { item: { title: string }; onDownload: () => void }) =>
     <button type="button" onClick={() => props.onDownload()}>Save {props.item.title}</button>,
 }));
-vi.mock('../components/NavigationMenu', () => ({ NavigationMenuButton: () => null }));
+vi.mock('../shell/NavigationMenu', () => ({ NavigationMenuButton: () => null }));
 vi.mock('../stores', async () => {
   const { identityMock } = await import('../lib/identityMock');
   return {

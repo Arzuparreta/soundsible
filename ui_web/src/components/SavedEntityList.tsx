@@ -3,13 +3,13 @@ import type { SavedEntity } from '../lib/savedEntityIdentity';
 import { t } from '../lib/i18n';
 import type { MenuEvent } from '../lib/menuEvent';
 import { MusicLink } from './MusicLinks';
-import { CollectionGrid } from './CollectionView';
+import { CollectionGrid } from '../shell/CollectionView';
 import { IconButton } from '../design/Control';
 import { SkeletonCards, SkeletonRegion } from '../design/Skeleton';
 import { Rail, railLayout } from '../design/Rail';
 import { Section, sectionLayout, SkeletonSection } from '../design/Section';
 import { mediaCard, MediaCardContent } from '../design/MediaCard';
-import { MoreIcon, PinIcon } from './icons';
+import { MoreIcon, PinIcon } from '../design/icons';
 import Button from './Button';
 import styles from './SavedEntities.module.css';
 

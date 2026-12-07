@@ -11,7 +11,7 @@ import {
   discoveryShelfTitle,
   type DiscoveryTrackShelf,
 } from '../lib/searchDiscovery';
-import { BackIcon } from './icons';
+import { BackIcon } from '../design/icons';
 import { Rail, railLayout } from '../design/Rail';
 import { Section, sectionLayout, SkeletonSection } from '../design/Section';
 import { mediaCard, MediaCardContent } from '../design/MediaCard';

@@ -1,5 +1,5 @@
 import { For, Show, splitProps, type JSX } from 'solid-js';
-import { CheckIcon } from '../components/icons';
+import { CheckIcon } from './icons';
 import { Control } from './Control';
 import styles from './ChipGroup.module.css';
 

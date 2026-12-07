@@ -33,10 +33,10 @@ vi.mock('./trackActions', () => ({
 vi.mock('../lib/api', () => ({ api: { resolveCatalogItem: store.resolveCatalogItem } }));
 vi.mock('../lib/toast', () => ({ toast: { error: store.toastError } }));
 vi.mock('./PlaylistPicker', () => ({ openPlaylistPicker: vi.fn() }));
-vi.mock('./DeviceSheet', () => ({ openPlayOnDevice: vi.fn() }));
+vi.mock('../shell/DeviceSheet', () => ({ openPlayOnDevice: vi.fn() }));
 vi.mock('../lib/contextMenu', () => ({ openContextMenu: vi.fn() }));
 import { buildEntryMenu } from './entryActions';
-import { openPlayOnDevice } from './DeviceSheet';
+import { openPlayOnDevice } from '../shell/DeviceSheet';
 
 const entry = { keys: ['deezer:42'], title: 'Unresolved song', artist: 'Artist' };
 beforeEach(() => { store.saved = false; store.favourite = false; store.downloading = false; store.owned = undefined; store.state.autoMode.active = false; store.queued = []; vi.clearAllMocks(); store.buildTrackMenu.mockReturnValue([]); });

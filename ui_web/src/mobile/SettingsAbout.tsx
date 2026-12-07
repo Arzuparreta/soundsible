@@ -1,7 +1,7 @@
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js';
-import { AboutSettingsView } from '../components/AboutSettingsView';
-import { ValueRow } from '../components/SettingsRows';
-import { UpdateNotice } from '../components/UpdateNotice';
+import { AboutSettingsView } from '../shell/AboutSettingsView';
+import { ValueRow } from '../shell/SettingsRows';
+import { UpdateNotice } from '../shell/UpdateNotice';
 import { request } from '../lib/http';
 import { t } from '../lib/i18n';
 import { nativeBuildInfo, type NativeBuildInfo } from './platform';

@@ -1,5 +1,5 @@
-import { ArtworkBackdrop } from '../../components/ArtworkBackdrop';
-import stage from '../../components/StageBackdrop.module.css';
+import { ArtworkBackdrop } from '../../shell/ArtworkBackdrop';
+import stage from '../../shell/StageBackdrop.module.css';
 import { ArtworkSurface } from '../../design/Artwork';
 import { stageArtwork } from '../../lib/stageBackdrop';
 import styles from '../styles/tv.module.css';

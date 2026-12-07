@@ -4,7 +4,7 @@ import { render, fireEvent, cleanup, screen } from '@solidjs/testing-library';
 import { offlineActions, openOfflineManager } from './OfflineManager';
 import { openContextMenu, ContextMenuOutlet } from '../lib/contextMenu';
 import { OverlayOutlet } from '../lib/overlay';
-import { ActionMenuList } from '../components/ActionMenu';
+import { ActionMenuList } from '../design/ActionMenu';
 import { setLocale } from '../lib/i18n';
 import type { OfflineItem, OfflineState } from './offline';
 const track = { id: 'one', title: 'One', artist: 'Artist' };

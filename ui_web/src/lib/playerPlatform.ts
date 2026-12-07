@@ -1,5 +1,5 @@
 import { createSignal, type JSX } from 'solid-js';
-import type { MenuAction } from '../components/ActionMenu';
+import type { MenuAction } from '../design/ActionMenu';
 import type { CatalogAlbum, Track } from '../types/music';
 import type { ShareableTrack } from './share';
 import type { MigrationJob } from './migrationApi';

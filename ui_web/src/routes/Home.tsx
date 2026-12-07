@@ -1,13 +1,13 @@
 import { createEffect, For, lazy, Show } from 'solid-js';
 import { useNavigate, useSearchParams } from '@solidjs/router';
-import { ViewHeader } from '../components/ViewHeader';
+import { ViewHeader } from '../shell/ViewHeader';
 import SavedEntities from '../components/SavedEntities';
 import { MusicLink } from '../components/MusicLinks';
 import { navigationItems, libraryViews } from '../components/primaryNavigation';
 import { registerPrimaryScroll } from '../lib/scrollHistory';
 import { reselectPrimaryTab } from '../lib/tabNavigation';
 import { hasPlayerFeature, playerPlatform, supportsDestination } from '../lib/playerPlatform';
-import { PlusIcon } from '../components/icons';
+import { PlusIcon } from '../design/icons';
 import { t } from '../lib/i18n';
 import { Section, sectionLayout } from '../design/Section';
 import styles from './Home.module.css';

@@ -1,7 +1,7 @@
 import type { MenuEvent } from './menuEvent';
 import { createSignal, onCleanup, onMount } from 'solid-js';
 import { openOverlay } from './overlay';
-import { ActionMenuList, openActionMenu, type ActionMenuOptions } from '../components/ActionMenu';
+import { ActionMenuList, openActionMenu, type ActionMenuOptions } from '../design/ActionMenu';
 import { claimHoldGesture, clearTextSelection } from './holdGesture';
 import { shieldGhostClicks } from './ghostClick';
 import styles from './contextMenu.module.css';

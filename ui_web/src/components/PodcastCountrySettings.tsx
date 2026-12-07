@@ -1,6 +1,6 @@
 import { createMemo, For } from 'solid-js';
-import { SettingsGroup, SelectRow } from './SettingsRows';
-import { SettingsLoad } from './SettingsLoad';
+import { SettingsGroup, SelectRow } from '../shell/SettingsRows';
+import { SettingsLoad } from '../shell/SettingsLoad';
 import { t } from '../lib/i18n';
 import { countryName, webCountry, type PodcastCountryState } from '../lib/podcastCountry';
 import { toast } from '../lib/toast';

@@ -1,5 +1,5 @@
 import { createSignal, Show, type JSX, type ParentProps } from 'solid-js';
-import { ChevronLeftIcon, ChevronRightIcon } from '../components/icons';
+import { ChevronLeftIcon, ChevronRightIcon } from './icons';
 import { scrollMotion } from '../design/motion/preferences';
 import { Control } from './Control';
 import styles from './Rail.module.css';

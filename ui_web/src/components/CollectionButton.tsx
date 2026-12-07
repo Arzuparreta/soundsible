@@ -4,7 +4,7 @@ import { t } from '../lib/i18n';
 import { songStatus, type SongHolding } from '../lib/songStatus';
 import type { SavedEntry } from '../types/music';
 import { ProgressRing } from '../design/ProgressRing';
-import { CheckIcon, DownloadIcon, SaveIcon } from './icons';
+import { CheckIcon, DownloadIcon, SaveIcon } from '../design/icons';
 import styles from './CollectionButton.module.css';
 
 export interface CollectionButtonProps {

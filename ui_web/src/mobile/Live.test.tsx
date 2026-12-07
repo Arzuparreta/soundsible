@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-li
 import { afterEach, expect, it, vi } from 'vitest';
 import { createSignal } from 'solid-js';
 import { NativeLive } from './Live';
-import { InShell } from '../components/AppBar.harness';
+import { InShell } from '../shell/AppBar.harness';
 const mocked = vi.hoisted(() => ({ state: vi.fn(), command: vi.fn(), listen: vi.fn(), directory: vi.fn(), share: vi.fn() }));
 vi.mock('./live', () => ({ nativeLive: { liveState: mocked.state, liveCommand: mocked.command, addListener: mocked.listen, liveDirectory: mocked.directory } }));
 vi.mock('./share', () => ({ nativeShareLive: mocked.share }));

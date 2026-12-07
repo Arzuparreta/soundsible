@@ -1,5 +1,5 @@
 import type { MenuEvent } from '../lib/menuEvent';
-import { type MenuAction, type ActionMenuOptions } from './ActionMenu';
+import { type MenuAction, type ActionMenuOptions } from '../design/ActionMenu';
 import { openContextMenu } from '../lib/contextMenu';
 import type { Track } from '../types/music';
 import type { ContextTrack } from '../lib/playbackQueue';
@@ -16,7 +16,7 @@ import { isPodcastTrack } from '../lib/track';
 import { t } from '../lib/i18n';
 import { api } from '../lib/api';
 import { toast } from '../lib/toast';
-import { menuIcons as icons } from './icons';
+import { menuIcons as icons } from '../design/icons';
 import { canPlayOnDevice } from '../lib/remotePlayback';
 import { hasPlayerFeature, playerPlatform } from '../lib/playerPlatform';
 

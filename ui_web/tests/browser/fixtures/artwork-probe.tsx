@@ -1,7 +1,7 @@
 /** Browser-only harness for the real image component and media adapter. */
 import { render } from 'solid-js/web';
-import { CollectionGrid, CollectionRows } from '../../../src/components/CollectionView';
-import { CoverImage } from '../../../src/components/CoverImage';
+import { CollectionGrid, CollectionRows } from '../../../src/shell/CollectionView';
+import { CoverImage } from '../../../src/shell/CoverImage';
 import { MusicListRowView } from '../../../src/components/MusicListRowView';
 import { registerArtworkMetadata, registerPreviewArtwork, trackCoverUrl } from '../../../src/lib/media';
 

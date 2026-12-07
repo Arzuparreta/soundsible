@@ -1,40 +1,59 @@
 import { createSignal } from 'solid-js';
-import { defaultBottomNavigation, navigationItems } from '../components/primaryNavigation';
+import { defaultBottomNavigation, navigationConfig, navigationItems, onNavigationConfigured } from './navigation';
 
-const KEY = 'navigation:bottom';
-const LEGACY_DESTINATIONS: Record<string, string> = {
-  '/library': '/',
-  '/library?view=songs': '/songs',
-  '/library?view=albums': '/albums',
-  '/library?view=artists': '/artists',
-  '/?saved=bookmarks': '/bookmarks',
-  '/?saved=albums': '/bookmarks',
-  '/?saved=artists': '/bookmarks',
-};
+const DEFAULT_KEY = 'navigation:bottom';
+
+function storageKey(): string {
+  return navigationConfig().bottomStorageKey ?? DEFAULT_KEY;
+}
 
 export function resolveBottomNavigation(value: unknown): string[] {
-  if (!Array.isArray(value) || new Set(value).size !== value.length) return [...defaultBottomNavigation];
+  const defaults = [...defaultBottomNavigation()];
+  const items = navigationItems();
+  const legacy = navigationConfig().legacyDestinations ?? {};
+  if (items.length === 0) return defaults;
+  if (!Array.isArray(value) || new Set(value).size !== value.length) return defaults;
   const normalized: string[] = [];
   for (const entry of value) {
-    if (typeof entry !== 'string') return [...defaultBottomNavigation];
-    const href = LEGACY_DESTINATIONS[entry] ?? entry;
+    if (typeof entry !== 'string') return defaults;
+    const href = legacy[entry] ?? entry;
     if (normalized.includes(href)) {
-      if (entry in LEGACY_DESTINATIONS) continue;
-      return [...defaultBottomNavigation];
+      if (entry in legacy) continue;
+      return defaults;
     }
     normalized.push(href);
   }
-  if (normalized.length < 3 || normalized.length > 5 ||
-      !normalized.every(href => navigationItems.some(item => item.href === href))) return [...defaultBottomNavigation];
+  if (
+    normalized.length < 3 ||
+    normalized.length > 5 ||
+    !normalized.every((href) => items.some((item) => item.href === href))
+  ) {
+    return defaults;
+  }
   return normalized;
 }
+
 function load(): string[] {
-  try { return resolveBottomNavigation(JSON.parse(localStorage.getItem(KEY) ?? 'null')); }
-  catch { return [...defaultBottomNavigation]; }
+  if (navigationItems().length === 0) return [...defaultBottomNavigation()];
+  try {
+    return resolveBottomNavigation(JSON.parse(localStorage.getItem(storageKey()) ?? 'null'));
+  } catch {
+    return [...defaultBottomNavigation()];
+  }
 }
+
 export const [bottomNavigation, updateBottomNavigation] = createSignal(load());
+
+onNavigationConfigured(() => {
+  updateBottomNavigation(load());
+});
+
 export function setBottomNavigation(value: string[]): void {
   const next = resolveBottomNavigation(value);
   updateBottomNavigation(next);
-  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* Session preference still applies. */ }
+  try {
+    localStorage.setItem(storageKey(), JSON.stringify(next));
+  } catch {
+    /* Session preference still applies. */
+  }
 }

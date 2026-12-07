@@ -36,8 +36,8 @@ import {
 } from '../lib/community';
 import { clearLiveHandoff, liveHandoffPending, secureLiveHandoffUrl } from '../lib/liveHandoff';
 import { t } from '../lib/i18n';
-import { ViewHeader } from '../components/ViewHeader';
-import { EditIcon, ShareIcon } from '../components/icons';
+import { ViewHeader } from '../shell/ViewHeader';
+import { EditIcon, ShareIcon } from '../design/icons';
 import { useAppBar } from '../lib/appBar';
 import { desktopShell } from '../lib/shellLayout';
 import { LiveRoomPanel } from '../components/LiveRoomPanel';

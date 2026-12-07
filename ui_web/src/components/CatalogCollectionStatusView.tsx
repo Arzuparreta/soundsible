@@ -1,5 +1,5 @@
 import { Show } from 'solid-js';
-import { PinIcon } from './icons';
+import { PinIcon } from '../design/icons';
 import styles from './CatalogCollectionStatus.module.css';
 
 export function CatalogCollectionStatusView(props: { label: string; bookmarked?: boolean }) {

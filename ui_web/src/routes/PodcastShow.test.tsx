@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import PodcastShow from './PodcastShow';
 import { setLocale } from '../lib/i18n';
 import { openContextMenu } from '../lib/contextMenu';
-import type { ActionMenuOptions } from '../components/ActionMenu';
+import type { ActionMenuOptions } from '../design/ActionMenu';
 
 const apiMock = vi.hoisted(() => ({
   browsePodcastFeed: vi.fn(),

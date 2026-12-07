@@ -43,7 +43,7 @@ function scopedDeclarations(
 describe('route scroll containment', () => {
   it('clips horizontal viewport drift on the shell and every primary scroller', () => {
     const styles = path.resolve(process.cwd(), 'src/styles/app.css');
-    const shell = path.resolve(process.cwd(), 'src/app.module.css');
+    const shell = path.resolve(process.cwd(), 'src/shell/Shell.module.css');
 
     expect(declarations(styles, '[data-primary-scroll]')).toMatchObject({
       'min-width': '0',
@@ -66,11 +66,11 @@ describe('route scroll containment', () => {
 });
 
 describe('unified player geometry', () => {
-  const workspace = path.resolve(process.cwd(), 'src/components/PlayerWorkspace.module.css');
-  const app = path.resolve(process.cwd(), 'src/app.module.css');
-  const surface = path.resolve(process.cwd(), 'src/components/PlayerSurface.module.css');
+  const workspace = path.resolve(process.cwd(), 'src/shell/PlayerWorkspace.module.css');
+  const app = path.resolve(process.cwd(), 'src/shell/Shell.module.css');
+  const surface = path.resolve(process.cwd(), 'src/shell/PlayerSurface.module.css');
   const tokens = path.resolve(process.cwd(), 'src/styles/tokens.css');
-  const trackList = path.resolve(process.cwd(), 'src/components/PlayerTrackList.module.css');
+  const trackList = path.resolve(process.cwd(), 'src/shell/PlayerTrackList.module.css');
 
   it('uses the visual viewport and reserves both device safe areas through shared geometry', () => {
     const surfaceGeometry = scopedDeclarations(surface, '.surface');
@@ -123,7 +123,7 @@ describe('unified player geometry', () => {
    still too narrow, the note gives way before the name does. */
 describe('list row metadata priority', () => {
   const row = path.resolve(process.cwd(), 'src/design/MediaRow.module.css');
-  const omni = path.resolve(process.cwd(), 'src/components/OmniBar.module.css');
+  const omni = path.resolve(process.cwd(), 'src/shell/OmniBar.module.css');
 
   it('gives the note only what is left over, never what the artist still needs', () => {
     const detail = declarations(row, '.detail');

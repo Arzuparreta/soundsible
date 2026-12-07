@@ -25,15 +25,15 @@ import { t } from '../lib/i18n';
 import { beginDjErrand, endDjErrand, type DjErrandKind } from '../lib/djErrand';
 import { desktopShell } from '../lib/shellLayout';
 import { setNowPlayingOpen } from '../stores';
-import { PlayerStage } from './PlayerStage';
-import { PlayerMiniHeader } from './PlayerMiniHeader';
-import { PlayerTrackList, TrackListAction, type PlayerTrackListEntry } from './PlayerTrackList';
-import { PlayerWorkspace } from './PlayerWorkspace';
+import { PlayerStage } from '../shell/PlayerStage';
+import { PlayerMiniHeader } from '../shell/PlayerMiniHeader';
+import { PlayerTrackList, TrackListAction, type PlayerTrackListEntry } from '../shell/PlayerTrackList';
+import { PlayerWorkspace } from '../shell/PlayerWorkspace';
 import { AutoReferences } from './AutoReferences';
 import { openMetadataEditor } from './MetadataEditor';
 import { openPlaylistPicker } from './PlaylistPicker';
 import { buildTrackMenu } from './trackActions';
-import { SourceIcon, menuIcons } from './icons';
+import { SourceIcon, menuIcons } from '../design/icons';
 import styles from './AutoMode.module.css';
 
 // As in Now Playing: the two minimums and their seam fit a 1024px window.

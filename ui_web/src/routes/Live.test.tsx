@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { InShell } from '../components/AppBar.harness';
+import { InShell } from '../shell/AppBar.harness';
 
 const community = vi.hoisted(() => ({
   config: {
@@ -379,4 +379,4 @@ describe('Renaming a live room', () => {
   });
 });
 
-vi.mock('../components/NavigationMenu', () => ({ NavigationMenuButton: () => null }));
+vi.mock('../shell/NavigationMenu', () => ({ NavigationMenuButton: () => null }));

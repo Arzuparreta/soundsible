@@ -1,4 +1,4 @@
-import { AppBar, PageIndicator } from '../components/AppBar';
+import { AppBar, PageIndicator } from '../shell/AppBar';
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JSX } from 'solid-js';
@@ -158,4 +158,4 @@ describe('Podcasts page header', () => {
 });
 
 // Navigation behavior is covered by the router integration and browser tests.
-vi.mock('../components/NavigationMenu', () => ({ NavigationMenuButton: () => null }));
+vi.mock('../shell/NavigationMenu', () => ({ NavigationMenuButton: () => null }));

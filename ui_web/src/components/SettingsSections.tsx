@@ -1,9 +1,6 @@
 import { PodcastCountrySettings } from './PodcastCountrySettings';
-import { AccountSettingsView } from './AccountSettingsView';
-import { SettingsLoad } from './SettingsLoad';
+import { SettingsLoad } from '../shell/SettingsLoad';
 import { BottomNavigationSettings } from './BottomNavigationSettings';
-import { AppearanceSettingsView } from './AppearanceSettingsView';
-import { HapticSettingsView } from './HapticSettingsView';
 import { RecommendationSettingsView } from './RecommendationSettingsView';
 import { LinkStatusView } from './LinkStatusView';
 import { AutoplaySettingsView } from './AutoplaySettingsView';
@@ -16,39 +13,39 @@ import { copyText } from '../lib/clipboard';
 import { linkReading, refreshLinkReading } from '../lib/linkQuality';
 import { toast } from '../lib/toast';
 import { confirmDialog } from '../lib/confirm';
-import { passwordDialog } from '../lib/passwordDialog';
 import { promptDialog } from '../lib/prompt';
 import { trackCount } from '../lib/format';
-import { changePassword, isAdmin, logout, updateProfile, user } from '../lib/session';
+import { isAdmin } from '../lib/session';
 import { associationUrl } from '../lib/trackShare';
 import { communityConfig, loadCommunityConfig } from '../lib/community';
-import { searchHistoryEnabled, setSearchHistoryEnabled } from '../lib/searchHistory';
 import { accessibleSections, findSectionById } from '../lib/settingsIndex';
 import {
   SETTINGS_CATALOG,
   type SettingCapabilities,
   type SettingsSectionId,
 } from '../lib/settingsCatalog';
-import { PairedDevicesPanel } from './PairDevice';
-import { openConnect } from './DeviceSheet';
 import { hasPlayerFeature, playerPlatform } from '../lib/playerPlatform';
-import { DisplayPreferences } from './DisplayPreferences';
 import { LibrarySettingsView } from './LibrarySettingsView';
-import { DownloadsSettingsView, type DownloadQuality } from './DownloadsSettingsView';
 import { CommunitySettingsView } from './CommunitySettingsView';
-import { AboutSettingsView } from './AboutSettingsView';
-import { UsersPanel } from './UsersPanel';
-import { ScrobblingPanel } from './ScrobblingPanel';
 import { SubsonicAccessPanel } from './SubsonicAccessPanel';
-import { UpdateNotice } from './UpdateNotice';
 import {
   ActionRow,
-  InputRow,
   NavRow,
   SettingsGroup,
   SwitchRow,
-} from './SettingsRows';
-import styles from './SettingsSections.module.css';
+} from '../shell/SettingsRows';
+import {
+  CommonAboutSection,
+  CommonAccessibilitySection,
+  CommonAccountSection,
+  CommonAppearanceSection,
+  CommonDevicesSection,
+  CommonDownloadsSection,
+  ScrobblingPanel,
+  UsersPanel,
+  settingsIcon,
+} from '../shell/commonSettings';
+import type { ShellSettingsConfig } from '../shell/productConfig';
 
 /**
  * Every setting in the product, sorted into self-contained submenus.
@@ -66,119 +63,31 @@ export interface SettingsSection {
   content: () => JSX.Element;
 }
 
-const svg = (path: JSX.Element) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.8"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    {path}
-  </svg>
-);
+const svg = settingsIcon;
 
 /* ── Account ──────────────────────────────────────────────────────────── */
 
 function AccountSection() {
-  const editName = async () => {
-    const me = user();
-    if (!me) return;
-    const name = await promptDialog({
-      title: t('account.changeName'),
-      inputLabel: t('account.name'),
-      initial: me.display_name,
-      confirmLabel: t('common.save'),
-    });
-    if (!name || name.trim() === me.display_name) return;
-    try {
-      await updateProfile({ display_name: name.trim() });
-      toast.success(t('account.nameChanged'));
-    } catch {
-      toast.error(t('account.nameFailed'));
-    }
-  };
-
-  const editUsername = async () => {
-    const me = user();
-    if (!me) return;
-    const name = await promptDialog({
-      title: t('account.changeUsername'),
-      message: t('account.usernameHint'),
-      inputLabel: t('account.username'),
-      initial: me.username,
-      confirmLabel: t('common.save'),
-    });
-    if (!name || name.trim() === me.username) return;
-    try {
-      await updateProfile({ username: name.trim() });
-      toast.success(t('account.usernameChanged'));
-    } catch {
-      toast.error(t('account.usernameFailed'));
-    }
-  };
-
-  const updatePassword = async () => {
-    const me = user();
-    if (!me) return;
-    const current = me.has_password
-      ? await promptDialog({
-          title: t('account.changePassword'),
-          inputLabel: t('account.currentPassword'),
-          confirmLabel: t('common.continue'),
-        })
-      : '';
-    if (current === null) return;
-    const next = await passwordDialog({
-      title: t('account.changePassword'),
-      message: t('account.passwordHint'),
-      confirmLabel: t('common.save'),
-    });
-    if (!next) return;
-    try {
-      await changePassword(current ?? '', next);
-      toast.success(t('account.passwordChanged'));
-    } catch {
-      toast.error(t('account.passwordFailedHint'));
-    }
-  };
-
-  const signOut = async () => {
-    const ok = await confirmDialog({
-      title: t('account.signOut'),
-      message: t('account.signOutConfirm'),
-      confirmLabel: t('account.signOut'),
-    });
-    if (ok) await logout();
-  };
-
-  return <><AccountSettingsView user={user()} historyEnabled={searchHistoryEnabled()}
-    onName={() => void editName()} onUsername={() => void editUsername()} onPassword={() => void updatePassword()}
-    onLogout={() => void signOut()} onHistoryChange={() => setSearchHistoryEnabled(!searchHistoryEnabled())} />
-    <Show when={playerPlatform()}>{native => <SettingsGroup>
-      <ActionRow label={t('android.changeServer')} hint={native().origin()} onClick={async () => {
-        if (await confirmDialog({ title: t('android.changeServer'), message: t('account.signOutConfirm'), confirmLabel: t('common.continue') })) native().changeServer?.();
-      }} />
-    </SettingsGroup>}</Show></>;
+  return <CommonAccountSection />;
 }
 
 /* ── Appearance ───────────────────────────────────────────────────────── */
 
 function AppearanceSection() {
-  return <AppearanceSettingsView theme={state.theme} colors={state.customColors} onTheme={actions.setTheme} />;
+  return <CommonAppearanceSection />;
 }
 
 /* ── Accessibility ────────────────────────────────────────────────────── */
 
 function AccessibilitySection() {
   return (
-    <SettingsGroup>
-      <DisplayPreferences />
-      <HapticSettingsView enabled={state.haptics} onChange={actions.setHaptics} />
-      <Show when={hasPlayerFeature('stationCatalog')}><BottomNavigationSettings /></Show>
-    </SettingsGroup>
+    <CommonAccessibilitySection
+      extra={() => (
+        <Show when={hasPlayerFeature('stationCatalog')}>
+          <BottomNavigationSettings />
+        </Show>
+      )}
+    />
   );
 }
 
@@ -409,109 +318,36 @@ function LibrarySection() {
 /* ── Downloads ────────────────────────────────────────────────────────── */
 
 function DownloadsSection() {
-  const [quality, setQuality] = createSignal<DownloadQuality>('high');
-  const [autoUpdateYtdlp, setAutoUpdateYtdlp] = createSignal(false);
-  const [autoUpdateCurlCffi, setAutoUpdateCurlCffi] = createSignal(false);
-
-  const load = async () => {
-    const c = await api.getDownloaderConfig();
-    if (c.quality) setQuality(c.quality as DownloadQuality);
-    if (typeof c.auto_update_ytdlp === 'boolean') setAutoUpdateYtdlp(c.auto_update_ytdlp);
-    if (typeof c.auto_update_curl_cffi === 'boolean') setAutoUpdateCurlCffi(c.auto_update_curl_cffi);
-  };
-
-  const changeQuality = async (q: DownloadQuality) => {
-    const previous = quality();
-    setQuality(q);
-    try {
-      await api.setDownloaderConfig({ quality: q });
-      toast.success(t('settings.toast.qualityUpdated'));
-    } catch {
-      setQuality(previous);
-      toast.error(t('settings.toast.notSaved'));
-    }
-  };
-
-  const toggleAutoYtdlp = async () => {
-    const next = !autoUpdateYtdlp();
-    setAutoUpdateYtdlp(next);
-    try {
-      await api.setDownloaderConfig({ auto_update_ytdlp: next });
-    } catch {
-      setAutoUpdateYtdlp(!next);
-      toast.error(t('settings.toast.notSaved'));
-    }
-  };
-
-  const toggleAutoCurlCffi = async () => {
-    const next = !autoUpdateCurlCffi();
-    setAutoUpdateCurlCffi(next);
-    try {
-      await api.setDownloaderConfig({ auto_update_curl_cffi: next });
-    } catch {
-      setAutoUpdateCurlCffi(!next);
-      toast.error(t('settings.toast.notSaved'));
-    }
-  };
-
-  return (
-    <SettingsLoad load={load}>
-      <DownloadsSettingsView quality={quality()} autoUpdateYtdlp={autoUpdateYtdlp()} autoUpdateCurlCffi={autoUpdateCurlCffi()}
-        onQuality={changeQuality} onToggleYtdlp={toggleAutoYtdlp} onToggleCurlCffi={toggleAutoCurlCffi} />
-    </SettingsLoad>
-  );
+  return <CommonDownloadsSection />;
 }
 
 /* ── Devices ──────────────────────────────────────────────────────────── */
 
 function DevicesSection() {
-  const sharedLinks = associationUrl();
   const tvUrl = () => `${playerPlatform()?.origin() ?? (typeof window !== 'undefined' ? window.location.origin : '')}/tv/`;
   return (
-    <>
-      <SettingsGroup label={t('settings.group.thisDevice')}>
-        <InputRow
-          anchor="device-name"
-          label={t('settings.deviceName')}
-          hint={t('settings.note.device')}
-          value={state.device.device_name}
-          onInput={(value) => actions.setDeviceName(value)}
-        />
-        <ActionRow label={t('deviceSheet.managePlayback')} onClick={openConnect} />
-        <Show when={playerPlatform()}>{native => <ActionRow label={t('android.offlineManage')} onClick={() => native().openOffline?.()} />}</Show>
-        <Show when={sharedLinks}>
+    <CommonDevicesSection
+      extraGroups={() => (
+        <SettingsGroup label={t('settings.group.tv')}>
           <ActionRow
-            anchor="shared-links"
-            label={t('settings.openSharedLinks')}
-            hint={t('settings.sharedLinks')}
-            onClick={() => window.location.assign(sharedLinks!)}
+            anchor="tv-url"
+            label={t('settings.tvUrl')}
+            hint={t('settings.tvUrlHint', { url: tvUrl() })}
+            onClick={() =>
+              void copyText(tvUrl()).then((copied) => {
+                if (copied) toast.success(t('social.copied'));
+              })
+            }
           />
-        </Show>
-      </SettingsGroup>
-
-      <SettingsGroup label={t('settings.group.tv')}>
-        <ActionRow
-          anchor="tv-url"
-          label={t('settings.tvUrl')}
-          hint={t('settings.tvUrlHint', { url: tvUrl() })}
-          onClick={() =>
-            void copyText(tvUrl()).then((copied) => {
-              if (copied) toast.success(t('social.copied'));
-            })
-          }
-        />
-        <NavRow
-          anchor="tv-approve"
-          href="/tv-approve"
-          label={t('settings.tvApprove')}
-          hint={t('settings.tvApproveHint')}
-        />
-      </SettingsGroup>
-
-      <SettingsGroup anchor="paired-devices" label={t('settings.pairedDevices')} note={t('settings.pairNote')}>
-        <PairedDevicesPanel />
-      </SettingsGroup>
-    </>
+          <NavRow
+            anchor="tv-approve"
+            href="/tv-approve"
+            label={t('settings.tvApprove')}
+            hint={t('settings.tvApproveHint')}
+          />
+        </SettingsGroup>
+      )}
+    />
   );
 }
 
@@ -536,12 +372,9 @@ function CommunitySection() {
 
 function AboutSection() {
   return (
-    <Show when={playerPlatform()} fallback={<>
-      <AboutSettingsView online={state.online} version={<span class={styles.mono}>{t('settings.version')}</span>}>
-        <NavRow anchor="design-system" href="/preview" label={t('settings.viewDesign')} />
-      </AboutSettingsView>
-      <UpdateNotice admin={isAdmin()} />
-    </>}>{native => native().about()}</Show>
+    <CommonAboutSection
+      extraRows={() => <NavRow anchor="design-system" href="/preview" label={t('settings.viewDesign')} />}
+    />
   );
 }
 
@@ -737,3 +570,10 @@ export function visibleSections(): SettingsSection[] {
 export function findSection(id: string | undefined): SettingsSection | undefined {
   return findSectionById(visibleSections(), id);
 }
+
+export const soundsibleSettingsConfig: ShellSettingsConfig = {
+  sections: visibleSections,
+  groups: () => SETTINGS_GROUPS,
+  catalog: SETTINGS_CATALOG,
+  capabilities: settingsCapabilities,
+};

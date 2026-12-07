@@ -12,7 +12,7 @@ import { savedFromSearchResult } from '../lib/saved';
 import { resultCredit } from '../lib/queueDiscovery';
 import { FavouriteButton } from './FavouriteButton';
 import { CollectionButton } from './CollectionButton';
-import { SimilarMusicIcon } from './icons';
+import { SimilarMusicIcon } from '../design/icons';
 import styles from './SearchResultRow.module.css';
 
 function fmtDur(s?: number): string {

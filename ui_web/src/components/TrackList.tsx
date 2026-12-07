@@ -5,11 +5,11 @@ import { useNavigate } from '@solidjs/router';
 import { isPlayingTrack } from '../stores';
 import { player } from '../stores/player';
 import SongRow from './SongRow';
-import { CollectionRows, CollectionSurface } from './CollectionView';
+import { CollectionRows, CollectionSurface } from '../shell/CollectionView';
 import { openTrackMenu, type TrackMenuContext } from './trackActions';
 import { openPlaylistPicker } from './PlaylistPicker';
 import { openMetadataEditor } from './MetadataEditor';
-import { openPlayOnDevice } from './DeviceSheet';
+import { openPlayOnDevice } from '../shell/DeviceSheet';
 import { trackCoverUrl } from '../lib/media';
 import { isPodcastTrack } from '../lib/track';
 import { t as tr } from '../lib/i18n';
@@ -17,7 +17,7 @@ import type { Track } from '../types/music';
 import type { PlaybackContextDescriptor } from '../lib/playbackQueue';
 import styles from './TrackList.module.css';
 import { SkeletonRows } from './Skeleton';
-import { EmptyState } from './EmptyState';
+import { EmptyState } from '../shell/EmptyState';
 
 /** The menu of a song in the library, wherever a list of them shows it: the
  * dialogs it can open, and a way to the song's artist and album. A list adds

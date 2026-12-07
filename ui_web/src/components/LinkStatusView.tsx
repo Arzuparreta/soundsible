@@ -1,6 +1,6 @@
 import { t } from '../lib/i18n';
 import type { LinkReading } from '../lib/linkQuality';
-import { SettingsGroup, ValueRow } from './SettingsRows';
+import { SettingsGroup, ValueRow } from '../shell/SettingsRows';
 
 /** Reports the engine's measurement, never an inferred Android connection speed. */
 export function LinkStatusView(props: { reading: LinkReading | null }) {

@@ -4,8 +4,8 @@ import { catalogSavedEntity } from '../lib/catalogCollection';
 import { openContextMenu } from '../lib/contextMenu';
 import { entitiesBusy, isEntitySaved, setEntitySaved, syncSavedEntities, type SavedEntity } from '../lib/savedEntities';
 import { t } from '../lib/i18n';
-import { menuIcons } from './icons';
-import type { MenuAction } from './ActionMenu';
+import { menuIcons } from '../design/icons';
+import type { MenuAction } from '../design/ActionMenu';
 
 export function savedEntityAction(entry: SavedEntity): MenuAction {
   return {

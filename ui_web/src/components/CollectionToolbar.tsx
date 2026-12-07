@@ -1,7 +1,7 @@
 import { Show, type JSX } from 'solid-js';
 import { desktopShell } from '../lib/shellLayout';
 import type { CollectionSearchState } from './CollectionSearch';
-import { PageToolbar } from './PageToolbar';
+import { PageToolbar } from '../design/PageToolbar';
 
 /** The touch shell renders the field under its app bar. Desktop draws it here. */
 export function CollectionToolbar(props: {

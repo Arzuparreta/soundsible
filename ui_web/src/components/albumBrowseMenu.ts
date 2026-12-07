@@ -1,4 +1,4 @@
-import { openActionMenu } from './ActionMenu';
+import { openActionMenu } from '../design/ActionMenu';
 import { albumSort, albumFilter, setAlbumSort, setAlbumFilter } from '../lib/libraryView';
 import { ALBUM_SORTS, NO_ALBUM_FILTER } from '../lib/albumBrowse';
 import { state } from '../stores';

@@ -19,3 +19,4 @@ function storedHost(): boolean {
  * of the initial payload: a session that never opens Live never fetches them.
  */
 export const [communityInUse, setCommunityInUse] = createSignal(storedHost());
+export const [communityHostActive, setCommunityHostActive] = createSignal(false);

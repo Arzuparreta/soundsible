@@ -7,7 +7,7 @@ import { t } from '../lib/i18n';
 import type { Track } from '../types/music';
 import { coverStyle } from '../lib/cover';
 import styles from './CoverPicker.module.css';
-import { EmptyState } from './EmptyState';
+import { EmptyState } from '../shell/EmptyState';
 import { createResponsiveTap } from '../lib/responsiveTap';
 
 /**

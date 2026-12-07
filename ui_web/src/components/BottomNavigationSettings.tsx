@@ -2,7 +2,7 @@ import { For, Index, Show } from 'solid-js';
 import { t } from '../lib/i18n';
 import { bottomNavigation, setBottomNavigation } from '../lib/bottomNavigation';
 import { defaultBottomNavigation, navigationItems } from './primaryNavigation';
-import { Chevron, settingAnchor, settingsRowStyles as rowStyles } from './SettingsRows';
+import { Chevron, settingAnchor, settingsRowStyles as rowStyles } from '../shell/SettingsRows';
 import styles from './BottomNavigationSettings.module.css';
 
 export function BottomNavigationSettings() {

@@ -36,8 +36,8 @@ const toastMock = vi.hoisted(() => ({
 
 vi.mock('../lib/api', () => ({ api: apiMock }));
 const menuMock = vi.hoisted(() => ({ open: vi.fn() }));
-vi.mock('../components/ActionMenu', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../components/ActionMenu')>()),
+vi.mock('../design/ActionMenu', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../design/ActionMenu')>()),
   openActionMenu: (...args: unknown[]) => menuMock.open(...args),
 }));
 vi.mock('../lib/media', async (importOriginal) => ({

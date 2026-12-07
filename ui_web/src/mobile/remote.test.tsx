@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Device } from '../lib/api';
 import { discardOverlays, OverlayOutlet } from '../lib/overlay';
 import type { DeviceStateEvent } from '../lib/socket';
-import { openConnectSheet } from '../components/ConnectSheet';
+import { openConnectSheet } from '../shell/ConnectSheet';
 import { createNativeRemote } from './remote';
 
 const mocks = vi.hoisted(() => ({

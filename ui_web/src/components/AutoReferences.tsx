@@ -9,7 +9,7 @@ import { trackCoverUrl } from '../lib/media';
 import { t } from '../lib/i18n';
 import { Control } from '../design/Control';
 import type { Track } from '../types/music';
-import { ChevronDownIcon, CloseIcon, menuIcons, PlusIcon } from './icons';
+import { ChevronDownIcon, CloseIcon, menuIcons, PlusIcon } from '../design/icons';
 import styles from './AutoMode.module.css';
 
 export function AutoReferences(props: { carried?: Track; onUse: (track: Track) => void; onAdd: () => void; onChange: () => void }) {

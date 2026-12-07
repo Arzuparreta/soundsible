@@ -1,6 +1,6 @@
 import { MusicLink } from './MusicLinks';
 import { Show } from 'solid-js';
-import { CollectionGrid } from './CollectionGrid';
+import { CollectionGrid } from '../shell/CollectionGrid';
 import { coverUrl } from '../lib/media';
 import { trackCount } from '../lib/format';
 import { artistPath } from '../lib/artistRoute';
@@ -9,7 +9,7 @@ import type { ArtistEntry } from '../lib/libraryView';
 import metadata from '../design/CollectionMetadata.module.css';
 import styles from './ArtistGrid.module.css';
 import { coverGradient } from '../lib/cover';
-import { CoverImage } from './CoverImage';
+import { CoverImage } from '../shell/CoverImage';
 
 /** Grid of artist cards (round avatars) linking to each artist's detail view. */
 export default function ArtistGrid(props: { artists: ArtistEntry[] }) {

@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { createEffect, createRoot, createSignal } from 'solid-js';
 import { io, type Socket } from 'socket.io-client';
 import { ApiError, request } from './api';
 import {
@@ -7,7 +7,7 @@ import {
   replaceCommunityPublisherTrack,
   type CommunityPeerHandle,
 } from './communityWebrtc';
-import { ACTIVE_HOST_KEY, setCommunityInUse } from './communityGate';
+import { ACTIVE_HOST_KEY, setCommunityHostActive, setCommunityInUse } from './communityGate';
 
 export type LiveSessionStatus = 'waiting' | 'live' | 'reconnecting';
 export type LiveTransport = 'playing' | 'paused';
@@ -115,6 +115,9 @@ const GUEST_ID_KEY = 'community:guest-id:v1';
 const [config, setConfig] = createSignal<CommunityConfig | null>(null);
 const [sessions, setSessions] = createSignal<LiveSession[]>([]);
 const [hostSession, setHostSession] = createSignal<HostLiveSession | null>(null);
+createRoot(() => {
+  createEffect(() => setCommunityHostActive(Boolean(hostSession())));
+});
 const [joinedSession, setJoinedSession] = createSignal<LiveSession | null>(null);
 const [program, setProgram] = createSignal<LiveProgram | null>(null);
 const [messages, setMessages] = createSignal<LiveChatMessage[]>([]);

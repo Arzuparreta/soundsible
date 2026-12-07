@@ -6,7 +6,7 @@ import { ArtistLinks, MusicLink } from '../components/MusicLinks';
 import { catalogMusic, catalogDestination } from '../lib/musicNavigation';
 import { reselectPrimaryTab } from '../lib/tabNavigation';
 import { focusRequestedSearch } from '../lib/searchFocus';
-import { ViewHeader } from '../components/ViewHeader';
+import { ViewHeader } from '../shell/ViewHeader';
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch, onCleanup, onMount, untrack, type JSX } from 'solid-js';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import { api } from '../lib/api';
@@ -17,7 +17,7 @@ import {
 } from '../stores';
 import { player } from '../stores/player';
 import { coverUrl } from '../lib/media';
-import { createCatalogDownload } from '../lib/catalogDownload';
+import { createCatalogDownload } from '../components/catalogDownload';
 import { artistPath, albumPath } from '../lib/artistRoute';
 import { parseYouTubeInput } from '../lib/youtube';
 import { resultCredit } from '../lib/queueDiscovery';
@@ -30,7 +30,7 @@ import {
   rememberSearch,
   searchHistoryEnabled,
 } from '../lib/searchHistory';
-import { CloseIcon, RefreshIcon } from '../components/icons';
+import { CloseIcon, RefreshIcon } from '../design/icons';
 import { catalogRecordingQuery,
   catalogPreviewId,
   itemArtist,
@@ -49,10 +49,10 @@ import { ChipGroup } from '../design/ChipGroup';
 import { Rail } from '../design/Rail';
 import { mediaCard, MediaCardContent } from '../design/MediaCard';
 import { Control } from '../design/Control';
-import { EmptyState } from '../components/EmptyState';
+import { EmptyState } from '../shell/EmptyState';
 import { sharedCapsuleFromHash, type TrackShareCapsuleV1 } from '../lib/trackShare';
 import { createResponsiveTap } from '../lib/responsiveTap';
-import { SearchField } from '../components/SearchField';
+import { SearchField } from '../shell/SearchField';
 import { CatalogResultRow } from '../components/CatalogResultRow';
 import { registerPrimaryScroll } from '../lib/scrollHistory';
 import { readSearchCache, writeSearchCache } from '../lib/searchCache';

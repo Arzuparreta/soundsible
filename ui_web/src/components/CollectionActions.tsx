@@ -4,7 +4,7 @@ import { useCatalogCollection } from '../lib/catalogItem';
 import { t } from '../lib/i18n';
 import type { CatalogItem, Track } from '../types/music';
 import { ActionButton } from '../design/ActionButton';
-import { PlayIcon } from './icons';
+import { PlayIcon } from '../design/icons';
 
 /** A collection page's primary button during a DJ session: a collection is one
  * source for the DJ, so pressing it starts a new session from that collection.

@@ -2,12 +2,15 @@ import { createSignal } from 'solid-js';
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { HashRouter, Route, type RouteSectionProps } from '@solidjs/router';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { AppBar, PageIndicator } from '../components/AppBar';
-import { TabBar } from '../components/TabBar';
-import { NavRow } from '../components/SettingsRows';
+import { AppBar, PageIndicator } from '../shell/AppBar';
+import { TabBar } from '../shell/TabBar';
+import { NavRow } from '../shell/SettingsRows';
 import { OverlayOutlet, openOverlay } from '../lib/overlay';
 import { setLocale } from '../lib/i18n';
 import { setMediaQuery } from '../test-setup';
+import { SETTINGS_CATALOG } from '../lib/settingsCatalog';
+import { ShellProvider } from '../shell/productConfig';
+import { soundsibleProductConfig } from '../components/soundsibleProduct';
 import Settings from './Settings';
 
 const [admin, setAdmin] = createSignal(true);
@@ -24,17 +27,29 @@ vi.mock('../components/SettingsSections', () => {
       keywords: () => [], content: () => 'Administrar usuarios' },
   ];
   const visibleSections = () => sections.filter((section) => section.id !== 'users' || admin());
+  const groups = [{ label: () => 'Preferencias', ids: sections.map((section) => section.id) }];
+  const capabilities = () => ({ admin: admin(), sharedLinks: false, station: true });
   return {
-    SETTINGS_GROUPS: [{ label: () => 'Preferencias', ids: sections.map((section) => section.id) }],
+    SETTINGS_GROUPS: groups,
     visibleSections,
     findSection: (id?: string) => visibleSections().find((section) => section.id === id),
-    settingsCapabilities: () => ({ admin: admin(), sharedLinks: false }),
+    settingsCapabilities: capabilities,
+    soundsibleSettingsConfig: {
+      sections: visibleSections,
+      groups: () => groups,
+      catalog: SETTINGS_CATALOG,
+      capabilities,
+    },
   };
 });
 
 function mount(path = '/settings') {
   window.history.replaceState({}, '', `/player/#${path}`);
-  const Root = (props: RouteSectionProps) => <><main><AppBar /><PageIndicator /><div data-app-outlet>{props.children}</div></main><TabBar /><OverlayOutlet /></>;
+  const Root = (props: RouteSectionProps) => (
+    <ShellProvider config={soundsibleProductConfig}>
+      <main><AppBar /><PageIndicator /><div data-app-outlet>{props.children}</div></main><TabBar /><OverlayOutlet />
+    </ShellProvider>
+  );
   return render(() => <HashRouter root={Root}>
     <Route path="/settings" component={Settings} />
     <Route path="/settings/:section" component={Settings} />

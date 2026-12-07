@@ -13,9 +13,9 @@ import { openContextMenu } from '../lib/contextMenu';
 import type { CatalogItem, RecommendationContext, SavedEntry, Track } from '../types/music';
 import { buildTrackMenu, collectionRemovalActions, musicLinkActions, queueActions, sendDiscoveryLessFromArtist, sendDiscoveryNotInterested } from './trackActions';
 import { openPlaylistPicker } from './PlaylistPicker';
-import type { MenuAction } from './ActionMenu';
-import { menuIcons } from './icons';
-import { openPlayOnDevice } from './DeviceSheet';
+import type { MenuAction } from '../design/ActionMenu';
+import { menuIcons } from '../design/icons';
+import { openPlayOnDevice } from '../shell/DeviceSheet';
 import type { ContextTrack } from '../lib/playbackQueue';
 
 export interface EntryMenuContext {

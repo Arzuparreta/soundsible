@@ -18,7 +18,7 @@ import {
 import { migrateCopy } from '../lib/migrateCopy';
 import { collectionArrivedCount } from '../lib/collectionState';
 import { countedFraction } from '../lib/downloadProgress';
-import { ViewHeader } from '../components/ViewHeader';
+import { ViewHeader } from '../shell/ViewHeader';
 import { ProgressRing } from '../design/ProgressRing';
 import Button from '../components/Button';
 import { toast } from '../lib/toast';

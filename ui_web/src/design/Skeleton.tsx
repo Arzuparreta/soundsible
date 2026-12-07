@@ -1,9 +1,9 @@
 import { For, Show, type ParentProps } from 'solid-js';
 import { t } from '../lib/i18n';
 import { mobileListLayout } from '../lib/listLayout';
-import song from '../components/SongRow.module.css';
+import song from './SongRow.module.css';
 import media from './MediaRow.module.css';
-import { PageToolbar } from '../components/PageToolbar';
+import { PageToolbar } from './PageToolbar';
 import { desktopShell } from '../lib/shellLayout';
 import styles from './Skeleton.module.css';
 

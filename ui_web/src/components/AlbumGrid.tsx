@@ -1,7 +1,7 @@
 import { ArtistLinks, MusicLink } from './MusicLinks';
 import { albumDestination, albumMusic } from '../lib/musicNavigation';
 import { Show } from 'solid-js';
-import { CollectionGrid } from './CollectionGrid';
+import { CollectionGrid } from '../shell/CollectionGrid';
 import { coverUrl } from '../lib/media';
 import { trackCount } from '../lib/format';
 import { openAlbumMenu } from './albumActions';
@@ -9,7 +9,7 @@ import type { CatalogAlbum } from '../types/music';
 import metadata from '../design/CollectionMetadata.module.css';
 import styles from './AlbumGrid.module.css';
 import { coverGradient } from '../lib/cover';
-import { CoverImage } from './CoverImage';
+import { CoverImage } from '../shell/CoverImage';
 
 /** Grid of album cards (square covers) linking to each record's detail view.
  *

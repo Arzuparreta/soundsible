@@ -100,7 +100,7 @@ describe('the playlists grid draws a cover whenever any song in the list has one
 });
 
 // Navigation behavior is covered by the router integration and browser tests.
-vi.mock('../components/NavigationMenu', () => ({ NavigationMenuButton: () => null }));
+vi.mock('../shell/NavigationMenu', () => ({ NavigationMenuButton: () => null }));
 
 describe('the playlist card options', () => {
   it('name the playlist they act on and announce their sheet', () => {

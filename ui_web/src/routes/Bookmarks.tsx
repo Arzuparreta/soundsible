@@ -1,5 +1,5 @@
 import { createEffect, createMemo, on, Show } from 'solid-js';
-import { ViewHeader } from '../components/ViewHeader';
+import { ViewHeader } from '../shell/ViewHeader';
 import { createCollectionSearch } from '../components/CollectionSearch';
 import SavedEntities from '../components/SavedEntities';
 import { MusicLink } from '../components/MusicLinks';

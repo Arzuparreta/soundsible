@@ -7,7 +7,7 @@ import { itemArtist } from '../lib/catalogItem';
 import { createResponsiveTap } from '../lib/responsiveTap';
 import { t } from '../lib/i18n';
 import type { CatalogItem } from '../types/music';
-import { entityLayout } from './EntityHero';
+import { entityLayout } from '../shell/EntityHero';
 import styles from './TopResultCard.module.css';
 
 const TYPE_LABEL: Record<string, () => string> = {

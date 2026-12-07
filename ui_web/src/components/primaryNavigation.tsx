@@ -1,13 +1,15 @@
-import type { JSX } from 'solid-js';
 import { t } from '../lib/i18n';
-import { DownloadIcon, HomeIcon, menuIcons, NavigationSearchIcon } from './icons';
+import { DownloadIcon, HomeIcon, menuIcons, NavigationSearchIcon } from '../design/icons';
+import {
+  configureNavigation,
+  isEntityPath as navIsEntityPath,
+  primaryDestination as navPrimaryDestination,
+  type NavigationConfig,
+  type NavigationGroup,
+  type PrimaryNavItem,
+} from '../lib/navigation';
 
-export interface PrimaryNavItem {
-  href: string;
-  label: () => string;
-  end?: boolean;
-  icon: () => JSX.Element;
-}
+export type { NavigationConfig, NavigationGroup, PrimaryNavItem };
 
 /** Canonical destinations and icons; desktop and mobile choose their own grouping. */
 export const primaryNavigation: PrimaryNavItem[] = [
@@ -97,6 +99,16 @@ export const libraryViews: PrimaryNavItem[] = [
 export const navigationItems = [...primaryNavigation, ...libraryShortcuts, ...libraryViews];
 export const defaultBottomNavigation = ['/', '/favourites', '/search', '/settings'];
 
+export const soundsibleLegacyDestinations: Readonly<Record<string, string>> = {
+  '/library': '/',
+  '/library?view=songs': '/songs',
+  '/library?view=albums': '/albums',
+  '/library?view=artists': '/artists',
+  '/?saved=bookmarks': '/bookmarks',
+  '/?saved=albums': '/bookmarks',
+  '/?saved=artists': '/bookmarks',
+};
+
 export function isEntityPath(path: string): boolean {
   return /^\/(album|artist)\//.test(path);
 }
@@ -106,20 +118,8 @@ export function isEntityPath(path: string): boolean {
  * entity pages (`/album/...`, `/artist/...`) that belong to no section.
  */
 export function primaryDestination(path: string): string {
-  if (isEntityPath(path)) return '';
-  if (path === '/') return '/';
-  return navigationItems.find(
-    (item) => item.href !== '/' && (path === item.href || path.startsWith(`${item.href}/`)),
-  )?.href ?? path;
-}
-
-export interface NavigationGroup {
-  id: 'primary' | 'collection' | 'utilities';
-  label: () => string;
-  showHeading: boolean;
-  secondary?: boolean;
-  footer?: boolean;
-  hrefs: readonly string[];
+  configureSoundsibleNavigation();
+  return navPrimaryDestination(path);
 }
 
 export const navigationGroups: NavigationGroup[] = [
@@ -133,3 +133,19 @@ export const navigationGroups: NavigationGroup[] = [
   },
   { id: 'utilities', label: () => t('nav.application'), showHeading: false, secondary: true, footer: true, hrefs: ['/downloads', '/settings'] },
 ];
+
+export const soundsibleNavigationConfig: NavigationConfig = {
+  items: navigationItems,
+  groups: navigationGroups,
+  defaultBottom: defaultBottomNavigation,
+  legacyDestinations: soundsibleLegacyDestinations,
+  isEntityPath,
+  bottomStorageKey: 'navigation:bottom',
+};
+
+export function configureSoundsibleNavigation(): void {
+  void navIsEntityPath;
+  configureNavigation(soundsibleNavigationConfig);
+}
+
+configureSoundsibleNavigation();

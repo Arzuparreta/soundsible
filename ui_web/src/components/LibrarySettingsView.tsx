@@ -1,6 +1,6 @@
 import { Show, type JSX } from 'solid-js';
 import { t } from '../lib/i18n';
-import { ActionRow, SettingsGroup, ValueRow } from './SettingsRows';
+import { ActionRow, SettingsGroup, ValueRow } from '../shell/SettingsRows';
 
 /** Library maintenance rows; each client owns the requests, confirmations and how import is reached. */
 export function LibrarySettingsView(props: {

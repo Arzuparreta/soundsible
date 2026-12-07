@@ -1,4 +1,4 @@
-import { SettingsLoad } from './SettingsLoad';
+import { SettingsLoad } from '../shell/SettingsLoad';
 import { createSignal } from 'solid-js';
 import { api, type SubsonicAccess } from '../lib/api';
 import { copyText } from '../lib/clipboard';
