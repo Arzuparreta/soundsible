@@ -13,7 +13,6 @@ import type {
   ClassicResolution,
   ClassicTrace,
   ClassicWork,
-  ComponentsPayload,
 } from './types';
 
 const [preferOriginalTitles, setPreferOriginalTitles] = createSignal(false);
@@ -57,11 +56,6 @@ export interface ClassicInterpretationsPayload {
 }
 
 export const classicApi = {
-  components: () => request<ComponentsPayload>('/api/components'),
-  installComponent: (id: string) => request<ComponentsPayload>(`/api/components/${encodeURIComponent(id)}/install`, { method: 'POST', timeoutMs: 20000 }),
-  uninstallComponent: (id: string) => request<ComponentsPayload>(`/api/components/${encodeURIComponent(id)}/uninstall`, { method: 'POST', timeoutMs: 15000 }),
-  deleteComponentData: (id: string) => request<ComponentsPayload>(`/api/components/${encodeURIComponent(id)}/data`, { method: 'DELETE', body: { confirm: true }, timeoutMs: 15000 }),
-
   home: (epoch?: string | null) =>
     request<ClassicHomePayload>(`/api/classic/home${titleQuery({ epoch: epoch || undefined })}`),
 

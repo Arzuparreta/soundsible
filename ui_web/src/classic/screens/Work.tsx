@@ -18,7 +18,6 @@ import { classicApi, developerTracesEnabled } from '../api';
 import { ct } from '../i18n';
 import {
   enqueueClassicRecording,
-  formatTime,
   isPlayableResolution,
   playClassicRecording,
   playClassicRecordingNext,
@@ -29,6 +28,7 @@ import { openTraceInspector } from '../TraceInspector';
 import type { ClassicRecording, ClassicResolution } from '../types';
 import styles from './ClassicScreens.module.css';
 import { Page } from '../../shell/Page';
+import { formatDuration } from '../../lib/format';
 
 function completenessLabel(c: string): string {
   switch (c) {
@@ -255,7 +255,7 @@ export default function Work() {
                             }
                             trailing={
                               mvt.duration ? (
-                                <span class={styles.duration}>{formatTime(mvt.duration)}</span>
+                                <span class={styles.duration}>{formatDuration(mvt.duration)}</span>
                               ) : undefined
                             }
                           />

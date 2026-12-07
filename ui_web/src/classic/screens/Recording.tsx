@@ -12,7 +12,6 @@ import { classicApi, developerTracesEnabled } from '../api';
 import { ct } from '../i18n';
 import {
   enqueueClassicRecording,
-  formatTime,
   isPlayableResolution,
   playClassicRecording,
   playClassicRecordingNext,
@@ -23,6 +22,7 @@ import { openTraceInspector } from '../TraceInspector';
 import type { ClassicResolution } from '../types';
 import styles from './ClassicScreens.module.css';
 import { Page } from '../../shell/Page';
+import { formatDuration } from '../../lib/format';
 
 function roleLabel(role: string): string {
   switch (role) {
@@ -253,7 +253,7 @@ export default function Recording() {
                           }
                           trailing={
                             mvt.duration ? (
-                              <span class={styles.duration}>{formatTime(mvt.duration)}</span>
+                              <span class={styles.duration}>{formatDuration(mvt.duration)}</span>
                             ) : undefined
                           }
                           onActivate={hasAudio ? () => void resolveAndPlay('play', idx()) : undefined}

@@ -15,8 +15,9 @@ import type { Track } from '../types/music';
 import { developerTracesEnabled } from './api';
 import styles from './classicPlayer.module.css';
 import { ct } from './i18n';
-import { formatClassicWorkLine, formatTime } from './playback';
+import { formatClassicWorkLine } from './playback';
 import { openTraceInspector } from './TraceInspector';
+import { formatDuration } from '../lib/format';
 
 function trackWorkDestination(track: Track): string | null {
   return track.workId ? `/work/${encodeURIComponent(track.workId)}` : null;
@@ -143,7 +144,7 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
       const movementRows: PlayerTrackListEntry[] = currentWorkMovements.map(({ entry, idx }) => ({
         id: entry.queueId,
         title: entry.movementLabel || entry.title,
-        artist: entry.duration ? formatTime(entry.duration) : '',
+        artist: entry.duration ? formatDuration(entry.duration) : '',
         cover: entry.cover,
         onActivate: () => actions.jumpTo(idx),
       }));
@@ -158,7 +159,7 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
     const buildUnitRow = (entry: PlaybackQueueEntry): PlayerTrackListEntry => ({
       id: entry.queueId,
       title: entry.movementLabel || entry.title,
-      artist: entry.duration ? formatTime(entry.duration) : '',
+      artist: entry.duration ? formatDuration(entry.duration) : '',
       cover: entry.cover,
       onActivate: () => actions.playQueueEntry(entry.queueId),
     });

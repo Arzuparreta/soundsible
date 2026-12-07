@@ -108,4 +108,40 @@ describe('keys the source asks for', () => {
     expect(Object.keys(sources).length).toBeGreaterThan(100);
     expect(missing).toEqual([]);
   });
+
+  /* The shell catalogue ships in every app's first load, so a string in it
+   * that only one product uses costs the others for nothing. A key the source
+   * names literally belongs to the shell only if shared code (shell, design,
+   * lib, stores, boot) uses it, or more than one product does. Keys built at
+   * run time (`android.pairing.${code}`) cannot be attributed and are skipped. */
+  it('keeps strings only one product uses out of the shell catalogue', () => {
+    const sources = import.meta.glob<string>([
+      '../**/*.{ts,tsx}',
+      '!../**/*.test.{ts,tsx}',
+      '!./i18n/**',
+      '!../main/i18n/**',
+      '!../tv/i18n/**',
+      '!../classic/i18n/**',
+      '!../testing/**',
+    ], { query: '?raw', import: 'default', eager: true });
+    const owner = (file: string) => /^\.\.\/(main|classic|tv)\//.exec(file)?.[1] ?? 'shared';
+    const keys: string[] = [];
+    const walk = (node: Record<string, unknown>, prefix: string) => {
+      for (const [k, v] of Object.entries(node)) {
+        if (v && typeof v === 'object') walk(v as Record<string, unknown>, `${prefix}${k}.`);
+        else keys.push(`${prefix}${k}`);
+      }
+    };
+    walk(shellEn, '');
+    const productOnly: string[] = [];
+    for (const key of keys) {
+      const users = new Set<string>();
+      for (const [file, text] of Object.entries(sources)) {
+        if (text.includes(`'${key}'`) || text.includes(`"${key}"`) || text.includes(`\`${key}\``)) users.add(owner(file));
+      }
+      if (users.size === 1 && !users.has('shared')) productOnly.push(`${key} (${[...users][0]})`);
+    }
+    expect(keys.length).toBeGreaterThan(400);
+    expect(productOnly).toEqual([]);
+  });
 });

@@ -267,33 +267,3 @@ export interface ClassicPerformerDetail extends ClassicPerformerCredit {
     work?: ClassicWork;
   }[];
 }
-
-export interface ComponentEntry {
-  id: string;
-  name: string;
-  description: string;
-  version: string | null;
-  installed: boolean;
-  enabled: boolean;
-  required: boolean;
-  web_path: string | null;
-  api_prefix: string | null;
-  has_data: boolean;
-  used_by_account: boolean;
-  can_manage: boolean;
-  release_asset_name: string;
-}
-
-export interface ComponentsPayload {
-  version: string;
-  components: ComponentEntry[];
-  links: {
-    classic: string | null;
-    main: string | null;
-  };
-  mobile_apps?: {
-    classic_available: boolean;
-    main_available: boolean;
-    releases_url: string;
-  };
-}

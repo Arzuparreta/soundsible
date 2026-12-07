@@ -37,13 +37,9 @@ import {
 import {
   CommonAboutSection,
   CommonAccessibilitySection,
-  CommonAccountSection,
-  CommonAppearanceSection,
   CommonDevicesSection,
-  CommonDownloadsSection,
   CommonVolumeLevelingRow,
-  ScrobblingPanel,
-  UsersPanel,
+  commonSection,
   settingsIcon,
 } from '../../shell/commonSettings';
 import type { ShellSettingsConfig } from '../../shell/productConfig';
@@ -66,17 +62,7 @@ export interface SettingsSection {
 
 const svg = settingsIcon;
 
-/* ── Account ──────────────────────────────────────────────────────────── */
 
-function AccountSection() {
-  return <CommonAccountSection />;
-}
-
-/* ── Appearance ───────────────────────────────────────────────────────── */
-
-function AppearanceSection() {
-  return <CommonAppearanceSection />;
-}
 
 /* ── Accessibility ────────────────────────────────────────────────────── */
 
@@ -310,11 +296,6 @@ function LibrarySection() {
   );
 }
 
-/* ── Downloads ────────────────────────────────────────────────────────── */
-
-function DownloadsSection() {
-  return <CommonDownloadsSection />;
-}
 
 /* ── Devices ──────────────────────────────────────────────────────────── */
 
@@ -400,30 +381,8 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
       ),
     content: () => <PlaybackSection />,
   },
-  {
-    ...described('appearance'),
-    tone: 'info',
-    icon: () =>
-      svg(
-        <>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none" />
-        </>,
-      ),
-    content: () => <AppearanceSection />,
-  },
-  {
-    ...described('accessibility'),
-    tone: 'success',
-    icon: () =>
-      svg(
-        <>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 7.5v.01M8.5 10.5h7M12 10.5V16M12 16l-1.8 2.5M12 16l1.8 2.5" />
-        </>,
-      ),
-    content: () => <AccessibilitySection />,
-  },
+  commonSection('appearance'),
+  commonSection('accessibility', () => <AccessibilitySection />),
   {
     ...described('library'),
     tone: 'warning',
@@ -436,26 +395,8 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
       ),
     content: () => <LibrarySection />,
   },
-  {
-    ...described('downloads'),
-    tone: 'info',
-    adminOnly: true,
-    icon: () => svg(<path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" />),
-    content: () => <DownloadsSection />,
-  },
-  {
-    ...described('devices'),
-    tone: 'neutral',
-    icon: () =>
-      svg(
-        <>
-          <rect x="3" y="5" width="12" height="9" rx="1.5" />
-          <path d="M2 18h11" />
-          <rect x="16" y="9" width="6" height="11" rx="1.5" />
-        </>,
-      ),
-    content: () => <DevicesSection />,
-  },
+  commonSection('downloads'),
+  commonSection('devices', () => <DevicesSection />),
   {
     ...described('subsonic'),
     tone: 'info',
@@ -468,19 +409,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
       ),
     content: () => <SubsonicAccessPanel />,
   },
-  {
-    ...described('scrobbling'),
-    tone: 'accent',
-    icon: () =>
-      svg(
-        <>
-          <path d="M5 19V9M10 19V5M15 19v-7" />
-          <path d="M19 19v-4" />
-          <path d="M17 8.5l2-2 2 2" />
-        </>,
-      ),
-    content: () => <ScrobblingPanel />,
-  },
+  commonSection('scrobbling'),
   {
     ...described('community'),
     tone: 'success',
@@ -494,44 +423,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
       ),
     content: () => <CommunitySection />,
   },
-  {
-    ...described('about'),
-    tone: 'neutral',
-    icon: () =>
-      svg(
-        <>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 11v5M12 8v.01" />
-        </>,
-      ),
-    content: () => <AboutSection />,
-  },
-  {
-    ...described('account'),
-    tone: 'accent',
-    icon: () =>
-      svg(
-        <>
-          <circle cx="12" cy="8" r="3.5" />
-          <path d="M5 20a7 7 0 0 1 14 0" />
-        </>,
-      ),
-    content: () => <AccountSection />,
-  },
-  {
-    ...described('users'),
-    tone: 'info',
-    adminOnly: true,
-    icon: () =>
-      svg(
-        <>
-          <path d="M16 19v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1" />
-          <circle cx="9.5" cy="7" r="3" />
-          <path d="M21 19v-1a4 4 0 00-3-3.87M16.5 4.13a4 4 0 010 7.75" />
-        </>,
-      ),
-    content: () => <UsersPanel />,
-  },
+  commonSection('about', () => <AboutSection />),
+  commonSection('account'),
+  commonSection('users'),
 ];
 
 /**

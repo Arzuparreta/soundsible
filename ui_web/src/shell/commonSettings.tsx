@@ -25,6 +25,7 @@ import { SettingsLoad } from './SettingsLoad';
 import { ActionRow, InputRow, SettingsGroup, SwitchRow } from './SettingsRows';
 import { UpdateNotice } from './UpdateNotice';
 import { UsersPanel } from './UsersPanel';
+import { SETTINGS_CATALOG, type SectionCatalog } from '../lib/settingsCatalog';
 import { useProductConfig, type ShellSettingsSection } from './productConfig';
 import styles from './SettingsSections.module.css';
 
@@ -310,6 +311,69 @@ export function CommonAboutSection(props: { extraRows?: () => JSX.Element } = {}
       {(native) => native().about()}
     </Show>
   );
+}
+
+/* ── Sections every product has ─────────────────────────────────────────
+   Defined once: the icon, tone, wording and default content. A product lists
+   them with `commonSection(id)` beside its own sections, and passes `content`
+   only to add rows of its own around the common ones. */
+
+export type CommonSectionId = 'appearance' | 'accessibility' | 'downloads' | 'devices' | 'scrobbling' | 'about' | 'account' | 'users';
+
+const COMMON_SECTIONS: Record<CommonSectionId, Omit<ShellSettingsSection, 'id' | 'title' | 'blurb'>> = {
+  appearance: {
+    tone: 'info',
+    icon: () => settingsIcon(<><circle cx="12" cy="12" r="9" /><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none" /></>),
+    content: () => <CommonAppearanceSection />,
+  },
+  accessibility: {
+    tone: 'success',
+    icon: () => settingsIcon(<><circle cx="12" cy="12" r="9" /><path d="M12 7.5v.01M8.5 10.5h7M12 10.5V16M12 16l-1.8 2.5M12 16l1.8 2.5" /></>),
+    content: () => <CommonAccessibilitySection />,
+  },
+  downloads: {
+    tone: 'info',
+    adminOnly: true,
+    icon: () => settingsIcon(<path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" />),
+    content: () => <CommonDownloadsSection />,
+  },
+  devices: {
+    tone: 'neutral',
+    icon: () => settingsIcon(<><rect x="3" y="5" width="12" height="9" rx="1.5" /><path d="M2 18h11" /><rect x="16" y="9" width="6" height="11" rx="1.5" /></>),
+    content: () => <CommonDevicesSection />,
+  },
+  scrobbling: {
+    tone: 'accent',
+    icon: () => settingsIcon(<><path d="M5 19V9M10 19V5M15 19v-7" /><path d="M19 19v-4" /><path d="M17 8.5l2-2 2 2" /></>),
+    content: () => <ScrobblingPanel />,
+  },
+  about: {
+    tone: 'neutral',
+    icon: () => settingsIcon(<><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8v.01" /></>),
+    content: () => <CommonAboutSection />,
+  },
+  account: {
+    tone: 'accent',
+    icon: () => settingsIcon(<><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></>),
+    content: () => <CommonAccountSection />,
+  },
+  users: {
+    tone: 'info',
+    adminOnly: true,
+    icon: () => settingsIcon(<><path d="M16 19v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1" /><circle cx="9.5" cy="7" r="3" /><path d="M21 19v-1a4 4 0 00-3-3.87M16.5 4.13a4 4 0 010 7.75" /></>),
+    content: () => <UsersPanel />,
+  },
+};
+
+/** A section both products have, with the product's own `content` when it adds rows. */
+export function commonSection<Id extends CommonSectionId>(id: Id, content?: () => JSX.Element): ShellSettingsSection & { id: Id } {
+  const entry = SETTINGS_CATALOG[id];
+  return { id, title: () => t(entry.title), blurb: () => t(entry.blurb), ...COMMON_SECTIONS[id], ...(content ? { content } : {}) };
+}
+
+/** The search catalogue entries of the common sections a product lists. */
+export function commonSettingsCatalog(ids: readonly CommonSectionId[]): Record<string, SectionCatalog> {
+  return Object.fromEntries(ids.map((id) => [id, SETTINGS_CATALOG[id]]));
 }
 
 export { ScrobblingPanel, UsersPanel, copyText, toast };

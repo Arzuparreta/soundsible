@@ -6,10 +6,10 @@ import { Tag } from '../design/Tag';
 import { toast } from '../lib/toast';
 import { classicApi, developerTracesEnabled } from './api';
 import { ct } from './i18n';
-import { formatTime } from './playback';
 import styles from './ResolutionChoicesPanel.module.css';
 import { openTraceInspector } from './TraceInspector';
 import type { ClassicQ2Choice, ClassicResolution, ClassicWholeWorkCandidate } from './types';
+import { formatDuration } from '../lib/format';
 
 function choiceHeadingKey(id: ClassicQ2Choice['id']): string {
   switch (id) {
@@ -92,7 +92,7 @@ export function ResolutionChoicesPanel(props: {
                   <Stack gap="2xs">
                     <span class={styles.candidateTitle}>{cand.title || cand.video_id}</span>
                     <span class={styles.caption}>
-                      {[cand.channel, cand.duration != null ? formatTime(cand.duration) : undefined].filter(Boolean).join(' · ')}
+                      {[cand.channel, cand.duration != null ? formatDuration(cand.duration) : undefined].filter(Boolean).join(' · ')}
                     </span>
                   </Stack>
                   <Button

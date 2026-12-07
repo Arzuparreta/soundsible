@@ -1,19 +1,14 @@
 import { createResource } from 'solid-js';
-import { SETTINGS_CATALOG, type SectionCatalog, type SettingCapabilities } from '../lib/settingsCatalog';
+import type { SectionCatalog, SettingCapabilities } from '../lib/settingsCatalog';
 import { accessibleSections, type SettingsGroupSpec } from '../lib/settingsIndex';
 import { associationUrl } from '../lib/trackShare';
 import { t } from '../lib/i18n';
 import { isAdmin } from '../lib/session';
 import { hasPlayerFeature } from '../lib/playerPlatform';
 import {
-  CommonAboutSection,
-  CommonAccessibilitySection,
-  CommonAccountSection,
-  CommonAppearanceSection,
-  CommonDevicesSection,
-  CommonDownloadsSection,
   CommonVolumeLevelingRow,
-  UsersPanel,
+  commonSection,
+  commonSettingsCatalog,
   settingsIcon,
   type SettingsSection,
 } from '../shell/commonSettings';
@@ -121,13 +116,7 @@ export const CLASSIC_SETTINGS_CATALOG: Record<string, SectionCatalog> = {
     blurb: 'classic.settings.importBlurb',
     settings: [],
   },
-  appearance: SETTINGS_CATALOG.appearance,
-  accessibility: SETTINGS_CATALOG.accessibility,
-  downloads: SETTINGS_CATALOG.downloads,
-  devices: SETTINGS_CATALOG.devices,
-  about: SETTINGS_CATALOG.about,
-  account: SETTINGS_CATALOG.account,
-  users: SETTINGS_CATALOG.users,
+  ...commonSettingsCatalog(['appearance', 'accessibility', 'downloads', 'devices', 'about', 'account', 'users']),
 };
 
 const CLASSIC_SECTIONS: SettingsSection[] = [
@@ -159,106 +148,13 @@ const CLASSIC_SECTIONS: SettingsSection[] = [
       ),
     content: () => <ClassicImportSection />,
   },
-  {
-    id: 'appearance',
-    title: () => t(SETTINGS_CATALOG.appearance.title),
-    blurb: () => t(SETTINGS_CATALOG.appearance.blurb),
-    tone: 'info',
-    icon: () =>
-      svg(
-        <>
-          <circle cx="12" cy="12" r="4" />
-          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
-        </>,
-      ),
-    content: () => <CommonAppearanceSection />,
-  },
-  {
-    id: 'accessibility',
-    title: () => t(SETTINGS_CATALOG.accessibility.title),
-    blurb: () => t(SETTINGS_CATALOG.accessibility.blurb),
-    tone: 'accent',
-    icon: () =>
-      svg(
-        <>
-          <circle cx="12" cy="5" r="2" />
-          <path d="M5 9h14M12 9v6l-3 5M12 15l3 5" />
-        </>,
-      ),
-    content: () => <CommonAccessibilitySection />,
-  },
-  {
-    id: 'downloads',
-    title: () => t(SETTINGS_CATALOG.downloads.title),
-    blurb: () => t(SETTINGS_CATALOG.downloads.blurb),
-    tone: 'success',
-    adminOnly: true,
-    icon: () =>
-      svg(
-        <>
-          <path d="M12 3v12M7 10l5 5 5-5M4 19h16" />
-        </>,
-      ),
-    content: () => <CommonDownloadsSection />,
-  },
-  {
-    id: 'devices',
-    title: () => t(SETTINGS_CATALOG.devices.title),
-    blurb: () => t(SETTINGS_CATALOG.devices.blurb),
-    tone: 'info',
-    icon: () =>
-      svg(
-        <>
-          <rect x="3" y="4" width="18" height="12" rx="2" />
-          <path d="M8 20h8M12 16v4" />
-        </>,
-      ),
-    content: () => <CommonDevicesSection />,
-  },
-  {
-    id: 'about',
-    title: () => t(SETTINGS_CATALOG.about.title),
-    blurb: () => t(SETTINGS_CATALOG.about.blurb),
-    tone: 'neutral',
-    icon: () =>
-      svg(
-        <>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 11v5M12 8v.01" />
-        </>,
-      ),
-    content: () => <CommonAboutSection />,
-  },
-  {
-    id: 'account',
-    title: () => t(SETTINGS_CATALOG.account.title),
-    blurb: () => t(SETTINGS_CATALOG.account.blurb),
-    tone: 'accent',
-    icon: () =>
-      svg(
-        <>
-          <circle cx="12" cy="8" r="3.5" />
-          <path d="M5 20a7 7 0 0 1 14 0" />
-        </>,
-      ),
-    content: () => <CommonAccountSection />,
-  },
-  {
-    id: 'users',
-    title: () => t(SETTINGS_CATALOG.users.title),
-    blurb: () => t(SETTINGS_CATALOG.users.blurb),
-    tone: 'info',
-    adminOnly: true,
-    icon: () =>
-      svg(
-        <>
-          <path d="M16 19v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1" />
-          <circle cx="9.5" cy="7" r="3" />
-          <path d="M21 19v-1a4 4 0 00-3-3.87M16.5 4.13a4 4 0 010 7.75" />
-        </>,
-      ),
-    content: () => <UsersPanel />,
-  },
+  commonSection('appearance'),
+  commonSection('accessibility'),
+  commonSection('downloads'),
+  commonSection('devices'),
+  commonSection('about'),
+  commonSection('account'),
+  commonSection('users'),
 ];
 
 const CLASSIC_GROUPS: SettingsGroupSpec[] = [

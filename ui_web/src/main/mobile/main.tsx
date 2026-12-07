@@ -3,12 +3,16 @@ import { render } from 'solid-js/web';
 import AndroidRoot, { appMode } from './AndroidRoot';
 import { nativeBuildInfo } from './platform';
 import { installPageVisibility } from '../../lib/pageVisibility';
-import { initLocale } from '../../lib/i18n';
+import { initLocale, registerProductStrings } from '../../lib/i18n';
+import { mainProductStrings } from '../i18n';
 import { createNativeAppearance } from './appearance';
 import { createNativeFeedback } from './feedback';
 import '../../boot/fonts';
 import '../../styles/tokens.css';
 import '../../styles/app.css';
+
+// The pairing and server screens are Soundsible's and show before sign-in.
+registerProductStrings(mainProductStrings);
 
 const stopPageVisibility = installPageVisibility();
 if (import.meta.hot) import.meta.hot.dispose(stopPageVisibility);
