@@ -1,0 +1,44 @@
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: var(--space-2xs) var(--space-sm);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-full);
+  background: var(--bg-raised);
+  color: var(--ink-secondary);
+  font-size: var(--text-caption);
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.tag[data-tone='accent'] {
+  background: var(--accent-faint);
+  border-color: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.tag[data-tone='info'] {
+  background: color-mix(in srgb, var(--info) 12%, transparent);
+  border-color: color-mix(in srgb, var(--info) 32%, var(--hairline));
+  color: var(--ink-primary);
+}
+
+.tag[data-tone='success'] {
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+  border-color: color-mix(in srgb, var(--success) 32%, var(--hairline));
+  color: var(--ink-primary);
+}
+
+.tag[data-tone='warning'] {
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  border-color: color-mix(in srgb, var(--warning) 36%, var(--hairline));
+  color: var(--ink-primary);
+}
+
+.tag[data-tone='danger'] {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 36%, var(--hairline));
+  color: var(--ink-primary);
+}

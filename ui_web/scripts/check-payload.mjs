@@ -2,9 +2,11 @@ import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync, brotliCompressSync, constants } from 'node:zlib';
+import { checkChunkIsolation } from './check-chunks.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = resolve(root, 'dist');
 const manifest = JSON.parse(readFileSync(resolve(dist, '.vite/manifest.json')));
+const chunkGraphPath = resolve(dist, '.vite/chunk-graph.json');
 const baseline = JSON.parse(readFileSync(resolve(root, '../docs/internal/performance/web-payload-baseline.json')));
 function graph(entries) {
   const visited = new Set(), files = new Set();
@@ -28,7 +30,9 @@ function graph(entries) {
   return { raw_bytes, gzip_bytes, brotli_bytes, files: [...files].sort() };
 }
 const build_id = readFileSync(resolve(dist, 'index.html'), 'utf8').match(/<meta name="soundsible-build" content="([a-f0-9]{64})"/)?.[1];
-const report = { build_id, baseline_revision: baseline.revision, method: 'Production manifest static JS/CSS dependency closure; excludes fonts, locale dictionaries, dynamic routes and API. Gzip level 9, Brotli quality 5.', login: graph(['index.html']), library: graph(['index.html', 'src/AuthenticatedPlayer.tsx']) };
+const chunkGraph = existsSync(chunkGraphPath) ? JSON.parse(readFileSync(chunkGraphPath, 'utf8')) : null;
+const chunk_isolation = checkChunkIsolation(chunkGraph);
+const report = { build_id, baseline_revision: baseline.revision, chunk_isolation, method: 'Production manifest static JS/CSS dependency closure; excludes fonts, locale dictionaries, dynamic routes and API. Gzip level 9, Brotli quality 5.', login: graph(['index.html']), library: graph(['index.html', 'src/AuthenticatedPlayer.tsx']) };
 // library: 0.86 since shared-tempo DJ mixing (P18, decision of the user, 2026-11-05); 0.85 in #284.
 for (const [name, ceiling] of [['login', 0.50], ['library', 0.86]]) {
   report[name].gzip_reduction_percent = +(100 * (1 - report[name].gzip_bytes / baseline.initial.gzip_bytes)).toFixed(2);

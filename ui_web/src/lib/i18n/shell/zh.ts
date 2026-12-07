@@ -1023,6 +1023,7 @@ export const zh: ShellDict = {
   components: {
     title: '服务器组件',
     openClassic: '在 Soundsible Classic 中打开',
+    openMain: '在 Soundsible 中打开',
     installed: '已安装',
     notInstalled: '未安装',
     install: '安装 {name}',

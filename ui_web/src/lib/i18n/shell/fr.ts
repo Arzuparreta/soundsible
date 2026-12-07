@@ -1035,6 +1035,7 @@ export const fr: ShellDict = {
   components: {
     title: 'Composants de la station',
     openClassic: 'Ouvrir dans Soundsible Classic',
+    openMain: 'Ouvrir dans Soundsible',
     installed: 'Installé',
     notInstalled: 'Non installé',
     install: 'Installer {name}',

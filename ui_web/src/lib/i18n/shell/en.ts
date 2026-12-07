@@ -1029,6 +1029,7 @@ export const en = {
   components: {
     title: 'Station components',
     openClassic: 'Open in Soundsible Classic',
+    openMain: 'Open in Soundsible',
     installed: 'Installed',
     notInstalled: 'Not installed',
     install: 'Install {name}',

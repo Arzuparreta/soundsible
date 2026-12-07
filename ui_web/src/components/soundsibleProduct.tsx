@@ -46,6 +46,10 @@ export const soundsibleProductConfig: ShellProductConfig = {
     supportsDestination,
     badgeFor: (href) => (href === '/downloads' ? (downloadCounts().active || undefined) : undefined),
   },
+  componentsNotice: {
+    crossLinkKey: 'classic',
+    crossLinkLabel: () => t('components.openClassic'),
+  },
   banners: [SoundsibleDjBanner],
   backgroundServices: [SoundsibleCommunityBridge],
   player: {

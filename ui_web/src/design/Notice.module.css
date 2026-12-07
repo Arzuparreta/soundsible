@@ -1,0 +1,47 @@
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  color: var(--ink-primary);
+  font-size: var(--text-label);
+  line-height: 1.45;
+  min-width: 0;
+}
+
+.notice[data-tone='info'] {
+  background: color-mix(in srgb, var(--info) 10%, var(--bg-raised));
+  border-color: color-mix(in srgb, var(--info) 32%, var(--hairline));
+}
+
+.notice[data-tone='success'] {
+  background: color-mix(in srgb, var(--success) 10%, var(--bg-raised));
+  border-color: color-mix(in srgb, var(--success) 32%, var(--hairline));
+}
+
+.notice[data-tone='warning'] {
+  background: color-mix(in srgb, var(--warning) 12%, var(--bg-raised));
+  border-color: color-mix(in srgb, var(--warning) 36%, var(--hairline));
+}
+
+.notice[data-tone='danger'] {
+  background: color-mix(in srgb, var(--danger) 12%, var(--bg-raised));
+  border-color: color-mix(in srgb, var(--danger) 36%, var(--hairline));
+}
+
+.title {
+  font-weight: var(--fw-semibold);
+  color: var(--ink-primary);
+}
+
+.body {
+  color: var(--ink-secondary);
+}
+
+.notice[data-tone='warning'] .body,
+.notice[data-tone='danger'] .body {
+  color: var(--ink-primary);
+}

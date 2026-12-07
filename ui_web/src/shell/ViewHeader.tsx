@@ -59,7 +59,7 @@ export function ViewHeader(props: {
     </header>;
   }
 
-  return <Show when={field() || meta() || hasActions()}>
+  return <Show when={field() || props.filters || meta() || hasActions()}>
     <PageToolbar field={field()} filters={props.filters} fieldWidth={props.fieldWidth} meta={meta()}
       actions={hasActions() ? actions() : undefined} />
   </Show>;

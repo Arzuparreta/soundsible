@@ -23,7 +23,7 @@ function playbackSourceRevision() {
   };
   visit(resolve(root, 'src'));
   visit(resolve(root, 'public'));
-  for (const name of ['index.html', 'tv.html', 'package.json', '../branding/logo-app-rounded.svg', '../branding/logo-mark.svg']) {
+  for (const name of ['index.html', 'tv.html', 'classic.html', 'package.json', '../branding/logo-app-rounded.svg', '../branding/logo-mark.svg']) {
     hash.update(readFileSync(resolve(root, name)));
   }
   hash.update(readFileSync(resolve(root, 'package-lock.json')));
@@ -31,8 +31,8 @@ function playbackSourceRevision() {
   return hash.digest('hex');
 }
 
-function tvRoutes() {
-  const rewriteTvRequest = (middlewares) => {
+function surfaceRoutes() {
+  const rewriteSurfaceRequest = (middlewares) => {
     middlewares.use((req, res, next) => {
       const rawUrl = req.url || '/';
       const parsed = new URL(rawUrl, 'http://127.0.0.1');
@@ -44,23 +44,35 @@ function tvRoutes() {
       }
       if (parsed.pathname === '/tv/') {
         req.url = `/player/tv.html${parsed.search}`;
+      } else if (parsed.pathname === '/classic') {
+        res.statusCode = 308;
+        res.setHeader('Location', `/classic/${parsed.search}`);
+        res.end();
+        return;
+      } else if (parsed.pathname === '/classic/') {
+        req.url = `/player/classic.html${parsed.search}`;
+      } else if (parsed.pathname === '/classic/manifest.webmanifest') {
+        req.url = `/player/classic-manifest.webmanifest${parsed.search}`;
+      } else if (parsed.pathname === '/classic/sw.js') {
+        res.setHeader('Service-Worker-Allowed', '/classic/');
+        req.url = `/player/classic-sw.js${parsed.search}`;
       }
       next();
     });
   };
   return {
-    name: 'soundsible-tv-routes',
+    name: 'soundsible-surface-routes',
     configureServer(server) {
-      rewriteTvRequest(server.middlewares);
+      rewriteSurfaceRequest(server.middlewares);
     },
     configurePreviewServer(server) {
-      rewriteTvRequest(server.middlewares);
+      rewriteSurfaceRequest(server.middlewares);
     },
   };
 }
 
 /**
- * Dual-entry SolidJS player: /player/ (index.html) and /tv/ (tv.html).
+ * Multi-entry SolidJS player: /player/ (index.html), /tv/ (tv.html), and /classic/ (classic.html).
  * In production Flask serves the generated dist/ files; in dev Vite proxies
  * /api and /socket.io to the Flask server.
  */
@@ -75,7 +87,7 @@ export default defineConfig(({ command }) => ({
   // Copied verbatim to dist/ (stable names, no hashing) so the manifest and its
   // icons keep predictable URLs — a .webmanifest can't reference hashed assets.
   publicDir: resolve(root, 'public'),
-  plugins: [tvRoutes(), solid(), startupScreen(), ...(command === 'build' ? [payloadAssets(playbackSourceRevision())] : [])],
+  plugins: [surfaceRoutes(), solid(), startupScreen(), ...(command === 'build' ? [payloadAssets(playbackSourceRevision())] : [])],
   resolve: {
     alias: {
       '@': resolve(root, 'src'),
@@ -89,6 +101,7 @@ export default defineConfig(({ command }) => ({
       input: {
         index: resolve(root, 'index.html'),
         tv: resolve(root, 'tv.html'),
+        classic: resolve(root, 'classic.html'),
       },
       output: {
         entryFileNames: 'assets/[name]-[hash].js',
