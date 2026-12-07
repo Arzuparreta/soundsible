@@ -76,7 +76,7 @@ All items are proposals until the open decisions are answered.
 | **C14** | Links between the apps: "Open in Soundsible Classic" and "Open in Soundsible", shown only to accounts that use both. | both apps | Proposed |
 | **C15** | Mobile apps: Android as a second app from the same Gradle project (own `applicationId`, own web assets, shared native code); iOS as a second target in `ios/project.yml` sharing `SoundsibleKit`. Both ship in each `v*` release. | `android/app/build.gradle`, `ios/project.yml`, release workflows | Proposed — not verified |
 | **C16** | Split the engine into three Python packages built from this repository: a base (accounts, sessions, pairing, devices, remote control, playback state, YouTube extraction and streams, downloads and the audio pool, loudness, scrobbling, updates, storage), **Soundsible** (song/album/artist library, Discover and recommendations, DJ with its 81 MB beat model, podcasts, Live, OpenSubsonic, universal search, lyrics, the `/player/` web app) and **Soundsible Classic** (`shared/classic/`, `/api/classic/*`, the `/classic/` web app). Each product package registers its routes and background services with the base at startup. | `shared/api/__init__.py` blueprint registration, `shared/`, `player/`, `models/`, `requirements*.txt`, `Dockerfile` | Proposed — largest item; needs an audit of what the base imports today |
-| **C17** | Install and remove the other product from either web app: an admin action that installs the package on the station and restarts the engine, then offers the web app, the Android app and the iOS app; members see who to ask. Mechanism per installation type in **Q13**. | both web apps, `shared/updates.py`, `shared/runtime_updates.py` | Proposed |
+| **C17** | Component management. Every installation is the base plus installed components. Docker: the image holds the base only; components install into the persistent `/data` volume (`SOUNDSIBLE_COMPONENTS` in `compose.yaml` chooses them on first start); git checkout: into its virtualenv; Windows: to verify (Q13). Components carry the base's version and are upgraded with it at start, as `shared/runtime_updates.py` upgrades yt-dlp. Installing or uninstalling from a client is admin-only, then the engine restarts itself with `os.execv` as `shared/updates.py` does. After installing, the web app offers the other web app, the Android APK and the iOS app. | `shared/container_entrypoint.py`, `shared/runtime_updates.py`, `shared/updates.py`, `Dockerfile`, `compose.yaml`, both web apps | Proposed |
 
 ## Open decisions
 
@@ -85,9 +85,9 @@ Questions for the maintainer. Answer here, then move the answer to
 
 | ID | Question | Options considered |
 | --- | --- | --- |
-| **Q2** | Details of handling an interpretation with no matching YouTube Music album. Principle decided (see **Decisions**): tell the listener and offer choices; never resolve movement by movement silently. Which choices to offer is open: another release of the same recording, a single YouTube video of the whole work with chapters, movement-by-movement search chosen by the listener with a visible warning, or none. | Maintainer to think it over. |
-| **Q13** | Installation mechanism per installation type. Docker (recommended install, immutable image): one image per combination (`soundsible`, `soundsible-classic`, both) switched by editing the compose file, with the UI showing the steps; or a base image that installs product packages at runtime into a persistent volume, as `shared/runtime_updates.py` already upgrades yt-dlp at boot, so the UI installs with one action. Git checkout started by `run.py`: install into its virtualenv and restart, as `shared/updates.py` already restarts after an update. Windows desktop: the engine is a frozen PyInstaller binary that cannot install packages; separate installers per combination, or a frozen base that loads product packages from a download folder. | Choose per type. |
-| **Q14** | Name and identity of the base package (internal; users never see it). | — |
+| **Q2** | Which choices to offer when an interpretation cannot be played as one release. Proposed, in this order: (1) **another release of the same recording** (same ISRCs, or same performers and durations), automatic because it is the same performance, with the release shown; (2) **missing tracks only**: when the album is found but some movements are not, say which and offer the choices below for those movements; (3) **other playable interpretations** of the same work, listed with their status; (4) **a single YouTube video** of the whole work, labelled as a different source that may be a different performance, chosen by the listener; (5) **movement-by-movement search**, chosen by the listener, with each movement marked verified (duration and performer evidence match the release) or unverified; (6) **unavailable**, with a later retry. The interpretations list shows each one's status once known (playable, unknown, unavailable), checked when opened or in the background for visible rows, never blocking the list. | Maintainer to confirm or change. |
+| **Q13** | Details of component management: where components are downloaded from and how they are verified (proposed: wheels attached to each `v*` GitHub release with a SHA-256 manifest, the same version as the base); what uninstalling does to the component's data (proposed: kept, so reinstalling restores it, with an explicit separate action to delete it); the Windows desktop mechanism (frozen PyInstaller base loading component wheels from a download folder: to verify, especially binary dependencies such as `onnxruntime` for the DJ). | Maintainer to confirm or change. |
+| **Q15** | Package name of the Soundsible product component. Proposed: `soundsible`, beside `soundsible-base` and `soundsible-classic`. | — |
 
 ## Decisions
 
@@ -107,6 +107,8 @@ Questions for the maintainer. Answer here, then move the answer to
 | 2026-12-07 | Soundsible Classic does not lie to the listener or hide what it did. When an interpretation cannot be played as one release, the listener is told and offered choices. Movement-by-movement resolution, which can mix performances, only happens when the listener chooses it, with a visible warning. | Maintainer decision (Q2 principle). Applies to every resolution decision in Classic, not only Q2. |
 | 2026-12-07 | Titles show in the language of the app by default, with a setting to show original titles. Proposed fallback when no title exists in the app language: English, then the original. | Maintainer decision (Q3). MusicBrainz aliases carry locales for well-known works; coverage for less-known works is to be measured in C0. |
 | 2026-12-07 | Sung texts (librettos, song texts, translations) are in scope, but nothing is designed until the architecture is settled and a working Classic has been tried. | Maintainer decision (Q4). Deferred, not rejected. |
+| 2026-12-07 | Soundsible Classic installs the same ways Soundsible does (Docker, git checkout with `run.py`, Windows desktop), and a station manages its components from a client: an admin installs and uninstalls Soundsible or Soundsible Classic from either web app. | Maintainer decision (Q13). Leads to the component model in C17. |
+| 2026-12-07 | Package names: `soundsible-base` for the base, `soundsible-classic` for Classic. | Maintainer decision (Q14). The Soundsible product component name is Q15. |
 | 2026-12-07 | iOS is in scope. | Maintainer decision (Q9). The iOS client has never been installed on a device; Classic on iOS depends on that client being validated first. |
 
 ## Current gaps in Soundsible
@@ -365,6 +367,11 @@ C0 replaces these with a reproducible harness committed with its results.
   answered Q1 (full MusicBrainz catalogue, bottom up), Q3 (app language with an
   original-titles setting) and Q4 (sung texts in scope, deferred). Q2 reduced
   to its details after the no-hiding principle was decided. Added C18.
+
+- **2026-12-07** — Maintainer answered Q13 (same install methods as
+  Soundsible; components installed and uninstalled from a client) and Q14
+  (`soundsible-base`). Wrote the proposed Q2 choices, rewrote C17 as a
+  component model, reworded Q13 to its details and added Q15.
 
 ## Sources
 
