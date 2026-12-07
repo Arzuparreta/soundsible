@@ -13,7 +13,7 @@ import { EntityHero, EntityMenuCover } from '../../shell/EntityHero';
 import { EntityBody, EntityPage } from '../../shell/EntityPage';
 import { openComposerMenu } from '../actions';
 import { classicApi } from '../api';
-import { OptionsAction, SaveToggle, WorkRow } from '../components';
+import { BookmarkToggle, OptionsAction, WorkRow } from '../components';
 import { ct } from '../i18n';
 import { epochLabel, genreLabel, lifespan } from '../labels';
 import { isPending, playProgramme, radioId, startClassicRadio } from '../playback';
@@ -112,7 +112,7 @@ export default function Composer() {
                 <ActionButton icon={<SimilarMusicIcon size={16} />} label={ct('actions.radio')}
                   busy={isPending(radioId({ composerId: c().id }))}
                   onClick={() => void startClassicRadio({ composerId: c().id, label: c().name })} />
-                <SaveToggle kind="composer" item={c()} />
+                <BookmarkToggle kind="composer" item={c()} />
                 <OptionsAction onOpen={openMenu} />
               </>}
             />

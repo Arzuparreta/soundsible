@@ -18,7 +18,7 @@ import { EntityHero, EntityMenuCover } from '../../shell/EntityHero';
 import { EntityBody, EntityPage } from '../../shell/EntityPage';
 import { classicPaths, openWorkMenu } from '../actions';
 import { classicApi, developerTracesEnabled } from '../api';
-import { OptionsAction, RecordingRow, SaveToggle } from '../components';
+import { BookmarkToggle, OptionsAction, RecordingRow } from '../components';
 import { ct } from '../i18n';
 import { durationLabel, genreLabel, keyBesideTitle, movementCountLabel, workTitle } from '../labels';
 import { interpretationsFor, isPending, performResolved, playWork, rankRecordings, rememberResolution } from '../playback';
@@ -96,7 +96,7 @@ export default function Work() {
               actions={<>
                 <ActionButton tone="primary" icon={<PlayIcon size={16} />} label={t('common.play')}
                   busy={isPending(w().id)} onClick={() => void playWork(w())} />
-                <SaveToggle kind="work" item={w()} />
+                <BookmarkToggle kind="work" item={w()} />
                 <Show when={developerTracesEnabled()}>
                   <ActionButton icon={menuIcons.info()} label={ct('work.traces')} onClick={() => openTraceInspector({ workId: w().id })} />
                 </Show>

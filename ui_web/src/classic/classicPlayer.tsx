@@ -1,4 +1,4 @@
-import { Show } from 'solid-js';
+import { createResource, Show } from 'solid-js';
 import Button from '../design/Button';
 import { Control } from '../design/Control';
 import { menuIcons, ShuffleIcon } from '../design/icons';
@@ -7,17 +7,35 @@ import { Cluster, Stack } from '../design/Stack';
 import { Tag } from '../design/Tag';
 import { navigateMusic } from '../lib/musicNavigation';
 import { futureEntries, groupPlaybackUnits, type PlaybackQueueEntry } from '../lib/playbackQueue';
-import { StageAction, StageByline, StageTitle } from '../shell/StageText';
+import { StageAction, StageByline, StageTitle, stageText } from '../shell/StageText';
+import { openActionMenu } from '../design/ActionMenu';
 import type { ShellPlayerSurfaceExtensions } from '../shell/productConfig';
 import type { PlayerTrackListEntry, PlayerTrackListSection } from '../shell/PlayerTrackList';
 import { actions, state } from '../stores';
 import type { Track } from '../types/music';
 import { developerTracesEnabled } from './api';
+import { recordingMenuActions } from './actions';
+import { RecordingHolding } from './components';
+import { performersLine, workTitle } from './labels';
+import { knownPlayedRecording, playedRecording } from './playback';
 import styles from './classicPlayer.module.css';
 import { ct } from './i18n';
 import { formatClassicWorkLine } from './units';
 import { openTraceInspector } from './TraceInspector';
 import { formatDuration } from '../lib/format';
+
+/** The current recording's ＋/✓, as Soundsible's stage shows the current song's. */
+function PlayingRecordingHolding(props: { track: Track }) {
+  const [played] = createResource(
+    () => (props.track.recordingId ? { recordingId: props.track.recordingId, workId: props.track.workId } : null),
+    ({ recordingId, workId }) => playedRecording(recordingId, workId),
+  );
+  return (
+    <Show when={played()}>
+      {(found) => <RecordingHolding work={found().work} recording={found().recording} tooltip class={stageText.action} />}
+    </Show>
+  );
+}
 
 function trackWorkDestination(track: Track): string | null {
   return track.workId ? `/work/${encodeURIComponent(track.workId)}` : null;
@@ -80,32 +98,36 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
     );
   },
 
-  renderStageInfoActions: (track) => {
-    const dest = trackWorkDestination(track);
-    return (
-      <>
-        <Show when={dest}>
-          {(href) => (
-            <StageAction
-              aria-label={ct('actions.goToWork')}
-              title={ct('actions.goToWork')}
-              onClick={() => navigateMusic(href())}
-            >
-              {menuIcons.open()}
-            </StageAction>
-          )}
-        </Show>
-        <Show when={developerTracesEnabled()}>
-          <StageAction
-            aria-label={ct('work.traces')}
-            title={ct('work.traces')}
-            onClick={() => openTraceInspector({ workId: track.workId, recordingId: track.recordingId })}
-          >
-            {menuIcons.info()}
-          </StageAction>
-        </Show>
-      </>
-    );
+  renderStageInfoActions: (track) => (
+    <>
+      <PlayingRecordingHolding track={track} />
+      <Show when={developerTracesEnabled()}>
+        <StageAction
+          aria-label={ct('work.traces')}
+          title={ct('work.traces')}
+          onClick={() => openTraceInspector({ workId: track.workId, recordingId: track.recordingId })}
+        >
+          {menuIcons.info()}
+        </StageAction>
+      </Show>
+    </>
+  ),
+
+  openStageTrackMenu: (track) => {
+    if (!track.recordingId) return;
+    void playedRecording(track.recordingId, track.workId).then((played) => {
+      if (!played) return;
+      openActionMenu({
+        title: performersLine(played.recording),
+        subtitle: workTitle(played.work),
+        actions: recordingMenuActions(played.work, played.recording, navigateMusic, { inPlayer: true }),
+      });
+    });
+  },
+
+  buildTrackMenu: (track) => {
+    const played = track.recordingId ? knownPlayedRecording(track.recordingId) : undefined;
+    return played ? recordingMenuActions(played.work, played.recording, navigateMusic, { inPlayer: true }) : [];
   },
 
   buildQueueSections: (): PlayerTrackListSection[] => {

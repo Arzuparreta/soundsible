@@ -45,6 +45,15 @@ def _lang_and_original_pref() -> tuple[str, bool]:
     return lang, prefer_original
 
 
+def _library_snapshot(store: Any = None) -> dict[str, Any]:
+    """The listener's library as the catalogue describes it now, in their language."""
+    snapshot = (store or library.get_classic_library_store()).get_library_snapshot()
+    lang, prefer_original = _lang_and_original_pref()
+    return library.hydrate_library_snapshot(
+        snapshot, get_catalogue_store(), lang=lang, prefer_original=prefer_original,
+    )
+
+
 def _spread_by_composer(works: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
     """At most one work per composer per round, so one prolific composer cannot fill a shelf."""
     rounds: dict[str, list[dict[str, Any]]] = {}
@@ -88,6 +97,9 @@ def classic_home():
                 history.append(entry)
                 if len(history) == 12:
                     break
+            history = library.hydrate_library_snapshot(
+                {"history": history}, cat, lang=lang, prefer_original=prefer_original,
+            )["history"]
         except Exception:
             history = []
     return jsonify({
@@ -315,7 +327,7 @@ def classic_performer_detail(performer_id: str):
 @classic_bp.route("/api/classic/library", methods=["GET"])
 @rate_limit("classic_read", limit=120, window_sec=60)
 def classic_library_get():
-    return jsonify(library.get_classic_library_store().get_library_snapshot())
+    return jsonify(_library_snapshot())
 
 
 @classic_bp.route("/api/classic/library/save", methods=["POST", "DELETE"])
@@ -332,7 +344,7 @@ def classic_library_save():
             store.remove_item(kind, item_id)
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
-        return jsonify({"status": "removed", "library": store.get_library_snapshot()})
+        return jsonify({"status": "removed", "library": _library_snapshot(store)})
 
     item = data.get("item")
     if not kind or not isinstance(item, dict) or not item.get("id"):
@@ -341,7 +353,7 @@ def classic_library_save():
         store.save_item(kind, item)
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
-    return jsonify({"status": "saved", "library": store.get_library_snapshot()})
+    return jsonify({"status": "saved", "library": _library_snapshot(store)})
 
 
 @classic_bp.route("/api/classic/library/playlists", methods=["GET", "POST"])

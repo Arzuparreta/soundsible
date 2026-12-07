@@ -136,3 +136,62 @@ def test_import_from_soundsible_reads_only_and_recognizes_classical_tracks(isola
     assert snap["recordings"][0]["source"] == "local"
     library.close_classic_library_stores()
     cat.close()
+
+
+def test_release_year_keeps_only_a_plausible_four_digit_year():
+    assert library.release_year("1963-05-01") == 1963
+    assert library.release_year(2004) == 2004
+    assert library.release_year("0000") is None
+    assert library.release_year("unknown") is None
+    assert library.release_year(None) is None
+
+
+class _Catalogue:
+    def __init__(self, works):
+        self.works = works
+        self.calls = []
+
+    def get_work(self, work_id, *, lang, prefer_original, live_fallback):
+        self.calls.append((work_id, lang, prefer_original, live_fallback))
+        return self.works.get(work_id)
+
+
+def test_hydrate_library_snapshot_describes_saved_items_as_the_catalogue_does_now():
+    current = {
+        "id": "work:x",
+        "title": "Symphony No. 5",
+        "display_title": "Sinfonía n.º 5",
+        "year": 1808,
+        "composer": {"name": "Ludwig van Beethoven"},
+    }
+    cat = _Catalogue({"work:x": current})
+    snapshot = {
+        "works": [
+            {"id": "work:x", "title": "symphony 5 (import)", "saved_at": "2026-12-01"},
+            {"id": "work:gone", "title": "Kept as saved", "saved_at": "2026-12-02"},
+        ],
+        "recordings": [
+            {"id": "rec:1", "work_id": "work:x", "year": "2001-03-04", "label": library.LOCAL_LIBRARY_LABEL},
+            {"id": "rec:2", "work_id": "work:gone", "year": None, "label": "DG"},
+        ],
+        "playlists": [{"items": [{"work_id": "work:x", "title": "old"}]}],
+        "history": [{"work_id": "work:x", "title": "old", "composer_name": "old"}],
+    }
+
+    hydrated = library.hydrate_library_snapshot(snapshot, cat, lang="es", prefer_original=True)
+
+    work, kept = hydrated["works"]
+    assert work["display_title"] == "Sinfonía n.º 5" and work["year"] == 1808
+    assert work["saved_at"] == "2026-12-01"
+    assert kept == {"id": "work:gone", "title": "Kept as saved", "saved_at": "2026-12-02"}
+
+    local, other = hydrated["recordings"]
+    assert local["work"] is current and local["year"] == 2001 and local["label"] is None
+    assert "work" not in other and other["label"] == "DG"
+
+    assert hydrated["playlists"][0]["items"][0]["title"] == "Sinfonía n.º 5"
+    assert hydrated["history"][0] == {
+        "work_id": "work:x", "title": "Sinfonía n.º 5", "composer_name": "Ludwig van Beethoven",
+    }
+    # Each work is read once, in the language asked for, never from the network.
+    assert sorted(cat.calls) == [("work:gone", "es", True, False), ("work:x", "es", True, False)]

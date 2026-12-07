@@ -59,7 +59,7 @@ function SavedRecordingRow(props: { recording: ClassicRecording }) {
         subtitle={recordingFacts(props.recording)}
         onActivate={() => navigate(classicPaths.recording(props.recording.id, props.recording.work_id))}
       />
-    }>{(work) => <RecordingRow work={work()} recording={props.recording} />}</Show>
+    }>{(work) => <RecordingRow work={work()} recording={props.recording} hideOwned />}</Show>
   );
 }
 

@@ -434,6 +434,10 @@ test.describe('Soundsible Classic Shared-Shell E2E', () => {
     await page.goto('/player/classic.html#/work/work:beethoven-symphony-5');
     await page.getByRole('button', { name: 'Save to library' }).click();
     await expect(page.getByRole('button', { name: 'Remove from library' })).toHaveAttribute('aria-pressed', 'true');
+    // A recording row holds its own ＋, named apart from the work's bookmark.
+    const kleiber = page.getByTestId('interpretation-card-rec:kleiber-5');
+    await kleiber.getByRole('button', { name: 'Save recording to library' }).click();
+    await expect(kleiber.getByRole('button', { name: 'Recording in your library' })).toBeDisabled();
     await page.goto('/player/classic.html#/library');
     await expect(page.getByText('Symphony No. 5 in C minor, Op. 67')).toBeVisible();
 

@@ -82,14 +82,16 @@ export function openWorkMenu(work: ClassicWork, go: Go, opts: { event?: MenuEven
   openContextMenu({ title: workTitle(work), subtitle: workFacts(work), actions }, opts.event);
 }
 
-export function openRecordingMenu(
+/** The commands on a recording: on its rows, its page, and in the player. */
+export function recordingMenuActions(
   work: ClassicWork,
   recording: ClassicRecording,
   go: Go,
-  opts: { event?: MenuEvent; onWorkPage?: boolean; onRecordingPage?: boolean } = {},
-): void {
+  opts: { onWorkPage?: boolean; onRecordingPage?: boolean; inPlayer?: boolean } = {},
+): MenuAction[] {
   const actions: MenuAction[] = [
-    ...queueActions((action) => void performRecording(work, recording, action)),
+    // In the player the recording is already playing; queueing it again is the queue's business.
+    ...(opts.inPlayer ? [] : queueActions((action) => void performRecording(work, recording, action))),
     saveAction(isSaved('recording', recording.id), () => void toggleSaved('recording', { ...recording, work } as ClassicRecording)),
     { icon: menuIcons.playlist(), label: ct('library.addToPlaylist'), onSelect: () => chooseClassicPlaylist(work, recording) },
   ];
@@ -99,6 +101,9 @@ export function openRecordingMenu(
   if (!opts.onWorkPage) {
     actions.push({ icon: menuIcons.album(), label: ct('actions.goToWork'), onSelect: () => go(classicPaths.work(work.id)) });
   }
+  if (work.composer) {
+    actions.push({ icon: menuIcons.artist(), label: ct('actions.goToComposer'), onSelect: () => go(classicPaths.composer(work.composer_id)) });
+  }
   for (const performer of (recording.performers || []).slice(0, 3)) {
     actions.push({
       icon: menuIcons.artist(),
@@ -106,7 +111,20 @@ export function openRecordingMenu(
       onSelect: () => go(classicPaths.performer(performer.id)),
     });
   }
-  openContextMenu({ title: performersLine(recording), subtitle: [workTitle(work), recordingFacts(recording)].filter(Boolean).join(' · '), actions }, opts.event);
+  return actions;
+}
+
+export function openRecordingMenu(
+  work: ClassicWork,
+  recording: ClassicRecording,
+  go: Go,
+  opts: { event?: MenuEvent; onWorkPage?: boolean; onRecordingPage?: boolean } = {},
+): void {
+  openContextMenu({
+    title: performersLine(recording),
+    subtitle: [workTitle(work), recordingFacts(recording)].filter(Boolean).join(' · '),
+    actions: recordingMenuActions(work, recording, go, opts),
+  }, opts.event);
 }
 
 export function openComposerMenu(composer: ClassicComposer, go: Go, opts: { event?: MenuEvent; onComposerPage?: boolean } = {}): void {
