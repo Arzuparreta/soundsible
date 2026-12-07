@@ -14,7 +14,7 @@ from typing import Any, Optional
 
 from shared.audio_files import AudioProcessor
 from shared.classic import parser
-from shared.database import USER_DB_FILENAME, user_db
+from shared.database import USER_DB_FILENAME, SQLiteFile, user_db
 from shared.user_context import require_user_id, user_config_dir
 
 logger = logging.getLogger(__name__)
@@ -54,43 +54,13 @@ def close_classic_library_stores() -> None:
         store.close()
 
 
-class ClassicLibraryStore:
+class ClassicLibraryStore(SQLiteFile):
     """Per-account SQLite store isolated from Soundsible's `library.db`."""
 
-    def __init__(self, db_path: Path):
-        self.db_path = db_path
-        self._lock = threading.RLock()
-        self._conn: Optional[sqlite3.Connection] = None
-        self._initialized = False
+    row_factory = sqlite3.Row
 
-    def _connect(self) -> sqlite3.Connection:
-        with self._lock:
-            if self._conn is not None:
-                return self._conn
-            self.db_path.parent.mkdir(parents=True, exist_ok=True)
-            conn = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
-            conn.row_factory = sqlite3.Row
-            conn.execute("PRAGMA busy_timeout=10000")
-            try:
-                conn.execute("PRAGMA journal_mode=WAL")
-            except sqlite3.OperationalError:
-                pass
-            conn.execute("PRAGMA synchronous=NORMAL")
-            self._conn = conn
-            if not self._initialized:
-                self._init_schema(conn)
-                self._initialized = True
-            return conn
-
-    def close(self) -> None:
-        with self._lock:
-            if self._conn is not None:
-                try:
-                    self._conn.close()
-                except sqlite3.Error:
-                    pass
-                self._conn = None
-            self._initialized = False
+    def _prepare(self, conn: sqlite3.Connection) -> None:
+        self._init_schema(conn)
 
     def _init_schema(self, conn: sqlite3.Connection) -> None:
         conn.executescript(
@@ -155,9 +125,8 @@ class ClassicLibraryStore:
         conn.commit()
 
     def get_preferences(self) -> dict[str, Any]:
-        conn = self._connect()
         prefs = dict(DEFAULT_PREFERENCES)
-        with self._lock:
+        with self._get_connection() as conn:
             rows = conn.execute("SELECT key, value_json FROM classic_preferences").fetchall()
         for row in rows:
             try:
@@ -167,7 +136,6 @@ class ClassicLibraryStore:
         return prefs
 
     def update_preferences(self, patch: dict[str, Any]) -> dict[str, Any]:
-        conn = self._connect()
         current = self.get_preferences()
         if "title_language_mode" in patch:
             mode = str(patch["title_language_mode"] or "").strip().lower()
@@ -175,7 +143,7 @@ class ClassicLibraryStore:
                 current["title_language_mode"] = mode
         if "developer_traces" in patch:
             current["developer_traces"] = bool(patch["developer_traces"])
-        with self._lock, conn:
+        with self._get_connection() as conn:
             for key, value in current.items():
                 conn.execute(
                     "INSERT OR REPLACE INTO classic_preferences (key, value_json) VALUES (?, ?)",
@@ -184,10 +152,9 @@ class ClassicLibraryStore:
         return current
 
     def save_item(self, kind: str, item: dict[str, Any]) -> None:
-        conn = self._connect()
         now = time.time()
         payload = json.dumps(item, ensure_ascii=False)
-        with self._lock, conn:
+        with self._get_connection() as conn:
             if kind == "work":
                 conn.execute(
                     "INSERT OR REPLACE INTO saved_works (work_id, payload_json, saved_at) VALUES (?, ?, ?)",
@@ -220,7 +187,6 @@ class ClassicLibraryStore:
                 raise ValueError(f"Unsupported saved item kind: {kind}")
 
     def remove_item(self, kind: str, item_id: str) -> None:
-        conn = self._connect()
         table_col = {
             "work": ("saved_works", "work_id"),
             "recording": ("saved_recordings", "recording_id"),
@@ -230,12 +196,11 @@ class ClassicLibraryStore:
         if not table_col:
             raise ValueError(f"Unsupported saved item kind: {kind}")
         table, col = table_col
-        with self._lock, conn:
+        with self._get_connection() as conn:
             conn.execute(f"DELETE FROM {table} WHERE {col} = ?", (item_id,))
 
     def list_playlists(self) -> list[dict[str, Any]]:
-        conn = self._connect()
-        with self._lock:
+        with self._get_connection() as conn:
             playlists = conn.execute(
                 "SELECT * FROM classic_playlists ORDER BY updated_at DESC, name ASC"
             ).fetchall()
@@ -271,10 +236,9 @@ class ClassicLibraryStore:
         clean_name = str(name or "").strip()
         if not clean_name:
             raise ValueError("Playlist name is required")
-        conn = self._connect()
         pid = f"cpl:{uuid.uuid4().hex[:12]}"
         now = time.time()
-        with self._lock, conn:
+        with self._get_connection() as conn:
             conn.execute(
                 "INSERT INTO classic_playlists (id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
                 (pid, clean_name, str(description or "").strip(), now, now),
@@ -289,16 +253,14 @@ class ClassicLibraryStore:
         }
 
     def delete_playlist(self, playlist_id: str) -> None:
-        conn = self._connect()
-        with self._lock, conn:
+        with self._get_connection() as conn:
             conn.execute("DELETE FROM classic_playlist_items WHERE playlist_id = ?", (playlist_id,))
             conn.execute("DELETE FROM classic_playlists WHERE id = ?", (playlist_id,))
 
     def add_playlist_item(self, playlist_id: str, item: dict[str, Any]) -> dict[str, Any]:
-        conn = self._connect()
         now = time.time()
         item_id = f"cpli:{uuid.uuid4().hex[:12]}"
-        with self._lock, conn:
+        with self._get_connection() as conn:
             exists = conn.execute(
                 "SELECT 1 FROM classic_playlists WHERE id = ?",
                 (playlist_id,),
@@ -328,8 +290,7 @@ class ClassicLibraryStore:
         return {**item, "item_id": item_id, "position": pos}
 
     def remove_playlist_item(self, playlist_id: str, item_id: str) -> None:
-        conn = self._connect()
-        with self._lock, conn:
+        with self._get_connection() as conn:
             conn.execute(
                 "DELETE FROM classic_playlist_items WHERE playlist_id = ? AND id = ?",
                 (playlist_id, item_id),
@@ -337,8 +298,7 @@ class ClassicLibraryStore:
             conn.execute("UPDATE classic_playlists SET updated_at = ? WHERE id = ?", (time.time(), playlist_id))
 
     def record_history(self, entry: dict[str, Any]) -> None:
-        conn = self._connect()
-        with self._lock, conn:
+        with self._get_connection() as conn:
             conn.execute(
                 """
                 INSERT INTO listening_history (
@@ -364,8 +324,7 @@ class ClassicLibraryStore:
             )
 
     def list_history(self, limit: int = 20) -> list[dict[str, Any]]:
-        conn = self._connect()
-        with self._lock:
+        with self._get_connection() as conn:
             rows = conn.execute(
                 "SELECT * FROM listening_history ORDER BY played_at DESC LIMIT ?",
                 (max(1, min(limit, 100)),),
@@ -385,10 +344,9 @@ class ClassicLibraryStore:
         ]
 
     def get_library_snapshot(self) -> dict[str, Any]:
-        conn = self._connect()
 
         def load_table(sql: str) -> list[dict[str, Any]]:
-            with self._lock:
+            with self._get_connection() as conn:
                 rows = conn.execute(sql).fetchall()
             out: list[dict[str, Any]] = []
             for row in rows:

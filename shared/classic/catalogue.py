@@ -17,6 +17,7 @@ from shared.classic.parser import (
     parse_classical_query,
 )
 from shared.classic.seed_data import EPOCHS, SEED_COMPOSERS, SEED_WORKS
+from shared.database import SQLiteFile
 from shared.providers import musicbrainz, openopus, wikidata
 from shared.runtime import get_data_dir
 from shared.text_utils import collapse_text, fold_text, match_tokens
@@ -116,48 +117,14 @@ def _build_search_text(work: dict[str, Any], composer_name: str = "") -> str:
     return fold_text(" ".join(str(p) for p in parts if p))
 
 
-class ClassicCatalogueStore:
+class ClassicCatalogueStore(SQLiteFile):
     """SQLite store for Classical composers, work trees, performers, and resolution caches."""
 
-    def __init__(self, db_path: Path):
-        self.db_path = db_path
-        self._lock = threading.RLock()
-        self._conn: Optional[sqlite3.Connection] = None
-        self._initialized = False
+    row_factory = sqlite3.Row
 
-    def _connect(self) -> sqlite3.Connection:
-        with self._lock:
-            if self._conn is not None:
-                return self._conn
-            self.db_path.parent.mkdir(parents=True, exist_ok=True)
-            conn = sqlite3.connect(
-                self.db_path,
-                timeout=10.0,
-                check_same_thread=False,
-            )
-            conn.row_factory = sqlite3.Row
-            conn.execute("PRAGMA busy_timeout=10000")
-            try:
-                conn.execute("PRAGMA journal_mode=WAL")
-            except sqlite3.OperationalError:
-                pass
-            conn.execute("PRAGMA synchronous=NORMAL")
-            self._conn = conn
-            if not self._initialized:
-                self._init_schema(conn)
-                self._ensure_seeded(conn)
-                self._initialized = True
-            return conn
-
-    def close(self) -> None:
-        with self._lock:
-            if self._conn is not None:
-                try:
-                    self._conn.close()
-                except sqlite3.Error:
-                    pass
-                self._conn = None
-            self._initialized = False
+    def _prepare(self, conn: sqlite3.Connection) -> None:
+        self._init_schema(conn)
+        self._ensure_seeded(conn)
 
     def _init_schema(self, conn: sqlite3.Connection) -> None:
         conn.executescript(
@@ -391,7 +358,6 @@ class ClassicCatalogueStore:
         popular_only: bool = False,
         limit: int = 100,
     ) -> list[dict[str, Any]]:
-        conn = self._connect()
         clauses: list[str] = []
         params: list[Any] = []
         if epoch:
@@ -402,7 +368,7 @@ class ClassicCatalogueStore:
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         sql = f"SELECT * FROM composers {where} ORDER BY recommended DESC, popular DESC, name ASC LIMIT ?"
         params.append(max(1, min(limit, 500)))
-        with self._lock:
+        with self._get_connection() as conn:
             rows = conn.execute(sql, params).fetchall()
         items = [self._row_to_composer(r) for r in rows]
         if query:
@@ -425,7 +391,6 @@ class ClassicCatalogueStore:
         prefer_original: bool = False,
         limit: int = 100,
     ) -> list[dict[str, Any]]:
-        conn = self._connect()
         clauses: list[str] = []
         params: list[Any] = []
         if composer_id:
@@ -451,7 +416,7 @@ class ClassicCatalogueStore:
             f"{where} ORDER BY w.recommended DESC, w.popular DESC, w.year ASC, w.title ASC LIMIT ?"
         )
         params.append(max(1, min(limit, 500)))
-        with self._lock:
+        with self._get_connection() as conn:
             rows = conn.execute(sql, params).fetchall()
         out: list[dict[str, Any]] = []
         for r in rows:
@@ -472,10 +437,9 @@ class ClassicCatalogueStore:
         return out
 
     def upsert_composer(self, composer: dict[str, Any]) -> dict[str, Any]:
-        conn = self._connect()
         now = time.time()
         cid = str(composer["id"])
-        with self._lock, conn:
+        with self._get_connection() as conn:
             conn.execute(
                 """
                 INSERT INTO composers (
@@ -520,11 +484,10 @@ class ClassicCatalogueStore:
         return self._row_to_composer(row)
 
     def upsert_work(self, work: dict[str, Any], composer_name: str = "") -> dict[str, Any]:
-        conn = self._connect()
         now = time.time()
         wid = str(work["id"])
         search_text = _build_search_text(work, composer_name)
-        with self._lock, conn:
+        with self._get_connection() as conn:
             conn.execute(
                 """
                 INSERT INTO works (
@@ -587,9 +550,8 @@ class ClassicCatalogueStore:
         live_fallback: bool = True,
         enrich_wikidata: bool = False,
     ) -> Optional[dict[str, Any]]:
-        conn = self._connect()
         clean = str(composer_id or "").strip()
-        with self._lock:
+        with self._get_connection() as conn:
             row = conn.execute(
                 "SELECT * FROM composers WHERE id = ? OR mbid = ? LIMIT 1",
                 (clean, clean),
@@ -621,9 +583,8 @@ class ClassicCatalogueStore:
         prefer_original: bool = False,
         live_fallback: bool = True,
     ) -> Optional[dict[str, Any]]:
-        conn = self._connect()
         clean = str(work_id or "").strip()
-        with self._lock:
+        with self._get_connection() as conn:
             row = conn.execute(
                 "SELECT * FROM works WHERE id = ? OR mbid = ? LIMIT 1",
                 (clean, clean),
@@ -765,7 +726,6 @@ class ClassicCatalogueStore:
         limit: int = 30,
     ) -> dict[str, Any]:
         parsed = parse_classical_query(query)
-        conn = self._connect()
         if not parsed.raw:
             return {"query": "", "parsed": parsed.to_dict(), "composers": [], "works": [], "performers": []}
 
@@ -780,7 +740,7 @@ class ClassicCatalogueStore:
             except Exception as exc:
                 logger.debug("Live MusicBrainz search skipped for %r: %s", parsed.raw, exc)
 
-        with self._lock:
+        with self._get_connection() as conn:
             composer_rows = conn.execute("SELECT * FROM composers").fetchall()
             work_rows = conn.execute("SELECT * FROM works").fetchall()
             perf_rows = conn.execute("SELECT * FROM performers").fetchall()
@@ -933,13 +893,12 @@ class ClassicCatalogueStore:
         }
 
     def upsert_performer(self, performer: dict[str, Any]) -> dict[str, Any]:
-        conn = self._connect()
         pid = str(performer["id"])
         meta = {
             k: v for k, v in performer.items()
             if k not in {"id", "name", "role", "instrument"}
         }
-        with self._lock, conn:
+        with self._get_connection() as conn:
             conn.execute(
                 """
                 INSERT INTO performers (id, name, role, instrument, metadata_json, updated_at)
@@ -964,8 +923,7 @@ class ClassicCatalogueStore:
         return self._row_to_performer(row)
 
     def get_performer(self, performer_id: str) -> Optional[dict[str, Any]]:
-        conn = self._connect()
-        with self._lock:
+        with self._get_connection() as conn:
             row = conn.execute(
                 "SELECT * FROM performers WHERE id = ? LIMIT 1",
                 (performer_id,),
@@ -991,8 +949,7 @@ class ClassicCatalogueStore:
         return {**perf, "appearances": appearances}
 
     def get_cached_interpretations(self, work_id: str, *, max_age_sec: float = 86400.0) -> Optional[dict[str, Any]]:
-        conn = self._connect()
-        with self._lock:
+        with self._get_connection() as conn:
             row = conn.execute(
                 "SELECT payload_json, fetched_at FROM interpretations_cache WHERE work_id = ?",
                 (work_id,),
@@ -1007,8 +964,7 @@ class ClassicCatalogueStore:
             return None
 
     def set_cached_interpretations(self, work_id: str, payload: dict[str, Any]) -> None:
-        conn = self._connect()
-        with self._lock, conn:
+        with self._get_connection() as conn:
             conn.execute(
                 """
                 INSERT OR REPLACE INTO interpretations_cache (work_id, payload_json, fetched_at)
@@ -1018,8 +974,7 @@ class ClassicCatalogueStore:
             )
 
     def find_cached_recording(self, recording_id: str) -> Optional[tuple[str, dict[str, Any]]]:
-        conn = self._connect()
-        with self._lock:
+        with self._get_connection() as conn:
             rows = conn.execute("SELECT work_id, payload_json FROM interpretations_cache").fetchall()
         for row in rows:
             try:
@@ -1032,9 +987,8 @@ class ClassicCatalogueStore:
         return None
 
     def get_release_resolution(self, recording_id: str, release_id: Optional[str] = None) -> Optional[dict[str, Any]]:
-        conn = self._connect()
         key = f"{recording_id}:{release_id or 'primary'}"
-        with self._lock:
+        with self._get_connection() as conn:
             row = conn.execute(
                 "SELECT payload_json FROM release_resolution_cache WHERE cache_key = ?",
                 (key,),
@@ -1054,9 +1008,8 @@ class ClassicCatalogueStore:
     def get_recording_statuses(self, recording_ids: list[str]) -> dict[str, dict[str, Any]]:
         if not recording_ids:
             return {}
-        conn = self._connect()
         placeholders = ",".join("?" for _ in recording_ids)
-        with self._lock:
+        with self._get_connection() as conn:
             rows = conn.execute(
                 f"SELECT recording_id, status, payload_json, resolved_at FROM release_resolution_cache "
                 f"WHERE recording_id IN ({placeholders}) ORDER BY resolved_at DESC",
@@ -1088,9 +1041,8 @@ class ClassicCatalogueStore:
         payload: dict[str, Any],
         release_id: Optional[str] = None,
     ) -> None:
-        conn = self._connect()
         key = f"{recording_id}:{release_id or 'primary'}"
-        with self._lock, conn:
+        with self._get_connection() as conn:
             conn.execute(
                 """
                 INSERT OR REPLACE INTO release_resolution_cache (
@@ -1109,8 +1061,7 @@ class ClassicCatalogueStore:
             )
 
     def save_trace(self, trace: dict[str, Any]) -> None:
-        conn = self._connect()
-        with self._lock, conn:
+        with self._get_connection() as conn:
             conn.execute(
                 """
                 INSERT OR REPLACE INTO resolution_traces (
@@ -1144,7 +1095,6 @@ class ClassicCatalogueStore:
         recording_id: Optional[str] = None,
         limit: int = 50,
     ) -> list[dict[str, Any]]:
-        conn = self._connect()
         clauses: list[str] = []
         params: list[Any] = []
         if work_id:
@@ -1156,7 +1106,7 @@ class ClassicCatalogueStore:
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         sql = f"SELECT payload_json FROM resolution_traces {where} ORDER BY created_at DESC LIMIT ?"
         params.append(max(1, min(limit, 200)))
-        with self._lock:
+        with self._get_connection() as conn:
             rows = conn.execute(sql, params).fetchall()
         out: list[dict[str, Any]] = []
         for r in rows:
@@ -1167,8 +1117,7 @@ class ClassicCatalogueStore:
         return out
 
     def get_trace(self, trace_id: str) -> Optional[dict[str, Any]]:
-        conn = self._connect()
-        with self._lock:
+        with self._get_connection() as conn:
             row = conn.execute(
                 "SELECT payload_json FROM resolution_traces WHERE trace_id = ? LIMIT 1",
                 (trace_id,),
