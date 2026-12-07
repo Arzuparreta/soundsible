@@ -197,7 +197,7 @@ both fixed in `scripts/android_fixture.py`:
   cooperative, that held the hub for over 15 s during
   `DeviceDjSessionTest` (a 4 s `faulthandler` dump, run `45098884678`, showed
   `beat_model.logits` on the main thread). Production measures in the
-  `shared.dj.worker` child; the fixture now does too.
+  `shared.main.dj.worker` child; the fixture now does too.
 
 With all three changes no fixture engine stalled 4 s or more in any shard
 (run `45100627331`, temporary `faulthandler` watchdog), and every shard passed.

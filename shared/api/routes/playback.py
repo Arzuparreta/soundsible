@@ -639,7 +639,7 @@ def preview_prefetch():
         preview_streams.invalidate(vid)
         return preview_streams.resolve(api["get_downloader"], vid, skip_fast_path=True)
 
-    from shared.dj.session import scoped
+    from shared.work_scope import scoped
     def enqueue():
         from shared import work
         allowed = getattr(work.current(), "preview_keys", None)
@@ -662,7 +662,7 @@ def preview_prefetch():
 @require_scope(SCOPE_PLAYBACK_CONTROL, allow_trusted_network=True)
 @rate_limit("preview_interest", limit=120, window_sec=60)
 def preview_interest():
-    from shared.dj.session import scoped
+    from shared.work_scope import scoped
     from shared import work
     @scoped
     def update():
@@ -693,7 +693,7 @@ def preview_status():
         return jsonify({"error": "video_ids must be a list"}), 400
     video_ids = [str(v) for v in raw_ids if validate_youtube_video_id(str(v))][:8]
     if request.headers.get("X-Soundsible-Work"):
-        from shared.dj.session import scoped
+        from shared.work_scope import scoped
         return scoped(lambda: _preview_status_body(video_ids))()
     return _preview_status_body(video_ids)
 

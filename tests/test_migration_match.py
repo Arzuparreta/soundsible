@@ -1,14 +1,14 @@
 """Unit tests for migration parsers and matching (no Flask)."""
 
-from shared.migration.match import (
+from shared.main.migration.match import (
     AUTO_ACCEPT_THRESHOLD,
     CONFIRM_THRESHOLD,
     match_sources_to_library,
     migration_stats,
     track_match_score,
 )
-from shared.migration.models import SourceTrack
-from shared.migration.parsers import ParseError, parse_apple_music_csv, parse_export, parse_spotify_json
+from shared.main.migration.models import SourceTrack
+from shared.main.migration.parsers import ParseError, parse_apple_music_csv, parse_export, parse_spotify_json
 from shared.models import Track
 
 

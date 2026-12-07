@@ -8,10 +8,10 @@ import numpy as np
 import pytest
 
 from docs.internal.dj.key_probe import cadence
-from shared.dj import features as dj_features
-from shared.dj import store as dj_store
-from shared.dj import transitions as dj_transitions
-from shared import dj_engine as dj
+from shared.main.dj import features as dj_features
+from shared.main.dj import store as dj_store
+from shared.main.dj import transitions as dj_transitions
+from shared.main import dj_engine as dj
 from shared.ffmpeg_runtime import ffmpeg_executable
 
 

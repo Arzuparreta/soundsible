@@ -47,9 +47,10 @@ export function startupScreen(): Plugin {
       order: 'post',
       handler(html) {
         if (!html.includes('<!-- soundsible:boot-screen -->')) {
-          return html.includes('<!-- soundsible:tv-boot-colors -->')
-            ? html.replace('<!-- soundsible:tv-boot-colors -->', `<script>${tvColorBootScript()}</script>`)
-            : html;
+          if (html.includes('<!-- soundsible:tv-boot-colors -->')) {
+            return html.replace('<!-- soundsible:tv-boot-colors -->', `<script>${tvColorBootScript()}</script>`);
+          }
+          return html;
         }
         let styles = 0;
         // Vite emits these links after transforming the entry module. Fetch at

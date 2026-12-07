@@ -139,7 +139,7 @@ These experiments do not justify additional product complexity.
 ## Server benchmarks
 
 The reference is commit `f597171`; comparison processes execute its trusted
-`shared/dj_engine.py` directly against the same installed dependencies and current
+`shared/main/dj_engine.py` directly against the same installed dependencies and current
 shared helpers; this isolates the analysis change rather than checking out a
 second complete server. Fresh processes prevent allocator high-water
 marks from leaking between runs. Synthetic PCM and temporary WAVs do not touch

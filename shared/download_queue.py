@@ -212,7 +212,7 @@ def parse_intake_item(item: dict) -> tuple[dict | None, str | None]:
         if not enclosure_url:
             return None, "Missing enclosure_url"
         try:
-            from shared.podcast_rss import assert_safe_http_url
+            from shared.url_utils import assert_safe_http_url
 
             assert_safe_http_url(enclosure_url)
         except ValueError as e:

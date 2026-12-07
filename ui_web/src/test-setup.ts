@@ -1,6 +1,14 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach } from 'vitest';
 import { cleanup } from '@solidjs/testing-library';
+import * as i18n from './lib/i18n';
+import { mainProductStrings } from './main/i18n';
+import { tvProductStrings } from './tv/i18n';
+
+if (typeof i18n.registerProductStrings === 'function') {
+  i18n.registerProductStrings(mainProductStrings);
+  i18n.registerProductStrings(tvProductStrings);
+}
 
 // jsdom in this environment doesn't expose localStorage, but several modules
 // read it at import time (persisted browse preferences). Provide a minimal

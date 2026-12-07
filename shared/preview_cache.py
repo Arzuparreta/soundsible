@@ -623,12 +623,9 @@ class CacheWriter:
             enforce_cache_limit()
             # Every acquisition path (playback, web/native prefetch, DJ cohort)
             # publishes analysis as soon as complete validated bytes exist.
-            try:
-                from shared.dj.session import preview_ready
+            from shared import product_hooks
 
-                preview_ready(self.video_id, target)
-            except Exception:
-                logger.debug("[PreviewCache] Could not queue DJ analysis", exc_info=True)
+            product_hooks.preview_ready(self.video_id, target)
             return True
         except OSError as e:
             logger.warning("[PreviewCache] Commit failed for %s: %s", self.video_id, e)

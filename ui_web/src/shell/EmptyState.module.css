@@ -1,0 +1,102 @@
+.state {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-md);
+  width: min(100% - calc(var(--gutter) * 2), 520px);
+  margin: var(--space-2xl) auto;
+  padding: clamp(28px, 7vw, 48px) var(--space-xl);
+  color: var(--ink-secondary);
+  text-align: center;
+  background:
+    radial-gradient(circle at 50% 0, var(--accent-faint), transparent 68%),
+    color-mix(in srgb, var(--bg-raised) 58%, transparent);
+  border: 1px solid var(--hairline-soft);
+  border-radius: var(--radius-lg);
+}
+
+.compact {
+  width: 100%;
+  margin: var(--space-lg) auto;
+  padding: var(--space-xl) var(--space-lg);
+  background: transparent;
+  border-color: transparent;
+}
+
+.glyph {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  width: 42px;
+  height: 42px;
+  padding: 12px;
+  color: var(--ink-tertiary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-1);
+}
+
+.glyph i {
+  width: 3px;
+  min-height: 6px;
+  background: currentColor;
+  border-radius: var(--radius-full);
+}
+
+.glyph i:nth-child(2) {
+  height: 15px;
+}
+
+.glyph i:nth-child(3) {
+  height: 10px;
+}
+
+.copy {
+  max-width: 42ch;
+  font-size: var(--text-body);
+  line-height: var(--lh-normal);
+}
+
+.copy :where(p) {
+  margin: 0;
+}
+
+.danger .glyph {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 8%, var(--bg-elevated));
+  border-color: color-mix(in srgb, var(--danger) 24%, var(--hairline));
+}
+
+/* Mobile empty states should leave room for the thing the user came to do.
+   They remain intentional, but read as quiet inline guidance instead of a
+   second card nested inside every view. */
+@media (max-width: 1023px) {
+  .state {
+    gap: var(--space-sm);
+    width: auto;
+    margin: var(--space-xl) var(--gutter);
+    padding: var(--space-lg) var(--space-md);
+    background: transparent;
+    border-color: transparent;
+    border-radius: 0;
+  }
+
+  .compact {
+    margin-block: var(--space-md);
+    padding-block: var(--space-md);
+  }
+
+  .glyph {
+    width: 32px;
+    height: 32px;
+    padding: 9px;
+    box-shadow: none;
+  }
+
+  .copy {
+    font-size: var(--text-label);
+  }
+}
+
+.retry { margin-inline-start: var(--space-sm); }

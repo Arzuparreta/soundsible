@@ -164,7 +164,7 @@ jobs:
               - 'soundsible_engine.py'
               - 'setup_tool/**'
               - 'shared/version.py'
-              - 'shared/dj/weights.py'
+              - 'shared/main/dj/weights.py'
               - 'shared/runtime*.py'
               - 'shared/artwork_*.py'
               - 'shared/process_runner.py'
@@ -174,7 +174,7 @@ jobs:
               - 'shared/engine_start.py'
               - 'shared/desktop_*.py'
               - 'shared/library_repair.py'
-              - 'shared/dj/worker.py'
+              - 'shared/main/dj/worker.py'
               - 'shared/downloader/settings.py'
               - 'shared/user_context.py'
               - 'scripts/fetch_dj_model.py'
@@ -307,12 +307,12 @@ jobs:
           nproc
           grep -m1 'model name' /proc/cpuinfo
       # The Auto DJ beat model (84 MB release asset, SHA-256 in
-      # shared/dj/weights.py); the analyser tests run the real network.
+      # shared/main/dj/weights.py); the analyser tests run the real network.
       - name: Restore DJ beat model
         uses: actions/cache@v6.1.0
         with:
           path: models
-          key: dj-model-${{ hashFiles('shared/dj/weights.py') }}
+          key: dj-model-${{ hashFiles('shared/main/dj/weights.py') }}
       - name: Fetch DJ beat model
         run: python scripts/fetch_dj_model.py
       - name: Phase 1 gates (pytest + coverage)

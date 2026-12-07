@@ -1,7 +1,14 @@
 import { createSignal } from 'solid-js';
-import { en, type Dict } from './i18n/en';
+import { en as shellEn, type ShellDict } from './i18n/shell/en';
 
 export type Locale = 'en' | 'es' | 'zh' | 'fr';
+type StringTree = Record<string, unknown>;
+
+export interface ProductStringCatalog {
+  id: string;
+  en: StringTree;
+  loaders?: Partial<Record<Exclude<Locale, 'en'>, () => Promise<StringTree>>>;
+}
 
 /** Locales offered in Settings, each with its own-language label so the picker
  * stays legible regardless of the active language. */
@@ -13,39 +20,121 @@ export const LOCALES: { code: Locale; label: string; native: string }[] = [
 ];
 
 /**
- * `en` ships in the entry chunk because it is the fallback and the source of
- * the `Dict` type; the other three are fetched when they are first selected.
- * All four together were ~150 KB of the bundle, of which any one session reads
- * at most a quarter.
+ * Only the shared shell English strings ship in the initial login bundle.
+ * Shell locale chunks and product-specific string catalogs load on demand.
  */
-const loaders: Record<Exclude<Locale, 'en'>, () => Promise<Dict>> = {
-  es: () => import('./i18n/es').then((m) => m.es),
-  zh: () => import('./i18n/zh').then((m) => m.zh),
-  fr: () => import('./i18n/fr').then((m) => m.fr),
+const shellLoaders: Record<Exclude<Locale, 'en'>, () => Promise<ShellDict>> = {
+  es: () => import('./i18n/shell/es').then((m) => m.es),
+  zh: () => import('./i18n/shell/zh').then((m) => m.zh),
+  fr: () => import('./i18n/shell/fr').then((m) => m.fr),
 };
 
-// Read by `t()`, so a dictionary arriving re-renders whatever displayed the
-// English fallback in the meantime.
-const [dictionaries, setDictionaries] = createSignal<Partial<Record<Locale, Dict>>>({ en });
+const registeredProducts = new Map<string, ProductStringCatalog>();
+const shellLocaleCache = new Map<Locale, StringTree>([['en', shellEn]]);
+const productLocaleCache = new Map<string, Partial<Record<Locale, StringTree>>>();
+
+function isPlainObject(value: unknown): value is StringTree {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function mergeTrees(base: StringTree, overlay: StringTree): StringTree {
+  const out: StringTree = { ...base };
+  for (const [key, val] of Object.entries(overlay)) {
+    const prev = out[key];
+    out[key] = isPlainObject(prev) && isPlainObject(val) ? mergeTrees(prev, val) : val;
+  }
+  return out;
+}
+
+function buildCombinedLocale(l: Locale): StringTree {
+  let combined = shellLocaleCache.get(l) ?? shellEn;
+  for (const [id, catalog] of registeredProducts) {
+    const overlay = l === 'en' ? catalog.en : (productLocaleCache.get(id)?.[l] ?? catalog.en);
+    combined = mergeTrees(combined, overlay);
+  }
+  return combined;
+}
+
+// Read by `t()`, so a dictionary arriving or product registering re-renders
+// whatever displayed fallback strings in the meantime.
+const [dictionaries, setDictionaries] = createSignal<Partial<Record<Locale, StringTree>>>({ en: shellEn });
+
+function rebuildLocale(l: Locale): void {
+  const combined = buildCombinedLocale(l);
+  setDictionaries((previous) => ({ ...previous, [l]: combined }));
+}
+
+/**
+ * Register a product-specific string catalog (`main` or `classic`) so shared `t()`
+ * and `tEn()` resolve product keys without shipping unused product strings in other builds.
+ */
+export function registerProductStrings(catalog: ProductStringCatalog): void {
+  registeredProducts.set(catalog.id, catalog);
+  if (!productLocaleCache.has(catalog.id)) {
+    productLocaleCache.set(catalog.id, { en: catalog.en });
+  } else {
+    productLocaleCache.get(catalog.id)!.en = catalog.en;
+  }
+  rebuildLocale('en');
+  for (const cachedLocale of shellLocaleCache.keys()) {
+    if (cachedLocale !== 'en') rebuildLocale(cachedLocale);
+  }
+  const active = current();
+  if (active !== 'en') void loadDictionary(active);
+}
 
 const pending = new Map<Locale, Promise<void>>();
 
-/** Fetch a locale's dictionary if it isn't loaded yet. Resolves when usable. */
+function hasAllChunksFor(l: Locale): boolean {
+  if (l === 'en') return true;
+  if (!shellLocaleCache.has(l)) return false;
+  for (const [id, catalog] of registeredProducts) {
+    if (catalog.loaders?.[l] && !productLocaleCache.get(id)?.[l]) return false;
+  }
+  return Boolean(dictionaries()[l]);
+}
+
+/** Fetch a locale's shell + registered product dictionaries if missing. Resolves when usable. */
 function loadDictionary(l: Locale): Promise<void> {
-  if (l === 'en' || dictionaries()[l]) return Promise.resolve();
+  if (l === 'en' || hasAllChunksFor(l)) return Promise.resolve();
   const inFlight = pending.get(l);
   if (inFlight) return inFlight;
 
-  const task = loaders[l as Exclude<Locale, 'en'>]()
-    .then((dict) => {
-      setDictionaries((previous) => ({ ...previous, [l]: dict }));
+  const jobs: Promise<void>[] = [];
+  if (!shellLocaleCache.has(l)) {
+    jobs.push(
+      shellLoaders[l]().then((dict) => {
+        shellLocaleCache.set(l, dict);
+      }),
+    );
+  }
+  for (const [id, catalog] of registeredProducts) {
+    const loader = catalog.loaders?.[l];
+    if (loader && !productLocaleCache.get(id)?.[l]) {
+      jobs.push(
+        loader().then((dict) => {
+          const entry = productLocaleCache.get(id) ?? { en: catalog.en };
+          entry[l] = dict;
+          productLocaleCache.set(id, entry);
+        }),
+      );
+    }
+  }
+
+  const task = Promise.all(jobs)
+    .then(() => {
+      rebuildLocale(l);
     })
     .catch(() => {
-      // A failed chunk fetch leaves the English fallback in place rather than
+      // A failed chunk fetch leaves any loaded fallback in place rather than
       // blanking the interface.
+      if (shellLocaleCache.has(l)) rebuildLocale(l);
     })
     .finally(() => {
       pending.delete(l);
+      if (!hasAllChunksFor(l) && l === current()) {
+        // A product registered while the chunk fetch was in flight.
+      }
     });
   pending.set(l, task);
   return task;
@@ -104,11 +193,11 @@ export function setLocale(l: Locale): Promise<void> {
   return loadDictionary(l);
 }
 
-function resolve(dict: Dict, path: string): string {
+function resolve(dict: StringTree, path: string): string {
   let node: unknown = dict;
   for (const part of path.split('.')) {
-    if (node && typeof node === 'object' && part in (node as Record<string, unknown>)) {
-      node = (node as Record<string, unknown>)[part];
+    if (node && typeof node === 'object' && part in (node as StringTree)) {
+      node = (node as StringTree)[part];
     } else {
       return path;
     }
@@ -129,7 +218,7 @@ function interpolate(template: string, params?: Record<string, string | number>)
  * re-runs when the locale changes. Falls back to the key itself if missing.
  */
 export function t(key: string, params?: Record<string, string | number>): string {
-  const dict = dictionaries()[current()] ?? en;
+  const dict = dictionaries()[current()] ?? dictionaries().en ?? shellEn;
   return interpolate(resolve(dict, key), params);
 }
 
@@ -139,5 +228,5 @@ export function t(key: string, params?: Record<string, string | number>): string
  * still find their setting. English ships in the entry chunk, so this is free.
  */
 export function tEn(key: string, params?: Record<string, string | number>): string {
-  return interpolate(resolve(en, key), params);
+  return interpolate(resolve(dictionaries().en ?? shellEn, key), params);
 }

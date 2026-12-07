@@ -1,0 +1,30 @@
+.title {
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: var(--fw-semibold);
+}
+
+.candidateTitle {
+  font-size: var(--text-label);
+  font-weight: var(--fw-medium);
+}
+
+.caption {
+  font-size: var(--text-caption);
+  color: var(--ink-secondary);
+}
+
+.choiceTitle {
+  font-size: var(--text-label);
+  font-weight: var(--fw-semibold);
+}
+
+.warning {
+  font-size: var(--text-caption);
+  color: var(--warning);
+}
+
+.empty {
+  font-size: var(--text-caption);
+  color: var(--ink-tertiary);
+}

@@ -4,7 +4,8 @@ import '../boot/fonts';
 import '../styles/tokens.css';
 import './styles/tokens.css';
 import { Control } from '../design/Control';
-import { initLocale, t } from '../lib/i18n';
+import { initLocale, registerProductStrings, t } from '../lib/i18n';
+import { tvProductStrings } from './i18n';
 import {
   installSessionGuard,
   ready,
@@ -29,6 +30,7 @@ declare global {
 document.documentElement.dataset.surface = 'tv';
 document.documentElement.dataset.theme = 'dark';
 
+registerProductStrings(tvProductStrings);
 void initLocale();
 installSessionGuard();
 const stopSessionRecovery = recoverSession();

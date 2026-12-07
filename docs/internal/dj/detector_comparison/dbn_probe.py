@@ -2,7 +2,7 @@
 
 Reads the activations retained by `beatthis-<checkpoint>-direct` and the
 events of `beatthis-<checkpoint>-dbn` (madmom 0.16.1 decoding the same
-network output) and decodes the activations with `shared.dj.dbn`. Runs in the
+network output) and decodes the activations with `shared.main.dj.dbn`. Runs in the
 engine environment: no madmom, no SciPy.
 
   python -I docs/internal/dj/detector_comparison/dbn_probe.py ROOT/results OUTPUT.json
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 
 import numpy as np  # noqa: E402
-from shared.dj import dbn  # noqa: E402
+from shared.main.dj import dbn  # noqa: E402
 
 
 def compare(results: Path, checkpoint: str):

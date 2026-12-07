@@ -51,7 +51,7 @@ LAG = 4             # frames: an attack rises over 11.6 ms; noise does not keep 
 BINS = 128          # phase bins per beat cycle
 STRETCH_BEATS, HOP_BEATS = 16, 4
 SPAN_BEATS = 64     # a 16-bar overlap at four beats a bar
-# The analyser's windows (shared/dj/store.py); songs up to 480 s are read whole.
+# The analyser's windows (shared/main/dj/store.py); songs up to 480 s are read whole.
 WINDOWED_ABOVE, HEAD, TAIL = 480.0, 90.0, 120.0
 
 
@@ -229,7 +229,7 @@ def synthetic(analyser: bool) -> list[dict]:
 
 
 def _analyser_confidence(signal: np.ndarray, seconds: float) -> float | None:
-    from shared.dj import store
+    from shared.main.dj import store
 
     pcm = (signal / np.abs(signal).max() * 0.8 * 32767).astype('<i2')
     with tempfile.TemporaryDirectory() as folder:
@@ -280,7 +280,7 @@ def _measure_song(job) -> dict | None:
 
 
 def _stamps(music: Path | None, previews: Path | None) -> dict[str, str]:
-    """source_stamp → file, as shared/dj/store.py writes it (size:mtime_ns, or size:revision for previews)."""
+    """source_stamp → file, as shared/main/dj/store.py writes it (size:mtime_ns, or size:revision for previews)."""
     stamps = {}
     if music:
         for folder, _, names in os.walk(music):
@@ -314,7 +314,7 @@ def _quantiles(values: list[float]) -> dict:
 
 
 def library(analysis_db: Path, music: Path | None, previews: Path | None, workers: int) -> dict:
-    from shared.dj.contracts import ANALYSER_VERSION
+    from shared.main.dj.contracts import ANALYSER_VERSION
 
     stamps = _stamps(music, previews)
     uri = analysis_db.expanduser().resolve().as_uri() + '?mode=ro'
@@ -352,7 +352,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='mode', required=True)
     synth = sub.add_parser('synthetic')
-    synth.add_argument('--analyser', action='store_true', help='also run shared.dj.store on each signal')
+    synth.add_argument('--analyser', action='store_true', help='also run shared.main.dj.store on each signal')
     lib = sub.add_parser('library')
     lib.add_argument('--analysis', type=Path, required=True)
     lib.add_argument('--music', type=Path)

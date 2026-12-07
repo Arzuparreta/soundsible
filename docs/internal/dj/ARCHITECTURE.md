@@ -1,7 +1,7 @@
 # DJ responsibilities after the P12 infrastructure
 
 P11 extracted `ad59b838` without changing measurements, orders or plans. The public
-entry point is still `shared/dj_engine.py`: it re-exports the functions,
+entry point is still `shared/main/dj_engine.py`: it re-exports the functions,
 without copies of the cache or job state. P12 added local metric
 measurements and execution validation ([P12](P12.md)). P12-b replaces its beat
 and metre detector with the one chosen in the [P12-a comparison](DETECTOR_COMPARISON.md):
@@ -10,7 +10,7 @@ experimental adapters remain outside these production owners.
 
 ## Owners and dependencies
 
-All the musical modules are in `shared/dj/`. Only `store` accesses disk,
+All the musical modules are in `shared/main/dj/`. Only `store` accesses disk,
 SQLite, FFmpeg, runtime and jobs, and only `weights` accesses the model weights and
 their download. The pure modules can be imported without loading
 storage or Flask; a test checks this in another process.
@@ -31,12 +31,12 @@ storage or Flask; a test checks this in another process.
 | `timing` | Local period and metre, half/double beat equivalence, drift and beatmatch admission | `contracts` |
 | `transitions` | Single `plan_transition`: compatibility, technique, cues, speed and echo | `timing`, `features` (note names), `contracts` |
 | `routes` | Continuity, legacy route, arrival at requests, gap choice and repair between anchors | `transitions`, `timing`, `contracts` |
-| `shared/dj_pool.py` | Admission of bridges within the fixed set before querying the cache | `transitions`, `timing` |
+| `shared/main/dj_pool.py` | Admission of bridges within the fixed set before querying the cache | `transitions`, `timing` |
 | `session` | HTTP demand of the session: epochs, cancellable requests and actually accepted route | `shared/work`, `store`; adaptation towards `auto_mode` |
 | `shared/work.py` | Bounded jobs shared per resource, interests, cancellation and expiry | Runtime and account context |
 | `shared/related_work.py` | One extraction and cache write of related tracks per seed for DJ and Discover | `shared/work`, database |
 | `shared/preview_cache.py` | Shared complete bytes, acquisition with demand; on completion, it notifies only the DJs that still need them | `session` → `store`, `shared/work` |
-| `shared/api/routes/auto_mode.py` | Sources, references, session, acquisition, calls to pure policies and HTTP adaptation | Facade, `routes`, `contracts`, `dj_pool` |
+| `shared/main/routes/auto_mode.py` | Sources, references, session, acquisition, calls to pure policies and HTTP adaptation | Facade, `routes`, `contracts`, `dj_pool` |
 
 There are no storage imports from the pure modules and no dependencies going
 back from the planner towards HTTP. The endpoints no longer contain the
@@ -195,7 +195,7 @@ the organization and the boundaries.
 
 Since 2026-10-28 the engine does not decode, does not run ONNX Runtime and does not do
 DSP with NumPy. `store.start_analysis_process()` (called when the API starts)
-makes each measurement go to `shared/dj/worker.py`, a child process without
+makes each measurement go to `shared/main/dj/worker.py`, a child process without
 gevent that measures one song at a time with OpenBLAS on one thread. The engine keeps
 SQLite, identities, queue and priorities; it waits for the response without blocking its
 loop. The acquisition queue has one job, because the process measures one

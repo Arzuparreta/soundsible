@@ -1,6 +1,6 @@
 """Download and verify the DJ beat model into `models/`, for images, desktop builds and CI.
 
-The URL, size and SHA-256 are read from `shared/dj/weights.py` without
+The URL, size and SHA-256 are read from `shared/main/dj/weights.py` without
 importing the engine, so a Docker build stage or a bare CI step can run it.
 An existing file that already matches is kept.
 
@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def constants() -> dict[str, object]:
-    tree = ast.parse((ROOT / "shared" / "dj" / "weights.py").read_text(encoding="utf-8"))
+    tree = ast.parse((ROOT / "shared" / "main" / "dj" / "weights.py").read_text(encoding="utf-8"))
     values: dict[str, object] = {}
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):

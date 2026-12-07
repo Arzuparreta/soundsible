@@ -83,7 +83,7 @@ to refresh, and repeated metadata tuples can hit an already warm cache.
 
 | Measurement | Access route | Interpretation |
 | --- | --- | --- |
-| LRCLIB | Production `shared/lyrics.py`, structured `/api/search`, optional Deezer metadata retry | Current behavior, including confidence-based misses. This is not a census of everything stored in LRCLIB. |
+| LRCLIB | Production `shared/main/lyrics.py`, structured `/api/search`, optional Deezer metadata retry | Current behavior, including confidence-based misses. This is not a census of everything stored in LRCLIB. |
 | lrc.red | Existing ISRC, or documented `/search.json`; then `/s/{isrc}.song.json` | The combined JSON provides original TTML in `source`, recording metadata and optional `byModel` in one download. Its payload can be larger than raw `.ttml`. Only the first search page is considered; pagination is recorded. |
 | Better Lyrics TTML | `/getLyrics` | Public unauthenticated access, not the extension's privileged proxy. |
 | Better Lyrics QQ | `/qq/getLyrics` | QRC, sometimes plain LRC / instrumental notices. Live authentication behavior takes precedence over the documentation. |
@@ -222,7 +222,7 @@ No provider was enabled or changed in Soundsible. A product integration should h
 
 ## Follow-up: the LRCLIB → lrc.red integration
 
-The recommendation is implemented as resolver `v6` in `shared/lyrics.py`. LRCLIB
+The recommendation is implemented as resolver `v6` in `shared/main/lyrics.py`. LRCLIB
 is asked as before. lrc.red is asked once when LRCLIB's answer has no timed
 lines that fit the recording: nothing found, plain text only, an instrumental
 flag, lines timed against another length (or starting after the audio ends),

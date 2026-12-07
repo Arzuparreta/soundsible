@@ -52,7 +52,7 @@ hiddenimports.extend(
     ]
 )
 
-# `shared.dj.weights.bundled_path()` reads `models/` beside the bundle root;
+# `shared.main.dj.weights.bundled_path()` reads `models/` beside the bundle root;
 # build-sidecar.sh fetches and verifies the file first.
 DJ_MODEL = REPO_ROOT / "models" / "beat_this-final0.onnx"
 if not DJ_MODEL.is_file():
@@ -62,7 +62,7 @@ datas = [
     (str(REPO_ROOT / "ui_web" / "dist"), "ui_web/dist"),
     (str(REPO_ROOT / "branding"), "branding"),
     (str(DJ_MODEL), "models"),
-    (str(REPO_ROOT / "shared" / "dj" / "third_party"), "shared/dj/third_party"),
+    (str(REPO_ROOT / "shared" / "main" / "dj" / "third_party"), "shared/main/dj/third_party"),
     *curl_cffi_datas,
     *onnxruntime_datas,
 ]

@@ -22,21 +22,21 @@ def load_reference(revision: str):
     def read(path):
         return subprocess.check_output(['git', 'show', f'{revision}:{path}'], cwd=ROOT, text=True)
 
-    source = read('shared/dj_engine.py')
+    source = read('shared/main/dj_engine.py')
     if 'def _compose(' in source:
         module = types.ModuleType('reference_dj_engine')
-        exec(compile(source, f'{revision}:shared/dj_engine.py', 'exec'), module.__dict__)
+        exec(compile(source, f'{revision}:shared/main/dj_engine.py', 'exec'), module.__dict__)
         return module
 
     # Use a separate package namespace: executing the facade would import the
-    # current shared.dj implementation and falsely report reference equality.
+    # current shared.main.dj implementation and falsely report reference equality.
     name = f'_dj_reference_{uuid.uuid4().hex}'
-    files = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', revision, '--', 'shared/dj'],
+    files = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', revision, '--', 'shared/main/dj'],
                                     cwd=ROOT, text=True).splitlines()
     with tempfile.TemporaryDirectory(prefix='dj-reference-') as temporary:
         root = Path(temporary)
         for path in files:
-            relative = Path(path).relative_to('shared/dj')
+            relative = Path(path).relative_to('shared/main/dj')
             if len(relative.parts) != 1 or relative.suffix != '.py':
                 continue
             (root / relative).write_text(read(path))

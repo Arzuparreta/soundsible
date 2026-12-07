@@ -26,8 +26,8 @@ def _load_module(name: str, rel_path: str):
 
 
 from shared import related_work
-import shared.api.routes.discovery as _disc_routes
-import shared.api.routes.discovery_graph as _disc_graph
+import shared.main.routes.discovery as _disc_routes
+import shared.main.routes.discovery_graph as _disc_graph
 discovery_bp = _disc_routes.discovery_bp
 
 import pytest
@@ -126,7 +126,7 @@ def _reset(tmp_path, monkeypatch):
     _disc_graph._discover_inflight.clear()
     _disc_graph._discover_subscribers.clear()
     _disc_graph._discover_refresh_users.clear()
-    import shared.api.routes.discovery_common as _disc_common
+    import shared.main.routes.discovery_common as _disc_common
     with _disc_common._DISCOVERY_FEED_LOCK:
         _disc_common._DISCOVERY_FEED_CACHE.clear()
         _disc_common._DISCOVERY_FEED_INFLIGHT.clear()
@@ -483,7 +483,7 @@ def test_feed_without_seeds_selects_seeds_and_preserves_empty_seeds_400(monkeypa
     monkeypatch.setattr(related_work, "instance_db", lambda: mock_db)
     monkeypatch.setattr("shared.catalog_resolution.instance_db", lambda: mock_db)
 
-    with patch("shared.discovery_intelligence.rank_recommendation_rows", side_effect=lambda rows, **kw: rows), \
+    with patch("shared.main.discovery_intelligence.rank_recommendation_rows", side_effect=lambda rows, **kw: rows), \
          patch.object(_disc_graph, "rank_recommendation_rows", side_effect=lambda rows, **kw: rows):
         client = _make_app().test_client()
         empty_res = client.get("/api/discover/feed?seeds=&limit=10")
@@ -513,10 +513,10 @@ def test_expand_seed_invalidates_discovery_feed_cache_and_schedules_refresh(monk
 
     scheduled = []
     with patch(
-        "shared.api.routes.discovery_common._invalidate_personalized_cache_for_user",
+        "shared.main.routes.discovery_common._invalidate_personalized_cache_for_user",
         return_value=[(f"discovery-feed-v4:{current_user_id()}:10", 10)],
     ) as inv_mock, patch(
-        "shared.api.routes.discovery_feed._schedule_discovery_feed_refresh",
+        "shared.main.routes.discovery_feed._schedule_discovery_feed_refresh",
         side_effect=lambda cache_key, uid, feed_limit, rotate=False: scheduled.append(
             (cache_key, uid, feed_limit, rotate)
         ),
@@ -546,7 +546,7 @@ def test_top_warm_seed_ids_uses_diacritic_folded_seed_scorer(monkeypatch):
     api, _mock_dl, _fake_emit = _mock_api(metadata)
     monkeypatch.setattr(_disc_graph, "_get_api", lambda: api)
     with patch(
-        "shared.discovery_seeds.load_listening_event_rollups",
+        "shared.main.discovery_seeds.load_listening_event_rollups",
         return_value=SimpleNamespace(recent_artists={"jose gonzalez"}),
     ):
         selected = _disc_graph._top_warm_seed_ids(limit=2)
@@ -557,7 +557,7 @@ def test_top_warm_seed_ids_uses_diacritic_folded_seed_scorer(monkeypatch):
 def test_invalidate_personalized_cache_for_user_isolation_and_dirty_inflight():
     """D6: _invalidate_personalized_cache_for_user isolates user prefixes, expires
     cached TTLs, marks inflight keys dirty, and handles invalid limit suffixes."""
-    import shared.api.routes.discovery_common as _disc_common
+    import shared.main.routes.discovery_common as _disc_common
 
     with _disc_common._DISCOVERY_FEED_LOCK:
         _disc_common._DISCOVERY_FEED_CACHE["discovery-feed-v4:alice:10"] = (9999999999.0, 9999999999.0, {"ok": 1})
@@ -580,8 +580,8 @@ def test_invalidate_personalized_cache_for_user_isolation_and_dirty_inflight():
 def test_refresh_discovery_feed_cache_reruns_once_when_invalidated_inflight(monkeypatch):
     """D6: If _expand_seed invalidates while _refresh_discovery_feed_cache is in flight,
     the stale body is stored with TTL=0 and one follow-up refresh runs cleanly."""
-    import shared.api.routes.discovery_common as _disc_common
-    import shared.api.routes.discovery_feed as _disc_feed
+    import shared.main.routes.discovery_common as _disc_common
+    import shared.main.routes.discovery_feed as _disc_feed
 
     builds = 0
     emitted = []
@@ -621,7 +621,7 @@ def test_refresh_discovery_feed_cache_reruns_once_when_invalidated_inflight(monk
 def test_feed_without_seeds_rotates_and_handles_empty_library(monkeypatch):
     """D6: Omitted `seeds` records graph seeds so repeated calls rotate, and
     returns empty lists with 200 OK when the library is empty."""
-    from shared.discovery_seeds import _RECENT_GRAPH_SEEDS, _SEED_LOCK
+    from shared.main.discovery_seeds import _RECENT_GRAPH_SEEDS, _SEED_LOCK
 
     with _SEED_LOCK:
         _RECENT_GRAPH_SEEDS.clear()
@@ -673,7 +673,7 @@ def test_expand_seed_refreshes_non_request_waiter_and_subscriber_across_users(mo
     inv_users = []
     fut.set_result([{"id": "rel55555555", "title": "Rel"}])
     with patch(
-        "shared.api.routes.discovery_common._invalidate_personalized_cache_for_user",
+        "shared.main.routes.discovery_common._invalidate_personalized_cache_for_user",
         side_effect=lambda uid: inv_users.append(uid) or [],
     ):
         _disc_graph._expand_seed(_VID5, "alice")

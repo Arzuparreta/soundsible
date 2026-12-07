@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
-import { NavigationSearchIcon } from '../../components/icons';
+import { NavigationSearchIcon } from '../../design/icons';
 import { Control, InputControl } from '../../design/Control';
 import { api } from '../../lib/api';
 import { playCatalogItem } from '../../lib/catalogItem';

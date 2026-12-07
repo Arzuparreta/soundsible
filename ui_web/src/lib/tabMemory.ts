@@ -1,5 +1,5 @@
 import type { Navigator } from '@solidjs/router';
-import { primaryDestination } from '../components/primaryNavigation';
+import { primaryDestination } from './navigation';
 import { TAB_RETURN_STATE } from './scrollHistory';
 import { reselectPrimaryTab } from './tabNavigation';
 

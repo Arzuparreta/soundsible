@@ -3,9 +3,9 @@
 import numpy as np
 import pytest
 
-from shared.dj import features as dj_features
-from shared.dj import analysis as dj_analysis
-from shared.dj.features import _spectral_features
+from shared.main.dj import features as dj_features
+from shared.main.dj import analysis as dj_analysis
+from shared.main.dj.features import _spectral_features
 
 
 @pytest.mark.parametrize("count", [1, 255, 256, 257, 513])

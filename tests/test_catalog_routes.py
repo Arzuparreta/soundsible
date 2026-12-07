@@ -13,10 +13,10 @@ from shared.memo import Memo
 from shared.models import LibraryMetadata, Track
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 from shared.text_utils import fold_text
-import shared.catalog_search as catalog_search
+import shared.main.catalog_search as catalog_search
 
 _ROOT = Path(__file__).resolve().parents[1]
-_SPEC = importlib.util.spec_from_file_location("catalog_routes_under_test", _ROOT / "shared/api/routes/catalog.py")
+_SPEC = importlib.util.spec_from_file_location("catalog_routes_under_test", _ROOT / "shared/main/routes/catalog.py")
 catalog_routes = importlib.util.module_from_spec(_SPEC)
 sys.modules["catalog_routes_under_test"] = catalog_routes
 _SPEC.loader.exec_module(catalog_routes)

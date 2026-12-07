@@ -1,7 +1,7 @@
 """Demand lifetime through queues, shared consumers, HTTP and real worker death."""
 
-import shared.dj.planning as _dj_planning
-import shared.music_candidates as _music_candidates
+import shared.main.dj.planning as _dj_planning
+import shared.main.music_candidates as _music_candidates
 from concurrent.futures import CancelledError
 import json
 from pathlib import Path
@@ -13,8 +13,8 @@ from unittest.mock import Mock
 import pytest
 from flask import Flask
 
-from shared import work, preview_cache
-from shared.dj import session as dj_session
+from shared import work, preview_cache, work_scope
+from shared.main.dj import session as dj_session
 from shared.user_context import user_context
 
 
@@ -122,8 +122,8 @@ def test_disconnected_owner_expires_and_can_renew_without_restarting_the_session
 
 
 def _app(monkeypatch):
-    from shared.api.routes import auto_mode
-    from shared.api.routes.discovery_bp import discovery_bp
+    from shared.main.routes import auto_mode
+    from shared.main.routes.discovery_bp import discovery_bp
 
     app = Flask(__name__)
     app.register_blueprint(discovery_bp)
@@ -166,7 +166,7 @@ def test_cancelled_request_cannot_arrive_late_and_start_work(monkeypatch):
 
 
 def test_preview_commit_only_notifies_current_dj_interests(tmp_path, monkeypatch):
-    from shared.dj import store
+    from shared.main.dj import store
 
     requested = Mock()
     monkeypatch.setattr(store, "request_analysis", requested)
@@ -221,8 +221,8 @@ def test_open_playback_reader_keeps_shared_download_alive_after_dj_exit(monkeypa
 
 def test_real_analysis_child_is_killed_on_last_interest_and_next_job_recovers(tmp_path, monkeypatch):
     from tests.test_dj_worker import fake_worker
-    from shared.dj.worker import AnalysisProcess
-    from shared.dj import store
+    from shared.main.dj.worker import AnalysisProcess
+    from shared.main.dj import store
 
     marker = tmp_path / "started"
     command = fake_worker(f"""
@@ -263,7 +263,7 @@ def test_real_analysis_child_is_killed_on_last_interest_and_next_job_recovers(tm
 
 
 def test_changed_source_is_never_cached_under_the_new_bytes(tmp_path, monkeypatch):
-    from shared.dj import store
+    from shared.main.dj import store
 
     source = tmp_path / "song.audio"
     source.write_bytes(b"first")
@@ -347,7 +347,7 @@ def test_gevent_cancellation_interrupts_inline_http_planning_before_fallback_req
         from flask import Flask
         from concurrent.futures import ThreadPoolExecutor
         from shared import work
-        from shared.dj.session import scoped
+        from shared.work_scope import scoped
         app = Flask(__name__)
         started = Event()
         @app.post("/plan")
@@ -427,7 +427,7 @@ def test_finished_http_plan_releases_unused_metadata_without_harming_other_clien
     futures = []
 
     @app.post("/plan")
-    @dj_session.scoped
+    @work_scope.scoped
     def plan():
         def metadata():
             with work.cancelling(release.set):
@@ -457,7 +457,7 @@ def test_warming_retry_keeps_same_seed_alive_but_changed_route_cancels_it():
     futures = []
 
     @app.post("/plan")
-    @dj_session.scoped
+    @work_scope.scoped
     def plan():
         from flask import request
 

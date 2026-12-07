@@ -25,7 +25,7 @@ def model():
 
 @pytest.fixture
 def endpoint(monkeypatch):
-    from shared.api.routes import library
+    from shared.main.routes import library
     validators.clear()
     reset_connections()
     lib = SimpleNamespace(metadata=model(), refresh_if_stale=lambda: None)

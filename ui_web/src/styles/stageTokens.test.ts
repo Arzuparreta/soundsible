@@ -20,11 +20,11 @@ import { contrast, declarations, over, rgb } from './testing/tokens';
 
 const src = process.cwd();
 const playerFiles = [
-  'src/components/PlayerSurface.module.css',
-  'src/components/StageBackdrop.module.css',
-  'src/components/NowPlaying.module.css',
-  'src/components/AutoMode.module.css',
-  'src/components/LyricsPanel.module.css',
+  'src/shell/PlayerSurface.module.css',
+  'src/shell/StageBackdrop.module.css',
+  'src/shell/NowPlaying.module.css',
+  'src/main/components/AutoMode.module.css',
+  'src/main/components/LyricsPanel.module.css',
 ].map((file) => path.resolve(src, file));
 
 const hasSelector = (target: string) => (selector: string) =>
@@ -106,12 +106,12 @@ describe('player stage tokens', () => {
   });
 
   it('is claimed by the surface, so Now Playing and Auto inherit one room', () => {
-    const surface = fs.readFileSync(path.resolve(src, 'src/components/PlayerSurface.tsx'), 'utf8');
+    const surface = fs.readFileSync(path.resolve(src, 'src/shell/PlayerSurface.tsx'), 'utf8');
     expect(surface).toContain('data-player-stage=""');
   });
 
   it('shares the dark and light stage tokens with the desktop sidebar surface', () => {
-    const sidebar = fs.readFileSync(path.resolve(src, 'src/components/Sidebar.tsx'), 'utf8');
+    const sidebar = fs.readFileSync(path.resolve(src, 'src/shell/Sidebar.tsx'), 'utf8');
     expect(sidebar).toContain('data-stage-surface=""');
     expect(declarations(hasSelector('[data-stage-surface]'))).toMatchObject(stageDark());
     expect(declarations(hasSelector(":root[data-theme='light'] [data-stage-surface]"))).toMatchObject(stageLight());

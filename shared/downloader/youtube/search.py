@@ -437,3 +437,114 @@ def get_related_videos(
         logger.debug("[Discover] get_related_videos RD full failed: %s", e)
 
     return []
+
+
+def search_ytmusic_albums(
+    query: str,
+    cookies: Optional[Cookies] = None,
+    max_results: int = 8,
+) -> List[Dict[str, Any]]:
+    """Search YouTube Music's `#albums` surface returning browse/playlist candidates.
+
+    Used by Soundsible Classic to resolve a whole release as one unit so every
+    movement comes from the same performance.
+    """
+    check()
+    clean = (query or "").strip()
+    if not clean:
+        return []
+    ydl_opts = _extract_options(extract_flat=True, playlistend=max_results, ignoreerrors=True)
+    search_url = f"https://music.youtube.com/search?q={quote(clean)}#albums"
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        entries = _entries(ydl.extract_info(search_url, download=False))
+    out: List[Dict[str, Any]] = []
+    seen: set[str] = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        raw_id = str(entry.get("id") or entry.get("browse_id") or "").strip()
+        raw_url = str(entry.get("url") or entry.get("webpage_url") or "").strip()
+        if not raw_id and "MPREb_" in raw_url:
+            raw_id = "MPREb_" + raw_url.split("MPREb_", 1)[1].split("/", 1)[0].split("?", 1)[0]
+        if not raw_id and "list=OLAK5uy_" in raw_url:
+            raw_id = "OLAK5uy_" + raw_url.split("list=OLAK5uy_", 1)[1].split("&", 1)[0]
+        if not raw_id or raw_id in seen:
+            continue
+        seen.add(raw_id)
+        if raw_url.startswith("/"):
+            raw_url = f"https://music.youtube.com{raw_url}"
+        elif not raw_url:
+            raw_url = (
+                f"https://music.youtube.com/playlist?list={raw_id}"
+                if raw_id.startswith("OLAK5uy_")
+                else f"https://music.youtube.com/browse/{raw_id}"
+            )
+        out.append({
+            "id": raw_id,
+            "browse_id": raw_id,
+            "title": str(entry.get("title") or "").strip(),
+            "url": raw_url,
+            "thumbnail": thumbnail(entry, ""),
+        })
+        if len(out) >= max_results:
+            break
+    return out
+
+
+def extract_ytmusic_album(
+    browse_id_or_url: str,
+    cookies: Optional[Cookies] = None,
+) -> Dict[str, Any]:
+    """Extract a YouTube Music album (`MPREb_...` or `OLAK5uy_...`) with flat track list."""
+    check()
+    raw = (browse_id_or_url or "").strip()
+    if not raw:
+        return {"id": "", "title": "", "playlist_id": "", "url": "", "tracks": []}
+    if raw.startswith("http://") or raw.startswith("https://"):
+        target_url = raw
+    elif raw.startswith("OLAK5uy_"):
+        target_url = f"https://music.youtube.com/playlist?list={raw}"
+    else:
+        target_url = f"https://music.youtube.com/browse/{raw}"
+
+    ydl_opts = _extract_options(extract_flat="in_playlist", ignoreerrors=True)
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        info = ydl.extract_info(target_url, download=False)
+    if not isinstance(info, dict):
+        return {"id": raw, "title": "", "playlist_id": "", "url": target_url, "tracks": []}
+    tracks: List[Dict[str, Any]] = []
+    for idx, entry in enumerate(_entries(info), start=1):
+        if not isinstance(entry, dict):
+            continue
+        vid = str(entry.get("id") or "").strip()
+        if is_valid_video_id(vid):
+            tracks.append({
+                "id": vid,
+                "title": str(entry.get("title") or "").strip(),
+                "duration": int(entry.get("duration") or 0),
+                "position": idx,
+                "channel": str(entry.get("channel") or entry.get("uploader") or "").strip(),
+                "thumbnail": thumbnail(entry, thumbnail_url(vid)),
+                "webpage_url": watch_url(vid),
+            })
+    return {
+        "id": str(info.get("id") or raw),
+        "title": str(info.get("title") or "").strip(),
+        "playlist_id": str(info.get("id") or ""),
+        "url": str(info.get("webpage_url") or target_url),
+        "tracks": tracks,
+    }
+
+
+def search_whole_work_videos(
+    query: str,
+    cookies: Cookies,
+    max_results: int = 8,
+) -> List[Dict[str, Any]]:
+    """Search plain YouTube for single-video recordings of a complete work (Q2 Choice 4)."""
+    check()
+    clean = (query or "").strip()
+    if not clean:
+        return []
+    rows = search_cached(clean, cookies, max_results, use_ytmusic=False, enrich_missing=False)
+    return [dict(row) for row in rows if is_valid_video_id(str(row.get("id") or ""))][:max_results]

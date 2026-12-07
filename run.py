@@ -657,7 +657,7 @@ class SoundsibleLauncher:
 if __name__ == "__main__":
     args = build_parser().parse_args()
     if args.relay is not None:
-        from shared.relay_cli import main as relay_cli_main
+        from shared.main.relay_cli import main as relay_cli_main
 
         raise SystemExit(relay_cli_main(args.relay))
     _build_runtime_config(args, desktop_defaults=args.desktop_engine)

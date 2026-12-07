@@ -139,7 +139,7 @@ configuration. The results are copied to `results/onnx-*`.
 ## P12-b integration
 
 `dbn_probe.py` decodes the retained activations of `beatthis-*-direct`
-with the engine's NumPy DBN (`shared/dj/dbn.py`) and compares them with the events
+with the engine's NumPy DBN (`shared/main/dj/dbn.py`) and compares them with the events
 that madmom produced for `beatthis-*-dbn`. `integrated_probe.py` runs the
 full production analyzer on the pinned corpus: FFmpeg at 22050 Hz,
 Beat This! on ONNX Runtime, DBN and measurements. It scores separately the

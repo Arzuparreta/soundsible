@@ -32,7 +32,7 @@ def test_shared_tempo_fixture_writes_known_clicks_and_counts_split_clients(tmp_p
     import wave
     import numpy as np
     from scripts.android_dj_fixture import SHARED_TEMPO, install_shared_tempo, shared_tempo_plan
-    from shared.dj.timing import deck_rates, rate_mode
+    from shared.main.dj.timing import deck_rates, rate_mode
 
     tracks = tmp_path / 'music/tracks'
     tracks.mkdir(parents=True)

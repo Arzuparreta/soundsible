@@ -312,7 +312,7 @@ def _process_single_queue_item_bound(item):
                         )
                         queue_manager_dl.add_log(f"Already in library: {t.title}")
                         return
-            from shared.podcast_rss import assert_safe_http_url
+            from shared.url_utils import assert_safe_http_url
 
             assert_safe_http_url(enclosure_url)
             queue_manager_dl.add_log(f"Downloading podcast enclosure...")

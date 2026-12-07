@@ -95,6 +95,9 @@ function createClient() {
     get nextEntry() {
       return queue.nextEntry;
     },
+    get stageNext() {
+      return queue.stageNext;
+    },
     get enterStarved() {
       return runway.enterStarved;
     },

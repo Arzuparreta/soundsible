@@ -28,8 +28,8 @@ def probe(root):
             os.environ[f'SOUNDSIBLE_{kind}_DIR'] = str(temp/kind.lower())
         sys.path[:0] = [str(snapshot), str(snapshot/'tests')]
         import test_discovery_save_route as fixture
-        from shared.dj import contracts, store
-        from shared import dj_engine
+        from shared.main.dj import contracts, store
+        from shared.main import dj_engine
         from shared.hardening import _reset_rate_limits_for_tests
         from shared.user_context import bind_user, unbind_user
         from shared.runtime import reset_runtime

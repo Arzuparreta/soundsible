@@ -102,7 +102,7 @@ def test_duplicate_ids_rollback_and_concurrent_admission():
 
 @pytest.fixture
 def endpoint(monkeypatch):
-    from shared.api.routes import library
+    from shared.main.routes import library
     from shared.api.library_revision import validators
     validators.clear()
     lib = SimpleNamespace(metadata=snapshot(), refresh_if_stale=lambda: None)
@@ -234,7 +234,7 @@ def test_history_connections_close_and_physical_file_is_capped(monkeypatch):
 
 
 def test_small_delta_never_materializes_full_json(endpoint, monkeypatch):
-    from shared.api.routes import library as route
+    from shared.main.routes import library as route
 
     client, lib = endpoint
     lib.metadata = snapshot(1001)

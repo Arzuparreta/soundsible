@@ -27,7 +27,7 @@ def load_engine(revision):
     if revision:
         from docs.internal.dj.reference import load_reference
         return load_reference(revision)
-    from shared.dj import analysis, features, store
+    from shared.main.dj import analysis, features, store
     return types.SimpleNamespace(_window_features=features._window_features,
                                  _analyse_pcm=store._analyse_pcm,
                                  _compose=analysis._compose)

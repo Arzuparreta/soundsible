@@ -15,8 +15,7 @@ import { GeneratedQueueController } from "../lib/generatedQueue";
 import { continuationKind, fixedContinuation, type FixedContinuation } from '../lib/continuation';
 import { t as tr } from "../lib/i18n";
 import { ListeningLearning } from "../lib/listeningLearning";
-import { createQueueEntry, defaultContext, futureEntries, isPendingEntry, contextSource, type ContextTrack, type PlaybackContextDescriptor, type PlaybackQueueEntry, type QueueSource } from "../lib/playbackQueue";
-import { shuffled } from "../lib/shuffle";
+import { createQueueEntry, defaultContext, futureEntries, isPendingEntry, contextSource, shufflePlaybackUnits, type ContextTrack, type PlaybackContextDescriptor, type PlaybackQueueEntry, type QueueSource } from "../lib/playbackQueue";
 import type { Track } from "../types/music";
 import { levelFor as levelForTrack } from "../lib/loudness";
 import { state, setState, setNowPlayingOpen, randomId, VOLUME_LEVELING_KEY, DJ_MIXING_KEY, type PlaybackState, type RepeatMode } from "./core";
@@ -47,6 +46,7 @@ export interface TransportPorts {
   PREMATURE_END_SECONDS: number;
   promotePreparedAutoSuccessor: () => boolean;
   nextEntry: () => PlaybackQueueEntry | undefined;
+  stageNext?: () => void;
   enterStarved: () => void;
   resumeFromStarved: () => void;
   discardFutureSuggestions: (source?: 'autoplay' | 'radio') => void;
@@ -94,6 +94,8 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
     if (!entry || !state.playback.volumeLeveling) return 1;
     const facts = measuredTrack(entry);
     const context = (entry as PlaybackQueueEntry).queueContext;
+    const unitId = (entry as PlaybackQueueEntry).unitId;
+    const unitSiblings = unitId ? state.playback.queue.filter(item => item.unitId === unitId).map(measuredTrack) : undefined;
     // Resolved through the library like the entry itself. Without this an album
     // queued before the sweep reached it would look wholly unmeasured, and album
     // levelling would silently never engage.
@@ -103,7 +105,9 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
       shuffle: state.playback.shuffle,
       siblings,
       contextKind: context?.kind ?? null,
-      contextId: context?.id ?? null
+      contextId: context?.id ?? null,
+      unitId: unitId ?? null,
+      unitSiblings
     });
   }
   function applyVolumeLeveling(enabled: boolean): void {
@@ -420,6 +424,10 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
       // audible it is the current one, and a captured index would look ahead from
       // wherever a superseded attempt happened to be.
       requestUpcomingLoudness(state.playback.index);
+      const currentUnitId = state.playback.currentTrack?.unitId;
+      if (currentUnitId && ports.nextEntry()?.unitId === currentUnitId) {
+        ports.stageNext?.();
+      }
     };
     // Queue *depth*, on the other hand, cannot wait on audio: a lane that runs dry
     // because the track before it failed to start is the one case where refilling
@@ -751,10 +759,10 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
     playShuffled(tracks: Track[], context?: PlaybackContextDescriptor): void {
       if (tracks.length === 0) return;
       if (state.autoMode.active && !tracks.some(isPodcastTrack)) {
-        ports.actions.startDjSelection(shuffled(tracks), context?.label || tr('autoMode.source.selection'));
+        ports.actions.startDjSelection(shufflePlaybackUnits(tracks), context?.label || tr('autoMode.source.selection'));
         return;
       }
-      ports.actions.playFrom(shuffled(tracks), 0, {
+      ports.actions.playFrom(shufflePlaybackUnits(tracks), 0, {
         context,
         shuffled: true
       });

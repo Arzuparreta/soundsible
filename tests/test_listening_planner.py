@@ -1,6 +1,6 @@
 import pytest
 
-from shared.listening_planner import plan_generated_queue
+from shared.main.listening_planner import plan_generated_queue
 
 
 def _candidate(item_id: str, pool: str, score: float, artist: str | None = None) -> dict:

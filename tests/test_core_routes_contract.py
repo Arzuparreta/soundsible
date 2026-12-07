@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 from flask import Flask
 
-from shared.api.routes.library import library_bp
+from shared.main.routes.library import library_bp
 from shared.api.routes.playback import playback_bp
 from shared.api.routes.downloader import downloader_bp
 from shared.database import DatabaseManager, instance_db
@@ -88,7 +88,7 @@ def _patch_library_api(monkeypatch, metadata):
     def fake_get_track_by_id(lib, track_id):
         return {t.id: t for t in (metadata.tracks or [])}.get(track_id)
 
-    monkeypatch.setattr("shared.api.routes.library._get_api", lambda: {
+    monkeypatch.setattr("shared.main.routes.library._get_api", lambda: {
         "get_library": lambda: fake_lib,
         "get_track_by_id": fake_get_track_by_id,
         "mark_track_metadata_updated": lambda: None,
@@ -175,7 +175,7 @@ def _favourites_client(monkeypatch, metadata, fav, library_ids=None):
     """Library blueprint wired to a stub favourites manager. Returns (client, token, emit)."""
     fake_lib = _FakeLibrary(metadata)
     emit = MagicMock()
-    monkeypatch.setattr("shared.api.routes.library._get_api", lambda: {
+    monkeypatch.setattr("shared.main.routes.library._get_api", lambda: {
         "get_library": lambda: fake_lib,
         "get_track_by_id": lambda lib, tid: {t.id: t for t in metadata.tracks}.get(tid),
         "socketio": MagicMock(),

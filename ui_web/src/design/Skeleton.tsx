@@ -1,11 +1,14 @@
 import { For, Show, type ParentProps } from 'solid-js';
 import { t } from '../lib/i18n';
 import { mobileListLayout } from '../lib/listLayout';
-import song from '../components/SongRow.module.css';
+import song from './SongRow.module.css';
 import media from './MediaRow.module.css';
-import { PageToolbar } from '../components/PageToolbar';
+import { PageToolbar } from './PageToolbar';
 import { desktopShell } from '../lib/shellLayout';
 import styles from './Skeleton.module.css';
+
+/** The shimmering block every skeleton is made of, for a placeholder shaped by its own layout (an entity header's artwork). */
+export const skeletonBone = styles.bone;
 
 const slotCache = new Map<number, readonly number[]>();
 

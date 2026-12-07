@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Android parity inventory: i18n keys the web UI reaches and the Android UI never does.
 
-Follows relative imports from ui_web/src/main.tsx and ui_web/src/mobile/main.tsx and
+Follows relative imports from ui_web/src/main/main.tsx and ui_web/src/main/mobile/main.tsx and
 lists, per web-only file, the `t('...')` keys it uses that no Android-reachable file
 uses. A hit is a candidate missing function, not a verdict: layout/shell files and
 keys built dynamically (t(cond ? 'a' : 'b')) need a human look.
@@ -32,7 +32,7 @@ def reach(entry):
             r = resolve(f, spec)
             if r and '.test.' not in r.name: stack.append(r)
     return seen
-web, android = reach('main.tsx'), reach('mobile/main.tsx')
+web, android = reach('main/main.tsx'), reach('main/mobile/main.tsx')
 key = re.compile(r"""\bt\(\s*['"]([a-zA-Z0-9_.]+)['"]""")
 def keys(files):
     out = {}

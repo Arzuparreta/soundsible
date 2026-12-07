@@ -1,5 +1,41 @@
-import type { SearchRevealState } from '../components/SearchReveal';
-import { createSignal, onCleanup, type JSX } from 'solid-js';
+import { createSignal, onCleanup, type Accessor, type JSX } from 'solid-js';
+
+export interface SearchFieldProps {
+  value: string;
+  placeholder: string;
+  ariaLabel?: string;
+  clearLabel?: string;
+  global?: boolean;
+  /** Extra class on the field's box, e.g. to set the --search-field-* colours. */
+  class?: string;
+  /** Replaces the magnifier, e.g. with a button that changes the search scope. */
+  leading?: JSX.Element;
+  inputRef?: (element: HTMLInputElement) => void;
+  onInput: (value: string) => void;
+  onFocus?: JSX.EventHandler<HTMLInputElement, FocusEvent>;
+  onBlur?: JSX.EventHandler<HTMLInputElement, FocusEvent>;
+  onKeyDown?: JSX.EventHandler<HTMLInputElement, KeyboardEvent>;
+}
+
+export interface SearchViewport {
+  scope: (field: HTMLElement) => HTMLElement | null | undefined;
+  scroller: (field: HTMLElement, target?: Element) => HTMLElement | null | undefined;
+  /** Inline native sections lease the gesture only for touches in that section. */
+  containsTouch?: (field: HTMLElement, target: Node) => boolean;
+  contained?: boolean;
+}
+
+export interface SearchRevealState {
+  field: Accessor<SearchFieldProps>;
+  action: () => AppBarAction;
+  attachInput: (element: HTMLInputElement) => void;
+  reset: () => void;
+  setOpened: (opened: boolean) => void;
+  open: () => void;
+  expanded: () => boolean;
+  desktopField: () => JSX.Element;
+  mobileField: (viewport: SearchViewport) => JSX.Element;
+}
 
 /**
  * One page command. The touch top bar draws it as an icon in its trailing

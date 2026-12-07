@@ -1,0 +1,33 @@
+{
+  "comment": "The web apps one station serves. Read by vite.config.js (build inputs, dev routes), src/boot/payloadPlugin.ts (one service worker per app, from src/boot/serviceWorker.js) and shared/web_apps.py (engine routes). Every app loads its scripts from /player/assets/.",
+  "apps": [
+    {
+      "id": "main",
+      "title": "Soundsible",
+      "path": "/player/",
+      "html": "index.html",
+      "manifest": "manifest.webmanifest",
+      "worker": "sw.js",
+      "cache": "soundsible-shell-",
+      "legacyCache": "soundsible-shell-v1",
+      "uncached": ["/player/desktop"]
+    },
+    {
+      "id": "classic",
+      "title": "Soundsible Classic",
+      "path": "/classic/",
+      "html": "classic.html",
+      "manifest": "classic-manifest.webmanifest",
+      "worker": "classic-sw.js",
+      "cache": "soundsible-classic-shell-",
+      "component": "soundsible-classic"
+    },
+    {
+      "id": "tv",
+      "title": "Soundsible TV",
+      "path": "/tv/",
+      "html": "tv.html",
+      "component": "soundsible-main"
+    }
+  ]
+}

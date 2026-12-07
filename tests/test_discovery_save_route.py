@@ -2,8 +2,8 @@
 
 from dataclasses import replace
 
-import shared.music_candidates as _music_candidates
-import shared.dj.planning as _dj_planning
+import shared.main.music_candidates as _music_candidates
+import shared.main.dj.planning as _dj_planning
 import importlib
 import importlib.util
 import sys
@@ -33,11 +33,11 @@ parse_intake_item = _dq.parse_intake_item
 # Imported normally: the route modules no longer drag `shared.api` in at import
 # time, so the load-by-path shim these used is unnecessary — and it would give
 # each module its own copy of the shared blueprint.
-import shared.api.routes.discovery as _disc_routes
-import shared.api.routes.auto_mode as _auto_mode
+import shared.main.routes.discovery as _disc_routes
+import shared.main.routes.auto_mode as _auto_mode
 from shared import deezer_catalog
-from shared.dj.contracts import analysis_summary
-import shared.api.routes.discovery_feed as _disc_feed
+from shared.main.dj.contracts import analysis_summary
+import shared.main.routes.discovery_feed as _disc_feed
 discovery_bp = _disc_routes.discovery_bp
 
 import json
@@ -593,7 +593,7 @@ def test_music_feed_uses_taste_artist_before_generic_external(tmp_path):
         "Related Cut 2",
     ]
 
-    from shared.discovery_intelligence import compose_discovery_feed
+    from shared.main.discovery_intelligence import compose_discovery_feed
 
     composed = compose_discovery_feed(body, max_sections=6, section_size=10)
     composed_more_like = next(s for s in composed["sections"] if s["id"] == "because_you_listen_taste_artist")
@@ -1228,7 +1228,7 @@ def test_discovery_feed_ranks_server_sections_and_reuses_fresh_cache(tmp_path):
 
 def test_discovery_feed_refresh_rotates_seeds_and_emits_ready_after_clearing_inflight(tmp_path):
     from concurrent.futures import Future
-    from shared.discovery_seeds import clear_recent_seeds
+    from shared.main.discovery_seeds import clear_recent_seeds
 
     _make_runtime(tmp_path)
     _disc_routes._DISCOVERY_FEED_CACHE.clear()
@@ -1270,7 +1270,7 @@ def test_discovery_feed_refresh_rotates_seeds_and_emits_ready_after_clearing_inf
     try:
         with patch.object(_disc_feed, "_get_api", return_value=api), \
              patch.object(_disc_feed.deezer, "get", side_effect=fake_deezer_json), \
-             patch("shared.discovery_browse.build_browse_sections", return_value={"browse_sections": [], "browse_error": False}), \
+             patch("shared.main.discovery_browse.build_browse_sections", return_value={"browse_sections": [], "browse_error": False}), \
              patch.object(_disc_feed, "_DISCOVERY_FEED_EXECUTOR", _SyncExecutor()):
             client = _make_app().test_client()
             first = client.get("/api/discovery/music/feed?limit=6")
@@ -1326,7 +1326,7 @@ def test_dj_plan_never_decodes_audio_on_the_interaction_path(tmp_path):
         patch.object(_dj_planning, "source_path", return_value="/library/candidate.mp3"),
         patch.object(_dj_planning, "cached_analysis", return_value=None),
         patch.object(_dj_planning, "request_analysis", side_effect=lambda *a, **k: queued.append(a[1])),
-        patch("shared.dj.store._decode_measured", side_effect=AssertionError("decoded during a plan request")),
+        patch("shared.main.dj.store._decode_measured", side_effect=AssertionError("decoded during a plan request")),
     ):
         response = _make_app().test_client().post(
             "/api/discovery/music/dj-plan",
@@ -1586,7 +1586,7 @@ def test_dj_plan_v6_reorders_decoded_audio_and_returns_chained_plans(tmp_path):
     """Known WAVs -> FFmpeg -> real SQLite cache -> HTTP, without a provider."""
     import wave
     from docs.internal.dj.key_probe import cadence
-    from shared.dj_engine import analyse_audio, analysis_identity, plan_transition
+    from shared.main.dj_engine import analyse_audio, analysis_identity, plan_transition
 
     _make_runtime(tmp_path)
     api = _mock_api()
@@ -1614,7 +1614,7 @@ def test_dj_plan_v6_reorders_decoded_audio_and_returns_chained_plans(tmp_path):
                 output.setframerate(11025)
                 output.writeframes((signal * 32767).astype("<i2").tobytes())
             features[key] = analyse_audio(paths[key], analysis_identity(tracks[key]))
-        with patch("shared.dj.store._analyse_pcm", side_effect=AssertionError("decoded during planning")):
+        with patch("shared.main.dj.store._analyse_pcm", side_effect=AssertionError("decoded during planning")):
             response = client.post("/api/discovery/music/dj-plan", json=payload)
         assert response.status_code == 200
         body = response.get_json()
@@ -1779,7 +1779,7 @@ def test_dj_place_refuses_a_fixed_seam_inside_a_bridge_block(tmp_path, start):
 
 
 def test_dj_auto_placement_does_not_score_the_inside_of_a_bridge_block():
-    from shared.dj import routes
+    from shared.main.dj import routes
 
     bridge = {"route_kind": "bridge"}, {"bpm": 100}
     owner = {"route_kind": "user"}, {"bpm": 112}
@@ -1935,7 +1935,7 @@ def test_dj_repair_never_decodes_audio_on_the_interaction_path(tmp_path):
         patch.object(_dj_planning, "source_path", return_value="/library/candidate.mp3"),
         patch.object(_dj_planning, "cached_analysis", return_value=None),
         patch.object(_dj_planning, "request_analysis", side_effect=lambda *a, **k: queued.append(a[1])),
-        patch("shared.dj.store._decode_measured", side_effect=AssertionError("decoded during a repair request")),
+        patch("shared.main.dj.store._decode_measured", side_effect=AssertionError("decoded during a repair request")),
     ):
         response = _make_app().test_client().post(
             "/api/discovery/music/dj-repair",
@@ -2063,7 +2063,7 @@ def test_measured_audio_sections_reach_route_and_refinement_without_client_repla
     """Synthetic AAC -> real analysis/cache -> the common web/Android HTTP plan."""
     outro, long, phase = case == "outro", case == "long", case == "phase"
     import subprocess
-    from shared import dj_engine
+    from shared.main import dj_engine
     from shared.ffmpeg_runtime import ffmpeg_executable
     from test_dj_sections import section_song
 
@@ -2644,7 +2644,8 @@ def test_committed_preview_is_analysed_before_refinement_and_serving_ranges_keep
     """Real AAC -> cache commit -> analyser -> SQLite -> HTTP measured plan."""
     import os
     import subprocess
-    from shared import dj_engine, preview_cache
+    from shared import preview_cache
+    from shared.main import dj_engine
     from shared.ffmpeg_runtime import ffmpeg_executable
 
     runtime = _make_runtime(tmp_path)
@@ -2661,7 +2662,7 @@ def test_committed_preview_is_analysed_before_refinement_and_serving_ranges_keep
         queued.append(identity)
         dj_engine.analyse_audio(path, identity, **kwargs)
     with (patch.object(_music_candidates, "engine_api", return_value=api),
-          patch("shared.dj.store.request_analysis", side_effect=measure)):
+          patch("shared.main.dj.store.request_analysis", side_effect=measure)):
         client = _make_app().test_client()
         assert client.post("/api/discovery/music/dj-transition", json={"from": ref, "to": ref}).get_json()["measured"] is False
         writer = preview_cache.open_writer(video, "audio/mp4", source.stat().st_size)
@@ -2711,7 +2712,7 @@ def test_dj_preparation_queues_only_the_frozen_previews_and_keeps_refresh_contra
 def test_v6_analysis_summary_keeps_sixteen_fast_long_starts_within_native_response_budget():
     # Eight-minute songs at 220 BPM need 1760 grid points each. Sixteen full
     # grids plus the seed alone exceed the native 256 KiB response limit.
-    from shared.dj.contracts import fallback_analysis as _fallback
+    from shared.main.dj.contracts import fallback_analysis as _fallback
     beats = [round(i * 60 / 220, 4) for i in range(1760)]
     analysis = {**_fallback(480), "analysed": True, "bpm": 220, "key": "C", "mode": "major",
                 "beat_grid": beats, "downbeats": beats[::4],
@@ -2729,7 +2730,7 @@ def test_v6_analysis_summary_keeps_sixteen_fast_long_starts_within_native_respon
 def test_measured_aac_echo_period_survives_route_and_refinement(tmp_path, bpm):
     """Known pulse -> AAC -> SQLite -> the common plan for web and Android."""
     import subprocess
-    from shared import dj_engine
+    from shared.main import dj_engine
     from shared.ffmpeg_runtime import ffmpeg_executable
     from test_dj_beat_grid import song
 
@@ -2780,10 +2781,10 @@ def test_metric_aac_cache_upgrade_cold_warm_and_all_http_entry_points(tmp_path, 
     """
     import subprocess
     import wave
-    from shared.dj import store
-    from shared.dj.contracts import ANALYSER_VERSION
-    from shared.dj.timing import BEATMATCH_TECHNIQUES
-    from shared import dj_engine
+    from shared.main.dj import store
+    from shared.main.dj.contracts import ANALYSER_VERSION
+    from shared.main.dj.timing import BEATMATCH_TECHNIQUES
+    from shared.main import dj_engine
     from shared.ffmpeg_runtime import ffmpeg_executable
     from test_dj_metre import metric_signal
 

@@ -34,6 +34,7 @@ from shared.runtime import (
     RuntimeConfig,
 )
 from shared.ensure_ui_dist import ensure_ui_dist
+from shared.web_apps import PLAYER_PATH, WebApp, load_web_apps
 from shared.ui_assets import serve_ui_asset
 from shared.version import resolve_version
 from shared.playback_state import (  # noqa: F401  # aliases re-exported to blueprints
@@ -464,7 +465,7 @@ def _web_ui_root():
          otherwise fall back to the ``ui_web`` source tree.
 
     The SolidJS player only works from a build: its source
-    entry is a Vite dev shell pointing at ``/src/main.tsx``, which Flask cannot
+    entry is a Vite dev shell pointing at ``/src/main/main.tsx``, which Flask cannot
     serve. So a present build is preferred automatically — no env var needed.
     """
     runtime = get_runtime_config()
@@ -521,7 +522,98 @@ def _render_web_ui_html(filename: str, *, inject_owner_token: bool = False):
     html = _inject_owner_token_bootstrap(html, token)
     return Response(html, mimetype="text/html")
 
-# Note: Serve web player
+# The web apps this station serves: Soundsible at /player/, and each other app
+# (TV, Classic) at its own path with the same family of routes.
+WEB_APPS = load_web_apps(Path(WEB_UI_PATH))
+_PLAYER_APP = next(web_app for web_app in WEB_APPS if web_app.path == PLAYER_PATH)
+
+
+def _web_app_unavailable(web_app: WebApp, *, disabled: bool):
+    """The one page a station shows for an app it cannot serve."""
+    title = html_escape(web_app.title)
+    detail = (
+        f'{title} is not enabled on this station. An administrator can install it '
+        'from Settings in the <a href="/player/#/settings/about">Soundsible web player</a>.'
+        if disabled
+        else f'The installed UI bundle does not include {title}. Rebuild or update '
+        'Soundsible, or open the <a href="/player/">Soundsible web player</a>.'
+    )
+    html = (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        f'<title>{title} is unavailable</title></head>'
+        '<body style="background:#0c0c0e;color:#f2f2f5;font-family:system-ui,sans-serif;padding:48px;">'
+        '<style>a{color:#f97a12}</style>'
+        f'<h1>{title} is unavailable</h1><p>{detail}</p>'
+        '</body></html>'
+    )
+    resp = Response(html, status=503, mimetype='text/html')
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+def _serve_web_app_entry(web_app: WebApp):
+    from shared import components
+
+    if web_app.component and not components.is_component_enabled(web_app.component):
+        return _web_app_unavailable(web_app, disabled=True)
+    ensure_ui_dist(external_dist=get_runtime_config().ui_dist)
+    if not os.path.isfile(os.path.join(_web_ui_root(), web_app.html)):
+        return _web_app_unavailable(web_app, disabled=False)
+    return make_response(_render_web_ui_html(web_app.html))
+
+
+def _manifest_headers(resp):
+    # Some platforms won't treat it as a manifest without this type; its name
+    # is stable (not hashed) so it must revalidate rather than pin for a year.
+    resp.headers['Content-Type'] = 'application/manifest+json'
+    resp.headers['Cache-Control'] = 'public, max-age=3600'
+    return resp
+
+
+def _service_worker_headers(resp, web_app: WebApp):
+    # The one file that must never be served stale: a cached service worker
+    # is a worker that can never be replaced, and it would go on serving an
+    # old shell long after the app moved on. Browsers cap its freshness at
+    # 24h regardless; saying `no-store` makes every update land at once.
+    resp.headers['Cache-Control'] = 'no-store'
+    # Scope is the directory the worker is served from, so it already covers
+    # exactly the app — but be explicit rather than rely on placement.
+    resp.headers['Service-Worker-Allowed'] = web_app.path
+    return resp
+
+
+def _register_web_app_routes(web_app: WebApp) -> None:
+    """``/<app>`` redirects, ``/<app>/`` serves the entry, plus its manifest and worker."""
+
+    def redirect_to_app():
+        return redirect(web_app.path, code=308)
+
+    def entry():
+        return _serve_web_app_entry(web_app)
+
+    def manifest():
+        ensure_ui_dist(external_dist=get_runtime_config().ui_dist)
+        return _manifest_headers(serve_ui_asset(_web_ui_root(), web_app.manifest))
+
+    def worker():
+        ensure_ui_dist(external_dist=get_runtime_config().ui_dist)
+        return _service_worker_headers(serve_ui_asset(_web_ui_root(), web_app.worker), web_app)
+
+    app.add_url_rule(web_app.path.rstrip('/'), f'web_app_{web_app.id}_redirect', redirect_to_app)
+    app.add_url_rule(web_app.path, f'web_app_{web_app.id}', entry)
+    if web_app.manifest:
+        app.add_url_rule(f'{web_app.path}manifest.webmanifest', f'web_app_{web_app.id}_manifest', manifest)
+    if web_app.worker:
+        app.add_url_rule(f'{web_app.path}sw.js', f'web_app_{web_app.id}_worker', worker)
+
+
+for _web_app in WEB_APPS:
+    if _web_app is not _PLAYER_APP:
+        _register_web_app_routes(_web_app)
+
+
+# Soundsible itself owns /player/: its entry, the desktop shell's entry with the
+# owner token, legacy aliases, and the build every app loads its assets from.
 @app.route('/player')
 def serve_web_player_redirect():
     return redirect('/player/', code=308)
@@ -529,7 +621,7 @@ def serve_web_player_redirect():
 
 @app.route('/player/')
 def serve_web_player():
-    return make_response(_render_web_ui_html('index.html'))
+    return make_response(_render_web_ui_html(_PLAYER_APP.html))
 
 
 # Compatibility aliases for URLs exposed by the legacy multi-page player. The
@@ -548,37 +640,7 @@ def serve_web_player_desktop_redirect():
 
 @app.route('/player/desktop/')
 def serve_web_player_desktop():
-    return make_response(_render_web_ui_html('index.html', inject_owner_token=True))
-
-
-def _tv_unavailable_response():
-    html = (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        '<title>Soundsible TV Unavailable</title></head>'
-        '<body style="background:#0c0c0e;color:#f2f2f5;font-family:system-ui,sans-serif;padding:48px;">'
-        '<h1>Soundsible TV is unavailable</h1>'
-        '<p>The installed UI bundle does not include the Smart TV entry. '
-        'Rebuild or update Soundsible, or open the '
-        '<a href="/player/" style="color:#f97a12">web player</a>.</p>'
-        '</body></html>'
-    )
-    resp = Response(html, status=503, mimetype='text/html')
-    resp.headers['Cache-Control'] = 'no-store'
-    return resp
-
-
-@app.route('/tv')
-def serve_web_tv_redirect():
-    return redirect('/tv/', code=308)
-
-
-@app.route('/tv/')
-def serve_web_tv():
-    ensure_ui_dist(external_dist=get_runtime_config().ui_dist)
-    root = _web_ui_root()
-    if not os.path.isfile(os.path.join(root, 'tv.html')):
-        return _tv_unavailable_response()
-    return make_response(_render_web_ui_html('tv.html'))
+    return make_response(_render_web_ui_html(_PLAYER_APP.html, inject_owner_token=True))
 
 @app.route('/favicon.ico')
 def serve_favicon():
@@ -598,22 +660,12 @@ def serve_web_player_assets(path):
     # max_age is given), so `setdefault` here was a no-op and the whole policy
     # below never took effect — the player revalidated its entire bundle,
     # fonts included, on every single load.
-    if lp == "sw.js":
-        # The one file that must never be served stale: a cached service worker
-        # is a worker that can never be replaced, and it would go on serving an
-        # old shell long after the app moved on. Browsers cap its freshness at
-        # 24h regardless; saying `no-store` makes every update land at once.
-        resp.headers["Cache-Control"] = "no-store"
-        # Scope is the directory the worker is served from, so it already covers
-        # exactly /player/ — but be explicit rather than rely on placement.
-        resp.headers["Service-Worker-Allowed"] = "/player/"
+    if lp == _PLAYER_APP.worker:
+        _service_worker_headers(resp, _PLAYER_APP)
     elif lp.endswith(".html"):
         resp.headers["Cache-Control"] = "no-store"
     elif lp.endswith(".webmanifest"):
-        # Some platforms won't treat it as a manifest without this type; its name
-        # is stable (not hashed) so it must revalidate rather than pin for a year.
-        resp.headers["Content-Type"] = "application/manifest+json"
-        resp.headers["Cache-Control"] = "public, max-age=3600"
+        _manifest_headers(resp)
     elif "assets/" in lp and lp.split("?")[0].endswith((".js", ".css", ".woff", ".woff2", ".ttf", ".map", ".svg", ".png", ".ico")):
         # Content-hashed by the build: the URL changes whenever the bytes do,
         # so this can be pinned for as long as the spec allows.
@@ -700,49 +752,40 @@ _startup_degraded_reason: Optional[str] = None
 
 
 # Note: Blueprints details
-from shared.api.routes.library import library_bp
-from shared.api.routes.library_catalog import library_catalog_bp
 from shared.api.routes.playback import playback_bp
 from shared.api.routes.downloader import downloader_bp
 from shared.api.routes.config import config_bp
-from shared.api.routes.discovery import discovery_bp
-from shared.api.routes.catalog import catalog_bp
-from shared.api.routes.podcasts import podcasts_bp
 from shared.api.routes.agent import agent_bp
 from shared.api.routes.pairing import pairing_bp
 from shared.api.routes.tv_auth import tv_auth_bp
 from shared.api.routes.setup import setup_bp
-from shared.api.routes.migration import migration_bp
-from shared.api.routes.car import car_bp
 from shared.api.routes.auth import auth_bp
 from shared.api.routes.loudness import loudness_bp
 from shared.api.routes.scrobble import scrobble_bp
-from shared.api.routes.community import community_bp
-from shared.api.routes.subsonic import subsonic_bp
 from shared.api.routes.updates import updates_bp
-app.register_blueprint(library_bp)
-app.register_blueprint(library_catalog_bp)
-app.register_blueprint(playback_bp)
-app.register_blueprint(downloader_bp)
-app.register_blueprint(config_bp)
-app.register_blueprint(discovery_bp)
-app.register_blueprint(catalog_bp)
-app.register_blueprint(podcasts_bp)
-app.register_blueprint(agent_bp)
-app.register_blueprint(pairing_bp)
-app.register_blueprint(tv_auth_bp)
-app.register_blueprint(setup_bp)
-app.register_blueprint(migration_bp)
-app.register_blueprint(car_bp)
-app.register_blueprint(auth_bp)
-app.register_blueprint(loudness_bp)
-app.register_blueprint(scrobble_bp)
-app.register_blueprint(community_bp)
-app.register_blueprint(updates_bp)
-# `/rest` is not under `/api`, so `_bind_request_user` leaves it anonymous
-# on purpose: the Subsonic surface carries its own credentials and binds
-# the account itself.
-app.register_blueprint(subsonic_bp)
+from shared.api.routes.components import components_bp
+from shared import components as _components_registry
+
+# The base engine's own routes.
+for _blueprint in (
+    playback_bp,
+    downloader_bp,
+    config_bp,
+    agent_bp,
+    pairing_bp,
+    tv_auth_bp,
+    setup_bp,
+    auth_bp,
+    loudness_bp,
+    scrobble_bp,
+    updates_bp,
+    components_bp,
+):
+    app.register_blueprint(_blueprint)
+# Each product present in this installation (Soundsible, Classic) registers its
+# component and mounts its routes; the base imports none of them by name.
+_components_registry.register_products()
+_components_registry.mount_registered_blueprints(app)
 
 
 @app.route('/api/health')
@@ -918,9 +961,8 @@ def stop_api() -> None:
         logger.exception("API: Error stopping scrobble delivery")
 
     from shared import work
-    from shared.dj.store import stop_analysis_process
     work.stop()
-    stop_analysis_process()
+    _components_registry.stop_registered_components()
 
     try:
         orchestrator.drain_downloads(timeout=5.0)
@@ -1114,9 +1156,7 @@ def start_api(
         except Exception:
             logger.debug("API: Scrobble delivery start skipped", exc_info=True)
 
-        from shared.dj.store import start_analysis_process
-        # Measurements never run in this process: see shared/dj/worker.py.
-        start_analysis_process()
+        _components_registry.start_registered_components()
         from shared.work import start_reaper
         start_reaper()
 

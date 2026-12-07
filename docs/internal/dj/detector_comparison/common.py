@@ -42,8 +42,8 @@ def load_snapshot(directory, name):
     directory = Path(directory)
     # Absolute imports used by the snapshots resolve only supporting engine code.
     sys.path.insert(0, str(directory))
-    spec = importlib.util.spec_from_file_location(name, directory/'shared/dj/__init__.py',
-                                                submodule_search_locations=[str(directory/'shared/dj')])
+    spec = importlib.util.spec_from_file_location(name, directory/'shared/main/dj/__init__.py',
+                                                submodule_search_locations=[str(directory/'shared/main/dj')])
     package = importlib.util.module_from_spec(spec)
     sys.modules[name] = package
     spec.loader.exec_module(package)

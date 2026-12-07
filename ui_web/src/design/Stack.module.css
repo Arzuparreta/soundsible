@@ -1,0 +1,65 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+}
+
+.between {
+  justify-content: space-between;
+}
+
+.alignStart {
+  align-items: flex-start;
+}
+
+.gap2xs { gap: var(--space-2xs); }
+.gapXs { gap: var(--space-xs); }
+.gapSm { gap: var(--space-sm); }
+.gapMd { gap: var(--space-md); }
+.gapLg { gap: var(--space-lg); }
+
+.surfaceCard {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-md);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+
+.toneRaised { background: var(--bg-raised); }
+.toneBase { background: var(--bg-base); }
+.toneElevated { background: var(--bg-elevated); }
+
+.compactCard {
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+}
+
+.muted {
+  opacity: 0.65;
+}
+
+.textField {
+  flex: 1 1 14rem;
+  min-width: 0;
+  min-height: var(--control-h);
+  padding: 0 var(--space-md);
+  background: var(--bg-inset);
+  color: var(--ink-primary);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
+
+.textField:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-width);
+}

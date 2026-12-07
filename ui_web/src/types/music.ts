@@ -72,6 +72,23 @@ export interface Track {
   originKeys?: string[];
   /** Present only when a recommendation surface created this playable item. */
   recommendation?: RecommendationContext;
+  /** Atomic playback-unit identity (C1): movements of one recording of a work
+   * share `unitId` so shuffle, queue edits, and loudness treat them as one unit. */
+  unitId?: string;
+  unitIndex?: number;
+  unitTotal?: number;
+  unitLabel?: string;
+  attaccaNext?: boolean;
+  composer?: string;
+  workTitle?: string;
+  workId?: string;
+  recordingId?: string;
+  movementLabel?: string;
+  catalogueNumber?: string;
+  performersSummary?: string;
+  sourceKind?: string;
+  sourceWarning?: string;
+  verified?: boolean;
 }
 
 /**

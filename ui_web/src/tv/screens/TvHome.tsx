@@ -1,5 +1,5 @@
 import { createEffect, createMemo, For, Show } from 'solid-js';
-import { ArtistIcon, PlayFilledIcon, QueueListIcon } from '../../components/icons';
+import { ArtistIcon, PlayFilledIcon, QueueListIcon } from '../../design/icons';
 import { Control } from '../../design/Control';
 import { trackCount } from '../../lib/format';
 import { t } from '../../lib/i18n';

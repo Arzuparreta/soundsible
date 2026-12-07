@@ -291,8 +291,8 @@ def test_fresh_and_conditional_reads_agree_during_a_missing_track_purge(client, 
 
 
 def test_subscribing_preserves_the_playlist_saved_during_its_feed_fetch(client, monkeypatch):
-    from shared.api.routes import podcasts
-    from shared.podcast_rss import FeedCheck, FeedPage
+    from shared.main.routes import podcasts
+    from shared.main.podcast_rss import FeedCheck, FeedPage
 
     user_id = ensure_multiuser_layout()['user_id']
     _seed_library(user_id)

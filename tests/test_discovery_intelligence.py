@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from shared.database import user_db
-from shared.discovery_intelligence import (
+from shared.main.discovery_intelligence import (
     ListeningRollup,
     artist_aliases,
     artist_identity,
@@ -482,7 +482,7 @@ def test_temporal_profile_values_recent_events_more_than_old_events(tmp_path, mo
     runtime = _make_runtime(tmp_path)
     init_telemetry(runtime)
     now = 2_000_000_000
-    monkeypatch.setattr("shared.discovery_intelligence.time.time", lambda: now)
+    monkeypatch.setattr("shared.main.discovery_intelligence.time.time", lambda: now)
     _write_jsonl_events(runtime.data_dir, [
         {
             "event": "music_played_30s",
@@ -766,7 +766,7 @@ def test_less_from_artist_demotes_across_shelves_is_undoable_and_respects_learni
 
 def test_discovery_feedback_route_accepts_less_from_artist_and_validates_artist(tmp_path):
     from flask import Flask
-    from shared.api.routes.discovery import discovery_bp
+    from shared.main.routes.discovery import discovery_bp
 
     runtime = _make_runtime(tmp_path)
     init_telemetry(runtime)

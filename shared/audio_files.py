@@ -82,6 +82,28 @@ def _artist_list(values: Any) -> Optional[list]:
     return artists or None
 
 
+def _id3_txxx(tags: Any, desc: str) -> str:
+    target = desc.casefold()
+    direct = tags.get(f"TXXX:{desc}")
+    if direct is not None:
+        return str(direct).strip()
+    for key, frame in tags.items():
+        if str(key).upper().startswith("TXXX:"):
+            frame_desc = str(getattr(frame, "desc", "") or str(key)[5:]).casefold()
+            if frame_desc == target:
+                return str(frame).strip()
+    return ""
+
+
+def _decode_mp4_freeform(value: Any) -> str:
+    item = _first(value)
+    if item is None:
+        return ""
+    if isinstance(item, bytes):
+        return item.decode("utf-8", errors="replace").strip()
+    return str(item).strip()
+
+
 def _read_id3(tags: Any, out: Dict[str, Any]) -> None:
     def text(key: str) -> str:
         frame = tags.get(key)
@@ -101,6 +123,21 @@ def _read_id3(tags: Any, out: Dict[str, Any]) -> None:
     ufid = tags.get(f"UFID:{MUSICBRAINZ_UFID_OWNER}")
     out["musicbrainz_id"] = normalize_recording_mbid(getattr(ufid, "data", None))
     out["cover_art"] = any(str(key).startswith("APIC:") for key in tags.keys())
+    # C4 classical tags (Picard / Apple / ID3v2.4 MVNM & MVIN)
+    out["composer"] = text("TCOM").strip() or None
+    out["work"] = (text("TIT1").strip() or _id3_txxx(tags, "WORK") or None)
+    out["movement_name"] = (text("MVNM").strip() or _id3_txxx(tags, "MOVEMENTNAME") or None)
+    mvin = text("MVIN").strip() or _id3_txxx(tags, "MOVEMENT")
+    if mvin:
+        num, total = _number_pair(mvin)
+        out["movement_number"] = num
+        if total is not None:
+            out["movement_total"] = total
+    mvt_total = _id3_txxx(tags, "MOVEMENTTOTAL")
+    if mvt_total and out.get("movement_total") is None:
+        out["movement_total"] = _leading_int(mvt_total)
+    out["conductor"] = text("TPE3").strip() or None
+    out["work_mbid"] = normalize_recording_mbid(_id3_txxx(tags, "MusicBrainz Work Id")) or None
 
 
 def _read_vorbis(tags: Any, out: Dict[str, Any]) -> None:
@@ -122,6 +159,20 @@ def _read_vorbis(tags: Any, out: Dict[str, Any]) -> None:
     if text("compilation"):
         out["is_compilation"] = _tag_bool(text("compilation"))
     out["musicbrainz_id"] = first_recording_mbid(tags.get(MUSICBRAINZ_VORBIS_RECORDING_TAG))
+    out["composer"] = text("composer").strip() or None
+    out["work"] = text("work").strip() or None
+    out["movement_name"] = text("movementname").strip() or None
+    mvt = text("movement").strip() or text("movementnumber").strip()
+    if mvt:
+        num, total = _number_pair(mvt)
+        out["movement_number"] = num
+        if total is not None:
+            out["movement_total"] = total
+    mvt_total = text("movementtotal").strip()
+    if mvt_total and out.get("movement_total") is None:
+        out["movement_total"] = _leading_int(mvt_total)
+    out["conductor"] = text("conductor").strip() or None
+    out["work_mbid"] = first_recording_mbid(tags.get("musicbrainz_workid"))
 
 
 def _read_mp4(tags: Any, out: Dict[str, Any]) -> None:
@@ -143,6 +194,21 @@ def _read_mp4(tags: Any, out: Dict[str, Any]) -> None:
         out["is_compilation"] = bool(_first(tags["cpil"]))
     out["musicbrainz_id"] = first_recording_mbid(tags.get(MUSICBRAINZ_MP4_RECORDING_TAG))
     out["cover_art"] = "covr" in tags
+    out["composer"] = text("\xa9wrt").strip() or None
+    out["work"] = (text("\xa9wrk").strip() or _decode_mp4_freeform(tags.get("----:com.apple.iTunes:WORK")) or None)
+    out["movement_name"] = (text("\xa9mvn").strip() or _decode_mp4_freeform(tags.get("----:com.apple.iTunes:MOVEMENTNAME")) or None)
+    mvi = _first(tags.get("\xa9mvi"))
+    if isinstance(mvi, int) and mvi > 0:
+        out["movement_number"] = mvi
+    elif _decode_mp4_freeform(tags.get("----:com.apple.iTunes:MOVEMENT")):
+        out["movement_number"] = _leading_int(_decode_mp4_freeform(tags.get("----:com.apple.iTunes:MOVEMENT")))
+    mvc = _first(tags.get("\xa9mvc"))
+    if isinstance(mvc, int) and mvc > 0:
+        out["movement_total"] = mvc
+    elif _decode_mp4_freeform(tags.get("----:com.apple.iTunes:MOVEMENTTOTAL")):
+        out["movement_total"] = _leading_int(_decode_mp4_freeform(tags.get("----:com.apple.iTunes:MOVEMENTTOTAL")))
+    out["conductor"] = _decode_mp4_freeform(tags.get("----:com.apple.iTunes:CONDUCTOR")) or None
+    out["work_mbid"] = first_recording_mbid(tags.get("----:com.apple.iTunes:MusicBrainz Work Id"))
 
 
 class AudioProcessor:
@@ -173,6 +239,9 @@ class AudioProcessor:
             "title": "", "artist": "", "artists": None, "album": "", "album_artist": None,
             "year": None, "genre": None, "track_number": None, "disc_number": None,
             "disc_total": None, "is_compilation": False, "musicbrainz_id": None,
+            "composer": None, "work": None, "movement_name": None,
+            "movement_number": None, "movement_total": None,
+            "conductor": None, "work_mbid": None,
             "cover_art": False, "duration": 0, "bitrate": 0,
             "format": Path(file_path).suffix.lower().lstrip("."),
         }

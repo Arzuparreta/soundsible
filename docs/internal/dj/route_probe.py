@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from shared.dj_engine import ANALYSER_VERSION, order_continuous_route, plan_transition
+from shared.main.dj_engine import ANALYSER_VERSION, order_continuous_route, plan_transition
 
 
 def main():

@@ -1,225 +1,131 @@
 {
-  "src/app.module.css": {
-    "styles": 3
-  },
   "src/boot/startup.css": {
     "styles": 21
   },
-  "src/components/AlbumGrid.module.css": {
+  "src/main/components/AlbumGrid.module.css": {
     "styles": 1
   },
-  "src/components/AppBar.module.css": {
-    "styles": 3
+  "src/main/components/AlbumGrid.tsx": {
+    "inlineStyles": 1
   },
-  "src/components/AppBar.tsx": {
-    "controls": 2
+  "src/main/components/ArtistDiscoveryView.tsx": {
+    "inlineStyles": 1
   },
-  "src/components/ArtistGrid.module.css": {
+  "src/main/components/ArtistGrid.module.css": {
     "styles": 1
   },
-  "src/components/AutoMode.module.css": {
+  "src/main/components/ArtistGrid.tsx": {
+    "inlineStyles": 1
+  },
+  "src/main/components/AutoMode.module.css": {
     "styles": 8
   },
-  "src/components/AutoMode.tsx": {
+  "src/main/components/AutoMode.tsx": {
     "controls": 6
   },
-  "src/components/BottomNavigationSettings.module.css": {
+  "src/main/components/AutoReferences.tsx": {
+    "inlineStyles": 1
+  },
+  "src/main/components/BottomNavigationSettings.module.css": {
     "styles": 14
   },
-  "src/components/BottomNavigationSettings.tsx": {
+  "src/main/components/BottomNavigationSettings.tsx": {
     "controls": 4
   },
-  "src/components/CatalogResultRow.module.css": {
-    "styles": 4
+  "src/main/components/CatalogResultRow.module.css": {
+    "styles": 3
   },
-  "src/components/CollectionButton.module.css": {
+  "src/main/components/CollectionButton.module.css": {
     "styles": 6
   },
-  "src/components/CollectionButton.tsx": {
+  "src/main/components/CollectionButton.tsx": {
     "controls": 1
   },
-  "src/components/CollectionControl.module.css": {
+  "src/main/components/CollectionControl.module.css": {
     "styles": 10
   },
-  "src/components/CollectionDownloadView.tsx": {
+  "src/main/components/CollectionDownloadView.tsx": {
     "controls": 4
   },
-  "src/components/CoverPicker.module.css": {
+  "src/main/components/CoverPicker.module.css": {
     "styles": 2
   },
-  "src/components/CoverPicker.tsx": {
-    "controls": 2
+  "src/main/components/CoverPicker.tsx": {
+    "controls": 2,
+    "inlineStyles": 1
   },
-  "src/components/DeviceSheet.module.css": {
+  "src/main/components/FavouriteButton.module.css": {
+    "styles": 6
+  },
+  "src/main/components/FavouriteButton.tsx": {
+    "controls": 1
+  },
+  "src/main/components/LibrarySearchResults.module.css": {
+    "styles": 3
+  },
+  "src/main/components/LiveRoomPanel.module.css": {
+    "styles": 3
+  },
+  "src/main/components/LiveRoomPanel.tsx": {
+    "controls": 2,
+    "inlineStyles": 1
+  },
+  "src/main/components/LyricsPanel.module.css": {
     "styles": 4
   },
-  "src/components/DeviceSheet.tsx": {
-    "controls": 1
+  "src/main/components/LyricsPanelView.tsx": {
+    "controls": 5,
+    "inlineStyles": 1
   },
-  "src/components/DisplayPreferences.module.css": {
-    "styles": 11
-  },
-  "src/components/DisplayPreferences.tsx": {
-    "controls": 1
-  },
-  "src/components/DisplayPreferencesView.tsx": {
-    "controls": 4
-  },
-  "src/components/EmptyState.module.css": {
-    "styles": 13
-  },
-  "src/components/FavouriteButton.module.css": {
-    "styles": 6
-  },
-  "src/components/FavouriteButton.tsx": {
-    "controls": 1
-  },
-  "src/components/LibrarySearchResults.module.css": {
-    "styles": 3
-  },
-  "src/components/LiveRoomPanel.module.css": {
-    "styles": 3
-  },
-  "src/components/LiveRoomPanel.tsx": {
-    "controls": 2
-  },
-  "src/components/LyricsPanel.module.css": {
-    "styles": 7
-  },
-  "src/components/LyricsPanelView.tsx": {
-    "controls": 5
-  },
-  "src/components/MetadataEditor.module.css": {
+  "src/main/components/MetadataEditor.module.css": {
     "styles": 2
   },
-  "src/components/MusicLinks.module.css": {
+  "src/main/components/MusicLinks.module.css": {
     "styles": 3
   },
-  "src/components/NavigationMenu.module.css": {
-    "styles": 5
-  },
-  "src/components/NavigationMenu.tsx": {
+  "src/main/components/PlaylistPicker.tsx": {
     "controls": 2
   },
-  "src/components/NowPlaying.module.css": {
-    "styles": 69
-  },
-  "src/components/OmniBar.module.css": {
-    "styles": 68
-  },
-  "src/components/OmniBar.tsx": {
-    "controls": 5
-  },
-  "src/components/OmniSeek.tsx": {
-    "controls": 1
-  },
-  "src/components/PairDevice.module.css": {
-    "styles": 8
-  },
-  "src/components/PairDevice.tsx": {
-    "controls": 4
-  },
-  "src/components/PasswordFields.module.css": {
-    "styles": 3
-  },
-  "src/components/PasswordFields.tsx": {
-    "controls": 3
-  },
-  "src/components/PlayerStage.tsx": {
-    "controls": 6
-  },
-  "src/components/PlayerSurface.module.css": {
-    "styles": 14
-  },
-  "src/components/PlayerSurface.tsx": {
-    "controls": 4
-  },
-  "src/components/PlayerTrackList.module.css": {
-    "styles": 29
-  },
-  "src/components/PlayerWorkspace.module.css": {
-    "styles": 17
-  },
-  "src/components/PlayerWorkspace.tsx": {
-    "controls": 1
-  },
-  "src/components/PlaylistPicker.tsx": {
-    "controls": 2
-  },
-  "src/components/PodcastCountryPicker.module.css": {
+  "src/main/components/PodcastCountryPicker.module.css": {
     "styles": 2
   },
-  "src/components/PodcastCountryPicker.tsx": {
+  "src/main/components/PodcastCountryPicker.tsx": {
     "controls": 1
   },
-  "src/components/RadioBadge.tsx": {
-    "controls": 1
-  },
-  "src/components/ResumeBanner.module.css": {
-    "styles": 3
-  },
-  "src/components/ResumeBannerView.tsx": {
-    "controls": 2
-  },
-  "src/components/SavedEntities.module.css": {
+  "src/main/components/SavedEntities.module.css": {
     "styles": 2
   },
-  "src/components/SearchDiscoveryView.tsx": {
+  "src/main/components/SearchDiscoveryView.tsx": {
     "controls": 2
   },
-  "src/components/SearchField.module.css": {
-    "styles": 9
+  "src/main/components/SearchResultRow.module.css": {
+    "styles": 2
   },
-  "src/components/SearchField.tsx": {
-    "controls": 2
+  "src/main/components/TopResultCard.tsx": {
+    "controls": 1,
+    "inlineStyles": 1
   },
-  "src/components/SearchResultRow.module.css": {
-    "styles": 3
+  "src/main/components/metadataEditorView.tsx": {
+    "controls": 9,
+    "inlineStyles": 1
   },
-  "src/components/SettingsRows.module.css": {
-    "styles": 21
+  "src/design/Artwork.tsx": {
+    "inlineStyles": 1
   },
-  "src/components/SettingsRows.tsx": {
-    "controls": 6
+  "src/design/MediaCard.tsx": {
+    "inlineStyles": 1
   },
-  "src/components/SettingsSections.module.css": {
-    "styles": 6
-  },
-  "src/components/SettingsShell.module.css": {
-    "styles": 6
-  },
-  "src/components/SettingsShell.tsx": {
-    "controls": 2
-  },
-  "src/components/SongRow.module.css": {
-    "styles": 15
-  },
-  "src/components/Spinner.module.css": {
-    "styles": 1
-  },
-  "src/components/TabBar.module.css": {
-    "styles": 8
-  },
-  "src/components/TopResultCard.tsx": {
-    "controls": 1
-  },
-  "src/components/UsersPanel.module.css": {
-    "styles": 5
-  },
-  "src/components/UsersPanel.tsx": {
-    "controls": 4
-  },
-  "src/components/ViewHeader.module.css": {
-    "styles": 9
-  },
-  "src/components/metadataEditorView.tsx": {
-    "controls": 9
+  "src/design/ProgressRing.tsx": {
+    "inlineStyles": 1
   },
   "src/lib/confirm.tsx": {
     "controls": 2
   },
   "src/lib/contextMenu.module.css": {
     "styles": 5
+  },
+  "src/lib/contextMenu.tsx": {
+    "inlineStyles": 1
   },
   "src/lib/copyLink.tsx": {
     "controls": 3
@@ -228,10 +134,7 @@
     "controls": 1
   },
   "src/lib/overlay.module.css": {
-    "styles": 17
-  },
-  "src/lib/passwordDialog.tsx": {
-    "controls": 2
+    "styles": 16
   },
   "src/lib/prompt.tsx": {
     "controls": 3
@@ -242,85 +145,246 @@
   "src/lib/toast.tsx": {
     "controls": 1
   },
-  "src/mobile/AndroidStart.module.css": {
+  "src/main/mobile/AndroidStart.module.css": {
     "styles": 14
   },
-  "src/mobile/AndroidStart.tsx": {
+  "src/main/mobile/AndroidStart.tsx": {
     "controls": 4
   },
-  "src/mobile/IncomingSong.tsx": {
+  "src/main/mobile/IncomingSong.tsx": {
     "controls": 3
   },
-  "src/mobile/Invite.tsx": {
+  "src/main/mobile/Invite.tsx": {
     "controls": 3
   },
-  "src/mobile/OfflineManager.module.css": {
+  "src/main/mobile/OfflineManager.module.css": {
     "styles": 8
   },
-  "src/mobile/OfflineManager.tsx": {
+  "src/main/mobile/OfflineManager.tsx": {
     "controls": 4
   },
-  "src/pages/DesignPreview.module.css": {
+  "src/main/pages/DesignPreview.module.css": {
     "styles": 5
   },
-  "src/routes/Artist.module.css": {
+  "src/main/pages/DesignPreview.tsx": {
+    "inlineStyles": 2
+  },
+  "src/main/routes/Artist.module.css": {
     "styles": 2
   },
-  "src/routes/Downloads.module.css": {
-    "styles": 11
+  "src/main/routes/Artist.tsx": {
+    "inlineStyles": 1
   },
-  "src/routes/Downloads.tsx": {
+  "src/main/routes/Downloads.module.css": {
+    "styles": 10
+  },
+  "src/main/routes/Downloads.tsx": {
     "controls": 1
   },
-  "src/routes/Invite.tsx": {
-    "controls": 1
-  },
-  "src/routes/Library.module.css": {
+  "src/main/routes/Library.module.css": {
     "styles": 15
   },
-  "src/routes/Library.tsx": {
+  "src/main/routes/Library.tsx": {
     "controls": 3
   },
-  "src/routes/Live.module.css": {
+  "src/main/routes/Live.module.css": {
     "styles": 18
   },
-  "src/routes/Live.tsx": {
-    "controls": 9
+  "src/main/routes/Live.tsx": {
+    "controls": 9,
+    "inlineStyles": 3
   },
-  "src/routes/Login.module.css": {
-    "styles": 13
+  "src/main/routes/Migrate.module.css": {
+    "styles": 25
   },
-  "src/routes/Login.tsx": {
-    "controls": 3
-  },
-  "src/routes/Migrate.module.css": {
-    "styles": 26
-  },
-  "src/routes/MigrateView.tsx": {
+  "src/main/routes/MigrateView.tsx": {
     "controls": 12
   },
-  "src/routes/Placeholder.module.css": {
+  "src/main/routes/Placeholder.module.css": {
     "styles": 1
   },
-  "src/routes/Playlists.module.css": {
+  "src/main/routes/PlaylistDetail.tsx": {
+    "inlineStyles": 1
+  },
+  "src/main/routes/Playlists.module.css": {
     "styles": 5
   },
-  "src/routes/PodcastShow.module.css": {
+  "src/main/routes/Playlists.tsx": {
+    "inlineStyles": 1
+  },
+  "src/main/routes/PodcastShow.module.css": {
     "styles": 4
   },
-  "src/routes/Podcasts.module.css": {
+  "src/main/routes/PodcastShow.tsx": {
+    "inlineStyles": 3
+  },
+  "src/main/routes/Podcasts.module.css": {
     "styles": 1
   },
-  "src/routes/Podcasts.tsx": {
+  "src/main/routes/Podcasts.tsx": {
+    "controls": 4,
+    "inlineStyles": 2
+  },
+  "src/main/routes/Search.module.css": {
+    "styles": 2
+  },
+  "src/main/routes/Search.tsx": {
+    "controls": 9
+  },
+  "src/shell/AccountSettingsView.tsx": {
+    "inlineStyles": 1
+  },
+  "src/shell/AppBar.module.css": {
+    "styles": 2
+  },
+  "src/shell/AppBar.tsx": {
+    "controls": 2
+  },
+  "src/shell/ArtworkBackdrop.tsx": {
+    "inlineStyles": 1
+  },
+  "src/shell/CollectionGrid.tsx": {
+    "inlineStyles": 3
+  },
+  "src/shell/CollectionView.tsx": {
+    "inlineStyles": 2
+  },
+  "src/shell/CoverGlass.tsx": {
+    "inlineStyles": 1
+  },
+  "src/shell/DeviceSheet.module.css": {
+    "styles": 4
+  },
+  "src/shell/DisplayPreferences.module.css": {
+    "styles": 11
+  },
+  "src/shell/DisplayPreferencesView.tsx": {
+    "controls": 4,
+    "inlineStyles": 1
+  },
+  "src/shell/EmptyState.module.css": {
+    "styles": 13
+  },
+  "src/shell/EntityHero.tsx": {
+    "inlineStyles": 2
+  },
+  "src/shell/Invite.tsx": {
+    "controls": 1
+  },
+  "src/shell/Login.module.css": {
+    "styles": 13
+  },
+  "src/shell/Login.tsx": {
+    "controls": 3
+  },
+  "src/shell/NavigationMenu.module.css": {
+    "styles": 5
+  },
+  "src/shell/NavigationMenu.tsx": {
+    "controls": 2
+  },
+  "src/shell/NowPlaying.module.css": {
+    "styles": 69
+  },
+  "src/shell/OmniBar.module.css": {
+    "styles": 62
+  },
+  "src/shell/OmniBar.tsx": {
+    "controls": 5,
+    "inlineStyles": 3
+  },
+  "src/shell/OmniSeek.tsx": {
+    "controls": 1,
+    "inlineStyles": 2
+  },
+  "src/shell/PairDevice.module.css": {
+    "styles": 8
+  },
+  "src/shell/PairDevice.tsx": {
     "controls": 4
   },
-  "src/routes/Search.module.css": {
+  "src/shell/PasswordFields.module.css": {
     "styles": 3
   },
-  "src/routes/Search.tsx": {
-    "controls": 10
+  "src/shell/PasswordFields.tsx": {
+    "controls": 3
+  },
+  "src/shell/PlayerStage.tsx": {
+    "controls": 6,
+    "inlineStyles": 2
+  },
+  "src/shell/PlayerSurface.module.css": {
+    "styles": 14
+  },
+  "src/shell/PlayerSurface.tsx": {
+    "controls": 4
+  },
+  "src/shell/PlayerTrackList.module.css": {
+    "styles": 29
+  },
+  "src/shell/PlayerWorkspace.module.css": {
+    "styles": 17
+  },
+  "src/shell/PlayerWorkspace.tsx": {
+    "controls": 1,
+    "inlineStyles": 1
+  },
+  "src/shell/ResumeBanner.module.css": {
+    "styles": 3
+  },
+  "src/shell/ResumeBannerView.tsx": {
+    "controls": 2
+  },
+  "src/shell/SearchField.module.css": {
+    "styles": 9
+  },
+  "src/shell/SearchField.tsx": {
+    "controls": 2
+  },
+  "src/shell/SearchReveal.tsx": {
+    "inlineStyles": 1
+  },
+  "src/shell/SettingsRows.module.css": {
+    "styles": 21
+  },
+  "src/shell/SettingsRows.tsx": {
+    "controls": 6
+  },
+  "src/shell/SettingsSections.module.css": {
+    "styles": 6
+  },
+  "src/shell/SettingsShell.module.css": {
+    "styles": 5
+  },
+  "src/shell/SettingsShell.tsx": {
+    "controls": 2
+  },
+  "src/shell/Shell.module.css": {
+    "styles": 2
+  },
+  "src/shell/UsersPanel.module.css": {
+    "styles": 5
+  },
+  "src/shell/UsersPanel.tsx": {
+    "controls": 4,
+    "inlineStyles": 1
+  },
+  "src/shell/ViewHeader.module.css": {
+    "styles": 9
+  },
+  "src/shell/VolumeRange.tsx": {
+    "inlineStyles": 1
+  },
+  "src/shell/passwordDialog.tsx": {
+    "controls": 2
   },
   "src/styles/app.css": {
     "styles": 8
+  },
+  "src/tv/components/TvMiniBar.tsx": {
+    "inlineStyles": 1
+  },
+  "src/tv/screens/TvNowPlaying.tsx": {
+    "inlineStyles": 1
   }
 }

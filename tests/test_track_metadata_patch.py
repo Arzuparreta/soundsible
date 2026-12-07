@@ -213,7 +213,7 @@ def test_stable_label_routes_never_rewrite_audio_or_membership(manager, tmp_path
     from flask import Flask
     from PIL import Image
     import shared.api as api
-    from shared.api.routes import library as routes
+    from shared.main.routes import library as routes
     from shared.artwork import ArtworkStore
 
     track = manager.metadata.tracks[0]
@@ -257,7 +257,7 @@ def test_stable_label_routes_never_rewrite_audio_or_membership(manager, tmp_path
 def test_stable_label_edit_rejects_invalid_payload_without_mutation(manager, monkeypatch, body):
     import inspect
     from flask import Flask
-    from shared.api.routes import library as routes
+    from shared.main.routes import library as routes
     before = manager.db.load_library_metadata().tracks[0].title
     monkeypatch.setattr(routes, '_get_api', lambda: {
         'get_library': lambda: manager,
@@ -275,7 +275,7 @@ def test_stable_cover_rejects_bad_image_or_failed_commit_before_publication(mana
     import io
     from flask import Flask
     from PIL import Image
-    from shared.api.routes import library as routes
+    from shared.main.routes import library as routes
     from shared.artwork import ArtworkStore
     artwork = ArtworkStore(tmp_path / 'artwork', tmp_path / 'variants')
     image = io.BytesIO()

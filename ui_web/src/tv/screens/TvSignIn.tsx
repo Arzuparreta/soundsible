@@ -1,5 +1,5 @@
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
-import { BrandIcon } from '../../components/BrandIcon';
+import { BrandIcon } from '../../shell/BrandIcon';
 import { Control, InputControl } from '../../design/Control';
 import { api, ApiError, type TvAuthRequest } from '../../lib/api';
 import { apiOrigin } from '../../lib/config';

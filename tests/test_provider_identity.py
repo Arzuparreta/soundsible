@@ -1,13 +1,13 @@
 """Provider boundaries must retain musical metadata without extra lookups."""
-import shared.catalog_search as _catalog_search
-import shared.music_candidates as _music_candidates
+import shared.main.catalog_search as _catalog_search
+import shared.main.music_candidates as _music_candidates
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
 
 from shared import request_scope
-from shared.api.routes import auto_mode, catalog
+from shared.main.routes import auto_mode, catalog
 from shared.music_identity import (
     adapt_youtube_rows,
     canonical_music_identity,

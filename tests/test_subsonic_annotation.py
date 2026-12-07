@@ -52,7 +52,7 @@ def test_starred_songs_come_back_marked(tmp_path, monkeypatch):
 def test_starred_is_when_the_star_went_on_not_when_the_song_was_saved(tmp_path, monkeypatch):
     """A song in the library since spring and starred today was starred today.
     The two dates are kept apart so the star never moves the library date."""
-    from shared.subsonic import serialize
+    from shared.main.subsonic import serialize
     from shared.user_context import user_context
 
     harness = build(tmp_path, monkeypatch, _library())
@@ -183,7 +183,7 @@ def test_creating_a_playlist_writes_it_to_the_manifest(tmp_path, monkeypatch):
 
 def test_create_playlist_builds_response_after_releasing_write_lock(tmp_path, monkeypatch):
     from shared import library_lifecycle
-    from shared.api.routes import subsonic
+    from shared.main.routes import subsonic
 
     harness = build(tmp_path, monkeypatch, _library())
     original = subsonic._playlist_payload

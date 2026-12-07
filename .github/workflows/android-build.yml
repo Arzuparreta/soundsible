@@ -169,7 +169,7 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: models
-          key: dj-model-${{ hashFiles('shared/dj/weights.py') }}
+          key: dj-model-${{ hashFiles('shared/main/dj/weights.py') }}
       - name: Fetch DJ beat model
         run: scripts/ci_retry.sh -- python scripts/fetch_dj_model.py
       # The Live relay binary (scripts/android_live_fixture.py downloads it on

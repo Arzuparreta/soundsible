@@ -1,4 +1,5 @@
 import type { Track } from '../types/music';
+import { shuffled } from './shuffle';
 
 export type QueueLane = 'manual' | 'context' | 'generated';
 export type QueueSource =
@@ -14,7 +15,10 @@ export type QueueSource =
   | 'podcast'
   | 'autoplay'
   | 'radio'
-  | 'auto_mode';
+  | 'auto_mode'
+  | 'work'
+  | 'classic_playlist'
+  | 'classic_radio';
 
 export type PlaybackContextKind =
   | 'library'
@@ -24,7 +28,10 @@ export type PlaybackContextKind =
   | 'artist'
   | 'search'
   | 'single'
-  | 'podcast';
+  | 'podcast'
+  | 'work'
+  | 'classic_playlist'
+  | 'classic_radio';
 
 export interface PlaybackContextDescriptor {
   id: string;
@@ -157,9 +164,18 @@ export function manualInsertIndex(
   currentIndex: number,
   position: 'next' | 'last',
 ): number {
-  if (position === 'next') return Math.max(0, currentIndex + 1);
   let at = Math.max(0, currentIndex + 1);
+  // Keep multi-movement works contiguous: never insert inside the active unit.
+  const anchorUnitId = currentIndex >= 0 ? queue[currentIndex]?.unitId : undefined;
+  if (anchorUnitId) {
+    while (at < queue.length && queue[at]?.unitId === anchorUnitId) at += 1;
+  }
+  if (position === 'next') return at;
   while (at < queue.length && queue[at].queueLane === 'manual') at += 1;
+  const boundaryUnitId = at > 0 ? queue[at - 1]?.unitId : undefined;
+  if (boundaryUnitId) {
+    while (at < queue.length && queue[at]?.unitId === boundaryUnitId) at += 1;
+  }
   return at;
 }
 
@@ -195,4 +211,36 @@ export function contextContinuation(
     ?? (repeatAll ? queue.find((entry, position) => position !== index && entry.queueLane === 'context') : undefined);
   if (!next?.queueContext) return null;
   return { context: next.queueContext, remaining: ahead.length, next };
+}
+
+/**
+ * Group consecutive entries belonging to the same atomic playback unit (`unitId`, C1).
+ * Entries without `unitId` form singleton groups.
+ */
+export function groupPlaybackUnits<T extends ContextTrack>(entries: readonly T[]): T[][] {
+  const units: T[][] = [];
+  let activeUnitId: string | undefined;
+  let currentGroup: T[] = [];
+  for (const entry of entries) {
+    const uid = entry.unitId;
+    if (uid && uid === activeUnitId && currentGroup.length > 0) {
+      currentGroup.push(entry);
+    } else {
+      if (currentGroup.length > 0) units.push(currentGroup);
+      activeUnitId = uid;
+      currentGroup = [entry];
+    }
+  }
+  if (currentGroup.length > 0) units.push(currentGroup);
+  return units;
+}
+
+/**
+ * Shuffle entries by playback unit (C1) so movements of one recording never separate.
+ * Identical to `shuffled` when no entry carries `unitId`.
+ */
+export function shufflePlaybackUnits<T extends ContextTrack>(entries: readonly T[], rng?: () => number): T[] {
+  const units = groupPlaybackUnits(entries);
+  if (units.length <= 1) return entries.slice();
+  return shuffled(units, rng).flat();
 }

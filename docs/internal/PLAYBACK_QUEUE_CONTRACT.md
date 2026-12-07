@@ -272,3 +272,11 @@ files alongside the route's own session actions. A cued handoff retains its
 collection menu; route actions that would invalidate that committed transition
 remain unavailable. Deleting a file is kept out of the route menu because it
 would bypass the route's occurrence bookkeeping.
+
+## Playback units
+
+Entries that represent parts of a larger whole (such as movements of a multi-movement classical work) carry `unitId` along with optional `unitIndex`, `unitTotal`, and `unitLabel` metadata:
+
+- **Atomic ordering (C1).** Shuffle (`shufflePlaybackUnits`), `enqueueUnit`, `playUnitNext`, `removeUnit`, and queue drag reordering treat consecutive entries sharing `unitId` as an indivisible block so movements of a recording stay together and never split across unrelated queue items.
+- **Gapless handover (C2).** When the next queue entry shares `unitId` with the active track, `stageNext` arms the idle deck with `{ gapless: true }`. While the page is visible and the idle deck reaches `readyState >= 3`, a pre-EOF boundary watcher hands over via `takeStaged` before audible silence instead of waiting for `ended`; otherwise playback falls back to standard `ended` handover.
+- **Unit-level loudness (C3).** When volume leveling is enabled and entries carry `unitId`, `levelFor` derives one constant gain across all entries in that unit via `albumReference(unitSiblings)`, independent of shuffle state or queue context (`work`, `classic_playlist`, `classic_radio`, etc.), preserving dynamic relationships between movements.

@@ -122,8 +122,7 @@ def youtube_peek():
 @downloader_bp.route("/api/downloader/youtube/related", methods=["GET"])
 @rate_limit("youtube_related", limit=30, window_sec=60)
 def youtube_related():
-    from shared import related_work
-    from shared.discovery_intelligence import rank_recommendation_rows
+    from shared import product_hooks, related_work
     from shared.downloader.youtube.search import enrich_creators
     from shared.url_utils import validate_youtube_video_id
 
@@ -137,7 +136,7 @@ def youtube_related():
         results = adapt_youtube_rows(rows[:limit])
         if enrich:
             results = enrich_creators(results)
-        return jsonify({"results": rank_recommendation_rows(results, source="radio")})
+        return jsonify({"results": product_hooks.rank_recommendations(results, source="radio")})
     except Exception as exc:
         logger.warning("API: YouTube related error: %s", exc)
         return jsonify({"results": [], "error": sanitize_cli_message(str(exc))}), 500

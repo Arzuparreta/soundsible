@@ -67,6 +67,10 @@ def bootstrap_local_config(environment: Mapping[str, str] | None = None) -> bool
         json.dumps({"path": str(music_dir)}, indent=2) + "\n",
         encoding="utf-8",
     )
+    if env.get("SOUNDSIBLE_COMPONENTS") is not None:
+        from shared.components import bootstrap_components_from_env
+
+        bootstrap_components_from_env(config_dir, env)
     return True
 
 

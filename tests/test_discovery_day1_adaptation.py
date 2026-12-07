@@ -8,12 +8,12 @@ from unittest.mock import MagicMock
 from flask import Flask
 import pytest
 
-from shared.api.routes import discovery as discovery_routes
-from shared.api.routes import discovery_common
-from shared.api.routes import discovery_feed
-from shared.api.routes.library import library_bp
+from shared.main.routes import discovery as discovery_routes
+from shared.main.routes import discovery_common
+from shared.main.routes import discovery_feed
+from shared.main.routes.library import library_bp
 from shared.api.routes.scrobble import scrobble_bp
-from shared.discovery_intelligence import load_listening_event_rollups
+from shared.main.discovery_intelligence import load_listening_event_rollups
 import shared.discovery_signals as discovery_signals_mod
 from shared.hardening import _reset_rate_limits_for_tests
 import shared.hardening as hardening_mod
@@ -191,7 +191,7 @@ def test_saved_entity_and_favourite_and_scrobble_connect_wake_cached_feed(monkey
         "get_downloader": MagicMock(),
         "emit_to_user": lambda *a, **kw: None,
     }
-    import shared.api.routes.library as library_routes_mod
+    import shared.main.routes.library as library_routes_mod
     monkeypatch.setattr(library_routes_mod, "_get_api", lambda: fake_lib_api)
 
     class _FakeLb:

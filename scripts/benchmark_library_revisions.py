@@ -49,7 +49,7 @@ def main():
     args = parser.parse_args()
     if args.repeats < 1 or any(size < 0 for size in args.sizes):
         parser.error('repeats must be positive and sizes nonnegative')
-    spec = importlib.util.spec_from_file_location('benchmark_library_route', ROOT / 'shared/api/routes/library.py')
+    spec = importlib.util.spec_from_file_location('benchmark_library_route', ROOT / 'shared/main/routes/library.py')
     route = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(route)
     lib = SimpleNamespace(metadata=None, refresh_if_stale=lambda: None)

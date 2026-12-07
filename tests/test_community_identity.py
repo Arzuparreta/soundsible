@@ -4,7 +4,7 @@ import time
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from shared.community_identity import canonical_body, load_or_create_identity, signature_message, signed_request
+from shared.main.community_identity import canonical_body, load_or_create_identity, signature_message, signed_request
 from tests.conftest import TEST_USER_ID
 
 

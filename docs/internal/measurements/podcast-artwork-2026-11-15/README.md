@@ -23,7 +23,7 @@ Both refused labels answered 404, and the page drew the empty placeholder.
 
 ## Bytes per cover, after
 
-Measured on the endpoint with the real hosts (`shared.podcast_artwork`, first
+Measured on the endpoint with the real hosts (`shared.main.podcast_artwork`, first
 request fetches from the publisher, later sizes come from the cached master):
 
 | Image | Publisher | Row (160) | Header (320) | Card (640) |

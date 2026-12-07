@@ -8,15 +8,15 @@ from types import SimpleNamespace
 from flask import Flask
 import pytest
 
-from shared.api.routes import subsonic as subsonic_routes
+from shared.main.routes import subsonic as subsonic_routes
 from shared.database import user_db
-from shared.discovery_intelligence import (
+from shared.main.discovery_intelligence import (
     emit_discovery_event,
     load_listening_event_rollups,
     reset_discovery_profile,
 )
-from shared.discovery_profile import build_artist_taste_profile, select_release_profile_artists
-from shared.discovery_seeds import select_release_seed_artists, select_taste_artists
+from shared.main.discovery_profile import build_artist_taste_profile, select_release_profile_artists
+from shared.main.discovery_seeds import select_release_seed_artists, select_taste_artists
 from shared.models import LibraryMetadata, Track
 from shared.user_context import user_context
 

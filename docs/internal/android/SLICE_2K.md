@@ -19,10 +19,10 @@ acquisition remain pending to close podcasts.
 - `ui_web/src/lib/podcastProgress.ts`: web progress contract; maximum 500,
   completed ones go back to zero, enclosure identity first and feed/GUID after.
   Do not import `stores/podcasts.ts`: it depends on web audio.
-- `shared/api/routes/podcasts.py`: POST enclosure/peek mints a token; GET stream/token
+- `shared/main/routes/podcasts.py`: POST enclosure/peek mints a token; GET stream/token
   validates the URL, forwards Range and delivers the provider's status/headers. Test these
   real routes; never send the session cookie to the enclosure.
-- `shared/podcast_preview_token.py`: signed token with TTL; do not confuse it with an
+- `shared/main/podcast_preview_token.py`: signed token with TTL; do not confuse it with an
   episode ID or occurrence UUID.
 - `ProgramQueue.kt`: local/preview and maximum id 512 currently. A GUID/enclosure
   requires its own descriptor; do not widen the video regex to introduce URLs.

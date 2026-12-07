@@ -2,7 +2,7 @@ import json
 
 from flask import Flask
 
-from shared.api.routes import community as routes
+from shared.main.routes import community as routes
 from tests.conftest import TEST_USER_ID
 
 

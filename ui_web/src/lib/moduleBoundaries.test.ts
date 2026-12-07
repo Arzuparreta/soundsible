@@ -21,9 +21,9 @@ function reachable(entry: string, seen = new Set<string>()): Set<string> {
 }
 
 describe('client module boundaries', () => {
-  it.each(['main.tsx', 'stores/core.ts', 'stores/visualPreferences.ts', 'components/DisplayPreferences.tsx'])('%s does not initialize playback or sockets', entry => {
+  it.each(['main/main.tsx', 'stores/core.ts', 'stores/visualPreferences.ts', 'shell/DisplayPreferences.tsx', 'shell/bootstrap.tsx'])('%s does not initialize playback or sockets', entry => {
     const graph = reachable(entry);
-    for (const forbidden of ['stores/index.ts', 'lib/audio.ts', 'lib/socket.ts', 'AuthenticatedPlayer.tsx']) {
+    for (const forbidden of ['stores/index.ts', 'lib/audio.ts', 'lib/socket.ts', 'main/AuthenticatedPlayer.tsx']) {
       expect(graph.has(resolve(root, forbidden)), forbidden).toBe(false);
     }
   });

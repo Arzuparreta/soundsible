@@ -7,8 +7,7 @@ import { toast } from "../lib/toast";
 import { isPodcastTrack } from "../lib/track";
 import { GeneratedQueueController } from "../lib/generatedQueue";
 import { t as tr } from "../lib/i18n";
-import { createQueueEntry, futureEntries, isPendingEntry, manualInsertIndex, sameQueueSection, withoutUpcoming, type ContextTrack, type PlaybackQueueEntry } from "../lib/playbackQueue";
-import { shuffled } from "../lib/shuffle";
+import { createQueueEntry, futureEntries, isPendingEntry, manualInsertIndex, sameQueueSection, shufflePlaybackUnits, withoutUpcoming, type ContextTrack, type PlaybackContextDescriptor, type PlaybackQueueEntry } from "../lib/playbackQueue";
 import type { Track } from "../types/music";
 import { state, setState, randomId } from "./core";
 import type { EmitPlaybackEvent, PlayerActions, ContextMatchOutcome, LoadOptions } from "./contracts";
@@ -19,7 +18,7 @@ export interface QueuePorts {
   trackUrl: (track: Track) => string;
   levelFor: (entry: PlaybackQueueEntry | Track | null | undefined) => number;
   generatedQueue: GeneratedQueueController | null;
-  actions: Pick<PlayerActions, 'clearManualQueue' | 'linkCatalogItem' | 'placeAutoTrack' | 'playTrack' | 'removeFromQueue'>;
+  actions: Pick<PlayerActions, 'clearManualQueue' | 'linkCatalogItem' | 'placeAutoTrack' | 'playFrom' | 'playTrack' | 'removeFromQueue'>;
   emitPlaybackEvent: EmitPlaybackEvent;
   ensureAutoplay: (force?: boolean) => Promise<boolean>;
   resumeFromStarved: () => void;
@@ -108,7 +107,10 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
       attemptId,
       url: ports.trackUrl(next)
     };
-    audioService.stage(stagedEntry.url, ports.levelFor(next));
+    const current = state.playback.queue[state.playback.index];
+    const gapless = Boolean(current?.unitId && next.unitId === current.unitId);
+    if (gapless) audioService.stage(stagedEntry.url, ports.levelFor(next), { gapless: true });
+    else audioService.stage(stagedEntry.url, ports.levelFor(next));
   }
   function discardFutureSuggestions(source?: 'autoplay' | 'radio'): void {
     const intent = ports.generatedQueue?.activeIntent();
@@ -230,6 +232,26 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
       toast.success(tr('toast.addedToQueue'));
       prefetchUpcoming();
     },
+    enqueueUnit(tracks: ContextTrack[], opts?: { quiet?: boolean }): void {
+      const playable = tracks.filter(track => !track.unavailable);
+      if (playable.length === 0) return;
+      if (state.playback.queue.length === 0) {
+        const first = playable[0];
+        const context: PlaybackContextDescriptor = {
+          id: first.unitId ?? randomId(),
+          kind: 'work',
+          label: first.unitLabel ?? first.workTitle ?? first.title,
+        };
+        ports.actions.playFrom(playable, 0, { context });
+        return;
+      }
+      discardFutureSuggestions('autoplay');
+      const at = manualInsertIndex(state.playback.queue, ports.insertionFloor(), 'last');
+      const entries = playable.map(track => createQueueEntry(track, 'manual', 'add_to_queue'));
+      setState('playback', 'queue', q => [...q.slice(0, at), ...entries, ...q.slice(at)]);
+      if (!opts?.quiet) toast.success(tr('toast.addedToQueue'));
+      prefetchUpcoming();
+    },
     playNext(track: ContextTrack): void {
       if (state.autoMode.active && !isPodcastTrack(track)) {
         void ports.actions.placeAutoTrack(track);
@@ -241,12 +263,78 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
         return;
       }
       discardFutureSuggestions('autoplay');
-      // Never in front of a handoff that is already loaded and cued.
-      const at = ports.insertionFloor() + 1;
+      // Never in front of a handoff that is already loaded and cued, nor inside an active work unit.
+      const at = manualInsertIndex(pb.queue, ports.insertionFloor(), 'next');
       const entry = createQueueEntry(track, 'manual', 'play_next');
       setState('playback', 'queue', q => [...q.slice(0, at), entry, ...q.slice(at)]);
       toast.success(tr('toast.playNextConfirmed'));
       prefetchUpcoming();
+    },
+    playUnitNext(tracks: ContextTrack[]): void {
+      const playable = tracks.filter(track => !track.unavailable);
+      if (playable.length === 0) return;
+      const pb = state.playback;
+      if (pb.queue.length === 0) {
+        const first = playable[0];
+        const context: PlaybackContextDescriptor = {
+          id: first.unitId ?? randomId(),
+          kind: 'work',
+          label: first.unitLabel ?? first.workTitle ?? first.title,
+        };
+        ports.actions.playFrom(playable, 0, { context });
+        return;
+      }
+      discardFutureSuggestions('autoplay');
+      const at = manualInsertIndex(pb.queue, ports.insertionFloor(), 'next');
+      const entries = playable.map(track => createQueueEntry(track, 'manual', 'play_next'));
+      setState('playback', 'queue', q => [...q.slice(0, at), ...entries, ...q.slice(at)]);
+      toast.success(tr('toast.playNextConfirmed'));
+      prefetchUpcoming();
+    },
+    removeUnit(unitId: string): void {
+      const pb = state.playback;
+      if (!unitId) return;
+      const removedIndices: number[] = [];
+      for (let idx = 0; idx < pb.queue.length; idx++) {
+        if (pb.queue[idx].unitId === unitId) removedIndices.push(idx);
+      }
+      if (removedIndices.length === 0) return;
+      const removedQueueIds = new Set(removedIndices.map(idx => pb.queue[idx].queueId));
+      const next = pb.queue.filter(entry => entry.unitId !== unitId);
+      if (stagedEntry && removedQueueIds.has(stagedEntry.queueId)) {
+        stagedEntry = null;
+        audioService.clearStaged();
+      }
+      if (removedIndices.includes(pb.index)) {
+        setState('playback', 'queue', next);
+        if (next.length === 0) {
+          releasePreparation();
+          ports.cancelActiveAttempt('queue_empty');
+          audioService.stop();
+          setState('playback', {
+            currentTrack: null,
+            index: -1,
+            isPlaying: false,
+            isLoading: false,
+            loadError: false,
+            phase: 'idle'
+          });
+        } else {
+          ports.loadIndex(Math.min(removedIndices[0], next.length - 1));
+        }
+        return;
+      }
+      const removedBefore = removedIndices.filter(idx => idx < pb.index).length;
+      setState('playback', {
+        queue: next,
+        index: pb.index - removedBefore,
+      });
+      prefetchUpcoming();
+      if (state.playback.continuation?.kind === 'fixed' || state.autoMode.active) {
+        void ports.generatedQueue?.ensureRunway();
+      } else {
+        queueMicrotask(() => void ports.ensureAutoplay());
+      }
     },
     removeFromQueue(i: number): void {
       const pb = state.playback;
@@ -284,6 +372,13 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
       const pb = state.playback;
       if (from === to || from < 0 || to < 0 || from >= pb.queue.length || to >= pb.queue.length) return;
       if (!sameQueueSection(pb.queue[from], pb.queue[to])) return;
+      // Guard against dropping an entry into the middle of another atomic unit (C1).
+      const movedUnit = pb.queue[from]?.unitId;
+      const targetUnit = pb.queue[to]?.unitId;
+      if (targetUnit && targetUnit !== movedUnit) {
+        const neighbor = from < to ? pb.queue[to + 1]?.unitId : pb.queue[to - 1]?.unitId;
+        if (neighbor === targetUnit) return;
+      }
       const q = pb.queue.slice();
       const [item] = q.splice(from, 1);
       q.splice(to, 0, item);
@@ -351,7 +446,7 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
       const manual = upcoming.filter(entry => entry.queueLane === 'manual');
       const context = upcoming.filter(entry => entry.queueLane === 'context');
       const generated = upcoming.filter(entry => entry.queueLane === 'generated');
-      const orderedContext = nextShuffle ? shuffled(context) : context.slice().sort((a, b) => (a.queueContextIndex ?? 0) - (b.queueContextIndex ?? 0));
+      const orderedContext = nextShuffle ? shufflePlaybackUnits(context) : context.slice().sort((a, b) => (a.queueContextIndex ?? 0) - (b.queueContextIndex ?? 0));
       setState('playback', {
         shuffle: nextShuffle,
         queue: [...prefix, ...manual, ...orderedContext, ...generated]

@@ -73,7 +73,7 @@ def test_public_snapshot_cannot_mutate_canonical_metadata():
 
 
 def test_endpoint_uses_fresh_direct_snapshot_and_annotations(monkeypatch):
-    from shared.api.routes import library
+    from shared.main.routes import library
     from shared.artwork import artwork_store
 
     model = metadata()
@@ -113,7 +113,7 @@ def test_endpoint_uses_fresh_direct_snapshot_and_annotations(monkeypatch):
 
 @pytest.fixture
 def revision_endpoint(monkeypatch):
-    from shared.api.routes import library
+    from shared.main.routes import library
     from shared.artwork import artwork_store
 
     lib = SimpleNamespace(metadata=metadata(), refresh_if_stale=lambda: None)

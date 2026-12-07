@@ -144,6 +144,24 @@ def search_tracks(query: str, limit: int, *, timeout: float = DEFAULT_TIMEOUT_SE
     return rows("search", {"q": query, "limit": min(limit, 25)}, timeout=timeout)
 
 
+def search_tracks_page(
+    query: str,
+    *,
+    limit: int = 100,
+    index: int = 0,
+    timeout: float = DEFAULT_TIMEOUT_SEC,
+) -> dict[str, Any]:
+    """Paginated Deezer track search returning the full JSON object (`data`, `total`, `next`)."""
+    data = get(
+        "search/track",
+        {"q": query, "limit": min(max(limit, 1), 100), "index": max(index, 0)},
+        timeout=timeout,
+    )
+    if data.get("error"):
+        raise DeezerResponseError("search/track")
+    return data
+
+
 def search_albums(query: str, limit: int = 10, *, timeout: float = DEFAULT_TIMEOUT_SEC) -> list[dict[str, Any]]:
     return rows("search/album", {"q": query, "limit": min(limit, 10)}, timeout=timeout)
 

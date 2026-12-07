@@ -181,7 +181,7 @@ def _run_smoke(tmp_path: Path, engine_bin: Path | None) -> None:
             # Require production JavaScript and fetch it from the frozen engine.
             player = requests.get(f"{player_base.rstrip('/')}/player/", timeout=10)
             player.raise_for_status()
-            assert "/src/main.tsx" not in player.text
+            assert "/src/main/main.tsx" not in player.text
             scripts = re.findall(r'<script\b[^>]*\bsrc="([^"]+)"', player.text)
             assert scripts, "Packaged player has no JavaScript entry"
             for script in scripts:
@@ -358,7 +358,7 @@ def test_desktop_engine_smoke_sidecar(tmp_path):
 
 def _exercise_frozen_analysis_worker(engine_bin: Path, tmp_path: Path) -> None:
     """The packaged engine measures a song as its own DJ analysis process."""
-    from shared.dj.worker import FROZEN_FLAG, AnalysisProcess
+    from shared.main.dj.worker import FROZEN_FLAG, AnalysisProcess
     from test_dj_beat_grid import song
 
     path = tmp_path / "worker-song.wav"

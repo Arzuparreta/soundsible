@@ -1,0 +1,19 @@
+{
+  "id": "/classic/",
+  "name": "Soundsible Classic",
+  "short_name": "Classic",
+  "description": "Classical music organised by composer, work, movement and interpretation on your self-hosted Soundsible station.",
+  "start_url": "/classic/",
+  "scope": "/classic/",
+  "display": "standalone",
+  "background_color": "#0c0c0e",
+  "theme_color": "#0c0c0e",
+  "icons": [
+    {
+      "src": "/player/icons/classic-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -74,7 +74,7 @@ Medium risk due to concurrency and transactions. First recommended intervention.
 ### 2. Full library refresh and redundant conversions — high priority
 
 **Confirmed in code and partially measured.**
-[get_library](../../../shared/api/routes/library.py) converts the model to indented
+[get_library](../../../shared/main/routes/library.py) converts the model to indented
 JSON, parses it again, adds annotations and serializes it again.
 [models.py](../../../shared/models.py) uses `asdict` for each track.
 [stores/library.ts](../../../ui_web/src/stores/library.ts) replaces the whole library
@@ -114,7 +114,7 @@ High risk: decompose after stabilizing the pool and measuring the paths.
 ### 4. Local search scans and sorts before limiting — high priority at scale
 
 **Confirmed in code; latency still to be measured.** `_local_catalog()` in
-[catalog.py](../../../shared/api/routes/catalog.py) scores title, artist and album of
+[catalog.py](../../../shared/main/routes/catalog.py) scores title, artist and album of
 all tracks and sorts the matches before applying the output
 budget. Limiting the response does not limit the work. The provider pool is created
 per search; different simultaneous queries multiply the work.

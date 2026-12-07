@@ -3,13 +3,13 @@ filed on its own record."""
 
 from __future__ import annotations
 
-import shared.catalog_search as _catalog_search
+import shared.main.catalog_search as _catalog_search
 from unittest.mock import MagicMock
 
 import pytest
 
-from shared.api.routes import catalog
-from shared.migration import collections
+from shared.main.routes import catalog
+from shared.main.migration import collections
 
 
 def _release(release_id: str, title: str, record_type: str, year: str) -> dict:
@@ -103,7 +103,7 @@ def test_the_artist_routes_list_download_and_report(deezer, monkeypatch):
     from shared.api import app
 
     monkeypatch.setattr(_catalog_search, "library_tracks", lambda: [])
-    monkeypatch.setattr("shared.migration.service.start_migration_job", MagicMock())
+    monkeypatch.setattr("shared.main.migration.service.start_migration_job", MagicMock())
     app.config["TESTING"] = True
     client = app.test_client()
 

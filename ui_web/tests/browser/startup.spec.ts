@@ -140,7 +140,7 @@ test('slow startup offers reload and can still finish', async ({ page }) => {
 
 test('failed entry module offers a working reload', async ({ page }) => {
   await engine(page);
-  const entry = /\/(?:src\/main\.tsx|assets\/index-[^/]+\.js)(?:\?|$)/;
+  const entry = /\/(?:src\/main\/main\.tsx|assets\/index-[^/]+\.js)(?:\?|$)/;
   await page.route(entry, (route) => route.abort());
   await page.goto('/player/', { waitUntil: 'commit' });
   await expect(page.locator('#startup-message')).toHaveText('No se ha podido cargar Soundsible.');

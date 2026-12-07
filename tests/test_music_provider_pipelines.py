@@ -4,8 +4,10 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from unittest.mock import Mock
 
-from shared import catalog_resolution, catalog_search, deezer_catalog, discovery_graph_store, music_candidates, related_work
-from shared.api.routes import catalog
+from shared import catalog_resolution, deezer_catalog, related_work
+
+from shared.main import catalog_search, discovery_graph_store, music_candidates
+from shared.main.routes import catalog
 from shared.database import DatabaseManager
 from shared.deezer_catalog import catalog_item
 from shared.downloader.youtube import search as youtube

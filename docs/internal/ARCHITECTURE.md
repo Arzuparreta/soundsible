@@ -21,8 +21,10 @@ The **Station** UI is a responsive SolidJS application under `ui_web/`, served b
 | `run.py` | Universal entry: venv bootstrap, then the **TUI** menu, the server **`--daemon`** (also what systemd runs), or desktop **`--desktop-engine`**. |
 | `soundsible_engine.py` | Standalone desktop engine entrypoint that wraps `run.py --desktop-engine`. |
 | `shared/` | Cross-cutting code: Flask API app (`shared/api/`), models, config paths, security helpers, SQLite access, job orchestration, audio files (`shared/audio_files.py`) and the download pipeline (`shared/downloader/`: yt-dlp, FFmpeg, the download pool and cloud sync). |
+| `shared/main/` | **Soundsible** product package: its routes (`shared/main/routes/`), Auto DJ (`shared/main/dj/`), discovery, podcasts, lyrics, OpenSubsonic, migration and the relay. Registers itself with `shared.components` (`shared/main/__init__.py`); the base reaches it only through `shared.components.register_products` and the handlers it installs in `shared/product_hooks.py`. |
+| `shared/classic/` | **Soundsible Classic** product package, registered the same way. `tests/test_package_boundaries.py` checks that the base imports neither product (two recorded exceptions) and that the products do not import each other. |
 | `player/` | Library manager, queue, favourites, cache — **core playback and library** logic used by the API. |
-| `ui_web/` | SolidJS + TypeScript Station frontend and Vite build; includes **Discover** (Deezer metadata + YouTube resolution). |
+| `ui_web/` | SolidJS + TypeScript Station frontend and Vite build. `ui_web/public/web-apps.json` lists the web apps (`/player/`, `/classic/`, `/tv/`). `src/main/` is Soundsible (including **Discover**), `src/classic/` Classic, `src/tv/` TV; `shell/`, `design/`, `stores/`, `lib/`, `types/`, `styles/` and `boot/` are shared, checked by `src/architecture.test.ts`. |
 | `launcher_web/` | Small Flask app for the launcher pages and “launch/stop ecosystem” API. |
 | `setup_tool/` | Storage providers (local folder, Cloudflare R2, Backblaze B2), scanning and uploads used by library and sync paths. |
 
@@ -110,7 +112,7 @@ paths and file mtimes remain machine-local SQLite fields and are excluded from
 inside a currently configured root. Rescans add or re-key files but never purge
 missing ones; removal remains an explicit maintenance action.
 
-**Catalog browsing**: `shared/api/routes/library_catalog.py` serves
+**Catalog browsing**: `shared/main/routes/library_catalog.py` serves
 `/api/library/albums`, `/api/library/artists`, `/api/library/genres` and
 `/api/library/years` from that same normalized projection, so the player browses
 the records and credits `/rest` browses rather than regrouping the flat manifest
@@ -123,7 +125,7 @@ its favourite mark and loudness reading attached.
 
 An account without a canonical marker is migrated once using the previous manifest precedence. Its config-dir manifest is preserved as `library.json.pre-sqlite.bak`; fresh accounts receive an empty canonical database. After migration, JSON edits and mtimes are ignored: other writers are observed through the SQLite revision, and `/api/library/sync` reloads SQLite and regenerates the exports.
 
-**OpenSubsonic path**: `shared/api/routes/subsonic.py` serves `/rest`, reading that same catalog and serving bytes through the path `/api/static/stream` uses. `shared/subsonic/` holds what the views decide with: the XML/JSON/JSONP envelope, the per-account credential (encrypted, because the protocol's `md5(password + salt)` handshake cannot be checked against a hash), the `Child`/`AlbumID3`/`ArtistID3` serializers, and the ffmpeg transcode. This surface is **outside `/api`**, so the `before_request` hook leaves it anonymous and it authenticates itself — with no trusted-network shortcut, since it can be reached through a funnel. See [OpenSubsonic](../OPENSUBSONIC.md).
+**OpenSubsonic path**: `shared/main/routes/subsonic.py` serves `/rest`, reading that same catalog and serving bytes through the path `/api/static/stream` uses. `shared/main/subsonic/` holds what the views decide with: the XML/JSON/JSONP envelope, the per-account credential (encrypted, because the protocol's `md5(password + salt)` handshake cannot be checked against a hash), the `Child`/`AlbumID3`/`ArtistID3` serializers, and the ffmpeg transcode. This surface is **outside `/api`**, so the `before_request` hook leaves it anonymous and it authenticates itself — with no trusted-network shortcut, since it can be reached through a funnel. See [OpenSubsonic](../OPENSUBSONIC.md).
 
 **Scrobbling path**: `shared/scrobble/` reports plays to ListenBrainz, Last.fm and Maloja for the accounts that connected one ([guide](../SCROBBLING.md)). No client implements it. `PUT /api/playback/state` hands each device's own publication to `ListeningObserver` (`observer.py`), which counts wall-clock listening between publications and decides once, for every client, when a song has become a play (`listen.py`: half its length or four minutes). State written on a device's behalf by a handoff or an agent is not read: it is an instruction, not something heard. The OpenSubsonic `scrobble` method enters at the same point with the app's own decision. A play is written to the account's `scrobble.sqlite3` before anything is sent and removed when the service answers; one `scrobble-delivery` thread sends in order, backs off per connection, and stops for a connection whose token was revoked until the account connects again. Service tokens are encrypted with `scrobble.key` (`shared/keyfile.py`, which the Subsonic credential also uses). `shared/api/routes/scrobble.py` only connects, pauses and disconnects services; a server chosen by address is admin-only because the engine sends requests to it from inside its own network.
 
@@ -142,8 +144,8 @@ An account without a canonical marker is migrated once using the previous manife
 - **`GET /api/agent/verify`**, **`POST /api/agent/play`**, and **`POST /api/agent/command`** require `@require_agent_token`.
 - Agent control targets a supplied `device_id` or the most recently registered non-agent device in the current scope. Commands emit to `playback:{scope}:{device_id}` rooms and reuse playback state for `play`/handoff-style starts.
 
-**Search discovery feed and providers** (`shared/api/routes/discovery.py`,
-`shared/discovery_intelligence.py`):
+**Search discovery feed and providers** (`shared/main/routes/discovery.py`,
+`shared/main/discovery_intelligence.py`):
 
 - The browser cannot call `api.deezer.com` (CORS). The Station exposes **`GET /api/discovery/deezer/<path>`**, which forwards **allowlisted** Deezer paths only (e.g. `chart`, `search`, `playlist/<id>`, `track/<id>`, `artist/<id>/top`) and returns Deezer’s JSON unchanged.
 - Requests are **rate-limited** per IP (`discovery_deezer`). The engine needs **outbound HTTPS** to Deezer.
@@ -190,7 +192,7 @@ An account without a canonical marker is migrated once using the previous manife
   global taste profile.
   The map of DJ responsibilities, their contracts and the differences between
   route policies are in [DJ architecture](dj/ARCHITECTURE.md). The facade
-  `shared/dj_engine.py` keeps the public imports; `shared/dj/store.py`
+  `shared/main/dj_engine.py` keeps the public imports; `shared/main/dj/store.py`
   owns the only cache and the jobs, and the musical modules are pure.
   Search does not use the queue planner and its UI is unchanged.
 - **Playback and downloads** resolve a catalog recording through the shared
@@ -199,7 +201,7 @@ An account without a canonical marker is migrated once using the previous manife
   and download confirmation keep their own rules for selecting from it.
   See [music provider pipelines](discovery/PROVIDER_PIPELINES.md).
 
-**Universal search** (`shared/api/routes/catalog.py`):
+**Universal search** (`shared/main/routes/catalog.py`):
 
 - `GET /api/catalog/search` runs library, Deezer, MusicBrainz, and plain
   YouTube providers concurrently and returns one deterministically ranked mixed
@@ -254,7 +256,7 @@ An account without a canonical marker is migrated once using the previous manife
   onto one fan-out instead of each running their own. Keys are account-scoped
   because the bodies carry `in_library` state.
 
-**Local recommendation profile** (`shared/discovery_intelligence.py`,
+**Local recommendation profile** (`shared/main/discovery_intelligence.py`,
 `shared/database.py`):
 
 - Each account has transactional `discovery_events` and

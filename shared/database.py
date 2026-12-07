@@ -129,6 +129,15 @@ class ConnectionPool:
             self._idle.put(conn)
             self._available.notify()
 
+    def close_idle(self) -> None:
+        """Close every connection nobody has borrowed (a store being shut down)."""
+        while True:
+            try:
+                conn = self._idle.get_nowait()
+            except queue.Empty:
+                return
+            self.discard(conn)
+
     def discard(self, conn) -> None:
         """Retire an unusable connection and wake a waiter to replace it."""
         try:
@@ -156,46 +165,38 @@ class _DatabaseConnection(sqlite3.Connection):
         return self._read_identity, self.total_changes, self.execute('PRAGMA data_version').fetchone()[0]
 
 
-class DatabaseManager(
-    SchemaMixin,
-    LibraryStore,
-    CatalogQueries,
-    TrackUserState,
-    DiscoveryStore,
-    DiscoveryGraphStore,
-    MediaCache,
-    LyricsStore,
-    AccountStore,
-    PairingStore,
-    TvAuthStore,
-):
-    """One SQLite database file: a user's library index or the instance database.
+class SQLiteFile:
+    """One SQLite file: its pool of connections and the settings each one gets.
 
-    Each area of the schema is a mixin in `shared/db/`; this class owns the file, its
-    connection pool and the schema bootstrap.
+    Every store the engine keeps, Soundsible's and Classic's, is one of these, so
+    busy timeout, WAL, `synchronous` and foreign keys are set in one place.
     """
 
-    def __init__(self, db_path: Optional[str] = None):
-        """Open a database. With no path this is the bound user's library index;
-        use :func:`instance_db` for accounts, credentials, and shared caches."""
-        if db_path is None:
-            from shared.user_context import user_config_dir
+    #: Applied to every connection; `None` keeps sqlite3's tuples.
+    row_factory = None
 
-            self.db_path = user_config_dir() / USER_DB_FILENAME
-        else:
-            self.db_path = Path(db_path)
+    def __init__(self, db_path):
+        self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         # Only an active nested database block keeps a local loan. With the
         # engine's early gevent patch this local belongs to a greenlet; without
         # the patch it belongs to a native thread.
         self._connections = threading.local()
         self._pool = ConnectionPool(self._open_connection, _POOL_MAX_SIZE)
+        self._prepared = False
+        self._prepare_lock = threading.Lock()
 
-        self._init_db()
+    def _prepare(self, conn) -> None:
+        """Create or migrate the schema; runs once, on the first database block.
+
+        A store that is only constructed (a component that is installed but
+        never used) leaves no file behind."""
 
     def _open_connection(self):
         conn = sqlite3.connect(self.db_path, timeout=BUSY_TIMEOUT_MS / 1000, check_same_thread=False,
                                factory=_DatabaseConnection)
+        if self.row_factory is not None:
+            conn.row_factory = self.row_factory
         try:
             # busy_timeout first: switching journal mode can need a write lock.
             conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
@@ -232,6 +233,11 @@ class DatabaseManager(
         conn = self._pool.acquire()
         self._connections.conn = conn
         try:
+            if not self._prepared:
+                with self._prepare_lock:
+                    if not self._prepared:
+                        self._prepare(conn)
+                        self._prepared = True
             with conn:
                 yield conn
         finally:
@@ -250,6 +256,42 @@ class DatabaseManager(
                     logger.exception("Could not close discarded SQLite connection")
             else:
                 self._pool.release(conn)
+
+    def close(self) -> None:
+        """Close the idle connections; a later block opens new ones and prepares again."""
+        self._pool.close_idle()
+        self._prepared = False
+
+
+class DatabaseManager(
+    SchemaMixin,
+    LibraryStore,
+    CatalogQueries,
+    TrackUserState,
+    DiscoveryStore,
+    DiscoveryGraphStore,
+    MediaCache,
+    LyricsStore,
+    AccountStore,
+    PairingStore,
+    TvAuthStore,
+    SQLiteFile,
+):
+    """One SQLite database file: a user's library index or the instance database.
+
+    Each area of the schema is a mixin in `shared/db/`; this class owns the file, its
+    connection pool and the schema bootstrap.
+    """
+
+    def __init__(self, db_path: Optional[str] = None):
+        """Open a database. With no path this is the bound user's library index;
+        use :func:`instance_db` for accounts, credentials, and shared caches."""
+        if db_path is None:
+            from shared.user_context import user_config_dir
+
+            db_path = user_config_dir() / USER_DB_FILENAME
+        super().__init__(db_path)
+        self._init_db()
 
     def get_stats(self) -> Dict[str, int]:
         """Track counts in one pass.

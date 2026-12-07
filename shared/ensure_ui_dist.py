@@ -25,6 +25,7 @@ _DEFAULT_UI_WEB = _REPO_ROOT / "ui_web"
 _INPUT_FILES = (
     "index.html",
     "tv.html",
+    "classic.html",
     "package.json",
     "package-lock.json",
     "vite.config.js",
@@ -82,10 +83,12 @@ def _input_signature(root: Path):
 
 
 def _required_outputs(root: Path) -> tuple[str, ...]:
-    """Require ``tv.html`` in dist whenever the source tree declares it."""
-    if (root / "tv.html").is_file():
-        return ("index.html", "tv.html")
-    return ("index.html",)
+    """Require secondary HTML entries in dist whenever the source tree declares them."""
+    outputs = ["index.html"]
+    for name in ("tv.html", "classic.html"):
+        if (root / name).is_file():
+            outputs.append(name)
+    return tuple(outputs)
 
 
 def _bundle_signature(output_stats: list[os.stat_result]) -> list:

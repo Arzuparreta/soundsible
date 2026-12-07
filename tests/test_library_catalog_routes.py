@@ -12,7 +12,7 @@ import json
 import pytest
 from flask import Flask
 
-from shared.api.routes.library_catalog import library_catalog_bp
+from shared.main.routes.library_catalog import library_catalog_bp
 from shared.database import DatabaseManager
 from shared.models import LibraryMetadata, Track
 

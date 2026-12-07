@@ -50,10 +50,10 @@
   gap: 1px;
 }
 
-.titleButton {
+.titleButton,
+.titleButtonInline {
   min-height: min(25px, calc(var(--row-h) - 28px));
   display: block;
-  width: 100%;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -64,18 +64,44 @@
   cursor: pointer;
 }
 
-.titleButton .title {
+.titleButton {
+  width: 100%;
+}
+
+.titleButtonInline {
+  flex: 0 1 auto;
+}
+
+.titleLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.titleBadge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.titleButton .title,
+.titleButtonInline .title {
   display: block;
 }
 
-.titleButton:focus-visible {
+.titleButton:focus-visible,
+.titleButtonInline:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-width);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .titleButton,
-  .titleButton .title {
+  .titleButton .title,
+  .titleButtonInline,
+  .titleButtonInline .title {
     -webkit-user-select: text;
     user-select: text;
   }
@@ -88,4 +114,19 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.titleLine > .title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.index {
+  flex: none;
+  width: var(--space-xl);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-tertiary);
+  text-align: right;
 }

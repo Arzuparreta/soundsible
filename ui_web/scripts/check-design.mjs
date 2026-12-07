@@ -1,4 +1,4 @@
-/** Prevent new native-control and literal-style debt outside the design system.
+/** Prevent new native-control, inline-style and literal-style debt outside the design system.
  * Existing debt is recorded per file; removing it never permits a new file to
  * introduce it. JSX is parsed, so comments and example strings do not count. */
 import { parse } from '@babel/parser';
@@ -14,6 +14,24 @@ export function controlDebt(source) {
     if (!node || typeof node !== 'object') return;
     if (node.type === 'JSXOpeningElement' && node.name?.type === 'JSXIdentifier'
         && ['button', 'input', 'select', 'textarea'].includes(node.name.name)) count++;
+    for (const [key, value] of Object.entries(node)) {
+      if (['loc', 'start', 'end', 'comments', 'tokens'].includes(key)) continue;
+      if (Array.isArray(value)) value.forEach(visit);
+      else if (value && typeof value === 'object') visit(value);
+    }
+  }
+  visit(ast);
+  return count;
+}
+
+export function inlineStyleDebt(source) {
+  const ast = parse(source, { sourceType: 'module', plugins: ['typescript', 'jsx'] });
+  let count = 0;
+  function visit(node) {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'JSXAttribute' && node.name?.type === 'JSXIdentifier' && node.name.name === 'style') {
+      count++;
+    }
     for (const [key, value] of Object.entries(node)) {
       if (['loc', 'start', 'end', 'comments', 'tokens'].includes(key)) continue;
       if (Array.isArray(value)) value.forEach(visit);
@@ -56,9 +74,13 @@ function run() {
       if (file.startsWith('src/design/') && (!file.endsWith('.tsx')
           || ['Control.tsx', 'Button.tsx'].includes(name))) continue;
       const source = readFileSync(path, 'utf8');
-      const debt = path.endsWith('.tsx') ? { controls: controlDebt(source) }
-        : path.endsWith('.css') ? { styles: styleDebt(source) } : {};
-      if (Object.values(debt).some(count => count > 0)) current[file] = debt;
+      const rawDebt = path.endsWith('.tsx')
+        ? { controls: controlDebt(source), inlineStyles: inlineStyleDebt(source) }
+        : path.endsWith('.css')
+          ? { styles: styleDebt(source) }
+          : {};
+      const debt = Object.fromEntries(Object.entries(rawDebt).filter(([, count]) => count > 0));
+      if (Object.keys(debt).length > 0) current[file] = debt;
     }
   }
   walk(resolve(root, 'src'));

@@ -12,7 +12,7 @@ when another thread is inside a multi-threaded BLAS call: the forking thread
 Measured on 2026-10-28 with a gevent fork loop beside three threads running
 NumPy matrix products: three hangs in three runs within 20 seconds, none in
 three runs of ~13,000 forks each once OpenBLAS has one thread. Heavy numerical
-work belongs in its own process (see `shared.dj.worker`); the limit below keeps
+work belongs in its own process (see `shared.main.dj.worker`); the limit below keeps
 any NumPy left in this process single-threaded.
 
 A stalled loop must end the process. The station is unreachable while the hub
