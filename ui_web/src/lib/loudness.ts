@@ -171,6 +171,10 @@ export interface LevelContext {
   /** Identifies which album this entry was played as part of, if any. */
   contextKind?: string | null;
   contextId?: string | null;
+  /** Atomic playback-unit identity (C3): applies one constant gain across the
+   * recording's movements regardless of shuffle or queue context. */
+  unitId?: string | null;
+  unitSiblings?: readonly (Track & LoudnessFacts)[];
 }
 
 /**
@@ -183,6 +187,16 @@ export interface LevelContext {
  */
 export function levelFor(track: (Track & LoudnessFacts) | null | undefined, ctx: LevelContext): number {
   if (!track || !ctx.enabled) return 1;
+
+  // C3: one constant gain for a whole recording unit in any queue context (even shuffled
+  // or inside a mixed playlist/radio), preserving inter-movement dynamics.
+  if (ctx.unitId && ctx.unitSiblings?.length) {
+    const unitRef = albumReference(ctx.unitSiblings);
+    if (unitRef) {
+      const db = levelGainDb(unitRef.lufs, unitRef.peak);
+      return db === 0 ? 1 : gainToLinear(db);
+    }
+  }
 
   // Shuffling an album is listening to songs, not to a record, so it takes
   // per-track levelling — the same choice Spotify makes.

@@ -475,6 +475,7 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
     // and being called at all is the difference between a handoff and silence.
     onDeckEvent('timeupdate', () => {
       observeClock();
+      observeGaplessAdvance();
       if (ports.mix && !outputRecovering) ports.tick();
     });
     // Fast seeks and cached resource changes can settle between two watchdog
@@ -524,8 +525,63 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
     return token === loadSeq;
   }
   let stagedUrl = '';
+  let stagedGapless = false;
+  let gaplessTimer: ReturnType<typeof setTimeout> | null = null;
+  let gaplessBoundaryHandler: (() => void) | null = null;
+  function cancelGaplessAdvance(): void {
+    if (gaplessTimer !== null) {
+      lifetime.clearTimeout(gaplessTimer);
+      gaplessTimer = null;
+    }
+  }
+  function fireGaplessAdvance(): void {
+    cancelGaplessAdvance();
+    if (!stagedGapless || !stagedUrl || ports.mix || !playbackRequested || pageHidden()) return;
+    const active = audioEl();
+    const idle = decks()[1 - activeIndex];
+    if (!deckIsPlaying(active) || active.seeking || active.ended) return;
+    const remaining = active.duration - active.currentTime;
+    if (!Number.isFinite(remaining) || remaining > 0.08) return;
+    if (idle.readyState < 3 || idle.networkState === NETWORK_NO_SOURCE) return;
+    stagedGapless = false;
+    gaplessBoundaryHandler?.();
+  }
+  function observeGaplessAdvance(): void {
+    if (!stagedGapless || !stagedUrl || ports.mix || !playbackRequested || pageHidden() || !gaplessBoundaryHandler) {
+      cancelGaplessAdvance();
+      return;
+    }
+    const active = audioEl();
+    if (!deckIsPlaying(active) || active.seeking || !Number.isFinite(active.duration) || active.duration <= 0) {
+      cancelGaplessAdvance();
+      return;
+    }
+    const remaining = active.duration - active.currentTime;
+    if (remaining <= 0.06) {
+      fireGaplessAdvance();
+      return;
+    }
+    if (remaining <= 1.5 && gaplessTimer === null) {
+      const step = () => {
+        gaplessTimer = null;
+        if (!stagedGapless || !stagedUrl || ports.mix || !playbackRequested || pageHidden()) return;
+        const deck = audioEl();
+        const idle = decks()[1 - activeIndex];
+        if (!deckIsPlaying(deck) || deck.seeking || deck.ended || !Number.isFinite(deck.duration)) return;
+        const rem = deck.duration - deck.currentTime;
+        if (rem <= 0.06 && idle.readyState >= 3) {
+          fireGaplessAdvance();
+          return;
+        }
+        if (rem <= 1.6) gaplessTimer = lifetime.setTimeout(step, 20);
+      };
+      gaplessTimer = lifetime.setTimeout(step, 20);
+    }
+  }
   const actions = {
     load(url: string, level: number, positionSec = 0): Promise<void> {
+      cancelGaplessAdvance();
+      stagedGapless = false;
       cancelOutputRecovery();
       requestPlayback();
       ports.cancelMix('load');
@@ -564,6 +620,8 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
       // Automatic recovery must honour a pause. An explicit Retry owns a new
       // play request and must not resolve without loading the replacement.
       if (!playbackRequested && !options?.requestPlayback) return Promise.resolve();
+      cancelGaplessAdvance();
+      stagedGapless = false;
       cancelOutputRecovery();
       // Start the context in the Retry turn, before metadata arrives.
       if (options?.requestPlayback) requestPlayback(true);
@@ -645,6 +703,8 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
       });
     },
     prime(url: string, positionSec: number, level: number): void {
+      cancelGaplessAdvance();
+      stagedGapless = false;
       revokePlayback();
       cancelOutputRecovery();
       ports.cancelMix('load');
@@ -695,6 +755,7 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
         origin,
         reason
       });
+      cancelGaplessAdvance();
       revokePlayback();
       loadSeq += 1;
       cancelOutputRecovery();
@@ -706,6 +767,8 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
       ports.reportProgramTransport('pause', origin, phase, dominant);
     },
     stop(): void {
+      cancelGaplessAdvance();
+      stagedGapless = false;
       revokePlayback();
       cancelOutputRecovery();
       loadSeq += 1;
@@ -716,6 +779,7 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
     },
     seek(t: number): void {
       if (!Number.isFinite(t)) return;
+      cancelGaplessAdvance();
       seekGeneration += 1;
       resetClockSample();
       ports.cancelMix('seek');
@@ -746,12 +810,14 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
     },
     snapshot: programPlaybackSnapshot,
     outputHealth: () => outputHealth,
-    stage(url: string, level: number): void {
+    stage(url: string, level: number, options?: { gapless?: boolean }): void {
       if (ports.mix || !url) return;
       const index = 1 - activeIndex;
       const idle = decks()[index];
       pendingDetach.delete(idle);
       setDeckParticipation(idle, false);
+      stagedGapless = Boolean(options?.gapless);
+      if (!stagedGapless) cancelGaplessAdvance();
       // Above the early return on purpose: re-staging the same URL is how a
       // track that has only just been measured gets its level onto the silent
       // deck before it is promoted.
@@ -768,11 +834,15 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
       notifySourcesSettled();
     },
     clearStaged(): void {
+      cancelGaplessAdvance();
+      stagedGapless = false;
       if (ports.mix || !stagedUrl) return;
       stagedUrl = '';
       releaseDeck(1 - activeIndex);
     },
     takeStaged(url: string, level: number): Promise<void> | null {
+      cancelGaplessAdvance();
+      stagedGapless = false;
       if (ports.mix || !url || stagedUrl !== url) return null;
       const toIndex = 1 - activeIndex;
       const to = decks()[toIndex];
@@ -813,11 +883,20 @@ export function createTransport(ports: TransportPorts, lifetime: RuntimeLifetime
       });
       releaseDeck(fromIndex);
       return started;
+    },
+    setGaplessBoundaryHandler(handler: (() => void) | null): () => void {
+      gaplessBoundaryHandler = handler;
+      return () => {
+        if (gaplessBoundaryHandler === handler) gaplessBoundaryHandler = null;
+      };
     }
   };
   return {
     dispose() {
       ++loadSeq;
+      cancelGaplessAdvance();
+      stagedGapless = false;
+      gaplessBoundaryHandler = null;
       cancelOutputRecovery();
       for (const deck of elements ?? []) {
         pauseDeck(deck);

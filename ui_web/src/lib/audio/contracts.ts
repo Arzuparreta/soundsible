@@ -183,9 +183,10 @@ export interface AudioService {
   programMixSnapshot: () => ProgramMixSnapshot;
   snapshot: () => ProgramPlaybackSnapshot;
   outputHealth: () => OutputHealth;
-  stage: (url: string, level: number) => void;
+  stage: (url: string, level: number, options?: { gapless?: boolean }) => void;
   clearStaged: () => void;
   takeStaged: (url: string, level: number) => Promise<void> | null;
+  setGaplessBoundaryHandler?: (handler: (() => void) | null) => () => void;
   mixPhase: () => MixPhase;
   mixIsDominant: () => boolean;
   cancelMix: (reason: MixCancelReason) => void;

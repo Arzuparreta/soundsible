@@ -267,3 +267,29 @@ it('keeps the browser gain rule aligned with the native contract vectors', () =>
     expect(levelGainDb(lufs, peak), line).toBe(expected);
   }
 });
+
+describe('C3 atomic playback-unit loudness leveling', () => {
+  it('applies one constant gain across movements sharing unitId in playlist, radio, and shuffled contexts', () => {
+    const unitSiblings = [
+      track('mov-1', -22, -6, 420),
+      track('mov-2', -30, -14, 580),
+      track('mov-3', -10, -2, 310),
+    ];
+    const unitRef = albumReference(unitSiblings)!;
+    const expectedLinear = gainToLinear(levelGainDb(unitRef.lufs, unitRef.peak));
+
+    for (const contextKind of ['work', 'classic_playlist', 'classic_radio', 'playlist'] as const) {
+      for (const shuffle of [false, true]) {
+        const gains = unitSiblings.map(mov => levelFor(mov, {
+          enabled: true,
+          shuffle,
+          contextKind,
+          contextId: `${contextKind}:1`,
+          unitId: 'classic-rec:rec-1',
+          unitSiblings,
+        }));
+        expect(gains).toEqual([expectedLinear, expectedLinear, expectedLinear]);
+      }
+    }
+  });
+});

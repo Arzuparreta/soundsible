@@ -91,6 +91,12 @@ export interface StoreInitOptions {
   desktopShortcuts?: boolean;
   /** Optional explicit remote command allow-list applied to `state.device.commands`. */
   remoteCommands?: readonly string[];
+  /** Skip loading the regular Soundsible library and downloads on isolated surfaces such as Classic. */
+  skipLibrarySync?: boolean;
+  /** Skip pre-warming the regular Soundsible discovery feed on isolated surfaces such as Classic. */
+  skipDiscoverWarmup?: boolean;
+  /** Disable regular Soundsible autoplay suggestions on surfaces owning their own continuation (such as Classic). */
+  disableAutoplay?: boolean;
 }
 
 export function createRuntime(ports: RuntimePorts, lifetime: RuntimeLifetime) {
@@ -125,6 +131,9 @@ export function createRuntime(ports: RuntimePorts, lifetime: RuntimeLifetime) {
       setState('device', 'commands', [...options.remoteCommands]);
     }
     lifetime.start();
+    if (options?.disableAutoplay) {
+      setState('playback', 'autoplayEnabled', false);
+    }
     const diagnosticUser = user()?.id;
     if (diagnosticUser) lifetime.own(startAutomaticPlaybackDiagnostics({
       userId: diagnosticUser,
@@ -182,7 +191,7 @@ export function createRuntime(ports: RuntimePorts, lifetime: RuntimeLifetime) {
     }
     try {
       void api.getDiscoverySettings().then(lifetime.guard(settings => {
-        if (typeof settings.autoplay_enabled === 'boolean') {
+        if (!options?.disableAutoplay && typeof settings.autoplay_enabled === 'boolean') {
           setState('playback', 'autoplayEnabled', settings.autoplay_enabled);
           if (!state.playback.continuation) {
             if (settings.autoplay_enabled) queueMicrotask(() => void ports.ensureAutoplay());
@@ -253,6 +262,10 @@ export function createRuntime(ports: RuntimePorts, lifetime: RuntimeLifetime) {
       ports.pushPlaybackState();
     });
     a.addEventListener('ended', () => ports.onEnded());
+    lifetime.own(audioService.setGaplessBoundaryHandler?.(() => {
+      if (state.playback.repeat === 'one') return;
+      ports.actions.next('ended');
+    }) ?? (() => {}));
     a.addEventListener('error', snapshot => {
       // `stop()` clears src, which some engines report as an error. Nothing is
       // loaded and nothing is expected to be — not a playback failure.
@@ -488,13 +501,13 @@ export function createRuntime(ports: RuntimePorts, lifetime: RuntimeLifetime) {
     socket.on('connect', lifetime.guard(() => {
       socketConnected = true;
       recordPlaybackDiagnostic('connection.state', { state: 'online' });
-      void syncSavedEntities();
+      if (!options?.skipLibrarySync) void syncSavedEntities();
       ports.revalidatePreparation();
       setState('online', true);
-      if (state.libraryError) void ports.actions.syncLibrary();
+      if (!options?.skipLibrarySync && state.libraryError) void ports.actions.syncLibrary();
       emitDeviceRegistration(true);
       remoteStore()?.onRemoteConnect();
-      void ports.actions.loadDownloads(); // re-seed the queue after a (re)connect
+      if (!options?.skipLibrarySync) void ports.actions.loadDownloads(); // re-seed the queue after a (re)connect
       // The station is reachable again: if the music ran out while it was not,
       // this is the moment that ends the silence.
       ports.resumeFromStarved();
@@ -518,7 +531,7 @@ export function createRuntime(ports: RuntimePorts, lifetime: RuntimeLifetime) {
       // New numbers landed, so what was asked for before is now answerable from
       // the library. Anything still missing after the resync is worth asking again.
       ports.loudnessAsked.clear();
-      ports.actions.syncLibrarySoon();
+      if (!options?.skipLibrarySync) ports.actions.syncLibrarySoon();
     }));
     socket.on('library_updated', lifetime.guard((payload?: {
       cover_changed?: boolean;
@@ -530,13 +543,16 @@ export function createRuntime(ports: RuntimePorts, lifetime: RuntimeLifetime) {
       if (payload?.cover_changed) bustCovers();
       // Shares the coalescing window with download completions, which arrive for
       // the same writes moments earlier.
-      ports.actions.syncLibrarySoon();
+      if (!options?.skipLibrarySync) ports.actions.syncLibrarySoon();
     }));
     // The collection changes without the library changing — a song saved or
     // hearted on another device, or a catalog row that just finished resolving to
     // a playable video.
-    socket.on('saved_entities_updated', lifetime.guard(() => void syncSavedEntities()));
+    socket.on('saved_entities_updated', lifetime.guard(() => {
+      if (!options?.skipLibrarySync) void syncSavedEntities();
+    }));
     socket.on('favourites_updated', lifetime.guard(() => {
+      if (options?.skipLibrarySync) return;
       if (state.collectionItems !== null) {
         ports.actions.syncLibrarySoon();
         return;
@@ -577,23 +593,27 @@ export function createRuntime(ports: RuntimePorts, lifetime: RuntimeLifetime) {
     };
     lifetime.listen(window, 'beforeunload', pushStateOnUnload);
     lifetime.listen(window, 'pagehide', pushStateOnUnload);
-    const currentLibrary = lifetime.capture();
-    lifetime.own(recoverConnection(async () => {
-      await ports.actions.syncLibrary();
-      if (!currentLibrary()) return true;
-      if (state.libraryError) return false;
-      ports.searchForResume(resumeAttempts);
-      return true;
-    }));
-    void ports.actions.loadDownloads();
-    // Warm the discovery feed so Search and Podcasts render cached rails instantly.
-    void import('../lib/discover').then(lifetime.guard(m => {
-      lifetime.own(m.resetDiscover);
-      m.ensureDiscover();
-    }));
-    void import('../lib/discoveryFeedStore').then(lifetime.guard(m => {
-      lifetime.own(m.resetDiscoveryFeed);
-    }));
+    if (!options?.skipLibrarySync) {
+      const currentLibrary = lifetime.capture();
+      lifetime.own(recoverConnection(async () => {
+        await ports.actions.syncLibrary();
+        if (!currentLibrary()) return true;
+        if (state.libraryError) return false;
+        ports.searchForResume(resumeAttempts);
+        return true;
+      }));
+      void ports.actions.loadDownloads();
+    }
+    if (!options?.skipDiscoverWarmup) {
+      // Warm the discovery feed so Search and Podcasts render cached rails instantly.
+      void import('../lib/discover').then(lifetime.guard(m => {
+        lifetime.own(m.resetDiscover);
+        m.ensureDiscover();
+      }));
+      void import('../lib/discoveryFeedStore').then(lifetime.guard(m => {
+        lifetime.own(m.resetDiscoveryFeed);
+      }));
+    }
 
     // Global keyboard shortcuts (desktop). The decision table lives in
     // lib/shortcuts so it can be tested without a DOM; the store only supplies

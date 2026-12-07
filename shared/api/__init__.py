@@ -580,6 +580,66 @@ def serve_web_tv():
         return _tv_unavailable_response()
     return make_response(_render_web_ui_html('tv.html'))
 
+
+def _classic_unavailable_response(*, disabled: bool = False):
+    title = 'Soundsible Classic Is Not Installed' if disabled else 'Soundsible Classic Unavailable'
+    detail = (
+        'Soundsible Classic is not currently enabled on this station. '
+        'An administrator can install it from Settings in the '
+        '<a href="/player/#/settings/about" style="color:#d4b36a">Soundsible web player</a>.'
+        if disabled
+        else 'The installed UI bundle does not include the Soundsible Classic entry. '
+        'Rebuild or update Soundsible, or open the '
+        '<a href="/player/" style="color:#d4b36a">web player</a>.'
+    )
+    html = (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        f'<title>{title}</title></head>'
+        '<body style="background:#0c0c0e;color:#f2f2f5;font-family:system-ui,sans-serif;padding:48px;">'
+        f'<h1>{title}</h1>'
+        f'<p>{detail}</p>'
+        '</body></html>'
+    )
+    resp = Response(html, status=503, mimetype='text/html')
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+@app.route('/classic')
+def serve_web_classic_redirect():
+    return redirect('/classic/', code=308)
+
+
+@app.route('/classic/')
+def serve_web_classic():
+    from shared import components
+
+    if not components.is_component_enabled(components.CLASSIC_COMPONENT):
+        return _classic_unavailable_response(disabled=True)
+    ensure_ui_dist(external_dist=get_runtime_config().ui_dist)
+    root = _web_ui_root()
+    if not os.path.isfile(os.path.join(root, 'classic.html')):
+        return _classic_unavailable_response(disabled=False)
+    return make_response(_render_web_ui_html('classic.html'))
+
+
+@app.route('/classic/manifest.webmanifest')
+def serve_web_classic_manifest():
+    ensure_ui_dist(external_dist=get_runtime_config().ui_dist)
+    resp = serve_ui_asset(_web_ui_root(), 'classic-manifest.webmanifest')
+    resp.headers['Content-Type'] = 'application/manifest+json'
+    resp.headers['Cache-Control'] = 'public, max-age=3600'
+    return resp
+
+
+@app.route('/classic/sw.js')
+def serve_web_classic_sw():
+    ensure_ui_dist(external_dist=get_runtime_config().ui_dist)
+    resp = serve_ui_asset(_web_ui_root(), 'classic-sw.js')
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['Service-Worker-Allowed'] = '/classic/'
+    return resp
+
 @app.route('/favicon.ico')
 def serve_favicon():
     # Browsers request /favicon.ico at the root regardless of <link> tags.
@@ -720,6 +780,9 @@ from shared.api.routes.scrobble import scrobble_bp
 from shared.api.routes.community import community_bp
 from shared.api.routes.subsonic import subsonic_bp
 from shared.api.routes.updates import updates_bp
+from shared.api.routes.components import components_bp
+from shared import components as _components_registry
+from shared.classic import register_classic_component
 app.register_blueprint(library_bp)
 app.register_blueprint(library_catalog_bp)
 app.register_blueprint(playback_bp)
@@ -739,6 +802,9 @@ app.register_blueprint(loudness_bp)
 app.register_blueprint(scrobble_bp)
 app.register_blueprint(community_bp)
 app.register_blueprint(updates_bp)
+app.register_blueprint(components_bp)
+register_classic_component()
+_components_registry.mount_registered_blueprints(app)
 # `/rest` is not under `/api`, so `_bind_request_user` leaves it anonymous
 # on purpose: the Subsonic surface carries its own credentials and binds
 # the account itself.

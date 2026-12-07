@@ -151,9 +151,12 @@ export interface PlayerActions {
   seek: (t: number) => void;
   jumpTo: (i: number) => void;
   enqueue: (track: ContextTrack) => void;
+  enqueueUnit: (tracks: ContextTrack[]) => void;
   playNow: (track: Track) => void;
   playNext: (track: ContextTrack) => void;
+  playUnitNext: (tracks: ContextTrack[]) => void;
   removeFromQueue: (i: number) => void;
+  removeUnit: (unitId: string) => void;
   moveInQueue: (from: number, to: number) => void;
   promoteInAutoRoute: (queueId: string) => void;
   moveAutoRoute: (queueId: string, beforeQueueId?: string) => void;

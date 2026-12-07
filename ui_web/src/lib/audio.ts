@@ -347,6 +347,7 @@ export const audioService: AudioService = {
   stage: (...args) => current().audioService.stage(...args),
   clearStaged: (...args) => current().audioService.clearStaged(...args),
   takeStaged: (...args) => current().audioService.takeStaged(...args),
+  setGaplessBoundaryHandler: (handler) => current().audioService.setGaplessBoundaryHandler?.(handler) ?? (() => {}),
   mixPhase: (...args) => current().audioService.mixPhase(...args),
   mixIsDominant: (...args) => current().audioService.mixIsDominant(...args),
   cancelMix: (...args) => current().audioService.cancelMix(...args),

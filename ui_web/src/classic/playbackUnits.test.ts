@@ -1,0 +1,207 @@
+import { describe, expect, it, vi } from 'vitest';
+import { groupPlaybackUnits, shufflePlaybackUnits, type ContextTrack } from '../lib/playbackQueue';
+
+const makeMovement = (unitId: string, pos: number, total = 4): ContextTrack => ({
+  id: `${unitId}-m${pos}`,
+  title: `Movement ${pos}`,
+  artist: 'Kleiber',
+  duration: 300,
+  unitId,
+  unitIndex: pos - 1,
+  unitTotal: total,
+  unitLabel: `Work ${unitId}`,
+  attaccaNext: pos === 3,
+});
+
+describe('C1 atomic playback unit grouping and shuffling', () => {
+  it('keeps movements of a work contiguous when grouping and shuffling units', () => {
+    const sym5 = [1, 2, 3, 4].map((p) => makeMovement('u-sym5', p));
+    const concerto = [1, 2, 3].map((p) => makeMovement('u-conc', p, 3));
+    const single: ContextTrack = { id: 'encore', title: 'Encore', artist: 'Pianist', duration: 180 };
+    const all = [...sym5, single, ...concerto];
+
+    const grouped = groupPlaybackUnits(all);
+    expect(grouped.map((g) => g.length)).toEqual([4, 1, 3]);
+
+    // Deterministic RNG exercising Fisher-Yates across multiple calls.
+    let step = 0;
+    const mixed = shufflePlaybackUnits(all, () => {
+      step += 1;
+      return (step * 0.37) % 1;
+    });
+    expect(mixed).toHaveLength(all.length);
+    const afterGroups = groupPlaybackUnits(mixed);
+    expect(afterGroups.some((g) => g.length === 4 && g.every((m, idx) => m.id === `u-sym5-m${idx + 1}`))).toBe(true);
+    expect(afterGroups.some((g) => g.length === 3 && g.every((m, idx) => m.id === `u-conc-m${idx + 1}`))).toBe(true);
+  });
+});
+
+describe('C1 & C2 store actions: enqueueUnit, playUnitNext, removeUnit, moveInQueue, gapless stage & handover', () => {
+  it('manages work units atomically and stages consecutive movements gaplessly', async () => {
+    vi.resetModules();
+    localStorage.clear();
+    localStorage.setItem('device_id', 'classic-test-dev');
+
+    let gaplessHandler: (() => void) | null = null;
+    const setGapless = vi.fn((fn: (() => void) | null) => {
+      gaplessHandler = fn;
+      return () => {
+        if (gaplessHandler === fn) gaplessHandler = null;
+      };
+    });
+    const deckEvents = new Map<string, Array<(snapshot: Record<string, unknown>) => void>>();
+    const stage = vi.fn();
+    const clearStaged = vi.fn();
+    const takeStaged = vi.fn().mockReturnValue(Promise.resolve());
+    const load = vi.fn().mockReturnValue(Promise.resolve());
+    const stop = vi.fn();
+
+    vi.doMock('../lib/audio', () => ({
+      audioService: {
+        load,
+        recover: vi.fn().mockReturnValue(Promise.resolve()),
+        prime: vi.fn(),
+        resume: vi.fn().mockReturnValue(Promise.resolve()),
+        pause: vi.fn(),
+        stop,
+        seek: vi.fn(),
+        bufferedEnd: vi.fn().mockReturnValue(0),
+        setVolume: vi.fn(),
+        getVolume: vi.fn().mockReturnValue(1),
+        setMuted: vi.fn(),
+        setLevels: vi.fn(),
+        setLevelingEnabled: vi.fn(),
+        levelingEnabled: vi.fn().mockReturnValue(true),
+        unlockAudio: vi.fn(),
+        graphReady: vi.fn().mockReturnValue(false),
+        snapshot: vi.fn().mockReturnValue({ position: 0, duration: 300, playing: true, hasSource: true, readyState: 4, networkState: 1, mediaErrorCode: 0, bufferedEnd: 300, ended: false }),
+        outputHealth: vi.fn().mockReturnValue('healthy'),
+        stage,
+        clearStaged,
+        takeStaged,
+        setGaplessBoundaryHandler: setGapless,
+        mixPhase: vi.fn().mockReturnValue('idle'),
+        mixIsDominant: vi.fn().mockReturnValue(false),
+        cancelMix: vi.fn(),
+        startMixNow: vi.fn(),
+        armTransition: vi.fn(),
+      },
+      onProgramEvent: vi.fn((type: string, fn: (snap: Record<string, unknown>) => void) => {
+        const list = deckEvents.get(type) ?? [];
+        list.push(fn);
+        deckEvents.set(type, list);
+        return () => {};
+      }),
+      setProgramTransportReporter: vi.fn(),
+      disposeAudio: vi.fn(),
+    }));
+
+    vi.doMock('../lib/socket', () => ({
+      createSocket: () => ({
+        connected: false,
+        on: vi.fn(),
+        off: vi.fn(),
+        emit: vi.fn(),
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      }),
+    }));
+
+    vi.doMock('../lib/api', () => ({
+      api: {
+        getDiscoverySettings: vi.fn().mockResolvedValue({ autoplay_enabled: true, volume_leveling: true }),
+        getSaved: vi.fn().mockResolvedValue([]),
+        getPlaybackState: vi.fn().mockResolvedValue(undefined),
+        putPlaybackState: vi.fn().mockResolvedValue({ status: 'ok' }),
+        registerDevice: vi.fn().mockResolvedValue({ status: 'ok' }),
+        sendPlayTiming: vi.fn().mockResolvedValue(undefined),
+        sendPlaybackTrace: vi.fn().mockResolvedValue({ id: '1', enabled: true }),
+        emitDiscoveryEvent: vi.fn().mockResolvedValue(undefined),
+        prefetchPreviews: vi.fn().mockResolvedValue({ preparation: {} }),
+        previewStatuses: vi.fn().mockResolvedValue({ preparation: {} }),
+        previewInterest: vi.fn().mockResolvedValue(undefined),
+        requestLoudness: vi.fn().mockResolvedValue(undefined),
+      },
+    }));
+
+    vi.doMock('../lib/session', () => ({
+      user: () => ({ id: 'u1', username: 'u1', display_name: 'U1', role: 'admin', has_password: true }),
+      isAdmin: () => true,
+      refreshSession: vi.fn(),
+      userKey: (k: string) => `u:u1:${k}`,
+    }));
+
+    const { actions, initStore, disposeStore, state } = await import('../stores');
+    initStore({ skipLibrarySync: true, skipDiscoverWarmup: true, disableAutoplay: true });
+
+    expect(state.playback.autoplayEnabled).toBe(false);
+
+    const workA = [1, 2, 3].map((p) => makeMovement('workA', p, 3));
+    const workB = [1, 2].map((p) => makeMovement('workB', p, 2));
+
+    actions.playFrom(workA, 0, { context: { id: 'workA', kind: 'work', label: 'Work A' } });
+    // Fire 'playing' so stageNext() stages workA movement 2 with { gapless: true }.
+    for (const fn of deckEvents.get('playing') ?? []) {
+      fn({ position: 0, duration: 300, playing: true, hasSource: true, readyState: 4, networkState: 1, mediaErrorCode: 0, bufferedEnd: 300, ended: false });
+    }
+    expect(stage).toHaveBeenCalledWith(expect.stringContaining('/stream/workA-m2'), expect.any(Number), { gapless: true });
+
+    // Pre-EOF gapless handover advances cleanly to movement 2 using takeStaged.
+    const fireGapless = gaplessHandler as (() => void) | null;
+    expect(fireGapless).not.toBeNull();
+    fireGapless?.();
+    expect(state.playback.index).toBe(1);
+    expect(takeStaged).toHaveBeenCalledWith(expect.stringContaining('/stream/workA-m2'), expect.any(Number));
+
+    // Enqueue workB atomically; playUnitNext / moveInQueue cannot split workA!
+    actions.enqueueUnit(workB);
+    expect(state.playback.queue.map((e) => e.id)).toEqual([
+      'workA-m1',
+      'workA-m2',
+      'workA-m3',
+      'workB-m1',
+      'workB-m2',
+    ]);
+
+    const workC = [1, 2].map((p) => makeMovement('workC', p, 2));
+    actions.playUnitNext(workC);
+    // Notice workA still owns active position 1 and its remaining movement (index 2) BEFORE workC!
+    expect(state.playback.queue.map((e) => e.id)).toEqual([
+      'workA-m1',
+      'workA-m2',
+      'workA-m3',
+      'workC-m1',
+      'workC-m2',
+      'workB-m1',
+      'workB-m2',
+    ]);
+
+    // Guard: moveInQueue refuses dropping workB-m2 between workC-m1 and workC-m2.
+    actions.moveInQueue(6, 4);
+    expect(state.playback.queue.map((e) => e.id)).toEqual([
+      'workA-m1',
+      'workA-m2',
+      'workA-m3',
+      'workC-m1',
+      'workC-m2',
+      'workB-m1',
+      'workB-m2',
+    ]);
+
+    // Remove workC as a single unit
+    actions.removeUnit('workC');
+    expect(state.playback.queue.map((e) => e.id)).toEqual([
+      'workA-m1',
+      'workA-m2',
+      'workA-m3',
+      'workB-m1',
+      'workB-m2',
+    ]);
+
+    disposeStore();
+    vi.doUnmock('../lib/audio');
+    vi.doUnmock('../lib/socket');
+    vi.doUnmock('../lib/api');
+    vi.doUnmock('../lib/session');
+  });
+});
