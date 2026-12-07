@@ -1,0 +1,31 @@
+.dialog {
+  max-height: 80dvh;
+  overflow: auto;
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--text-h2);
+}
+
+.subtitle {
+  margin: var(--space-2xs) 0 0;
+  color: var(--ink-secondary);
+  font-size: var(--text-label);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  color: var(--ink-tertiary);
+}
+
+.reason {
+  font-size: var(--text-label);
+  color: var(--ink-primary);
+}
+
+.detail {
+  font-size: var(--text-caption);
+  color: var(--ink-secondary);
+}

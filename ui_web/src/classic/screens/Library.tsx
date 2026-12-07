@@ -2,11 +2,11 @@ import { createMemo, createResource, createSignal, For, Match, Show, Switch } fr
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import Button from '../../design/Button';
 import { ChipGroup } from '../../design/ChipGroup';
-import { TextControl } from '../../design/Control';
 import { PlayIcon, TrashIcon } from '../../design/icons';
 import { ListRow } from '../../design/ListRow';
 import { Notice } from '../../design/Notice';
 import { Section, sectionLayout } from '../../design/Section';
+import { Cluster, ScrollBody, Stack, SurfaceCard, TextField } from '../../design/Stack';
 import { Tag } from '../../design/Tag';
 import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { reselectPrimaryTab } from '../../lib/tabNavigation';
@@ -132,17 +132,7 @@ export default function Library() {
         }
       />
 
-      <div
-        class={sectionLayout.stack}
-        style={{
-          flex: '1 1 auto',
-          'min-height': 0,
-          'overflow-y': 'auto',
-          padding: 'var(--space-md) var(--gutter) var(--space-2xl)',
-        }}
-        ref={(el) => registerPrimaryScroll(el)}
-        data-primary-scroll
-      >
+      <ScrollBody ref={(el) => registerPrimaryScroll(el)}>
         <Notice tone="neutral">{ct('library.subtitle')}</Notice>
 
         <Switch>
@@ -272,22 +262,12 @@ export default function Library() {
 
           <Match when={activeTab() === 'playlists'}>
             <Section title={ct('library.tabPlaylists')}>
-              <div style={{ display: 'flex', gap: 'var(--space-sm)', 'flex-wrap': 'wrap', 'align-items': 'center' }}>
-                <TextControl
+              <Cluster gap="sm">
+                <TextField
                   value={newPlaylistName()}
                   placeholder={ct('library.newPlaylistPlaceholder')}
                   aria-label={ct('library.newPlaylistPlaceholder')}
                   onInput={(e) => setNewPlaylistName(e.currentTarget.value)}
-                  style={{
-                    flex: '1 1 14rem',
-                    'min-height': 'var(--control-h)',
-                    padding: '0 var(--space-md)',
-                    background: 'var(--bg-inset)',
-                    color: 'var(--ink-primary)',
-                    border: '1px solid var(--hairline)',
-                    'border-radius': 'var(--radius-sm)',
-                    font: 'inherit',
-                  }}
                 />
                 <Button
                   variant="primary"
@@ -296,32 +276,22 @@ export default function Library() {
                 >
                   {ct('library.createPlaylist')}
                 </Button>
-              </div>
+              </Cluster>
 
               <Show
                 when={(library()?.playlists || []).length > 0}
                 fallback={<EmptyState compact>{ct('library.emptyPlaylists')}</EmptyState>}
               >
-                <div style={{ display: 'flex', 'flex-direction': 'column', gap: 'var(--space-md)' }}>
+                <Stack gap="md">
                   <For each={library()?.playlists || []}>
                     {(pl) => (
-                      <div
-                        style={{
-                          display: 'flex',
-                          'flex-direction': 'column',
-                          gap: 'var(--space-xs)',
-                          padding: 'var(--space-md)',
-                          background: 'var(--bg-raised)',
-                          border: '1px solid var(--hairline)',
-                          'border-radius': 'var(--radius-md)',
-                        }}
-                      >
+                      <SurfaceCard tone="raised" gap="xs">
                         <ListRow
                           artwork={false}
                           title={pl.name}
                           subtitle={ct('library.worksCount', { count: pl.items.length })}
                           trailing={
-                            <div style={{ display: 'flex', gap: 'var(--space-xs)' }}>
+                            <Cluster gap="xs">
                               <Show when={pl.items.length > 0}>
                                 <Button size="sm" variant="secondary" onClick={() => void handlePlayPlaylist(pl)}>
                                   <PlayIcon size={16} />
@@ -337,7 +307,7 @@ export default function Library() {
                                 <TrashIcon size={16} />
                                 <span>{ct('library.deletePlaylist')}</span>
                               </Button>
-                            </div>
+                            </Cluster>
                           }
                         />
                         <For each={pl.items}>
@@ -360,10 +330,10 @@ export default function Library() {
                             />
                           )}
                         </For>
-                      </div>
+                      </SurfaceCard>
                     )}
                   </For>
-                </div>
+                </Stack>
               </Show>
             </Section>
           </Match>
@@ -374,7 +344,7 @@ export default function Library() {
             </Section>
           </Match>
         </Switch>
-      </div>
+      </ScrollBody>
     </div>
   );
 }

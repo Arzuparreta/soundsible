@@ -1,5 +1,4 @@
 import { createResource } from 'solid-js';
-import { actions, state } from '../stores';
 import { SETTINGS_CATALOG, type SectionCatalog, type SettingCapabilities } from '../lib/settingsCatalog';
 import { accessibleSections, type SettingsGroupSpec } from '../lib/settingsIndex';
 import { associationUrl } from '../lib/trackShare';
@@ -13,6 +12,7 @@ import {
   CommonAppearanceSection,
   CommonDevicesSection,
   CommonDownloadsSection,
+  CommonVolumeLevelingRow,
   UsersPanel,
   settingsIcon,
   type SettingsSection,
@@ -67,10 +67,6 @@ function ClassicCatalogueSection() {
     }
   };
 
-  const toggleLoudness = async () => {
-    await actions.setVolumeLeveling(!state.playback.volumeLeveling);
-  };
-
   return (
     <div data-loaded={prefs.loading ? undefined : '1'}>
       <SettingsGroup label={ct('settings.catalogueGroup')}>
@@ -86,13 +82,8 @@ function ClassicCatalogueSection() {
         />
       </SettingsGroup>
 
-      <SettingsGroup label={ct('settings.playbackGroup')}>
-        <SwitchRow
-          label={ct('settings.loudnessLabel')}
-          hint={ct('settings.loudnessHint')}
-          checked={state.playback.volumeLeveling}
-          onChange={() => void toggleLoudness()}
-        />
+      <SettingsGroup label={t('settings.playback')}>
+        <CommonVolumeLevelingRow />
       </SettingsGroup>
 
       <SettingsGroup label={ct('settings.diagnosticsGroup')}>
@@ -121,7 +112,7 @@ export const CLASSIC_SETTINGS_CATALOG: Record<string, SectionCatalog> = {
     blurb: 'classic.settings.catalogueBlurb',
     settings: [
       { id: 'classic-titles', label: 'classic.settings.titleLanguageLabel', hint: 'classic.settings.titleLanguageHint' },
-      { id: 'classic-loudness', label: 'classic.settings.loudnessLabel', hint: 'classic.settings.loudnessHint' },
+      { id: 'volume-leveling', label: 'settings.volumeLeveling', hint: 'settings.note.volumeLeveling', aliases: ['settings.volumeLevelingSearch'] },
       { id: 'classic-traces', label: 'classic.settings.tracesLabel', hint: 'classic.settings.tracesHint' },
     ],
   },
@@ -271,9 +262,9 @@ const CLASSIC_SECTIONS: SettingsSection[] = [
 ];
 
 const CLASSIC_GROUPS: SettingsGroupSpec[] = [
-  { label: () => ct('settings.catalogueGroup'), ids: ['classic', 'import', 'appearance', 'accessibility'] },
-  { label: () => ct('settings.componentsGroup'), ids: ['downloads', 'devices', 'about'] },
-  { label: () => ct('settings.accountGroup'), ids: ['account', 'users'] },
+  { label: () => t('settings.group.preferences'), ids: ['classic', 'import', 'appearance', 'accessibility'] },
+  { label: () => t('settings.group.system'), ids: ['downloads', 'devices', 'about'] },
+  { label: () => t('settings.group.you'), ids: ['account', 'users'] },
 ];
 
 export function classicVisibleSections(): SettingsSection[] {

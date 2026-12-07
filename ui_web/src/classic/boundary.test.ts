@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
+import postcss from 'postcss';
 import { describe, expect, it } from 'vitest';
+import { controlDebt, inlineStyleDebt, styleDebt } from '../../scripts/check-design.mjs';
 
 const SRC_ROOT = resolve(import.meta.dirname, '..');
 
@@ -21,7 +23,6 @@ function walkFiles(dir: string, predicate: (rel: string) => boolean): string[] {
 function extractRelativeImports(absFile: string): string[] {
   const code = readFileSync(absFile, 'utf8');
   const specs: string[] = [];
-  // Match static ES imports/exports and dynamic import() calls.
   for (const match of code.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]\s*\)?/g)) {
     const spec = match[1];
     if (spec.startsWith('.')) {
@@ -110,8 +111,38 @@ describe('C12 Shared Shell & Classic Layer Isolation', () => {
     expect(violations).toEqual([]);
   });
 
-  it('keeps src/classic free of bespoke CSS stylesheets', () => {
-    const stylesheets = walkFiles(resolve(SRC_ROOT, 'classic'), (rel) => /\.css$/i.test(rel));
-    expect(stylesheets).toEqual([]);
+  it('keeps src/classic CSS modules strictly token-based with zero custom palette or typography rules', () => {
+    const cssFiles = walkFiles(resolve(SRC_ROOT, 'classic'), (rel) => /\.css$/i.test(rel));
+    const violations: string[] = [];
+    for (const rel of cssFiles) {
+      if (!rel.endsWith('.module.css')) violations.push(`${rel}: only CSS modules allowed`);
+      const css = readFileSync(resolve(SRC_ROOT, rel), 'utf8');
+      if (styleDebt(css) > 0) violations.push(`${rel}: contains literal colors or px sizes`);
+      const root = postcss.parse(css);
+      let customDeclOrFont = false;
+      root.walkDecls((decl) => {
+        if (decl.prop.startsWith('--')) customDeclOrFont = true;
+      });
+      root.walkAtRules('font-face', () => {
+        customDeclOrFont = true;
+      });
+      if (customDeclOrFont) {
+        violations.push(`${rel}: declares custom theme palette or font tokens`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it('keeps src/classic TSX free of raw HTML controls and inline style attributes', () => {
+    const files = walkFiles(resolve(SRC_ROOT, 'classic'), isRuntimeSource);
+    const violations: string[] = [];
+    for (const rel of files) {
+      const code = readFileSync(resolve(SRC_ROOT, rel), 'utf8');
+      const controls = controlDebt(code);
+      const inlineStyles = inlineStyleDebt(code);
+      if (controls > 0) violations.push(`${rel}: ${controls} raw HTML control(s)`);
+      if (inlineStyles > 0) violations.push(`${rel}: ${inlineStyles} inline style attribute(s)`);
+    }
+    expect(violations).toEqual([]);
   });
 });

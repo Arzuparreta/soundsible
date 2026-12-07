@@ -400,8 +400,11 @@ test.describe('Soundsible Classic Shared-Shell E2E', () => {
     await page.getByRole('button', { name: 'Import all recognized items' }).click();
     await expect(page.getByText(/Imported 1 work\(s\)/)).toBeVisible();
 
-    // Shared Appearance -> Paper Light theme switches root data-theme cleanly
-    await page.goto('/player/classic.html#/settings/appearance');
+    // Shared Appearance -> Light theme switches root data-theme cleanly without renamed titles
+    await page.goto('/player/classic.html#/settings');
+    await expect(page.getByText('Preferences')).toBeVisible();
+    await expect(page.getByText('Library and system')).toBeVisible();
+    await page.getByRole('button', { name: /Appearance/ }).click();
     await page.getByRole('radio', { name: 'Light' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
@@ -409,8 +412,9 @@ test.describe('Soundsible Classic Shared-Shell E2E', () => {
     await page.goto('/player/classic.html#/settings/about');
     await expect(page.getByRole('link', { name: 'Open in Soundsible' })).toHaveAttribute('href', '/player/');
 
-    // Classic preferences: switch to original titles
+    // Classic preferences: uses shared Match volume across songs row + original titles switch
     await page.goto('/player/classic.html#/settings/classic');
+    await expect(page.getByRole('switch', { name: 'Match volume across songs' })).toBeVisible();
     await page.getByRole('button', { name: 'Original titles' }).click();
     await page.goto('/player/classic.html#/work/work:beethoven-symphony-5');
     await expect(page.getByRole('heading', { name: 'Symphonie Nr. 5 c-Moll op. 67' })).toBeVisible();

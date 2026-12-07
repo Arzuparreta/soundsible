@@ -2,6 +2,7 @@ import { createSignal, For, Show } from 'solid-js';
 import Button from '../design/Button';
 import { ListRow } from '../design/ListRow';
 import { Notice } from '../design/Notice';
+import { Cluster, Stack } from '../design/Stack';
 import { Tag } from '../design/Tag';
 import { toast } from '../lib/toast';
 import { classicApi } from './api';
@@ -45,15 +46,12 @@ export function SoundsibleImportPanel(props: { onImported?: () => void }) {
   };
 
   return (
-    <div
-      data-testid="soundsible-import-panel"
-      style={{ display: 'flex', 'flex-direction': 'column', gap: 'var(--space-md)' }}
-    >
+    <Stack gap="md" data-testid="soundsible-import-panel">
       <Notice tone="info" title={ct('library.importTitle')}>
         {ct('library.importBody')}
       </Notice>
 
-      <div style={{ display: 'flex', 'flex-wrap': 'wrap', gap: 'var(--space-sm)' }}>
+      <Cluster gap="sm">
         <Button variant="primary" size="sm" disabled={scanning()} onClick={() => void scan()}>
           {scanning() ? ct('library.importScanning') : ct('library.importScan')}
         </Button>
@@ -67,7 +65,7 @@ export function SoundsibleImportPanel(props: { onImported?: () => void }) {
             {ct('library.importApplyAll')}
           </Button>
         </Show>
-      </div>
+      </Cluster>
 
       <Show when={preview()}>
         {(current) => (
@@ -127,6 +125,6 @@ export function SoundsibleImportPanel(props: { onImported?: () => void }) {
           </>
         )}
       </Show>
-    </div>
+    </Stack>
   );
 }

@@ -41,6 +41,7 @@ import {
   CommonAppearanceSection,
   CommonDevicesSection,
   CommonDownloadsSection,
+  CommonVolumeLevelingRow,
   ScrobblingPanel,
   UsersPanel,
   settingsIcon,
@@ -160,13 +161,7 @@ function PlaybackSection() {
   return (
     <SettingsLoad load={load}>
       <SettingsGroup>
-        <SwitchRow
-          anchor="volume-leveling"
-          label={t('settings.volumeLeveling')}
-          hint={t('settings.note.volumeLeveling')}
-          checked={leveling()}
-          onChange={toggleLeveling}
-        />
+        <CommonVolumeLevelingRow checked={leveling()} onChange={toggleLeveling} />
         <AutoplaySettingsView enabled={autoplay()} onChange={toggleAutoplay} />
         <SwitchRow
           anchor="dj-mixing"

@@ -1,0 +1,18 @@
+.creditLink {
+  color: var(--accent-ink);
+  text-decoration: none;
+  font-weight: var(--fw-medium);
+}
+
+.creditLink:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-width);
+  border-radius: var(--radius-xs);
+}
+
+.description {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: var(--text-body);
+  line-height: var(--lh-relaxed, 1.5);
+}

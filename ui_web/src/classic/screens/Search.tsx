@@ -7,6 +7,7 @@ import { mediaCard, MediaCardContent } from '../../design/MediaCard';
 import { Notice } from '../../design/Notice';
 import { Rail } from '../../design/Rail';
 import { Section, sectionLayout } from '../../design/Section';
+import { ScrollBody } from '../../design/Stack';
 import { Tag } from '../../design/Tag';
 import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { reselectPrimaryTab } from '../../lib/tabNavigation';
@@ -83,17 +84,7 @@ export default function Search() {
         }
       />
 
-      <div
-        class={sectionLayout.stack}
-        style={{
-          flex: '1 1 auto',
-          'min-height': 0,
-          'overflow-y': 'auto',
-          padding: 'var(--space-md) var(--gutter) var(--space-2xl)',
-        }}
-        ref={(el) => registerPrimaryScroll(el)}
-        data-primary-scroll
-      >
+      <ScrollBody ref={(el) => registerPrimaryScroll(el)}>
         <Show when={!query().trim()}>
           <Notice tone="info">{ct('search.emptyPrompt')}</Notice>
         </Show>
@@ -180,7 +171,7 @@ export default function Search() {
             </>
           )}
         </Show>
-      </div>
+      </ScrollBody>
     </div>
   );
 }

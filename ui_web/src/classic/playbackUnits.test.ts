@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { groupPlaybackUnits, shufflePlaybackUnits, type ContextTrack } from '../lib/playbackQueue';
+import { createQueueEntry, groupPlaybackUnits, shufflePlaybackUnits, type ContextTrack } from '../lib/playbackQueue';
+import { buildClassicUnitTracks, formatClassicWorkLine, formatMovementTitle } from './playback';
+import type { ClassicRecording, ClassicResolution, ClassicWork } from './types';
 
 const makeMovement = (unitId: string, pos: number, total = 4): ContextTrack => ({
   id: `${unitId}-m${pos}`,
@@ -203,5 +205,93 @@ describe('C1 & C2 store actions: enqueueUnit, playUnitNext, removeUnit, moveInQu
     vi.doUnmock('../lib/socket');
     vi.doUnmock('../lib/api');
     vi.doUnmock('../lib/session');
+  });
+});
+
+describe('Classic work line deduplication & Roman movement formatting', () => {
+  it('avoids repeating catalogue numbers when normalized work title already contains them', () => {
+    expect(
+      formatClassicWorkLine('Ludwig van Beethoven', 'Symphony No. 5 in C minor, Op. 67', 'Op. 67'),
+    ).toBe('Ludwig van Beethoven · Symphony No. 5 in C minor, Op. 67');
+
+    expect(
+      formatClassicWorkLine('Ludwig van Beethoven', 'Symphonie Nr. 5 c-Moll op.67', 'Op. 67'),
+    ).toBe('Ludwig van Beethoven · Symphonie Nr. 5 c-Moll op.67');
+
+    expect(
+      formatClassicWorkLine('Johann Sebastian Bach', 'Cello Suite No. 1 in G major', 'BWV 1007'),
+    ).toBe('Johann Sebastian Bach · Cello Suite No. 1 in G major · BWV 1007');
+
+    // Does not falsely match Op. 1 inside Op. 10
+    expect(
+      formatClassicWorkLine('Ludwig van Beethoven', 'Sonata No. 6 in F major, Op. 10 No. 2', 'Op. 1'),
+    ).toBe('Ludwig van Beethoven · Sonata No. 6 in F major, Op. 10 No. 2 · Op. 1');
+  });
+
+  it('does not prepend a numeric index when movement title already begins with a Roman numeral', () => {
+    expect(formatMovementTitle('IV. Allegro', 4, 4)).toBe('IV. Allegro');
+    expect(formatMovementTitle('I. Allegro con brio', 1, 4)).toBe('I. Allegro con brio');
+    expect(formatMovementTitle('III Scherzo', 3, 4)).toBe('III Scherzo');
+    expect(formatMovementTitle('1. Prélude', 1, 6)).toBe('1. Prélude');
+    expect(formatMovementTitle('Prélude', 1, 6)).toBe('1. Prélude');
+    expect(formatMovementTitle('Allemande', 2, 6)).toBe('2. Allemande');
+  });
+
+  it('builds Beethoven 5 playback unit tracks and queue rows without double numbering', async () => {
+    const work: ClassicWork = {
+      id: 'work:beethoven-symphony-5',
+      composer_id: 'composer:beethoven',
+      composer: {
+        id: 'composer:beethoven',
+        name: 'Ludwig van Beethoven',
+        short_name: 'Beethoven',
+        epoch: 'Classical',
+      },
+      title: 'Symphony No. 5 in C minor, Op. 67',
+      display_title: 'Symphony No. 5 in C minor, Op. 67',
+      catalogue_number: 'Op. 67',
+      movements: [
+        { position: 1, title: 'I. Allegro con brio', duration: 439 },
+        { position: 4, title: 'IV. Allegro', duration: 660 },
+      ],
+    };
+    const recording: ClassicRecording = {
+      id: 'rec:kleiber-5',
+      work_id: work.id,
+      performers: [],
+      performers_summary: 'Carlos Kleiber · VPO',
+      completeness: 'complete',
+    };
+    const resolution: ClassicResolution = {
+      recording_id: recording.id,
+      work_id: work.id,
+      status: 'playable',
+      movements: [
+        { position: 1, title: 'I. Allegro con brio', duration: 439, video_id: 'yt1', verified: true },
+        { position: 4, title: 'IV. Allegro', duration: 660, video_id: 'yt4', verified: true },
+      ],
+    };
+
+    const tracks = buildClassicUnitTracks(work, recording, resolution);
+    expect(tracks.map((track) => track.movementLabel)).toEqual(['I. Allegro con brio', 'IV. Allegro']);
+
+    const { setState } = await import('../stores/core');
+    const { classicPlayerExtensions } = await import('./classicPlayer');
+    setState('playback', {
+      queue: tracks.map((track, idx) =>
+        createQueueEntry(track, 'context', 'work', undefined, idx),
+      ),
+      index: 0,
+      currentTrack: tracks[0],
+    });
+
+    const sections = classicPlayerExtensions.buildQueueSections!();
+    const currentWorkSection = sections.find((section) => section.id === 'current-work');
+    expect(currentWorkSection?.entries).toHaveLength(2);
+    expect(currentWorkSection?.entries[1]).toMatchObject({
+      title: 'IV. Allegro',
+      artist: '11:00',
+    });
+    expect(currentWorkSection?.entries[1]?.position).toBeUndefined();
   });
 });

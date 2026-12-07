@@ -10,6 +10,7 @@ export interface ListRowProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, '
   actionLabel?: string;
   subtitle?: JSX.Element;
   leading?: JSX.Element;
+  index?: number | string;
   badge?: JSX.Element;
   trailing?: JSX.Element;
   /** False omits the cover slot (e.g. an album's track list). Defaults to `true`. */
@@ -47,6 +48,7 @@ export function ListRow(props: ListRowProps) {
     'actionLabel',
     'subtitle',
     'leading',
+    'index',
     'badge',
     'trailing',
     'artwork',
@@ -134,6 +136,9 @@ export function ListRow(props: ListRowProps) {
       {...rowTap}
     >
       {local.leading}
+      <Show when={local.index != null}>
+        <span class={styles.index}>{local.index}</span>
+      </Show>
       <Show when={local.artwork !== false}>
         <ArtworkSurface
           thumbnail

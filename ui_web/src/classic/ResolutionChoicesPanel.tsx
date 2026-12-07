@@ -1,11 +1,13 @@
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import Button from '../design/Button';
 import { Notice } from '../design/Notice';
+import { Cluster, Stack, SurfaceCard } from '../design/Stack';
 import { Tag } from '../design/Tag';
 import { toast } from '../lib/toast';
 import { classicApi, developerTracesEnabled } from './api';
 import { ct } from './i18n';
 import { formatTime } from './playback';
+import styles from './ResolutionChoicesPanel.module.css';
 import { openTraceInspector } from './TraceInspector';
 import type { ClassicQ2Choice, ClassicResolution, ClassicWholeWorkCandidate } from './types';
 
@@ -62,30 +64,9 @@ export function ResolutionChoicesPanel(props: {
   };
 
   return (
-    <div
-      data-testid="q2-resolution-panel"
-      style={{
-        display: 'flex',
-        'flex-direction': 'column',
-        gap: 'var(--space-md)',
-        padding: 'var(--space-md)',
-        background: 'var(--bg-raised)',
-        border: '1px solid var(--hairline)',
-        'border-radius': 'var(--radius-md)',
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          'flex-wrap': 'wrap',
-          'align-items': 'center',
-          'justify-content': 'space-between',
-          gap: 'var(--space-sm)',
-        }}
-      >
-        <h3 style={{ margin: 0, 'font-size': 'var(--text-title)', 'font-weight': 'var(--fw-semibold)' }}>
-          {ct('q2.panelTitle')}
-        </h3>
+    <SurfaceCard tone="raised" gap="md" data-testid="q2-resolution-panel">
+      <Cluster gap="sm" justify="between">
+        <h3 class={styles.title}>{ct('q2.panelTitle')}</h3>
         <Show when={developerTracesEnabled()}>
           <Button
             variant="ghost"
@@ -95,73 +76,53 @@ export function ResolutionChoicesPanel(props: {
             {ct('app.tracesButton')}
           </Button>
         </Show>
-      </div>
+      </Cluster>
 
       <Notice tone={statusNotice().tone} data-testid="q2-status-notice">
         {statusNotice().text}
       </Notice>
 
       <Show when={(props.resolution.candidates || []).length > 0}>
-        <div style={{ display: 'flex', 'flex-direction': 'column', gap: 'var(--space-xs)' }}>
-          <strong style={{ 'font-size': 'var(--text-label)' }}>{ct('q2.choice4PickTitle')}</strong>
+        <Stack gap="xs">
+          <strong class={styles.candidateTitle}>{ct('q2.choice4PickTitle')}</strong>
           <For each={props.resolution.candidates || []}>
             {(cand: ClassicWholeWorkCandidate) => (
-              <div
-                style={{
-                  display: 'flex',
-                  'flex-wrap': 'wrap',
-                  'align-items': 'center',
-                  'justify-content': 'space-between',
-                  gap: 'var(--space-sm)',
-                  padding: 'var(--space-sm) var(--space-md)',
-                  background: 'var(--bg-base)',
-                  border: '1px solid var(--hairline)',
-                  'border-radius': 'var(--radius-sm)',
-                }}
-              >
-                <div style={{ display: 'flex', 'flex-direction': 'column', gap: 'var(--space-2xs)', 'min-width': 0 }}>
-                  <span style={{ 'font-size': 'var(--text-label)', 'font-weight': 'var(--fw-medium)' }}>
-                    {cand.title || cand.video_id}
-                  </span>
-                  <span style={{ 'font-size': 'var(--text-caption)', color: 'var(--ink-secondary)' }}>
-                    {[cand.channel, cand.duration != null ? formatTime(cand.duration) : undefined].filter(Boolean).join(' · ')}
-                  </span>
-                </div>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={busyChoice() !== null}
-                  onClick={() => void applyChoice('whole_work_video', { video_id: cand.video_id })}
-                >
-                  {ct('q2.applyChoice')}
-                </Button>
-              </div>
+              <SurfaceCard tone="base" compact>
+                <Cluster gap="sm" justify="between">
+                  <Stack gap="2xs">
+                    <span class={styles.candidateTitle}>{cand.title || cand.video_id}</span>
+                    <span class={styles.caption}>
+                      {[cand.channel, cand.duration != null ? formatTime(cand.duration) : undefined].filter(Boolean).join(' · ')}
+                    </span>
+                  </Stack>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={busyChoice() !== null}
+                    onClick={() => void applyChoice('whole_work_video', { video_id: cand.video_id })}
+                  >
+                    {ct('q2.applyChoice')}
+                  </Button>
+                </Cluster>
+              </SurfaceCard>
             )}
           </For>
-        </div>
+        </Stack>
       </Show>
 
       <Show when={(props.resolution.choices || []).length > 0}>
-        <div style={{ display: 'flex', 'flex-direction': 'column', gap: 'var(--space-sm)' }}>
+        <Stack gap="sm">
           <For each={props.resolution.choices || []}>
             {(choice) => (
-              <div
+              <SurfaceCard
+                tone="base"
+                compact
+                gap="xs"
+                muted={!choice.available}
                 data-testid={`q2-choice-${choice.id}`}
-                style={{
-                  display: 'flex',
-                  'flex-direction': 'column',
-                  gap: 'var(--space-xs)',
-                  padding: 'var(--space-sm) var(--space-md)',
-                  background: 'var(--bg-base)',
-                  border: '1px solid var(--hairline)',
-                  'border-radius': 'var(--radius-sm)',
-                  opacity: choice.available ? 1 : 0.65,
-                }}
               >
-                <div style={{ display: 'flex', 'flex-wrap': 'wrap', 'align-items': 'center', 'justify-content': 'space-between', gap: 'var(--space-sm)' }}>
-                  <span style={{ 'font-size': 'var(--text-label)', 'font-weight': 'var(--fw-semibold)' }}>
-                    {ct(choiceHeadingKey(choice.id))}
-                  </span>
+                <Cluster gap="sm" justify="between">
+                  <span class={styles.choiceTitle}>{ct(choiceHeadingKey(choice.id))}</span>
 
                   <Show when={choice.id === 'missing_movements_only' && choice.available}>
                     <Button
@@ -206,22 +167,22 @@ export function ResolutionChoicesPanel(props: {
                       {ct('q2.applyChoice')}
                     </Button>
                   </Show>
-                </div>
+                </Cluster>
 
                 <Show when={choice.id === 'missing_movements_only' && choice.matched_count != null}>
-                  <span style={{ 'font-size': 'var(--text-caption)', color: 'var(--ink-secondary)' }}>
+                  <span class={styles.caption}>
                     {ct('q2.choice2Hint', { count: choice.matched_count ?? 0 })}
                   </span>
                 </Show>
 
                 <Show when={choice.id === 'whole_work_video'}>
-                  <span style={{ 'font-size': 'var(--text-caption)', color: 'var(--warning)' }}>
+                  <span class={styles.warning}>
                     {choice.warning || ct('q2.choice4Warning')}
                   </span>
                 </Show>
 
                 <Show when={choice.id === 'movement_by_movement'}>
-                  <span style={{ 'font-size': 'var(--text-caption)', color: 'var(--warning)' }}>
+                  <span class={styles.warning}>
                     {choice.warning || ct('q2.choice5Warning')}
                   </span>
                 </Show>
@@ -229,13 +190,9 @@ export function ResolutionChoicesPanel(props: {
                 <Show when={choice.id === 'alternate_release'}>
                   <Show
                     when={(choice.releases || []).length > 0}
-                    fallback={
-                      <span style={{ 'font-size': 'var(--text-caption)', color: 'var(--ink-tertiary)' }}>
-                        {ct('q2.choice1Empty')}
-                      </span>
-                    }
+                    fallback={<span class={styles.empty}>{ct('q2.choice1Empty')}</span>}
                   >
-                    <div style={{ display: 'flex', 'flex-wrap': 'wrap', gap: 'var(--space-xs)' }}>
+                    <Cluster gap="xs">
                       <For each={choice.releases || []}>
                         {(rel) => (
                           <Button
@@ -252,12 +209,12 @@ export function ResolutionChoicesPanel(props: {
                           </Button>
                         )}
                       </For>
-                    </div>
+                    </Cluster>
                   </Show>
                 </Show>
 
                 <Show when={choice.id === 'other_interpretations' && (choice.interpretations || []).length > 0}>
-                  <div style={{ display: 'flex', 'flex-wrap': 'wrap', gap: 'var(--space-xs)' }}>
+                  <Cluster gap="xs">
                     <For each={choice.interpretations || []}>
                       {(interp) => (
                         <Button
@@ -271,13 +228,13 @@ export function ResolutionChoicesPanel(props: {
                         </Button>
                       )}
                     </For>
-                  </div>
+                  </Cluster>
                 </Show>
-              </div>
+              </SurfaceCard>
             )}
           </For>
-        </div>
+        </Stack>
       </Show>
-    </div>
+    </SurfaceCard>
   );
 }

@@ -89,3 +89,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.index {
+  flex: none;
+  width: var(--space-xl);
+  text-align: center;
+  color: var(--ink-tertiary);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}

@@ -8,6 +8,7 @@ import { menuIcons, PlayIcon, PlayNextIcon, QueueAddIcon, RefreshIcon } from '..
 import { ListRow } from '../../design/ListRow';
 import { Notice } from '../../design/Notice';
 import { Section, sectionLayout } from '../../design/Section';
+import { Cluster, Stack, SurfaceCard } from '../../design/Stack';
 import { Tag, type TagTone } from '../../design/Tag';
 import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { toast } from '../../lib/toast';
@@ -17,6 +18,7 @@ import { classicApi, developerTracesEnabled } from '../api';
 import { ct } from '../i18n';
 import {
   enqueueClassicRecording,
+  formatMovementTitle,
   formatTime,
   isPlayableResolution,
   playClassicRecording,
@@ -25,6 +27,7 @@ import {
 import { ResolutionChoicesPanel } from '../ResolutionChoicesPanel';
 import { openTraceInspector } from '../TraceInspector';
 import type { ClassicRecording, ClassicResolution } from '../types';
+import styles from './ClassicScreens.module.css';
 
 function completenessTone(c: string): TagTone {
   if (c === 'complete' || c === 'local') return 'success';
@@ -201,7 +204,7 @@ export default function Work() {
                   {(composer) => (
                     <A
                       href={`/composer/${encodeURIComponent(composer().id)}`}
-                      style={{ color: 'var(--accent-ink)', 'text-decoration': 'none', 'font-weight': 'var(--fw-medium)' }}
+                      class={styles.creditLink}
                     >
                       {composer().name}
                     </A>
@@ -245,23 +248,24 @@ export default function Work() {
                 <Section title={ct('work.movementsHeading')}>
                   <div class={sectionLayout.rows}>
                     <For each={w().movements}>
-                      {(mvt) => (
-                        <ListRow
-                          artwork={false}
-                          leading={
-                            <span style={{ width: 'var(--space-xl)', 'text-align': 'center', color: 'var(--ink-tertiary)', 'font-variant-numeric': 'tabular-nums' }}>
-                              {mvt.position}
-                            </span>
-                          }
-                          title={mvt.title}
-                          subtitle={mvt.duration ? formatTime(mvt.duration) : undefined}
-                          badge={
-                            mvt.attacca_next ? (
-                              <Tag tone="info">{ct('work.attacca')}</Tag>
-                            ) : undefined
-                          }
-                        />
-                      )}
+                      {(mvt) => {
+                        const needsIndex =
+                          w().movements.length > 1
+                          && formatMovementTitle(mvt.title, mvt.position, w().movements.length) !== mvt.title;
+                        return (
+                          <ListRow
+                            artwork={false}
+                            index={needsIndex ? mvt.position : undefined}
+                            title={mvt.title}
+                            subtitle={mvt.duration ? formatTime(mvt.duration) : undefined}
+                            badge={
+                              mvt.attacca_next ? (
+                                <Tag tone="info">{ct('work.attacca')}</Tag>
+                              ) : undefined
+                            }
+                          />
+                        );
+                      }}
                     </For>
                   </div>
                 </Section>
@@ -270,7 +274,7 @@ export default function Work() {
               <Section
                 title={ct('work.interpretationsHeading')}
                 action={
-                  <div style={{ display: 'flex', gap: 'var(--space-xs)', 'flex-wrap': 'wrap', 'align-items': 'center' }}>
+                  <Cluster gap="xs">
                     <Chip pressed={hideExcerpts()} onClick={() => setHideExcerpts(!hideExcerpts())}>
                       {ct('work.hideExcerpts')}
                     </Chip>
@@ -286,7 +290,7 @@ export default function Work() {
                       <RefreshIcon size={16} />
                       <span>{ct('work.refreshInterpretations')}</span>
                     </Button>
-                  </div>
+                  </Cluster>
                 }
               >
                 <Show when={interps.loading}>
@@ -301,7 +305,7 @@ export default function Work() {
                     </Show>
                   }
                 >
-                  <div style={{ display: 'flex', 'flex-direction': 'column', gap: 'var(--space-md)' }}>
+                  <Stack gap="md">
                     <For each={recordings()}>
                       {(rec) => {
                         const res = () => resolutions()[rec.id];
@@ -316,25 +320,14 @@ export default function Work() {
                         const isBusy = () => resolvingId() === rec.id;
                         const statusText = () => statusLabel(res()?.status || rec.audio_status?.status);
                         return (
-                          <div
-                            data-testid={`interpretation-card-${rec.id}`}
-                            style={{
-                              display: 'flex',
-                              'flex-direction': 'column',
-                              gap: 'var(--space-sm)',
-                              padding: 'var(--space-md)',
-                              background: 'var(--bg-raised)',
-                              border: '1px solid var(--hairline)',
-                              'border-radius': 'var(--radius-md)',
-                            }}
-                          >
+                          <SurfaceCard tone="raised" gap="sm" data-testid={`interpretation-card-${rec.id}`}>
                             <ListRow
                               seed={rec.id}
                               cover={rec.cover}
                               title={rec.performers_summary}
                               subtitle={[rec.label, rec.year ? String(rec.year) : ''].filter(Boolean).join(' · ')}
                               badge={
-                                <div style={{ display: 'flex', gap: 'var(--space-2xs)', 'flex-wrap': 'wrap' }}>
+                                <Cluster gap="2xs">
                                   <Tag tone={completenessTone(rec.completeness)}>
                                     {completenessLabel(rec.completeness)}
                                   </Tag>
@@ -347,12 +340,12 @@ export default function Work() {
                                   <Tag tone={res()?.status === 'playable' ? 'success' : 'neutral'}>
                                     {statusText()}
                                   </Tag>
-                                </div>
+                                </Cluster>
                               }
                               onActivate={() => navigate(`/recording/${encodeURIComponent(rec.id)}?workId=${encodeURIComponent(w().id)}`)}
                             />
 
-                            <div style={{ display: 'flex', 'flex-wrap': 'wrap', gap: 'var(--space-xs)' }}>
+                            <Cluster gap="xs">
                               <Button
                                 size="sm"
                                 variant="primary"
@@ -389,7 +382,7 @@ export default function Work() {
                               >
                                 {ct('work.inspect')}
                               </Button>
-                            </div>
+                            </Cluster>
 
                             <Show when={choicePanelRes()}>
                               {(currentRes) => (
@@ -403,11 +396,11 @@ export default function Work() {
                                 />
                               )}
                             </Show>
-                          </div>
+                          </SurfaceCard>
                         );
                       }}
                     </For>
-                  </div>
+                  </Stack>
                 </Show>
               </Section>
             </div>

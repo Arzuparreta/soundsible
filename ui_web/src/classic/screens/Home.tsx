@@ -5,9 +5,9 @@ import { ChipGroup } from '../../design/ChipGroup';
 import { PlayIcon, ShuffleIcon } from '../../design/icons';
 import { ListRow } from '../../design/ListRow';
 import { mediaCard, MediaCardContent } from '../../design/MediaCard';
-import { Notice } from '../../design/Notice';
 import { Rail } from '../../design/Rail';
 import { Section, sectionLayout } from '../../design/Section';
+import { Cluster, ScrollBody } from '../../design/Stack';
 import { Tag } from '../../design/Tag';
 import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { reselectPrimaryTab } from '../../lib/tabNavigation';
@@ -51,31 +51,17 @@ export default function Home() {
         title={ct('nav.home')}
         onTitleTap={() => reselectPrimaryTab('/')}
         actions={
-          <div style={{ display: 'flex', gap: 'var(--space-xs)', 'flex-wrap': 'wrap' }}>
+          <Cluster gap="xs">
             <Button variant="secondary" size="sm" onClick={() => navigate('/search')}>
               {ct('home.openSearch')}
             </Button>
             <Button variant="ghost" size="sm" onClick={() => navigate('/library?tab=import')}>
               {ct('home.openImport')}
             </Button>
-          </div>
+          </Cluster>
         }
       />
-      <div
-        class={sectionLayout.stack}
-        style={{
-          flex: '1 1 auto',
-          'min-height': 0,
-          'overflow-y': 'auto',
-          padding: 'var(--space-md) var(--gutter) var(--space-2xl)',
-        }}
-        ref={(el) => registerPrimaryScroll(el)}
-        data-primary-scroll
-      >
-        <Notice tone="info" title={ct('home.heading')}>
-          {ct('home.subheading')}
-        </Notice>
-
+      <ScrollBody ref={(el) => registerPrimaryScroll(el)}>
         <Show when={data.error}>
           <EmptyState tone="danger" compact>
             <span>{ct('app.errorLoad')}</span>
@@ -194,7 +180,7 @@ export default function Home() {
             </>
           )}
         </Show>
-      </div>
+      </ScrollBody>
     </div>
   );
 }

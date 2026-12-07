@@ -12,6 +12,7 @@ import { EntityHero, entityLayout, EntityMenuCover } from '../../shell/EntityHer
 import { classicApi } from '../api';
 import { ct } from '../i18n';
 import { startClassicRadio } from '../playback';
+import styles from './ClassicScreens.module.css';
 
 export default function Composer() {
   const params = useParams<{ id: string }>();
@@ -101,9 +102,7 @@ export default function Composer() {
 
             <div class={`${entityLayout.body} ${sectionLayout.stack}`}>
               <Show when={c().description}>
-                <p style={{ margin: 0, color: 'var(--ink-secondary)', 'font-size': 'var(--text-body)', 'line-height': 1.5 }}>
-                  {c().description}
-                </p>
+                <p class={styles.description}>{c().description}</p>
               </Show>
 
               <Section title={ct('composers.worksHeading')}>

@@ -11,6 +11,54 @@ export function formatTime(seconds?: number | null): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
+function normalizeCatalogueToken(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[.,;:/\-–—()'"’]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function workTitleContainsCatalogue(workTitle: string, catalogueNumber: string): boolean {
+  const normTitle = normalizeCatalogueToken(workTitle);
+  const normCat = normalizeCatalogueToken(catalogueNumber);
+  if (!normTitle || !normCat) return false;
+  const escapedNorm = normCat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (new RegExp(`(?:^|\\s)${escapedNorm}(?:\\s|$)`).test(normTitle)) return true;
+  const compactCat = normCat.replace(/\s+/g, '');
+  const compactSource = workTitle
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[.,;:/\-–—()'"’\s]+/g, '');
+  const escapedCompact = compactCat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[^a-z0-9])${escapedCompact}(?:[^0-9]|$)`).test(compactSource);
+}
+
+export function formatClassicWorkLine(
+  composer?: string | null,
+  workTitle?: string | null,
+  catalogueNumber?: string | null,
+): string {
+  const cleanComposer = composer?.trim() || '';
+  const cleanWork = workTitle?.trim() || '';
+  const cleanCat = catalogueNumber?.trim() || '';
+  const includeCat = Boolean(cleanCat && (!cleanWork || !workTitleContainsCatalogue(cleanWork, cleanCat)));
+  return [cleanComposer, cleanWork, includeCat ? cleanCat : ''].filter(Boolean).join(' · ');
+}
+
+const LEADING_MOVEMENT_PREFIX =
+  /^(?:\d+\s*[.\-–—:)]|(?:X{0,3}(?:IX|IV|V?I{1,3})|V)\s*[.\-–—:)]|(?:II|III|IV|VI|VII|VIII|IX|XI|XII)(?:\s|$))/i;
+
+export function formatMovementTitle(title: string, position: number, total: number): string {
+  const clean = title.trim();
+  if (!clean) return total > 1 ? String(position) : '';
+  if (total <= 1 || LEADING_MOVEMENT_PREFIX.test(clean)) return clean;
+  return `${position}. ${clean}`;
+}
+
 export function unitIdForRecording(recordingId: string, overrideSuffix?: string): string {
   return overrideSuffix ? `classic-rec:${recordingId}:${overrideSuffix}` : `classic-rec:${recordingId}`;
 }
@@ -50,7 +98,7 @@ export function buildClassicUnitTracks(
       workTitle,
       workId: work.id,
       recordingId: recording.id,
-      movementLabel: total > 1 ? `${mvt.position}. ${mvt.title}` : mvt.title,
+      movementLabel: formatMovementTitle(mvt.title || workTitle, mvt.position, total),
       catalogueNumber: work.catalogue_number ?? undefined,
       performersSummary: recording.performers_summary,
       sourceKind: mvt.source_kind ?? sourceKind,

@@ -22,7 +22,7 @@ import { PairedDevicesPanel } from './PairDevice';
 import { passwordDialog } from './passwordDialog';
 import { ScrobblingPanel } from './ScrobblingPanel';
 import { SettingsLoad } from './SettingsLoad';
-import { ActionRow, InputRow, SettingsGroup } from './SettingsRows';
+import { ActionRow, InputRow, SettingsGroup, SwitchRow } from './SettingsRows';
 import { UpdateNotice } from './UpdateNotice';
 import { UsersPanel } from './UsersPanel';
 import { useProductConfig, type ShellSettingsSection } from './productConfig';
@@ -258,6 +258,21 @@ export function CommonDevicesSection(props: { extraGroups?: () => JSX.Element } 
         <PairedDevicesPanel />
       </SettingsGroup>
     </>
+  );
+}
+
+export function CommonVolumeLevelingRow(props: {
+  checked?: boolean;
+  onChange?: () => void;
+} = {}) {
+  return (
+    <SwitchRow
+      anchor="volume-leveling"
+      label={t('settings.volumeLeveling')}
+      hint={t('settings.note.volumeLeveling')}
+      checked={props.checked ?? state.playback.volumeLeveling}
+      onChange={props.onChange ?? (() => void actions.setVolumeLeveling(!state.playback.volumeLeveling))}
+    />
   );
 }
 

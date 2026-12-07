@@ -13,6 +13,7 @@ import { classicApi, developerTracesEnabled } from '../api';
 import { ct } from '../i18n';
 import {
   enqueueClassicRecording,
+  formatMovementTitle,
   formatTime,
   isPlayableResolution,
   playClassicRecording,
@@ -21,6 +22,7 @@ import {
 import { ResolutionChoicesPanel } from '../ResolutionChoicesPanel';
 import { openTraceInspector } from '../TraceInspector';
 import type { ClassicResolution } from '../types';
+import styles from './ClassicScreens.module.css';
 
 function roleLabel(role: string): string {
   switch (role) {
@@ -135,7 +137,7 @@ export default function Recording() {
               credit={
                 <A
                   href={`/work/${encodeURIComponent(d().work.id)}`}
-                  style={{ color: 'var(--accent-ink)', 'text-decoration': 'none', 'font-weight': 'var(--fw-medium)' }}
+                  class={styles.creditLink}
                 >
                   {d().work.display_title || d().work.title}
                 </A>
@@ -228,14 +230,13 @@ export default function Recording() {
                     {(mvt, idx) => {
                       const hasAudio = Boolean(mvt.video_id || mvt.track_id);
                       const isLocal = mvt.source === 'local' || mvt.source_kind === 'local';
+                      const rows = movementRows();
+                      const needsIndex =
+                        rows.length > 1 && formatMovementTitle(mvt.title, mvt.position, rows.length) !== mvt.title;
                       return (
                         <ListRow
                           artwork={false}
-                          leading={
-                            <span style={{ width: 'var(--space-xl)', 'text-align': 'center', color: 'var(--ink-tertiary)' }}>
-                              {mvt.position}
-                            </span>
-                          }
+                          index={needsIndex ? mvt.position : undefined}
                           title={mvt.title}
                           subtitle={[
                             mvt.duration ? formatTime(mvt.duration) : '',

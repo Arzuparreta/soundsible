@@ -1,4 +1,5 @@
 import { ArtistIcon, HomeIcon, NavigationSearchIcon, PlaylistIcon } from '../design/icons';
+import { t } from '../lib/i18n';
 import {
   configureNavigation,
   type NavigationConfig,
@@ -54,7 +55,7 @@ export const classicPrimaryNavigation: PrimaryNavItem[] = [
 export const classicNavigationGroups: NavigationGroup[] = [
   {
     id: 'browse',
-    label: () => ct('home.kicker'),
+    label: () => t('nav.application'),
     showHeading: false,
     hrefs: ['/', '/composers', '/search'],
   },

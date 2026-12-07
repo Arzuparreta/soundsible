@@ -1,43 +1,31 @@
 import { Show } from 'solid-js';
-import { IconAction } from '../design/ActionButton';
 import Button from '../design/Button';
 import { Control } from '../design/Control';
 import { menuIcons, ShuffleIcon } from '../design/icons';
 import { Notice } from '../design/Notice';
+import { Cluster, Stack } from '../design/Stack';
 import { Tag } from '../design/Tag';
 import { navigateMusic } from '../lib/musicNavigation';
 import { futureEntries, groupPlaybackUnits, type PlaybackQueueEntry } from '../lib/playbackQueue';
+import nowPlayingStyles from '../shell/NowPlaying.module.css';
 import type { ShellPlayerSurfaceExtensions } from '../shell/productConfig';
 import type { PlayerTrackListCard, PlayerTrackListEntry, PlayerTrackListSection } from '../shell/PlayerTrackList';
 import { actions, state } from '../stores';
 import type { Track } from '../types/music';
 import { developerTracesEnabled } from './api';
+import styles from './classicPlayer.module.css';
 import { ct } from './i18n';
-import { formatTime } from './playback';
+import { formatClassicWorkLine, formatTime } from './playback';
 import { openTraceInspector } from './TraceInspector';
 
 function trackWorkDestination(track: Track): string | null {
   return track.workId ? `/work/${encodeURIComponent(track.workId)}` : null;
 }
 
-export function renderClassicMiniTitle(track: Track) {
-  const heading = track.workTitle && track.movementLabel && track.workTitle !== track.movementLabel
-    ? `${track.workTitle} — ${track.movementLabel}`
-    : track.title;
-  return <span>{heading}</span>;
-}
-
-export function renderClassicMiniSubtitle(track: Track) {
-  return <span>{track.performersSummary || track.composer || track.artist}</span>;
-}
-
 export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
   renderStageMeta: (track) => {
     const dest = trackWorkDestination(track);
-    const catSuffix = track.catalogueNumber && !track.workTitle?.includes(track.catalogueNumber)
-      ? track.catalogueNumber
-      : undefined;
-    const workLine = [track.composer, track.workTitle, catSuffix].filter(Boolean).join(' · ');
+    const workLine = formatClassicWorkLine(track.composer, track.workTitle, track.catalogueNumber);
     const movementLine = track.movementLabel || track.title;
     const isWholeWork = track.sourceKind === 'whole_work_video';
     const isMixed = track.sourceKind === 'movement_by_movement';
@@ -45,70 +33,26 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
     const unverified = track.verified === false;
 
     return (
-      <div
-        data-testid="classic-stage-meta"
-        style={{
-          display: 'flex',
-          'flex-direction': 'column',
-          gap: 'var(--space-xs)',
-          'min-width': 0,
-          'max-width': '100%',
-        }}
-      >
+      <Stack gap="xs" class={styles.meta} data-testid="classic-stage-meta">
         <Show when={workLine}>
           <Show
             when={dest}
-            fallback={
-              <span
-                style={{
-                  'font-size': 'var(--text-label)',
-                  color: 'var(--ink-secondary)',
-                  'overflow-wrap': 'anywhere',
-                }}
-              >
-                {workLine}
-              </span>
-            }
+            fallback={<span class={styles.workText}>{workLine}</span>}
           >
             {(href) => (
-              <Control
-                onClick={() => navigateMusic(href())}
-                style={{
-                  padding: 0,
-                  border: 'none',
-                  background: 'transparent',
-                  color: 'var(--accent-ink)',
-                  'font-size': 'var(--text-label)',
-                  'font-weight': 'var(--fw-semibold)',
-                  'text-align': 'start',
-                  'overflow-wrap': 'anywhere',
-                  cursor: 'pointer',
-                }}
-              >
+              <Control class={styles.workLink} onClick={() => navigateMusic(href())}>
                 {workLine}
               </Control>
             )}
           </Show>
         </Show>
 
-        <h1
-          style={{
-            margin: 0,
-            'font-size': 'var(--text-h2)',
-            'font-weight': 'var(--fw-bold)',
-            color: 'var(--ink-primary)',
-            'overflow-wrap': 'anywhere',
-          }}
-        >
-          {movementLine}
-        </h1>
+        <h1 class={nowPlayingStyles.title} title={movementLine}>{movementLine}</h1>
 
-        <p style={{ margin: 0, 'font-size': 'var(--text-label)', color: 'var(--ink-secondary)', 'overflow-wrap': 'anywhere' }}>
-          {track.performersSummary || track.artist}
-        </p>
+        <p class={nowPlayingStyles.byline}>{track.performersSummary || track.artist}</p>
 
         <Show when={isLocal || unverified || isWholeWork || isMixed}>
-          <div style={{ display: 'flex', 'flex-wrap': 'wrap', gap: 'var(--space-2xs)' }}>
+          <Cluster gap="2xs">
             <Show when={isLocal}>
               <Tag tone="info">{ct('player.localBadge')}</Tag>
             </Show>
@@ -121,7 +65,7 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
             <Show when={isMixed}>
               <Tag tone="warning">{ct('recording.mixedSource')}</Tag>
             </Show>
-          </div>
+          </Cluster>
         </Show>
 
         <Show when={track.sourceWarning}>
@@ -131,7 +75,7 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
             </Notice>
           )}
         </Show>
-      </div>
+      </Stack>
     );
   },
 
@@ -141,18 +85,25 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
       <>
         <Show when={dest}>
           {(href) => (
-            <IconAction label={ct('work.inspect')} onClick={() => navigateMusic(href())}>
+            <Control
+              class={nowPlayingStyles.actBtn}
+              aria-label={ct('work.inspect')}
+              title={ct('work.inspect')}
+              onClick={() => navigateMusic(href())}
+            >
               {menuIcons.open()}
-            </IconAction>
+            </Control>
           )}
         </Show>
         <Show when={developerTracesEnabled()}>
-          <IconAction
-            label={ct('work.inspectTraces')}
+          <Control
+            class={nowPlayingStyles.actBtn}
+            aria-label={ct('work.inspectTraces')}
+            title={ct('work.inspectTraces')}
             onClick={() => openTraceInspector({ workId: track.workId, recordingId: track.recordingId })}
           >
             {menuIcons.info()}
-          </IconAction>
+          </Control>
         </Show>
       </>
     );
@@ -175,21 +126,13 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
         : [];
 
     if (currentWorkMovements.length > 0) {
-      const movementRows: PlayerTrackListEntry[] = currentWorkMovements.map(({ entry, idx }) => {
-        const metaParts = [
-          entry.duration ? formatTime(entry.duration) : '',
-          entry.verified === false ? ct('player.unverifiedBadge') : '',
-          entry.attaccaNext ? ct('work.attacca') : '',
-        ].filter(Boolean);
-        return {
-          id: entry.queueId,
-          title: entry.movementLabel || entry.title,
-          artist: metaParts.join(' · ') || entry.artist,
-          position: (entry.unitIndex ?? idx) + 1,
-          cover: entry.cover,
-          onActivate: () => actions.jumpTo(idx),
-        };
-      });
+      const movementRows: PlayerTrackListEntry[] = currentWorkMovements.map(({ entry, idx }) => ({
+        id: entry.queueId,
+        title: entry.movementLabel || entry.title,
+        artist: entry.duration ? formatTime(entry.duration) : '',
+        cover: entry.cover,
+        onActivate: () => actions.jumpTo(idx),
+      }));
 
       sections.push({
         id: 'current-work',
@@ -208,8 +151,7 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
     const buildUnitRow = (entry: PlaybackQueueEntry): PlayerTrackListEntry => ({
       id: entry.queueId,
       title: entry.movementLabel || entry.title,
-      artist: entry.duration ? formatTime(entry.duration) : entry.artist,
-      position: (entry.unitIndex ?? 0) + 1,
+      artist: entry.duration ? formatTime(entry.duration) : '',
       cover: entry.cover,
       onActivate: () => actions.playQueueEntry(entry.queueId),
     });

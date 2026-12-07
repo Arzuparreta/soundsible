@@ -3,7 +3,7 @@ import { A } from '@solidjs/router';
 import { Chip, ChipGroup } from '../../design/ChipGroup';
 import { mediaCard, MediaCardContent } from '../../design/MediaCard';
 import { Rail } from '../../design/Rail';
-import { sectionLayout } from '../../design/Section';
+import { Cluster, ScrollBody } from '../../design/Stack';
 import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { reselectPrimaryTab } from '../../lib/tabNavigation';
 import { EmptyState } from '../../shell/EmptyState';
@@ -52,7 +52,7 @@ export default function Composers() {
           />
         }
         filters={
-          <div style={{ display: 'flex', 'flex-wrap': 'wrap', gap: 'var(--space-xs)', 'align-items': 'center' }}>
+          <Cluster gap="xs">
             <Chip pressed={popularOnly()} onClick={() => setPopularOnly(!popularOnly())}>
               {ct('composers.popularOnly')}
             </Chip>
@@ -64,21 +64,11 @@ export default function Composers() {
                 onChange={setEpoch}
               />
             </Show>
-          </div>
+          </Cluster>
         }
       />
 
-      <div
-        class={sectionLayout.stack}
-        style={{
-          flex: '1 1 auto',
-          'min-height': 0,
-          'overflow-y': 'auto',
-          padding: 'var(--space-md) var(--gutter) var(--space-2xl)',
-        }}
-        ref={(el) => registerPrimaryScroll(el)}
-        data-primary-scroll
-      >
+      <ScrollBody ref={(el) => registerPrimaryScroll(el)}>
         <Show
           when={filtered().length > 0}
           fallback={
@@ -108,7 +98,7 @@ export default function Composers() {
             </For>
           </Rail>
         </Show>
-      </div>
+      </ScrollBody>
     </div>
   );
 }

@@ -1,0 +1,30 @@
+.meta {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.workLink {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: var(--text-label);
+  font-weight: var(--fw-semibold);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.workLink:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-width);
+  border-radius: var(--radius-xs);
+}
+
+.workText {
+  font-size: var(--text-label);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
