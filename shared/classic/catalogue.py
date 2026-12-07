@@ -16,16 +16,16 @@ from shared.classic.parser import (
     extract_key_signature,
     parse_classical_query,
 )
-from shared.classic.seed_data import EPOCHS, SEED_COMPOSERS, SEED_WORKS
+from shared.classic.seed_data import EPOCHS, GENRES
+from shared.classic.snapshot import SNAPSHOT_VERSION, build_catalogue_seed, catalogue_keys
 from shared.database import SQLiteFile
-from shared.providers import musicbrainz, openopus, wikidata
+from shared.providers import musicbrainz, wikidata
 from shared.runtime import get_data_dir
 from shared.text_utils import collapse_text, fold_text, match_tokens
 
 logger = logging.getLogger(__name__)
 
 CATALOGUE_DB_FILENAME = "classic_catalogue.db"
-SEED_VERSION = "1"
 _MBID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 
 _STORES_LOCK = threading.Lock()
@@ -108,6 +108,8 @@ def _build_search_text(work: dict[str, Any], composer_name: str = "") -> str:
         work.get("key"),
         work.get("genre"),
         work.get("nickname"),
+        work.get("instrumentation"),
+        work.get("search_terms"),
         composer_name,
         *titles.values(),
     ]
@@ -221,24 +223,51 @@ class ClassicCatalogueStore(SQLiteFile):
         )
         conn.commit()
 
+    def _migrate_schema(self, conn: sqlite3.Connection) -> None:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(works)").fetchall()}
+        for name in ("catalogue_keys", "movements_source"):
+            if name not in columns:
+                conn.execute(f"ALTER TABLE works ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+        conn.commit()
+
     def _ensure_seeded(self, conn: sqlite3.Connection) -> None:
+        self._migrate_schema(conn)
         row = conn.execute(
             "SELECT value FROM catalogue_meta WHERE key = 'seed_version'"
         ).fetchone()
-        if row and row["value"] == SEED_VERSION:
+        if row and row["value"] == SNAPSHOT_VERSION:
             return
+        composers, works = build_catalogue_seed()
         now = time.time()
-        composer_names = {c["id"]: c["name"] for c in SEED_COMPOSERS}
+        composer_names = {c["id"]: c["name"] for c in composers}
         with conn:
-            for c in SEED_COMPOSERS:
-                conn.execute(
-                    """
-                    INSERT OR IGNORE INTO composers (
-                        id, mbid, openopus_id, name, short_name, birth_year, death_year,
-                        epoch, country, portrait_url, description, popular, recommended,
-                        aliases_json, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
+            # Rows of the retired `hydrate_openopus` import duplicated curated composers.
+            conn.execute("DELETE FROM works WHERE id LIKE 'oo:%' OR composer_id LIKE 'oo:%'")
+            conn.execute("DELETE FROM composers WHERE id LIKE 'oo:%'")
+            conn.executemany(
+                """
+                INSERT INTO composers (
+                    id, mbid, openopus_id, name, short_name, birth_year, death_year,
+                    epoch, country, portrait_url, description, popular, recommended,
+                    aliases_json, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    mbid = COALESCE(excluded.mbid, composers.mbid),
+                    openopus_id = excluded.openopus_id,
+                    name = excluded.name,
+                    short_name = excluded.short_name,
+                    birth_year = excluded.birth_year,
+                    death_year = excluded.death_year,
+                    epoch = excluded.epoch,
+                    country = COALESCE(excluded.country, composers.country),
+                    portrait_url = COALESCE(excluded.portrait_url, composers.portrait_url),
+                    description = COALESCE(excluded.description, composers.description),
+                    popular = excluded.popular,
+                    recommended = excluded.recommended,
+                    aliases_json = excluded.aliases_json,
+                    updated_at = excluded.updated_at
+                """,
+                [
                     (
                         c["id"],
                         c.get("mbid"),
@@ -247,52 +276,85 @@ class ClassicCatalogueStore(SQLiteFile):
                         c.get("short_name") or c["name"],
                         c.get("birth_year"),
                         c.get("death_year"),
-                        c.get("epoch") or "Classical",
+                        c.get("epoch"),
                         c.get("country"),
                         c.get("portrait_url"),
                         c.get("description"),
                         1 if c.get("popular") else 0,
                         1 if c.get("recommended") else 0,
-                        json.dumps(c.get("aliases") or []),
+                        json.dumps(c.get("aliases") or [], ensure_ascii=False),
                         now,
-                    ),
-                )
-            for w in SEED_WORKS:
-                search_text = _build_search_text(w, composer_names.get(w["composer_id"], ""))
-                conn.execute(
-                    """
-                    INSERT OR IGNORE INTO works (
-                        id, mbid, openopus_id, composer_id, title, title_original,
-                        titles_json, catalogue_number, key_signature, genre, year,
-                        nickname, instrumentation, popular, recommended, movements_json,
-                        search_text, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        w["id"],
-                        w.get("mbid"),
-                        w.get("openopus_id"),
-                        w["composer_id"],
-                        w["title"],
-                        w.get("title_original") or w["title"],
-                        json.dumps(w.get("titles") or {"en": w["title"]}, ensure_ascii=False),
-                        w.get("catalogue_number"),
-                        w.get("key"),
-                        w.get("genre"),
-                        w.get("year"),
-                        w.get("nickname"),
-                        w.get("instrumentation"),
-                        1 if w.get("popular") else 0,
-                        1 if w.get("recommended") else 0,
-                        json.dumps(w.get("movements") or [], ensure_ascii=False),
-                        search_text,
-                        now,
-                    ),
-                )
+                    )
+                    for c in composers
+                ],
+            )
+            conn.executemany(
+                """
+                INSERT INTO works (
+                    id, mbid, openopus_id, composer_id, title, title_original,
+                    titles_json, catalogue_number, key_signature, genre, year,
+                    nickname, instrumentation, popular, recommended, movements_json,
+                    movements_source, catalogue_keys, search_text, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    mbid = COALESCE(excluded.mbid, works.mbid),
+                    openopus_id = excluded.openopus_id,
+                    composer_id = excluded.composer_id,
+                    title = excluded.title,
+                    title_original = excluded.title_original,
+                    titles_json = excluded.titles_json,
+                    catalogue_number = excluded.catalogue_number,
+                    key_signature = excluded.key_signature,
+                    genre = excluded.genre,
+                    year = COALESCE(excluded.year, works.year),
+                    nickname = excluded.nickname,
+                    instrumentation = excluded.instrumentation,
+                    popular = excluded.popular,
+                    recommended = excluded.recommended,
+                    movements_json = CASE
+                        WHEN json_array_length(excluded.movements_json) > 0 THEN excluded.movements_json
+                        ELSE works.movements_json
+                    END,
+                    movements_source = CASE
+                        WHEN json_array_length(excluded.movements_json) > 0 THEN excluded.movements_source
+                        ELSE works.movements_source
+                    END,
+                    catalogue_keys = excluded.catalogue_keys,
+                    search_text = excluded.search_text,
+                    updated_at = excluded.updated_at
+                """,
+                [self._work_params(w, composer_names.get(w["composer_id"], ""), now) for w in works],
+            )
             conn.execute(
                 "INSERT OR REPLACE INTO catalogue_meta (key, value) VALUES ('seed_version', ?)",
-                (SEED_VERSION,),
+                (SNAPSHOT_VERSION,),
             )
+
+    @staticmethod
+    def _work_params(work: dict[str, Any], composer_name: str, now: float) -> tuple[Any, ...]:
+        movements = work.get("movements") or []
+        return (
+            str(work["id"]),
+            work.get("mbid"),
+            work.get("openopus_id"),
+            work["composer_id"],
+            work["title"],
+            work.get("title_original") or work["title"],
+            json.dumps(work.get("titles") or {"en": work["title"]}, ensure_ascii=False),
+            work.get("catalogue_number"),
+            work.get("key"),
+            work.get("genre"),
+            work.get("year"),
+            work.get("nickname"),
+            work.get("instrumentation"),
+            1 if work.get("popular") else 0,
+            1 if work.get("recommended") else 0,
+            json.dumps(movements, ensure_ascii=False),
+            (work.get("movements_source") or ("curated" if movements else "")) if movements else "",
+            " ".join(catalogue_keys(work.get("title"), work.get("title_original"), work.get("catalogue_number"))),
+            _build_search_text(work, composer_name),
+            now,
+        )
 
     def _row_to_composer(self, row: sqlite3.Row) -> dict[str, Any]:
         return {
@@ -340,6 +402,7 @@ class ClassicCatalogueStore(SQLiteFile):
             "recommended": bool(row["recommended"]),
             "movements": movements,
             "movement_count": len(movements),
+            "movements_source": row["movements_source"] or None,
         }
         localized = select_work_title(work, lang=lang, prefer_original=prefer_original)
         work.update(localized)
@@ -348,7 +411,10 @@ class ClassicCatalogueStore(SQLiteFile):
         return work
 
     def list_epochs(self) -> list[str]:
-        return list(EPOCHS)
+        """Periods that have at least one composer, in historical order."""
+        with self._get_connection() as conn:
+            present = {r[0] for r in conn.execute("SELECT DISTINCT epoch FROM composers").fetchall()}
+        return [e for e in EPOCHS if e in present]
 
     def list_composers(
         self,
@@ -356,21 +422,38 @@ class ClassicCatalogueStore(SQLiteFile):
         epoch: Optional[str] = None,
         query: Optional[str] = None,
         popular_only: bool = False,
+        recommended_only: bool = False,
+        order: str = "featured",
         limit: int = 100,
     ) -> list[dict[str, Any]]:
+        """Composers with their number of works.
+
+        ``order`` is ``featured`` (recommended, popular, then name) or
+        ``chronological`` (birth year).
+        """
         clauses: list[str] = []
         params: list[Any] = []
         if epoch:
-            clauses.append("LOWER(epoch) = LOWER(?)")
+            clauses.append("LOWER(c.epoch) = LOWER(?)")
             params.append(epoch.strip())
         if popular_only:
-            clauses.append("popular = 1")
+            clauses.append("c.popular = 1")
+        if recommended_only:
+            clauses.append("c.recommended = 1")
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        sql = f"SELECT * FROM composers {where} ORDER BY recommended DESC, popular DESC, name ASC LIMIT ?"
+        order_sql = (
+            "c.birth_year IS NULL, c.birth_year ASC, c.name ASC"
+            if order == "chronological"
+            else "c.recommended DESC, c.popular DESC, c.name ASC"
+        )
+        sql = (
+            "SELECT c.*, (SELECT COUNT(*) FROM works w WHERE w.composer_id = c.id) AS work_count "
+            f"FROM composers c {where} ORDER BY {order_sql} LIMIT ?"
+        )
         params.append(max(1, min(limit, 500)))
         with self._get_connection() as conn:
             rows = conn.execute(sql, params).fetchall()
-        items = [self._row_to_composer(r) for r in rows]
+        items = [{**self._row_to_composer(r), "work_count": int(r["work_count"] or 0)} for r in rows]
         if query:
             folded_q = fold_text(query)
             items = [
@@ -379,18 +462,26 @@ class ClassicCatalogueStore(SQLiteFile):
             ]
         return items
 
-    def list_works(
+    def historical_composer_names(self, died_before: int = 1920) -> frozenset[str]:
+        """Folded names of composers who died before ``died_before``: never performers on a recording."""
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                "SELECT name FROM composers WHERE death_year IS NOT NULL AND death_year < ?",
+                (died_before,),
+            ).fetchall()
+        return frozenset(fold_text(r["name"]) for r in rows)
+
+    def _work_where(
         self,
         *,
-        composer_id: Optional[str] = None,
-        genre: Optional[str] = None,
-        epoch: Optional[str] = None,
-        popular_only: bool = False,
-        recommended_only: bool = False,
-        lang: str = "en",
-        prefer_original: bool = False,
-        limit: int = 100,
-    ) -> list[dict[str, Any]]:
+        composer_id: Optional[str],
+        genre: Optional[str],
+        epoch: Optional[str],
+        popular_only: bool,
+        recommended_only: bool,
+        essential_only: bool,
+        query: Optional[str],
+    ) -> tuple[str, list[Any]]:
         clauses: list[str] = []
         params: list[Any] = []
         if composer_id:
@@ -406,16 +497,46 @@ class ClassicCatalogueStore(SQLiteFile):
             clauses.append("w.popular = 1")
         if recommended_only:
             clauses.append("w.recommended = 1")
-        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        sql = (
-            f"SELECT w.*, c.id AS c_id, c.mbid AS c_mbid, c.openopus_id AS c_oo, c.name AS c_name, "
-            f"c.short_name AS c_short, c.birth_year AS c_birth, c.death_year AS c_death, "
-            f"c.epoch AS c_epoch, c.country AS c_country, c.portrait_url AS c_portrait, "
-            f"c.description AS c_desc, c.popular AS c_pop, c.recommended AS c_rec, c.aliases_json AS c_aliases "
-            f"FROM works w LEFT JOIN composers c ON w.composer_id = c.id "
-            f"{where} ORDER BY w.recommended DESC, w.popular DESC, w.year ASC, w.title ASC LIMIT ?"
+        if essential_only:
+            clauses.append("(w.popular = 1 OR w.recommended = 1)")
+        for token in match_tokens(query or "")[:6]:
+            clauses.append("w.search_text LIKE ?")
+            params.append(f"%{token}%")
+        return (f"WHERE {' AND '.join(clauses)}" if clauses else ""), params
+
+    def list_works(
+        self,
+        *,
+        composer_id: Optional[str] = None,
+        genre: Optional[str] = None,
+        epoch: Optional[str] = None,
+        popular_only: bool = False,
+        recommended_only: bool = False,
+        essential_only: bool = False,
+        query: Optional[str] = None,
+        lang: str = "en",
+        prefer_original: bool = False,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
+        where, params = self._work_where(
+            composer_id=composer_id,
+            genre=genre,
+            epoch=epoch,
+            popular_only=popular_only,
+            recommended_only=recommended_only,
+            essential_only=essential_only,
+            query=query,
         )
-        params.append(max(1, min(limit, 500)))
+        sql = (
+            f"SELECT w.*, c.id AS c_id, c.mbid AS c_mbid, c.name AS c_name, "
+            f"c.short_name AS c_short, c.birth_year AS c_birth, c.death_year AS c_death, "
+            f"c.epoch AS c_epoch, c.portrait_url AS c_portrait "
+            f"FROM works w LEFT JOIN composers c ON w.composer_id = c.id "
+            f"{where} ORDER BY (w.popular + w.recommended) DESC, w.popular DESC, "
+            f"w.year IS NULL, w.year ASC, w.title ASC LIMIT ? OFFSET ?"
+        )
+        params.extend([max(1, min(limit, 500)), max(0, offset)])
         with self._get_connection() as conn:
             rows = conn.execute(sql, params).fetchall()
         out: list[dict[str, Any]] = []
@@ -429,12 +550,46 @@ class ClassicCatalogueStore(SQLiteFile):
                     "epoch": r["c_epoch"],
                     "birth_year": r["c_birth"],
                     "death_year": r["c_death"],
+                    "portrait_url": r["c_portrait"],
                 }
                 if r["c_id"]
                 else None
             )
             out.append(self._row_to_work(r, lang=lang, prefer_original=prefer_original, composer=comp))
         return out
+
+    def count_works(
+        self,
+        *,
+        composer_id: Optional[str] = None,
+        genre: Optional[str] = None,
+        query: Optional[str] = None,
+    ) -> int:
+        where, params = self._work_where(
+            composer_id=composer_id,
+            genre=genre,
+            epoch=None,
+            popular_only=False,
+            recommended_only=False,
+            essential_only=False,
+            query=query,
+        )
+        with self._get_connection() as conn:
+            row = conn.execute(
+                f"SELECT COUNT(*) FROM works w LEFT JOIN composers c ON w.composer_id = c.id {where}",
+                params,
+            ).fetchone()
+        return int(row[0] or 0)
+
+    def genre_counts(self, composer_id: str) -> list[dict[str, Any]]:
+        """How many works a composer has in each genre, in the order of ``GENRES``."""
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                "SELECT genre, COUNT(*) AS n FROM works WHERE composer_id = ? GROUP BY genre",
+                (composer_id,),
+            ).fetchall()
+        counts = {r["genre"]: int(r["n"]) for r in rows if r["genre"]}
+        return [{"genre": g, "count": counts[g]} for g in GENRES if counts.get(g)]
 
     def upsert_composer(self, composer: dict[str, Any]) -> dict[str, Any]:
         now = time.time()
@@ -484,9 +639,7 @@ class ClassicCatalogueStore(SQLiteFile):
         return self._row_to_composer(row)
 
     def upsert_work(self, work: dict[str, Any], composer_name: str = "") -> dict[str, Any]:
-        now = time.time()
         wid = str(work["id"])
-        search_text = _build_search_text(work, composer_name)
         with self._get_connection() as conn:
             conn.execute(
                 """
@@ -494,8 +647,8 @@ class ClassicCatalogueStore(SQLiteFile):
                     id, mbid, openopus_id, composer_id, title, title_original,
                     titles_json, catalogue_number, key_signature, genre, year,
                     nickname, instrumentation, popular, recommended, movements_json,
-                    search_text, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    movements_source, catalogue_keys, search_text, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     mbid = COALESCE(excluded.mbid, works.mbid),
                     openopus_id = COALESCE(excluded.openopus_id, works.openopus_id),
@@ -514,32 +667,28 @@ class ClassicCatalogueStore(SQLiteFile):
                         WHEN json_array_length(excluded.movements_json) > 0 THEN excluded.movements_json
                         ELSE works.movements_json
                     END,
+                    movements_source = CASE
+                        WHEN json_array_length(excluded.movements_json) > 0 THEN excluded.movements_source
+                        ELSE works.movements_source
+                    END,
+                    catalogue_keys = excluded.catalogue_keys,
                     search_text = excluded.search_text,
                     updated_at = excluded.updated_at
                 """,
-                (
-                    wid,
-                    work.get("mbid"),
-                    work.get("openopus_id"),
-                    work["composer_id"],
-                    work["title"],
-                    work.get("title_original") or work["title"],
-                    json.dumps(work.get("titles") or {"en": work["title"]}, ensure_ascii=False),
-                    work.get("catalogue_number"),
-                    work.get("key"),
-                    work.get("genre"),
-                    work.get("year"),
-                    work.get("nickname"),
-                    work.get("instrumentation"),
-                    1 if work.get("popular") else 0,
-                    1 if work.get("recommended") else 0,
-                    json.dumps(work.get("movements") or [], ensure_ascii=False),
-                    search_text,
-                    now,
-                ),
+                self._work_params(work, composer_name, time.time()),
             )
             row = conn.execute("SELECT * FROM works WHERE id = ?", (wid,)).fetchone()
         return self._row_to_work(row)
+
+    def set_work_movements(self, work_id: str, movements: list[dict[str, Any]], source: str) -> None:
+        """Store a movement tree learned after seeding (MusicBrainz parts or releases)."""
+        if not movements:
+            return
+        with self._get_connection() as conn:
+            conn.execute(
+                "UPDATE works SET movements_json = ?, movements_source = ?, updated_at = ? WHERE id = ?",
+                (json.dumps(movements, ensure_ascii=False), source, time.time(), work_id),
+            )
 
     def get_composer(
         self,
@@ -549,7 +698,9 @@ class ClassicCatalogueStore(SQLiteFile):
         prefer_original: bool = False,
         live_fallback: bool = True,
         enrich_wikidata: bool = False,
+        with_works: bool = False,
     ) -> Optional[dict[str, Any]]:
+        """A composer; ``with_works`` adds the essential works, genre counts and work count."""
         clean = str(composer_id or "").strip()
         with self._get_connection() as conn:
             row = conn.execute(
@@ -567,13 +718,20 @@ class ClassicCatalogueStore(SQLiteFile):
             wd = wikidata.lookup_composer_portrait_and_description(composer["mbid"], lang=lang)
             if wd:
                 composer = self.upsert_composer({**composer, **wd})
-        works = self.list_works(
-            composer_id=composer["id"],
-            lang=lang,
-            prefer_original=prefer_original,
-            limit=300,
-        )
-        return {**composer, "works": works}
+        if not with_works:
+            return composer
+        return {
+            **composer,
+            "works": self.list_works(
+                composer_id=composer["id"],
+                essential_only=True,
+                lang=lang,
+                prefer_original=prefer_original,
+                limit=30,
+            ),
+            "genres": self.genre_counts(composer["id"]),
+            "work_count": self.count_works(composer_id=composer["id"]),
+        }
 
     def get_work(
         self,
@@ -711,10 +869,48 @@ class ClassicCatalogueStore(SQLiteFile):
                 "catalogue_number": cat_num,
                 "key": key_sig,
                 "genre": genre,
-                "movements": movements or [{"position": 1, "title": title, "titles": titles, "attacca_next": False}],
+                # No parts in MusicBrainz: the releases decide (interpretations.infer_movements_from_releases).
+                "movements": movements,
+                "movements_source": "musicbrainz" if movements else None,
             },
             composer_name=composer_data["name"],
         )
+
+    @staticmethod
+    def _search_candidates(conn: sqlite3.Connection, parsed: Any, cap: int = 600) -> list[sqlite3.Row]:
+        """Works worth scoring for ``parsed``: catalogue-number hits, then works
+        whose search text holds every word of the query, then (when those are
+        few) works holding any of its longer words. Scoring 25,000 works one by
+        one took seconds; this keeps a search to a few hundred rows."""
+        seen: set[str] = set()
+        rows: list[sqlite3.Row] = []
+
+        def take(sql: str, params: list[Any]) -> None:
+            for row in conn.execute(sql, [*params, cap]).fetchall():
+                if row["id"] not in seen and len(rows) < cap:
+                    seen.add(row["id"])
+                    rows.append(row)
+
+        order = "ORDER BY (popular + recommended) DESC, popular DESC LIMIT ?"
+        for ref in parsed.catalogue_refs:
+            take(
+                f"SELECT * FROM works WHERE (' ' || catalogue_keys || ' ') LIKE ? "
+                f"OR (' ' || catalogue_keys || ' ') LIKE ? {order}",
+                [f"% {ref.canonical} %", f"% {ref.canonical}:%"],
+            )
+        words = [t for t in parsed.free_tokens if len(t) > 1] or [t for t in parsed.tokens if len(t) > 2]
+        if words:
+            take(
+                f"SELECT * FROM works WHERE {' AND '.join('search_text LIKE ?' for _ in words)} {order}",
+                [f"%{w}%" for w in words],
+            )
+            longer = [w for w in words if len(w) >= 4]
+            if len(rows) < 40 and len(longer) > 1:
+                take(
+                    f"SELECT * FROM works WHERE {' OR '.join('search_text LIKE ?' for _ in longer)} {order}",
+                    [f"%{w}%" for w in longer],
+                )
+        return rows
 
     def search_catalogue(
         self,
@@ -742,7 +938,7 @@ class ClassicCatalogueStore(SQLiteFile):
 
         with self._get_connection() as conn:
             composer_rows = conn.execute("SELECT * FROM composers").fetchall()
-            work_rows = conn.execute("SELECT * FROM works").fetchall()
+            work_rows = self._search_candidates(conn, parsed)
             perf_rows = conn.execute("SELECT * FROM performers").fetchall()
 
         composer_map = {r["id"]: self._row_to_composer(r) for r in composer_rows}
@@ -827,60 +1023,6 @@ class ClassicCatalogueStore(SQLiteFile):
             "works": [w for _, w in scored_works[:limit]],
             "performers": [p for _, p in scored_performers[:limit]],
         }
-
-    def hydrate_openopus(self) -> dict[str, int]:
-        """Pull Open Opus CC0 dump as a curation layer without overwriting MusicBrainz IDs."""
-        dump = openopus.fetch_dump()
-        composers_raw = dump.get("composers") if isinstance(dump, dict) else None
-        if not isinstance(composers_raw, list):
-            return {"composers": 0, "works": 0}
-        c_count = 0
-        w_count = 0
-        for comp in composers_raw:
-            if not isinstance(comp, dict) or not comp.get("complete_name"):
-                continue
-            cid = f"oo:{comp.get('id') or fold_text(comp['complete_name']).replace(' ', '-')}"
-            birth = str(comp.get("birth") or "")[:4]
-            death = str(comp.get("death") or "")[:4]
-            saved_c = self.upsert_composer({
-                "id": cid,
-                "openopus_id": str(comp.get("id") or ""),
-                "name": collapse_text(comp["complete_name"]),
-                "short_name": collapse_text(comp.get("name") or comp["complete_name"]),
-                "birth_year": int(birth) if birth.isdigit() else None,
-                "death_year": int(death) if death.isdigit() else None,
-                "epoch": collapse_text(comp.get("epoch") or "Classical"),
-                "portrait_url": comp.get("portrait") or None,
-                "popular": str(comp.get("popular")) == "1",
-                "recommended": str(comp.get("recommended")) == "1",
-            })
-            c_count += 1
-            for work in comp.get("works") or []:
-                if not isinstance(work, dict) or not work.get("title"):
-                    continue
-                wid = f"oo:work:{work.get('id') or fold_text(work['title']).replace(' ', '-')}"
-                title = collapse_text(work["title"])
-                cats = extract_catalogue_numbers(title)
-                self.upsert_work(
-                    {
-                        "id": wid,
-                        "openopus_id": str(work.get("id") or ""),
-                        "composer_id": saved_c["id"],
-                        "title": title,
-                        "title_original": title,
-                        "titles": {"en": title},
-                        "catalogue_number": cats[0].raw if cats else None,
-                        "key": extract_key_signature(title),
-                        "genre": str(work.get("genre") or "classical").lower(),
-                        "nickname": collapse_text(work.get("subtitle") or "") or None,
-                        "popular": str(work.get("popular")) == "1",
-                        "recommended": str(work.get("recommended")) == "1",
-                        "movements": [{"position": 1, "title": title, "titles": {"en": title}, "attacca_next": False}],
-                    },
-                    composer_name=saved_c["name"],
-                )
-                w_count += 1
-        return {"composers": c_count, "works": w_count}
 
     def _row_to_performer(self, row: sqlite3.Row) -> dict[str, Any]:
         meta = json.loads(row["metadata_json"] or "{}")

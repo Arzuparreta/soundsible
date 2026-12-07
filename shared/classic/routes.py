@@ -11,8 +11,9 @@ from flask import Blueprint, jsonify, request
 from shared import components
 from shared.classic import interpretations, library, resolver
 from shared.classic.catalogue import get_catalogue_store, select_work_title
+from shared.classic.seed_data import GENRES
 from shared.download_pump import get_downloader
-from shared.hardening import rate_limit, require_instance_admin
+from shared.hardening import rate_limit
 from shared.user_context import current_user_id
 
 logger = logging.getLogger(__name__)
@@ -44,31 +45,56 @@ def _lang_and_original_pref() -> tuple[str, bool]:
     return lang, prefer_original
 
 
+def _spread_by_composer(works: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+    """At most one work per composer per round, so one prolific composer cannot fill a shelf."""
+    rounds: dict[str, list[dict[str, Any]]] = {}
+    for work in works:
+        rounds.setdefault(work["composer_id"], []).append(work)
+    out: list[dict[str, Any]] = []
+    while len(out) < limit and any(rounds.values()):
+        for bucket in rounds.values():
+            if bucket and len(out) < limit:
+                out.append(bucket.pop(0))
+    return out
+
+
 @classic_bp.route("/api/classic/home", methods=["GET"])
 @rate_limit("classic_read", limit=120, window_sec=60)
 def classic_home():
     lang, prefer_original = _lang_and_original_pref()
     cat = get_catalogue_store()
-    epoch = (request.args.get("epoch") or "").strip() or None
-    composers = cat.list_composers(epoch=epoch, limit=40)
-    works = cat.list_works(
-        epoch=epoch,
-        recommended_only=True if not epoch else False,
-        lang=lang,
-        prefer_original=prefer_original,
-        limit=24,
-    )
+    composers = cat.list_composers(recommended_only=True, limit=200)
+    periods = []
+    for epoch in cat.list_epochs():
+        members = [c for c in cat.list_composers(epoch=epoch, limit=200)]
+        if not members:
+            continue
+        lead = next((c for c in members if c.get("portrait_url")), members[0])
+        periods.append({
+            "epoch": epoch,
+            "composer_count": len(members),
+            "portrait_url": lead.get("portrait_url"),
+            "lead_composer_id": lead["id"],
+        })
+    essential = cat.list_works(popular_only=True, lang=lang, prefer_original=prefer_original, limit=300)
     history: list[dict[str, Any]] = []
     if current_user_id():
         try:
-            history = library.get_classic_library_store().list_history(limit=12)
+            seen: set[str] = set()
+            for entry in library.get_classic_library_store().list_history(limit=60):
+                if entry["work_id"] in seen:
+                    continue
+                seen.add(entry["work_id"])
+                history.append(entry)
+                if len(history) == 12:
+                    break
         except Exception:
             history = []
     return jsonify({
-        "epochs": cat.list_epochs(),
-        "selected_epoch": epoch,
-        "composers": composers,
-        "recommended_works": works,
+        "periods": periods,
+        "genres": list(GENRES),
+        "composers": [c for c in composers if c.get("popular")][:24] or composers[:24],
+        "essential_works": _spread_by_composer(essential, 24),
         "recent_history": history,
     })
 
@@ -99,9 +125,38 @@ def classic_composers():
     epoch = (request.args.get("epoch") or "").strip() or None
     query = (request.args.get("q") or "").strip() or None
     popular = request.args.get("popular") in ("1", "true", "yes")
+    order = "chronological" if request.args.get("order") == "chronological" else "featured"
     return jsonify({
         "epochs": cat.list_epochs(),
-        "composers": cat.list_composers(epoch=epoch, query=query, popular_only=popular, limit=120),
+        "composers": cat.list_composers(epoch=epoch, query=query, popular_only=popular, order=order, limit=500),
+    })
+
+
+@classic_bp.route("/api/classic/composers/<path:composer_id>/works", methods=["GET"])
+@rate_limit("classic_read", limit=120, window_sec=60)
+def classic_composer_works(composer_id: str):
+    lang, prefer_original = _lang_and_original_pref()
+    cat = get_catalogue_store()
+    composer = cat.get_composer(composer_id, live_fallback=False)
+    if not composer:
+        return jsonify({"error": "Composer not found"}), 404
+    genre = (request.args.get("genre") or "").strip() or None
+    query = (request.args.get("q") or "").strip() or None
+    limit = min(200, max(1, request.args.get("limit", type=int) or 60))
+    offset = max(0, request.args.get("offset", type=int) or 0)
+    works = cat.list_works(
+        composer_id=composer["id"],
+        genre=genre,
+        query=query,
+        lang=lang,
+        prefer_original=prefer_original,
+        limit=limit,
+        offset=offset,
+    )
+    return jsonify({
+        "works": works,
+        "total": cat.count_works(composer_id=composer["id"], genre=genre, query=query),
+        "offset": offset,
     })
 
 
@@ -116,6 +171,7 @@ def classic_composer_detail(composer_id: str):
         lang=lang,
         prefer_original=prefer_original,
         enrich_wikidata=enrich,
+        with_works=True,
     )
     if not composer:
         return jsonify({"error": "Composer not found"}), 404
@@ -387,15 +443,6 @@ def classic_trace_detail(trace_id: str):
     return jsonify(trace)
 
 
-@classic_bp.route("/api/classic/catalogue/hydrate", methods=["POST"])
-@require_instance_admin(allow_trusted_network=False)
-@rate_limit("classic_hydrate", limit=5, window_sec=300)
-def classic_catalogue_hydrate():
-    cat = get_catalogue_store()
-    counts = cat.hydrate_openopus()
-    return jsonify({"status": "hydrated", **counts})
-
-
 @classic_bp.route("/api/classic/radio", methods=["GET"])
 @rate_limit("classic_read", limit=60, window_sec=60)
 def classic_radio():
@@ -407,9 +454,16 @@ def classic_radio():
     works = cat.list_works(
         composer_id=composer_id,
         epoch=epoch,
+        essential_only=True,
         lang=lang,
         prefer_original=prefer_original,
-        limit=24,
+        limit=60,
+    ) or cat.list_works(
+        composer_id=composer_id,
+        epoch=epoch,
+        lang=lang,
+        prefer_original=prefer_original,
+        limit=60,
     )
     random.shuffle(works)
     return jsonify({

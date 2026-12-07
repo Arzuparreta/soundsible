@@ -17,7 +17,7 @@ CORPUS_GENRES = (
     "contemporary",
 )
 
-# Normalize `orchestral` seed works into their C0 evaluation genre bucket so the
+# Normalize `orchestral`-form seed works into their C0 evaluation genre bucket so the
 # corpus spans every requested genre cleanly.
 _GENRE_ALIAS = {
     "orchestral": "symphony",
@@ -30,7 +30,8 @@ def build_corpus_works() -> list[dict[str, Any]]:
     by_genre: dict[str, list[dict[str, Any]]] = {g: [] for g in CORPUS_GENRES}
     for raw in SEED_WORKS:
         composer = by_composer.get(raw["composer_id"], {})
-        genre = _GENRE_ALIAS.get(raw.get("genre") or "symphony", raw.get("genre") or "symphony")
+        form = raw.get("form") or "symphony"
+        genre = _GENRE_ALIAS.get(form, form)
         if genre not in by_genre:
             genre = "symphony"
         by_genre[genre].append({

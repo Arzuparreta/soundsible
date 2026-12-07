@@ -131,7 +131,8 @@ def test_classic_web_entry_routes_and_component_lifecycle(tmp_path: Path, monkey
 
         # Hit Classic API end to end
         home = client.get("/api/classic/home").get_json()
-        assert len(home["recommended_works"]) >= 1
+        assert len(home["essential_works"]) >= 1
+        assert home["periods"] and home["composers"]
         search = client.get("/api/classic/search?q=Op.%2067").get_json()
         assert any(w["id"] == "work:beethoven-symphony-5" for w in search["works"])
 
@@ -222,6 +223,11 @@ def test_classic_api_interpretations_resolver_library_and_radio(tmp_path: Path, 
         pl = client.post("/api/classic/library/playlists", json={"name": "Vienna"}).get_json()
         assert client.post(f"/api/classic/library/playlists/{pl['id']}/items", json={"work_id": b5["id"]}).status_code == 201
         assert client.post("/api/classic/library/history", json={"work_id": b5["id"], "title": "Symphony No. 5"}).status_code == 200
+        assert client.post("/api/classic/library/history", json={"work_id": b5["id"], "title": "Symphony No. 5"}).status_code == 200
+        recent = client.get("/api/classic/home").get_json()["recent_history"]
+        assert [entry["work_id"] for entry in recent].count(b5["id"]) == 1
+        page = client.get("/api/classic/composers/composer:bach/works?genre=Keyboard&limit=10&offset=10").get_json()
+        assert page["offset"] == 10 and len(page["works"]) == 10 and page["total"] > 20
         assert client.get("/api/classic/import/soundsible").status_code == 200
         assert client.post("/api/classic/import/soundsible", json={}).status_code == 200
         assert client.get("/api/classic/traces?work_id=work:beethoven-symphony-5").status_code == 200

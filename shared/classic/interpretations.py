@@ -101,7 +101,7 @@ def _classify_performer_role(
         return "conductor"
     # On orchestral/choral/opera recordings where an orchestra/choir is already named,
     # an additional uninstrumented person on an orchestral symphony/mass is typically the conductor.
-    if has_ensemble_present and work_genre in ("symphony", "mass", "opera", "orchestral", "contemporary"):
+    if has_ensemble_present and work_genre in ("symphony", "mass", "opera", "orchestral", "contemporary", "stage", "vocal"):
         return "conductor"
     return "soloist"
 
@@ -113,8 +113,14 @@ def extract_performers(
     work: dict[str, Any],
     *,
     openopus_roles: Optional[dict[str, str]] = None,
+    historical_composers: frozenset[str] = frozenset(),
 ) -> list[dict[str, Any]]:
-    """Derive structured performer objects with roles from Deezer album & track credits."""
+    """Derive structured performer objects with roles from Deezer album & track credits.
+
+    ``historical_composers`` holds folded names of composers who died before
+    recording existed. Deezer credits every composer of a coupling or a
+    compilation as a main artist, and none of them can be a performer.
+    """
     raw_names: list[str] = []
     seen_folded: set[str] = set()
 
@@ -124,6 +130,8 @@ def extract_performers(
             return
         folded = fold_text(clean)
         if not folded or folded in seen_folded or _is_composer_name(clean, composer):
+            return
+        if folded in historical_composers:
             return
         if folded in {"various artists", "unknown artist", "classical"}:
             return
@@ -151,7 +159,9 @@ def extract_performers(
         any(hint in fold_text(n) for hint in (*_ORCHESTRA_HINTS, *_ENSEMBLE_HINTS, *_CHOIR_HINTS))
         for n in raw_names
     )
-    genre = str(work.get("genre") or "classical").lower()
+    # Role rules depend on the form (concerto soloist vs symphony conductor), not on the broad genre.
+    forms = parser.extract_forms(work.get("title") or "")
+    genre = str(work.get("form") or (forms[0] if forms else "") or work.get("genre") or "classical").lower()
     out: list[dict[str, Any]] = []
     for name in raw_names:
         role = _classify_performer_role(
@@ -182,6 +192,7 @@ def _build_release_candidate(
     composer: dict[str, Any],
     *,
     openopus_roles: Optional[dict[str, str]] = None,
+    historical_composers: frozenset[str] = frozenset(),
 ) -> Optional[dict[str, Any]]:
     movements = work.get("movements") or []
     total_movements = max(len(movements), 1)
@@ -267,6 +278,7 @@ def _build_release_candidate(
         composer,
         work,
         openopus_roles=openopus_roles,
+        historical_composers=historical_composers,
     )
     release_year = _year_from_date(album_data.get("release_date"))
     cover = deezer.image(album_data, "cover") or str(album_data.get("cover_medium") or album_data.get("cover") or "")
@@ -422,6 +434,86 @@ def _build_deezer_queries(work: dict[str, Any], composer: dict[str, Any]) -> lis
     return queries[:2]
 
 
+def _work_run(
+    album_data: dict[str, Any],
+    album_tracks: list[dict[str, Any]],
+    work: dict[str, Any],
+    composer: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """The longest run of consecutive album tracks that belong to ``work``."""
+    ordered = sorted(
+        album_tracks,
+        key=lambda t: (int(t.get("disk_number") or 1), int(t.get("track_position") or 0)),
+    )
+    best: list[dict[str, Any]] = []
+    run: list[dict[str, Any]] = []
+    for tr in ordered:
+        res = parser.score_track_for_work(
+            {**tr, "album_title": album_data.get("title") or "", "contributors": album_data.get("contributors") or []},
+            work,
+            composer,
+        )
+        if res["matched"]:
+            run.append({**tr, "_score": res["score"]})
+            if len(run) > len(best):
+                best = list(run)
+        else:
+            run = []
+    return best
+
+
+def _movement_title(track_title: str, composer_name: str) -> str:
+    parsed = parser.parse_track_title(track_title, composer_name)
+    return parsed.movement_part or collapse_text(track_title)
+
+
+def infer_movements_from_releases(
+    albums: list[tuple[dict[str, Any], list[dict[str, Any]]]],
+    work: dict[str, Any],
+    composer: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """A movement list for a work the catalogue has none for, read off its releases.
+
+    Each release contributes the length of its longest run of tracks that belong
+    to the work. The length most releases agree on (the longer one on a tie) is
+    the number of movements. Each movement's title is the one most of those
+    releases give at that position (the best-matching release breaks a tie,
+    so one mislabelled release cannot reorder the work), and each duration is
+    the median over them. Returns ``[]`` when no release holds the work.
+    """
+    composer_name = str(composer.get("name") or "")
+    runs = [run for alb, tracks in albums if (run := _work_run(alb, tracks, work, composer))]
+    if not runs:
+        return []
+    counts: dict[int, int] = {}
+    for run in runs:
+        counts[len(run)] = counts.get(len(run), 0) + 1
+    size = max(counts, key=lambda n: (counts[n], n))
+    agreeing = [run for run in runs if len(run) == size]
+    reference = max(agreeing, key=lambda run: sum(t["_score"] for t in run) / len(run))
+    movements: list[dict[str, Any]] = []
+    for idx, track in enumerate(reference, start=1):
+        durations = sorted(int(run[idx - 1].get("duration") or 0) for run in agreeing if run[idx - 1].get("duration"))
+        if size > 1:
+            votes: dict[str, list[str]] = {}
+            for run in agreeing:
+                candidate = _movement_title(str(run[idx - 1].get("title") or ""), composer_name)
+                votes.setdefault(fold_text(candidate), []).append(candidate)
+            own = _movement_title(str(track.get("title") or ""), composer_name)
+            winner = max(votes.values(), key=lambda group: (len(group), fold_text(group[0]) == fold_text(own)))
+            title = own if fold_text(winner[0]) == fold_text(own) else winner[0]
+        else:
+            title = str(work.get("title") or "")
+        movements.append({
+            "position": idx,
+            "title": title,
+            "titles": {"en": title},
+            "attacca_next": False,
+            **({"duration": durations[len(durations) // 2]} if durations else {}),
+        })
+    return movements
+
+
 def fetch_work_interpretations(
     work: dict[str, Any],
     composer: dict[str, Any],
@@ -506,6 +598,22 @@ def fetch_work_interpretations(
                 except Exception as exc:
                     logger.debug("Deezer album inspect failed: %s", exc)
 
+    inferred_movements = False
+    # Movements read off releases are read again when the listener asks for a
+    # fresh search; curated and MusicBrainz movements are never replaced.
+    reinfer = force_refresh and work.get("movements_source") == "recordings"
+    if album_details and (not work.get("movements") or reinfer):
+        movements = infer_movements_from_releases(
+            [album_details[aid] for aid in ranked_album_ids if aid in album_details],
+            work,
+            composer,
+        )
+        if movements:
+            work = {**work, "movements": movements, "movements_source": "recordings"}
+            catalogue.set_work_movements(work_id, movements, "recordings")
+            inferred_movements = True
+            sources_tried.append(f"movements:inferred:{len(movements)}")
+
     # Collect performer names once for optional Open Opus role lookup.
     candidate_names: list[str] = []
     for alb, _ in album_details.values():
@@ -521,6 +629,7 @@ def fetch_work_interpretations(
         except Exception:
             openopus_roles = {}
 
+    historical_composers = catalogue.historical_composer_names()
     release_candidates: list[dict[str, Any]] = []
     for aid in ranked_album_ids:
         if aid not in album_details:
@@ -532,6 +641,7 @@ def fetch_work_interpretations(
             work,
             composer,
             openopus_roles=openopus_roles,
+            historical_composers=historical_composers,
         )
         if cand is not None:
             release_candidates.append(cand)
@@ -547,6 +657,7 @@ def fetch_work_interpretations(
 
     result = {
         "work_id": work_id,
+        "movements": work.get("movements") if inferred_movements else None,
         "queries": queries,
         "recordings": recordings,
         "total_albums_examined": len(album_details),

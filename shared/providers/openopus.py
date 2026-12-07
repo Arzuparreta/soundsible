@@ -1,4 +1,8 @@
-"""Public Open Opus client (CC0 curation layer for classical works and performer roles)."""
+"""Open Opus performer roles (CC0).
+
+The composer and work catalogue comes from the snapshot that
+`scripts/build_classic_catalogue.py` builds, not from live requests.
+"""
 
 from __future__ import annotations
 
@@ -16,7 +20,6 @@ logger = logging.getLogger(__name__)
 HOST = "https://api.openopus.org"
 USER_AGENT = "Soundsible/1.0"
 DEFAULT_TIMEOUT_SEC = 10.0
-DUMP_TIMEOUT_SEC = 30.0
 
 _session_lock = threading.Lock()
 _session: Optional[requests.Session] = None
@@ -35,60 +38,6 @@ def session() -> requests.Session:
             built.headers["User-Agent"] = USER_AGENT
             _session = built
     return _session
-
-
-def _get(path: str, *, timeout: float = DEFAULT_TIMEOUT_SEC) -> dict[str, Any]:
-    def fetch() -> dict[str, Any]:
-        resp = session().get(f"{HOST}/{path.lstrip('/')}", timeout=timeout)
-        resp.raise_for_status()
-        payload = resp.json()
-        return payload if isinstance(payload, dict) else {}
-
-    return _memo.resolve(f"GET:{path}", fetch, wait_timeout_sec=timeout)
-
-
-def list_popular_composers(*, timeout: float = DEFAULT_TIMEOUT_SEC) -> list[dict[str, Any]]:
-    rows = _get("composer/list/pop.json", timeout=timeout).get("composers")
-    return rows if isinstance(rows, list) else []
-
-
-def list_recommended_composers(*, timeout: float = DEFAULT_TIMEOUT_SEC) -> list[dict[str, Any]]:
-    rows = _get("composer/list/rec.json", timeout=timeout).get("composers")
-    return rows if isinstance(rows, list) else []
-
-
-def list_composers_by_epoch(epoch: str, *, timeout: float = DEFAULT_TIMEOUT_SEC) -> list[dict[str, Any]]:
-    clean = str(epoch or "").strip()
-    if not clean:
-        return []
-    rows = _get(f"composer/list/epoch/{clean}.json", timeout=timeout).get("composers")
-    return rows if isinstance(rows, list) else []
-
-
-def search_composers(query: str, *, timeout: float = DEFAULT_TIMEOUT_SEC) -> list[dict[str, Any]]:
-    clean = str(query or "").strip()
-    if not clean:
-        return []
-    rows = _get(f"composer/list/search/{clean}.json", timeout=timeout).get("composers")
-    return rows if isinstance(rows, list) else []
-
-
-def get_composer_works(
-    composer_id: str | int,
-    genre: str = "all",
-    *,
-    timeout: float = DEFAULT_TIMEOUT_SEC,
-) -> dict[str, Any]:
-    cid = str(composer_id or "").strip()
-    if not cid:
-        return {}
-    clean_genre = str(genre or "all").strip() or "all"
-    return _get(f"work/list/composer/{cid}/genre/{clean_genre}.json", timeout=timeout)
-
-
-def fetch_dump(*, timeout: float = DUMP_TIMEOUT_SEC) -> dict[str, Any]:
-    """Fetch the full Open Opus CC0 catalogue dump (`/work/dump.json`)."""
-    return _get("work/dump.json", timeout=timeout)
 
 
 def lookup_performer_roles(

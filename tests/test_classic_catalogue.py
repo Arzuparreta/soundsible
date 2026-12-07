@@ -1,4 +1,4 @@
-"""Tests for Soundsible Classic SQLite catalogue, Q3 titles, MB & Open Opus ingestion, and traces."""
+"""Tests for Soundsible Classic SQLite catalogue, Q3 titles, MusicBrainz ingestion, and traces."""
 
 from __future__ import annotations
 
@@ -13,9 +13,10 @@ def test_lazy_catalogue_creation_seed_and_q3_titles(isolated_runtime):
     # Simply obtaining the store wrapper still hasn't touched SQLite.
     assert not db_file.exists()
 
-    composers = store.list_composers(limit=60)
+    composers = store.list_composers(limit=500)
     assert db_file.is_file()
-    assert len(composers) >= 35
+    # The Open Opus snapshot gives the catalogue its breadth.
+    assert len(composers) >= 200
 
     works_es = store.list_works(lang="es", prefer_original=False, limit=60)
     assert works_es
@@ -53,7 +54,7 @@ def test_search_catalogue_with_catalogue_numbers_nicknames_and_keys(isolated_run
     store.close()
 
 
-def test_musicbrainz_work_tree_and_openopus_hydration_with_mocks(isolated_runtime, monkeypatch):
+def test_musicbrainz_work_tree_with_mocks(isolated_runtime, monkeypatch):
     store = catalogue.get_catalogue_store()
     mb_work_id = "12345678-1234-1234-1234-1234567890ab"
     mb_comp_id = "abcdefab-1234-1234-1234-abcdefabcdef"
@@ -92,27 +93,6 @@ def test_musicbrainz_work_tree_and_openopus_hydration_with_mocks(isolated_runtim
     comp_enriched = store.get_composer(f"mb:{mb_comp_id}", enrich_wikidata=True)
     assert comp_enriched is not None
     assert comp_enriched["portrait_url"] == "https://example.invalid/rach.jpg"
-
-    monkeypatch.setattr(
-        "shared.providers.openopus.fetch_dump",
-        lambda: {
-            "composers": [
-                {
-                    "id": "999",
-                    "complete_name": "Franz Schubert",
-                    "name": "Schubert",
-                    "birth": "1797-01-31",
-                    "death": "1828-11-19",
-                    "epoch": "Romantic",
-                    "popular": "1",
-                    "recommended": "1",
-                    "works": [{"id": "777", "title": "Winterreise, D. 911", "genre": "Vocal", "popular": "1", "recommended": "1"}],
-                }
-            ]
-        },
-    )
-    counts = store.hydrate_openopus()
-    assert counts == {"composers": 1, "works": 1}
 
     # Trace persistence in both JSONL and SQLite
     tr = traces.record_trace(
