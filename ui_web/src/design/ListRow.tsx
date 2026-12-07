@@ -6,6 +6,8 @@ import styles from './ListRow.module.css';
 
 export interface ListRowProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'title' | 'onSelect'> {
   title: string;
+  /** Inline status badge positioned immediately next to the title text. */
+  titleBadge?: JSX.Element;
   /** Accessible name for the primary activation control; defaults to `title`. */
   actionLabel?: string;
   subtitle?: JSX.Element;
@@ -45,6 +47,7 @@ export interface ListRowProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, '
 export function ListRow(props: ListRowProps) {
   const [local, rest] = splitProps(props, [
     'title',
+    'titleBadge',
     'actionLabel',
     'subtitle',
     'leading',
@@ -153,20 +156,47 @@ export function ListRow(props: ListRowProps) {
       </Show>
       <div class={local.metaClass ?? styles.meta}>
         <Show
-          when={triggerMode() === 'title'}
-          fallback={<span class={local.titleClass ?? styles.title}>{local.title}</span>}
+          when={local.titleBadge}
+          fallback={
+            <Show
+              when={triggerMode() === 'title'}
+              fallback={<span class={local.titleClass ?? styles.title}>{local.title}</span>}
+            >
+              <span
+                class={local.titleButtonClass ?? styles.titleButton}
+                role="button"
+                tabindex="0"
+                aria-label={local.actionLabel ?? local.title}
+                aria-current={local.active ? 'true' : undefined}
+                {...titleTap}
+                onKeyDown={handleKeyDown}
+              >
+                <span class={local.titleClass ?? styles.title}>{local.title}</span>
+              </span>
+            </Show>
+          }
         >
-          <span
-            class={local.titleButtonClass ?? styles.titleButton}
-            role="button"
-            tabindex="0"
-            aria-label={local.actionLabel ?? local.title}
-            aria-current={local.active ? 'true' : undefined}
-            {...titleTap}
-            onKeyDown={handleKeyDown}
-          >
-            <span class={local.titleClass ?? styles.title}>{local.title}</span>
-          </span>
+          {(titleBadge) => (
+            <div class={styles.titleLine}>
+              <Show
+                when={triggerMode() === 'title'}
+                fallback={<span class={local.titleClass ?? styles.title}>{local.title}</span>}
+              >
+                <span
+                  class={local.titleButtonClass ?? styles.titleButtonInline}
+                  role="button"
+                  tabindex="0"
+                  aria-label={local.actionLabel ?? local.title}
+                  aria-current={local.active ? 'true' : undefined}
+                  {...titleTap}
+                  onKeyDown={handleKeyDown}
+                >
+                  <span class={local.titleClass ?? styles.title}>{local.title}</span>
+                </span>
+              </Show>
+              <span class={styles.titleBadge}>{titleBadge()}</span>
+            </div>
+          )}
         </Show>
         {local.subtitle}
       </div>

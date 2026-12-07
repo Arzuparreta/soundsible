@@ -96,8 +96,17 @@ async function installClassicMocks(page: Page) {
     },
   ];
 
-  await page.routeWebSocket('**/socket.io/**', (socket) => socket.close());
-  await page.route('**/socket.io/**', (route) => route.abort());
+  await page.routeWebSocket('**/socket.io/**', (ws) => {
+    ws.send('0{"sid":"stub-sid","upgrades":[],"pingInterval":25000,"pingTimeout":20000,"maxPayload":1000000}');
+    ws.onMessage((raw) => {
+      const msg = String(raw);
+      if (msg === '40') {
+        ws.send('40{"sid":"ns-sid"}');
+      } else if (msg === '2') {
+        ws.send('3');
+      }
+    });
+  });
   await page.route('**/api/preview/stream/**', (route) => route.fulfill({ contentType: 'audio/wav', body: fixtureWav }));
   await page.route('**/api/static/stream/**', (route) => route.fulfill({ contentType: 'audio/wav', body: fixtureWav }));
 
@@ -182,6 +191,16 @@ async function installClassicMocks(page: Page) {
     }
     if (path === '/api/classic/works/work:beethoven-symphony-5') {
       return route.fulfill({ json: workB5(origParam) });
+    }
+    if (path === '/api/classic/recordings/rec:kleiber-5') {
+      return route.fulfill({
+        json: {
+          work: workB5(origParam),
+          recording: REC_KLEIBER,
+          resolution: null,
+          traces,
+        },
+      });
     }
     if (path === '/api/classic/recordings/rec:kleiber-5/resolve') {
       return route.fulfill({
@@ -325,6 +344,10 @@ test.describe('Soundsible Classic Shared-Shell E2E', () => {
     await page.goto('/player/classic.html');
     await expect(page.getByText('Featured composers')).toBeVisible();
     await expect(page.getByRole('link', { name: /Ludwig van Beethoven/ })).toBeVisible();
+    await expect(page.locator('[data-omni-meta]')).toContainText('Nothing playing');
+    await expect(page.locator('[data-omni-meta]')).not.toContainText('Offline');
+    await expect(page.getByRole('button', { name: 'Search catalogue' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Import from Soundsible' })).toHaveCount(0);
 
     const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
     expect(axe.violations).toEqual([]);
@@ -339,19 +362,35 @@ test.describe('Soundsible Classic Shared-Shell E2E', () => {
     await page.getByText('Symphony No. 5 in C minor, Op. 67').click();
 
     await expect(page.getByRole('heading', { name: 'Symphony No. 5 in C minor, Op. 67' })).toBeVisible();
+    await expect(page.getByText('Scherzo. Allegro')).toBeVisible();
     await expect(page.getByText('attacca')).toBeVisible();
 
     const kleiberCard = page.getByTestId('interpretation-card-rec:kleiber-5');
+    // Overflow menu exposes Play work next, Add work to queue, and Inspect recording.
+    await kleiberCard.locator('[data-row-menu]').click();
+    await expect(page.getByRole('button', { name: 'Play work next' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add work to queue' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Inspect recording' })).toBeVisible();
+    await page.getByRole('button', { name: 'Inspect recording' }).click();
+    await expect(page.getByRole('heading', { name: 'Carlos Kleiber, Wiener Philharmoniker' })).toBeVisible();
+    await page.goBack();
+
+    // Tapping the interpretation row itself opens Recording as well.
+    await kleiberCard.locator('[data-row-main]').click();
+    await expect(page.getByRole('heading', { name: 'Carlos Kleiber, Wiener Philharmoniker' })).toBeVisible();
+    await page.goBack();
+
     await kleiberCard.getByRole('button', { name: 'Play interpretation' }).click();
 
     // Shared OmniBar carries Classical mode + work/movement metadata
     await openMiniPlayer(page, /^Classical:/);
     await expect(page.getByTestId('classic-stage-meta')).toContainText('Symphony No. 5 in C minor, Op. 67');
 
-    // Expand Queue view and confirm Work-Unit movements + Shuffle works
+    // Expand Queue view and confirm work-grouped headings + Shuffle works
     await showPlayerPanel(page, 'queue');
-    await expect(page.getByText('Work Movements')).toBeVisible();
-    await expect(page.getByText('Queue by Work Unit')).toBeVisible();
+    await expect(page.getByText('Beethoven — Symphony No. 5 in C minor, Op. 67')).toBeVisible();
+    await expect(page.getByText('Work Movements')).toHaveCount(0);
+    await expect(page.getByText('Queue by Work Unit')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Shuffle works' })).toBeVisible();
     await expect(page.locator('[data-now-playing-tile="queue"]').getByRole('button', { name: /IV\. Allegro/ })).toBeVisible();
 

@@ -69,7 +69,7 @@ function ClassicCatalogueSection() {
 
   return (
     <div data-loaded={prefs.loading ? undefined : '1'}>
-      <SettingsGroup label={ct('settings.catalogueGroup')}>
+      <SettingsGroup>
         <SegmentedRow<'app' | 'original'>
           label={ct('settings.titleLanguageLabel')}
           hint={ct('settings.titleLanguageHint')}

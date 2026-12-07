@@ -41,8 +41,6 @@ export const classicZh = {
     startEpochRadio: '播放 {epoch} 电台',
     movementsCount: '{count} 个乐章',
     singleMovement: '单乐章作品',
-    openSearch: '搜索曲库',
-    openImport: '从 Soundsible 导入',
   },
   search: {
     title: '搜索古典曲库',
@@ -155,7 +153,6 @@ export const classicZh = {
   },
   player: {
     modeLabel: '古典',
-    nothingPlaying: 'Classic 中暂无播放',
     play: '播放',
     pause: '暂停',
     prev: '上一乐章',
@@ -163,9 +160,6 @@ export const classicZh = {
     openNowPlaying: '打开节目单与队列',
     closeNowPlaying: '关闭节目单视图',
     programmeHeading: '节目单',
-    movementsHeading: '作品乐章',
-    queueHeading: '按作品单元排队',
-    queueEmpty: '队列中暂无待播作品。',
     shuffleWorks: '按作品随机排序',
     removeUnit: '移除作品',
     moveUp: '在队列中上移此作品',

@@ -13,11 +13,11 @@ import { classicApi, developerTracesEnabled } from '../api';
 import { ct } from '../i18n';
 import {
   enqueueClassicRecording,
-  formatMovementTitle,
   formatTime,
   isPlayableResolution,
   playClassicRecording,
   playClassicRecordingNext,
+  splitMovementLabel,
 } from '../playback';
 import { ResolutionChoicesPanel } from '../ResolutionChoicesPanel';
 import { openTraceInspector } from '../TraceInspector';
@@ -230,20 +230,18 @@ export default function Recording() {
                     {(mvt, idx) => {
                       const hasAudio = Boolean(mvt.video_id || mvt.track_id);
                       const isLocal = mvt.source === 'local' || mvt.source_kind === 'local';
-                      const rows = movementRows();
-                      const needsIndex =
-                        rows.length > 1 && formatMovementTitle(mvt.title, mvt.position, rows.length) !== mvt.title;
+                      const split = splitMovementLabel(mvt.title, mvt.position);
                       return (
                         <ListRow
                           artwork={false}
-                          index={needsIndex ? mvt.position : undefined}
-                          title={mvt.title}
-                          subtitle={[
-                            mvt.duration ? formatTime(mvt.duration) : '',
-                            mvt.confidence_reason || '',
-                          ]
-                            .filter(Boolean)
-                            .join(' · ') || undefined}
+                          index={split.index}
+                          title={split.title}
+                          titleBadge={
+                            mvt.attacca_next ? (
+                              <Tag tone="info">{ct('work.attacca')}</Tag>
+                            ) : undefined
+                          }
+                          subtitle={mvt.confidence_reason || undefined}
                           badge={
                             isLocal ? (
                               <Tag tone="info">{ct('recording.localSource')}</Tag>
@@ -254,6 +252,11 @@ export default function Recording() {
                             ) : (
                               <Tag tone="danger">{ct('recording.missing')}</Tag>
                             )
+                          }
+                          trailing={
+                            mvt.duration ? (
+                              <span class={styles.duration}>{formatTime(mvt.duration)}</span>
+                            ) : undefined
                           }
                           onActivate={hasAudio ? () => void resolveAndPlay('play', idx()) : undefined}
                         />

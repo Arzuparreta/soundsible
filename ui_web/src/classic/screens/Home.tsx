@@ -7,7 +7,7 @@ import { ListRow } from '../../design/ListRow';
 import { mediaCard, MediaCardContent } from '../../design/MediaCard';
 import { Rail } from '../../design/Rail';
 import { Section, sectionLayout } from '../../design/Section';
-import { Cluster, ScrollBody } from '../../design/Stack';
+import { ScrollBody } from '../../design/Stack';
 import { Tag } from '../../design/Tag';
 import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { reselectPrimaryTab } from '../../lib/tabNavigation';
@@ -50,16 +50,6 @@ export default function Home() {
       <ViewHeader
         title={ct('nav.home')}
         onTitleTap={() => reselectPrimaryTab('/')}
-        actions={
-          <Cluster gap="xs">
-            <Button variant="secondary" size="sm" onClick={() => navigate('/search')}>
-              {ct('home.openSearch')}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => navigate('/library?tab=import')}>
-              {ct('home.openImport')}
-            </Button>
-          </Cluster>
-        }
       />
       <ScrollBody ref={(el) => registerPrimaryScroll(el)}>
         <Show when={data.error}>

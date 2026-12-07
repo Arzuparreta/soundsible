@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createQueueEntry, groupPlaybackUnits, shufflePlaybackUnits, type ContextTrack } from '../lib/playbackQueue';
-import { buildClassicUnitTracks, formatClassicWorkLine, formatMovementTitle } from './playback';
+import { buildClassicUnitTracks, formatClassicWorkLine, formatMovementTitle, splitMovementLabel } from './playback';
 import type { ClassicRecording, ClassicResolution, ClassicWork } from './types';
 
 const makeMovement = (unitId: string, pos: number, total = 4): ContextTrack => ({
@@ -228,6 +228,14 @@ describe('Classic work line deduplication & Roman movement formatting', () => {
     ).toBe('Ludwig van Beethoven · Sonata No. 6 in F major, Op. 10 No. 2 · Op. 1');
   });
 
+  it('splits leading Roman and Arabic prefixes cleanly into index and title', () => {
+    expect(splitMovementLabel('I. Allegro con brio', 1)).toEqual({ index: 'I', title: 'Allegro con brio' });
+    expect(splitMovementLabel('IV. Allegro', 4)).toEqual({ index: 'IV', title: 'Allegro' });
+    expect(splitMovementLabel('2. Allemande', 2)).toEqual({ index: '2', title: 'Allemande' });
+    expect(splitMovementLabel('Prélude', 1)).toEqual({ index: '1', title: 'Prélude' });
+    expect(splitMovementLabel('In C major', 3)).toEqual({ index: '3', title: 'In C major' });
+  });
+
   it('does not prepend a numeric index when movement title already begins with a Roman numeral', () => {
     expect(formatMovementTitle('IV. Allegro', 4, 4)).toBe('IV. Allegro');
     expect(formatMovementTitle('I. Allegro con brio', 1, 4)).toBe('I. Allegro con brio');
@@ -275,10 +283,31 @@ describe('Classic work line deduplication & Roman movement formatting', () => {
     const tracks = buildClassicUnitTracks(work, recording, resolution);
     expect(tracks.map((track) => track.movementLabel)).toEqual(['I. Allegro con brio', 'IV. Allegro']);
 
+    const bachWork: ClassicWork = {
+      id: 'work:bach-1007',
+      composer_id: 'composer:bach',
+      composer: {
+        id: 'composer:bach',
+        name: 'Johann Sebastian Bach',
+        short_name: 'Bach',
+        epoch: 'Baroque',
+      },
+      title: 'Cello Suite No. 1 in G major, BWV 1007',
+      display_title: 'Cello Suite No. 1 in G major, BWV 1007',
+      catalogue_number: 'BWV 1007',
+      movements: [{ position: 1, title: 'I. Prélude', duration: 165 }],
+    };
+    const bachTracks = buildClassicUnitTracks(
+      bachWork,
+      { ...recording, id: 'rec:fournier-1007', work_id: bachWork.id, performers_summary: 'Pierre Fournier' },
+      { recording_id: 'rec:fournier-1007', work_id: bachWork.id, status: 'playable', movements: [{ position: 1, title: 'I. Prélude', duration: 165, video_id: 'ytBach1', verified: true }] },
+    );
+
     const { setState } = await import('../stores/core');
     const { classicPlayerExtensions } = await import('./classicPlayer');
+
     setState('playback', {
-      queue: tracks.map((track, idx) =>
+      queue: [...tracks, ...bachTracks].map((track, idx) =>
         createQueueEntry(track, 'context', 'work', undefined, idx),
       ),
       index: 0,
@@ -286,12 +315,27 @@ describe('Classic work line deduplication & Roman movement formatting', () => {
     });
 
     const sections = classicPlayerExtensions.buildQueueSections!();
-    const currentWorkSection = sections.find((section) => section.id === 'current-work');
+    expect(sections.map((s) => s.label)).toEqual([
+      'Beethoven — Symphony No. 5 in C minor, Op. 67',
+      'Bach — Cello Suite No. 1 in G major, BWV 1007',
+    ]);
+    const currentWorkSection = sections[0];
     expect(currentWorkSection?.entries).toHaveLength(2);
     expect(currentWorkSection?.entries[1]).toMatchObject({
       title: 'IV. Allegro',
       artist: '11:00',
     });
     expect(currentWorkSection?.entries[1]?.position).toBeUndefined();
+    expect(sections[1]?.cards).toBeUndefined();
+    expect(sections[1]?.entries).toHaveLength(1);
+    expect(sections[1]?.action?.label).toBe('Remove work');
+
+    // Single-movement work with no upcoming works delegates to Soundsible's shared empty state.
+    setState('playback', {
+      queue: bachTracks.map((track, idx) => createQueueEntry(track, 'context', 'work', undefined, idx)),
+      index: 0,
+      currentTrack: bachTracks[0],
+    });
+    expect(classicPlayerExtensions.buildQueueSections!()).toEqual([]);
   });
 });

@@ -41,8 +41,6 @@ export const classicEs = {
     startEpochRadio: 'Iniciar radio {epoch}',
     movementsCount: '{count} movimientos',
     singleMovement: 'Obra única',
-    openSearch: 'Buscar en el catálogo',
-    openImport: 'Importar desde Soundsible',
   },
   search: {
     title: 'Buscar en el catálogo clásico',
@@ -155,7 +153,6 @@ export const classicEs = {
   },
   player: {
     modeLabel: 'Clásica',
-    nothingPlaying: 'Nada sonando en Classic',
     play: 'Reproducir',
     pause: 'Pausar',
     prev: 'Movimiento anterior',
@@ -163,9 +160,6 @@ export const classicEs = {
     openNowPlaying: 'Abrir programa y cola',
     closeNowPlaying: 'Cerrar vista de programa',
     programmeHeading: 'Programa',
-    movementsHeading: 'Movimientos de la obra',
-    queueHeading: 'Cola por unidad de obra',
-    queueEmpty: 'No hay más obras en la cola.',
     shuffleWorks: 'Mezclar obras',
     removeUnit: 'Quitar obra',
     moveUp: 'Subir obra en la cola',

@@ -4,12 +4,13 @@ import { ActionButton } from '../../design/ActionButton';
 import { openActionMenu } from '../../design/ActionMenu';
 import Button from '../../design/Button';
 import { Chip } from '../../design/ChipGroup';
-import { menuIcons, PlayIcon, PlayNextIcon, QueueAddIcon, RefreshIcon } from '../../design/icons';
+import { menuIcons, PlayNextIcon, QueueAddIcon, RefreshIcon } from '../../design/icons';
 import { ListRow } from '../../design/ListRow';
+import { MediaRow } from '../../design/MediaRow';
 import { Notice } from '../../design/Notice';
 import { Section, sectionLayout } from '../../design/Section';
-import { Cluster, Stack, SurfaceCard } from '../../design/Stack';
-import { Tag, type TagTone } from '../../design/Tag';
+import { Cluster } from '../../design/Stack';
+import { Tag } from '../../design/Tag';
 import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { toast } from '../../lib/toast';
 import { EmptyState } from '../../shell/EmptyState';
@@ -18,22 +19,16 @@ import { classicApi, developerTracesEnabled } from '../api';
 import { ct } from '../i18n';
 import {
   enqueueClassicRecording,
-  formatMovementTitle,
   formatTime,
   isPlayableResolution,
   playClassicRecording,
   playClassicRecordingNext,
+  splitMovementLabel,
 } from '../playback';
 import { ResolutionChoicesPanel } from '../ResolutionChoicesPanel';
 import { openTraceInspector } from '../TraceInspector';
 import type { ClassicRecording, ClassicResolution } from '../types';
 import styles from './ClassicScreens.module.css';
-
-function completenessTone(c: string): TagTone {
-  if (c === 'complete' || c === 'local') return 'success';
-  if (c === 'partial') return 'warning';
-  return 'neutral';
-}
 
 function completenessLabel(c: string): string {
   switch (c) {
@@ -249,18 +244,20 @@ export default function Work() {
                   <div class={sectionLayout.rows}>
                     <For each={w().movements}>
                       {(mvt) => {
-                        const needsIndex =
-                          w().movements.length > 1
-                          && formatMovementTitle(mvt.title, mvt.position, w().movements.length) !== mvt.title;
+                        const split = splitMovementLabel(mvt.title, mvt.position);
                         return (
                           <ListRow
                             artwork={false}
-                            index={needsIndex ? mvt.position : undefined}
-                            title={mvt.title}
-                            subtitle={mvt.duration ? formatTime(mvt.duration) : undefined}
-                            badge={
+                            index={split.index}
+                            title={split.title}
+                            titleBadge={
                               mvt.attacca_next ? (
                                 <Tag tone="info">{ct('work.attacca')}</Tag>
+                              ) : undefined
+                            }
+                            trailing={
+                              mvt.duration ? (
+                                <span class={styles.duration}>{formatTime(mvt.duration)}</span>
                               ) : undefined
                             }
                           />
@@ -305,7 +302,7 @@ export default function Work() {
                     </Show>
                   }
                 >
-                  <Stack gap="md">
+                  <div class={sectionLayout.rows}>
                     <For each={recordings()}>
                       {(rec) => {
                         const res = () => resolutions()[rec.id];
@@ -319,88 +316,79 @@ export default function Work() {
                         };
                         const isBusy = () => resolvingId() === rec.id;
                         const statusText = () => statusLabel(res()?.status || rec.audio_status?.status);
+                        const subtitle = () => [rec.label, rec.year ? String(rec.year) : ''].filter(Boolean).join(' · ') || undefined;
+                        const annotation = () => [
+                          completenessLabel(rec.completeness),
+                          rec.is_compilation ? ct('work.badgeCompilation') : '',
+                          (rec.reissue_count ?? 1) > 1 ? ct('work.reissues', { count: rec.reissue_count ?? 1 }) : '',
+                          statusText(),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ');
+                        const openRecording = () =>
+                          navigate(`/recording/${encodeURIComponent(rec.id)}?workId=${encodeURIComponent(w().id)}`);
+                        const openInterpretationMenu = () =>
+                          openActionMenu({
+                            title: rec.performers_summary,
+                            subtitle: subtitle(),
+                            actions: [
+                              {
+                                icon: <PlayNextIcon size={16} />,
+                                label: ct('work.playNext'),
+                                disabled: isBusy(),
+                                onSelect: () => void resolveAndPerform(rec, 'playNext'),
+                              },
+                              {
+                                icon: <QueueAddIcon size={16} />,
+                                label: ct('work.enqueue'),
+                                disabled: isBusy(),
+                                onSelect: () => void resolveAndPerform(rec, 'enqueue'),
+                              },
+                              {
+                                icon: menuIcons.open(),
+                                label: ct('work.inspect'),
+                                onSelect: openRecording,
+                              },
+                            ],
+                          });
                         return (
-                          <SurfaceCard tone="raised" gap="sm" data-testid={`interpretation-card-${rec.id}`}>
-                            <ListRow
+                          <div data-testid={`interpretation-card-${rec.id}`}>
+                            <MediaRow
                               seed={rec.id}
                               cover={rec.cover}
                               title={rec.performers_summary}
-                              subtitle={[rec.label, rec.year ? String(rec.year) : ''].filter(Boolean).join(' · ')}
-                              badge={
-                                <Cluster gap="2xs">
-                                  <Tag tone={completenessTone(rec.completeness)}>
-                                    {completenessLabel(rec.completeness)}
-                                  </Tag>
-                                  <Show when={rec.is_compilation}>
-                                    <Tag tone="warning">{ct('work.badgeCompilation')}</Tag>
-                                  </Show>
-                                  <Show when={(rec.reissue_count ?? 1) > 1}>
-                                    <Tag tone="neutral">{ct('work.reissues', { count: rec.reissue_count ?? 1 })}</Tag>
-                                  </Show>
-                                  <Tag tone={res()?.status === 'playable' ? 'success' : 'neutral'}>
-                                    {statusText()}
-                                  </Tag>
-                                </Cluster>
-                              }
-                              onActivate={() => navigate(`/recording/${encodeURIComponent(rec.id)}?workId=${encodeURIComponent(w().id)}`)}
+                              subtitle={subtitle()}
+                              annotation={annotation()}
+                              keepAnnotationVisible
+                              busy={isBusy()}
+                              busyLabel={ct('work.resolving')}
+                              onActivate={openRecording}
+                              primaryAction={{
+                                label: isBusy() ? ct('work.resolving') : ct('work.play'),
+                                onSelect: () => void resolveAndPerform(rec, 'play'),
+                              }}
+                              onMenu={openInterpretationMenu}
                             />
-
-                            <Cluster gap="xs">
-                              <Button
-                                size="sm"
-                                variant="primary"
-                                disabled={isBusy()}
-                                onClick={() => void resolveAndPerform(rec, 'play')}
-                              >
-                                <PlayIcon size={16} />
-                                <span>{isBusy() ? ct('work.resolving') : ct('work.play')}</span>
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                disabled={isBusy()}
-                                onClick={() => void resolveAndPerform(rec, 'playNext')}
-                              >
-                                <PlayNextIcon size={16} />
-                                <span>{ct('work.playNext')}</span>
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                disabled={isBusy()}
-                                onClick={() => void resolveAndPerform(rec, 'enqueue')}
-                              >
-                                <QueueAddIcon size={16} />
-                                <span>{ct('work.enqueue')}</span>
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() =>
-                                  navigate(`/recording/${encodeURIComponent(rec.id)}?workId=${encodeURIComponent(w().id)}`)
-                                }
-                              >
-                                {ct('work.inspect')}
-                              </Button>
-                            </Cluster>
 
                             <Show when={choicePanelRes()}>
                               {(currentRes) => (
-                                <ResolutionChoicesPanel
-                                  resolution={currentRes()}
-                                  recordingId={rec.id}
-                                  onUpdated={(next) => handleChoiceUpdated(rec, next)}
-                                  onSelectInterpretation={(altRecId) =>
-                                    navigate(`/recording/${encodeURIComponent(altRecId)}?workId=${encodeURIComponent(w().id)}`)
-                                  }
-                                />
+                                <div class={styles.choicePanel}>
+                                  <ResolutionChoicesPanel
+                                    resolution={currentRes()}
+                                    recordingId={rec.id}
+                                    onUpdated={(next) => handleChoiceUpdated(rec, next)}
+                                    onSelectInterpretation={(altRecId) =>
+                                      navigate(`/recording/${encodeURIComponent(altRecId)}?workId=${encodeURIComponent(w().id)}`)
+                                    }
+                                  />
+                                </div>
                               )}
                             </Show>
-                          </SurfaceCard>
+                          </div>
                         );
                       }}
                     </For>
-                  </Stack>
+                  </div>
                 </Show>
               </Section>
             </div>

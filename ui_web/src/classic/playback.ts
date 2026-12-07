@@ -52,6 +52,21 @@ export function formatClassicWorkLine(
 const LEADING_MOVEMENT_PREFIX =
   /^(?:\d+\s*[.\-–—:)]|(?:X{0,3}(?:IX|IV|V?I{1,3})|V)\s*[.\-–—:)]|(?:II|III|IV|VI|VII|VIII|IX|XI|XII)(?:\s|$))/i;
 
+const SPLIT_MOVEMENT_PREFIX =
+  /^(?:(X{1,3}(?:IX|IV|VI{0,3}|I{0,3})|IX|IV|VI{0,3}|I{1,3})|(\d+))\s*[.\-–—:)]\s+(.+)$/i;
+
+export function splitMovementLabel(title: string, position: number): { index: string; title: string } {
+  const clean = title.trim();
+  if (!clean) return { index: String(position), title: String(position) };
+  const match = SPLIT_MOVEMENT_PREFIX.exec(clean);
+  if (match) {
+    const index = (match[1] ?? match[2] ?? String(position)).trim();
+    const rest = match[3].trim();
+    if (rest) return { index, title: rest };
+  }
+  return { index: String(position), title: clean };
+}
+
 export function formatMovementTitle(title: string, position: number, total: number): string {
   const clean = title.trim();
   if (!clean) return total > 1 ? String(position) : '';

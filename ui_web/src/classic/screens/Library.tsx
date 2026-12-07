@@ -140,7 +140,18 @@ export default function Library() {
             <Section title={ct('library.tabWorks')}>
               <Show
                 when={(library()?.works || []).length > 0}
-                fallback={<EmptyState compact>{ct('library.emptyWorks')}</EmptyState>}
+                fallback={
+                  <EmptyState compact>
+                    <span>{ct('library.emptyWorks')}</span>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setParams({ tab: 'import' }, { replace: true })}
+                    >
+                      {ct('library.tabImport')}
+                    </Button>
+                  </EmptyState>
+                }
               >
                 <div class={sectionLayout.rows}>
                   <For each={library()?.works || []}>

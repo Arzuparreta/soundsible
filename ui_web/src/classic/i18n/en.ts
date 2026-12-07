@@ -39,8 +39,6 @@ export const classicEn = {
     startEpochRadio: 'Start {epoch} radio',
     movementsCount: '{count} movements',
     singleMovement: 'Single work',
-    openSearch: 'Search catalogue',
-    openImport: 'Import from Soundsible',
   },
   search: {
     title: 'Search Classical Catalogue',
@@ -153,7 +151,6 @@ export const classicEn = {
   },
   player: {
     modeLabel: 'Classical',
-    nothingPlaying: 'Nothing playing in Classic',
     play: 'Play',
     pause: 'Pause',
     prev: 'Previous movement',
@@ -161,9 +158,6 @@ export const classicEn = {
     openNowPlaying: 'Open programme & queue',
     closeNowPlaying: 'Close programme view',
     programmeHeading: 'Programme',
-    movementsHeading: 'Work Movements',
-    queueHeading: 'Queue by Work Unit',
-    queueEmpty: 'No upcoming works in queue.',
     shuffleWorks: 'Shuffle works',
     removeUnit: 'Remove work',
     moveUp: 'Move work earlier',

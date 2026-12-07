@@ -41,8 +41,6 @@ export const classicFr = {
     startEpochRadio: 'Lancer la radio {epoch}',
     movementsCount: '{count} mouvements',
     singleMovement: 'Œuvre unique',
-    openSearch: 'Rechercher dans le catalogue',
-    openImport: 'Importer depuis Soundsible',
   },
   search: {
     title: 'Rechercher dans le catalogue classique',
@@ -155,7 +153,6 @@ export const classicFr = {
   },
   player: {
     modeLabel: 'Classique',
-    nothingPlaying: 'Aucune lecture en cours dans Classic',
     play: 'Lire',
     pause: 'Pause',
     prev: 'Mouvement précédent',
@@ -163,9 +160,6 @@ export const classicFr = {
     openNowPlaying: 'Ouvrir le programme et la file',
     closeNowPlaying: 'Fermer la vue programme',
     programmeHeading: 'Programme',
-    movementsHeading: 'Mouvements de l’œuvre',
-    queueHeading: 'File par unité d’œuvre',
-    queueEmpty: 'Aucune autre œuvre dans la file.',
     shuffleWorks: 'Mélanger les œuvres',
     removeUnit: 'Retirer l’œuvre',
     moveUp: 'Monter l’œuvre dans la file',

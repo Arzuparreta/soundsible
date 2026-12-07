@@ -9,7 +9,7 @@ import { navigateMusic } from '../lib/musicNavigation';
 import { futureEntries, groupPlaybackUnits, type PlaybackQueueEntry } from '../lib/playbackQueue';
 import nowPlayingStyles from '../shell/NowPlaying.module.css';
 import type { ShellPlayerSurfaceExtensions } from '../shell/productConfig';
-import type { PlayerTrackListCard, PlayerTrackListEntry, PlayerTrackListSection } from '../shell/PlayerTrackList';
+import type { PlayerTrackListEntry, PlayerTrackListSection } from '../shell/PlayerTrackList';
 import { actions, state } from '../stores';
 import type { Track } from '../types/music';
 import { developerTracesEnabled } from './api';
@@ -125,6 +125,22 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
         ? [{ entry: activeEntry, idx: pb.index }]
         : [];
 
+    const upcomingRaw = futureEntries(pb.queue, pb.index);
+    const upcomingInFutureWorks = activeUnitId
+      ? upcomingRaw.filter((entry) => entry.unitId !== activeUnitId)
+      : upcomingRaw;
+    const upcomingUnits = groupPlaybackUnits(upcomingInFutureWorks);
+
+    if (currentWorkMovements.length <= 1 && upcomingUnits.length === 0) {
+      return [];
+    }
+
+    const currentWorkHeading =
+      current.unitLabel ||
+      [current.composer, current.workTitle].filter(Boolean).join(' — ') ||
+      current.workTitle ||
+      current.title;
+
     if (currentWorkMovements.length > 0) {
       const movementRows: PlayerTrackListEntry[] = currentWorkMovements.map(({ entry, idx }) => ({
         id: entry.queueId,
@@ -136,17 +152,10 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
 
       sections.push({
         id: 'current-work',
-        label: ct('player.movementsHeading'),
-        note: current.unitLabel || current.workTitle || undefined,
+        label: currentWorkHeading,
         entries: movementRows,
       });
     }
-
-    const upcomingRaw = futureEntries(pb.queue, pb.index);
-    const upcomingInFutureWorks = activeUnitId
-      ? upcomingRaw.filter((entry) => entry.unitId !== activeUnitId)
-      : upcomingRaw;
-    const upcomingUnits = groupPlaybackUnits(upcomingInFutureWorks);
 
     const buildUnitRow = (entry: PlaybackQueueEntry): PlayerTrackListEntry => ({
       id: entry.queueId,
@@ -156,60 +165,27 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
       onActivate: () => actions.playQueueEntry(entry.queueId),
     });
 
-    const unitCards: PlayerTrackListCard[] = upcomingUnits.map((unit) => {
+    for (const unit of upcomingUnits) {
       const lead = unit[0];
       const unitId = lead.unitId;
-      const workHref = lead.workId ? `/work/${encodeURIComponent(lead.workId)}` : null;
-      return {
-        id: unitId || lead.queueId,
-        title: lead.workTitle || lead.unitLabel || lead.title,
-        detail: [
-          lead.performersSummary || lead.composer || lead.artist,
-          unit.length > 1 ? ct('player.movementCount', { count: unit.length }) : undefined,
-        ]
-          .filter(Boolean)
-          .join(' · '),
-        seed: unitId || lead.id,
-        cover: lead.cover,
-        songs: {
-          count: unit.length,
-          rows: (limit) => unit.slice(0, limit).map(buildUnitRow),
+      const unitHeading =
+        lead.unitLabel ||
+        [lead.composer, lead.workTitle].filter(Boolean).join(' — ') ||
+        lead.workTitle ||
+        lead.title;
+      sections.push({
+        id: `upcoming-work:${unitId || lead.queueId}`,
+        label: unitHeading,
+        action: {
+          label: ct('player.removeUnit'),
+          onClick: () => {
+            if (unitId) actions.removeUnit(unitId);
+            else actions.removeQueueEntry(lead.queueId);
+          },
         },
-        menu: () => [
-          {
-            icon: menuIcons.play(),
-            label: ct('work.play'),
-            onSelect: () => actions.playQueueEntry(lead.queueId),
-          },
-          ...(workHref
-            ? [
-                {
-                  icon: menuIcons.open(),
-                  label: ct('work.inspect'),
-                  onSelect: () => navigateMusic(workHref),
-                },
-              ]
-            : []),
-          {
-            icon: menuIcons.remove(),
-            label: ct('player.removeUnit'),
-            danger: true,
-            onSelect: () => {
-              if (unitId) actions.removeUnit(unitId);
-              else actions.removeQueueEntry(lead.queueId);
-            },
-          },
-        ],
-      };
-    });
-
-    sections.push({
-      id: 'upcoming-works',
-      label: ct('player.queueHeading'),
-      note: unitCards.length === 0 ? ct('player.queueEmpty') : undefined,
-      entries: [],
-      cards: unitCards,
-    });
+        entries: unit.map(buildUnitRow),
+      });
+    }
 
     return sections;
   },

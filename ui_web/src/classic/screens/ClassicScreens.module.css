@@ -16,3 +16,17 @@
   font-size: var(--text-body);
   line-height: var(--lh-relaxed, 1.5);
 }
+
+.duration {
+  flex: none;
+  min-width: var(--space-2xl);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-tertiary);
+  text-align: right;
+}
+
+.choicePanel {
+  padding: var(--space-xs) var(--space-sm) var(--space-md);
+}

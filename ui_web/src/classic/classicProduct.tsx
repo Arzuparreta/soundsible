@@ -31,9 +31,9 @@ export const classicProductConfig: ShellProductConfig = {
   player: {
     modeLabel: () => ct('player.modeLabel'),
     emptyBar: {
-      title: () => ct('player.nothingPlaying'),
+      title: () => t('nowPlaying.nothingPlaying'),
       hint: () => ct('app.subtitle'),
-      actionLabel: () => ct('home.openSearch'),
+      actionLabel: () => ct('nav.search'),
       onOpen: () => {
         window.location.hash = '/search';
       },
