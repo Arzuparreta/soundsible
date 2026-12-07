@@ -19,6 +19,7 @@ import { CollectionActions } from '../components/CollectionActions';
 import { favouritesContext } from '../../lib/playbackContext';
 import button from '../../design/Button.module.css';
 import styles from './Favourites.module.css';
+import { PageView } from '../../shell/Page';
 
 const context = () => favouritesContext(t('favourites.title'));
 
@@ -71,7 +72,7 @@ export default function Favourites() {
   };
 
   return (
-    <div class={`view ${styles.page}`}>
+    <PageView class={styles.page}>
       <ViewHeader
         title={t('favourites.title')}
         search={hasTracks() ? search.reveal : undefined}
@@ -96,6 +97,6 @@ export default function Favourites() {
           </EmptyState>
         </CollectionEmpty>}
       />
-    </div>
+    </PageView>
   );
 }

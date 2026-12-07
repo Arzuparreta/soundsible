@@ -5,7 +5,6 @@ import { menuIcons, PlayIcon, ShuffleIcon } from '../../design/icons';
 import { ListRow } from '../../design/ListRow';
 import { Section, sectionLayout } from '../../design/Section';
 import { Tag } from '../../design/Tag';
-import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { toast } from '../../lib/toast';
 import { EmptyState } from '../../shell/EmptyState';
 import { EntityHero, entityLayout, EntityMenuCover } from '../../shell/EntityHero';
@@ -13,6 +12,7 @@ import { classicApi } from '../api';
 import { ct } from '../i18n';
 import { startClassicRadio } from '../playback';
 import styles from './ClassicScreens.module.css';
+import { Page } from '../../shell/Page';
 
 export default function Composer() {
   const params = useParams<{ id: string }>();
@@ -53,10 +53,8 @@ export default function Composer() {
   };
 
   return (
-    <div
+    <Page
       class={entityLayout.page}
-      ref={(el) => registerPrimaryScroll(el)}
-      data-primary-scroll
     >
       <Show
         when={composer()}
@@ -142,6 +140,6 @@ export default function Composer() {
           </>
         )}
       </Show>
-    </div>
+    </Page>
   );
 }

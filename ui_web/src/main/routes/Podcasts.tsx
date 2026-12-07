@@ -28,8 +28,8 @@ import { EmptyState } from '../../shell/EmptyState';
 import { createResponsiveTap } from '../../lib/responsiveTap';
 import { createSearchReveal } from '../../shell/SearchReveal';
 import { createPodcastSearch } from '../lib/podcastSearch';
-import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { CARD_ARTWORK, ROW_ARTWORK, podcastArtwork } from '../../lib/podcastArtwork';
+import { PageView, PrimaryScroll } from '../../shell/Page';
 
 /** Podcasts: your subscriptions grid + iTunes directory search. Every show
  * opens its page, followed or not; following is a choice made there, in the
@@ -175,15 +175,14 @@ export default function Podcasts() {
   }));
 
   return (
-    <div class="view">
+    <PageView>
       <ViewHeader title={t('nav.podcasts')} trailing={<PodcastCountryPicker />}
         search={reveal}
       />
 
-      <div
-        ref={(element) => registerPrimaryScroll(element, () => !search.pending())}
+      <PrimaryScroll
         class={styles.scroll}
-        data-primary-scroll
+        ready={() => !search.pending()}
       >
         <Show when={search.pending() && search.results().length > 0}>
           <div class={styles.loadingBar} role="status" aria-live="polite" aria-label={t('common.loading')}>
@@ -300,7 +299,7 @@ export default function Podcasts() {
             }}
           </For>
         </Show>
-      </div>
-    </div>
+      </PrimaryScroll>
+    </PageView>
   );
 }

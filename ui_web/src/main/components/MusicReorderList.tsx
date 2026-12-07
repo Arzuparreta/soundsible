@@ -4,6 +4,7 @@ import { dropTarget } from '../../lib/dragReorder';
 import { t } from '../../lib/i18n';
 import { CollectionRows, WHOLE_LIST_ROWS } from '../../shell/CollectionView';
 import styles from './MusicReorderList.module.css';
+import { closestPrimaryScroll } from '../../shell/Page';
 
 /** Explicit edit-mode ordering, shared by playlists and their occurrences. */
 export function MusicReorderList<T>(props: {
@@ -32,7 +33,7 @@ export function MusicReorderList<T>(props: {
       <CollectionRows
         items={props.items}
         threshold={WHOLE_LIST_ROWS}
-        scrollElement={() => listEl?.closest<HTMLElement>('[data-primary-scroll]') ?? listEl ?? null}
+        scrollElement={() => closestPrimaryScroll(listEl) ?? listEl ?? null}
         keepMountedIndex={dragged() ?? undefined}
       >
         {(item, index) => (

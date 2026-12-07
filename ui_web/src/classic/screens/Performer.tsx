@@ -5,12 +5,12 @@ import { menuIcons, PlayIcon } from '../../design/icons';
 import { ListRow } from '../../design/ListRow';
 import { Section, sectionLayout } from '../../design/Section';
 import { Tag } from '../../design/Tag';
-import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { toast } from '../../lib/toast';
 import { EmptyState } from '../../shell/EmptyState';
 import { EntityHero, entityLayout, EntityMenuCover } from '../../shell/EntityHero';
 import { classicApi } from '../api';
 import { ct } from '../i18n';
+import { Page } from '../../shell/Page';
 
 export default function Performer() {
   const params = useParams<{ id: string }>();
@@ -39,10 +39,8 @@ export default function Performer() {
   };
 
   return (
-    <div
+    <Page
       class={entityLayout.page}
-      ref={(el) => registerPrimaryScroll(el)}
-      data-primary-scroll
     >
       <Show
         when={performer()}
@@ -106,6 +104,6 @@ export default function Performer() {
           </>
         )}
       </Show>
-    </div>
+    </Page>
   );
 }

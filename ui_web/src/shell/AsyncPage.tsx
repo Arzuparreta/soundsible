@@ -1,4 +1,5 @@
 import Button from '../design/Button';
+import { PageView } from './Page';
 import { createSignal, ErrorBoundary, onCleanup, onMount, Show, type Component } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { t } from '../lib/i18n';
@@ -50,7 +51,7 @@ export function asyncPage(load: () => Promise<{ default: Component }>, title: ()
     };
     onMount(() => { if (!page()) retry(); });
     return <Show when={page()} keyed fallback={
-      <div class="view">
+      <PageView>
         <ViewHeader title={title()} />
         <Show when={!failure()} fallback={<EmptyState tone="danger">
           <Show when={failure() === 'reload'} fallback={<>
@@ -61,10 +62,10 @@ export function asyncPage(load: () => Promise<{ default: Component }>, title: ()
         </EmptyState>}>
           <div class="route-loading" role="status">{t('common.loading')}</div>
         </Show>
-      </div>
-    }>{component => <ErrorBoundary fallback={(_error, reset) => <div class="view">
+      </PageView>
+    }>{component => <ErrorBoundary fallback={(_error, reset) => <PageView>
       <ViewHeader title={title()} />
       <EmptyState tone="danger">{t('common.loadFailed')} <Button variant="secondary" onClick={reset}>{t('common.retry')}</Button></EmptyState>
-    </div>}><Dynamic component={component} /></ErrorBoundary>}</Show>;
+    </PageView>}><Dynamic component={component} /></ErrorBoundary>}</Show>;
   };
 }

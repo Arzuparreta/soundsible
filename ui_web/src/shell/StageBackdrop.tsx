@@ -3,6 +3,11 @@ import { backdropSlots, createStageBackdrops } from '../lib/stageBackdrop';
 import { ArtworkBackdrop } from './ArtworkBackdrop';
 import styles from './StageBackdrop.module.css';
 
+/** One cover as a full-bleed backdrop, with the stage's treatment (the TV home and Now Playing). */
+export function CoverBackdrop(props: { artwork: Parameters<typeof ArtworkBackdrop>[0]['artwork'] }) {
+  return <ArtworkBackdrop artwork={props.artwork} active visible class={styles.backdrop} activeClass={styles.backdropActive} />;
+}
+
 export function StageBackdrop(props: {
   visible: boolean;
   drift?: boolean;

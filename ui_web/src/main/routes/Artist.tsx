@@ -37,9 +37,10 @@ import { mediaCard } from '../../design/MediaCard';
 import { EmptyState } from '../../shell/EmptyState';
 import { CatalogResultRow } from '../components/CatalogResultRow';
 import { ArtistDiscoveryView, fansLabel } from '../components/ArtistDiscoveryView';
-import { navigateBackOr, registerPrimaryScroll } from '../../lib/scrollHistory';
+import { navigateBackOr } from '../../lib/scrollHistory';
 import { EntityTrackList } from '../components/EntityTrackList';
 import { tabRoot } from '../../lib/tabMemory';
+import { PageView, PrimaryScroll } from '../../shell/Page';
 
 type ViewMode = 'discover' | 'library';
 
@@ -324,11 +325,10 @@ export default function Artist() {
   const libraryCount = () => membership.loading || membershipFailed() ? undefined : libraryTrackList().length;
 
   return (
-    <div class="view">
-      <div
-        ref={(element) => registerPrimaryScroll(element, () => view() === 'library' ? !membership.loading : !profile.loading)}
+    <PageView>
+      <PrimaryScroll
         class={entityLayout.page}
-        data-primary-scroll
+        ready={() => view() === 'library' ? !membership.loading : !profile.loading}
       >
         <EntityHero name={name()} kind={t('nowPlaying.contextKind.artist')} back={back} backLabel={t('artist.ariaBack')}
           search={canSearch() ? search.reveal : undefined}
@@ -408,8 +408,8 @@ export default function Artist() {
             </SkeletonRegion>
           </Show>
         </div>
-      </div>
-    </div>
+      </PrimaryScroll>
+    </PageView>
   );
 }
 

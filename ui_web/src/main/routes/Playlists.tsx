@@ -21,9 +21,9 @@ import metadata from '../../design/CollectionMetadata.module.css';
 import styles from './Playlists.module.css';
 import { EmptyState } from '../../shell/EmptyState';
 import { createResponsiveTap } from '../../lib/responsiveTap';
-import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { MusicReorderList } from '../components/MusicReorderList';
 import { CheckIcon, MoveIcon, PlusIcon } from '../../design/icons';
+import { PageView, PrimaryScroll } from '../../shell/Page';
 
 export default function Playlists() {
   const navigate = useNavigate();
@@ -50,7 +50,7 @@ export default function Playlists() {
   };
 
   return (
-    <div class="view">
+    <PageView>
       <ViewHeader
         title={t('playlists.title')}
         search={showSearch() ? search.reveal : undefined}
@@ -64,7 +64,7 @@ export default function Playlists() {
           }] : []),
         ]}
       />
-      <div ref={(element) => registerPrimaryScroll(element)} class={styles.scroll} data-primary-scroll>
+      <PrimaryScroll class={styles.scroll}>
         <Show when={!editing()} fallback={
           <MusicReorderList items={names()} label={(name) => name} render={(name) => <span>{name}</span>} onChange={actions.reorderPlaylists} />
         }>
@@ -106,7 +106,7 @@ export default function Playlists() {
           </Show>
         </Show>
         </Show>
-      </div>
-    </div>
+      </PrimaryScroll>
+    </PageView>
   );
 }

@@ -5,7 +5,7 @@ import { createCollectionVirtualizer } from '../lib/collectionArtwork';
 import { createSlots, type Slot } from '../lib/collectionSlots';
 import { createRowHeight, type RowHeight } from '../lib/rowHeight';
 import { createScrollOrigin } from '../lib/scrollOrigin';
-import { registerPrimaryScroll } from '../lib/scrollHistory';
+import { PrimaryScroll } from './Page';
 import { createQuantizedRangeExtractor } from '../lib/virtualRange';
 import { CollectionGrid, type CollectionGridProps } from './CollectionGrid';
 import styles from './CollectionView.module.css';
@@ -314,16 +314,15 @@ export function CollectionSurface(props: {
 }) {
   const [scrollEl, setScrollEl] = createSignal<HTMLDivElement | null>(null);
   return (
-    <div
+    <PrimaryScroll
       ref={(element) => {
         setScrollEl(element);
         props.setScrollElement?.(element);
-        registerPrimaryScroll(element, props.ready);
       }}
+      ready={props.ready}
       class={props.class}
       tabIndex={props.focusableWhileLoading && props.loading ? 0 : undefined}
       data-library-scroll={props.libraryScroll ? '' : undefined}
-      data-primary-scroll
     >
       {props.before}
       <Show when={!props.loading} fallback={props.skeleton}>
@@ -332,6 +331,6 @@ export function CollectionSurface(props: {
         </Show>
       </Show>
       {props.after}
-    </div>
+    </PrimaryScroll>
   );
 }

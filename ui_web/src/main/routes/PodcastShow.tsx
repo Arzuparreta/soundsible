@@ -28,11 +28,12 @@ import { SkeletonSurfaceRows } from '../../design/SkeletonSurfaceRows';
 import { EmptyState } from '../../shell/EmptyState';
 import { CollectionRows } from '../../shell/CollectionView';
 import type { MenuEvent } from '../../lib/menuEvent';
-import { navigateBackOr, registerPrimaryScroll } from '../../lib/scrollHistory';
+import { navigateBackOr } from '../../lib/scrollHistory';
 import { followPodcast, shownPodcast } from '../lib/podcasts';
 import { toast } from '../../lib/toast';
 import { attachPullToRefresh, PULL_ARMED, type PullFrame } from '../../lib/pullToRefresh';
 import { HEADER_ARTWORK, ROW_ARTWORK, podcastArtwork } from '../../lib/podcastArtwork';
+import { PageView, PrimaryScroll } from '../../shell/Page';
 
 interface ShowFeed {
   subscription?: PodcastSubscription;
@@ -276,7 +277,7 @@ export default function PodcastShow() {
   createEffect(on(() => params.id, search.reset, { defer: true }));
 
   return (
-    <div class="view">
+    <PageView>
       {/* The pull follows the finger; once let go far enough it holds while
         * the feed is read. */}
       <div
@@ -291,10 +292,10 @@ export default function PodcastShow() {
         </span>
       </div>
 
-      <div
+      <PrimaryScroll
+        ready={() => !data.loading}
         ref={(element) => {
           setScroller(element);
-          registerPrimaryScroll(element, () => !data.loading);
           onCleanup(attachPullToRefresh(element, {
             onPull: setPull,
             onRefresh: () => void refresh(),
@@ -305,7 +306,6 @@ export default function PodcastShow() {
           }));
         }}
         class={styles.scroll}
-        data-primary-scroll
       >
         {/* The show's header scrolls away with its episodes, as an album's
           * does, so a long feed gets the whole height once you are reading. */}
@@ -421,7 +421,7 @@ export default function PodcastShow() {
             </div>
           </Show>
         </Show>
-      </div>
-    </div>
+      </PrimaryScroll>
+    </PageView>
   );
 }

@@ -6,9 +6,8 @@ import { PlayIcon, TrashIcon } from '../../design/icons';
 import { ListRow } from '../../design/ListRow';
 import { Notice } from '../../design/Notice';
 import { Section, sectionLayout } from '../../design/Section';
-import { Cluster, ScrollBody, Stack, SurfaceCard, TextField } from '../../design/Stack';
+import { Cluster, Stack, SurfaceCard, TextField } from '../../design/Stack';
 import { Tag } from '../../design/Tag';
-import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { reselectPrimaryTab } from '../../lib/tabNavigation';
 import { toast } from '../../lib/toast';
 import { EmptyState } from '../../shell/EmptyState';
@@ -18,6 +17,7 @@ import { ct } from '../i18n';
 import { isPlayableResolution, playClassicRecording } from '../playback';
 import { SoundsibleImportPanel } from '../SoundsibleImportPanel';
 import type { ClassicPlaylist } from '../types';
+import { pageLayout, PageView, PrimaryScroll } from '../../shell/Page';
 
 type LibraryTab = 'works' | 'recordings' | 'artists' | 'playlists' | 'import';
 
@@ -118,7 +118,7 @@ export default function Library() {
   };
 
   return (
-    <div class="view">
+    <PageView>
       <ViewHeader
         title={ct('library.title')}
         onTitleTap={() => reselectPrimaryTab('/library')}
@@ -132,7 +132,7 @@ export default function Library() {
         }
       />
 
-      <ScrollBody ref={(el) => registerPrimaryScroll(el)}>
+      <PrimaryScroll class={pageLayout.body}>
         <Notice tone="neutral">{ct('library.subtitle')}</Notice>
 
         <Switch>
@@ -355,7 +355,7 @@ export default function Library() {
             </Section>
           </Match>
         </Switch>
-      </ScrollBody>
-    </div>
+      </PrimaryScroll>
+    </PageView>
   );
 }

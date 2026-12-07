@@ -6,7 +6,6 @@ import {
   onCleanup,
   Show,
 } from 'solid-js';
-import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { ApiError } from '../../lib/api';
 import { formatBytes } from '../../lib/format';
 import {
@@ -25,6 +24,7 @@ import { toast } from '../../lib/toast';
 import { copyText } from '../../lib/clipboard';
 import { createResponsiveTap } from '../../lib/responsiveTap';
 import styles from './Migrate.module.css';
+import { PageView, PrimaryScroll } from '../../shell/Page';
 
 const ACTIVE_STATES = new Set(['queued', 'running']);
 const RESTORABLE_STATES = new Set([
@@ -296,12 +296,11 @@ export function MigrateView(props: MigrateViewProps) {
   };
 
   return (
-    <div class="view">
+    <PageView>
       <ViewHeader title={c().title} compact={props.compact} />
-      <div
-        ref={(element) => registerPrimaryScroll(element, () => !restoring())}
+      <PrimaryScroll
         class={styles.scroll}
-        data-primary-scroll
+        ready={() => !restoring()}
       >
         <Show when={!restoring()} fallback={<StatusCard label={c().recent} />}>
           <Show when={job()} fallback={<UploadStep busy={busy() || !available()} dragging={dragging()} setDragging={setDragging} analyze={analyze} stationAddress={props.stationAddress} chooseNative={props.chooseUpload ? () => void analyze(undefined, true) : undefined} />}>
@@ -347,8 +346,8 @@ export function MigrateView(props: MigrateViewProps) {
             )}
           </Show>
         </Show>
-      </div>
-    </div>
+      </PrimaryScroll>
+    </PageView>
   );
 }
 

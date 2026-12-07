@@ -19,6 +19,7 @@ import { isPlaybackSilent } from '../stores/player';
 import type { Track } from '../types/music';
 import { openActionMenu } from '../design/ActionMenu';
 import { useProductConfig } from './productConfig';
+import { StageByline, StageTitle } from './StageText';
 import styles from './NowPlaying.module.css';
 
 export type PlayerStageMode = 'now-playing' | 'auto';
@@ -221,8 +222,8 @@ export function PlayerStage(props: {
                       ? config.player.renderStageMeta(current(), { onCloseSurface: props.onCloseSurface })
                       : (
                         <>
-                          <h1 class={styles.title} title={current().title}>{current().title}</h1>
-                          <p class={styles.byline}>{current().artist}</p>
+                          <StageTitle text={current().title} />
+                          <StageByline>{current().artist}</StageByline>
                         </>
                       )}
                   </div>

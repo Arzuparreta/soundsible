@@ -7,15 +7,14 @@ import { mediaCard, MediaCardContent } from '../../design/MediaCard';
 import { Notice } from '../../design/Notice';
 import { Rail } from '../../design/Rail';
 import { Section, sectionLayout } from '../../design/Section';
-import { ScrollBody } from '../../design/Stack';
 import { Tag } from '../../design/Tag';
-import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { reselectPrimaryTab } from '../../lib/tabNavigation';
 import { EmptyState } from '../../shell/EmptyState';
 import { SearchField } from '../../shell/SearchField';
 import { ViewHeader } from '../../shell/ViewHeader';
 import { classicApi, type ClassicSearchPayload } from '../api';
 import { ct } from '../i18n';
+import { pageLayout, PageView, PrimaryScroll } from '../../shell/Page';
 
 export default function Search() {
   const navigate = useNavigate();
@@ -65,7 +64,7 @@ export default function Search() {
   };
 
   return (
-    <div class="view">
+    <PageView>
       <ViewHeader
         title={ct('search.title')}
         onTitleTap={() => reselectPrimaryTab('/search')}
@@ -84,7 +83,7 @@ export default function Search() {
         }
       />
 
-      <ScrollBody ref={(el) => registerPrimaryScroll(el)}>
+      <PrimaryScroll class={pageLayout.body}>
         <Show when={!query().trim()}>
           <Notice tone="info">{ct('search.emptyPrompt')}</Notice>
         </Show>
@@ -171,7 +170,7 @@ export default function Search() {
             </>
           )}
         </Show>
-      </ScrollBody>
-    </div>
+      </PrimaryScroll>
+    </PageView>
   );
 }

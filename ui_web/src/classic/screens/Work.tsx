@@ -11,7 +11,6 @@ import { Notice } from '../../design/Notice';
 import { Section, sectionLayout } from '../../design/Section';
 import { Cluster } from '../../design/Stack';
 import { Tag } from '../../design/Tag';
-import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { toast } from '../../lib/toast';
 import { EmptyState } from '../../shell/EmptyState';
 import { EntityHero, entityLayout, EntityMenuCover } from '../../shell/EntityHero';
@@ -29,6 +28,7 @@ import { ResolutionChoicesPanel } from '../ResolutionChoicesPanel';
 import { openTraceInspector } from '../TraceInspector';
 import type { ClassicRecording, ClassicResolution } from '../types';
 import styles from './ClassicScreens.module.css';
+import { Page } from '../../shell/Page';
 
 function completenessLabel(c: string): string {
   switch (c) {
@@ -166,10 +166,8 @@ export default function Work() {
   };
 
   return (
-    <div
+    <Page
       class={entityLayout.page}
-      ref={(el) => registerPrimaryScroll(el)}
-      data-primary-scroll
     >
       <Show
         when={work()}
@@ -395,6 +393,6 @@ export default function Work() {
           </>
         )}
       </Show>
-    </div>
+    </Page>
   );
 }

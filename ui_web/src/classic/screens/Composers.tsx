@@ -3,14 +3,14 @@ import { A } from '@solidjs/router';
 import { Chip, ChipGroup } from '../../design/ChipGroup';
 import { mediaCard, MediaCardContent } from '../../design/MediaCard';
 import { Rail } from '../../design/Rail';
-import { Cluster, ScrollBody } from '../../design/Stack';
-import { registerPrimaryScroll } from '../../lib/scrollHistory';
+import { Cluster } from '../../design/Stack';
 import { reselectPrimaryTab } from '../../lib/tabNavigation';
 import { EmptyState } from '../../shell/EmptyState';
 import { SearchField } from '../../shell/SearchField';
 import { ViewHeader } from '../../shell/ViewHeader';
 import { classicApi } from '../api';
 import { ct } from '../i18n';
+import { pageLayout, PageView, PrimaryScroll } from '../../shell/Page';
 
 export default function Composers() {
   const [query, setQuery] = createSignal('');
@@ -40,7 +40,7 @@ export default function Composers() {
   });
 
   return (
-    <div class="view">
+    <PageView>
       <ViewHeader
         title={ct('composers.title')}
         onTitleTap={() => reselectPrimaryTab('/composers')}
@@ -68,7 +68,7 @@ export default function Composers() {
         }
       />
 
-      <ScrollBody ref={(el) => registerPrimaryScroll(el)}>
+      <PrimaryScroll class={pageLayout.body}>
         <Show
           when={filtered().length > 0}
           fallback={
@@ -98,7 +98,7 @@ export default function Composers() {
             </For>
           </Rail>
         </Show>
-      </ScrollBody>
-    </div>
+      </PrimaryScroll>
+    </PageView>
   );
 }

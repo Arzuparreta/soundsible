@@ -7,7 +7,7 @@ import { Cluster, Stack } from '../design/Stack';
 import { Tag } from '../design/Tag';
 import { navigateMusic } from '../lib/musicNavigation';
 import { futureEntries, groupPlaybackUnits, type PlaybackQueueEntry } from '../lib/playbackQueue';
-import nowPlayingStyles from '../shell/NowPlaying.module.css';
+import { StageAction, StageByline, StageTitle } from '../shell/StageText';
 import type { ShellPlayerSurfaceExtensions } from '../shell/productConfig';
 import type { PlayerTrackListEntry, PlayerTrackListSection } from '../shell/PlayerTrackList';
 import { actions, state } from '../stores';
@@ -47,9 +47,9 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
           </Show>
         </Show>
 
-        <h1 class={nowPlayingStyles.title} title={movementLine}>{movementLine}</h1>
+        <StageTitle text={movementLine} />
 
-        <p class={nowPlayingStyles.byline}>{track.performersSummary || track.artist}</p>
+        <StageByline>{track.performersSummary || track.artist}</StageByline>
 
         <Show when={isLocal || unverified || isWholeWork || isMixed}>
           <Cluster gap="2xs">
@@ -85,25 +85,23 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
       <>
         <Show when={dest}>
           {(href) => (
-            <Control
-              class={nowPlayingStyles.actBtn}
+            <StageAction
               aria-label={ct('work.inspect')}
               title={ct('work.inspect')}
               onClick={() => navigateMusic(href())}
             >
               {menuIcons.open()}
-            </Control>
+            </StageAction>
           )}
         </Show>
         <Show when={developerTracesEnabled()}>
-          <Control
-            class={nowPlayingStyles.actBtn}
+          <StageAction
             aria-label={ct('work.inspectTraces')}
             title={ct('work.inspectTraces')}
             onClick={() => openTraceInspector({ workId: track.workId, recordingId: track.recordingId })}
           >
             {menuIcons.info()}
-          </Control>
+          </StageAction>
         </Show>
       </>
     );

@@ -16,6 +16,7 @@ import { openPlayOnDevice } from '../../shell/DeviceSheet';
 import type { ShellPlayerSurfaceExtensions, ShellSecondaryModeConfig } from '../../shell/productConfig';
 import playerSurfaceStyles from '../../shell/PlayerSurface.module.css';
 import nowPlayingStyles from '../../shell/NowPlaying.module.css';
+import { StageByline, StageTitle, stageText } from '../../shell/StageText';
 import trackListStyles from '../../shell/PlayerTrackList.module.css';
 import { AlbumLink, ArtistLinks } from './MusicLinks';
 import { CollectionButton } from './CollectionButton';
@@ -96,14 +97,14 @@ export const soundsiblePlayerExtensions: ShellPlayerSurfaceExtensions = {
     const music = trackMusic(track, 'discover');
     return (
       <>
-        <h1 class={nowPlayingStyles.title} title={track.title}>{track.title}</h1>
-        <p class={nowPlayingStyles.byline}>
-          <ArtistLinks class={nowPlayingStyles.artist} music={music} />
+        <StageTitle text={track.title} />
+        <StageByline>
+          <ArtistLinks class={stageText.artist} music={music} />
           <Show when={music.linkable !== false && track.album?.trim()}>
-            <span class={nowPlayingStyles.bylineSeparator} aria-hidden="true">·</span>
-            <AlbumLink class={nowPlayingStyles.album} music={music} />
+            <span class={stageText.separator} aria-hidden="true">·</span>
+            <AlbumLink class={stageText.album} music={music} />
           </Show>
-        </p>
+        </StageByline>
       </>
     );
   },
@@ -114,14 +115,14 @@ export const soundsiblePlayerExtensions: ShellPlayerSurfaceExtensions = {
         <Show when={!podcast}>
           <CollectionButton
             entry={savedFromTrack(track)}
-            class={`${nowPlayingStyles.actBtn} ${nowPlayingStyles.collectionAction}`}
+            class={`${stageText.action} ${nowPlayingStyles.collectionAction}`}
             hideOwned
             tooltip
           />
         </Show>
         <Show when={!podcast && isSavedTrack(track)}>
           <span class={nowPlayingStyles.favouriteAction}>
-            <FavouriteButton favourite={savedFromTrack(track)} class={nowPlayingStyles.actBtn} tooltip />
+            <FavouriteButton favourite={savedFromTrack(track)} class={stageText.action} tooltip />
           </span>
         </Show>
       </>

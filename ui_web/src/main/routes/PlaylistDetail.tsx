@@ -21,6 +21,7 @@ import { MusicReorderList } from '../components/MusicReorderList';
 import { ActionButton, IconAction } from '../../design/ActionButton';
 import { navigateBackOr } from '../../lib/scrollHistory';
 import { playlistContext } from '../../lib/playbackContext';
+import { PageView } from '../../shell/Page';
 
 export default function PlaylistDetail() {
   const params = useParams();
@@ -68,7 +69,7 @@ export default function PlaylistDetail() {
   const back = () => navigateBackOr(navigate, '/playlists');
   const duration = () => formatTotalDuration(tracks().reduce((sum, track) => sum + (track.duration ?? 0), 0));
   return (
-    <div class={`view ${entityLayout.collection}`}>
+    <PageView class={entityLayout.collection}>
       <EntityHero name={name()} kind={t('nowPlaying.contextKind.playlist')} compact back={back} backLabel={t('playlistDetail.ariaBack')}
         search={canSearch() ? search.reveal : undefined}
         art={<div class={entityLayout.art} style={{ background: NEUTRAL_COVER }} aria-hidden="true">
@@ -100,6 +101,6 @@ export default function PlaylistDetail() {
           render={(id) => <span>{byId().get(id)?.title ?? id}</span>}
           onChange={(ids) => actions.reorderPlaylistTracks(name(), ids)} />
       </Show>
-    </div>
+    </PageView>
   );
 }

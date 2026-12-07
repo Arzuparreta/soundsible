@@ -5,7 +5,7 @@ import Button from '../components/Button';
 import SongRow from '../components/SongRow';
 import type { Track } from '../../types/music';
 import styles from './DesignPreview.module.css';
-import { registerPrimaryScroll } from '../../lib/scrollHistory';
+import { Page } from '../../shell/Page';
 
 const SAMPLE_TRACKS: Track[] = [
   { id: 't1', title: 'Midnight Drive', artist: 'Neon Forest', duration: 214 },
@@ -45,7 +45,7 @@ export default function DesignPreview() {
   const [activeId, setActiveId] = createSignal<string | null>('t3');
 
   return (
-    <div ref={(element) => registerPrimaryScroll(element)} class={styles.page} data-primary-scroll>
+    <Page class={styles.page}>
       <header class={styles.head}>
         <span class={styles.badge}>Design system · preview</span>
         <h1 class={styles.h1}>Soundsible</h1>
@@ -120,6 +120,6 @@ export default function DesignPreview() {
           </For>
         </div>
       </section>
-    </div>
+    </Page>
   );
 }

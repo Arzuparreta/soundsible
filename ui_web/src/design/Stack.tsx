@@ -1,6 +1,5 @@
 import { splitProps, type JSX, type ParentProps } from 'solid-js';
 import { TextControl } from './Control';
-import { sectionLayout } from './Section';
 import styles from './Stack.module.css';
 
 export type LayoutGap = '2xs' | 'xs' | 'sm' | 'md' | 'lg';
@@ -69,22 +68,6 @@ export function SurfaceCard(
     local.class ?? '',
   ].filter(Boolean).join(' ');
   return <div {...rest} class={cls()}>{local.children}</div>;
-}
-
-/** Primary route scrollport below a ViewHeader with consistent gutter and stacked sections. */
-export function ScrollBody(
-  props: ParentProps<{ ref?: (el: HTMLDivElement) => void; class?: string; 'data-testid'?: string }>,
-) {
-  return (
-    <div
-      ref={props.ref}
-      class={[sectionLayout.stack, styles.scrollBody, props.class].filter(Boolean).join(' ')}
-      data-primary-scroll
-      data-testid={props['data-testid']}
-    >
-      {props.children}
-    </div>
-  );
 }
 
 /** Single-line text field composing TextControl with inset background and hairline tokens. */

@@ -2,7 +2,6 @@ import { NoCollectionMatches, createCollectionSearch } from '../components/Colle
 import Button from '../components/Button';
 import { A } from '@solidjs/router';
 import button from '../../design/Button.module.css';
-import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { ViewHeader } from '../../shell/ViewHeader';
 import { EmptyState } from '../../shell/EmptyState';
 import { CollectionRows, WHOLE_LIST_ROWS } from '../../shell/CollectionView';
@@ -14,6 +13,7 @@ import type { DownloadQueueItem } from '../../types/download';
 import styles from './Downloads.module.css';
 import { SkeletonSurfaceRows } from '../../design/SkeletonSurfaceRows';
 import { downloadSearchFields, DownloadRowView } from '../components/DownloadRowView';
+import { PageView, PrimaryScroll } from '../../shell/Page';
 
 const RANK: Record<string, number> = {
   downloading: 0,
@@ -54,7 +54,7 @@ export default function Downloads() {
     : t('downloads.noActive');
 
   return (
-    <div class="view">
+    <PageView>
       <ViewHeader
         title={t('downloads.title')}
         search={hasDownloads() ? search.reveal : undefined}
@@ -64,7 +64,7 @@ export default function Downloads() {
           : []}
       />
 
-      <div ref={(element) => registerPrimaryScroll(element)} class={styles.scroll} data-primary-scroll>
+      <PrimaryScroll class={styles.scroll}>
         <Show when={failed()}>
           <EmptyState compact tone="danger">
             {t('common.loadFailed')} <Button variant="secondary" onClick={() => void load()}>{t('common.retry')}</Button>
@@ -114,8 +114,8 @@ export default function Downloads() {
             </Show>
           </div>
         </Show>
-      </div>
-    </div>
+      </PrimaryScroll>
+    </PageView>
   );
 }
 

@@ -42,10 +42,10 @@ import { EmptyState } from '../../shell/EmptyState';
 import { DownloadIcon, PlusIcon, SortIcon } from '../../design/icons';
 import type { AppBarAction } from '../../lib/appBar';
 import { PageCommands } from '../../shell/PageCommands';
-import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { reselectPrimaryTab } from '../../lib/tabNavigation';
 import { libraryContext } from '../../lib/playbackContext';
 import { hasPlayerFeature, playerPlatform } from '../../lib/playerPlatform';
+import { PageView, PrimaryScroll } from '../../shell/Page';
 
 export type LibraryCollectionView = 'songs' | 'albums' | 'artists';
 
@@ -184,7 +184,7 @@ export default function Library(props: { view: LibraryCollectionView }) {
   };
 
   return (
-    <div class="view">
+    <PageView>
       <ViewHeader
         title={t(`library.${view()}` as 'library.songs')}
         search={search}
@@ -260,29 +260,25 @@ export default function Library(props: { view: LibraryCollectionView }) {
                 albumFilter().kind === 'none' ? t('library.emptyAlbums') : t('library.emptyAlbumFilter'),
               )}
             >
-              <div
-                ref={(element) => registerPrimaryScroll(element)}
+              <PrimaryScroll
                 class={styles.artistsScroll}
                 data-library-scroll
-                data-primary-scroll
               >
                 <Show when={albums.loading}><p role="status">{t('common.loading')}</p></Show>
                 <div aria-busy={albums.loading}><AlbumGrid albums={albumRows()} /></div>
-              </div>
+              </PrimaryScroll>
             </Show>
             </Show></Show>
           </Match>
           <Match when={view() === 'artists'}>
             <Show when={gridReady() && !((state.loading || state.catalog.loading) && artists().length === 0)} fallback={<div class="page-loading" tabIndex={0}><SkeletonCards count={12} shape="round" lines={2} class={artistGrid.grid} /></div>}>
             <Show when={artists().length > 0} fallback={emptyState(t('library.emptyArtists'))}>
-              <div
-                ref={(element) => registerPrimaryScroll(element)}
+              <PrimaryScroll
                 class={styles.artistsScroll}
                 data-library-scroll
-                data-primary-scroll
               >
                 <ArtistGrid artists={artists()} />
-              </div>
+              </PrimaryScroll>
             </Show>
             </Show>
           </Match>
@@ -302,6 +298,6 @@ export default function Library(props: { view: LibraryCollectionView }) {
           </Show>
         </Show>
       </Show>
-    </div>
+    </PageView>
   );
 }

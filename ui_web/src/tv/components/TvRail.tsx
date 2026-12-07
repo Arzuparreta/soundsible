@@ -1,8 +1,7 @@
 import { For, type JSX } from 'solid-js';
 import { BrandIcon } from '../../shell/BrandIcon';
 import { ArtistIcon, HomeIcon, NavigationSearchIcon, PlaylistIcon, QueueListIcon } from '../../design/icons';
-import { NavigationItemContent } from '../../shell/NavigationItemContent';
-import navStyles from '../../shell/NavigationMenu.module.css';
+import { NavigationItemContent, navigationItemStyles as navStyles } from '../../shell/NavigationItemContent';
 import { Control } from '../../design/Control';
 import { t } from '../../lib/i18n';
 import { resumeState, state } from '../../stores';

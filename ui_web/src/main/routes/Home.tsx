@@ -4,13 +4,13 @@ import { ViewHeader } from '../../shell/ViewHeader';
 import SavedEntities from '../components/SavedEntities';
 import { MusicLink } from '../components/MusicLinks';
 import { navigationItems, libraryViews } from '../components/primaryNavigation';
-import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { reselectPrimaryTab } from '../../lib/tabNavigation';
 import { hasPlayerFeature, playerPlatform, supportsDestination } from '../../lib/playerPlatform';
 import { PlusIcon } from '../../design/icons';
 import { t } from '../../lib/i18n';
 import { Section, sectionLayout } from '../../design/Section';
 import styles from './Home.module.css';
+import { PageView, PrimaryScroll } from '../../shell/Page';
 
 const HomeNewReleases = lazy(() => import('../components/HomeNewReleases'));
 
@@ -36,19 +36,19 @@ export default function Home() {
   ];
   return (
     <Show when={!redirectTo()}>
-      <div class="view">
+      <PageView>
         <ViewHeader title={t('nav.home')} onTitleTap={() => reselectPrimaryTab('/')}
           barActions={playerPlatform()?.importAudio ? [{ label: t('standalone.import'), icon: () => <PlusIcon />,
             prominent: true, onSelect: () => playerPlatform()?.importAudio?.() }] : undefined} />
-        <div class={`${styles.body} ${sectionLayout.stack}`} ref={element => registerPrimaryScroll(element)} data-primary-scroll>
+        <PrimaryScroll class={`${styles.body} ${sectionLayout.stack}`}>
           <Section title={t('savedEntities.library')}>
             <div class={styles.shortcuts}><For each={shortcuts.filter(item => supportsDestination(item.href))}>{item =>
               <MusicLink path={item.href} class={styles.shortcut}><span aria-hidden="true">{item.icon()}</span>{item.label()}</MusicLink>
             }</For></div>
           </Section>
           <Show when={hasPlayerFeature('stationCatalog')}><SavedEntities /><HomeNewReleases /></Show>
-        </div>
-      </div>
+        </PrimaryScroll>
+      </PageView>
     </Show>
   );
 }

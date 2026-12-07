@@ -7,15 +7,14 @@ import { ListRow } from '../../design/ListRow';
 import { mediaCard, MediaCardContent } from '../../design/MediaCard';
 import { Rail } from '../../design/Rail';
 import { Section, sectionLayout } from '../../design/Section';
-import { ScrollBody } from '../../design/Stack';
 import { Tag } from '../../design/Tag';
-import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { reselectPrimaryTab } from '../../lib/tabNavigation';
 import { EmptyState } from '../../shell/EmptyState';
 import { ViewHeader } from '../../shell/ViewHeader';
 import { classicApi } from '../api';
 import { ct } from '../i18n';
 import { startClassicRadio } from '../playback';
+import { pageLayout, PageView, PrimaryScroll } from '../../shell/Page';
 
 export default function Home() {
   const navigate = useNavigate();
@@ -46,12 +45,12 @@ export default function Home() {
   };
 
   return (
-    <div class="view">
+    <PageView>
       <ViewHeader
         title={ct('nav.home')}
         onTitleTap={() => reselectPrimaryTab('/')}
       />
-      <ScrollBody ref={(el) => registerPrimaryScroll(el)}>
+      <PrimaryScroll class={pageLayout.body}>
         <Show when={data.error}>
           <EmptyState tone="danger" compact>
             <span>{ct('app.errorLoad')}</span>
@@ -170,7 +169,7 @@ export default function Home() {
             </>
           )}
         </Show>
-      </ScrollBody>
-    </div>
+      </PrimaryScroll>
+    </PageView>
   );
 }

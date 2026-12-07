@@ -1,0 +1,9 @@
+/* Page.tsx. The scrolling body of a page made of Sections: the page gutter,
+   section spacing and room at the end. */
+.body {
+  composes: stack from '../design/Section.module.css';
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-md) var(--gutter) var(--space-2xl);
+}

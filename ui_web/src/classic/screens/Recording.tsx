@@ -5,7 +5,6 @@ import { menuIcons, PlayIcon, PlayNextIcon, QueueAddIcon } from '../../design/ic
 import { ListRow } from '../../design/ListRow';
 import { Section, sectionLayout } from '../../design/Section';
 import { Tag } from '../../design/Tag';
-import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { toast } from '../../lib/toast';
 import { EmptyState } from '../../shell/EmptyState';
 import { EntityHero, entityLayout, EntityMenuCover } from '../../shell/EntityHero';
@@ -23,6 +22,7 @@ import { ResolutionChoicesPanel } from '../ResolutionChoicesPanel';
 import { openTraceInspector } from '../TraceInspector';
 import type { ClassicResolution } from '../types';
 import styles from './ClassicScreens.module.css';
+import { Page } from '../../shell/Page';
 
 function roleLabel(role: string): string {
   switch (role) {
@@ -111,10 +111,8 @@ export default function Recording() {
   };
 
   return (
-    <div
+    <Page
       class={entityLayout.page}
-      ref={(el) => registerPrimaryScroll(el)}
-      data-primary-scroll
     >
       <Show
         when={detail()}
@@ -287,6 +285,6 @@ export default function Recording() {
           </>
         )}
       </Show>
-    </div>
+    </Page>
   );
 }

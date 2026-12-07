@@ -47,13 +47,6 @@
   opacity: 0.65;
 }
 
-.scrollBody {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--space-md) var(--gutter) var(--space-2xl);
-}
-
 .textField {
   flex: 1 1 14rem;
   min-width: 0;

@@ -54,7 +54,6 @@ import { sharedCapsuleFromHash, type TrackShareCapsuleV1 } from '../../lib/track
 import { createResponsiveTap } from '../../lib/responsiveTap';
 import { SearchField } from '../../shell/SearchField';
 import { CatalogResultRow } from '../components/CatalogResultRow';
-import { registerPrimaryScroll } from '../../lib/scrollHistory';
 import { readSearchCache, writeSearchCache } from '../lib/searchCache';
 import {
   bodySections,
@@ -66,6 +65,7 @@ import {
   type ResolvedSection,
 } from '../lib/searchSections';
 import { TopResultCard } from '../components/TopResultCard';
+import { PageView, PrimaryScroll } from '../../shell/Page';
 
 type SearchDomain = 'music' | 'youtube';
 export type SearchTab = 'all' | 'track,library_track' | 'artist' | 'album';
@@ -681,7 +681,7 @@ export default function Search() {
     onPlay={() => playItem(item)} onDownload={() => void saveItem(item)} />;
 
   return (
-    <div class="view">
+    <PageView>
       {/* Suggestions and recent searches live as long as focus stays anywhere
           in this box, so Tab can reach them from the field. */}
       <div
@@ -764,13 +764,9 @@ export default function Search() {
         </div>
       </Show>
 
-      <div
-        ref={(element) => registerPrimaryScroll(
-          element,
-          () => !loading() && !youtubeLoading() && !sharedLoading() && (!!q().trim() || discoveryReady()),
-        )}
+      <PrimaryScroll
         class={styles.scroll}
-        data-primary-scroll
+        ready={() => !loading() && !youtubeLoading() && !sharedLoading() && (!!q().trim() || discoveryReady())}
       >
         <Show when={loading() && items().length > 0 && domain() === 'music'}>
           <div class={styles.loadingBar} role="status" aria-live="polite" aria-label={tr('common.loading')}>
@@ -965,8 +961,8 @@ export default function Search() {
             </div>
           </Match>
         </Switch>
-      </div>
-    </div>
+      </PrimaryScroll>
+    </PageView>
   );
 }
 

@@ -33,11 +33,12 @@ import { EmptyState } from '../../shell/EmptyState';
 import { CatalogResultRow } from '../components/CatalogResultRow';
 import { ReleaseShelf } from '../components/ArtistDiscoveryView';
 import { openSavedEntityMenu } from '../components/savedEntityActions';
-import { navigateBackOr, registerPrimaryScroll } from '../../lib/scrollHistory';
+import { navigateBackOr } from '../../lib/scrollHistory';
 import { CollectionRows, WHOLE_LIST_ROWS } from '../../shell/CollectionView';
 import { EntityTrackList } from '../components/EntityTrackList';
 import { tabRoot } from '../../lib/tabMemory';
 import { hasPlayerFeature, playerPlatform } from '../../lib/playerPlatform';
+import { PageView, PrimaryScroll } from '../../shell/Page';
 
 type ViewMode = 'discover' | 'library';
 
@@ -299,11 +300,10 @@ export default function Album() {
   const libraryCount = () => membership.loading || membershipFailed() ? undefined : libraryTrackList().length;
 
   return (
-    <div class="view">
-      <div
-        ref={(element) => registerPrimaryScroll(element, () => view() === 'library' ? !membership.loading : !profile.loading)}
+    <PageView>
+      <PrimaryScroll
         class={entityLayout.page}
-        data-primary-scroll
+        ready={() => view() === 'library' ? !membership.loading : !profile.loading}
       >
         <EntityHero name={displayTitle()} kind={formatRecordType(currentProfile()?.record_type) || t('nowPlaying.contextKind.album')}
           back={back} backLabel={t('album.ariaBack')} search={canSearch() ? search.reveal : undefined}
@@ -379,8 +379,8 @@ export default function Album() {
             </SkeletonRegion>
           </Show>
         </div>
-      </div>
-    </div>
+      </PrimaryScroll>
+    </PageView>
   );
 }
 
