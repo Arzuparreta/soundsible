@@ -33,7 +33,7 @@ const MIN_BAR_SECONDS = 0.2;
 const MAX_BAR_SECONDS = 32;
 
 // Common cycles the server may send: m outgoing beats last as long as n
-// incoming beats (shared/dj/timing.py CYCLES; readings related by 2 and 3).
+// incoming beats (shared/main/dj/timing.py CYCLES; readings related by 2 and 3).
 const CYCLES = new Set(['1:1', '1:2', '2:1', '2:3', '3:2', '3:4', '4:3', '1:3', '3:1', '1:4', '4:1']);
 
 /**

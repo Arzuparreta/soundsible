@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT))
 
 import numpy as np  # noqa: E402
 from docs.internal.dj.detector_comparison.metrics import evaluate  # noqa: E402
-from shared.dj import beat_model, contracts, store, weights  # noqa: E402
+from shared.main.dj import beat_model, contracts, store, weights  # noqa: E402
 
 
 def digest(path):
@@ -61,7 +61,7 @@ def frozen_manifest(path, reference):
 
 
 def provenance(manifest, reference):
-    sources = [*sorted((ROOT / 'shared/dj').glob('*.py')),
+    sources = [*sorted((ROOT / 'shared/main/dj').glob('*.py')),
                *sorted(Path(__file__).parent.glob('*.py')), ROOT / 'tests/test_discovery_save_route.py']
     return dict(
         git_head=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),

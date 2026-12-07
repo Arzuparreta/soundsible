@@ -105,7 +105,7 @@ def main() -> None:
         with user_context(uid):
             # Deterministic playback tests explicitly opt out. Product default
             # remains on; autoplay acceptance enables the real preference.
-            from shared.discovery_intelligence import save_discovery_settings
+            from shared.main.discovery_intelligence import save_discovery_settings
             save_discovery_settings({"autoplay_enabled": False})
             library = get_user_core(uid).library
             library.metadata.add_track(
@@ -129,7 +129,7 @@ def main() -> None:
             library._save_metadata()
             from shared.database import instance_db
             instance_db().set_lyrics(f"{name}-track", synced="[00:00.00]" + name + " first line\n[00:20.00]" + name + " second line", source="synthetic-android-fixture")
-            from shared.lyrics import metadata_cache_key
+            from shared.main.lyrics import metadata_cache_key
             instance_db().set_lyrics(metadata_cache_key(f"{name} artist", f"{name} saved song", None, 600), synced="[00:20.00]Unsafe preview timing", plain=f"{name} preview words", source="synthetic-android-fixture")
             store = artwork_store()
             store.bind(f"{name}-track", store.put(cover.read_bytes()), "manual")
@@ -466,14 +466,14 @@ def main() -> None:
             return jsonify({"ok": True, "measured": bool(data.get("measured", True))})
         elif action == "discovery-state":
             from shared.database import user_db
-            from shared.discovery_intelligence import load_discovery_settings
+            from shared.main.discovery_intelligence import load_discovery_settings
             with user_context(uid):
                 return jsonify({"settings": load_discovery_settings(),
                                 "signals": len(user_db().get_discovery_signals()),
                                 "events": len(user_db().get_discovery_events()),
                                 "requests": discovery_requests})
         elif action == "discovery-seed":
-            from shared.discovery_intelligence import record_not_interested
+            from shared.main.discovery_intelligence import record_not_interested
             with user_context(uid):
                 return jsonify({"recorded": bool(record_not_interested({"id": "fixture-learning-song", "type": "track",
                     "source": "youtube", "title": "fixture learning song", "artist": "fixture learning artist",
@@ -507,7 +507,7 @@ def main() -> None:
 
     # As start_api does: DJ measurements run in their own process, never on
     # this process's cooperative loop.
-    from shared.dj.store import start_analysis_process
+    from shared.main.dj.store import start_analysis_process
 
     start_analysis_process()
     # Plain HTTP only, as in production; scripts/android_tls_proxy.py terminates TLS.

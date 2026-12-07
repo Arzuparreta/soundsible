@@ -10,14 +10,14 @@ from flask import Flask
 
 import pytest
 
-from shared.api.routes.migration import migration_bp
+from shared.main.routes.migration import migration_bp
 from shared.database import instance_db
 from shared.hardening import SCOPE_LIBRARY_READ
-from shared.migration.match import LibraryMatcher
-from shared.migration.models import MigrationManifest, SourcePlaylist, SourceTrack
-from shared.migration.parsers import ParseError, parse_upload
-from shared.migration.service import MigrationRunner
-from shared.migration.store import MigrationStore
+from shared.main.migration.match import LibraryMatcher
+from shared.main.migration.models import MigrationManifest, SourcePlaylist, SourceTrack
+from shared.main.migration.parsers import ParseError, parse_upload
+from shared.main.migration.service import MigrationRunner
+from shared.main.migration.store import MigrationStore
 from shared.models import LibraryMetadata, Track
 from shared.user_context import user_context
 from tests.conftest import TEST_USER_ID
@@ -139,7 +139,7 @@ def test_job_upload_api_accepts_empty_destination_library():
     mock_lib.refresh_if_stale = MagicMock()
     payload = (FIXTURES / "spotify_account_data.json").read_bytes()
 
-    with patch("shared.api.routes.migration._loaded_library", return_value=mock_lib):
+    with patch("shared.main.routes.migration._loaded_library", return_value=mock_lib):
         response = client.post(
             "/api/migration/jobs",
             data={"file": (io.BytesIO(payload), "Playlist1.json")},
@@ -300,7 +300,7 @@ def test_store_closes_every_connection_it_opens(tmp_path):
         opened.append(conn)
         return conn
 
-    with patch("shared.migration.store.sqlite3.connect", side_effect=tracking_connect):
+    with patch("shared.main.migration.store.sqlite3.connect", side_effect=tracking_connect):
         store.list_jobs()
 
     assert opened, "test didn't actually exercise sqlite3.connect"

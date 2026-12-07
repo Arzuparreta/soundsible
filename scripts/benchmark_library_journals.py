@@ -45,10 +45,10 @@ def reference_writer(revision):
 
 
 def route_module(revision):
-    spec = importlib.util.spec_from_file_location('journal_benchmark_route', ROOT / 'shared/api/routes/library.py')
+    spec = importlib.util.spec_from_file_location('journal_benchmark_route', ROOT / 'shared/main/routes/library.py')
     route = importlib.util.module_from_spec(spec)
     if revision:
-        source = subprocess.check_output(['git', 'show', f'{revision}:shared/api/routes/library.py'], cwd=ROOT, text=True)
+        source = subprocess.check_output(['git', 'show', f'{revision}:shared/main/routes/library.py'], cwd=ROOT, text=True)
         exec(compile(source, spec.origin, 'exec'), route.__dict__)
     else:
         spec.loader.exec_module(route)

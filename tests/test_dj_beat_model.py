@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from shared.dj import beat_model, dbn, weights
+from shared.main.dj import beat_model, dbn, weights
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures' / 'dj'
 
@@ -79,7 +79,7 @@ def test_onnx_runtime_telemetry_never_starts(tmp_path):
     # ONNX Runtime's Linux build carries Microsoft 1DS telemetry, which writes
     # a device id and event store under ~/.cache/Microsoft before uploading.
     code = ('import numpy as np\n'
-            'from shared.dj import weights\n'
+            'from shared.main.dj import weights\n'
             's = weights.session()\n'
             "s.run(None, {'spect': np.zeros((1, 300, 128), np.float32)})\n")
     env = {key: value for key, value in os.environ.items() if key != 'ORT_DISABLE_TELEMETRY'}
@@ -111,7 +111,7 @@ def test_weights_are_used_only_with_their_checksum(tmp_path, monkeypatch):
 
 def test_analysis_without_the_model_is_not_cached(tmp_path, monkeypatch):
     import wave
-    from shared.dj import store
+    from shared.main.dj import store
 
     monkeypatch.setattr(store, '_cache_path', lambda: tmp_path / 'analysis.sqlite3')
     monkeypatch.setattr(weights, 'session', lambda: None)

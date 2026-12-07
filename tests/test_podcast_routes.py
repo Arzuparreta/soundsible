@@ -7,9 +7,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 from flask import Flask
 
-import shared.api.routes.podcasts as podcasts
+import shared.main.routes.podcasts as podcasts
 from shared.models import LibraryMetadata
-from shared.podcast_rss import FeedCheck, FeedPage
+from shared.main.podcast_rss import FeedCheck, FeedPage
 
 FEED = b"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
@@ -387,7 +387,7 @@ def _image_response(status=200, kind="image/jpeg", body=SMALL_JPEG, headers=None
 
 @pytest.fixture()
 def artwork_cache(tmp_path):
-    from shared import podcast_artwork
+    from shared.main import podcast_artwork
     from shared.artwork_variants import VariantCache
 
     cache = VariantCache(tmp_path / "cache", tmp_path / "data")
@@ -398,7 +398,7 @@ def artwork_cache(tmp_path):
 
 
 def _publisher(*responses):
-    from shared import podcast_artwork
+    from shared.main import podcast_artwork
 
     return patch.object(podcast_artwork.requests, "get", side_effect=list(responses))
 
@@ -494,7 +494,7 @@ def test_artwork_that_could_not_be_reached_is_tried_again(client, artwork_cache)
 def test_artwork_is_drawn_again_once_it_is_old(client, artwork_cache):
     import os
 
-    from shared import podcast_artwork
+    from shared.main import podcast_artwork
 
     with _publisher(_image_response(body=_jpeg(40, 40))):
         client.get("/api/podcasts/artwork?url=https://cdn.example.com/a.jpg&size=160")

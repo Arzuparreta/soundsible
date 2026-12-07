@@ -8,8 +8,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from shared.dj.contracts import fallback_analysis as _fallback
-from shared.dj_engine import plan_transition
+from shared.main.dj.contracts import fallback_analysis as _fallback
+from shared.main.dj_engine import plan_transition
 
 
 def phrases(grid, *, bars=8, evidence="counted"):

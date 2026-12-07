@@ -42,7 +42,7 @@ def apply(body, delta):
 
 @pytest.fixture
 def endpoint(tmp_path, monkeypatch):
-    from shared.api.routes import library
+    from shared.main.routes import library
     validators.clear()
     reset_connections()
     db = DatabaseManager(str(tmp_path / 'library.db'))
@@ -496,7 +496,7 @@ from types import SimpleNamespace
 from flask import Flask
 from shared.database import DatabaseManager
 from shared.models import LibraryMetadata
-from shared.api.routes import library
+from shared.main.routes import library
 from shared.api import library_deltas
 from shared.artwork import ArtworkStore
 import shared.artwork as artwork
@@ -879,7 +879,7 @@ def test_direct_read_migrates_pre_collection_canonical_database(endpoint):
 
 def test_cold_boot_delta_registers_incremental_base_after_sync_library(monkeypatch):
     from player.library import LibraryManager
-    from shared.api.routes import library as route
+    from shared.main.routes import library as route
 
     validators.clear()
     reset_connections()

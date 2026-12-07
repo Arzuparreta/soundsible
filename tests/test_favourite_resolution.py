@@ -1,6 +1,6 @@
 """A saved catalog row is given a playable identity in the background."""
 
-from shared.api.routes import library
+from shared.main.routes import library
 import threading
 
 from shared.user_context import current_user_id

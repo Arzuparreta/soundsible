@@ -34,11 +34,11 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(1, str(ROOT / 'tests'))
-from shared.dj import beat_model, store, weights  # noqa: E402
-from shared.dj.analysis import _compose  # noqa: E402
-from shared.dj.analysis import decimate  # noqa: E402
-from shared.dj.features import _window_features  # noqa: E402
-from shared.dj.structure import measured_runs  # noqa: E402
+from shared.main.dj import beat_model, store, weights  # noqa: E402
+from shared.main.dj.analysis import _compose  # noqa: E402
+from shared.main.dj.analysis import decimate  # noqa: E402
+from shared.main.dj.features import _window_features  # noqa: E402
+from shared.main.dj.structure import measured_runs  # noqa: E402
 from test_dj_metre import model_events  # noqa: E402
 from test_dj_structure import LEAD, METRES, NO_BEAT, RATE, THIN, arrangement, roles, toggling  # noqa: E402
 
@@ -218,7 +218,7 @@ def main():
     report = synthetic(args.model)
     if args.library:
         report['library'] = library(args.library, args.limit)
-    from shared.dj.contracts import ANALYSER_VERSION
+    from shared.main.dj.contracts import ANALYSER_VERSION
     report['analyser_version'] = ANALYSER_VERSION
     args.output.write_text(json.dumps(report, indent=1, sort_keys=True) + '\n')
     for part in ('exact', 'wrong_bars', 'model'):

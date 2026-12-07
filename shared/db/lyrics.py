@@ -42,7 +42,7 @@ class LyricsStore:
                 # A negative result is only valid for the matcher that produced
                 # it. Algorithm upgrades must retry immediately instead of
                 # preserving stale misses for the full TTL.
-                from shared.lyrics import RESOLVER_SOURCE
+                from shared.main.lyrics import RESOLVER_SOURCE
 
                 if record.get("source") != RESOLVER_SOURCE:
                     return None

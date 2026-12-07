@@ -156,7 +156,7 @@ Kick and snare on the beats, hats on the eighths, a held chord, 180 s.
 "Jitter" displaces every hit independently by N(0, σ). "Tempo ±d every c"
 swings the tempo sinusoidally. The true distance is that of the generated
 beat times from their own best line. The last column runs the real analyser
-(`shared.dj.store._analyse_pcm`, Beat This! and `rhythm.py`) on the same
+(`shared.main.dj.store._analyse_pcm`, Beat This! and `rhythm.py`) on the same
 signal.
 
 | Signal | True median / max (ms) | Measured median / max (ms) | Analyser `tempo_confidence` |

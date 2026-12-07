@@ -70,7 +70,7 @@ export interface DjTransitionPlan {
 }
 
 /**
- * The client view of a song's measurement (`shared.dj.contracts.analysis_summary`): the
+ * The client view of a song's measurement (`shared.main.dj.contracts.analysis_summary`): the
  * fields both clients read, plus any other scalar the analyser adds. Grids stay on the server.
  */
 export interface DjAnalysis {

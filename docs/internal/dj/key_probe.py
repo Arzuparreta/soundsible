@@ -16,7 +16,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
-from shared.dj import features, store
+from shared.main.dj import features, store
 from docs.internal.dj.reference import load_reference
 
 dj_engine = types.SimpleNamespace(_KEY_NAMES=features._KEY_NAMES,

@@ -105,7 +105,7 @@ def bound_track(value: Any) -> dict[str, Any]:
         return track
     track["source"] = "preview"
     if track.get("media_kind") == "podcast_episode" or track.get("podcast_episode_guid"):
-        from shared.podcast_rss import assert_safe_http_url
+        from shared.url_utils import assert_safe_http_url
 
         if not track.get("podcast_enclosure_url"):
             raise ValueError("Podcast enclosure URL required")

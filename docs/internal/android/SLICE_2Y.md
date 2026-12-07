@@ -16,7 +16,7 @@ lifetime/account, a guard after each await and cancellation of restore/poll/uplo
 leaving/changing account. Poll does not accumulate requests; an earlier response does not adopt a
 job or show a toast in the new account. Keep progress on a temporary failure.
 
-Real parser limit: shared/migration/parsers.py MAX_UPLOAD_BYTES100MiB,
+Real parser limit: shared/main/migration/parsers.py MAX_UPLOAD_BYTES100MiB,
 MAX_MEMBER_BYTES25MiB, MAX_ARCHIVE_FILES100. The bridge's current multipart converts
 File to arrayBuffer/base64 without its own limit: do not use it for large exports.
 Implement a dedicated import plugin: real ACTION_OPEN_DOCUMENT picker,

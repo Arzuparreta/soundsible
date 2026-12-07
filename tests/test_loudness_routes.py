@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from shared.discovery_intelligence import load_discovery_settings, save_discovery_settings
+from shared.main.discovery_intelligence import load_discovery_settings, save_discovery_settings
 from shared.loudness.store import reset_connections
 
 
@@ -114,7 +114,7 @@ def test_annotation_never_breaks_the_library(monkeypatch):
 
     monkeypatch.setattr(LoudnessStore, "measured", explode)
 
-    from shared.api.routes.library import annotate_tracks
+    from shared.main.routes.library import annotate_tracks
 
     tracks = [{"id": "a", "file_hash": "a", "title": "Song"}]
     annotate_tracks(tracks)

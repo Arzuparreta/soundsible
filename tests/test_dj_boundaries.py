@@ -9,16 +9,16 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from shared.dj import analysis, contracts, features, rhythm, routes, store, structure, timing, transitions
-from shared import dj_engine
-from shared.dj_pool import _beatmatched, add_measured_bridges
+from shared.main.dj import analysis, contracts, features, rhythm, routes, store, structure, timing, transitions
+from shared.main import dj_engine
+from shared.main.dj_pool import _beatmatched, add_measured_bridges
 from test_dj_sections import measured
 
 
 def test_pure_planning_imports_do_not_load_storage_or_application():
     code = '''
 import sys
-assert not {'shared.dj.store', 'shared.api', 'sqlite3', 'subprocess', 'gevent'} & sys.modules.keys()
+assert not {'shared.main.dj.store', 'shared.api', 'sqlite3', 'subprocess', 'gevent'} & sys.modules.keys()
 '''
     result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr

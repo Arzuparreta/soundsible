@@ -30,7 +30,7 @@ import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from shared import lyrics as production
+from shared.main import lyrics as production
 from shared.music_identity import fold_music_text
 
 PROVIDERS = ("lrclib", "lrc_red", "better_ttml", "better_qq", "better_kugou", "unison", "bini_legacy")
@@ -427,7 +427,7 @@ def run(args):
     # measures LRCLIB alone, as in the archived run, and lrc.red is its own route.
     production._lrc_red_lookup = lambda *args, **kwargs: None
     production._netease_lookup = lambda *args, **kwargs: None
-    logging.getLogger("shared.lyrics").setLevel(logging.CRITICAL)
+    logging.getLogger("shared.main.lyrics").setLevel(logging.CRITICAL)
     config = {"sample_sha256": digest(Path(args.sample).read_text()), "providers": list(PROVIDERS),
               "interval_sec": args.interval, "timeout_sec": args.timeout, "workers": args.workers,
               "max_response_bytes": MAX_BODY, "max_generic_attempts": 2, "seed": manifest["seed"]}

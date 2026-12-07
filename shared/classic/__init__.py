@@ -10,10 +10,10 @@ from shared.classic.library import close_classic_library_stores
 from shared.classic.traces import trace_log_path
 
 
-def _classic_blueprint():
+def _classic_blueprints():
     from shared.classic.routes import classic_bp
 
-    return classic_bp
+    return [classic_bp]
 
 
 def _classic_data_paths() -> list[Path]:
@@ -35,8 +35,12 @@ def register_classic_component() -> components.ComponentSpec:
             required=False,
             web_path="/classic/",
             api_prefix="/api/classic",
-            blueprint_factory=_classic_blueprint,
+            blueprints=_classic_blueprints,
             data_paths_fn=_classic_data_paths,
             close_stores_fn=_close_classic_stores,
         )
     )
+
+
+#: What `shared.components.register_products` calls.
+register = register_classic_component

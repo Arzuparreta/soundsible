@@ -1,4 +1,4 @@
-import shared.catalog_search as _catalog_search
+import shared.main.catalog_search as _catalog_search
 from copy import deepcopy
 from dataclasses import replace
 from unittest.mock import Mock
@@ -7,8 +7,8 @@ import pytest
 from flask import Flask
 
 from player.library import LibraryManager
-from shared.api.routes import catalog
-from shared.catalog_reconciliation import annotate_owned_recordings, reconcile_album, recording_match
+from shared.main.routes import catalog
+from shared.main.catalog_reconciliation import annotate_owned_recordings, reconcile_album, recording_match
 from shared.database import StaleLibraryWrite, instance_db
 from shared.library_lifecycle import LibraryPersistenceError
 from shared.models import LibraryMetadata, Track

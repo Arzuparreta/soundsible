@@ -8,9 +8,9 @@ model bars are given on purpose to show which error is inherited.
 import numpy as np
 import pytest
 
-from shared.dj.analysis import _compose
-from shared.dj.structure import phrase_length
-from shared.dj_engine import plan_transition
+from shared.main.dj.analysis import _compose
+from shared.main.dj.structure import phrase_length
+from shared.main.dj_engine import plan_transition
 from test_dj_metre import metric_signal, model_events
 
 RATE = 11025

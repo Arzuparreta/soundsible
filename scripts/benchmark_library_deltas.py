@@ -63,11 +63,11 @@ def main():
     args = parser.parse_args()
     if args.repeats < 1 or any(size < 1 for size in args.sizes):
         parser.error('positive sizes and repeats required')
-    spec = importlib.util.spec_from_file_location('benchmark_delta_route', ROOT / 'shared/api/routes/library.py')
+    spec = importlib.util.spec_from_file_location('benchmark_delta_route', ROOT / 'shared/main/routes/library.py')
     route = importlib.util.module_from_spec(spec)
     if args.reference:
         source = subprocess.check_output(
-            ['git', 'show', f'{args.reference}:shared/api/routes/library.py'], cwd=ROOT, text=True)
+            ['git', 'show', f'{args.reference}:shared/main/routes/library.py'], cwd=ROOT, text=True)
         exec(compile(source, spec.origin, 'exec'), route.__dict__)
     else:
         spec.loader.exec_module(route)

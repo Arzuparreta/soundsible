@@ -246,7 +246,7 @@ def test_validate_internal_session_commands_and_state_size():
 
 
 def test_bound_track_strips_unsafe_fields_and_bounds_preview(monkeypatch):
-    monkeypatch.setattr("shared.podcast_rss.assert_safe_http_url", lambda url: None)
+    monkeypatch.setattr("shared.url_utils.assert_safe_http_url", lambda url: None)
     bounded = bound_track({
         "id": "t1",
         "title": "Song",

@@ -10,10 +10,10 @@ import wave
 import numpy as np
 import pytest
 
-from shared.dj import analysis as dj_analysis
-from shared.dj import features as dj_features
-from shared.dj import store as dj_store
-from shared import dj_engine
+from shared.main.dj import analysis as dj_analysis
+from shared.main.dj import features as dj_features
+from shared.main.dj import store as dj_store
+from shared.main import dj_engine
 
 RATE = 11025
 # Hall reverberation: RT60 2 s, reverberant level 6 dB under the direct sound.

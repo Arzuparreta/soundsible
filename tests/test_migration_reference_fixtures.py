@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from shared.migration.match import match_sources_to_library, migration_stats
-from shared.migration.models import SourceTrack
-from shared.migration.parsers import parse_export
+from shared.main.migration.match import match_sources_to_library, migration_stats
+from shared.main.migration.models import SourceTrack
+from shared.main.migration.parsers import parse_export
 from shared.models import Track
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "migration"
@@ -47,7 +47,7 @@ def _scenario_sources(sc: dict, base: Path) -> list[SourceTrack]:
 
 def test_manifest_version_matches_match_module():
     """Fail fast if weights/thresholds drift without updating the manifest."""
-    from shared.migration import match as match_mod
+    from shared.main.migration import match as match_mod
 
     manifest = _load_json(MANIFEST)
     me = manifest.get("match_engine", {})

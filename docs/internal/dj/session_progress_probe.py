@@ -21,8 +21,8 @@ import sys
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from shared.dj.contracts import ANALYSER_VERSION, fallback_analysis
-from shared.dj.transitions import plan_transition
+from shared.main.dj.contracts import ANALYSER_VERSION, fallback_analysis
+from shared.main.dj.transitions import plan_transition
 
 
 def average(values):
@@ -286,7 +286,7 @@ def main():
     }
     result['source_sha256'] = {str(path.relative_to(Path(__file__).resolve().parents[3])):
                                hashlib.sha256(path.read_bytes()).hexdigest()
-                               for path in [Path(__file__).resolve(), *sorted((Path(__file__).resolve().parents[3] / 'shared/dj').glob('*.py'))]}
+                               for path in [Path(__file__).resolve(), *sorted((Path(__file__).resolve().parents[3] / 'shared/main/dj').glob('*.py'))]}
     args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + '\n')
     print(f'Wrote {args.output}; {len(runs)} delivery runs, {len(result["plans"]["paired_sessions"])} paired planner sessions')
 

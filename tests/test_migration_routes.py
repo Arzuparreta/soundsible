@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from flask import Flask
 
-from shared.api.routes.migration import migration_bp
+from shared.main.routes.migration import migration_bp
 from shared.api.routes.playback import playback_bp
 from shared.database import DatabaseManager, instance_db
 from shared.hardening import SCOPE_LIBRARY_READ, SCOPE_LIBRARY_WRITE, SCOPE_PLAYBACK_CONTROL
@@ -144,7 +144,7 @@ def test_migration_preview_happy_path(tmp_path):
         }
     }
 
-    with patch("shared.api.routes.migration._loaded_library", return_value=mock_lib):
+    with patch("shared.main.routes.migration._loaded_library", return_value=mock_lib):
         res = client.post(
             "/api/migration/preview",
             json={"format": "spotify_json", "text": json.dumps(export)},
@@ -172,7 +172,7 @@ def test_migration_import_playlist_writes_metadata(tmp_path):
     mock_lib.metadata = meta
     mock_lib.refresh_if_stale = MagicMock()
 
-    with patch("shared.api.routes.migration._loaded_library", return_value=mock_lib):
+    with patch("shared.main.routes.migration._loaded_library", return_value=mock_lib):
         with patch("shared.realtime.socketio") as sio:
             res = client.post(
                 "/api/migration/import-playlist",
@@ -204,7 +204,7 @@ def test_migration_import_playlist_logs_batch_id(tmp_path):
 
     bid = "batch-test-uuid"
 
-    with patch("shared.api.routes.migration._loaded_library", return_value=mock_lib):
+    with patch("shared.main.routes.migration._loaded_library", return_value=mock_lib):
         with patch("shared.realtime.socketio"):
             res = client.post(
                 "/api/migration/import-playlist",

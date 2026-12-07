@@ -199,7 +199,7 @@ def test_remote_play_relays_portable_elements_without_library_files(tmp_path, mo
     _make_runtime(tmp_path)
     delivered = _patch_api(monkeypatch)
     # URL DNS safety is tested in the podcast suite; this fixture never accesses the network.
-    monkeypatch.setattr("shared.podcast_rss.assert_safe_http_url", lambda url: None)
+    monkeypatch.setattr("shared.url_utils.assert_safe_http_url", lambda url: None)
     response = _make_app().test_client().post("/api/playback/remote-command", json={
         "device_id": "ios-car-client", "command": "play", "track_id": track["id"], "track": track,
     })
@@ -288,7 +288,7 @@ def test_remote_podcast_uses_the_existing_enclosure_safety_gate(tmp_path, monkey
     def refuse(url):
         raise ValueError("Unsafe enclosure URL")
 
-    monkeypatch.setattr("shared.podcast_rss.assert_safe_http_url", refuse)
+    monkeypatch.setattr("shared.url_utils.assert_safe_http_url", refuse)
     response = _make_app().test_client().post("/api/playback/remote-command", json={
         "device_id": "ios-car-client", "command": "play",
         "track": {"id": "episode", "source": "preview", "media_kind": "podcast_episode", "podcast_enclosure_url": "http://127.0.0.1/private"},

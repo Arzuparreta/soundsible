@@ -15,10 +15,10 @@ from xml.etree import ElementTree as ET
 
 from flask import Flask
 
-from shared.api.routes.subsonic import subsonic_bp
+from shared.main.routes.subsonic import subsonic_bp
 from shared.database import DatabaseManager
 from shared.models import LibraryMetadata, Track
-from shared.subsonic import credentials
+from shared.main.subsonic import credentials
 from shared.users import create_user
 
 XML_NS = "{http://subsonic.org/restapi}"

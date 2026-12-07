@@ -352,11 +352,11 @@ technique is decided per pair. The server ignores the field from old clients.
 
 | Part | File |
 | --- | --- |
-| Public entry (re-exports, no state of its own) | `shared/dj_engine.py` |
-| Contracts, storage, analysis, structure, timing rules, transitions and routes | `shared/dj/`; dependency map in [ARCHITECTURE](ARCHITECTURE.md) |
-| Beat and downbeat model (Beat This! on ONNX Runtime, DBN in NumPy) and its weights | `shared/dj/beat_model.py`, `shared/dj/dbn.py`, `shared/dj/weights.py`; notices in `shared/dj/third_party/` |
-| Admission of bridges from the measured set | `shared/dj_pool.py` |
-| Endpoints `dj-plan`, `dj-place`, `dj-repair`, `dj-transition` | `shared/api/routes/auto_mode.py` |
+| Public entry (re-exports, no state of its own) | `shared/main/dj_engine.py` |
+| Contracts, storage, analysis, structure, timing rules, transitions and routes | `shared/main/dj/`; dependency map in [ARCHITECTURE](ARCHITECTURE.md) |
+| Beat and downbeat model (Beat This! on ONNX Runtime, DBN in NumPy) and its weights | `shared/main/dj/beat_model.py`, `shared/main/dj/dbn.py`, `shared/main/dj/weights.py`; notices in `shared/main/dj/third_party/` |
+| Admission of bridges from the measured set | `shared/main/dj_pool.py` |
+| Endpoints `dj-plan`, `dj-place`, `dj-repair`, `dj-transition` | `shared/main/routes/auto_mode.py` |
 | When and how each transition is launched (browser) | `ui_web/src/stores/dj.ts` |
 | Execution of the mix with two players | `ui_web/src/lib/audio/mixer.ts` |
 | Filter and echo nodes | `ui_web/src/lib/audio/graph.ts` |
@@ -390,7 +390,7 @@ technique is decided per pair. The server ignores the field from old clients.
    their position. Bridges can only be inserted with the whole set and the seed measured,
    without removing original destinations (P5). A session without a seed opens
    from the most recent source, according to the shuffle.
-4. **Transition of each pair** (`plan_transition`, `shared/dj/transitions.py`), with automatic
+4. **Transition of each pair** (`plan_transition`, `shared/main/dj/transitions.py`), with automatic
    technique selection (P7), common to all endpoints.
 5. **Execution** in the browser (`stores/dj.ts`, `mixer.ts`).
 
@@ -591,7 +591,7 @@ with abstentions are added, and the clients receive the explicit meter. The
 for old plans; [P12](P12.md) documents the current operation and real
 errors. The evaluation figures of #377 are historical.
 
-- `shared/dj_engine.py`, section *Rhythm*: its own STFT (window 1024, step 128
+- `shared/main/dj_engine.py`, section *Rhythm*: its own STFT (window 1024, step 128
   = 11.6 ms) with logarithmic flux in 24 bands; tempo by autocorrelation with
   support at 2 and 4 beats and an interpolated peak; beat tracker by dynamic
   programming (Ellis 2007, vectorised by blocks); fit of a line by
@@ -875,7 +875,7 @@ choice of the first song by energy and the `energy or 0.5` changes
 **Status: closed in #385.** `ANALYSER_VERSION` 6. `energy` and `loudness_db`
 disappear from the analysis; in their place:
 
-- `note_rate` (notes/s). `_note_onsets` in `shared/dj_engine.py`, section
+- `note_rate` (notes/s). `_note_onsets` in `shared/main/dj_engine.py`, section
   *Notes*: spectral flux in the style of SuperFlux (Böck and Widmer, 2013). Window
   of 512 samples (46 ms) and step 128 (11.6 ms) at 11025 Hz; quarter-tone
   bands from 40 Hz to 5 kHz (below ~400 Hz each bin is a band);
@@ -1022,7 +1022,7 @@ except in the state of the cache.
   because the jobs belong to current sessions. Its module and the tests
   of that abandoned behaviour were removed in the
   [legacy code cleanup](../audits/2026-11-03-unused-code.md).
-- **Measured bridges.** `shared/dj_pool.py`: only if the seed and **the whole**
+- **Measured bridges.** `shared/main/dj_pool.py`: only if the seed and **the whole**
   set are analysed. A cold candidate blocks the insertion, even if
   another, already downloaded one would serve as a bridge. At most one bridge per segment is accepted,
   without repeating it or removing destinations, when it replaces a transition without
@@ -1486,7 +1486,7 @@ Map, units, dependencies, policies and reproducible evidence in
 `2ca8ccf2`; the P12-a comparison and the P12-b integration were merged in #395;
 P13 was closed afterwards.
 
-- `shared/dj_engine.py` remains as the public facade. `shared/dj/` separates models,
+- `shared/main/dj_engine.py` remains as the public facade. `shared/main/dj/` separates models,
   storage/acquisition, rhythm, per-window measurements, composition, structure,
   timing rules, transitions and routes. SQLite and the jobs have a single
   owner. The pure modules do not load storage or Flask.
@@ -1560,7 +1560,7 @@ or recalibration; it did not depend on this branch.
 
 ### Scope
 
-The starting diagnosis: `shared/dj_engine.py` gathered about 1800 lines of SQLite, background
+The starting diagnosis: `shared/main/dj_engine.py` gathered about 1800 lines of SQLite, background
 jobs, FFmpeg, DSP, analysis composition, planning and routes. In addition,
 `auto_mode.py` orchestrates sources and endpoints, and the clients own execution
 guards. Define modules with these responsibilities; the names and the

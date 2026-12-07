@@ -220,7 +220,7 @@ def test_scanned_path_must_stay_inside_registered_root(tmp_path, monkeypatch):
 def test_scan_http_contract_starts_and_polls_same_user(tmp_path, monkeypatch):
     from flask import Flask
     from shared.api.library_scan import library_scan_service
-    from shared.api.routes import library as routes
+    from shared.main.routes import library as routes
 
     music = tmp_path / "music"
     music.mkdir()

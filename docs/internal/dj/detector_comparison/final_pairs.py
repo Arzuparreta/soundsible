@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 
 from docs.internal.dj.detector_comparison.integrated_probe import digest, provenance
-from shared.dj.timing import BEATMATCH_TECHNIQUES, beatmatch_fits
-from shared.dj.transitions import plan_transition
+from shared.main.dj.timing import BEATMATCH_TECHNIQUES, beatmatch_fits
+from shared.main.dj.transitions import plan_transition
 
 
 def bar_cue_match(case, cue, tolerance):
@@ -46,7 +46,7 @@ def audit(report):
         if current[key] != measured[key]:
             raise ValueError(f'Analysis provenance differs: {key}')
     for name, digest_ in current['source_sha256'].items():
-        if name.startswith('shared/dj/') and measured['source_sha256'].get(name) != digest_:
+        if name.startswith('shared/main/dj/') and measured['source_sha256'].get(name) != digest_:
             raise ValueError(f'Analysis source differs: {name}')
     plans = []
     for outgoing in rows:

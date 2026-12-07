@@ -1,7 +1,9 @@
 """
-YouTube URL helpers for Soundsible.
+URL helpers for Soundsible: YouTube links, and the check every outbound fetch
+of a user-supplied URL goes through.
 """
 
+import ipaddress
 from typing import Optional
 from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
 
@@ -60,3 +62,24 @@ def validate_youtube_video_id(video_id: str) -> bool:
     if not video_id or len(video_id) != 11:
         return False
     return all(c.isalnum() or c in '-_' for c in video_id)
+
+
+def assert_safe_http_url(url: str) -> None:
+    """Reject obvious SSRF targets for RSS/enclosure fetches."""
+    if not url or not isinstance(url, str):
+        raise ValueError("Invalid URL")
+    u = url.strip()
+    parsed = urlparse(u)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError("Only http(s) URLs are allowed")
+    host = (parsed.hostname or "").lower()
+    if not host:
+        raise ValueError("Missing host")
+    if host in ("localhost", "127.0.0.1", "::1", "0.0.0.0"):
+        raise ValueError("Host not allowed")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return
+    if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+        raise ValueError("Host not allowed")

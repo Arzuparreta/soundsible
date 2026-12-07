@@ -15,7 +15,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-ROUTES = "shared.api.routes"
+#: The base engine's route modules and Soundsible's (`shared/main/routes/`).
+#: Both are part of the application: they are what it mounts.
+ROUTE_PACKAGES = ("shared.api.routes", "shared.main.routes")
 
 #: Starting the engine is the one reason to import the application.
 ENTRY_POINTS = {
@@ -83,7 +85,7 @@ def _is_api_package(module, name):
 
 
 def _application_imports(rel: str, source: str) -> list[str]:
-    if rel.startswith("shared/api/"):
+    if rel.startswith(("shared/api/", "shared/main/routes/")):
         return []
     allowed = ENTRY_POINTS.get(rel, set())
     return [
@@ -108,18 +110,19 @@ def _borrowed_privates(rel: str, source: str) -> list[str]:
     foreign = {}  # local name -> another blueprint's route module
     offenders = []
     for line, module, name, bound in _imports(rel, tree):
-        if module == ROUTES and name:
-            target, imported = name, None  # from shared.api.routes import catalog [as c]
-        elif module.startswith(ROUTES + ".") and name is None:
-            target, imported = module.split(".")[3], None  # import shared.api.routes.catalog [as c]
-        elif module.startswith(ROUTES + "."):
-            target, imported = module.split(".")[3], name  # from shared.api.routes.catalog import x
-        else:
+        package = next((p for p in ROUTE_PACKAGES if module == p or module.startswith(p + ".")), None)
+        if package is None:
             continue
+        if module == package and name:
+            target, imported = name, None  # from shared.main.routes import catalog [as c]
+        elif name is None:
+            target, imported = module[len(package) + 1:], None  # import shared.main.routes.catalog [as c]
+        else:
+            target, imported = module[len(package) + 1:], name  # from shared.main.routes.catalog import x
         if _blueprint_of(target) == _blueprint_of(stem):
             continue
         if imported is None:
-            # Bare `import shared.api.routes.catalog` binds `shared`; its
+            # Bare `import shared.main.routes.catalog` binds `shared`; its
             # dotted uses are checked below instead.
             if bound != "shared":
                 foreign[bound] = target
@@ -131,7 +134,7 @@ def _borrowed_privates(rel: str, source: str) -> list[str]:
         owner = _dotted(node.value)
         if owner in foreign:
             offenders.append(f"{rel}:{node.lineno} uses {foreign[owner]}.{node.attr}")
-        elif owner and owner.startswith(ROUTES + ".") and owner.count(".") == 3:
+        elif owner and owner.startswith(ROUTE_PACKAGES) and owner.count(".") == 3:
             target = owner.split(".")[3]
             if _blueprint_of(target) != _blueprint_of(stem):
                 offenders.append(f"{rel}:{node.lineno} uses {target}.{node.attr}")
@@ -148,7 +151,8 @@ def test_only_entry_points_import_the_application():
 
 def test_blueprints_do_not_borrow_each_others_private_helpers():
     offenders = []
-    for path in sorted((ROOT / "shared" / "api" / "routes").glob("*.py")):
+    for path in [*sorted((ROOT / "shared" / "api" / "routes").glob("*.py")),
+                 *sorted((ROOT / "shared" / "main" / "routes").glob("*.py"))]:
         offenders += _borrowed_privates(path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8"))
     assert offenders == []
 
@@ -159,7 +163,7 @@ def test_blueprints_do_not_borrow_each_others_private_helpers():
     ("shared/loudness/service.py", "from shared import api"),
     ("shared/library_scan.py", "from .api import app"),
     ("shared/library_scan.py", "from . import api"),
-    ("shared/dj/session.py", "from ..api.routes.auto_mode import x"),
+    ("shared/dj_session.py", "from .api.routes.playback import x"),
     ("run.py", "from shared.api import socketio"),
 ])
 def test_the_application_guard_sees_every_spelling(rel, source):
@@ -167,18 +171,19 @@ def test_the_application_guard_sees_every_spelling(rel, source):
 
 
 @pytest.mark.parametrize("source", [
-    "from shared.api.routes.catalog import _helper",
+    "from shared.main.routes.catalog import _helper",
     "from .catalog import _helper",
     "from . import catalog\ncatalog._helper()",
-    "from shared.api.routes import catalog\ncatalog._helper()",
-    "import shared.api.routes.catalog as c\nc._helper()",
+    "from shared.main.routes import catalog\ncatalog._helper()",
+    "import shared.main.routes.catalog as c\nc._helper()",
     "from . import catalog as c\nc._helper()",
-    "from shared.api.routes import catalog as c\nc._helper()",
-    "import shared.api.routes.catalog\nshared.api.routes.catalog._helper()",
+    "from shared.main.routes import catalog as c\nc._helper()",
+    "import shared.main.routes.catalog\nshared.main.routes.catalog._helper()",
+    "from shared.api.routes.playback import _helper",
 ])
 def test_the_blueprint_guard_sees_every_spelling(source):
-    assert _borrowed_privates("shared/api/routes/library.py", source)
+    assert _borrowed_privates("shared/main/routes/library.py", source)
 
 
 def test_the_blueprint_guard_allows_one_blueprints_own_files():
-    assert _borrowed_privates("shared/api/routes/discovery.py", "from .auto_mode import _helper") == []
+    assert _borrowed_privates("shared/main/routes/discovery.py", "from .auto_mode import _helper") == []

@@ -106,7 +106,7 @@ def account_fixture(root, count):
 def fixture(root, count):
     from scripts.benchmark_library_export import library
     from shared.downloader.service import Downloader
-    from shared.api.routes import library as route
+    from shared.main.routes import library as route
     from flask import Flask
     manager, runtime = account_fixture(root, count)
     pool = Downloader.__new__(Downloader)
@@ -126,7 +126,7 @@ def fixture(root, count):
 def run(args, groups, output):
     from shared.user_context import user_context
     from shared.database import reset_database_managers
-    from shared.api.routes import library as route
+    from shared.main.routes import library as route
     from shared.api.library_revision import validators
     from shared.loudness.store import reset_connections
     from shared.models import LibraryMetadata

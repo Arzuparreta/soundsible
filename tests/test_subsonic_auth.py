@@ -7,8 +7,8 @@ import stat
 
 import pytest
 
-from shared.subsonic import credentials
-from shared.subsonic.envelope import (
+from shared.main.subsonic import credentials
+from shared.main.subsonic.envelope import (
     ERR_BAD_API_KEY,
     ERR_BAD_CREDENTIALS,
     ERR_CONFLICTING_AUTH,
@@ -176,7 +176,7 @@ def test_no_endpoint_answers_without_credentials(tmp_path, monkeypatch, method):
 
 
 def test_repeated_failures_are_eventually_told_to_wait(tmp_path, monkeypatch):
-    from shared.api.routes.subsonic import FAILED_AUTH_LIMIT
+    from shared.main.routes.subsonic import FAILED_AUTH_LIMIT
 
     harness = build(tmp_path, monkeypatch, [track("t1")])
     for _ in range(FAILED_AUTH_LIMIT + 1):
@@ -187,7 +187,7 @@ def test_repeated_failures_are_eventually_told_to_wait(tmp_path, monkeypatch):
 
 def test_a_client_browsing_correctly_is_never_rated(tmp_path, monkeypatch):
     """Every call carries credentials; counting successes would lock out real use."""
-    from shared.api.routes.subsonic import FAILED_AUTH_LIMIT
+    from shared.main.routes.subsonic import FAILED_AUTH_LIMIT
 
     harness = build(tmp_path, monkeypatch, [track("t1")])
     for _ in range(FAILED_AUTH_LIMIT * 3):

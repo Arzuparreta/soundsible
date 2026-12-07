@@ -63,7 +63,7 @@ def test_failed_commit_keeps_audio_and_restores_memory(tmp_path, monkeypatch):
 
 def test_removal_contract_keeps_similar_uploads_and_playlist_occurrences(tmp_path, monkeypatch):
     from flask import Flask
-    from shared.api.routes import car, library as routes
+    from shared.main.routes import car, library as routes
 
     provider, audio = provider_at(tmp_path / 'pool')
     lib = library('alice', provider)

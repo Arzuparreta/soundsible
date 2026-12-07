@@ -53,10 +53,10 @@ def child(args):
         configure_runtime(RuntimeConfig.default())
         from shared.user_context import bind_user
         bind_user('queue-benchmark')
-        from shared import dj_engine as engine, music_candidates
-        from shared.dj import planning, store as analysis_store
-        from shared.api.routes import auto_mode  # noqa: F401  # registers the DJ routes
-        from shared.api.routes.discovery_bp import discovery_bp
+        from shared.main import dj_engine as engine, music_candidates
+        from shared.main.dj import planning, store as analysis_store
+        from shared.main.routes import auto_mode  # noqa: F401  # registers the DJ routes
+        from shared.main.routes.discovery_bp import discovery_bp
         from flask import Flask
         from scripts.benchmark_dj_analysis import synthetic_pcm
         from scripts.resource_sample import counters

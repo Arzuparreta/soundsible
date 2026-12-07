@@ -10,7 +10,7 @@ rather than measure milliseconds.
 
 import pytest
 
-import shared.discovery_intelligence as di
+import shared.main.discovery_intelligence as di
 from shared import request_scope
 from shared.models import LibraryMetadata, Track
 

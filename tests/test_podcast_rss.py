@@ -1,8 +1,8 @@
 import feedparser
 import pytest
 
-from shared import podcast_rss
-from shared.podcast_rss import check_feed, fetch_feed_body, parse_feed, parse_feed_episodes, parse_feed_image
+from shared.main import podcast_rss
+from shared.main.podcast_rss import check_feed, fetch_feed_body, parse_feed, parse_feed_episodes, parse_feed_image
 
 
 def _feed(channel_extra: str = "", items: str = "") -> bytes:

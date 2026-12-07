@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import importlib
 import json
 import logging
 import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Mapping, Optional
+from typing import Any, Callable, Mapping, Optional, Sequence
 
 from shared.atomic_file import publish, text_pieces
 from shared.runtime import get_config_dir, get_data_dir, get_log_dir
@@ -39,6 +40,12 @@ _COMPONENT_ALIASES = {
     "classic": CLASSIC_COMPONENT,
     CLASSIC_COMPONENT: CLASSIC_COMPONENT,
 }
+#: Where each product lives. The base imports a product only by this name, and
+#: only when it is present: a station without Classic still starts.
+PRODUCT_MODULES = {
+    MAIN_COMPONENT: "shared.main",
+    CLASSIC_COMPONENT: "shared.classic",
+}
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _COMPONENTS_FILENAME = "components.json"
 
@@ -53,7 +60,8 @@ class ComponentSpec:
     required: bool = False
     web_path: Optional[str] = None
     api_prefix: Optional[str] = None
-    blueprint_factory: Optional[Callable[[], Any]] = None
+    #: The Flask blueprints the product serves, mounted by `mount_registered_blueprints`.
+    blueprints: Optional[Callable[[], Sequence[Any]]] = None
     data_paths_fn: Optional[Callable[[], list[Path]]] = None
     close_stores_fn: Optional[Callable[[], None]] = None
     on_start: Optional[Callable[[], None]] = None
@@ -402,17 +410,52 @@ def delete_component_data(component_id: str) -> dict[str, Any]:
     }
 
 
+def register_products() -> list[str]:
+    """Import every product that is present and let it register its component."""
+    registered: list[str] = []
+    for component_id, module_name in PRODUCT_MODULES.items():
+        try:
+            module = importlib.import_module(module_name)
+        except ModuleNotFoundError as exc:
+            if exc.name != module_name:
+                raise
+            logger.info("Components: %s is not part of this installation", component_id)
+            continue
+        module.register()
+        registered.append(component_id)
+    return registered
+
+
 def mount_registered_blueprints(app: Any) -> list[str]:
     """Mount blueprints declared by registered first-party components."""
     mounted: list[str] = []
     for spec in list_registered_components():
-        if spec.blueprint_factory is None:
+        if spec.blueprints is None:
             continue
-        bp = spec.blueprint_factory()
-        if bp is not None and bp.name not in app.blueprints:
-            app.register_blueprint(bp)
-            mounted.append(bp.name)
+        for bp in spec.blueprints():
+            if bp.name not in app.blueprints:
+                app.register_blueprint(bp)
+                mounted.append(bp.name)
     return mounted
+
+
+def start_registered_components() -> None:
+    """Run each registered component's start hook; one failing does not stop the others."""
+    for spec in list_registered_components():
+        if spec.on_start is not None:
+            try:
+                spec.on_start()
+            except Exception:
+                logger.exception("Components: %s failed to start", spec.id)
+
+
+def stop_registered_components() -> None:
+    for spec in reversed(list_registered_components()):
+        if spec.on_stop is not None:
+            try:
+                spec.on_stop()
+            except Exception:
+                logger.exception("Components: %s failed to stop", spec.id)
 
 
 def verify_component_sha256(file_path: Path, expected_hex: str) -> bool:

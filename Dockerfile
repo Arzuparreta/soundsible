@@ -29,7 +29,7 @@ FROM --platform=$BUILDPLATFORM python:3.13-slim-trixie AS dj-model
 
 WORKDIR /build
 COPY scripts/fetch_dj_model.py scripts/
-COPY shared/dj/weights.py shared/dj/
+COPY shared/main/dj/weights.py shared/main/dj/
 RUN python scripts/fetch_dj_model.py --output /build/models/beat_this-final0.onnx
 
 

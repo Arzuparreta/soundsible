@@ -19,7 +19,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from shared.dj_engine import analyse_audio, analysis_identity
+from shared.main.dj_engine import analyse_audio, analysis_identity
 from shared.runtime import RuntimeConfig, configure_runtime
 
 
@@ -60,7 +60,7 @@ def main():
                     from unittest.mock import patch
                     # Time the synchronous analysis below, without the normal
                     # commit hook racing that same measurement in a worker.
-                    with patch('shared.dj_engine.request_analysis'):
+                    with patch('shared.main.dj_engine.request_analysis'):
                         cached, _ = preview_cache.acquire_cached(path.stem, resolve, refresh_resolver=refresh)
                 except Exception as exc:
                     results.append({'acquisition_error': type(exc).__name__, 'wall_s': time.perf_counter() - started})

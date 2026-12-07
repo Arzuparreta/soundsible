@@ -217,7 +217,7 @@ def test_unsaving_after_the_last_file_leaves_is_independent_of_historical_file_k
 
 def test_catalog_references_are_current_account_annotations_not_provider_cache(tmp_path, monkeypatch):
     from flask import Flask, jsonify
-    from shared.api.routes.catalog import collection_references
+    from shared.main.routes.catalog import collection_references
     from shared.user_context import current_user_id, user_context
     from shared import database
 
@@ -247,7 +247,7 @@ def test_catalog_references_are_current_account_annotations_not_provider_cache(t
 def test_car_playlist_uses_stable_rows_and_separate_audio_sources(tmp_path, monkeypatch):
     from flask import Flask
     from types import SimpleNamespace
-    from shared.api.routes import car
+    from shared.main.routes import car
     db = DatabaseManager(str(tmp_path / 'library.db'))
     metadata = library()
     entry = {'keys': [f'yt:{VIDEO}'], 'title': 'Autorretrato', 'artist': 'Extremoduro'}
@@ -301,7 +301,7 @@ def test_saved_source_repair_keeps_history_for_already_prepared_audio():
 def test_car_radio_offers_one_seed_for_an_item_with_several_acquired_sources(tmp_path, monkeypatch):
     from flask import Flask
     from types import SimpleNamespace
-    from shared.api.routes import car
+    from shared.main.routes import car
     db = DatabaseManager(str(tmp_path / 'library.db'))
     metadata = library(file('first-source'))
     db.replace_library(metadata)

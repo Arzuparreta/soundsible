@@ -318,7 +318,7 @@
           ]
         }
       },
-      "description": "The client view of a song's measurement (`shared.dj.contracts.analysis_summary`): the\nfields both clients read, plus any other scalar the analyser adds. Grids stay on the server."
+      "description": "The client view of a song's measurement (`shared.main.dj.contracts.analysis_summary`): the\nfields both clients read, plus any other scalar the analyser adds. Grids stay on the server."
     },
     "ListeningPlanItem": {
       "type": "object",

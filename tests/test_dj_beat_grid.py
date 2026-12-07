@@ -9,9 +9,9 @@ import wave
 import numpy as np
 import pytest
 
-from shared.dj import store as dj_store
-from shared.dj import timing as dj_timing
-from shared.dj_engine import analyse_audio, plan_transition
+from shared.main.dj import store as dj_store
+from shared.main.dj import timing as dj_timing
+from shared.main.dj_engine import analyse_audio, plan_transition
 
 RATE = 22050
 CHORDS = ((0, 4, 7), (9, 0, 4), (5, 9, 0), (7, 11, 2))

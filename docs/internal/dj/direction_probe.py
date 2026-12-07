@@ -19,9 +19,9 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from shared.dj import timing  # noqa: E402
-from shared.dj.contracts import ANALYSER_VERSION  # noqa: E402
-from shared.dj.transitions import plan_transition  # noqa: E402
+from shared.main.dj import timing  # noqa: E402
+from shared.main.dj.contracts import ANALYSER_VERSION  # noqa: E402
+from shared.main.dj.transitions import plan_transition  # noqa: E402
 
 HELD = {'bass_swap', 'filter_blend', 'long_blend'}
 DEGRADED = {'mix.rate_fallback', 'mix.execution_fallback', 'mix.signal_fallback', 'mix.suspended'}

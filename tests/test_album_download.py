@@ -3,16 +3,16 @@ runs through the import machinery, and what arrives is filed on the record."""
 
 from __future__ import annotations
 
-import shared.catalog_search as _catalog_search
+import shared.main.catalog_search as _catalog_search
 from unittest.mock import MagicMock
 
 import pytest
 
 from player.favourites_manager import FavouritesManager
-from shared.migration import collections
-from shared.migration.models import MigrationManifest, SourceTrack
-from shared.migration.service import MigrationRunner
-from shared.migration.store import MigrationStore
+from shared.main.migration import collections
+from shared.main.migration.models import MigrationManifest, SourceTrack
+from shared.main.migration.service import MigrationRunner
+from shared.main.migration.store import MigrationStore
 from shared.models import LibraryMetadata, Track
 from tests.conftest import TEST_USER_ID
 from shared import user_cores
@@ -86,7 +86,7 @@ def test_taking_many_out_keeps_hearts_and_files(manager):
 
 def test_the_batch_route_saves_and_never_flips(monkeypatch):
     from shared.api import app
-    from shared.api.routes import library
+    from shared.main.routes import library
 
     resolved = []
     monkeypatch.setattr(library, "_schedule_favourite_resolve", lambda entry: resolved.append(entry["keys"][0]))
@@ -134,7 +134,7 @@ def test_download_skips_what_is_held_reopens_an_open_job_resumes_a_stopped_one_a
     tmp_path, monkeypatch,
 ):
     started = []
-    monkeypatch.setattr("shared.migration.service.start_migration_job", lambda job_id, user_id: started.append(job_id))
+    monkeypatch.setattr("shared.main.migration.service.start_migration_job", lambda job_id, user_id: started.append(job_id))
     store = MigrationStore(tmp_path / "jobs.sqlite3")
     manifest = collections.album_manifest("302127", PROFILE)
     library = [_library_track("held-1", "One More Time")]
@@ -197,11 +197,11 @@ def test_the_runner_files_the_download_on_the_record_and_joins_the_saved_song(tm
 
 def test_the_album_routes_download_from_the_catalog_and_report_progress(monkeypatch):
     from shared.api import app
-    from shared.api.routes import catalog
+    from shared.main.routes import catalog
 
     monkeypatch.setattr(catalog, "_deezer_album_profile", lambda deezer_id: PROFILE)
     monkeypatch.setattr(_catalog_search, "library_tracks", lambda: [])
-    monkeypatch.setattr("shared.migration.service.start_migration_job", MagicMock())
+    monkeypatch.setattr("shared.main.migration.service.start_migration_job", MagicMock())
     app.config["TESTING"] = True
     client = app.test_client()
 

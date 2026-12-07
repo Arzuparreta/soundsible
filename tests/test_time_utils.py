@@ -20,7 +20,7 @@ def test_utc_naive_is_timezone_unaware():
 
 # ── Shared text helpers ──────────────────────────────────────────────────────
 # `collapse_text` / `normalize_text` / `identity_key` replaced byte-identical
-# copies in routes/catalog.py, routes/discovery.py and shared/migration/.
+# copies in routes/catalog.py, routes/discovery.py and shared/main/migration/.
 
 from shared.text_utils import (
     collapse_text,

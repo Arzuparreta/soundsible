@@ -26,7 +26,7 @@ internal class ProgramDjSession(private val context: Context, private val genera
         /** Playout the outgoing deck holds its final speed before the blend is armed on it. */
         const val RAMP_SETTLE_US = 1000000L
         // Outgoing media seconds of a ramp when the plan sends none (the
-        // deck is still returning from the last blend): shared/dj/timing.py.
+        // deck is still returning from the last blend): shared/main/dj/timing.py.
         private const val DEFAULT_RAMP_LEAD_US = 15000000L
         private const val DEFAULT_RAMP_US = 8000000L
     }

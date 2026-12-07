@@ -87,7 +87,7 @@ def test_backup_restores_bookmarks(isolated_runtime, tmp_path):
 
 def test_api_persists_before_notifying_and_rejects_invalid_data(isolated_runtime, monkeypatch):
     from flask import Flask
-    from shared.api.routes.library import library_bp
+    from shared.main.routes.library import library_bp
     from shared.api.errors import register_error_handlers
     import shared.realtime
     import shared.hardening

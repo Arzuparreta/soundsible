@@ -75,7 +75,7 @@ All events are append-only JSON lines. Common fields: `v`, `event`, `ts` (Unix s
 | `migration_import_apply` | Playlist import committed | `playlist_name`, `track_count` | **Implemented** |
 | `migration_row_decision` | User confirms/rejects a row (future repair UX) | `batch_id`, `source_index`, `decision`, optional `track_id` | **Implemented** (`POST /api/migration/row-decision`) |
 
-**Confidence policy (implementation):** Matching uses a confirm band **0.90–0.95** and silent **auto** only at **≥0.95** (`shared/migration/match.py`). The Premium Quality Contract states auto-accept at **≥0.90** with explicit confirmation below that; the code is **stricter** on silent auto. Align copy and contract in a future sign-off pass if product wants 0.90 silent auto.
+**Confidence policy (implementation):** Matching uses a confirm band **0.90–0.95** and silent **auto** only at **≥0.95** (`shared/main/migration/match.py`). The Premium Quality Contract states auto-accept at **≥0.90** with explicit confirmation below that; the code is **stricter** on silent auto. Align copy and contract in a future sign-off pass if product wants 0.90 silent auto.
 
 ### 3.3 `play-timing.jsonl` (Layer 1 instrumentation; Phase 2 gate)
 

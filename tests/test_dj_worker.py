@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from shared.dj import store, weights
-from shared.dj.worker import AnalysisFailed, AnalysisProcess
+from shared.main.dj import store, weights
+from shared.main.dj.worker import AnalysisFailed, AnalysisProcess
 
 ROOT = Path(__file__).resolve().parents[1]
 ENV = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(ROOT), os.environ.get("PYTHONPATH")]))}
@@ -65,7 +65,7 @@ def test_waiting_for_a_measurement_keeps_the_cooperative_loop_running():
         patch_process()
         import gevent
         from pathlib import Path
-        from shared.dj.worker import AnalysisProcess
+        from shared.main.dj.worker import AnalysisProcess
         ticks = []
         ticker = gevent.spawn(lambda: [ticks.append(gevent.sleep(0.02)) for _ in iter(int, 1)])
         process = AnalysisProcess({command!r})
@@ -159,7 +159,7 @@ def test_output_printed_during_a_measurement_cannot_corrupt_the_replies():
     # The real child loop, with a measurement that prints from Python and C level.
     code = textwrap.dedent('''
         import os, sys
-        from shared.dj import store, worker
+        from shared.main.dj import store, worker
         def noisy(path, *, duration_hint):
             print("stray print")
             os.write(1, b"stray fd write\\n")
@@ -176,7 +176,7 @@ def test_output_printed_during_a_measurement_cannot_corrupt_the_replies():
 
 
 def test_the_child_exits_when_the_engine_goes_away():
-    code = "from shared.dj import worker; raise SystemExit(worker.main())"
+    code = "from shared.main.dj import worker; raise SystemExit(worker.main())"
     child = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=ENV)
     child.stdin.close()
     assert child.wait(timeout=30) == 0

@@ -283,7 +283,7 @@ def test_installed_js_runtimes_are_forwarded_to_ytdlp(downloader, monkeypatch):
 def test_catalog_search_soft_deadline_does_not_block_on_stalled_provider(monkeypatch):
     import threading
     import time
-    from shared import catalog_search
+    from shared.main import catalog_search
 
     release = threading.Event()
     monkeypatch.setattr(catalog_search, "_SEARCH_PROVIDER_BUDGET_SEC", 0.15)

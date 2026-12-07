@@ -8,9 +8,9 @@ import kotlin.math.roundToLong
 
 /** Conservative transition policy from stores/dj.ts, with occurrence ownership checked first. */
 internal object ProgramDjPlan {
-    /** The players' pitch range, shared/dj/timing.py MAX_STRETCH. */
+    /** The players' pitch range, shared/main/dj/timing.py MAX_STRETCH. */
     const val MAX_STRETCH = 0.08
-    /** One quarter-percent speed step, shared/dj/timing.py RATE_STEP. */
+    /** One quarter-percent speed step, shared/main/dj/timing.py RATE_STEP. */
     const val RATE_STEP = 0.0025
     private val HELD = setOf(ProgramMixCurve.Technique.BASS_SWAP, ProgramMixCurve.Technique.FILTER_BLEND, ProgramMixCurve.Technique.LONG_BLEND)
     fun held(technique: ProgramMixCurve.Technique) = technique in HELD
@@ -107,7 +107,7 @@ internal object ProgramDjPlan {
         return (4 * (proposal?.outPeriod ?: 0.0)).takeIf { it.isFinite() && it > 0 } ?: 0.0
     }
 
-    /** Common cycles the server may send: m outgoing beats = n incoming beats (shared/dj/timing.py). */
+    /** Common cycles the server may send: m outgoing beats = n incoming beats (shared/main/dj/timing.py). */
     private val CYCLES = setOf(1 to 1, 1 to 2, 2 to 1, 2 to 3, 3 to 2, 3 to 4, 4 to 3, 1 to 3, 3 to 1, 1 to 4, 4 to 1)
 
     /**

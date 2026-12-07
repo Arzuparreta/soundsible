@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from shared.subsonic import transcode
+from shared.main.subsonic import transcode
 from tests.subsonic_support import build, track
 
 AUDIO = b"ID3" + b"\x00" * 8189  # 8 KiB, enough for a range request to be interesting
@@ -23,9 +23,9 @@ def library(tmp_path, monkeypatch):
         "shared.path_resolver.resolve_local_track_path", lambda _t: str(path), raising=False
     )
     monkeypatch.setattr(
-        "shared.api.routes.subsonic.resolve_local_track_path", lambda _t: str(path)
+        "shared.main.routes.subsonic.resolve_local_track_path", lambda _t: str(path)
     )
-    monkeypatch.setattr("shared.api.routes.subsonic.is_safe_path", lambda *a, **k: True)
+    monkeypatch.setattr("shared.main.routes.subsonic.is_safe_path", lambda *a, **k: True)
     harness.audio_path = path
     return harness
 

@@ -206,7 +206,7 @@ ONE_DECK_BPM = 126
 
 
 def shared_tempo_plan(split=True):
-    """The plan the engine sends a split client for this pair (shared/dj/timing.py)."""
+    """The plan the engine sends a split client for this pair (shared/main/dj/timing.py)."""
     in_bpm = SHARED_TEMPO["in_bpm"] if split else ONE_DECK_BPM
     out_beat, in_beat = 60 / SHARED_TEMPO["out_bpm"], 60 / in_bpm
     relation = SHARED_TEMPO["out_bpm"] / in_bpm

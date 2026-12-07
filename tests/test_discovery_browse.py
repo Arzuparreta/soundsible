@@ -2,7 +2,7 @@ from collections import Counter
 import datetime
 from types import SimpleNamespace
 
-from shared.discovery_browse import build_browse_sections
+from shared.main.discovery_browse import build_browse_sections
 from shared.providers import deezer
 
 
@@ -147,7 +147,7 @@ def test_halo_seed_ignores_hal_macron_homonym_and_keeps_memo_keys_distinct(monke
     assert "release_radar" not in sections_both
 
     # Home New Releases surfaces HALŌ's single strictly when HALŌ is in the taste profile.
-    from shared.api.routes import discovery_feed as route
+    from shared.main.routes import discovery_feed as route
     from shared.models import LibraryMetadata, Track
 
     lib = SimpleNamespace(
@@ -195,7 +195,7 @@ def test_resolve_seed_artist_skips_malformed_ids_and_combining_only_input(monkey
 
 
 def test_release_radar_sorted_newest_first_45d_window_badge_and_dedup(monkeypatch):
-    from shared.api.routes.catalog import _deezer_artist_releases
+    from shared.main.routes.catalog import _deezer_artist_releases
 
     ref_today = datetime.date(2026, 11, 22)
     album_calls = []
@@ -285,7 +285,7 @@ def test_release_radar_sorted_newest_first_45d_window_badge_and_dedup(monkeypatc
 
 
 def test_release_radar_hydrates_past_first_batch_when_catalogues_are_cold(monkeypatch):
-    from shared import discovery_browse
+    from shared.main import discovery_browse
     from shared.database import instance_db
 
     db = instance_db()
@@ -464,9 +464,9 @@ def test_release_radar_widens_window_from_sqlite_when_45d_is_sparse(monkeypatch)
 
 
 def test_release_radar_excludes_only_home_top35_profile_not_tail_artists(tmp_path, monkeypatch):
-    from shared.api.routes import discovery_feed as route
+    from shared.main.routes import discovery_feed as route
     from shared.database import instance_db
-    from shared.discovery_intelligence import emit_discovery_event
+    from shared.main.discovery_intelligence import emit_discovery_event
     from shared.models import LibraryMetadata, Track
     from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
@@ -601,7 +601,7 @@ def test_release_radar_excludes_only_home_top35_profile_not_tail_artists(tmp_pat
 def test_home_new_releases_180d_taste_profile_ignores_pins_credits_contributors_and_route(monkeypatch):
     from flask import Flask
     from player.saved_entities import set_saved
-    from shared.api.routes import discovery_feed as route
+    from shared.main.routes import discovery_feed as route
     from shared.models import LibraryMetadata, Track
 
     ref_today = datetime.date(2026, 11, 22)
@@ -720,10 +720,10 @@ def test_home_new_releases_180d_taste_profile_ignores_pins_credits_contributors_
 
 
 def test_home_new_releases_cooldown_preserves_undecorated_ids_and_avoids_sync_fanout(monkeypatch):
-    from shared.api.routes import discovery_common as common
-    from shared.api.routes import discovery_feed as route
+    from shared.main.routes import discovery_common as common
+    from shared.main.routes import discovery_feed as route
     from shared.database import instance_db
-    from shared.discovery_profile import build_artist_taste_profile
+    from shared.main.discovery_profile import build_artist_taste_profile
     from shared.models import LibraryMetadata, Track
 
     common._NEW_RELEASES_SYNCED_AT.clear()
@@ -843,8 +843,8 @@ def test_does_not_attribute_approximate_artist_match_to_listener(monkeypatch):
 
 
 def test_seed_selection_uses_listening_without_library_and_respects_disabled_learning(monkeypatch):
-    from shared.api.routes import discovery_feed as route
-    from shared.discovery_intelligence import emit_discovery_event, save_discovery_settings
+    from shared.main.routes import discovery_feed as route
+    from shared.main.discovery_intelligence import emit_discovery_event, save_discovery_settings
     metadata = SimpleNamespace(tracks=[], playlists={})
     emit_discovery_event('music_played_30s', {'title': 'Song', 'artist': 'Listened Artist'})
     assert route._top_taste_artists(metadata, []) == ['Listened Artist']
@@ -854,7 +854,7 @@ def test_seed_selection_uses_listening_without_library_and_respects_disabled_lea
 
 def test_feed_cache_reports_inflight_and_keeps_accounts_separate(monkeypatch):
     from flask import Flask
-    from shared.api.routes import discovery_feed as route
+    from shared.main.routes import discovery_feed as route
     from shared.user_context import user_context
     import time
 
@@ -872,7 +872,7 @@ def test_feed_cache_reports_inflight_and_keeps_accounts_separate(monkeypatch):
 
 
 def test_failed_enrichment_preserves_cached_entities(monkeypatch):
-    from shared.api.routes import discovery_feed as route
+    from shared.main.routes import discovery_feed as route
     key = 'discovery-feed-v4:testuser:10'
     old_new = {'id': 'new_releases', 'items': [{'title': 'Fresh EP'}]}
     old = {'id': 'artists', 'items': [{'title': 'Existing'}]}
@@ -885,8 +885,8 @@ def test_failed_enrichment_preserves_cached_entities(monkeypatch):
 
 
 def test_less_from_artist_demotes_browse_sections_and_related_rows(tmp_path, monkeypatch):
-    from shared.api.routes import discovery_feed as route
-    from shared.discovery_intelligence import record_less_from_artist
+    from shared.main.routes import discovery_feed as route
+    from shared.main.discovery_intelligence import record_less_from_artist
     from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
     reset_runtime()
@@ -943,8 +943,8 @@ def test_less_from_artist_demotes_browse_sections_and_related_rows(tmp_path, mon
 
 
 def test_background_feed_refresh_builds_signal_index_once_per_refresh(tmp_path, monkeypatch):
-    from shared import discovery_intelligence as di
-    from shared.api.routes import discovery_feed as route
+    from shared.main import discovery_intelligence as di
+    from shared.main.routes import discovery_feed as route
     from shared.models import LibraryMetadata, Track
     from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 

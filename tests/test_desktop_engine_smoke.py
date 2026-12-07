@@ -358,7 +358,7 @@ def test_desktop_engine_smoke_sidecar(tmp_path):
 
 def _exercise_frozen_analysis_worker(engine_bin: Path, tmp_path: Path) -> None:
     """The packaged engine measures a song as its own DJ analysis process."""
-    from shared.dj.worker import FROZEN_FLAG, AnalysisProcess
+    from shared.main.dj.worker import FROZEN_FLAG, AnalysisProcess
     from test_dj_beat_grid import song
 
     path = tmp_path / "worker-song.wav"

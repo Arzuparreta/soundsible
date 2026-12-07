@@ -72,7 +72,7 @@ def measure(code, count, repeats, scratch):
         from shared.app_config import set_output_dir
         set_output_dir(runtime.music_dir)
         from player.library import LibraryManager
-        from shared.api.routes import library as route
+        from shared.main.routes import library as route
         from shared.downloader.service import Downloader
         from shared.models import LibraryMetadata
         from shared.user_context import user_context

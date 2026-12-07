@@ -1,6 +1,6 @@
-/** The players' pitch range (shared/dj/timing.py MAX_STRETCH). */
+/** The players' pitch range (shared/main/dj/timing.py MAX_STRETCH). */
 export const MAX_STRETCH = 0.08;
-/** The smallest speed step the players make (shared/dj/timing.py RATE_STEP). */
+/** The smallest speed step the players make (shared/main/dj/timing.py RATE_STEP). */
 export const RATE_STEP = 0.0025;
 
 interface RatedPlan {

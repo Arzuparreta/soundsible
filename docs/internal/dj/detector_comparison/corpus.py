@@ -41,7 +41,7 @@ def prepare(root, ballroom_manifest=None):
     source = root/'snapshots/2ca8ccf2/tests/test_dj_metre.py'
     namespace = {}
     text = source.read_text().split('\ndef analyse_signal', 1)[0]
-    text = text.replace('import pytest', '').replace('from shared.dj.analysis import _compose', '')
+    text = text.replace('import pytest', '').replace('from shared.main.dj.analysis import _compose', '')
     exec(compile(text, str(source), 'exec'), namespace)
     namespace['RATE'] = rate = 44100
     signal = namespace['metric_signal']

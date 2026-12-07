@@ -752,55 +752,40 @@ _startup_degraded_reason: Optional[str] = None
 
 
 # Note: Blueprints details
-from shared.api.routes.library import library_bp
-from shared.api.routes.library_catalog import library_catalog_bp
 from shared.api.routes.playback import playback_bp
 from shared.api.routes.downloader import downloader_bp
 from shared.api.routes.config import config_bp
-from shared.api.routes.discovery import discovery_bp
-from shared.api.routes.catalog import catalog_bp
-from shared.api.routes.podcasts import podcasts_bp
 from shared.api.routes.agent import agent_bp
 from shared.api.routes.pairing import pairing_bp
 from shared.api.routes.tv_auth import tv_auth_bp
 from shared.api.routes.setup import setup_bp
-from shared.api.routes.migration import migration_bp
-from shared.api.routes.car import car_bp
 from shared.api.routes.auth import auth_bp
 from shared.api.routes.loudness import loudness_bp
 from shared.api.routes.scrobble import scrobble_bp
-from shared.api.routes.community import community_bp
-from shared.api.routes.subsonic import subsonic_bp
 from shared.api.routes.updates import updates_bp
 from shared.api.routes.components import components_bp
 from shared import components as _components_registry
-from shared.classic import register_classic_component
-app.register_blueprint(library_bp)
-app.register_blueprint(library_catalog_bp)
-app.register_blueprint(playback_bp)
-app.register_blueprint(downloader_bp)
-app.register_blueprint(config_bp)
-app.register_blueprint(discovery_bp)
-app.register_blueprint(catalog_bp)
-app.register_blueprint(podcasts_bp)
-app.register_blueprint(agent_bp)
-app.register_blueprint(pairing_bp)
-app.register_blueprint(tv_auth_bp)
-app.register_blueprint(setup_bp)
-app.register_blueprint(migration_bp)
-app.register_blueprint(car_bp)
-app.register_blueprint(auth_bp)
-app.register_blueprint(loudness_bp)
-app.register_blueprint(scrobble_bp)
-app.register_blueprint(community_bp)
-app.register_blueprint(updates_bp)
-app.register_blueprint(components_bp)
-register_classic_component()
+
+# The base engine's own routes.
+for _blueprint in (
+    playback_bp,
+    downloader_bp,
+    config_bp,
+    agent_bp,
+    pairing_bp,
+    tv_auth_bp,
+    setup_bp,
+    auth_bp,
+    loudness_bp,
+    scrobble_bp,
+    updates_bp,
+    components_bp,
+):
+    app.register_blueprint(_blueprint)
+# Each product present in this installation (Soundsible, Classic) registers its
+# component and mounts its routes; the base imports none of them by name.
+_components_registry.register_products()
 _components_registry.mount_registered_blueprints(app)
-# `/rest` is not under `/api`, so `_bind_request_user` leaves it anonymous
-# on purpose: the Subsonic surface carries its own credentials and binds
-# the account itself.
-app.register_blueprint(subsonic_bp)
 
 
 @app.route('/api/health')
@@ -976,9 +961,8 @@ def stop_api() -> None:
         logger.exception("API: Error stopping scrobble delivery")
 
     from shared import work
-    from shared.dj.store import stop_analysis_process
     work.stop()
-    stop_analysis_process()
+    _components_registry.stop_registered_components()
 
     try:
         orchestrator.drain_downloads(timeout=5.0)
@@ -1172,9 +1156,7 @@ def start_api(
         except Exception:
             logger.debug("API: Scrobble delivery start skipped", exc_info=True)
 
-        from shared.dj.store import start_analysis_process
-        # Measurements never run in this process: see shared/dj/worker.py.
-        start_analysis_process()
+        _components_registry.start_registered_components()
         from shared.work import start_reaper
         start_reaper()
 

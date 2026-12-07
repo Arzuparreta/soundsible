@@ -82,7 +82,7 @@ def search(args):
     from scripts.benchmark_runtime_optimizations import account_fixture
     from shared import library_search
     from shared.user_context import user_context
-    from shared import catalog_search as catalog
+    from shared.main import catalog_search as catalog
     from shared.database import reset_database_managers
     from flask import Flask, jsonify
     results = []

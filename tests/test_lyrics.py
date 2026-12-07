@@ -8,14 +8,14 @@ from unittest.mock import MagicMock
 import pytest
 from flask import Flask
 
-import shared.lyrics as lyrics_module
+import shared.main.lyrics as lyrics_module
 from shared.database import instance_db
 from shared.hardening import _reset_rate_limits_for_tests
 from shared.models import Track
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
 _ROOT = Path(__file__).resolve().parents[1]
-_SPEC = importlib.util.spec_from_file_location("library_routes_under_test", _ROOT / "shared/api/routes/library.py")
+_SPEC = importlib.util.spec_from_file_location("library_routes_under_test", _ROOT / "shared/main/routes/library.py")
 library_routes = importlib.util.module_from_spec(_SPEC)
 sys.modules["library_routes_under_test"] = library_routes
 _SPEC.loader.exec_module(library_routes)
