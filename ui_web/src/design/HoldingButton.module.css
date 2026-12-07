@@ -57,6 +57,25 @@
   }
 }
 
+/* Among an entity page's commands (ActionButton.module.css `.icon`): the same
+ * frame, and a held item wears the colours of a pressed toggle. */
+.framed {
+  border: 1px solid var(--hairline);
+  color: var(--ink-secondary);
+}
+
+.framed svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.framed[data-state='owned'] {
+  color: var(--accent-ink);
+  background: var(--accent-faint);
+  border-color: var(--accent-soft);
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .slot {
     transition: none;

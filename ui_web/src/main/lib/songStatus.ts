@@ -1,13 +1,10 @@
+import type { Holding } from '../../design/HoldingButton';
 import { downloadForEpisode, downloadForKeys, isFavouriteKeys, isSavedKeys, ownedTrackForKeys } from '../../stores';
 import { downloadFraction } from '../../lib/downloadProgress';
 import type { Track } from '../../types/music';
 
-/**
- * How a song is held, as one ladder: ＋ claims it, ⬇ gives it a file, the
- * ring shows the file arriving, ✓ states it is on disk. Each step implies the
- * ones before it, so a song is on exactly one.
- */
-export type SongHolding = 'unsaved' | 'streaming' | 'downloading' | 'owned';
+/** How a song is held: the shared ladder (design/HoldingButton), where ✓ states it is on disk. */
+export type SongHolding = Holding;
 
 /**
  * Everything a control can show about one song, derived from its identity

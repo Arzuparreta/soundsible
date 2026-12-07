@@ -225,10 +225,19 @@
   }
 }
 
-/* Bottom navigation keeps equal columns even when labels wrap. */
+/* Bottom navigation keeps equal columns. A label wraps between words but never
+   inside one ("Compositores" must not become "Composit / ores"): when its
+   longest word is wider than the column, the label shrinks until it fits.
+   0.6em is a generous average glyph width, so a fitted word keeps a margin. */
+.item[data-tab-link] {
+  container-type: inline-size;
+}
+
 .item[data-tab-link] .label {
   flex: none;
   max-width: 100%;
+  overflow-wrap: normal;
+  font-size: min(1em, calc((100cqi - 2 * var(--space-2xs)) / (var(--label-word-ch, 1) * 0.6)));
 }
 
 .item[data-tab-link] .badge {

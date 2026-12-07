@@ -35,12 +35,6 @@
   "src/main/components/CatalogResultRow.module.css": {
     "styles": 3
   },
-  "src/main/components/CollectionButton.module.css": {
-    "styles": 6
-  },
-  "src/main/components/CollectionButton.tsx": {
-    "controls": 1
-  },
   "src/main/components/CollectionControl.module.css": {
     "styles": 10
   },
