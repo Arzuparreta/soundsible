@@ -1,17 +1,17 @@
 /**
- * Service worker registration for the installed player.
+ * Service worker registration for an installed web app.
  *
- * The worker itself (`public/sw.js`) caches only the app shell, so what this
- * buys is a home-screen icon that opens the app whether or not the station is
- * awake — and, once open, an app that says so instead of showing a browser
- * error page.
+ * Each app in `public/web-apps.json` gets its own worker, generated from
+ * `src/boot/serviceWorker.js`, at `<path>sw.js`. It caches only the app shell,
+ * so what this buys is a home-screen icon that opens the app whether or not the
+ * station is awake — and, once open, an app that says so instead of showing a
+ * browser error page.
  */
 
-/** `/player/sw.js`, so the worker's scope is the whole player and nothing else. */
-const SW_URL = '/player/sw.js';
-
 /**
- * Register the offline shell, if this surface should have one.
+ * Register the offline shell of the app served at `path` (`/player/`,
+ * `/classic/`), if this surface should have one. The worker is served from that
+ * path, so its scope is the app and nothing else.
  *
  * Skipped in three cases, each for its own reason:
  *
@@ -25,7 +25,7 @@ const SW_URL = '/player/sw.js';
  * Failure is not reported: an app that works is not the place to complain that
  * it will not *also* work offline.
  */
-export function registerServiceWorker(): void {
+export function registerServiceWorker(path: string): void {
   if (!import.meta.env.PROD) return;
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   if (window.location.pathname.startsWith('/player/desktop')) return;
@@ -34,14 +34,15 @@ export function registerServiceWorker(): void {
   // and the shell the worker caches is only useful on the *next* launch.
   const register = async () => {
     try {
-      const registration = await navigator.serviceWorker.register(SW_URL, { scope: '/player/' });
+      const registration = await navigator.serviceWorker.register(`${path}sw.js`, { scope: path });
+      const manifest = `${path}manifest.webmanifest`;
       await navigator.serviceWorker.ready;
       const used = new Set<string>();
       const report = (entries: PerformanceEntry[]) => {
         const urls = entries.map(entry => entry.name).filter(value => {
           const url = new URL(value, window.location.origin);
           return url.origin === window.location.origin
-            && /^\/player\/(?:assets\/|icons\/|branding\/|manifest\.webmanifest$)/.test(url.pathname)
+            && (/^\/player\/(?:assets|icons|branding)\//.test(url.pathname) || url.pathname === manifest)
             && !used.has(value);
         });
         for (const url of urls) used.add(url);

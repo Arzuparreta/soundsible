@@ -1,12 +1,20 @@
-/** Offline shell generations; never cache account data or media. Build substitutes the manifest. */
+/**
+ * One web app's offline shell generations; never caches account data or media.
+ *
+ * This file is a template: the build writes one worker per app declared in
+ * public/web-apps.json (src/boot/payloadPlugin.ts) and substitutes the build,
+ * the app's bootstrap assets, every asset's size and the app itself.
+ */
 const BUILD = '__BUILD_ID__';
 const CORE = __CORE_ASSETS__;
 const ASSET_SIZES = __ASSET_SIZES__;
-const PREFIX = 'soundsible-shell-';
+/** { path, manifest, cache, legacyCache, uncached }: see webAppWorkerConfig. */
+const APP = __WEB_APP__;
+const PREFIX = APP.cache;
 const CACHE = PREFIX + BUILD;
-const LEGACY = 'soundsible-shell-v1';
-const SHELL_URL = '/player/';
-const STATE_URL = '/player/__shell_cache_state__';
+const LEGACY = APP.legacyCache;
+const SHELL_URL = APP.path;
+const STATE_URL = APP.path + '__shell_cache_state__';
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_ENTRIES = 256;
 const NAVIGATION_TIMEOUT_MS = 3500;
@@ -18,18 +26,26 @@ function serialize(task) {
   writes = next.catch(() => {});
   return next;
 }
+/** Every app loads its scripts, icons and branding from these shared folders. */
+function shared(url) {
+  return url.pathname.startsWith('/player/assets/') || url.pathname.startsWith('/player/icons/')
+    || url.pathname.startsWith('/player/branding/');
+}
+function under(url, path) { return url.pathname === path || url.pathname.startsWith(path + '/'); }
+/** The API, live sockets and the other apps' pages belong to no shell cache. */
 function bypassed(url) {
-  return url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io/')
-    || url.pathname.startsWith('/player/desktop')
-    || url.pathname === '/tv' || url.pathname.startsWith('/tv/')
-    || url.pathname === '/classic' || url.pathname.startsWith('/classic/');
+  if (under(url, '/api') || under(url, '/socket.io')) return true;
+  return !shared(url) && APP.uncached.some(path => url.pathname.startsWith(path));
 }
 function immutable(url) { return url.pathname.startsWith('/player/assets/'); }
 function revalidated(url) {
   return url.pathname.startsWith('/player/icons/') || url.pathname.startsWith('/player/branding/')
-    || url.pathname === '/player/manifest.webmanifest';
+    || url.pathname === APP.manifest;
 }
-function owned(name) { return name === LEGACY || /^soundsible-shell-[a-f0-9]{64}$/.test(name); }
+function owned(name) {
+  return (LEGACY !== null && name === LEGACY)
+    || (name.startsWith(PREFIX) && /^[a-f0-9]{64}$/.test(name.slice(PREFIX.length)));
+}
 async function readState(cache) {
   try {
     const response = await cache.match(STATE_URL);
@@ -198,7 +214,7 @@ self.addEventListener('fetch', event => {
 self.addEventListener('message', event => {
   if (event.data?.type !== 'soundsible-cache-used' || !Array.isArray(event.data.urls)) return;
   const source = event.source?.url && new URL(event.source.url);
-  if (!source || source.origin !== self.location.origin || !source.pathname.startsWith('/player/') || bypassed(source)) return;
+  if (!source || source.origin !== self.location.origin || !source.pathname.startsWith(APP.path) || bypassed(source)) return;
   event.waitUntil(serialize(async () => {
     for (const value of event.data.urls.slice(0, MAX_ENTRIES)) {
       if (typeof value !== 'string') continue;

@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import type { Plugin } from 'vite';
+import { type WebApp, webAppWorkerConfig } from './webApps';
 
 interface ChunkGraphNode {
   file: string;
@@ -20,8 +21,13 @@ function normalizeModuleId(rootDir: string, id: string): string {
   return rel.startsWith('..') ? cleaned.replaceAll('\\', '/') : rel;
 }
 
+/** Bootstrap scripts and styles one app's HTML entry loads. */
+function coreAssets(html: string): string[] {
+  return [...new Set([...html.matchAll(/(?:src|href)="\/player\/(assets\/[^" ]+\.(?:js|css))"/g)].map((match) => '/player/' + match[1]))];
+}
+
 /** Build once, serve compressed bytes without doing compression on requests. */
-export function payloadAssets(buildId: string): Plugin {
+export function payloadAssets(buildId: string, apps: readonly WebApp[]): Plugin {
   let rootDir = '';
   let output = '';
   let chunkGraph: Record<string, ChunkGraphNode> = {};
@@ -57,10 +63,6 @@ export function payloadAssets(buildId: string): Plugin {
     },
     closeBundle() {
       if (!output) return;
-      const html = readFileSync(resolve(output, 'index.html'), 'utf8');
-      const core = [
-        ...new Set([...html.matchAll(/(?:src|href)="\/player\/(assets\/[^" ]+\.(?:js|css))"/g)].map((match) => '/player/' + match[1])),
-      ];
       const assets: Record<string, number> = {};
       const visit = (directory: string) => {
         for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -72,31 +74,18 @@ export function payloadAssets(buildId: string): Plugin {
         }
       };
       visit(output);
-      const worker = resolve(output, 'sw.js');
-      const template = readFileSync(worker, 'utf8');
-      writeFileSync(
-        worker,
-        template
-          .replace('__BUILD_ID__', buildId)
-          .replace('__CORE_ASSETS__', JSON.stringify(core))
-          .replace('__ASSET_SIZES__', JSON.stringify(assets)),
-      );
-      const classicHtmlPath = resolve(output, 'classic.html');
-      const classicWorker = resolve(output, 'classic-sw.js');
-      if (existsSync(classicHtmlPath) && existsSync(classicWorker)) {
-        const classicHtml = readFileSync(classicHtmlPath, 'utf8');
-        const classicCore = [
-          ...new Set(
-            [...classicHtml.matchAll(/(?:src|href)="\/player\/(assets\/[^" ]+\.(?:js|css))"/g)].map((match) => '/player/' + match[1]),
-          ),
-        ];
-        const classicTemplate = readFileSync(classicWorker, 'utf8');
+      // One worker per app, all from the same source.
+      const template = readFileSync(resolve(rootDir, 'src/boot/serviceWorker.js'), 'utf8');
+      for (const app of apps) {
+        if (!app.worker) continue;
+        const html = readFileSync(resolve(output, app.html), 'utf8');
         writeFileSync(
-          classicWorker,
-          classicTemplate
+          resolve(output, app.worker),
+          template
             .replace('__BUILD_ID__', buildId)
-            .replace('__CORE_ASSETS__', JSON.stringify(classicCore))
-            .replace('__ASSET_SIZES__', JSON.stringify(assets)),
+            .replace('__CORE_ASSETS__', JSON.stringify(coreAssets(html)))
+            .replace('__ASSET_SIZES__', JSON.stringify(assets))
+            .replace('__WEB_APP__', JSON.stringify(webAppWorkerConfig(app, apps))),
         );
       }
       const compress = (directory: string) => {

@@ -2,9 +2,12 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
+import { type WebApp, webAppWorkerConfig } from './webApps';
 
 const origin = 'http://station.test';
-const template = readFileSync(new URL('../../public/sw.js', import.meta.url).pathname, 'utf8');
+const template = readFileSync(new URL('./serviceWorker.js', import.meta.url).pathname, 'utf8');
+const apps: WebApp[] = JSON.parse(readFileSync(new URL('../../public/web-apps.json', import.meta.url).pathname, 'utf8')).apps;
+const app = (id: string) => apps.find(entry => entry.id === id)!;
 const key = (request: string | Request) => new URL(typeof request === 'string' ? request : request.url, origin).href;
 class Cache {
   entries = new Map<string, Response>();
@@ -33,13 +36,14 @@ class Storage {
   }
   async delete(name: string) { return this.caches.delete(name); }
 }
-function worker(storage = new Storage(), letter = 'a', sizes: Record<string, number> = {}) {
+function worker(storage = new Storage(), letter = 'a', sizes: Record<string, number> = {}, id = 'main') {
   const build = letter.repeat(64);
+  const config = webAppWorkerConfig(app(id), apps);
   const core = '/player/assets/core.js';
   const listeners = new Map<string, (event: Record<string, unknown>) => void>();
   const fetch = vi.fn(async (_request: string | Request, _options?: RequestInit): Promise<Response> => {
     const url = key(_request);
-    if (url === origin + '/player/') return new Response(`<meta name="soundsible-build" content="${build}"><div>shell</div>`);
+    if (url === origin + config.path) return new Response(`<meta name="soundsible-build" content="${build}"><div>shell</div>`);
     return new Response('asset');
   });
   const self = { location: { origin }, addEventListener: (name: string, fn: (event: Record<string, unknown>) => void) => listeners.set(name, fn),
@@ -48,7 +52,7 @@ function worker(storage = new Storage(), letter = 'a', sizes: Record<string, num
     constructor(input: string | Request, options?: RequestInit) { super(typeof input === 'string' ? key(input) : input, options); }
   }
   runInNewContext(template.replace('__BUILD_ID__', build).replace('__CORE_ASSETS__', JSON.stringify([core]))
-    .replace('__ASSET_SIZES__', JSON.stringify({ [core]: 5, ...sizes })),
+    .replace('__ASSET_SIZES__', JSON.stringify({ [core]: 5, ...sizes })).replace('__WEB_APP__', JSON.stringify(config)),
   { self, caches: storage, fetch, Request: BrowserRequest, Response, URL, TextEncoder, AbortController, setTimeout, clearTimeout });
   async function dispatch(type: string, event: Record<string, unknown> = {}) {
     const waits: Promise<unknown>[] = [];
@@ -59,7 +63,7 @@ function worker(storage = new Storage(), letter = 'a', sizes: Record<string, num
     return response;
   }
   const request = (path: string, options?: RequestInit) => new BrowserRequest(path, options);
-  return { dispatch, storage, fetch, request, self, name: 'soundsible-shell-' + build };
+  return { dispatch, storage, fetch, request, self, name: config.cache + build };
 }
 
 it('retains two complete generations and never deletes another app cache', async () => {
@@ -182,4 +186,37 @@ it('leaves /tv and /tv/ outside the player service worker scope', async () => {
   await w.dispatch('install');
   expect(await w.dispatch('fetch', { request: w.request('/tv') })).toBeUndefined();
   expect(await w.dispatch('fetch', { request: w.request('/tv/') })).toBeUndefined();
+});
+
+it('leaves every other app to its own worker', async () => {
+  const w = worker();
+  await w.dispatch('install');
+  for (const path of ['/classic', '/classic/', '/classic/sw.js']) expect(await w.dispatch('fetch', { request: w.request(path) })).toBeUndefined();
+});
+
+describe('Soundsible Classic', () => {
+  it('keeps its own shell at /classic/ and shares the player assets', async () => {
+    const storage = new Storage();
+    const player = worker(storage);
+    await player.dispatch('install');
+    const classic = worker(storage, 'b', {}, 'classic');
+    await classic.dispatch('install');
+    await classic.dispatch('activate');
+    expect(await storage.keys()).toEqual([player.name, classic.name]);
+    expect(classic.name).toBe('soundsible-classic-shell-' + 'b'.repeat(64));
+    const cache = await storage.open(classic.name);
+    expect(await cache.match('/classic/')).toBeDefined();
+    expect(await cache.match('/player/assets/core.js')).toBeDefined();
+    expect(await cache.match('/classic/__shell_cache_state__')).toBeDefined();
+  });
+
+  it('leaves the player and TV pages to the network', async () => {
+    const classic = worker(undefined, 'a', {}, 'classic');
+    await classic.dispatch('install');
+    for (const path of ['/player', '/player/', '/player/desktop/', '/tv/', '/api/classic/home']) {
+      expect(await classic.dispatch('fetch', { request: classic.request(path) })).toBeUndefined();
+    }
+    expect(await classic.dispatch('fetch', { request: classic.request('/player/assets/core.js') })).toBeDefined();
+    expect(await classic.dispatch('fetch', { request: classic.request('/classic/manifest.webmanifest') })).toBeDefined();
+  });
 });

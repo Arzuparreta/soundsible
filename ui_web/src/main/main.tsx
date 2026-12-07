@@ -1,10 +1,9 @@
 /* SolidJS player entry point for mobile, desktop, PWA, and the desktop shell. */
 import { mountProductApp } from '../shell/bootstrap';
-import { registerServiceWorker } from '../lib/pwa';
 import { recoveryPlayer } from './recovery';
 
 mountProductApp({
-  registerServiceWorker,
+  path: '/player/',
   loadAuthenticated: () => import('./AuthenticatedPlayer'),
   recoverAuthenticated: () => recoveryPlayer().then((defaultExport) => ({ default: defaultExport })),
 });

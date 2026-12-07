@@ -1,6 +1,7 @@
 import { t } from '../lib/i18n';
 import type { ShellProductConfig } from '../shell/productConfig';
 import type { Track } from '../types/music';
+import { classicBrand } from './brand';
 import { ct } from './i18n';
 import { classicNavigationConfig } from './navigation';
 import { classicSettingsConfig } from './classicSettings';
@@ -17,11 +18,7 @@ function renderClassicMiniSubtitle(track: Track) {
 }
 
 export const classicProductConfig: ShellProductConfig = {
-  brand: {
-    name: () => ct('app.title'),
-    wordmark: () => ct('app.title'),
-    iconSrc: `${import.meta.env.BASE_URL}icons/classic-icon.svg`,
-  },
+  brand: classicBrand,
   navigation: classicNavigationConfig,
   settings: classicSettingsConfig,
   componentsNotice: {

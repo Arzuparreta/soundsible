@@ -17,6 +17,7 @@ import type { ShellBrandConfig } from './productConfig';
 import { applyVisualPreferences, loadVisualPreferences } from '../lib/visualPreferences';
 import { installPageVisibility } from '../lib/pageVisibility';
 import { installFocusSource } from '../lib/focusSource';
+import { registerServiceWorker } from '../lib/pwa';
 import { initLocale } from '../lib/i18n';
 import { OverlayOutlet } from '../lib/overlay';
 import {
@@ -67,7 +68,8 @@ function StartupReady(props: ParentProps) {
 
 export interface ProductBootstrapOptions {
   brand?: ShellBrandConfig;
-  registerServiceWorker: () => void;
+  /** Where the station serves this app (`/player/`, `/classic/`); its offline worker lives there. */
+  path: string;
   loadAuthenticated: () => Promise<{ default: Component }>;
   recoverAuthenticated?: () => Promise<{ default: Component }>;
   onMountBeforeRender?: () => void;
@@ -84,7 +86,7 @@ export function mountProductApp(options: ProductBootstrapOptions): void {
   if (import.meta.hot) import.meta.hot.dispose(stopFocusSource);
   void initLocale();
   installSessionGuard();
-  options.registerServiceWorker();
+  registerServiceWorker(options.path);
   const stopSessionRecovery = recoverSession();
   if (import.meta.hot) import.meta.hot.dispose(stopSessionRecovery);
   options.onMountBeforeRender?.();

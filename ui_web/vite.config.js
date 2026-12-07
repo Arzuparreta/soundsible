@@ -11,6 +11,9 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
 const root = __dirname;
 
+/** The web apps this build produces: public/web-apps.json, also read by the engine. */
+const webApps = JSON.parse(readFileSync(resolve(root, 'public/web-apps.json'), 'utf8')).apps;
+
 // Content identity works in Docker too, where .git is deliberately absent.
 function playbackSourceRevision() {
   const hash = createHash('sha256');
@@ -23,7 +26,7 @@ function playbackSourceRevision() {
   };
   visit(resolve(root, 'src'));
   visit(resolve(root, 'public'));
-  for (const name of ['index.html', 'tv.html', 'classic.html', 'package.json', '../branding/logo-app-rounded.svg', '../branding/logo-mark.svg']) {
+  for (const name of [...webApps.map((app) => app.html), 'package.json', '../branding/logo-app-rounded.svg', '../branding/logo-mark.svg']) {
     hash.update(readFileSync(resolve(root, name)));
   }
   hash.update(readFileSync(resolve(root, 'package-lock.json')));
@@ -31,31 +34,25 @@ function playbackSourceRevision() {
   return hash.digest('hex');
 }
 
+/** Serve every app outside /player/ at its own path, as the engine does. */
 function surfaceRoutes() {
   const rewriteSurfaceRequest = (middlewares) => {
     middlewares.use((req, res, next) => {
-      const rawUrl = req.url || '/';
-      const parsed = new URL(rawUrl, 'http://127.0.0.1');
-      if (parsed.pathname === '/tv') {
-        res.statusCode = 308;
-        res.setHeader('Location', `/tv/${parsed.search}`);
-        res.end();
-        return;
-      }
-      if (parsed.pathname === '/tv/') {
-        req.url = `/player/tv.html${parsed.search}`;
-      } else if (parsed.pathname === '/classic') {
-        res.statusCode = 308;
-        res.setHeader('Location', `/classic/${parsed.search}`);
-        res.end();
-        return;
-      } else if (parsed.pathname === '/classic/') {
-        req.url = `/player/classic.html${parsed.search}`;
-      } else if (parsed.pathname === '/classic/manifest.webmanifest') {
-        req.url = `/player/classic-manifest.webmanifest${parsed.search}`;
-      } else if (parsed.pathname === '/classic/sw.js') {
-        res.setHeader('Service-Worker-Allowed', '/classic/');
-        req.url = `/player/classic-sw.js${parsed.search}`;
+      const parsed = new URL(req.url || '/', 'http://127.0.0.1');
+      for (const app of webApps) {
+        if (app.path === '/player/') continue;
+        if (parsed.pathname === app.path.slice(0, -1)) {
+          res.statusCode = 308;
+          res.setHeader('Location', `${app.path}${parsed.search}`);
+          res.end();
+          return;
+        }
+        if (parsed.pathname === app.path) req.url = `/player/${app.html}${parsed.search}`;
+        else if (app.manifest && parsed.pathname === `${app.path}manifest.webmanifest`) req.url = `/player/${app.manifest}${parsed.search}`;
+        else if (app.worker && parsed.pathname === `${app.path}sw.js`) {
+          res.setHeader('Service-Worker-Allowed', app.path);
+          req.url = `/player/${app.worker}${parsed.search}`;
+        }
       }
       next();
     });
@@ -72,7 +69,7 @@ function surfaceRoutes() {
 }
 
 /**
- * Multi-entry SolidJS player: /player/ (index.html), /tv/ (tv.html), and /classic/ (classic.html).
+ * Multi-entry SolidJS build: one HTML input per app in public/web-apps.json.
  * In production Flask serves the generated dist/ files; in dev Vite proxies
  * /api and /socket.io to the Flask server.
  */
@@ -87,7 +84,7 @@ export default defineConfig(({ command }) => ({
   // Copied verbatim to dist/ (stable names, no hashing) so the manifest and its
   // icons keep predictable URLs — a .webmanifest can't reference hashed assets.
   publicDir: resolve(root, 'public'),
-  plugins: [surfaceRoutes(), solid(), startupScreen(), ...(command === 'build' ? [payloadAssets(playbackSourceRevision())] : [])],
+  plugins: [surfaceRoutes(), solid(), startupScreen(), ...(command === 'build' ? [payloadAssets(playbackSourceRevision(), webApps)] : [])],
   resolve: {
     alias: {
       '@': resolve(root, 'src'),
@@ -98,11 +95,7 @@ export default defineConfig(({ command }) => ({
     emptyOutDir: true,
     manifest: true,
     rollupOptions: {
-      input: {
-        index: resolve(root, 'index.html'),
-        tv: resolve(root, 'tv.html'),
-        classic: resolve(root, 'classic.html'),
-      },
+      input: Object.fromEntries(webApps.map((app) => [app.html.replace(/\.html$/, ''), resolve(root, app.html)])),
       output: {
         entryFileNames: 'assets/[name]-[hash].js',
         chunkFileNames: 'assets/[name]-[hash].js',
