@@ -63,13 +63,14 @@ All items are proposals until the open decisions are answered.
 | **C2** | Gapless playback between consecutive movements (attacca). | `ui_web/src/lib/audio.ts`, Android Media3 adapter | Proposed — web approach not studied |
 | **C3** | One constant gain for a whole recording, whatever the queue context. | `levelFor()` / `albumReference()` in `ui_web/src/lib/loudness.ts` | Proposed |
 | **C4** | Folder scan reads composer, work and movement tags. | `shared/audio_files.py`, `shared/models.py` | Proposed |
-| **C5** | Work catalogue: composers, works, movements, catalogue numbers, keys, aliases. Prebuilt snapshot plus live MusicBrainz fallback. | new | Proposed |
+| **C5** | Work catalogue from the full MusicBrainz work tree (Q1 decision), cleaned, with Open Opus as a curation layer; titles in the app language with original titles as a setting (Q3 decision). Prebuilt snapshot plus live MusicBrainz fallback. | new | Proposed |
 | **C6** | Classic shell screens: home, composer, work, recording and performer pages, now playing. | `ui_web/src/classic/`, `/api/classic/*` | Proposed |
 | **C7** | Interpretations of a work from Deezer track search, grouped into recordings, reissues merged, excerpts and compilations marked. | `shared/providers/deezer.py`, new | Proposed |
 | **C8** | Audio for one interpretation: resolve the whole release as a YouTube Music album and match its tracks; abstain on insufficient evidence. | `shared/catalog_resolution.py`, `shared/downloader/youtube/search.py` | Proposed |
 | **C9** | Classical-aware search: catalogue numbers (Op., BWV, K., D., Hob., RV, HWV, TWV, ZWV, WoO, S., Sz., BB…), keys, "No. N", nicknames. | `shared/catalog_search.py` | Proposed |
 | **C10** | Classic library: works, recordings, composers, performers and playlists; save an interpretation. Its own store, separate from the Soundsible library (Q7 decision), plus the explicit "Import from Soundsible" action. | `shared/classic/` | Proposed |
 | **C11** | Extras: Radio by composer or period, scrobbling with work MBIDs, work notes. | — | Proposed |
+| **C18** | Sung texts for opera, oratorio and lied. | — | Deferred until the architecture is settled and Classic has been tried (Q4 decision) |
 | **C12** | Code boundary: player runtime, API client, device and remote layers, and design primitives importable by the Classic app without pulling in the regular player's screens; the import rule is a test. | `ui_web/src/stores/`, `ui_web/src/lib/`, `ui_web/src/design/` | Proposed |
 | **C13** | Classic web app: `ui_web/classic.html` as its own Vite input, served at `/classic/`, with its own web app manifest (`id` and `scope` `/classic/`), service worker, string catalogue and payload budget. | `ui_web/vite.config.js`, `ui_web/public/`, `ui_web/src/lib/pwa.ts`, engine static routes, `shared/ensure_ui_dist.py` | Proposed |
 | **C14** | Links between the apps: "Open in Soundsible Classic" and "Open in Soundsible", shown only to accounts that use both. | both apps | Proposed |
@@ -84,11 +85,7 @@ Questions for the maintainer. Answer here, then move the answer to
 
 | ID | Question | Options considered |
 | --- | --- | --- |
-| **Q1** | Initial catalogue scope. | Curated canon (~220 Open Opus composers) first, or any MusicBrainz work from the start. |
-| **Q2** | A chosen interpretation has no matching YouTube Music album. | Resolve movement by movement (risk of mixing performers), or show the interpretation as unavailable. |
-| **Q3** | Language of canonical titles. | English (Open Opus, Apple), the listener's language, or the original language. |
-| **Q4** | Opera and lied texts (librettos, song texts). | In scope or out of scope. |
-| **Q12** | Confirm the three-layer split: installing Soundsible Classic alone installs the base plus Classic, never the Soundsible product; installing Soundsible alone installs the base plus Soundsible; both share one base. The base is what any music server needs and is not the Soundsible experience. The alternative, a Classic with no shared base, means re-implementing accounts, devices, playback and acquisition (rejected architecture IV). | Confirm, or describe what Classic alone must not contain. |
+| **Q2** | Details of handling an interpretation with no matching YouTube Music album. Principle decided (see **Decisions**): tell the listener and offer choices; never resolve movement by movement silently. Which choices to offer is open: another release of the same recording, a single YouTube video of the whole work with chapters, movement-by-movement search chosen by the listener with a visible warning, or none. | Maintainer to think it over. |
 | **Q13** | Installation mechanism per installation type. Docker (recommended install, immutable image): one image per combination (`soundsible`, `soundsible-classic`, both) switched by editing the compose file, with the UI showing the steps; or a base image that installs product packages at runtime into a persistent volume, as `shared/runtime_updates.py` already upgrades yt-dlp at boot, so the UI installs with one action. Git checkout started by `run.py`: install into its virtualenv and restart, as `shared/updates.py` already restarts after an update. Windows desktop: the engine is a frozen PyInstaller binary that cannot install packages; separate installers per combination, or a frozen base that loads product packages from a download folder. | Choose per type. |
 | **Q14** | Name and identity of the base package (internal; users never see it). | — |
 
@@ -105,6 +102,11 @@ Questions for the maintainer. Answer here, then move the answer to
 | 2026-12-07 | Classic's server code is a separate package that only people who want Classic install. Soundsible and Soundsible Classic are each installable alone; people who use both carry each only as far as unavoidable while using the other. The best possible install flow, in both directions, from both web apps. | Maintainer decision (Q6), with the clarification that the separation is of products, not only of the Classic code. Leads to C16, C17, Q12 and Q13. |
 | 2026-12-07 | Separate listener data per product: saved music, playlists and listening history are not shared. Shared only what the listener does not see: account, devices and downloaded audio files deduplicated on disk. Classic offers an explicit "Import from Soundsible" action that reads the Soundsible playlists once and adds the works it recognises. | Maintainer agreed (Q7). |
 | 2026-12-07 | No code blocks the two apps from playing at once. Each app keeps the standard platform behaviour of a music app, so they relate to each other as Soundsible relates to any other music app. Desktop browsers play two apps at once with no trade-off. On Android the app requests audio focus and pauses itself when another app takes it (`ProgramAudioFocus.kt`); since Android 12 the system also fades out the app that loses focus. On iOS the `.playback` category with `.longFormAudio` policy (`AudioSessionController.swift`) is not mixable, so the system interrupts other non-mixable audio. Making either app mixable would cost: on Android, no reaction to calls, navigation prompts or other music; on iOS, `.mixWithOthers` apps lose the lock-screen and Control Center controls. | Maintainer decision (Q11): allow both where the platform allows it, do not interfere. Corrects an earlier statement in this study that the systems themselves stop the other app: on Android it is the app's own focus code following the platform convention. Mobile browser behaviour for two installed web apps is to be verified on devices. |
+| 2026-12-07 | Three-package split confirmed: base, Soundsible, Soundsible Classic. Installing one product never installs the other; both share one base. | Maintainer confirmed (Q12). |
+| 2026-12-07 | Catalogue scope: build from the bottom up, from the full MusicBrainz work catalogue from the start; cleaning the data (original-language titles, arrangements, uneven quality) is accepted work. Open Opus serves as a curation layer on top (clean titles, popular and recommended works), not as the limit of the catalogue. | Maintainer decision (Q1). Interpretation of "de abajo a arriba" recorded here; correct it if wrong. |
+| 2026-12-07 | Soundsible Classic does not lie to the listener or hide what it did. When an interpretation cannot be played as one release, the listener is told and offered choices. Movement-by-movement resolution, which can mix performances, only happens when the listener chooses it, with a visible warning. | Maintainer decision (Q2 principle). Applies to every resolution decision in Classic, not only Q2. |
+| 2026-12-07 | Titles show in the language of the app by default, with a setting to show original titles. Proposed fallback when no title exists in the app language: English, then the original. | Maintainer decision (Q3). MusicBrainz aliases carry locales for well-known works; coverage for less-known works is to be measured in C0. |
+| 2026-12-07 | Sung texts (librettos, song texts, translations) are in scope, but nothing is designed until the architecture is settled and a working Classic has been tried. | Maintainer decision (Q4). Deferred, not rejected. |
 | 2026-12-07 | iOS is in scope. | Maintainer decision (Q9). The iOS client has never been installed on a device; Classic on iOS depends on that client being validated first. |
 
 ## Current gaps in Soundsible
@@ -299,6 +301,9 @@ limit.
 
 ## Constraints
 
+- Classic never lies to the listener or hides what it did (decision of
+  2026-12-07): uncertain identity, missing audio or a mixed source is shown,
+  and the listener chooses what happens next.
 - No external API key required by default (discovery handoff principle).
 - MusicBrainz: 1 request/s average per IP, meaningful User-Agent, no fixed-time
   batch jobs. Reuse `shared/providers/musicbrainz.py`.
@@ -355,6 +360,11 @@ C0 replaces these with a reproducible harness committed with its results.
   data, explicit import) and Q11 (no blocking code; standard platform audio
   behaviour; corrected the earlier claim about Android and iOS). Rewrote C16
   as a three-package split of the engine, added C17, Q12–Q14.
+
+- **2026-12-07** — Maintainer confirmed the three-package split (Q12) and
+  answered Q1 (full MusicBrainz catalogue, bottom up), Q3 (app language with an
+  original-titles setting) and Q4 (sung texts in scope, deferred). Q2 reduced
+  to its details after the no-hiding principle was decided. Added C18.
 
 ## Sources
 
