@@ -7,9 +7,10 @@ import { Tag } from '../design/Tag';
 import { toast } from '../lib/toast';
 import { classicApi } from './api';
 import { ct } from './i18n';
+import { invalidateClassicLibrary } from './library';
 import type { ClassicImportPreview } from './types';
 
-export function SoundsibleImportPanel(props: { onImported?: () => void }) {
+export function SoundsibleImportPanel() {
   const [preview, setPreview] = createSignal<ClassicImportPreview | null>(null);
   const [scanning, setScanning] = createSignal(false);
   const [importing, setImporting] = createSignal(false);
@@ -20,7 +21,7 @@ export function SoundsibleImportPanel(props: { onImported?: () => void }) {
       const res = await classicApi.previewSoundsibleImport();
       setPreview(res);
     } catch {
-      toast.error(ct('app.errorLoad'));
+      toast.error(ct('app.actionFailed'));
     } finally {
       setScanning(false);
     }
@@ -37,9 +38,9 @@ export function SoundsibleImportPanel(props: { onImported?: () => void }) {
           playlists: res.imported_playlists,
         }),
       );
-      props.onImported?.();
+      invalidateClassicLibrary();
     } catch {
-      toast.error(ct('app.errorLoad'));
+      toast.error(ct('app.actionFailed'));
     } finally {
       setImporting(false);
     }
@@ -88,7 +89,7 @@ export function SoundsibleImportPanel(props: { onImported?: () => void }) {
                     title={item.work?.display_title || item.title}
                     subtitle={item.composer?.name || item.recording?.performers_summary}
                     artwork={false}
-                    badge={<Tag tone="accent">{item.match_reasons.join(', ') || ct('work.badgeLocal')}</Tag>}
+                    badge={<Tag tone="accent">{item.match_reasons.join(', ') || ct('recording.fromLibrary')}</Tag>}
                     trailing={
                       <Button
                         size="sm"
@@ -106,7 +107,7 @@ export function SoundsibleImportPanel(props: { onImported?: () => void }) {
                 {(pl) => (
                   <ListRow
                     title={pl.name}
-                    subtitle={ct('library.worksCount', { count: pl.items.length })}
+                    subtitle={ct('library.workCount', { count: pl.items.length })}
                     artwork={false}
                     trailing={
                       <Button

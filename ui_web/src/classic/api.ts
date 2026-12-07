@@ -6,6 +6,7 @@ import type {
   ClassicHistoryEntry,
   ClassicImportPreview,
   ClassicLibrarySnapshot,
+  ClassicMovement,
   ClassicPerformerDetail,
   ClassicPlaylist,
   ClassicPreferences,
@@ -32,12 +33,25 @@ function titleQuery(extra: Record<string, string | number | boolean | undefined>
   return qs ? `?${qs}` : '';
 }
 
+export interface ClassicPeriod {
+  epoch: string;
+  composer_count: number;
+  portrait_url?: string | null;
+  lead_composer_id: string;
+}
+
 export interface ClassicHomePayload {
-  epochs: string[];
-  selected_epoch: string | null;
+  periods: ClassicPeriod[];
+  genres: string[];
   composers: ClassicComposer[];
-  recommended_works: ClassicWork[];
+  essential_works: ClassicWork[];
   recent_history: ClassicHistoryEntry[];
+}
+
+export interface ClassicWorksPage {
+  works: ClassicWork[];
+  total: number;
+  offset: number;
 }
 
 export interface ClassicSearchPayload {
@@ -53,20 +67,26 @@ export interface ClassicInterpretationsPayload {
   recordings: ClassicRecording[];
   total_albums_examined: number;
   cached?: boolean;
+  /** Movements read off the releases, when the catalogue had none for the work. */
+  movements?: ClassicMovement[] | null;
 }
 
 export const classicApi = {
-  home: (epoch?: string | null) =>
-    request<ClassicHomePayload>(`/api/classic/home${titleQuery({ epoch: epoch || undefined })}`),
+  home: () => request<ClassicHomePayload>(`/api/classic/home${titleQuery()}`),
 
   search: (q: string, live = false) =>
     request<ClassicSearchPayload>(`/api/classic/search${titleQuery({ q, live })}`, {
       timeoutMs: live ? 20000 : 10000,
     }),
 
-  composers: (opts: { epoch?: string; q?: string; popular?: boolean } = {}) =>
+  composers: (opts: { epoch?: string; q?: string; popular?: boolean; order?: 'featured' | 'chronological' } = {}) =>
     request<{ epochs: string[]; composers: ClassicComposer[] }>(
-      `/api/classic/composers${titleQuery({ epoch: opts.epoch, q: opts.q, popular: opts.popular })}`,
+      `/api/classic/composers${titleQuery({ epoch: opts.epoch, q: opts.q, popular: opts.popular, order: opts.order })}`,
+    ),
+
+  composerWorks: (id: string, opts: { genre?: string; q?: string; offset?: number; limit?: number } = {}) =>
+    request<ClassicWorksPage>(
+      `/api/classic/composers/${encodeURIComponent(id)}/works${titleQuery({ genre: opts.genre, q: opts.q, offset: opts.offset || undefined, limit: opts.limit })}`,
     ),
 
   composer: (id: string, enrich = false) =>

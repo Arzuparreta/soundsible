@@ -1,109 +1,58 @@
-import { createResource, createSignal, For, Show } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
-import { ActionButton } from '../../design/ActionButton';
-import { menuIcons, PlayIcon } from '../../design/icons';
-import { ListRow } from '../../design/ListRow';
+import { createResource, For, Show } from 'solid-js';
 import { Section, sectionLayout } from '../../design/Section';
-import { Tag } from '../../design/Tag';
-import { toast } from '../../lib/toast';
+import { t } from '../../lib/i18n';
+import { navigateBackOr } from '../../lib/scrollHistory';
 import { EmptyState } from '../../shell/EmptyState';
-import { EntityHero, entityLayout, EntityMenuCover } from '../../shell/EntityHero';
+import { EntityHero, EntityMenuCover } from '../../shell/EntityHero';
+import { EntityBody, EntityPage } from '../../shell/EntityPage';
+import { openPerformerMenu } from '../actions';
 import { classicApi } from '../api';
+import { OptionsAction, RecordingRow, SaveToggle } from '../components';
 import { ct } from '../i18n';
-import { Page } from '../../shell/Page';
+import { roleLabel } from '../labels';
 
+/** A conductor, a soloist, an orchestra: the recordings of theirs Classic has met. */
 export default function Performer() {
   const params = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [saving, setSaving] = createSignal(false);
-
+  const go = (path: string) => navigate(path);
   const performerId = () => decodeURIComponent(params.id || '');
-  const [performer] = createResource(performerId, (id) => classicApi.performer(id));
-  const [library, { refetch: refetchLibrary }] = createResource(() => classicApi.library());
-
-  const isSaved = () => Boolean(library()?.performers?.some((p) => p.id === performerId()));
-
-  const toggleSave = async () => {
-    const p = performer();
-    if (!p) return;
-    setSaving(true);
-    try {
-      if (isSaved()) await classicApi.removeLibraryItem('performer', p.id);
-      else await classicApi.saveLibraryItem('performer', p);
-      await refetchLibrary();
-    } catch {
-      toast.error(ct('app.errorLoad'));
-    } finally {
-      setSaving(false);
-    }
-  };
+  const [performer, { refetch }] = createResource(performerId, (id) => classicApi.performer(id));
 
   return (
-    <Page
-      class={entityLayout.page}
-    >
-      <Show
-        when={performer()}
-        fallback={
-          <div class={entityLayout.body}>
-            <EmptyState compact tone={performer.error ? 'danger' : 'neutral'}>
-              {performer.error ? ct('app.errorLoad') : ct('app.loading')}
-            </EmptyState>
-          </div>
-        }
-      >
-        {(p) => (
+    <EntityPage value={performer.latest} loading={performer.loading && !performer.latest} failed={Boolean(performer.error)}
+      onRetry={() => void refetch()} round>
+      {(p) => {
+        const openMenu = () => openPerformerMenu(p(), go, { onPerformerPage: true });
+        const appearances = () => (p().appearances || []).filter((item) => item.work);
+        return (
           <>
             <EntityHero
               name={p().name}
-              kind={ct('performer.title')}
-              back={() => window.history.back()}
-              backLabel={ct('work.back')}
-              art={<EntityMenuCover round name={p().name} />}
-              meta={[p().role, p().instrument ?? '']}
-              actions={
-                <>
-                  <ActionButton
-                    icon={isSaved() ? menuIcons.check() : menuIcons.save()}
-                    label={isSaved() ? ct('performer.savedPerformer') : ct('performer.savePerformer')}
-                    busy={saving()}
-                    onClick={() => void toggleSave()}
-                  />
-                </>
-              }
+              kind={roleLabel(p().role)}
+              back={() => navigateBackOr(navigate, '/')}
+              backLabel={t('common.back')}
+              art={<EntityMenuCover round name={p().name} onOpen={openMenu} />}
+              openMenu={openMenu}
+              meta={[p().instrument ?? '', appearances().length ? ct('performer.recordingCount', { count: appearances().length }) : '']}
+              actions={<>
+                <SaveToggle kind="performer" item={p()} />
+                <OptionsAction onOpen={openMenu} />
+              </>}
             />
-
-            <div class={`${entityLayout.body} ${sectionLayout.stack}`}>
-              <Section title={ct('performer.appearancesHeading')}>
-                <Show
-                  when={(p().appearances || []).length > 0}
-                  fallback={<EmptyState compact>{ct('performer.noAppearances')}</EmptyState>}
-                >
+            <EntityBody>
+              <Section title={ct('performer.recordings')} note={ct('performer.recordingsNote')}>
+                <Show when={appearances().length > 0} fallback={<EmptyState compact>{ct('performer.noRecordings')}</EmptyState>}>
                   <div class={sectionLayout.rows}>
-                    <For each={p().appearances}>
-                      {(app) => (
-                        <ListRow
-                          seed={app.recording.id}
-                          cover={app.recording.cover}
-                          title={app.work?.display_title || app.work?.title || app.work_id}
-                          subtitle={app.recording.performers_summary}
-                          badge={<Tag tone="neutral">{app.recording.year || app.recording.label || app.recording.completeness}</Tag>}
-                          trailing={<PlayIcon size={16} />}
-                          onActivate={() =>
-                            navigate(
-                              `/recording/${encodeURIComponent(app.recording.id)}?workId=${encodeURIComponent(app.work_id)}`,
-                            )
-                          }
-                        />
-                      )}
-                    </For>
+                    <For each={appearances()}>{(item) => <RecordingRow work={item.work!} recording={item.recording} />}</For>
                   </div>
                 </Show>
               </Section>
-            </div>
+            </EntityBody>
           </>
-        )}
-      </Show>
-    </Page>
+        );
+      }}
+    </EntityPage>
   );
 }

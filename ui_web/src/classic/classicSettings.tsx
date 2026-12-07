@@ -47,7 +47,7 @@ function ClassicCatalogueSection() {
       await classicApi.updatePreferences({ title_language_mode: mode });
     } catch {
       setPreferOriginalTitles(prev);
-      toast.error(ct('app.errorLoad'));
+      toast.error(ct('app.actionFailed'));
     }
   };
 
@@ -58,7 +58,7 @@ function ClassicCatalogueSection() {
       await classicApi.updatePreferences({ developer_traces: next });
     } catch {
       setDeveloperTracesEnabled(!next);
-      toast.error(ct('app.errorLoad'));
+      toast.error(ct('app.actionFailed'));
     }
   };
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createQueueEntry, groupPlaybackUnits, shufflePlaybackUnits, type ContextTrack } from '../lib/playbackQueue';
-import { buildClassicUnitTracks, formatClassicWorkLine, formatMovementTitle, splitMovementLabel } from './playback';
+import { buildClassicUnitTracks, formatClassicWorkLine, formatMovementTitle, splitMovementLabel } from './units';
 import type { ClassicRecording, ClassicResolution, ClassicWork } from './types';
 
 const makeMovement = (unitId: string, pos: number, total = 4): ContextTrack => ({

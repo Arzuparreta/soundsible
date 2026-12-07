@@ -1,207 +1,270 @@
+import { createSignal } from 'solid-js';
 import type { ContextTrack, PlaybackContextDescriptor } from '../lib/playbackQueue';
+import { toast } from '../lib/toast';
 import { actions } from '../stores';
-import { classicApi } from './api';
-import type { ClassicRecording, ClassicResolution, ClassicWork } from './types';
+import { classicApi, type ClassicInterpretationsPayload } from './api';
+import { ct } from './i18n';
+import { workTitle } from './labels';
+import type { ClassicPlaylist, ClassicRecording, ClassicResolution, ClassicWork } from './types';
+import { buildClassicUnitTracks, isPlayableResolution } from './units';
 
-function normalizeCatalogueToken(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[.,;:/\-–—()'"’]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+/**
+ * Classic's player commands. Everything that plays goes through here, so a
+ * work, a recording, a playlist and a radio programme are played the same way:
+ *
+ * - a recording is resolved once per session (`resolutionFor`) and becomes one
+ *   playback unit (`units.ts`);
+ * - a work plays its best recording: the first one whose audio resolves,
+ *   complete recordings before partial ones, never an excerpt unless it is all
+ *   there is (`playWork`);
+ * - a programme is a list of works: the first starts at once and the others
+ *   join the queue as they resolve (`playProgramme`).
+ */
+
+export type UnitAction = 'play' | 'next' | 'queue';
+
+const [resolutions, setResolutions] = createSignal<Record<string, ClassicResolution>>({});
+const [pending, setPending] = createSignal<ReadonlySet<string>>(new Set());
+
+/** True while the work or recording with this id is being found to play it. */
+export function isPending(id: string): boolean {
+  return pending().has(id);
 }
 
-function workTitleContainsCatalogue(workTitle: string, catalogueNumber: string): boolean {
-  const normTitle = normalizeCatalogueToken(workTitle);
-  const normCat = normalizeCatalogueToken(catalogueNumber);
-  if (!normTitle || !normCat) return false;
-  const escapedNorm = normCat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  if (new RegExp(`(?:^|\\s)${escapedNorm}(?:\\s|$)`).test(normTitle)) return true;
-  const compactCat = normCat.replace(/\s+/g, '');
-  const compactSource = workTitle
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[.,;:/\-–—()'"’\s]+/g, '');
-  const escapedCompact = compactCat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(?:^|[^a-z0-9])${escapedCompact}(?:[^0-9]|$)`).test(compactSource);
-}
-
-export function formatClassicWorkLine(
-  composer?: string | null,
-  workTitle?: string | null,
-  catalogueNumber?: string | null,
-): string {
-  const cleanComposer = composer?.trim() || '';
-  const cleanWork = workTitle?.trim() || '';
-  const cleanCat = catalogueNumber?.trim() || '';
-  const includeCat = Boolean(cleanCat && (!cleanWork || !workTitleContainsCatalogue(cleanWork, cleanCat)));
-  return [cleanComposer, cleanWork, includeCat ? cleanCat : ''].filter(Boolean).join(' · ');
-}
-
-const LEADING_MOVEMENT_PREFIX =
-  /^(?:\d+\s*[.\-–—:)]|(?:X{0,3}(?:IX|IV|V?I{1,3})|V)\s*[.\-–—:)]|(?:II|III|IV|VI|VII|VIII|IX|XI|XII)(?:\s|$))/i;
-
-const SPLIT_MOVEMENT_PREFIX =
-  /^(?:(X{1,3}(?:IX|IV|VI{0,3}|I{0,3})|IX|IV|VI{0,3}|I{1,3})|(\d+))\s*[.\-–—:)]\s+(.+)$/i;
-
-export function splitMovementLabel(title: string, position: number): { index: string; title: string } {
-  const clean = title.trim();
-  if (!clean) return { index: String(position), title: String(position) };
-  const match = SPLIT_MOVEMENT_PREFIX.exec(clean);
-  if (match) {
-    const index = (match[1] ?? match[2] ?? String(position)).trim();
-    const rest = match[3].trim();
-    if (rest) return { index, title: rest };
+async function whilePending<T>(id: string, run: () => Promise<T>): Promise<T> {
+  setPending((prev) => new Set(prev).add(id));
+  try {
+    return await run();
+  } finally {
+    setPending((prev) => { const next = new Set(prev); next.delete(id); return next; });
   }
-  return { index: String(position), title: clean };
+}
+const interpretationRequests = new Map<string, Promise<ClassicInterpretationsPayload>>();
+
+/** The resolution this session already has for a recording. */
+export function knownResolution(recordingId: string): ClassicResolution | undefined {
+  return resolutions()[recordingId];
 }
 
-export function formatMovementTitle(title: string, position: number, total: number): string {
-  const clean = title.trim();
-  if (!clean) return total > 1 ? String(position) : '';
-  if (total <= 1 || LEADING_MOVEMENT_PREFIX.test(clean)) return clean;
-  return `${position}. ${clean}`;
+export function rememberResolution(resolution: ClassicResolution): void {
+  setResolutions((prev) => ({ ...prev, [resolution.recording_id]: resolution }));
 }
 
-export function unitIdForRecording(recordingId: string, overrideSuffix?: string): string {
-  return overrideSuffix ? `classic-rec:${recordingId}:${overrideSuffix}` : `classic-rec:${recordingId}`;
+/** Interpretations of a work, fetched once per session unless `refresh`. */
+export function interpretationsFor(workId: string, refresh = false): Promise<ClassicInterpretationsPayload> {
+  const cached = interpretationRequests.get(workId);
+  if (cached && !refresh) return cached;
+  const request = classicApi.interpretations(workId, refresh);
+  interpretationRequests.set(workId, request);
+  request.catch(() => interpretationRequests.delete(workId));
+  return request;
 }
 
-export function buildClassicUnitTracks(
-  work: ClassicWork,
-  recording: ClassicRecording,
-  resolution: ClassicResolution,
-  unitSuffix?: string,
-): ContextTrack[] {
-  const playable = (resolution.movements || []).filter(m => Boolean(m.video_id || m.track_id));
-  const total = playable.length;
-  const unitId = unitIdForRecording(recording.id, unitSuffix);
-  const composerName = work.composer?.short_name || work.composer?.name || 'Classical';
-  const workTitle = work.display_title || work.title;
-  const sourceKind = resolution.source_kind || 'ytmusic_album';
-  const sourceWarning = resolution.source_warning;
-
-  return playable.map((mvt, index) => {
-    const isLocal = Boolean(mvt.track_id) && mvt.source === 'local';
-    const trackId = isLocal ? String(mvt.track_id) : String(mvt.video_id);
-    return {
-      id: trackId,
-      title: mvt.title || `${workTitle} — ${mvt.position}`,
-      artist: recording.performers_summary || composerName,
-      album: workTitle,
-      duration: Number(mvt.duration || 0),
-      source: isLocal ? undefined : 'preview',
-      youtube_id: mvt.video_id ?? undefined,
-      cover: recording.cover ?? undefined,
-      unitId,
-      unitIndex: index,
-      unitTotal: total,
-      unitLabel: `${composerName} — ${workTitle}`,
-      attaccaNext: Boolean(mvt.attacca_next),
-      composer: work.composer?.name || composerName,
-      workTitle,
-      workId: work.id,
-      recordingId: recording.id,
-      movementLabel: formatMovementTitle(mvt.title || workTitle, mvt.position, total),
-      catalogueNumber: work.catalogue_number ?? undefined,
-      performersSummary: recording.performers_summary,
-      sourceKind: mvt.source_kind ?? sourceKind,
-      sourceWarning,
-      verified: mvt.verified ?? false,
-    };
-  });
+export async function resolutionFor(work: ClassicWork, recording: ClassicRecording): Promise<ClassicResolution> {
+  const known = knownResolution(recording.id);
+  if (isPlayableResolution(known)) return known!;
+  const resolution = await classicApi.resolveRecording(recording.id, { workId: work.id });
+  rememberResolution(resolution);
+  return resolution;
 }
 
-export function isPlayableResolution(resolution: ClassicResolution | null | undefined): boolean {
-  if (!resolution) return false;
-  if (resolution.status !== 'resolved' && resolution.status !== 'playable') return false;
-  return (resolution.movements || []).some(m => Boolean(m.video_id || m.track_id));
+/** Recordings in the order a listener would want to try them. */
+export function rankRecordings(recordings: readonly ClassicRecording[]): ClassicRecording[] {
+  const rank = (rec: ClassicRecording) => {
+    const status = knownResolution(rec.id)?.status ?? rec.audio_status?.status;
+    const playable = status === 'resolved' || status === 'playable' ? 0 : status === 'unavailable' || status === 'unresolved' ? 2 : 1;
+    const whole = rec.completeness === 'complete' ? 0 : rec.completeness === 'partial' ? 1 : 2;
+    return playable * 10 + whole * 3 + (rec.is_compilation ? 1 : 0);
+  };
+  return recordings
+    .map((rec, index) => ({ rec, index, score: rank(rec) }))
+    .sort((a, b) => a.score - b.score || a.index - b.index)
+    .map((item) => item.rec);
 }
 
-export function playClassicRecording(
-  work: ClassicWork,
-  recording: ClassicRecording,
-  resolution: ClassicResolution,
-  startIndex = 0,
-): ContextTrack[] {
-  const tracks = buildClassicUnitTracks(work, recording, resolution);
-  if (tracks.length === 0) return [];
+function workContext(work: ClassicWork, recording: ClassicRecording): PlaybackContextDescriptor {
   const composerName = work.composer?.short_name || work.composer?.name || '';
-  const workTitle = work.display_title || work.title;
-  const ctx: PlaybackContextDescriptor = {
+  const title = workTitle(work);
+  return {
     id: `work:${work.id}:${recording.id}`,
     kind: 'work',
-    label: composerName ? `${composerName} — ${workTitle}` : workTitle,
-    cover: recording.cover ?? undefined,
+    label: composerName ? `${composerName} — ${title}` : title,
+    cover: recording.cover ?? work.composer?.portrait_url ?? undefined,
     destination: `/work/${encodeURIComponent(work.id)}`,
   };
-  actions.playFrom(tracks, Math.max(0, Math.min(startIndex, tracks.length - 1)), {
-    context: ctx,
-    preserveManual: false,
-  });
+}
+
+function recordHistory(work: ClassicWork, recording: ClassicRecording): void {
   void classicApi.recordHistory({
     work_id: work.id,
     recording_id: recording.id,
-    title: workTitle,
-    composer_name: work.composer?.name || composerName,
+    title: workTitle(work),
+    composer_name: work.composer?.name,
     performers_summary: recording.performers_summary,
-    cover: recording.cover ?? null,
+    cover: recording.cover ?? work.composer?.portrait_url ?? null,
   }).catch(() => {});
-  return tracks;
 }
 
-export function enqueueClassicRecording(
+/** Puts a resolved recording into the player. Returns the tracks it queued. */
+export function performResolved(
   work: ClassicWork,
   recording: ClassicRecording,
   resolution: ClassicResolution,
+  action: UnitAction = 'play',
+  startIndex = 0,
 ): ContextTrack[] {
-  const tracks = buildClassicUnitTracks(work, recording, resolution, Date.now().toString(36));
+  const unique = action === 'play' ? undefined : Date.now().toString(36);
+  const tracks = buildClassicUnitTracks(work, recording, resolution, unique);
   if (tracks.length === 0) return [];
-  actions.enqueueUnit(tracks);
-  return tracks;
-}
-
-export function playClassicRecordingNext(
-  work: ClassicWork,
-  recording: ClassicRecording,
-  resolution: ClassicResolution,
-): ContextTrack[] {
-  const tracks = buildClassicUnitTracks(work, recording, resolution, Date.now().toString(36));
-  if (tracks.length === 0) return [];
-  actions.playUnitNext(tracks);
-  return tracks;
-}
-
-export async function startClassicRadio(opts: { composerId?: string; epoch?: string; label: string }): Promise<boolean> {
-  const program = await classicApi.radio({ composerId: opts.composerId, epoch: opts.epoch });
-  const queueTracks: ContextTrack[] = [];
-  for (const work of (program.works || []).slice(0, 5)) {
-    try {
-      const interps = await classicApi.interpretations(work.id);
-      const candidates = (interps.recordings || []).filter(r => !r.is_excerpt);
-      for (const rec of candidates.slice(0, 2)) {
-        const res = await classicApi.resolveRecording(rec.id, { workId: work.id });
-        if (isPlayableResolution(res)) {
-          queueTracks.push(...buildClassicUnitTracks(work, rec, res, `radio-${work.id}`));
-          break;
-        }
-      }
-    } catch {
-      /* skip work that failed to resolve in radio program */
-    }
-    if (queueTracks.length >= 16) break;
+  if (action === 'play') {
+    actions.playFrom(tracks, Math.max(0, Math.min(startIndex, tracks.length - 1)), {
+      context: workContext(work, recording),
+      preserveManual: false,
+    });
+    recordHistory(work, recording);
+  } else if (action === 'next') {
+    actions.playUnitNext(tracks);
+  } else {
+    actions.enqueueUnit(tracks);
   }
-  if (queueTracks.length === 0) return false;
-  actions.playFrom(queueTracks, 0, {
-    context: {
-      id: `classic-radio:${opts.composerId || opts.epoch || 'all'}`,
-      kind: 'classic_radio',
-      label: opts.label,
-    },
-    preserveManual: false,
+  return tracks;
+}
+
+/**
+ * Resolves and performs one recording. Returns the resolution, which the
+ * caller shows when it is not playable (the listener's choices, Q2).
+ */
+export async function performRecording(
+  work: ClassicWork,
+  recording: ClassicRecording,
+  action: UnitAction = 'play',
+  startIndex = 0,
+): Promise<ClassicResolution | null> {
+  return whilePending(recording.id, async () => {
+    try {
+      const resolution = await resolutionFor(work, recording);
+      if (isPlayableResolution(resolution)) performResolved(work, recording, resolution, action, startIndex);
+      else toast.info(ct('recording.needsChoiceToast'));
+      return resolution;
+    } catch {
+      toast.error(ct('app.actionFailed'));
+      return null;
+    }
   });
-  return true;
+}
+
+async function firstPlayable(
+  work: ClassicWork,
+  preferred?: ClassicRecording | null,
+): Promise<{ recording: ClassicRecording; resolution: ClassicResolution; work: ClassicWork } | null> {
+  const payload = await interpretationsFor(work.id);
+  const resolvedWork = payload.movements?.length ? { ...work, movements: payload.movements } : work;
+  const candidates = rankRecordings(payload.recordings || []);
+  const ordered = preferred ? [preferred, ...candidates.filter((r) => r.id !== preferred.id)] : candidates;
+  for (const recording of ordered.slice(0, 4)) {
+    try {
+      const resolution = await resolutionFor(resolvedWork, recording);
+      if (isPlayableResolution(resolution)) return { recording, resolution, work: resolvedWork };
+    } catch {
+      /* try the next recording */
+    }
+  }
+  return null;
+}
+
+
+/** Plays (or queues) a work in its best playable recording. */
+export async function playWork(
+  work: ClassicWork,
+  opts: { action?: UnitAction; startIndex?: number; recording?: ClassicRecording | null } = {},
+): Promise<boolean> {
+  return whilePending(work.id, async () => {
+    try {
+      const found = await firstPlayable(work, opts.recording);
+      if (!found) {
+        toast.info(ct('work.noPlayableRecording'));
+        return false;
+      }
+      performResolved(found.work, found.recording, found.resolution, opts.action ?? 'play', opts.startIndex ?? 0);
+      return true;
+    } catch {
+      toast.error(ct('app.actionFailed'));
+      return false;
+    }
+  });
+}
+
+export interface ProgrammeItem {
+  /** The work, or its id when the caller does not hold it yet. */
+  work: ClassicWork | string;
+  recording?: ClassicRecording | null;
+}
+
+let programmeToken = 0;
+
+/**
+ * Plays a list of works in order: the first playable one starts at once, the
+ * rest join the queue one by one as their recordings resolve. Starting another
+ * programme stops filling this one.
+ */
+export function playProgramme(
+  items: readonly ProgrammeItem[],
+  context: { id: string; label: string; kind?: 'classic_playlist' | 'classic_radio'; destination?: string },
+): Promise<boolean> {
+  const token = ++programmeToken;
+  return whilePending(context.id, async () => {
+    let started = false;
+    for (const item of items) {
+      if (token !== programmeToken) return started;
+      let found: Awaited<ReturnType<typeof firstPlayable>> = null;
+      try {
+        const work = typeof item.work === 'string' ? await classicApi.work(item.work) : item.work;
+        found = await firstPlayable(work, item.recording);
+      } catch {
+        found = null;
+      }
+      if (!found || token !== programmeToken) continue;
+      const tracks = buildClassicUnitTracks(found.work, found.recording, found.resolution, started ? `${context.id}:${found.work.id}` : undefined);
+      if (!started) {
+        actions.playFrom(tracks, 0, {
+          context: { id: context.id, kind: context.kind ?? 'classic_playlist', label: context.label, destination: context.destination },
+          preserveManual: false,
+        });
+        recordHistory(found.work, found.recording);
+        started = true;
+        // The listener hears music now; the rest of the programme joins quietly.
+        setPending((prev) => { const next = new Set(prev); next.delete(context.id); return next; });
+      } else {
+        actions.enqueueUnit(tracks, { quiet: true });
+      }
+    }
+    if (!started) toast.info(ct('work.noPlayableRecording'));
+    return started;
+  });
+}
+
+/** A playlist, in its order, each work in the recording it was added with. */
+export function playPlaylist(playlist: ClassicPlaylist, startAt = 0): Promise<boolean> {
+  return playProgramme(
+    playlist.items.slice(startAt).map((item) => ({ work: item.work ?? item.work_id, recording: item.recording ?? null })),
+    { id: `classic-playlist:${playlist.id}`, label: playlist.name, destination: `/playlist/${encodeURIComponent(playlist.id)}` },
+  );
+}
+
+export function radioId(seed: { composerId?: string; epoch?: string }): string {
+  return `classic-radio:${seed.composerId || seed.epoch || 'all'}`;
+}
+
+/** Radio by composer or period: a shuffled programme of essential works. */
+export function startClassicRadio(opts: { composerId?: string; epoch?: string; label: string }): Promise<boolean> {
+  const id = radioId(opts);
+  return whilePending(id, async () => {
+    try {
+      const program = await classicApi.radio({ composerId: opts.composerId, epoch: opts.epoch });
+      return await playProgramme((program.works || []).map((work) => ({ work })), { id, label: opts.label, kind: 'classic_radio' });
+    } catch {
+      toast.error(ct('app.actionFailed'));
+      return false;
+    }
+  });
 }

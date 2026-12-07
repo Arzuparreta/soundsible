@@ -33,7 +33,7 @@ const workB5 = (original = false) => ({
   title_original: 'Symphonie Nr. 5 c-Moll op. 67',
   catalogue_number: 'Op. 67',
   key: 'C minor',
-  genre: 'symphony',
+  genre: 'Orchestral',
   year: 1808,
   popular: true,
   recommended: true,
@@ -82,6 +82,7 @@ async function installClassicMocks(page: Page) {
   let devTraces = true;
   const savedWorks: ReturnType<typeof workB5>[] = [];
   const playlists: { id: string; name: string; description: string; items: { item_id: string; work_id: string; title: string }[] }[] = [];
+  const library = () => ({ works: savedWorks, recordings: [], composers: [], performers: [], playlists, history: [] });
   const traces = [
     {
       trace_id: 'tr:demo-1',
@@ -153,10 +154,10 @@ async function installClassicMocks(page: Page) {
     if (path === '/api/classic/home') {
       return route.fulfill({
         json: {
-          epochs: ['Baroque', 'Classical', 'Romantic'],
-          selected_epoch: url.searchParams.get('epoch'),
+          periods: [{ epoch: 'Classical', composer_count: 12, portrait_url: null, lead_composer_id: 'composer:beethoven' }],
+          genres: ['Orchestral', 'Chamber', 'Keyboard', 'Vocal', 'Stage'],
           composers: [COMPOSER_BEETHOVEN],
-          recommended_works: [workB5(origParam)],
+          essential_works: [workB5(origParam)],
           recent_history: [],
         },
       });
@@ -167,7 +168,12 @@ async function installClassicMocks(page: Page) {
       });
     }
     if (path === '/api/classic/composers/composer:beethoven') {
-      return route.fulfill({ json: { ...COMPOSER_BEETHOVEN, works: [workB5(origParam)] } });
+      return route.fulfill({
+        json: { ...COMPOSER_BEETHOVEN, work_count: 1, genres: [{ genre: 'Orchestral', count: 1 }], works: [workB5(origParam)] },
+      });
+    }
+    if (path === '/api/classic/composers/composer:beethoven/works') {
+      return route.fulfill({ json: { works: [workB5(origParam)], total: 1, offset: 0 } });
     }
     if (path === '/api/classic/search') {
       return route.fulfill({
@@ -282,9 +288,13 @@ async function installClassicMocks(page: Page) {
       });
     }
     if (path === '/api/classic/library') {
-      return route.fulfill({
-        json: { works: savedWorks, recordings: [], composers: [], performers: [], playlists, history: [] },
-      });
+      return route.fulfill({ json: library() });
+    }
+    if (path === '/api/classic/library/save') {
+      const body = req.postDataJSON() as { kind: string; item?: ReturnType<typeof workB5>; id?: string };
+      if (body.kind === 'work' && req.method() === 'POST' && body.item) savedWorks.unshift(body.item);
+      if (body.kind === 'work' && req.method() === 'DELETE') savedWorks.splice(savedWorks.findIndex((w) => w.id === body.id), 1);
+      return route.fulfill({ json: { status: 'ok', library: library() } });
     }
     if (path === '/api/classic/library/playlists' && req.method() === 'POST') {
       const body = req.postDataJSON() as { name: string };
@@ -337,16 +347,16 @@ test.describe('Soundsible Classic Shared-Shell E2E', () => {
     await installClassicMocks(page);
   });
 
-  test('boots cleanly inside shared shell, passes WCAG AA, searches Op. 67, plays unit & opens Work-Unit queue', async ({ page }) => {
+  test('boots cleanly inside shared shell, passes WCAG AA, searches Op. 67, plays a recording & opens the work-grouped queue', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
     await page.goto('/player/classic.html');
-    await expect(page.getByText('Featured composers')).toBeVisible();
-    await expect(page.getByRole('link', { name: /Ludwig van Beethoven/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Composers to start with' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Essential works' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Beethoven/ }).first()).toBeVisible();
     await expect(page.locator('[data-omni-meta]')).toContainText('Nothing playing');
     await expect(page.locator('[data-omni-meta]')).not.toContainText('Offline');
-    await expect(page.getByRole('button', { name: 'Search catalogue' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Import from Soundsible' })).toHaveCount(0);
 
     const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
@@ -354,7 +364,7 @@ test.describe('Soundsible Classic Shared-Shell E2E', () => {
 
     // Navigate via shared shell navigation (Sidebar on desktop, TabBar on mobile)
     await page.getByRole('navigation').getByRole('link', { name: 'Search' }).first().click();
-    const searchInput = page.getByPlaceholder('Try Beethoven Op. 67, BWV 1007, Moonlight, Zelenka, Kleiber…');
+    const searchInput = page.getByPlaceholder('Composer, work, Op., BWV, K., performer…');
     await expect(searchInput).toBeVisible();
     await searchInput.fill('Op. 67');
 
@@ -366,21 +376,17 @@ test.describe('Soundsible Classic Shared-Shell E2E', () => {
     await expect(page.getByText('attacca')).toBeVisible();
 
     const kleiberCard = page.getByTestId('interpretation-card-rec:kleiber-5');
-    // Overflow menu exposes Play work next, Add work to queue, and Inspect recording.
+    // A recording's menu offers the same verbs as a song's, and its details.
     await kleiberCard.locator('[data-row-menu]').click();
-    await expect(page.getByRole('button', { name: 'Play work next' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Add work to queue' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Inspect recording' })).toBeVisible();
-    await page.getByRole('button', { name: 'Inspect recording' }).click();
-    await expect(page.getByRole('heading', { name: 'Carlos Kleiber, Wiener Philharmoniker' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play next' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add to queue' })).toBeVisible();
+    await page.getByRole('button', { name: 'Recording details' }).click();
+    await expect(page.getByRole('heading', { name: 'Symphony No. 5 in C minor, Op. 67' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Carlos Kleiber' })).toBeVisible();
     await page.goBack();
 
-    // Tapping the interpretation row itself opens Recording as well.
+    // Pressing a recording plays it, as pressing a song does.
     await kleiberCard.locator('[data-row-main]').click();
-    await expect(page.getByRole('heading', { name: 'Carlos Kleiber, Wiener Philharmoniker' })).toBeVisible();
-    await page.goBack();
-
-    await kleiberCard.getByRole('button', { name: 'Play interpretation' }).click();
 
     // Shared OmniBar carries Classical mode + work/movement metadata
     await openMiniPlayer(page, /^Classical:/);
@@ -389,8 +395,6 @@ test.describe('Soundsible Classic Shared-Shell E2E', () => {
     // Expand Queue view and confirm work-grouped headings + Shuffle works
     await showPlayerPanel(page, 'queue');
     await expect(page.getByText('Beethoven — Symphony No. 5 in C minor, Op. 67')).toBeVisible();
-    await expect(page.getByText('Work Movements')).toHaveCount(0);
-    await expect(page.getByText('Queue by Work Unit')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Shuffle works' })).toBeVisible();
     await expect(page.locator('[data-now-playing-tile="queue"]').getByRole('button', { name: /IV\. Allegro/ })).toBeVisible();
 
@@ -402,12 +406,12 @@ test.describe('Soundsible Classic Shared-Shell E2E', () => {
     await expect(page.getByRole('heading', { name: 'Symphony No. 5 in C minor, Op. 67' })).toBeVisible();
 
     const unresCard = page.getByTestId('interpretation-card-rec:unres-5');
-    await unresCard.getByRole('button', { name: 'Play interpretation' }).click();
+    await unresCard.locator('[data-row-main]').click();
 
     const panel = page.getByTestId('q2-resolution-panel');
     await expect(panel).toBeVisible();
-    await expect(panel.getByText('4. Search a single YouTube video of the whole work')).toBeVisible();
-    await expect(panel.getByText('5. Search movement by movement')).toBeVisible();
+    await expect(panel.getByText('Look for one video of the whole work')).toBeVisible();
+    await expect(panel.getByText('Look movement by movement')).toBeVisible();
 
     await panel.getByTestId('q2-choice-whole_work_video').getByRole('button', { name: 'Choose' }).click();
     await expect(panel.getByTestId('q2-status-notice')).toContainText('Different source');
@@ -417,7 +421,7 @@ test.describe('Soundsible Classic Shared-Shell E2E', () => {
     await expect(page.getByTestId('classic-stage-warning')).toContainText('Different source');
 
     // Open Trace Inspector overlay
-    await page.locator('[data-player-surface-open]').getByRole('button', { name: 'Inspect resolution traces' }).click();
+    await page.locator('[data-player-surface-open]').getByRole('button', { name: 'Resolution traces' }).click();
     const inspector = page.getByTestId('classic-trace-inspector');
     await expect(inspector).toBeVisible();
     await expect(inspector.getByText(/Listener selected whole_work_video/i)).toBeVisible();
@@ -425,19 +429,27 @@ test.describe('Soundsible Classic Shared-Shell E2E', () => {
     await expect(inspector).toBeHidden();
   });
 
-  test('inherits shared Settings Appearance theme, manages playlists & import, and opens Soundsible cross-link', async ({ page }) => {
-    // Playlists & read-only import
+  test('saves a work, keeps playlists, imports from Soundsible and inherits shared Settings', async ({ page }) => {
+    // Saving from the work header shows in the library at once.
+    await page.goto('/player/classic.html#/work/work:beethoven-symphony-5');
+    await page.getByRole('button', { name: 'Save to library' }).click();
+    await expect(page.getByRole('button', { name: 'Remove from library' })).toHaveAttribute('aria-pressed', 'true');
     await page.goto('/player/classic.html#/library');
-    await page.getByRole('button', { name: /Playlists/ }).click();
-    await page.getByPlaceholder('New Classic playlist name…').fill('Vienna Evening');
-    await page.getByRole('button', { name: 'Create playlist' }).click();
-    await expect(page.getByRole('button', { name: 'Vienna Evening' })).toBeVisible();
+    await expect(page.getByText('Symphony No. 5 in C minor, Op. 67')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Import from Soundsible' }).click();
-    await page.getByRole('button', { name: 'Scan Soundsible library' }).click();
-    await expect(page.getByText('Scanned 10 tracks, recognized 4 classical tracks in 1 work(s) and 1 playlist(s).')).toBeVisible();
-    await page.getByRole('button', { name: 'Import all recognized items' }).click();
-    await expect(page.getByText(/Imported 1 work\(s\)/)).toBeVisible();
+    // A new playlist opens its own page.
+    await page.getByRole('button', { name: /Playlists/ }).click();
+    await page.getByRole('button', { name: 'New playlist' }).click();
+    await page.getByPlaceholder('Playlist name').fill('Vienna Evening');
+    await page.getByRole('button', { name: 'Create' }).click();
+    await expect(page.getByRole('heading', { name: 'Vienna Evening' })).toBeVisible();
+
+    // Read-only import lives in Settings.
+    await page.goto('/player/classic.html#/settings/import');
+    await page.getByRole('button', { name: 'Look for classical music' }).click();
+    await expect(page.getByText('Looked at 10 songs: 4 are classical, in 1 works and 1 playlists.')).toBeVisible();
+    await page.getByRole('button', { name: 'Import everything found' }).click();
+    await expect(page.getByText(/Imported 1 works/)).toBeVisible();
 
     // Shared Appearance -> Light theme switches root data-theme cleanly without renamed titles
     await page.goto('/player/classic.html#/settings');
@@ -454,7 +466,7 @@ test.describe('Soundsible Classic Shared-Shell E2E', () => {
     // Classic preferences: uses shared Match volume across songs row + original titles switch
     await page.goto('/player/classic.html#/settings/classic');
     await expect(page.getByRole('switch', { name: 'Match volume across songs' })).toBeVisible();
-    await page.getByRole('button', { name: 'Original titles' }).click();
+    await page.getByRole('button', { name: 'Original language' }).click();
     await page.goto('/player/classic.html#/work/work:beethoven-symphony-5');
     await expect(page.getByRole('heading', { name: 'Symphonie Nr. 5 c-Moll op. 67' })).toBeVisible();
   });

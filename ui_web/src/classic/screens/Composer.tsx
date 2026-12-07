@@ -1,145 +1,137 @@
-import { createResource, createSignal, For, Show } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
+import { createEffect, createMemo, createResource, createSignal, For, on, Show } from 'solid-js';
 import { ActionButton } from '../../design/ActionButton';
-import { menuIcons, PlayIcon, ShuffleIcon } from '../../design/icons';
-import { ListRow } from '../../design/ListRow';
+import Button from '../../design/Button';
+import { ChipGroup } from '../../design/ChipGroup';
+import { PlayIcon, SimilarMusicIcon } from '../../design/icons';
 import { Section, sectionLayout } from '../../design/Section';
-import { Tag } from '../../design/Tag';
-import { toast } from '../../lib/toast';
-import { EmptyState } from '../../shell/EmptyState';
-import { EntityHero, entityLayout, EntityMenuCover } from '../../shell/EntityHero';
+import { SkeletonRows } from '../../design/Skeleton';
+import { t } from '../../lib/i18n';
+import { navigateBackOr } from '../../lib/scrollHistory';
+import { EmptyState, LoadFailed } from '../../shell/EmptyState';
+import { EntityHero, EntityMenuCover } from '../../shell/EntityHero';
+import { EntityBody, EntityPage } from '../../shell/EntityPage';
+import { openComposerMenu } from '../actions';
 import { classicApi } from '../api';
+import { OptionsAction, SaveToggle, WorkRow } from '../components';
 import { ct } from '../i18n';
-import { startClassicRadio } from '../playback';
+import { epochLabel, genreLabel, lifespan } from '../labels';
+import { isPending, playProgramme, radioId, startClassicRadio } from '../playback';
+import type { ClassicComposer, ClassicWork } from '../types';
 import styles from './ClassicScreens.module.css';
-import { Page } from '../../shell/Page';
+
+const PAGE = 60;
+
+/** Every work of a composer, a genre at a time, a page at a time. */
+function AllWorks(props: { composer: ClassicComposer }) {
+  const [genre, setGenre] = createSignal('');
+  const [works, setWorks] = createSignal<ClassicWork[]>([]);
+  const [total, setTotal] = createSignal(0);
+  const [loading, setLoading] = createSignal(false);
+  const [failed, setFailed] = createSignal(false);
+  let request = 0;
+
+  const load = async (offset: number) => {
+    const token = ++request;
+    setLoading(true);
+    setFailed(false);
+    try {
+      const page = await classicApi.composerWorks(props.composer.id, { genre: genre() || undefined, offset, limit: PAGE });
+      if (token !== request) return;
+      setWorks((prev) => (offset === 0 ? page.works : [...prev, ...page.works]));
+      setTotal(page.total);
+    } catch {
+      if (token === request) setFailed(true);
+    } finally {
+      if (token === request) setLoading(false);
+    }
+  };
+  createEffect(on([() => props.composer.id, genre], () => void load(0)));
+
+  const genres = createMemo(() => [
+    { value: '', label: ct('composer.allGenres'), count: props.composer.work_count },
+    ...(props.composer.genres || []).map((g) => ({ value: g.genre, label: genreLabel(g.genre), count: g.count })),
+  ]);
+
+  return (
+    <Section title={ct('composer.allWorks')}>
+      <Show when={(props.composer.genres || []).length > 1}>
+        <ChipGroup label={ct('composer.genre')} options={genres()} value={genre()} onChange={setGenre} />
+      </Show>
+      <Show when={!failed()} fallback={<LoadFailed compact onRetry={() => void load(works().length)} />}>
+        <div class={sectionLayout.rows}>
+          <For each={works()}>{(work) => <WorkRow work={work} composer={false} />}</For>
+        </div>
+        <Show when={loading()}><SkeletonRows variant="media" count={works().length ? 2 : 6} /></Show>
+        <Show when={!loading() && works().length < total()}>
+          <Button class={styles.more} variant="secondary" onClick={() => void load(works().length)}>
+            {ct('composer.moreWorks', { count: total() - works().length })}
+          </Button>
+        </Show>
+      </Show>
+    </Section>
+  );
+}
 
 export default function Composer() {
   const params = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [saving, setSaving] = createSignal(false);
-  const [radioBusy, setRadioBusy] = createSignal(false);
-
+  const go = (path: string) => navigate(path);
   const composerId = () => decodeURIComponent(params.id || '');
-  const [composer] = createResource(composerId, (id) => classicApi.composer(id, true));
-  const [library, { refetch: refetchLibrary }] = createResource(() => classicApi.library());
-
-  const isSaved = () => Boolean(library()?.composers?.some((c) => c.id === composerId()));
-
-  const toggleSave = async () => {
-    const c = composer();
-    if (!c) return;
-    setSaving(true);
-    try {
-      if (isSaved()) await classicApi.removeLibraryItem('composer', c.id);
-      else await classicApi.saveLibraryItem('composer', c);
-      await refetchLibrary();
-    } catch {
-      toast.error(ct('app.errorLoad'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleRadio = async () => {
-    const c = composer();
-    if (!c) return;
-    setRadioBusy(true);
-    try {
-      await startClassicRadio({ composerId: c.id, label: c.name });
-    } finally {
-      setRadioBusy(false);
-    }
-  };
+  const [composer, { refetch }] = createResource(composerId, (id) => classicApi.composer(id, true));
 
   return (
-    <Page
-      class={entityLayout.page}
-    >
-      <Show
-        when={composer()}
-        fallback={
-          <div class={entityLayout.body}>
-            <EmptyState compact tone={composer.error ? 'danger' : 'neutral'}>
-              {composer.error ? ct('app.errorLoad') : ct('app.loading')}
-            </EmptyState>
-          </div>
-        }
-      >
-        {(c) => (
+    <EntityPage value={composer.latest} loading={composer.loading && !composer.latest} failed={Boolean(composer.error)}
+      onRetry={() => void refetch()} round>
+      {(c) => {
+        const essentials = () => c().works || [];
+        const openMenu = () => openComposerMenu(c(), go, { onComposerPage: true });
+        const playEssentials = () => void playProgramme(essentials().map((work) => ({ work })), {
+          id: `classic-composer:${c().id}`,
+          label: c().name,
+          destination: `/composer/${encodeURIComponent(c().id)}`,
+        });
+        return (
           <>
             <EntityHero
               name={c().name}
-              kind={ct('composers.title')}
-              back={() => window.history.back()}
-              backLabel={ct('work.back')}
-              art={<EntityMenuCover round name={c().name} cover={c().portrait_url ?? undefined} />}
+              kind={ct('composer.kind')}
+              back={() => navigateBackOr(navigate, '/composers')}
+              backLabel={t('common.back')}
+              art={<EntityMenuCover round name={c().name} cover={c().portrait_url ?? undefined} onOpen={openMenu} />}
+              openMenu={openMenu}
               meta={[
-                c().epoch,
+                epochLabel(c().epoch),
+                lifespan(c()),
                 c().country ?? '',
-                c().birth_year ? `${c().birth_year}–${c().death_year ?? ''}` : '',
+                c().work_count ? ct('composer.workCount', { count: c().work_count! }) : '',
               ]}
-              actions={
-                <>
-                  <ActionButton
-                    tone="primary"
-                    icon={<ShuffleIcon size={18} />}
-                    label={ct('composers.startRadio')}
-                    busy={radioBusy()}
-                    onClick={() => void handleRadio()}
-                  />
-                  <ActionButton
-                    icon={isSaved() ? menuIcons.check() : menuIcons.save()}
-                    label={isSaved() ? ct('composers.savedComposer') : ct('composers.saveComposer')}
-                    busy={saving()}
-                    onClick={() => void toggleSave()}
-                  />
-                </>
-              }
+              actions={<>
+                <ActionButton tone="primary" icon={<PlayIcon size={16} />} label={t('common.play')}
+                  disabled={essentials().length === 0} busy={isPending(`classic-composer:${c().id}`)} onClick={playEssentials} />
+                <ActionButton icon={<SimilarMusicIcon size={16} />} label={ct('actions.radio')}
+                  busy={isPending(radioId({ composerId: c().id }))}
+                  onClick={() => void startClassicRadio({ composerId: c().id, label: c().name })} />
+                <SaveToggle kind="composer" item={c()} />
+                <OptionsAction onOpen={openMenu} />
+              </>}
             />
-
-            <div class={`${entityLayout.body} ${sectionLayout.stack}`}>
+            <EntityBody>
               <Show when={c().description}>
                 <p class={styles.description}>{c().description}</p>
               </Show>
-
-              <Section title={ct('composers.worksHeading')}>
-                <Show
-                  when={(c().works || []).length > 0}
-                  fallback={<EmptyState compact>{ct('work.noInterpretations')}</EmptyState>}
-                >
+              <Section title={ct('composer.essentialWorks')} note={ct('composer.essentialWorksNote')}>
+                <Show when={essentials().length > 0} fallback={<EmptyState compact>{ct('composer.noEssentials')}</EmptyState>}>
                   <div class={sectionLayout.rows}>
-                    <For each={c().works || []}>
-                      {(work) => {
-                        const sub = [work.catalogue_number, work.key, work.genre, work.year ? String(work.year) : '']
-                          .filter(Boolean)
-                          .join(' · ');
-                        const mvts = work.movements?.length || 1;
-                        return (
-                          <ListRow
-                            artwork={false}
-                            title={work.display_title || work.title}
-                            subtitle={sub || undefined}
-                            badge={
-                              <Tag tone="accent">
-                                {mvts > 1
-                                  ? ct('home.movementsCount', { count: mvts })
-                                  : ct('home.singleMovement')}
-                              </Tag>
-                            }
-                            trailing={<PlayIcon size={16} />}
-                            onActivate={() => navigate(`/work/${encodeURIComponent(work.id)}`)}
-                          />
-                        );
-                      }}
-                    </For>
+                    <For each={essentials().slice(0, 10)}>{(work) => <WorkRow work={work} composer={false} />}</For>
                   </div>
                 </Show>
               </Section>
-            </div>
+              <AllWorks composer={c()} />
+            </EntityBody>
           </>
-        )}
-      </Show>
-    </Page>
+        );
+      }}
+    </EntityPage>
   );
 }

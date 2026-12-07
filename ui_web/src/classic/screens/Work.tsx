@@ -1,398 +1,177 @@
-import { createMemo, createResource, createSignal, For, Show } from 'solid-js';
 import { A, useNavigate, useParams } from '@solidjs/router';
+import { createMemo, createResource, createSignal, For, Show } from 'solid-js';
 import { ActionButton } from '../../design/ActionButton';
-import { openActionMenu } from '../../design/ActionMenu';
-import Button from '../../design/Button';
 import { Chip } from '../../design/ChipGroup';
-import { menuIcons, PlayNextIcon, QueueAddIcon, RefreshIcon } from '../../design/icons';
+import { Control } from '../../design/Control';
+import { menuIcons, PlayIcon } from '../../design/icons';
 import { ListRow } from '../../design/ListRow';
-import { MediaRow } from '../../design/MediaRow';
 import { Notice } from '../../design/Notice';
 import { Section, sectionLayout } from '../../design/Section';
+import { SkeletonRows } from '../../design/Skeleton';
 import { Cluster } from '../../design/Stack';
 import { Tag } from '../../design/Tag';
-import { toast } from '../../lib/toast';
-import { EmptyState } from '../../shell/EmptyState';
-import { EntityHero, entityLayout, EntityMenuCover } from '../../shell/EntityHero';
+import { t } from '../../lib/i18n';
+import { navigateBackOr } from '../../lib/scrollHistory';
+import { state } from '../../stores';
+import { EmptyState, LoadFailed } from '../../shell/EmptyState';
+import { EntityHero, EntityMenuCover } from '../../shell/EntityHero';
+import { EntityBody, EntityPage } from '../../shell/EntityPage';
+import { classicPaths, openWorkMenu } from '../actions';
 import { classicApi, developerTracesEnabled } from '../api';
+import { OptionsAction, RecordingRow, SaveToggle } from '../components';
 import { ct } from '../i18n';
-import {
-  enqueueClassicRecording,
-  isPlayableResolution,
-  playClassicRecording,
-  playClassicRecordingNext,
-  splitMovementLabel,
-} from '../playback';
+import { durationLabel, genreLabel, keyBesideTitle, movementCountLabel, workTitle } from '../labels';
+import { interpretationsFor, isPending, performResolved, playWork, rankRecordings, rememberResolution } from '../playback';
 import { ResolutionChoicesPanel } from '../ResolutionChoicesPanel';
 import { openTraceInspector } from '../TraceInspector';
 import type { ClassicRecording, ClassicResolution } from '../types';
+import { isPlayableResolution, splitMovementLabel } from '../units';
 import styles from './ClassicScreens.module.css';
-import { Page } from '../../shell/Page';
-import { formatDuration } from '../../lib/format';
-
-function completenessLabel(c: string): string {
-  switch (c) {
-    case 'complete': return ct('work.badgeComplete');
-    case 'partial': return ct('work.badgePartial');
-    case 'excerpt': return ct('work.badgeExcerpt');
-    case 'local': return ct('work.badgeLocal');
-    default: return c;
-  }
-}
-
-function statusLabel(status?: string): string {
-  switch (status) {
-    case 'playable':
-    case 'resolved': return ct('work.statusReady');
-    case 'partial': return ct('work.statusPartial');
-    case 'unresolved':
-    case 'needs_selection': return ct('work.statusUnresolved');
-    case 'unavailable': return ct('work.statusUnavailable');
-    default: return ct('work.statusUnknown');
-  }
-}
 
 export default function Work() {
   const params = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [hideExcerpts, setHideExcerpts] = createSignal(true);
-  const [refreshNonce, setRefreshNonce] = createSignal(0);
-  const [saving, setSaving] = createSignal(false);
-  const [resolvingId, setResolvingId] = createSignal<string | null>(null);
-  const [resolutions, setResolutions] = createSignal<Record<string, ClassicResolution>>({});
-
+  const go = (path: string) => navigate(path);
   const workId = () => decodeURIComponent(params.id || '');
-  const [work] = createResource(workId, (id) => classicApi.work(id));
+  const [work, { refetch }] = createResource(workId, (id) => classicApi.work(id));
+  const [refresh, setRefresh] = createSignal(0);
   const [interps, { refetch: refetchInterps }] = createResource(
-    () => ({ id: workId(), refresh: refreshNonce() > 0 }),
-    ({ id, refresh }) => classicApi.interpretations(id, refresh),
+    () => ({ id: workId(), refresh: refresh() }),
+    ({ id, refresh }) => interpretationsFor(id, refresh > 0),
   );
-  const [library, { refetch: refetchLibrary }] = createResource(() => classicApi.library());
+  const [withExcerpts, setWithExcerpts] = createSignal(false);
+  const [choice, setChoice] = createSignal<{ recording: ClassicRecording; resolution: ClassicResolution } | null>(null);
 
-  const isSaved = () => Boolean(library()?.works?.some((item) => item.id === workId()));
-
-  const recordings = createMemo(() => {
-    const list = interps()?.recordings || [];
-    if (!hideExcerpts()) return list;
-    const filtered = list.filter((rec) => !rec.is_excerpt && !rec.is_compilation);
-    return filtered.length > 0 ? filtered : list;
+  /** The catalogue's movements, or those read off the recordings when it had none. */
+  const fullWork = createMemo(() => {
+    const w = work.latest;
+    if (!w) return undefined;
+    const inferred = interps.latest?.work_id === w.id ? interps.latest?.movements : null;
+    // A fresh reading of the releases replaces the one the page loaded with.
+    return inferred?.length ? { ...w, movements: inferred, movements_source: 'recordings' as const } : w;
   });
 
-  const toggleSave = async () => {
-    const w = work();
-    if (!w) return;
-    setSaving(true);
-    try {
-      if (isSaved()) await classicApi.removeLibraryItem('work', w.id);
-      else await classicApi.saveLibraryItem('work', w);
-      await refetchLibrary();
-    } catch {
-      toast.error(ct('app.errorLoad'));
-    } finally {
-      setSaving(false);
-    }
-  };
+  const hiddenCount = createMemo(() => (interps.latest?.recordings || []).filter((r) => r.is_excerpt || r.is_compilation).length);
+  const recordings = createMemo(() => {
+    const all = interps.latest?.recordings || [];
+    const whole = all.filter((r) => !r.is_excerpt && !r.is_compilation);
+    return rankRecordings(withExcerpts() || whole.length === 0 ? all : whole);
+  });
 
-  const openPlaylistPicker = () => {
-    const w = work();
-    const playlists = library()?.playlists || [];
-    if (!w) return;
-    if (playlists.length === 0) {
-      toast.info(ct('work.noPlaylists'));
-      return;
-    }
-    openActionMenu({
-      title: ct('work.choosePlaylist'),
-      actions: playlists.map((pl) => ({
-        icon: menuIcons.playlist(),
-        label: pl.name,
-        onSelect: () => {
-          void classicApi
-            .addPlaylistItem(pl.id, {
-              work_id: w.id,
-              title: w.display_title || w.title,
-              work: w,
-            })
-            .then(() => {
-              toast.success(ct('work.addedToPlaylist'));
-              void refetchLibrary();
-            })
-            .catch(() => toast.error(ct('app.errorLoad')));
-        },
-      })),
-    });
-  };
-
-  const resolveAndPerform = async (
-    rec: ClassicRecording,
-    action: 'play' | 'enqueue' | 'playNext',
-    startIdx = 0,
-  ) => {
-    const w = work();
-    if (!w) return;
-    setResolvingId(rec.id);
-    try {
-      const cached = resolutions()[rec.id];
-      const res = isPlayableResolution(cached)
-        ? cached!
-        : await classicApi.resolveRecording(rec.id, { workId: w.id });
-      setResolutions((prev) => ({ ...prev, [rec.id]: res }));
-      if (isPlayableResolution(res)) {
-        if (action === 'play') {
-          playClassicRecording(w, rec, res, startIdx);
-          toast.success(ct('work.unitPlaying', { label: w.display_title || w.title }));
-        } else if (action === 'enqueue') {
-          enqueueClassicRecording(w, rec, res);
-          toast.success(ct('work.unitEnqueued'));
-        } else {
-          playClassicRecordingNext(w, rec, res);
-          toast.success(ct('work.unitPlayNext'));
-        }
-      }
-    } catch {
-      toast.error(ct('app.errorLoad'));
-    } finally {
-      setResolvingId(null);
-    }
-  };
-
-  const handleChoiceUpdated = (rec: ClassicRecording, next: ClassicResolution) => {
-    const w = work();
-    setResolutions((prev) => ({ ...prev, [rec.id]: next }));
-    if (w && isPlayableResolution(next)) {
-      playClassicRecording(w, rec, next, 0);
-      toast.success(ct('work.unitPlaying', { label: w.display_title || w.title }));
-    }
+  const choiceUpdated = (recording: ClassicRecording, next: ClassicResolution) => {
+    rememberResolution(next);
+    const w = fullWork();
+    const playable = isPlayableResolution(next);
+    if (w && playable) performResolved(w, recording, next, 'play');
+    // A source that is not the recording itself stays explained under its row.
+    const warned = Boolean(next.source_warning || next.mixed_performance_warning);
+    setChoice(playable && !warned ? null : { recording, resolution: next });
   };
 
   return (
-    <Page
-      class={entityLayout.page}
-    >
-      <Show
-        when={work()}
-        fallback={
-          <div class={entityLayout.body}>
-            <EmptyState compact tone={work.error ? 'danger' : 'neutral'}>
-              {work.error ? ct('app.errorLoad') : ct('app.loading')}
-            </EmptyState>
-          </div>
-        }
-      >
-        {(w) => (
+    <EntityPage value={fullWork()} loading={work.loading && !work.latest} failed={Boolean(work.error)} onRetry={() => void refetch()}>
+      {(w) => {
+        const title = () => workTitle(w());
+        const openMenu = () => openWorkMenu(w(), go);
+        const playing = () => state.playback.currentTrack?.workId === w().id;
+        return (
           <>
             <EntityHero
-              name={w().display_title || w().title}
-              kind={w().catalogue_number || ct('composers.worksHeading')}
-              back={() => window.history.back()}
-              backLabel={ct('work.back')}
-              art={
-                <EntityMenuCover
-                  name={w().display_title || w().title}
-                  cover={w().composer?.portrait_url ?? undefined}
-                />
-              }
-              credit={
-                <Show when={w().composer}>
-                  {(composer) => (
-                    <A
-                      href={`/composer/${encodeURIComponent(composer().id)}`}
-                      class={styles.creditLink}
-                    >
-                      {composer().name}
-                    </A>
-                  )}
-                </Show>
-              }
+              name={title()}
+              kind={genreLabel(w().genre) || ct('work.kind')}
+              back={() => navigateBackOr(navigate, w().composer ? classicPaths.composer(w().composer_id) : '/')}
+              backLabel={t('common.back')}
+              art={<EntityMenuCover name={title()} cover={w().composer?.portrait_url ?? undefined} onOpen={openMenu} />}
+              openMenu={openMenu}
+              credit={<Show when={w().composer}>{(composer) => (
+                <A href={classicPaths.composer(composer().id)} class={styles.creditLink}>{composer().name}</A>
+              )}</Show>}
               meta={[
-                w().key ?? '',
-                w().genre ?? '',
+                w().catalogue_number && !title().includes(w().catalogue_number!) ? w().catalogue_number! : '',
+                keyBesideTitle(w()),
                 w().year ? String(w().year) : '',
-                w().movements.length > 1
-                  ? ct('home.movementsCount', { count: w().movements.length })
-                  : ct('home.singleMovement'),
+                movementCountLabel(w().movements.length),
+                w().instrumentation ?? '',
               ]}
-              actions={
-                <>
-                  <ActionButton
-                    icon={isSaved() ? menuIcons.check() : menuIcons.save()}
-                    label={isSaved() ? ct('work.savedWork') : ct('work.saveWork')}
-                    busy={saving()}
-                    onClick={() => void toggleSave()}
-                  />
-                  <ActionButton
-                    icon={menuIcons.playlist()}
-                    label={ct('work.addToPlaylist')}
-                    onClick={openPlaylistPicker}
-                  />
-                  <Show when={developerTracesEnabled()}>
-                    <ActionButton
-                      icon={menuIcons.info()}
-                      label={ct('work.inspectTraces')}
-                      onClick={() => openTraceInspector({ workId: w().id })}
-                    />
-                  </Show>
-                </>
-              }
+              actions={<>
+                <ActionButton tone="primary" icon={<PlayIcon size={16} />} label={t('common.play')}
+                  busy={isPending(w().id)} onClick={() => void playWork(w())} />
+                <SaveToggle kind="work" item={w()} />
+                <Show when={developerTracesEnabled()}>
+                  <ActionButton icon={menuIcons.info()} label={ct('work.traces')} onClick={() => openTraceInspector({ workId: w().id })} />
+                </Show>
+                <OptionsAction onOpen={openMenu} />
+              </>}
             />
-
-            <div class={`${entityLayout.body} ${sectionLayout.stack}`}>
-              <Show when={w().movements.length > 0}>
-                <Section title={ct('work.movementsHeading')}>
+            <EntityBody>
+              <Show when={w().movements.length > 1}>
+                <Section title={ct('work.movements')}>
+                  <Show when={w().movements_source === 'recordings'}>
+                    <Notice tone="info">{ct('work.movementsFromRecordings')}</Notice>
+                  </Show>
                   <div class={sectionLayout.rows}>
-                    <For each={w().movements}>
-                      {(mvt) => {
-                        const split = splitMovementLabel(mvt.title, mvt.position);
-                        return (
-                          <ListRow
-                            artwork={false}
-                            index={split.index}
-                            title={split.title}
-                            titleBadge={
-                              mvt.attacca_next ? (
-                                <Tag tone="info">{ct('work.attacca')}</Tag>
-                              ) : undefined
-                            }
-                            trailing={
-                              mvt.duration ? (
-                                <span class={styles.duration}>{formatDuration(mvt.duration)}</span>
-                              ) : undefined
-                            }
-                          />
-                        );
-                      }}
-                    </For>
+                    <For each={w().movements}>{(movement, index) => {
+                      const label = splitMovementLabel(movement.title, movement.position);
+                      return (
+                        <ListRow
+                          artwork={false}
+                          index={label.index}
+                          title={label.title}
+                          titleBadge={movement.attacca_next ? <Tag tone="info">{ct('work.attacca')}</Tag> : undefined}
+                          trailing={<Show when={movement.duration}><span class={styles.duration}>{durationLabel(movement.duration)}</span></Show>}
+                          active={playing() && state.playback.currentTrack?.unitIndex === index()}
+                          actionLabel={ct('work.playFromMovement', { movement: label.title })}
+                          onActivate={() => void playWork(w(), { startIndex: index() })}
+                        />
+                      );
+                    }}</For>
                   </div>
                 </Section>
               </Show>
 
-              <Section
-                title={ct('work.interpretationsHeading')}
-                action={
+              <Section title={ct('work.recordings')}
+                note={interps.latest?.recordings.length ? ct('work.recordingsNote') : undefined}
+                action={<Control class={sectionLayout.action} disabled={interps.loading}
+                  onClick={() => setRefresh((n) => n + 1)}>{ct('work.searchAgain')}</Control>}>
+                <Show when={hiddenCount() > 0 && hiddenCount() < (interps.latest?.recordings.length ?? 0)}>
                   <Cluster gap="xs">
-                    <Chip pressed={hideExcerpts()} onClick={() => setHideExcerpts(!hideExcerpts())}>
-                      {ct('work.hideExcerpts')}
+                    <Chip pressed={withExcerpts()} count={hiddenCount()} onClick={() => setWithExcerpts(!withExcerpts())}>
+                      {ct('work.includeExcerpts')}
                     </Chip>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={interps.loading}
-                      onClick={() => {
-                        setRefreshNonce((n) => n + 1);
-                        void refetchInterps();
-                      }}
-                    >
-                      <RefreshIcon size={16} />
-                      <span>{ct('work.refreshInterpretations')}</span>
-                    </Button>
                   </Cluster>
-                }
-              >
-                <Show when={interps.loading}>
-                  <Notice tone="info">{ct('work.loadingInterpretations')}</Notice>
                 </Show>
-
-                <Show
-                  when={recordings().length > 0}
-                  fallback={
-                    <Show when={!interps.loading}>
-                      <EmptyState compact>{ct('work.noInterpretations')}</EmptyState>
-                    </Show>
-                  }
-                >
-                  <div class={sectionLayout.rows}>
-                    <For each={recordings()}>
-                      {(rec) => {
-                        const res = () => resolutions()[rec.id];
-                        const choicePanelRes = () => {
-                          const current = res();
-                          if (!current) return undefined;
-                          if (!isPlayableResolution(current) || current.source_warning || current.mixed_performance_warning) {
-                            return current;
-                          }
-                          return undefined;
-                        };
-                        const isBusy = () => resolvingId() === rec.id;
-                        const statusText = () => statusLabel(res()?.status || rec.audio_status?.status);
-                        const subtitle = () => [rec.label, rec.year ? String(rec.year) : ''].filter(Boolean).join(' · ') || undefined;
-                        const annotation = () => [
-                          completenessLabel(rec.completeness),
-                          rec.is_compilation ? ct('work.badgeCompilation') : '',
-                          (rec.reissue_count ?? 1) > 1 ? ct('work.reissues', { count: rec.reissue_count ?? 1 }) : '',
-                          statusText(),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ');
-                        const openRecording = () =>
-                          navigate(`/recording/${encodeURIComponent(rec.id)}?workId=${encodeURIComponent(w().id)}`);
-                        const openInterpretationMenu = () =>
-                          openActionMenu({
-                            title: rec.performers_summary,
-                            subtitle: subtitle(),
-                            actions: [
-                              {
-                                icon: <PlayNextIcon size={16} />,
-                                label: ct('work.playNext'),
-                                disabled: isBusy(),
-                                onSelect: () => void resolveAndPerform(rec, 'playNext'),
-                              },
-                              {
-                                icon: <QueueAddIcon size={16} />,
-                                label: ct('work.enqueue'),
-                                disabled: isBusy(),
-                                onSelect: () => void resolveAndPerform(rec, 'enqueue'),
-                              },
-                              {
-                                icon: menuIcons.open(),
-                                label: ct('work.inspect'),
-                                onSelect: openRecording,
-                              },
-                            ],
-                          });
-                        return (
-                          <div data-testid={`interpretation-card-${rec.id}`}>
-                            <MediaRow
-                              seed={rec.id}
-                              cover={rec.cover}
-                              title={rec.performers_summary}
-                              subtitle={subtitle()}
-                              annotation={annotation()}
-                              keepAnnotationVisible
-                              busy={isBusy()}
-                              busyLabel={ct('work.resolving')}
-                              onActivate={openRecording}
-                              primaryAction={{
-                                label: isBusy() ? ct('work.resolving') : ct('work.play'),
-                                onSelect: () => void resolveAndPerform(rec, 'play'),
-                              }}
-                              onMenu={openInterpretationMenu}
-                            />
-
-                            <Show when={choicePanelRes()}>
-                              {(currentRes) => (
-                                <div class={styles.choicePanel}>
-                                  <ResolutionChoicesPanel
-                                    resolution={currentRes()}
-                                    recordingId={rec.id}
-                                    onUpdated={(next) => handleChoiceUpdated(rec, next)}
-                                    onSelectInterpretation={(altRecId) =>
-                                      navigate(`/recording/${encodeURIComponent(altRecId)}?workId=${encodeURIComponent(w().id)}`)
-                                    }
-                                  />
-                                </div>
-                              )}
-                            </Show>
+                <Show when={!interps.error} fallback={<LoadFailed compact onRetry={() => void refetchInterps()} />}>
+                  <Show when={!interps.loading || recordings().length > 0} fallback={<>
+                    <Notice tone="info">{ct('work.findingRecordings')}</Notice>
+                    <SkeletonRows variant="media" count={4} />
+                  </>}>
+                    <Show when={recordings().length > 0} fallback={<EmptyState compact>{ct('work.noRecordings')}</EmptyState>}>
+                      <div class={sectionLayout.rows}>
+                        <For each={recordings()}>{(recording) => (
+                          <div data-testid={`interpretation-card-${recording.id}`}>
+                            <RecordingRow work={w()} recording={recording} onWorkPage
+                              onNeedsChoice={(resolution) => setChoice({ recording, resolution })} />
+                            <Show when={choice()?.recording.id === recording.id ? choice() : null}>{(current) => (
+                              <div class={styles.choicePanel}>
+                                <ResolutionChoicesPanel
+                                  resolution={current().resolution}
+                                  recordingId={recording.id}
+                                  onUpdated={(next) => choiceUpdated(recording, next)}
+                                  onSelectInterpretation={(otherId) => go(classicPaths.recording(otherId, w().id))}
+                                />
+                              </div>
+                            )}</Show>
                           </div>
-                        );
-                      }}
-                    </For>
-                  </div>
+                        )}</For>
+                      </div>
+                    </Show>
+                  </Show>
                 </Show>
               </Section>
-            </div>
+            </EntityBody>
           </>
-        )}
-      </Show>
-    </Page>
+        );
+      }}
+    </EntityPage>
   );
 }

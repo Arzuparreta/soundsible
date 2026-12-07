@@ -15,7 +15,12 @@ export interface ClassicComposer {
   popular?: boolean;
   recommended?: boolean;
   aliases?: string[];
+  /** Number of works in the catalogue (composer lists and details). */
+  work_count?: number;
+  /** Composer details: the essential works. */
   works?: ClassicWork[];
+  /** Composer details: how many works in each genre. */
+  genres?: { genre: string; count: number }[];
 }
 
 export interface ClassicMovement {
@@ -55,6 +60,8 @@ export interface ClassicWork {
   popular?: boolean;
   recommended?: boolean;
   movements: ClassicMovement[];
+  /** Where the movement list comes from: curated, MusicBrainz, or read off releases. */
+  movements_source?: 'curated' | 'musicbrainz' | 'recordings' | null;
 }
 
 export interface ClassicPerformerCredit {
@@ -121,6 +128,8 @@ export interface ClassicRecording {
   merge_reasons?: string[];
   audio_status?: ClassicAudioStatus;
   movements?: ClassicMovement[];
+  /** A saved recording keeps its work, so the library can play it. */
+  work?: ClassicWork;
 }
 
 export interface ClassicQ2Choice {

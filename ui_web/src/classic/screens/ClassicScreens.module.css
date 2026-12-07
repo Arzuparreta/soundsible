@@ -30,3 +30,13 @@
 .choicePanel {
   padding: var(--space-xs) var(--space-sm) var(--space-md);
 }
+
+.credits {
+  overflow-wrap: anywhere;
+}
+
+.more,
+.newPlaylist {
+  justify-self: start;
+  margin-block: var(--space-sm);
+}

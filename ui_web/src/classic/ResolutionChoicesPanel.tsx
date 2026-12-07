@@ -57,7 +57,7 @@ export function ResolutionChoicesPanel(props: {
       const next = await classicApi.resolveChoice(props.recordingId, choice, payload);
       props.onUpdated(next);
     } catch {
-      toast.error(ct('app.errorLoad'));
+      toast.error(ct('app.actionFailed'));
     } finally {
       setBusyChoice(null);
     }

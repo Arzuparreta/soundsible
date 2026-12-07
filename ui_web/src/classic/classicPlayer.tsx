@@ -15,7 +15,7 @@ import type { Track } from '../types/music';
 import { developerTracesEnabled } from './api';
 import styles from './classicPlayer.module.css';
 import { ct } from './i18n';
-import { formatClassicWorkLine } from './playback';
+import { formatClassicWorkLine } from './units';
 import { openTraceInspector } from './TraceInspector';
 import { formatDuration } from '../lib/format';
 
@@ -55,10 +55,10 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
         <Show when={isLocal || unverified || isWholeWork || isMixed}>
           <Cluster gap="2xs">
             <Show when={isLocal}>
-              <Tag tone="info">{ct('player.localBadge')}</Tag>
+              <Tag tone="info">{ct('recording.fromLibrary')}</Tag>
             </Show>
             <Show when={unverified}>
-              <Tag tone="warning">{ct('player.unverifiedBadge')}</Tag>
+              <Tag tone="warning">{ct('recording.unverified')}</Tag>
             </Show>
             <Show when={isWholeWork}>
               <Tag tone="warning">{ct('recording.wholeWorkSource')}</Tag>
@@ -87,8 +87,8 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
         <Show when={dest}>
           {(href) => (
             <StageAction
-              aria-label={ct('work.inspect')}
-              title={ct('work.inspect')}
+              aria-label={ct('actions.goToWork')}
+              title={ct('actions.goToWork')}
               onClick={() => navigateMusic(href())}
             >
               {menuIcons.open()}
@@ -97,8 +97,8 @@ export const classicPlayerExtensions: ShellPlayerSurfaceExtensions = {
         </Show>
         <Show when={developerTracesEnabled()}>
           <StageAction
-            aria-label={ct('work.inspectTraces')}
-            title={ct('work.inspectTraces')}
+            aria-label={ct('work.traces')}
+            title={ct('work.traces')}
             onClick={() => openTraceInspector({ workId: track.workId, recordingId: track.recordingId })}
           >
             {menuIcons.info()}

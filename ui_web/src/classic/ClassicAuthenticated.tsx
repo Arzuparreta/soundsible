@@ -1,27 +1,29 @@
 import { HashRouter, Route, type RouteSectionProps } from '@solidjs/router';
 import { onCleanup, onMount } from 'solid-js';
-import { registerProductStrings } from '../lib/i18n';
+import { registerProductStrings, t } from '../lib/i18n';
 import { asyncPage } from '../shell/AsyncPage';
 import { ShellProvider } from '../shell/productConfig';
 import Shell from '../shell/Shell';
 import { disposeStore, initStore } from '../stores';
 import { classicApi, setDeveloperTracesEnabled, setPreferOriginalTitles } from './api';
 import { classicProductConfig } from './classicProduct';
+import { loadClassicLibrary } from './library';
 import { classicProductStrings, ct } from './i18n';
 import { configureClassicNavigation } from './navigation';
 
 registerProductStrings(classicProductStrings);
 configureClassicNavigation();
 
-const Home = asyncPage(() => import('./screens/Home'), () => ct('nav.home'));
+const Home = asyncPage(() => import('./screens/Home'), () => t('nav.home'));
 const Composers = asyncPage(() => import('./screens/Composers'), () => ct('nav.composers'));
-const Composer = asyncPage(() => import('./screens/Composer'), () => ct('composers.title'));
-const Work = asyncPage(() => import('./screens/Work'), () => ct('composers.worksHeading'));
-const Recording = asyncPage(() => import('./screens/Recording'), () => ct('recording.title'));
-const Performer = asyncPage(() => import('./screens/Performer'), () => ct('performer.title'));
+const Composer = asyncPage(() => import('./screens/Composer'), () => ct('composer.kind'));
+const Work = asyncPage(() => import('./screens/Work'), () => ct('work.kind'));
+const Recording = asyncPage(() => import('./screens/Recording'), () => ct('recording.kind'));
+const Performer = asyncPage(() => import('./screens/Performer'), () => ct('performer.kind'));
+const Playlist = asyncPage(() => import('./screens/Playlist'), () => ct('playlist.kind'));
 const Search = asyncPage(() => import('./screens/Search'), () => ct('nav.search'));
-const Library = asyncPage(() => import('./screens/Library'), () => ct('nav.library'));
-const ClassicSettings = asyncPage(() => import('./screens/ClassicSettings'), () => ct('nav.settings'));
+const Library = asyncPage(() => import('./screens/Library'), () => t('nav.library'));
+const ClassicSettings = asyncPage(() => import('./screens/ClassicSettings'), () => t('nav.settings'));
 
 function ClassicShell(props: RouteSectionProps) {
   return (
@@ -47,6 +49,7 @@ export default function ClassicAuthenticated() {
         setDeveloperTracesEnabled(Boolean(prefs.developer_traces));
       })
       .catch(() => {});
+    void loadClassicLibrary();
   });
 
   return (
@@ -57,6 +60,7 @@ export default function ClassicAuthenticated() {
       <Route path="/work/:id" component={Work} />
       <Route path="/recording/:id" component={Recording} />
       <Route path="/performer/:id" component={Performer} />
+      <Route path="/playlist/:id" component={Playlist} />
       <Route path="/search" component={Search} />
       <Route path="/library" component={Library} />
       <Route path="/settings/:section?" component={ClassicSettings} />

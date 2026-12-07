@@ -8,6 +8,7 @@ import { openOverlay } from '../lib/overlay';
 import { toast } from '../lib/toast';
 import { EmptyState } from '../shell/EmptyState';
 import { classicApi } from './api';
+import { t } from '../lib/i18n';
 import { ct } from './i18n';
 import styles from './TraceInspector.module.css';
 import type { ClassicTrace } from './types';
@@ -71,14 +72,14 @@ function TraceInspectorModal(props: {
       </Cluster>
 
       <Show when={error()}>
-        <Notice tone="danger">{ct('app.errorLoad')}</Notice>
+        <Notice tone="danger">{t('common.loadFailed')}</Notice>
       </Show>
 
       <Show
         when={!loading() && traces().length > 0}
         fallback={
           <EmptyState compact>
-            {loading() ? ct('app.loading') : ct('traces.empty')}
+            {loading() ? t('common.loading') : ct('traces.empty')}
           </EmptyState>
         }
       >

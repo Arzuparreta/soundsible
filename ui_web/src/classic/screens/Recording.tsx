@@ -1,290 +1,163 @@
-import { createEffect, createResource, createSignal, For, Show } from 'solid-js';
 import { A, useNavigate, useParams, useSearchParams } from '@solidjs/router';
+import { createEffect, createResource, For, Show } from 'solid-js';
 import { ActionButton } from '../../design/ActionButton';
-import { menuIcons, PlayIcon, PlayNextIcon, QueueAddIcon } from '../../design/icons';
+import { menuIcons, PlayIcon } from '../../design/icons';
 import { ListRow } from '../../design/ListRow';
 import { Section, sectionLayout } from '../../design/Section';
 import { Tag } from '../../design/Tag';
-import { toast } from '../../lib/toast';
-import { EmptyState } from '../../shell/EmptyState';
-import { EntityHero, entityLayout, EntityMenuCover } from '../../shell/EntityHero';
+import { t } from '../../lib/i18n';
+import { navigateBackOr } from '../../lib/scrollHistory';
+import { state } from '../../stores';
+import { EntityHero, EntityMenuCover } from '../../shell/EntityHero';
+import { EntityBody, EntityPage } from '../../shell/EntityPage';
+import { classicPaths, openRecordingMenu } from '../actions';
 import { classicApi, developerTracesEnabled } from '../api';
+import { OptionsAction, PerformerRow, SaveToggle } from '../components';
 import { ct } from '../i18n';
-import {
-  enqueueClassicRecording,
-  isPlayableResolution,
-  playClassicRecording,
-  playClassicRecordingNext,
-  splitMovementLabel,
-} from '../playback';
+import { completenessLabel, durationLabel, workTitle } from '../labels';
+import { isPending, knownResolution, performRecording, performResolved, rememberResolution } from '../playback';
 import { ResolutionChoicesPanel } from '../ResolutionChoicesPanel';
 import { openTraceInspector } from '../TraceInspector';
-import type { ClassicResolution } from '../types';
+import type { ClassicMovement } from '../types';
+import { isPlayableResolution, splitMovementLabel } from '../units';
 import styles from './ClassicScreens.module.css';
-import { Page } from '../../shell/Page';
-import { formatDuration } from '../../lib/format';
 
-function roleLabel(role: string): string {
-  switch (role) {
-    case 'conductor': return ct('recording.roleConductor');
-    case 'soloist': return ct('recording.roleSoloist');
-    case 'orchestra': return ct('recording.roleOrchestra');
-    case 'ensemble': return ct('recording.roleEnsemble');
-    case 'choir': return ct('recording.roleChoir');
-    default: return ct('recording.rolePerformer');
-  }
+function movementTag(movement: ClassicMovement) {
+  if (movement.source === 'local' || movement.source_kind === 'local') return <Tag tone="info">{ct('recording.fromLibrary')}</Tag>;
+  if (!movement.video_id && !movement.track_id) return <Tag tone="danger">{ct('recording.missing')}</Tag>;
+  if (!movement.verified) return <Tag tone="warning">{ct('recording.unverified')}</Tag>;
+  return undefined;
 }
 
+/** One recording of a work: who plays it, where its audio comes from, and the
+ * choices the listener has when part of it could not be found. */
 export default function Recording() {
   const params = useParams<{ id: string }>();
   const [search] = useSearchParams();
   const navigate = useNavigate();
-  const [saving, setSaving] = createSignal(false);
-  const [resolving, setResolving] = createSignal(false);
-  const [resolutionOverride, setResolutionOverride] = createSignal<ClassicResolution | null>(null);
-
-  const recId = () => decodeURIComponent(params.id || '');
-  const workIdParam = () => (Array.isArray(search.workId) ? search.workId[0] : search.workId) || undefined;
-
+  const go = (path: string) => navigate(path);
+  const recordingId = () => decodeURIComponent(params.id || '');
+  const workId = () => (Array.isArray(search.workId) ? search.workId[0] : search.workId) || undefined;
   const [detail, { refetch }] = createResource(
-    () => ({ id: recId(), workId: workIdParam() }),
+    () => ({ id: recordingId(), workId: workId() }),
     ({ id, workId }) => classicApi.recording(id, workId),
   );
-  const [library, { refetch: refetchLibrary }] = createResource(() => classicApi.library());
-
   createEffect(() => {
-    recId();
-    setResolutionOverride(null);
+    const resolution = detail()?.resolution;
+    if (resolution && !knownResolution(resolution.recording_id)) rememberResolution(resolution);
   });
 
-  const activeResolution = () => resolutionOverride() ?? detail()?.resolution ?? null;
-  const isSaved = () => Boolean(library()?.recordings?.some((r) => r.id === recId()));
-
-  const toggleSave = async () => {
-    const rec = detail()?.recording;
-    if (!rec) return;
-    setSaving(true);
-    try {
-      if (isSaved()) await classicApi.removeLibraryItem('recording', rec.id);
-      else await classicApi.saveLibraryItem('recording', rec);
-      await refetchLibrary();
-    } catch {
-      toast.error(ct('app.errorLoad'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const resolveAndPlay = async (mode: 'play' | 'enqueue' | 'playNext', startIdx = 0) => {
-    const d = detail();
-    if (!d) return;
-    setResolving(true);
-    try {
-      const current = activeResolution();
-      const res = isPlayableResolution(current)
-        ? current!
-        : await classicApi.resolveRecording(d.recording.id, { workId: d.work.id });
-      setResolutionOverride(res);
-      if (isPlayableResolution(res)) {
-        if (mode === 'play') {
-          playClassicRecording(d.work, d.recording, res, startIdx);
-          toast.success(ct('work.unitPlaying', { label: d.work.display_title || d.work.title }));
-        } else if (mode === 'enqueue') {
-          enqueueClassicRecording(d.work, d.recording, res);
-          toast.success(ct('work.unitEnqueued'));
-        } else {
-          playClassicRecordingNext(d.work, d.recording, res);
-          toast.success(ct('work.unitPlayNext'));
-        }
-      }
-    } catch {
-      toast.error(ct('app.errorLoad'));
-    } finally {
-      setResolving(false);
-    }
-  };
-
-  const movementRows = () => {
-    const res = activeResolution();
-    if (res?.movements && res.movements.length > 0) return res.movements;
-    return detail()?.recording?.movements || detail()?.work?.movements || [];
-  };
-
   return (
-    <Page
-      class={entityLayout.page}
-    >
-      <Show
-        when={detail()}
-        fallback={
-          <div class={entityLayout.body}>
-            <EmptyState compact tone={detail.error ? 'danger' : 'neutral'}>
-              {detail.error ? ct('app.errorLoad') : ct('app.loading')}
-            </EmptyState>
-          </div>
-        }
-      >
-        {(d) => (
+    <EntityPage value={detail.latest} loading={detail.loading && !detail.latest} failed={Boolean(detail.error)} onRetry={() => void refetch()}>
+      {(d) => {
+        const work = () => d().work;
+        const recording = () => d().recording;
+        const resolution = () => knownResolution(recording().id) ?? d().resolution;
+        const needsListener = () => {
+          const current = resolution();
+          return Boolean(current && (!isPlayableResolution(current) || current.source_warning || current.mixed_performance_warning));
+        };
+        const movements = () => {
+          const resolved = resolution()?.movements;
+          return resolved?.length ? resolved : recording().movements?.length ? recording().movements! : work().movements;
+        };
+        const playingThis = () => state.playback.currentTrack?.recordingId === recording().id;
+        const openMenu = () => openRecordingMenu(work(), recording(), go, { onRecordingPage: true });
+        return (
           <>
             <EntityHero
-              name={d().recording.performers_summary}
-              kind={ct('recording.title')}
-              back={() => window.history.back()}
-              backLabel={ct('work.back')}
-              art={<EntityMenuCover name={d().recording.performers_summary} cover={d().recording.cover ?? undefined} />}
-              credit={
-                <A
-                  href={`/work/${encodeURIComponent(d().work.id)}`}
-                  class={styles.creditLink}
-                >
-                  {d().work.display_title || d().work.title}
-                </A>
-              }
+              name={workTitle(work())}
+              kind={ct('recording.kind')}
+              back={() => navigateBackOr(navigate, classicPaths.work(work().id))}
+              backLabel={t('common.back')}
+              art={<EntityMenuCover name={workTitle(work())} cover={recording().cover ?? work().composer?.portrait_url ?? undefined} onOpen={openMenu} />}
+              openMenu={openMenu}
+              credit={<span class={styles.credits}>
+                <For each={recording().performers}>{(performer, index) => <>
+                  <Show when={index() > 0}>{', '}</Show>
+                  <A href={classicPaths.performer(performer.id)} class={styles.creditLink}>{performer.name}</A>
+                </>}</For>
+                <Show when={!recording().performers?.length}>{recording().performers_summary}</Show>
+              </span>}
               meta={[
-                d().recording.label ?? '',
-                d().recording.year ? String(d().recording.year) : '',
-                d().recording.completeness,
+                work().composer?.name ?? '',
+                recording().year ? String(recording().year) : '',
+                recording().label ?? '',
+                recording().completeness !== 'complete' ? completenessLabel(recording().completeness) : '',
+                (recording().reissue_count ?? 1) > 1 ? ct('recording.reissues', { count: recording().reissue_count! }) : '',
               ]}
-              actions={
-                <>
-                  <ActionButton
-                    tone="primary"
-                    icon={<PlayIcon size={18} />}
-                    label={resolving() ? ct('work.resolving') : ct('work.play')}
-                    busy={resolving()}
-                    onClick={() => void resolveAndPlay('play')}
-                  />
-                  <ActionButton
-                    icon={<PlayNextIcon size={18} />}
-                    label={ct('work.playNext')}
-                    disabled={resolving()}
-                    onClick={() => void resolveAndPlay('playNext')}
-                  />
-                  <ActionButton
-                    icon={<QueueAddIcon size={18} />}
-                    label={ct('work.enqueue')}
-                    disabled={resolving()}
-                    onClick={() => void resolveAndPlay('enqueue')}
-                  />
-                  <ActionButton
-                    icon={isSaved() ? menuIcons.check() : menuIcons.save()}
-                    label={isSaved() ? ct('recording.savedRecording') : ct('recording.saveRecording')}
-                    busy={saving()}
-                    onClick={() => void toggleSave()}
-                  />
-                  <Show when={developerTracesEnabled()}>
-                    <ActionButton
-                      icon={menuIcons.info()}
-                      label={ct('work.inspectTraces')}
-                      onClick={() => openTraceInspector({ workId: d().work.id, recordingId: d().recording.id })}
-                    />
-                  </Show>
-                </>
-              }
+              actions={<>
+                <ActionButton tone="primary" icon={<PlayIcon size={16} />} label={t('common.play')}
+                  busy={isPending(recording().id)} onClick={() => void performRecording(work(), recording(), 'play')} />
+                <SaveToggle kind="recording" item={{ ...recording(), work: work() }} />
+                <Show when={developerTracesEnabled()}>
+                  <ActionButton icon={menuIcons.info()} label={ct('work.traces')}
+                    onClick={() => openTraceInspector({ workId: work().id, recordingId: recording().id })} />
+                </Show>
+                <OptionsAction onOpen={openMenu} />
+              </>}
             />
+            <EntityBody>
+              <Show when={needsListener() ? resolution() : null}>{(current) => (
+                <ResolutionChoicesPanel
+                  resolution={current()}
+                  recordingId={recording().id}
+                  onUpdated={(next) => {
+                    rememberResolution(next);
+                    if (isPlayableResolution(next)) performResolved(work(), recording(), next, 'play');
+                  }}
+                  onSelectInterpretation={(otherId) => go(classicPaths.recording(otherId, work().id))}
+                />
+              )}</Show>
 
-            <div class={`${entityLayout.body} ${sectionLayout.stack}`}>
-              <Show when={activeResolution()}>
-                {(res) => (
-                  <ResolutionChoicesPanel
-                    resolution={res()}
-                    recordingId={d().recording.id}
-                    onUpdated={(next) => {
-                      setResolutionOverride(next);
-                      if (isPlayableResolution(next)) {
-                        playClassicRecording(d().work, d().recording, next, 0);
-                      }
-                      void refetch();
-                    }}
-                    onSelectInterpretation={(altId) =>
-                      navigate(`/recording/${encodeURIComponent(altId)}?workId=${encodeURIComponent(d().work.id)}`)
-                    }
-                  />
-                )}
-              </Show>
-
-              <Show when={(d().recording.performers || []).length > 0}>
-                <Section title={ct('recording.creditsHeading')}>
-                  <div class={sectionLayout.rows}>
-                    <For each={d().recording.performers}>
-                      {(perf) => (
-                        <ListRow
-                          round
-                          seed={perf.id}
-                          title={perf.name}
-                          subtitle={perf.instrument || undefined}
-                          badge={<Tag tone="accent">{roleLabel(perf.role)}</Tag>}
-                          onActivate={() => navigate(`/performer/${encodeURIComponent(perf.id)}`)}
-                        />
-                      )}
-                    </For>
-                  </div>
-                </Section>
-              </Show>
-
-              <Section title={ct('recording.tracksHeading')}>
+              <Section title={ct('recording.tracks')}>
                 <div class={sectionLayout.rows}>
-                  <For each={movementRows()}>
-                    {(mvt, idx) => {
-                      const hasAudio = Boolean(mvt.video_id || mvt.track_id);
-                      const isLocal = mvt.source === 'local' || mvt.source_kind === 'local';
-                      const split = splitMovementLabel(mvt.title, mvt.position);
-                      return (
-                        <ListRow
-                          artwork={false}
-                          index={split.index}
-                          title={split.title}
-                          titleBadge={
-                            mvt.attacca_next ? (
-                              <Tag tone="info">{ct('work.attacca')}</Tag>
-                            ) : undefined
-                          }
-                          subtitle={mvt.confidence_reason || undefined}
-                          badge={
-                            isLocal ? (
-                              <Tag tone="info">{ct('recording.localSource')}</Tag>
-                            ) : mvt.verified ? (
-                              <Tag tone="success">{ct('recording.verified')}</Tag>
-                            ) : hasAudio ? (
-                              <Tag tone="warning">{ct('recording.unverified')}</Tag>
-                            ) : (
-                              <Tag tone="danger">{ct('recording.missing')}</Tag>
-                            )
-                          }
-                          trailing={
-                            mvt.duration ? (
-                              <span class={styles.duration}>{formatDuration(mvt.duration)}</span>
-                            ) : undefined
-                          }
-                          onActivate={hasAudio ? () => void resolveAndPlay('play', idx()) : undefined}
-                        />
-                      );
-                    }}
-                  </For>
+                  <For each={movements()}>{(movement, index) => {
+                    const label = splitMovementLabel(movement.title, movement.position);
+                    const audible = Boolean(movement.video_id || movement.track_id) || !resolution();
+                    return (
+                      <ListRow
+                        artwork={false}
+                        index={label.index}
+                        title={label.title}
+                        titleBadge={movement.attacca_next ? <Tag tone="info">{ct('work.attacca')}</Tag> : undefined}
+                        badge={resolution() ? movementTag(movement) : undefined}
+                        trailing={<Show when={movement.duration}><span class={styles.duration}>{durationLabel(movement.duration)}</span></Show>}
+                        active={playingThis() && state.playback.currentTrack?.unitIndex === index()}
+                        disabled={!audible}
+                        onActivate={audible ? () => void performRecording(work(), recording(), 'play', index()) : undefined}
+                      />
+                    );
+                  }}</For>
                 </div>
               </Section>
 
-              <Show when={(d().recording.releases || []).length > 0}>
-                <Section title={ct('recording.releasesHeading')}>
+              <Show when={recording().performers?.length}>
+                <Section title={ct('recording.performers')}>
                   <div class={sectionLayout.rows}>
-                    <For each={d().recording.releases || []}>
-                      {(rel) => (
-                        <ListRow
-                          seed={rel.id}
-                          cover={rel.cover}
-                          title={rel.title}
-                          subtitle={[rel.label, rel.year ? String(rel.year) : ''].filter(Boolean).join(' · ') || undefined}
-                          badge={<Tag tone="neutral">{rel.completeness}</Tag>}
-                        />
-                      )}
-                    </For>
+                    <For each={recording().performers}>{(performer) => <PerformerRow performer={performer} />}</For>
                   </div>
                 </Section>
               </Show>
-            </div>
+
+              <Show when={recording().releases?.length}>
+                <Section title={ct('recording.releases')} note={ct('recording.releasesNote')}>
+                  <div class={sectionLayout.rows}>
+                    <For each={recording().releases}>{(release) => (
+                      <ListRow
+                        seed={release.id}
+                        cover={release.cover}
+                        title={release.title}
+                        subtitle={[release.label, release.year ? String(release.year) : '', completenessLabel(release.completeness)].filter(Boolean).join(' · ') || undefined}
+                      />
+                    )}</For>
+                  </div>
+                </Section>
+              </Show>
+            </EntityBody>
           </>
-        )}
-      </Show>
-    </Page>
+        );
+      }}
+    </EntityPage>
   );
 }

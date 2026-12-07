@@ -1,104 +1,74 @@
+import { useSearchParams } from '@solidjs/router';
 import { createMemo, createResource, createSignal, For, Show } from 'solid-js';
-import { A } from '@solidjs/router';
 import { Chip, ChipGroup } from '../../design/ChipGroup';
-import { mediaCard, MediaCardContent } from '../../design/MediaCard';
-import { Rail } from '../../design/Rail';
+import { Rail, railLayout } from '../../design/Rail';
+import { SkeletonCards } from '../../design/Skeleton';
 import { Cluster } from '../../design/Stack';
 import { reselectPrimaryTab } from '../../lib/tabNavigation';
-import { EmptyState } from '../../shell/EmptyState';
+import { EmptyState, LoadFailed } from '../../shell/EmptyState';
+import { Page } from '../../shell/Page';
 import { SearchField } from '../../shell/SearchField';
 import { ViewHeader } from '../../shell/ViewHeader';
 import { classicApi } from '../api';
+import { ComposerCard } from '../components';
 import { ct } from '../i18n';
-import { pageLayout, PageView, PrimaryScroll } from '../../shell/Page';
+import { epochLabel } from '../labels';
 
+function fold(text: string): string {
+  return text.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
+/** Every composer of the catalogue, by period, in order of importance or of birth. */
 export default function Composers() {
+  const [params, setParams] = useSearchParams();
   const [query, setQuery] = createSignal('');
-  const [epoch, setEpoch] = createSignal('');
-  const [popularOnly, setPopularOnly] = createSignal(false);
+  const epoch = () => (Array.isArray(params.epoch) ? params.epoch[0] : params.epoch) || '';
+  const chronological = () => params.order === 'chronological';
 
-  const [data] = createResource(
-    () => ({ epoch: epoch() || undefined, popular: popularOnly() }),
+  const [data, { refetch }] = createResource(
+    () => ({ epoch: epoch() || undefined, order: chronological() ? 'chronological' as const : 'featured' as const }),
     (opts) => classicApi.composers(opts),
   );
 
   const epochOptions = createMemo(() => [
-    { value: '', label: ct('home.allEpochs') },
-    ...(data()?.epochs || []).map((ep) => ({ value: ep, label: ep })),
+    { value: '', label: ct('composers.allPeriods') },
+    ...(data.latest?.epochs || []).map((value) => ({ value, label: epochLabel(value) })),
   ]);
 
-  const filtered = createMemo(() => {
-    const q = query().trim().toLowerCase();
-    const list = data()?.composers || [];
+  const shown = createMemo(() => {
+    const q = fold(query().trim());
+    const list = data.latest?.composers || [];
     if (!q) return list;
-    return list.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q)
-        || c.short_name.toLowerCase().includes(q)
-        || c.epoch.toLowerCase().includes(q),
-    );
+    return list.filter((c) => fold(`${c.name} ${c.short_name} ${(c.aliases || []).join(' ')}`).includes(q));
   });
 
   return (
-    <PageView>
+    <Page body ready={() => !data.loading} header={
       <ViewHeader
         title={ct('composers.title')}
         onTitleTap={() => reselectPrimaryTab('/composers')}
-        field={
-          <SearchField
-            value={query()}
-            placeholder={ct('composers.filterPlaceholder')}
-            onInput={setQuery}
-          />
-        }
+        field={<SearchField value={query()} placeholder={ct('composers.filterPlaceholder')} onInput={setQuery} />}
         filters={
           <Cluster gap="xs">
-            <Chip pressed={popularOnly()} onClick={() => setPopularOnly(!popularOnly())}>
-              {ct('composers.popularOnly')}
+            <ChipGroup label={ct('composers.period')} options={epochOptions()} value={epoch()}
+              onChange={(next) => setParams({ epoch: next || undefined }, { replace: true })} />
+            <Chip pressed={chronological()}
+              onClick={() => setParams({ order: chronological() ? undefined : 'chronological' }, { replace: true })}>
+              {ct('composers.chronological')}
             </Chip>
-            <Show when={(data()?.epochs || []).length > 0}>
-              <ChipGroup
-                label={ct('home.epochs')}
-                options={epochOptions()}
-                value={epoch()}
-                onChange={setEpoch}
-              />
-            </Show>
           </Cluster>
         }
       />
-
-      <PrimaryScroll class={pageLayout.body}>
-        <Show
-          when={filtered().length > 0}
-          fallback={
-            <EmptyState compact>
-              {data.loading ? ct('app.loading') : ct('composers.empty')}
-            </EmptyState>
-          }
-        >
-          <Rail expanded>
-            <For each={filtered()}>
-              {(composer) => (
-                <A href={`/composer/${encodeURIComponent(composer.id)}`} class={mediaCard.card}>
-                  <MediaCardContent
-                    round
-                    title={composer.name}
-                    subtitle={composer.epoch}
-                    note={
-                      composer.birth_year
-                        ? `${composer.birth_year}–${composer.death_year ?? ''}`
-                        : undefined
-                    }
-                    cover={composer.portrait_url}
-                    seed={composer.id}
-                  />
-                </A>
-              )}
-            </For>
-          </Rail>
+    }>
+      <Show when={!data.error} fallback={<LoadFailed onRetry={() => void refetch()} />}>
+        <Show when={data.latest} fallback={<SkeletonCards shape="round" class={railLayout.grid} decorative />}>
+          <Show when={shown().length > 0} fallback={<EmptyState compact>{ct('composers.empty')}</EmptyState>}>
+            <Rail expanded>
+              <For each={shown()}>{(composer) => <ComposerCard composer={composer} />}</For>
+            </Rail>
+          </Show>
         </Show>
-      </PrimaryScroll>
-    </PageView>
+      </Show>
+    </Page>
   );
 }
