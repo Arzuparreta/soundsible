@@ -2,7 +2,7 @@
 import { render } from 'solid-js/web';
 import { CollectionGrid, CollectionRows } from '../../../src/shell/CollectionView';
 import { CoverImage } from '../../../src/shell/CoverImage';
-import { MusicListRowView } from '../../../src/components/MusicListRowView';
+import { MusicListRowView } from '../../../src/main/components/MusicListRowView';
 import { registerArtworkMetadata, registerPreviewArtwork, trackCoverUrl } from '../../../src/lib/media';
 
 let dispose: (() => void) | undefined;

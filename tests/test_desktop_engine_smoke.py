@@ -181,7 +181,7 @@ def _run_smoke(tmp_path: Path, engine_bin: Path | None) -> None:
             # Require production JavaScript and fetch it from the frozen engine.
             player = requests.get(f"{player_base.rstrip('/')}/player/", timeout=10)
             player.raise_for_status()
-            assert "/src/main.tsx" not in player.text
+            assert "/src/main/main.tsx" not in player.text
             scripts = re.findall(r'<script\b[^>]*\bsrc="([^"]+)"', player.text)
             assert scripts, "Packaged player has no JavaScript entry"
             for script in scripts:

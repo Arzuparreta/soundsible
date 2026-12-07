@@ -2,8 +2,8 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach } from 'vitest';
 import { cleanup } from '@solidjs/testing-library';
 import * as i18n from './lib/i18n';
-import { mainProductStrings } from './lib/i18n/mainCatalog';
-import { tvProductStrings } from './lib/i18n/tvCatalog';
+import { mainProductStrings } from './main/i18n';
+import { tvProductStrings } from './tv/i18n';
 
 if (typeof i18n.registerProductStrings === 'function') {
   i18n.registerProductStrings(mainProductStrings);

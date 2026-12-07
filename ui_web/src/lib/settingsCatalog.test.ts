@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { en } from './i18n/en';
-import { es } from './i18n/es';
-import { fr } from './i18n/fr';
-import { zh } from './i18n/zh';
+import { en } from '../testing/strings/en';
+import { es } from '../testing/strings/es';
+import { fr } from '../testing/strings/fr';
+import { zh } from '../testing/strings/zh';
 import { SETTINGS_CATALOG, type SectionCatalog } from './settingsCatalog';
 
 const DICTIONARIES = { en, es, fr, zh };
@@ -50,7 +50,7 @@ describe('settings catalog', () => {
    * search result that opens a submenu and lands nowhere.
    */
   it('lands every result on a row that is actually drawn', () => {
-    const dirs = ['src/components', 'src/shell'].map((dir) => path.resolve(process.cwd(), dir));
+    const dirs = ['src/main/components', 'src/shell'].map((dir) => path.resolve(process.cwd(), dir));
     const source = dirs
       .flatMap((dir) =>
         fs.readdirSync(dir)

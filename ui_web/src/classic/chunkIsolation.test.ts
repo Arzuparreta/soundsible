@@ -20,7 +20,7 @@ function isolatedGraph(): Record<string, MockChunkNode> {
       facadeModuleId: 'index.html',
       imports: ['assets/shared-shell.js'],
       dynamicImports: ['assets/main-routes.js'],
-      modules: ['src/main.tsx'],
+      modules: ['src/main/main.tsx'],
     },
     'assets/classic.js': {
       file: 'assets/classic.js',
@@ -47,7 +47,7 @@ function isolatedGraph(): Record<string, MockChunkNode> {
       facadeModuleId: null,
       imports: [],
       dynamicImports: [],
-      modules: ['src/routes/Home.tsx', 'src/components/soundsibleProduct.tsx', 'src/lib/i18n/main/en.ts'],
+      modules: ['src/main/routes/Home.tsx', 'src/main/components/soundsibleProduct.tsx', 'src/main/i18n/en.ts'],
     },
     'assets/classic-auth.js': {
       file: 'assets/classic-auth.js',
@@ -77,15 +77,15 @@ describe('Built chunk-graph isolation gate', () => {
       facadeModuleId: null,
       imports: [],
       dynamicImports: [],
-      modules: ['src/components/DjErrandBanner.tsx'],
+      modules: ['src/main/components/DjErrandBanner.tsx'],
     };
     expect(() => checkChunkIsolation(graph)).toThrow(/classic\.html -> assets\/leak\.js/);
   });
 
   it('rejects any classic.html reachable chunk containing main or tv i18n catalogs', () => {
     const graph = isolatedGraph();
-    graph['assets/shared-shell.js'].modules.push('src/lib/i18n/main/en.ts');
-    expect(() => checkChunkIsolation(graph)).toThrow(/src\/lib\/i18n\/main\/en\.ts/);
+    graph['assets/shared-shell.js'].modules.push('src/main/i18n/en.ts');
+    expect(() => checkChunkIsolation(graph)).toThrow(/src\/main\/i18n\/en\.ts/);
   });
 
   it('rejects any index.html reachable chunk containing src/classic modules', () => {

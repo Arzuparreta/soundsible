@@ -1,0 +1,574 @@
+import { PodcastCountrySettings } from './PodcastCountrySettings';
+import { SettingsLoad } from '../../shell/SettingsLoad';
+import { BottomNavigationSettings } from './BottomNavigationSettings';
+import { RecommendationSettingsView } from './RecommendationSettingsView';
+import { LinkStatusView } from './LinkStatusView';
+import { AutoplaySettingsView } from './AutoplaySettingsView';
+import { createSignal, onMount, Show, type JSX } from 'solid-js';
+import { state, actions } from '../../stores';
+import { api } from '../../lib/api';
+import { resetDiscoveryFeed } from '../../lib/discoveryFeedStore';
+import { t } from '../../lib/i18n';
+import { copyText } from '../../lib/clipboard';
+import { linkReading, refreshLinkReading } from '../../lib/linkQuality';
+import { toast } from '../../lib/toast';
+import { confirmDialog } from '../../lib/confirm';
+import { promptDialog } from '../../lib/prompt';
+import { trackCount } from '../../lib/format';
+import { isAdmin } from '../../lib/session';
+import { associationUrl } from '../../lib/trackShare';
+import { communityConfig, loadCommunityConfig } from '../lib/community';
+import { accessibleSections, findSectionById } from '../../lib/settingsIndex';
+import {
+  SETTINGS_CATALOG,
+  type SettingCapabilities,
+  type SettingsSectionId,
+} from '../../lib/settingsCatalog';
+import { hasPlayerFeature, playerPlatform } from '../../lib/playerPlatform';
+import { LibrarySettingsView } from './LibrarySettingsView';
+import { CommunitySettingsView } from './CommunitySettingsView';
+import { SubsonicAccessPanel } from './SubsonicAccessPanel';
+import {
+  ActionRow,
+  NavRow,
+  SettingsGroup,
+  SwitchRow,
+} from '../../shell/SettingsRows';
+import {
+  CommonAboutSection,
+  CommonAccessibilitySection,
+  CommonAccountSection,
+  CommonAppearanceSection,
+  CommonDevicesSection,
+  CommonDownloadsSection,
+  CommonVolumeLevelingRow,
+  ScrobblingPanel,
+  UsersPanel,
+  settingsIcon,
+} from '../../shell/commonSettings';
+import type { ShellSettingsConfig } from '../../shell/productConfig';
+
+/**
+ * Every setting in the product, sorted into self-contained submenus.
+ * A section owns its own data: nothing is fetched until you open it, and the
+ * index only ever needs the static descriptor above `content`.
+ */
+export interface SettingsSection {
+  id: SettingsSectionId;
+  title: () => string;
+  blurb: () => string;
+  tone: 'accent' | 'info' | 'success' | 'warning' | 'danger' | 'neutral';
+  icon: () => JSX.Element;
+  /** Admin-only sections act on the shared server, not on this account. */
+  adminOnly?: boolean;
+  content: () => JSX.Element;
+}
+
+const svg = settingsIcon;
+
+/* ── Account ──────────────────────────────────────────────────────────── */
+
+function AccountSection() {
+  return <CommonAccountSection />;
+}
+
+/* ── Appearance ───────────────────────────────────────────────────────── */
+
+function AppearanceSection() {
+  return <CommonAppearanceSection />;
+}
+
+/* ── Accessibility ────────────────────────────────────────────────────── */
+
+function AccessibilitySection() {
+  return (
+    <CommonAccessibilitySection
+      extra={() => (
+        <Show when={hasPlayerFeature('stationCatalog')}>
+          <BottomNavigationSettings />
+        </Show>
+      )}
+    />
+  );
+}
+
+/* ── Playback & recommendations ───────────────────────────────────────── */
+
+function PlaybackSection() {
+  const [learning, setLearning] = createSignal(true);
+  // Read on open rather than polled: it is a diagnostic, not a dashboard, and
+  // the number that matters is the one from the last time music actually moved.
+  onMount(() => void refreshLinkReading(true));
+  const [autoplay, setAutoplay] = createSignal(state.playback.autoplayEnabled);
+  const [leveling, setLeveling] = createSignal(state.playback.volumeLeveling);
+  const [mixing, setMixing] = createSignal(state.playback.djMixing);
+
+  const load = async () => {
+    const d = await api.getDiscoverySettings();
+    if (typeof d.learning_enabled === 'boolean') setLearning(d.learning_enabled);
+    if (typeof d.autoplay_enabled === 'boolean') setAutoplay(d.autoplay_enabled);
+    if (typeof d.volume_leveling === 'boolean') setLeveling(d.volume_leveling);
+    if (typeof d.dj_mixing === 'boolean') setMixing(d.dj_mixing);
+  };
+
+  const toggleMixing = async () => {
+    const next = !mixing();
+    setMixing(next);
+    if (!(await actions.setDjMixing(next))) setMixing(!next);
+  };
+
+  const toggleLeveling = async () => {
+    const next = !leveling();
+    setLeveling(next);
+    if (!(await actions.setVolumeLeveling(next))) setLeveling(!next);
+  };
+
+  const toggleAutoplay = async () => {
+    const next = !autoplay();
+    setAutoplay(next);
+    if (!(await actions.setAutoplayEnabled(next))) setAutoplay(!next);
+  };
+
+  const toggleLearning = async () => {
+    const next = !learning();
+    setLearning(next);
+    try {
+      await api.setDiscoveryLearning(next);
+      resetDiscoveryFeed();
+    } catch {
+      setLearning(!next);
+      toast.error(t('settings.toast.notSaved'));
+    }
+  };
+
+  const resetLearning = async () => {
+    const ok = await confirmDialog({
+      title: t('settings.resetLearning'),
+      message: t('settings.resetLearningConfirm'),
+      confirmLabel: t('settings.resetLearning'),
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.resetDiscoveryProfile();
+      resetDiscoveryFeed();
+      toast.success(t('settings.resetLearningDone'));
+    } catch {
+      toast.error(t('settings.toast.notSaved'));
+    }
+  };
+
+  return (
+    <SettingsLoad load={load}>
+      <SettingsGroup>
+        <CommonVolumeLevelingRow checked={leveling()} onChange={toggleLeveling} />
+        <AutoplaySettingsView enabled={autoplay()} onChange={toggleAutoplay} />
+        <SwitchRow
+          anchor="dj-mixing"
+          label={t('settings.djMixing')}
+          hint={t('settings.note.djMixing')}
+          checked={mixing()}
+          onChange={toggleMixing}
+        />
+      </SettingsGroup>
+
+      <RecommendationSettingsView learning={learning()} onToggle={toggleLearning} onReset={resetLearning} />
+
+      <PodcastCountrySettings />
+
+      {/* A diagnostic, not a preference: after everything that can be changed. */}
+      <LinkStatusView reading={linkReading()} />
+    </SettingsLoad>
+  );
+}
+
+/* ── Library ──────────────────────────────────────────────────────────── */
+
+function LibraryModeSection() {
+  const change = playerPlatform()?.librarySwitch;
+  return <Show when={change}>{mode => <SettingsGroup>
+    <ActionRow anchor="switch-library" label={mode().label()} hint={mode().hint()} onClick={mode().select} />
+  </SettingsGroup>}</Show>;
+}
+
+function LibrarySection() {
+  const [busy, setBusy] = createSignal(false);
+
+  const reload = async () => {
+    setBusy(true);
+    await actions.syncLibrary();
+    setBusy(false);
+  };
+
+  const rescan = async () => {
+    setBusy(true);
+    const h = toast.loading(t('settings.toast.scanning'));
+    try {
+      const result = await actions.rescanLibrary();
+      h.update(
+        result.failed > 0 ? 'error' : 'success',
+        t('settings.toast.scanned', {
+          added: result.added,
+          updated: result.updated,
+          failed: result.failed,
+        }),
+      );
+    } catch {
+      h.update('error', t('settings.toast.scanFailed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Two taps on purpose. The first reports what carries video or a heavy
+   * cover; the second rewrites those files, which changes their ids. Nobody
+   * should discover that from a single unlabelled button. */
+  const repair = async () => {
+    const h = toast.loading(t('settings.toast.repairScanning'));
+    try {
+      await api.repairLibrary(true);
+      h.update('success', t('settings.toast.repairScanned'));
+    } catch {
+      h.update('error', t('settings.toast.repairFailed'));
+      return;
+    }
+    const ok = await confirmDialog({
+      title: t('settings.repairTitle'),
+      message: t('settings.repairMsg'),
+      confirmLabel: t('settings.repairConfirm'),
+    });
+    if (!ok) return;
+    const run = toast.loading(t('settings.toast.repairing'));
+    try {
+      await api.repairLibrary(false);
+      run.update('success', t('settings.toast.repaired'));
+    } catch {
+      run.update('error', t('settings.toast.repairFailed'));
+    }
+  };
+
+  const cloudSync = async () => {
+    const h = toast.loading(t('settings.toast.syncing'));
+    try {
+      await api.cloudSync();
+      await actions.syncLibrary();
+      h.update('success', t('settings.toast.synced'));
+    } catch {
+      h.update('error', t('settings.toast.syncFailed'));
+    }
+  };
+
+  const purge = async () => {
+    const ok = await confirmDialog({
+      title: t('settings.purgeTitle'),
+      message: t('settings.purgeMsg'),
+      confirmLabel: t('settings.purgeConfirm'),
+    });
+    if (!ok) return;
+    const h = toast.loading(t('settings.toast.purging'));
+    try {
+      const r = await api.purgeMissing();
+      await actions.syncLibrary();
+      h.update('success', t('settings.toast.purged', { count: r.removed ?? 0 }));
+    } catch {
+      h.update('error', t('settings.toast.purgeFailed'));
+    }
+  };
+
+  const wipe = async () => {
+    const ok = await confirmDialog({
+      title: t('settings.emptyLibraryTitle'),
+      message: t('settings.emptyLibraryMsg'),
+      confirmLabel: t('settings.emptyLibraryConfirm'),
+      danger: true,
+    });
+    if (!ok) return;
+    const count = state.library.length;
+    const typed = await promptDialog({
+      title: t('settings.emptyLibraryTitle'),
+      message: t('settings.emptyLibraryCountMsg', { count: trackCount(count) }),
+      inputLabel: t('settings.emptyLibraryCountLabel'),
+      confirmLabel: t('settings.emptyLibraryConfirm'),
+      danger: true,
+      match: String(count),
+    });
+    if (typed === null) return;
+    const h = toast.loading(t('settings.toast.emptying'));
+    try {
+      await api.wipeLibrary();
+      await actions.syncLibrary();
+      h.update('success', t('settings.toast.emptied'));
+    } catch {
+      h.update('error', t('settings.toast.emptyFailed'));
+    }
+  };
+
+  return (
+    <LibrarySettingsView trackCount={state.library.length} admin={isAdmin()} busy={busy()}
+      importRow={<NavRow anchor="import" href="/import" label={t('settings.importFrom')} hint={t('settings.importNote')} />}
+      onReload={reload} onRescan={rescan} onCloudSync={cloudSync} onRepair={repair} onPurge={purge} onWipe={wipe} />
+  );
+}
+
+/* ── Downloads ────────────────────────────────────────────────────────── */
+
+function DownloadsSection() {
+  return <CommonDownloadsSection />;
+}
+
+/* ── Devices ──────────────────────────────────────────────────────────── */
+
+function DevicesSection() {
+  const tvUrl = () => `${playerPlatform()?.origin() ?? (typeof window !== 'undefined' ? window.location.origin : '')}/tv/`;
+  return (
+    <CommonDevicesSection
+      extraGroups={() => (
+        <SettingsGroup label={t('settings.group.tv')}>
+          <ActionRow
+            anchor="tv-url"
+            label={t('settings.tvUrl')}
+            hint={t('settings.tvUrlHint', { url: tvUrl() })}
+            onClick={() =>
+              void copyText(tvUrl()).then((copied) => {
+                if (copied) toast.success(t('social.copied'));
+              })
+            }
+          />
+          <NavRow
+            anchor="tv-approve"
+            href="/tv-approve"
+            label={t('settings.tvApprove')}
+            hint={t('settings.tvApproveHint')}
+          />
+        </SettingsGroup>
+      )}
+    />
+  );
+}
+
+/* ── Community ────────────────────────────────────────────────────────── */
+
+function CommunitySection() {
+  const [loading, setLoading] = createSignal(true);
+  const refresh = async () => {
+    setLoading(true);
+    try {
+      await loadCommunityConfig(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+  onMount(() => void refresh().catch(() => {}));
+
+  return <CommunitySettingsView config={communityConfig()} loading={loading()} onRetry={() => void refresh().catch(() => {})} />;
+}
+
+/* ── About ────────────────────────────────────────────────────────────── */
+
+function AboutSection() {
+  return (
+    <CommonAboutSection
+      extraRows={() => <NavRow anchor="design-system" href="/preview" label={t('settings.viewDesign')} />}
+    />
+  );
+}
+
+/* ── The registry ─────────────────────────────────────────────────────── */
+
+/** A section's id and wording, taken from the catalog the search reads too. */
+function described(id: SettingsSectionId): Pick<SettingsSection, 'id' | 'title' | 'blurb'> {
+  const entry = SETTINGS_CATALOG[id];
+  return { id, title: () => t(entry.title), blurb: () => t(entry.blurb) };
+}
+
+export const SETTINGS_SECTIONS: SettingsSection[] = [
+  {
+    ...described('library-mode'),
+    tone: 'accent',
+    icon: () => svg(<><path d="M3 6h18M3 12h18M3 18h18" /><circle cx="7" cy="12" r="2" fill="currentColor" /></>),
+    content: () => <LibraryModeSection />,
+  },
+  {
+    ...described('playback'),
+    tone: 'accent',
+    icon: () =>
+      svg(
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M10 8.8l5.5 3.2-5.5 3.2z" />
+        </>,
+      ),
+    content: () => <PlaybackSection />,
+  },
+  {
+    ...described('appearance'),
+    tone: 'info',
+    icon: () =>
+      svg(
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none" />
+        </>,
+      ),
+    content: () => <AppearanceSection />,
+  },
+  {
+    ...described('accessibility'),
+    tone: 'success',
+    icon: () =>
+      svg(
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7.5v.01M8.5 10.5h7M12 10.5V16M12 16l-1.8 2.5M12 16l1.8 2.5" />
+        </>,
+      ),
+    content: () => <AccessibilitySection />,
+  },
+  {
+    ...described('library'),
+    tone: 'warning',
+    icon: () =>
+      svg(
+        <>
+          <path d="M4 19V5a2 2 0 0 1 2-2h12v16" />
+          <path d="M6 21h12M4 19a2 2 0 0 1 2-2h12" />
+        </>,
+      ),
+    content: () => <LibrarySection />,
+  },
+  {
+    ...described('downloads'),
+    tone: 'info',
+    adminOnly: true,
+    icon: () => svg(<path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" />),
+    content: () => <DownloadsSection />,
+  },
+  {
+    ...described('devices'),
+    tone: 'neutral',
+    icon: () =>
+      svg(
+        <>
+          <rect x="3" y="5" width="12" height="9" rx="1.5" />
+          <path d="M2 18h11" />
+          <rect x="16" y="9" width="6" height="11" rx="1.5" />
+        </>,
+      ),
+    content: () => <DevicesSection />,
+  },
+  {
+    ...described('subsonic'),
+    tone: 'info',
+    icon: () =>
+      svg(
+        <>
+          <path d="M4 12a8 8 0 0 1 8-8M4 12a8 8 0 0 0 8 8" />
+          <path d="M9 9.5v5M12 7.5v9M15 10.5v3M18 9v6" />
+        </>,
+      ),
+    content: () => <SubsonicAccessPanel />,
+  },
+  {
+    ...described('scrobbling'),
+    tone: 'accent',
+    icon: () =>
+      svg(
+        <>
+          <path d="M5 19V9M10 19V5M15 19v-7" />
+          <path d="M19 19v-4" />
+          <path d="M17 8.5l2-2 2 2" />
+        </>,
+      ),
+    content: () => <ScrobblingPanel />,
+  },
+  {
+    ...described('community'),
+    tone: 'success',
+    icon: () =>
+      svg(
+        <>
+          <path d="M4 16.5a5.5 5.5 0 0 1 0-9M20 7.5a5.5 5.5 0 0 1 0 9" />
+          <path d="M7.5 13.5a2.5 2.5 0 0 1 0-3M16.5 10.5a2.5 2.5 0 0 1 0 3" />
+          <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+        </>,
+      ),
+    content: () => <CommunitySection />,
+  },
+  {
+    ...described('about'),
+    tone: 'neutral',
+    icon: () =>
+      svg(
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5M12 8v.01" />
+        </>,
+      ),
+    content: () => <AboutSection />,
+  },
+  {
+    ...described('account'),
+    tone: 'accent',
+    icon: () =>
+      svg(
+        <>
+          <circle cx="12" cy="8" r="3.5" />
+          <path d="M5 20a7 7 0 0 1 14 0" />
+        </>,
+      ),
+    content: () => <AccountSection />,
+  },
+  {
+    ...described('users'),
+    tone: 'info',
+    adminOnly: true,
+    icon: () =>
+      svg(
+        <>
+          <path d="M16 19v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1" />
+          <circle cx="9.5" cy="7" r="3" />
+          <path d="M21 19v-1a4 4 0 00-3-3.87M16.5 4.13a4 4 0 010 7.75" />
+        </>,
+      ),
+    content: () => <UsersPanel />,
+  },
+];
+
+/**
+ * The index, grouped so the submenus read as three intentions and ordered by
+ * how often each is opened: what the music does first, the account last. The
+ * first entry is also what the side-by-side layout opens on.
+ */
+export const SETTINGS_GROUPS: { label: () => string; ids: string[] }[] = [
+  { label: () => t('settings.group.preferences'), ids: ['playback', 'appearance', 'accessibility'] },
+  {
+    label: () => t('settings.group.system'),
+    ids: ['library-mode', 'library', 'downloads', 'devices', 'subsonic', 'scrobbling', 'community', 'about'],
+  },
+  { label: () => t('settings.group.you'), ids: ['account', 'users'] },
+];
+
+/** Which conditional rows this account and install actually draw. */
+export function settingsCapabilities(): SettingCapabilities {
+  return { admin: isAdmin(), sharedLinks: associationUrl() != null, station: hasPlayerFeature('stationCatalog') };
+}
+
+/** Sections the signed-in account is actually allowed to open. */
+export function visibleSections(): SettingsSection[] {
+  const sections = accessibleSections(SETTINGS_SECTIONS, isAdmin());
+  return sections.filter(section => {
+    if (section.id === 'library-mode') return !!playerPlatform()?.librarySwitch;
+    return hasPlayerFeature('stationCatalog') || ['appearance', 'accessibility', 'about'].includes(section.id);
+  });
+}
+
+export function findSection(id: string | undefined): SettingsSection | undefined {
+  return findSectionById(visibleSections(), id);
+}
+
+export const soundsibleSettingsConfig: ShellSettingsConfig = {
+  sections: visibleSections,
+  groups: () => SETTINGS_GROUPS,
+  catalog: SETTINGS_CATALOG,
+  capabilities: settingsCapabilities,
+};

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../lib/i18n', () => ({ t: (key: string) => key }));
 
 import { EmptyState } from './EmptyState';
-import { SkeletonCards, SkeletonRegion, SkeletonRows, SkeletonToolbar } from '../components/Skeleton';
+import { SkeletonCards, SkeletonRegion, SkeletonRows, SkeletonToolbar } from '../main/components/Skeleton';
 import { SkeletonSurfaceRows } from '../design/SkeletonSurfaceRows';
 
 describe('shared visual states', () => {

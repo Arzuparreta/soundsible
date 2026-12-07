@@ -5,7 +5,7 @@ import '../styles/tokens.css';
 import './styles/tokens.css';
 import { Control } from '../design/Control';
 import { initLocale, registerProductStrings, t } from '../lib/i18n';
-import { tvProductStrings } from '../lib/i18n/tvCatalog';
+import { tvProductStrings } from './i18n';
 import {
   installSessionGuard,
   ready,

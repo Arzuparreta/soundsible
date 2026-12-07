@@ -464,7 +464,7 @@ def _web_ui_root():
          otherwise fall back to the ``ui_web`` source tree.
 
     The SolidJS player only works from a build: its source
-    entry is a Vite dev shell pointing at ``/src/main.tsx``, which Flask cannot
+    entry is a Vite dev shell pointing at ``/src/main/main.tsx``, which Flask cannot
     serve. So a present build is preferred automatically — no env var needed.
     """
     runtime = get_runtime_config()

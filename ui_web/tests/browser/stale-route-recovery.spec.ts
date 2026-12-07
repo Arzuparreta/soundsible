@@ -16,7 +16,7 @@ test('a missing Settings module offers to reload an outdated tab in place', asyn
     const body = (await response.text()).replace('</head>', `<meta name="soundsible-build" content="${build}"></head>`);
     await route.fulfill({ response, body });
   });
-  await page.route('**/src/routes/Settings.tsx*', route => navigations === 1
+  await page.route('**/src/main/routes/Settings.tsx*', route => navigations === 1
     ? route.fulfill({ status: 404 })
     : route.continue());
 

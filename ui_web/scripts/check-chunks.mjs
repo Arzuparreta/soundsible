@@ -3,8 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const CLASSIC_FORBIDDEN = [
-  /^src\/(?:components|routes|pages|tv)\//,
-  /^src\/lib\/i18n\/(?:main|tv)(?:\/|Catalog\.ts)/,
+  /^src\/(?:main|tv)\//,
 ];
 
 const MAIN_FORBIDDEN = [
@@ -35,7 +34,7 @@ function findEntryChunk(graph, facadeSuffix) {
 
 /**
  * Verify built Rollup chunk-graph isolation across product entry points:
- * - `classic.html` reachable chunks (static + dynamic) contain zero `components/`, `routes/`, `pages/`, `tv/`, `main` or `tv` catalogs.
+ * - `classic.html` reachable chunks (static + dynamic) contain zero `main/` (Soundsible) or `tv/` modules.
  * - `index.html` reachable chunks (static + dynamic) contain zero `classic/` modules.
  */
 export function checkChunkIsolation(graph) {

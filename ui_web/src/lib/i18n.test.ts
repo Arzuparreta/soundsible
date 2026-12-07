@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LOCALES, locale, registerProductStrings, setLocale, t, tEn } from './i18n';
-import { en } from './i18n/en';
+import { en } from '../testing/strings/en';
 import { en as shellEn } from './i18n/shell/en';
 
 beforeEach(async () => {
@@ -89,6 +89,9 @@ describe('keys the source asks for', () => {
       '../**/*.{ts,tsx}',
       '!../**/*.test.{ts,tsx}',
       '!./i18n/**',
+      '!../main/i18n/**',
+      '!../tv/i18n/**',
+      '!../testing/**',
       '!../classic/**',
     ], {
       query: '?raw', import: 'default', eager: true,

@@ -38,12 +38,9 @@ const isRuntimeSource = (rel: string) => /\.(?:ts|tsx)$/.test(rel) && !/\.(?:tes
 describe('C12 Shared Shell & Classic Layer Isolation', () => {
   it('keeps src/shell decoupled from all product-specific UI and catalogs', () => {
     const forbidden = [
-      /^components\//,
-      /^routes\//,
-      /^pages\//,
+      /^main\//,
       /^classic\//,
       /^tv\//,
-      /^lib\/i18n\/(?:main|tv)(?:\/|Catalog)/,
     ];
     const files = walkFiles(resolve(SRC_ROOT, 'shell'), isRuntimeSource);
     const violations: string[] = [];
@@ -60,13 +57,10 @@ describe('C12 Shared Shell & Classic Layer Isolation', () => {
 
   it('keeps src/classic decoupled from Soundsible product views, TV and main/tv catalogs', () => {
     const forbidden = [
-      /^components\//,
-      /^routes\//,
-      /^pages\//,
+      /^main\//,
       /^tv\//,
       /^lib\/discover$/,
       /^lib\/discoveryFeedStore/,
-      /^lib\/i18n\/(?:main|tv)(?:\/|Catalog)/,
       /^stores\/(?:dj|library|collection|playlists|podcasts)$/,
     ];
     const files = walkFiles(resolve(SRC_ROOT, 'classic'), isRuntimeSource);
@@ -83,7 +77,7 @@ describe('C12 Shared Shell & Classic Layer Isolation', () => {
   });
 
   it('keeps platform modules (stores, lib, design, types) free of shell and product imports', () => {
-    const forbidden = /^(?:shell|components|routes|pages|classic|tv)\//;
+    const forbidden = /^(?:shell|main|classic|tv)\//;
     const violations: string[] = [];
     for (const layer of ['stores', 'lib', 'design', 'types']) {
       for (const rel of walkFiles(resolve(SRC_ROOT, layer), isRuntimeSource)) {

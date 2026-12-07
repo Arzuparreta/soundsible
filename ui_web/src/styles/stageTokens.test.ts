@@ -23,8 +23,8 @@ const playerFiles = [
   'src/shell/PlayerSurface.module.css',
   'src/shell/StageBackdrop.module.css',
   'src/shell/NowPlaying.module.css',
-  'src/components/AutoMode.module.css',
-  'src/components/LyricsPanel.module.css',
+  'src/main/components/AutoMode.module.css',
+  'src/main/components/LyricsPanel.module.css',
 ].map((file) => path.resolve(src, file));
 
 const hasSelector = (target: string) => (selector: string) =>
