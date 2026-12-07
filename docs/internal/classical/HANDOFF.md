@@ -71,6 +71,8 @@ All items are proposals until the open decisions are answered.
 | **C10** | Classic library: works, recordings, composers, performers and playlists; save an interpretation. Its own store, separate from the Soundsible library (Q7 decision), plus the explicit "Import from Soundsible" action. | `shared/classic/` | Proposed |
 | **C11** | Extras: Radio by composer or period, scrobbling with work MBIDs, work notes. | — | Proposed |
 | **C18** | Sung texts for opera, oratorio and lied. | — | Deferred until the architecture is settled and Classic has been tried (Q4 decision) |
+| **C19** | Observability of resolution: each Classic resolution (catalogue match, recording grouping, release-to-album match, the Q2 choices offered and taken) writes a structured trace with sources tried, candidates, evidence, scores, the outcome and its reason; the maintainer can inspect a trace from the work or recording it belongs to, and the traces feed the C0 measurements. | `shared/classic/`, a JSONL trace beside `play-timing.jsonl`, a developer view in the Classic web app | Proposed |
+| **C20** | Verify that the frozen Windows desktop engine (PyInstaller sidecar) can load component wheels downloaded at runtime, including binary dependencies such as `onnxruntime`; otherwise define the fallback (separate installers per combination). | `desktop-shell/`, PyInstaller spec | Proposed — to verify |
 | **C12** | Code boundary: player runtime, API client, device and remote layers, and design primitives importable by the Classic app without pulling in the regular player's screens; the import rule is a test. | `ui_web/src/stores/`, `ui_web/src/lib/`, `ui_web/src/design/` | Proposed |
 | **C13** | Classic web app: `ui_web/classic.html` as its own Vite input, served at `/classic/`, with its own web app manifest (`id` and `scope` `/classic/`), service worker, string catalogue and payload budget. | `ui_web/vite.config.js`, `ui_web/public/`, `ui_web/src/lib/pwa.ts`, engine static routes, `shared/ensure_ui_dist.py` | Proposed |
 | **C14** | Links between the apps: "Open in Soundsible Classic" and "Open in Soundsible", shown only to accounts that use both. | both apps | Proposed |
@@ -85,8 +87,7 @@ Questions for the maintainer. Answer here, then move the answer to
 
 | ID | Question | Options considered |
 | --- | --- | --- |
-| **Q2** | Which choices to offer when an interpretation cannot be played as one release. Proposed, in this order: (1) **another release of the same recording** (same ISRCs, or same performers and durations), automatic because it is the same performance, with the release shown; (2) **missing tracks only**: when the album is found but some movements are not, say which and offer the choices below for those movements; (3) **other playable interpretations** of the same work, listed with their status; (4) **a single YouTube video** of the whole work, labelled as a different source that may be a different performance, chosen by the listener; (5) **movement-by-movement search**, chosen by the listener, with each movement marked verified (duration and performer evidence match the release) or unverified; (6) **unavailable**, with a later retry. The interpretations list shows each one's status once known (playable, unknown, unavailable), checked when opened or in the background for visible rows, never blocking the list. | Maintainer to confirm or change. |
-| **Q13** | Details of component management: where components are downloaded from and how they are verified (proposed: wheels attached to each `v*` GitHub release with a SHA-256 manifest, the same version as the base); what uninstalling does to the component's data (proposed: kept, so reinstalling restores it, with an explicit separate action to delete it); the Windows desktop mechanism (frozen PyInstaller base loading component wheels from a download folder: to verify, especially binary dependencies such as `onnxruntime` for the DJ). | Maintainer to confirm or change. |
+| — | None open. | — |
 
 ## Decisions
 
@@ -108,6 +109,9 @@ Questions for the maintainer. Answer here, then move the answer to
 | 2026-12-07 | Sung texts (librettos, song texts, translations) are in scope, but nothing is designed until the architecture is settled and a working Classic has been tried. | Maintainer decision (Q4). Deferred, not rejected. |
 | 2026-12-07 | Soundsible Classic installs the same ways Soundsible does (Docker, git checkout with `run.py`, Windows desktop), and a station manages its components from a client: an admin installs and uninstalls Soundsible or Soundsible Classic from either web app. | Maintainer decision (Q13). Leads to the component model in C17. |
 | 2026-12-07 | Package names: `soundsible-base` for the base, `soundsible-main` for the Soundsible product, `soundsible-classic` for Soundsible Classic. The products keep their visible names, Soundsible and Soundsible Classic. | Maintainer decision (Q14, Q15). |
+| 2026-12-07 | When an interpretation cannot be played as one release, Classic offers all six choices to start with: (1) another release of the same recording, automatic, with the release shown; (2) for missing movements only, say which and offer the choices below for them; (3) other playable interpretations of the work, with their status; (4) a single YouTube video of the whole work, labelled as a different source that may be a different performance, chosen by the listener; (5) movement-by-movement search chosen by the listener, each movement marked verified or unverified; (6) unavailable, with a later retry. The interpretations list shows each one's status once known, without blocking. Expected to change after use. | Maintainer decision (Q2). |
+| 2026-12-07 | During development, favour observability for the maintainer: every resolution decision in Classic (sources tried, candidates, evidence, scores, the choice made and why) is recorded and inspectable. | Maintainer request (Q2). Leads to C19. |
+| 2026-12-07 | Components are downloaded from the assets of each `v*` GitHub release, verified with a SHA-256 manifest, and carry the base's version. Uninstalling keeps the component's data, so reinstalling restores it; deleting the data is a separate explicit action. Whether the Windows desktop engine can load downloaded components is verified when possible (C20). | Maintainer decision (Q13). |
 | 2026-12-07 | iOS is in scope. | Maintainer decision (Q9). The iOS client has never been installed on a device; Classic on iOS depends on that client being validated first. |
 
 ## Current gaps in Soundsible
@@ -374,6 +378,12 @@ C0 replaces these with a reproducible harness committed with its results.
 
 - **2026-12-07** — Maintainer chose the package names (Q15):
   `soundsible-base`, `soundsible-main`, `soundsible-classic`.
+
+- **2026-12-07** — Maintainer answered Q2 (offer all six choices to start;
+  favour observability during development) and Q13 (release assets with
+  SHA-256, keep data on uninstall with a separate delete, verify Windows).
+  No open decisions remain. Added C19 (resolution traces) and C20 (Windows
+  component loading).
 
 ## Sources
 
