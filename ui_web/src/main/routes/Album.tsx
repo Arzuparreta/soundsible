@@ -2,7 +2,6 @@ import { NoCollectionMatches, createCollectionSearch, type CollectionSearchState
 import { trackSearchFields } from '../../lib/librarySearch';
 import { EntityHero, EntityMenuCover, entityLayout } from '../../shell/EntityHero';
 import { CollectionControl, EntityBookmarkButton } from '../components/CollectionControl';
-import Button from '../components/Button';
 import { CollectionActions } from '../components/CollectionActions';
 import { PlayIcon, menuIcons } from '../../design/icons';
 import { ActionButton } from '../../design/ActionButton';
@@ -29,7 +28,7 @@ import { startDjFromCatalog, startDjFromTracks } from '../lib/djStart';
 import { tracksByIds } from '../lib/catalogTracks';
 import styles from './Album.module.css';
 import { SkeletonRegion, SkeletonRows } from '../../design/Skeleton';
-import { EmptyState } from '../../shell/EmptyState';
+import { EmptyState, LoadFailed } from '../../shell/EmptyState';
 import { CatalogResultRow } from '../components/CatalogResultRow';
 import { ReleaseShelf } from '../components/ArtistDiscoveryView';
 import { openSavedEntityMenu } from '../components/savedEntityActions';
@@ -350,11 +349,11 @@ export default function Album() {
             fallback={
               <Show
                 when={view() === 'library' || currentProfile()}
-                fallback={<EmptyState tone={profileError() ? 'danger' : undefined}>{profileError() ? t('common.loadFailed') : t('album.noTracklist')} <Show when={profileError()}><Button class={entityLayout.retry} variant="secondary" size="sm" onClick={() => void retryProfile()}>{t('common.retry')}</Button></Show></EmptyState>}
+                fallback={<Show when={profileError()} fallback={<EmptyState>{t('album.noTracklist')}</EmptyState>}><LoadFailed onRetry={() => void retryProfile()} /></Show>}
               >
                 <Show when={view() === 'discover'} fallback={
                   <Show when={!membershipFailed()} fallback={
-                    <EmptyState tone="danger">{t('common.loadFailed')} <Button class={entityLayout.retry} variant="secondary" size="sm" onClick={() => void retryMembership()}>{t('common.retry')}</Button></EmptyState>
+                    <LoadFailed onRetry={() => void retryMembership()} />
                   }>
                     <Show when={!membership.loading && !state.loading} fallback={<SkeletonRegion><div class={sectionLayout.rows}><SkeletonRows count={8} indexed decorative /></div></SkeletonRegion>}>
                       <LibraryView search={search} tracks={libraryTrackList()} albumArtist={displayArtist()} context={albumContext('library')} />

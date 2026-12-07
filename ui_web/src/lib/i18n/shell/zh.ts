@@ -217,8 +217,6 @@ export const zh: ShellDict = {
     reason: '与你刚才收听的内容相似',
   },
   library: {
-    title: '你的资料库',
-    emptyArtists: '还没有艺人。',
     unreachableEmpty: '无法连接到你的电台。你的资料库还在。',
   },
   collection: {

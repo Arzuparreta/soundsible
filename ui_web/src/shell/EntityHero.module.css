@@ -148,7 +148,6 @@ button.art { cursor: pointer; }
 }
 .actions { grid-area: actions; }
 
-.retry { margin-inline-start: var(--space-sm); }
 .back:focus-visible, .titleButton:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-width);

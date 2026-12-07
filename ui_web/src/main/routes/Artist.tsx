@@ -2,7 +2,6 @@ import { createCollectionSearch, type CollectionSearchState } from '../component
 import { EntityHero, EntityMenuCover, entityLayout } from '../../shell/EntityHero';
 import { openSavedEntityMenu } from '../components/savedEntityActions';
 import { CollectionControl, EntityBookmarkButton } from '../components/CollectionControl';
-import Button from '../components/Button';
 import { ActionButton } from '../../design/ActionButton';
 import { Chip } from '../../design/ChipGroup';
 import { CollectionActions } from '../components/CollectionActions';
@@ -34,7 +33,7 @@ import { SkeletonCards, SkeletonRegion, SkeletonRows } from '../../design/Skelet
 import { railLayout } from '../../design/Rail';
 import { sectionLayout, SkeletonSection } from '../../design/Section';
 import { mediaCard } from '../../design/MediaCard';
-import { EmptyState } from '../../shell/EmptyState';
+import { EmptyState, LoadFailed } from '../../shell/EmptyState';
 import { CatalogResultRow } from '../components/CatalogResultRow';
 import { ArtistDiscoveryView, fansLabel } from '../components/ArtistDiscoveryView';
 import { navigateBackOr } from '../../lib/scrollHistory';
@@ -376,7 +375,7 @@ export default function Artist() {
             fallback={
               <Show
                 when={view() === 'library' || currentProfile()}
-                fallback={<EmptyState tone={profileError() ? 'danger' : undefined}>{profileError() ? t('common.loadFailed') : t('artist.noCatalogData')} <Show when={profileError()}><Button class={entityLayout.retry} variant="secondary" size="sm" onClick={() => void retryProfile()}>{t('common.retry')}</Button></Show></EmptyState>}
+                fallback={<Show when={profileError()} fallback={<EmptyState>{t('artist.noCatalogData')}</EmptyState>}><LoadFailed onRetry={() => void retryProfile()} /></Show>}
               >
                 <Show when={view() === 'discover'} fallback={
                   <LibraryView search={search} tracks={libraryTrackList()} loading={state.loading || membership.loading}
@@ -416,7 +415,7 @@ export default function Artist() {
 function LibraryView(props: { search: CollectionSearchState; tracks: Track[]; loading: boolean; failed: boolean; onRetry: () => void; context: PlaybackContextDescriptor }) {
   return (
     <Show when={!props.failed} fallback={
-      <EmptyState tone="danger">{t('common.loadFailed')} <Button class={entityLayout.retry} variant="secondary" size="sm" onClick={() => props.onRetry()}>{t('common.retry')}</Button></EmptyState>
+      <LoadFailed onRetry={() => props.onRetry()} />
     }>
       <Show when={props.tracks.length > 0} fallback={<Show when={props.loading} fallback={<EmptyState>{t('artist.empty')}</EmptyState>}><SkeletonRegion><div class={sectionLayout.rows}><SkeletonRows count={8} indexed decorative /></div></SkeletonRegion></Show>}>
         <EntityTrackList search={props.search} tracks={props.tracks} context={props.context} />

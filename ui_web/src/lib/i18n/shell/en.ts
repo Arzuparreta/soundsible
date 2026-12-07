@@ -216,8 +216,6 @@ export const en = {
     reason: 'Similar to what you were listening to',
   },
   library: {
-    title: 'Your library',
-    emptyArtists: 'No artists yet.',
     unreachableEmpty: "Couldn't reach your station. Your library is still there.",
   },
   collection: {

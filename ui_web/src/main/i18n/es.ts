@@ -443,6 +443,8 @@ export const es: MainDict = {
     },
   },
   library: {
+    title: 'Tu biblioteca',
+    emptyArtists: 'No hay artistas todavía.',
     noCollectionMatches: 'No hay coincidencias en esta lista.',
     filterCollection: 'Filtrar esta lista',
     filterLoadedEpisodes: 'Buscar en episodios cargados',

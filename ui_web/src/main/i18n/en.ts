@@ -442,6 +442,8 @@ export const en = {
     },
   },
   library: {
+    title: 'Your library',
+    emptyArtists: 'No artists yet.',
     noCollectionMatches: 'No matches in this list.',
     filterCollection: 'Filter this list',
     filterLoadedEpisodes: 'Search loaded episodes',

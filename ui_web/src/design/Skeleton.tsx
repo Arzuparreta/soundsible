@@ -7,6 +7,9 @@ import { PageToolbar } from './PageToolbar';
 import { desktopShell } from '../lib/shellLayout';
 import styles from './Skeleton.module.css';
 
+/** The shimmering block every skeleton is made of, for a placeholder shaped by its own layout (an entity header's artwork). */
+export const skeletonBone = styles.bone;
+
 const slotCache = new Map<number, readonly number[]>();
 
 export function skeletonSlots(count: number | undefined, fallback: number): readonly number[] {

@@ -4,7 +4,7 @@ import { createSignal, ErrorBoundary, onCleanup, onMount, Show, type Component }
 import { Dynamic } from 'solid-js/web';
 import { t } from '../lib/i18n';
 import { ViewHeader } from './ViewHeader';
-import { EmptyState } from './EmptyState';
+import { EmptyState, LoadFailed } from './EmptyState';
 
 async function hasNewerWebBuild(): Promise<boolean> {
   const path = window.location.pathname;
@@ -65,7 +65,7 @@ export function asyncPage(load: () => Promise<{ default: Component }>, title: ()
       </PageView>
     }>{component => <ErrorBoundary fallback={(_error, reset) => <PageView>
       <ViewHeader title={title()} />
-      <EmptyState tone="danger">{t('common.loadFailed')} <Button variant="secondary" onClick={reset}>{t('common.retry')}</Button></EmptyState>
+      <LoadFailed onRetry={reset} />
     </PageView>}><Dynamic component={component} /></ErrorBoundary>}</Show>;
   };
 }

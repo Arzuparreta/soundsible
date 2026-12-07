@@ -10,7 +10,7 @@ import type { Track } from '../types/music';
 import Button from '../design/Button';
 import styles from './ConnectSheet.module.css';
 import { deviceIcon } from './deviceIcon';
-import { EmptyState } from './EmptyState';
+import { EmptyState, LoadFailed } from './EmptyState';
 import { CheckIcon } from '../design/icons';
 import { SkeletonSurfaceRows } from '../design/SkeletonSurfaceRows';
 
@@ -164,9 +164,7 @@ export function openConnectSheet(control: RemoteControl, self: ConnectSelf): voi
             />
             <Show when={remoteDevices()} fallback={
               <Show when={remoteDevicesFailed()} fallback={<SkeletonSurfaceRows coverClass={styles.icon} rowClass={styles.row} count={2} variant="device" />}>
-                <EmptyState compact tone="danger">
-                  {t('common.loadFailed')} <Button variant="secondary" onClick={() => void refreshDevices()}>{t('common.retry')}</Button>
-                </EmptyState>
+                <LoadFailed compact onRetry={() => void refreshDevices()} />
               </Show>
             }>
               <For each={others().map(d => d.device_id)} fallback={<EmptyState compact>{t('deviceSheet.emptyOnline')}</EmptyState>}>

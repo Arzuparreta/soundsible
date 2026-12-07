@@ -232,7 +232,7 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
       toast.success(tr('toast.addedToQueue'));
       prefetchUpcoming();
     },
-    enqueueUnit(tracks: ContextTrack[]): void {
+    enqueueUnit(tracks: ContextTrack[], opts?: { quiet?: boolean }): void {
       const playable = tracks.filter(track => !track.unavailable);
       if (playable.length === 0) return;
       if (state.playback.queue.length === 0) {
@@ -249,7 +249,7 @@ export function createQueue(ports: QueuePorts, lifetime: RuntimeLifetime) {
       const at = manualInsertIndex(state.playback.queue, ports.insertionFloor(), 'last');
       const entries = playable.map(track => createQueueEntry(track, 'manual', 'add_to_queue'));
       setState('playback', 'queue', q => [...q.slice(0, at), ...entries, ...q.slice(at)]);
-      toast.success(tr('toast.addedToQueue'));
+      if (!opts?.quiet) toast.success(tr('toast.addedToQueue'));
       prefetchUpcoming();
     },
     playNext(track: ContextTrack): void {

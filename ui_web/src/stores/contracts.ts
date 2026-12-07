@@ -151,7 +151,8 @@ export interface PlayerActions {
   seek: (t: number) => void;
   jumpTo: (i: number) => void;
   enqueue: (track: ContextTrack) => void;
-  enqueueUnit: (tracks: ContextTrack[]) => void;
+  /** Adds one playback unit at the end of the queue; `quiet` skips the toast (a programme adding several). */
+  enqueueUnit: (tracks: ContextTrack[], opts?: { quiet?: boolean }) => void;
   playNow: (track: Track) => void;
   playNext: (track: ContextTrack) => void;
   playUnitNext: (tracks: ContextTrack[]) => void;

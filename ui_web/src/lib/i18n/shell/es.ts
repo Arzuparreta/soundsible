@@ -217,8 +217,6 @@ export const es: ShellDict = {
     reason: 'Similar a lo que estabas escuchando',
   },
   library: {
-    title: 'Tu biblioteca',
-    emptyArtists: 'No hay artistas todavía.',
     unreachableEmpty: 'No se pudo contactar con tu estación. Tu biblioteca sigue ahí.',
   },
   collection: {

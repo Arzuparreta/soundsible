@@ -1,8 +1,6 @@
 import styles from './SettingsRows.module.css';
-import Button from '../design/Button';
 import { createSignal, onCleanup, onMount, Show, type ParentProps } from 'solid-js';
-import { t } from '../lib/i18n';
-import { EmptyState } from './EmptyState';
+import { LoadFailed } from './EmptyState';
 import { SkeletonSurfaceRows } from '../design/SkeletonSurfaceRows';
 
 /** Settings remain reachable while their values load. Never offer made-up
@@ -21,8 +19,6 @@ export function SettingsLoad(props: ParentProps<{ load: () => Promise<void> }>) 
   };
   onMount(() => void load());
   return <Show when={!loading()} fallback={<div aria-busy="true"><SkeletonSurfaceRows class={styles.panel} rowClass={styles.row} count={4} variant="setting" /></div>}>
-    <Show when={!failed()} fallback={<EmptyState tone="danger">
-      {t('common.loadFailed')} <Button variant="secondary" onClick={() => void load()}>{t('common.retry')}</Button>
-    </EmptyState>}>{props.children}</Show>
+    <Show when={!failed()} fallback={<LoadFailed onRetry={() => void load()} />}>{props.children}</Show>
   </Show>;
 }

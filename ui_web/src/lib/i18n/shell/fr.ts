@@ -217,8 +217,6 @@ export const fr: ShellDict = {
     reason: 'Similaire à ce que vous écoutiez',
   },
   library: {
-    title: 'Votre bibliothèque',
-    emptyArtists: 'Aucun artiste pour le moment.',
     unreachableEmpty: 'Impossible de joindre votre station. Votre bibliothèque est toujours là.',
   },
   collection: {

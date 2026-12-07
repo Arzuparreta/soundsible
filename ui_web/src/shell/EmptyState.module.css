@@ -98,3 +98,5 @@
     font-size: var(--text-label);
   }
 }
+
+.retry { margin-inline-start: var(--space-sm); }

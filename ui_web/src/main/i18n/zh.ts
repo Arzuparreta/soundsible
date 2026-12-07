@@ -443,6 +443,8 @@ export const zh: MainDict = {
     },
   },
   library: {
+    title: '你的资料库',
+    emptyArtists: '还没有艺人。',
     noCollectionMatches: '此列表中没有匹配项。',
     filterCollection: '筛选此列表',
     filterLoadedEpisodes: '搜索已加载的单集',

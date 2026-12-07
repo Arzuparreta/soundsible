@@ -9,13 +9,14 @@ import { desktopShell } from '../lib/shellLayout';
 import type { SearchRevealState } from './SearchReveal';
 import { CoverImage } from './CoverImage';
 import { BackIcon } from '../design/icons';
+import { SkeletonHeading, skeletonBone } from '../design/Skeleton';
 import hero from './EntityHero.module.css';
 
 /** The page around an entity header: `page` is its scrollport, `body` holds
  * the sections under the header, `collection` gives a page whose list scrolls
  * on its own the same row insets, `art` frames artwork a page draws itself,
  * `kind` is the line naming what an entity is, wherever one is presented. */
-export const entityLayout = { page: hero.page, body: hero.body, collection: hero.collection, art: hero.art, kind: hero.kind, retry: hero.retry };
+export const entityLayout = { page: hero.page, body: hero.body, collection: hero.collection, art: hero.art, kind: hero.kind };
 
 /**
  * The header of every entity page — artist, album, playlist, podcast — in one
@@ -102,4 +103,14 @@ export function EntityMenuCover(props: { name: string; cover?: string; round?: b
       aria-label={`${t('savedEntities.options')}: ${props.name}`} aria-haspopup="dialog"
       {...tap} onContextMenu={event => { event.preventDefault(); open(); }} style={style()}>{image()}</Control>
   </Show>;
+}
+
+/** The entity header while its subject loads: the artwork's place and the name's, nothing a reader could mistake for content. */
+export function EntityHeroSkeleton(props: { round?: boolean }) {
+  return <header class={hero.header} aria-hidden="true">
+    <div class={hero.hero}>
+      <div class={`${hero.art} ${skeletonBone}`} classList={{ [hero.round]: props.round }} />
+      <div class={hero.identity}><SkeletonHeading subtitle /></div>
+    </div>
+  </header>;
 }
