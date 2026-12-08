@@ -1,4 +1,4 @@
-"""Tests for Soundsible Classic classical title & query parser (C9)."""
+"""Tests for Soundsible Classic classical text parsing (C9)."""
 
 from __future__ import annotations
 
@@ -59,58 +59,6 @@ def test_keys_ordinals_forms_nicknames_and_movements():
     assert parser.roman_to_int("invalid") is None
 
 
-def test_track_title_parsing_and_hard_rejections():
-    beethoven_5 = {
-        "id": "work:b5",
-        "title": "Symphony No. 5 in C minor, Op. 67",
-        "title_original": "Symphonie Nr. 5 c-Moll op. 67",
-        "catalogue_number": "Op. 67",
-        "key": "C minor",
-        "movements": [
-            {"position": 1, "title": "Allegro con brio"},
-            {"position": 2, "title": "Andante con moto"},
-            {"position": 3, "title": "Scherzo. Allegro"},
-            {"position": 4, "title": "Allegro"},
-        ],
-    }
-    beethoven = {"name": "Ludwig van Beethoven"}
-
-    parsed = parser.parse_track_title("Beethoven: Symphony No. 5, Op. 67: III. Scherzo", "Ludwig van Beethoven")
-    assert parsed.composer_prefix == "Beethoven"
-    assert parsed.movement_number == 3
-
-    matched = parser.score_track_for_work(
-        {"title": "Beethoven: Symphony No. 5 in C Minor, Op. 67: III. Scherzo", "album_title": "Sym 5"},
-        beethoven_5,
-        beethoven,
-    )
-    assert matched["matched"] is True
-    assert matched["movement_index"] == 3
-
-    # Hard rejection on conflicting Opus / Ordinal / Form / Composer prefix / System
-    conflict_op = parser.score_track_for_work({"title": "Beethoven: Symphony No. 6, Op. 68: I. Allegro"}, beethoven_5, beethoven)
-    assert conflict_op["matched"] is False
-
-    conflict_form = parser.score_track_for_work({"title": "Beethoven: Piano Concerto: I. Allegro"}, beethoven_5, beethoven)
-    assert conflict_form["matched"] is False
-
-    hummel = {
-        "id": "work:hummel",
-        "title": "Trumpet Concerto in E-flat major, S. 49",
-        "catalogue_number": "S. 49",
-        "key": "E-flat major",
-        "movements": [{"position": 1, "title": "Allegro con spirito"}, {"position": 2, "title": "Andante"}],
-    }
-    haydn_coupling = parser.score_track_for_work(
-        {
-            "title": "Haydn: Trumpet Concerto in E-Flat Major, Hob. VIIe:1: II. Andante",
-            "album_title": "Haydn & Hummel: Trumpet Concertos",
-            "artist_name": "Alison Balsom",
-        },
-        hummel,
-        {"name": "Johann Nepomuk Hummel"},
-    )
-    assert haydn_coupling["matched"] is False
-
+def test_compilation_album_titles():
     assert parser.is_compilation_album_title("50 Classical Relaxation Masterpieces") is True
     assert parser.is_compilation_album_title("Beethoven: Symphonies Nos. 5 & 7") is False

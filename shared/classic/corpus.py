@@ -59,47 +59,49 @@ def build_corpus_works() -> list[dict[str, Any]]:
     return selected
 
 
-# Deterministic ground-truth cases grounded in the 2026-12-07 probes recorded
-# in docs/internal/classical/HANDOFF.md (Kleiber DG reissues, Zelenka/Archiv,
-# Haydn/Hummel Balsom, Saariaho/Nagano scrambled track order, conflicting work traps).
+# Deterministic ground truth for track -> work identification, measured against
+# the seeded catalogue (curated works plus the Open Opus snapshot), so every
+# work that shares a title is a candidate. ``expected_work`` is ``None`` where
+# the track does not say enough to name one work. The first cases come from
+# the 2026-12-07 probes in docs/internal/classical/HANDOFF.md (Kleiber DG
+# reissues, Zelenka/Archiv, Haydn/Hummel Balsom, Saariaho/Nagano); the
+# concerto cases from the C45 study of 2026-12-08, where a Shostakovich upload
+# was imported as Guarnieri's Piano Concerto No. 2 and Deezer releases of
+# Rachmaninoff, Brahms and Shostakovich became interpretations of it.
 FIXTURE_TRACK_ASSIGNMENT_CASES: list[dict[str, Any]] = [
-    {
-        "work_id": "work:beethoven-symphony-5",
-        "tracks": [
-            {"title": "Beethoven: Symphony No. 5 in C Minor, Op. 67: I. Allegro con brio", "album_title": "Beethoven: Symphonies Nos. 5 & 7", "artist_name": "Wiener Philharmoniker", "expected_match": True, "expected_movement": 1},
-            {"title": "Symphony No. 5 in C minor, Op. 67: III. Scherzo: Allegro", "album_title": "Kleiber Conducts Beethoven", "artist_name": "Carlos Kleiber", "expected_match": True, "expected_movement": 3},
-            {"title": "Symphony No. 6 in F Major, Op. 68 (Pastoral): I. Allegro ma non troppo", "album_title": "Beethoven: Symphonies", "artist_name": "Carlos Kleiber", "expected_match": False, "expected_movement": None},
-            {"title": "Beethoven: Symphony No. 7 in A Major, Op. 92: II. Allegretto", "album_title": "Beethoven: Symphonies Nos. 5 & 7", "artist_name": "Wiener Philharmoniker", "expected_match": False, "expected_movement": None},
-        ],
-    },
-    {
-        "work_id": "work:beethoven-sonata-14-moonlight",
-        "tracks": [
-            {"title": "Piano Sonata No. 14 in C-Sharp Minor, Op. 27, No. 2 'Moonlight': I. Adagio sostenuto", "album_title": "Beethoven: Piano Sonatas", "artist_name": "Maurizio Pollini", "expected_match": True, "expected_movement": 1},
-            {"title": "Piano Sonata No. 13 in E-Flat Major, Op. 27, No. 1: I. Andante", "album_title": "Beethoven: Piano Sonatas", "artist_name": "Maurizio Pollini", "expected_match": False, "expected_movement": None},
-        ],
-    },
-    {
-        "work_id": "work:hummel-trumpet-concerto",
-        "tracks": [
-            {"title": "Hummel: Trumpet Concerto in E-Flat Major, S. 49: II. Andante", "album_title": "Haydn & Hummel: Trumpet Concertos", "artist_name": "Alison Balsom", "expected_match": True, "expected_movement": 2},
-            {"title": "Haydn: Trumpet Concerto in E-Flat Major, Hob. VIIe:1: II. Andante", "album_title": "Haydn & Hummel: Trumpet Concertos", "artist_name": "Alison Balsom", "expected_match": False, "expected_movement": None},
-        ],
-    },
-    {
-        "work_id": "work:zelenka-missa-votiva",
-        "tracks": [
-            {"title": "Missa votiva, ZWV 18: I. Kyrie", "album_title": "Zelenka: Missa votiva", "artist_name": "Collegium 1704", "expected_match": True, "expected_movement": 1},
-            {"title": "Missa votiva, ZWV 18: V. Agnus Dei", "album_title": "Zelenka: Missa votiva", "artist_name": "Collegium 1704", "expected_match": True, "expected_movement": 5},
-        ],
-    },
-    {
-        "work_id": "work:saariaho-lamour-de-loin",
-        "tracks": [
-            {"title": "L'Amour de loin: Act I", "album_title": "Saariaho: L'Amour de loin", "artist_name": "Kent Nagano", "expected_match": True, "expected_movement": 1},
-            {"title": "L'Amour de loin: Act V", "album_title": "Saariaho: L'Amour de loin", "artist_name": "Kent Nagano", "expected_match": True, "expected_movement": 5},
-        ],
-    },
+    # Beethoven 5 and its neighbours.
+    {"title": "Beethoven: Symphony No. 5 in C Minor, Op. 67: I. Allegro con brio", "album_title": "Beethoven: Symphonies Nos. 5 & 7", "artist_name": "Wiener Philharmoniker", "expected_work": "work:beethoven-symphony-5", "expected_movement": 1},
+    {"title": "Symphony No. 5 in C minor, Op. 67: III. Scherzo: Allegro", "album_title": "Kleiber Conducts Beethoven", "artist_name": "Carlos Kleiber", "expected_work": "work:beethoven-symphony-5", "expected_movement": 3},
+    {"title": "Symphony No. 6 in F Major, Op. 68 (Pastoral): I. Allegro ma non troppo", "album_title": "Beethoven: Symphonies", "artist_name": "Carlos Kleiber", "expected_work": "work:oo-16121", "expected_movement": 1},
+    {"title": "Piano Sonata No. 14 in C-Sharp Minor, Op. 27, No. 2 'Moonlight': I. Adagio sostenuto", "album_title": "Beethoven: Piano Sonatas", "artist_name": "Maurizio Pollini", "expected_work": "work:beethoven-sonata-14-moonlight", "expected_movement": 1},
+    {"title": "Beethoven: Symphony No. 9, 2nd movement | Paavo Järvi and the Deutsche Kammerphilharmonie Bremen", "album_title": "", "artist_name": "DW Classical Music", "expected_work": "work:beethoven-symphony-9", "expected_movement": 2},
+    # Couplings: the track's own composer decides.
+    {"title": "Hummel: Trumpet Concerto in E-Flat Major, S. 49: II. Andante", "album_title": "Haydn & Hummel: Trumpet Concertos", "artist_name": "Alison Balsom", "expected_work": "work:hummel-trumpet-concerto", "expected_movement": 2},
+    {"title": "Haydn: Trumpet Concerto in E-Flat Major, Hob. VIIe:1: II. Andante", "album_title": "Haydn & Hummel: Trumpet Concertos", "artist_name": "Alison Balsom", "expected_work": "work:haydn-trumpet-concerto", "expected_movement": 2},
+    # The release names the composer.
+    {"title": "Missa votiva, ZWV 18: I. Kyrie", "album_title": "Zelenka: Missa votiva", "artist_name": "Collegium 1704", "expected_work": "work:zelenka-missa-votiva", "expected_movement": 1},
+    {"title": "Missa votiva, ZWV 18: V. Agnus Dei", "album_title": "Zelenka: Missa votiva", "artist_name": "Collegium 1704", "expected_work": "work:zelenka-missa-votiva", "expected_movement": 5},
+    {"title": "L'Amour de loin: Act I", "album_title": "Saariaho: L'Amour de loin", "artist_name": "Kent Nagano", "expected_work": "work:saariaho-lamour-de-loin", "expected_movement": 1},
+    {"title": "L'Amour de loin: Act V", "album_title": "Saariaho: L'Amour de loin", "artist_name": "Kent Nagano", "expected_work": "work:saariaho-lamour-de-loin", "expected_movement": 5},
+    # Piano Concerto No. 2: thirty works share the title.
+    {"title": "Shostakovich - Piano Concerto No. 2: II. Andante", "album_title": "", "artist_name": "imusiciki", "expected_work": "work:oo-4034", "expected_movement": 2},
+    {"title": "Piano Concerto No. 2: II. Andante", "album_title": "", "artist_name": "imusiciki", "expected_work": None, "expected_movement": None},
+    {"title": "Piano Concerto No. 2", "album_title": "", "artist_name": "", "expected_work": None, "expected_movement": None},
+    {"title": "Piano Concerto No. 2: I. Decidido", "album_title": "Guarnieri: Piano Concertos Nos. 1-4", "artist_name": "Max Barros", "expected_work": "work:oo-17879", "expected_movement": 1},
+    {"title": "Piano Concerto No. 2 in C Minor, Op. 18 : Rachmaninoff: Piano Concerto No. 2 in C Minor, Op. 18: I. Moderato", "album_title": "Rachmaninoff: Piano Concerto No. 2", "artist_name": "Sergei Rachmaninov", "expected_work": "work:rachmaninoff-piano-concerto-2", "expected_movement": 1},
+    {"title": "Piano Concerto No. 2 in C minor, Op. 18: II. Adagio sostenuto", "album_title": "", "artist_name": "Yuja Wang", "expected_work": "work:rachmaninoff-piano-concerto-2", "expected_movement": 2},
+    {"title": "Piano Concerto No. 2 in B-Flat Major, Op. 83 : Brahms: Piano Concerto No. 2 in B-Flat Major, Op. 83: III. Andante", "album_title": "Brahms: Piano Concerto No. 2", "artist_name": "Krystian Zimerman", "expected_work": "work:oo-7774", "expected_movement": 3},
+    # An uploader is not a composer; a credit must be a whole name.
+    {"title": "Dmitri Shostakovich - String Quartet No. 8", "album_title": "", "artist_name": "olla-vogala", "expected_work": "work:shostakovich-quartet-8", "expected_movement": None},
+    {"title": "Symphony No. 5 in C minor, Op. 67: I. Allegro con brio", "album_title": "", "artist_name": "Herbert von Karajan", "expected_work": "work:beethoven-symphony-5", "expected_movement": 1},
+    # One surname, three Bachs: the BWV number belongs to Johann Sebastian.
+    {"title": "Bach: Harpsichord Concerto No.1 in D Minor BWV 1052 (Jean Rondeau)", "album_title": "", "artist_name": "Jean Rondeau", "expected_work": "work:oo-9233", "expected_movement": None},
+    {"title": "Bach, JS: Harpsichord Concerto No. 1 in D Minor, BWV 1052: III. Allegro", "album_title": "", "artist_name": "Bob van Asperen", "expected_work": "work:oo-9233", "expected_movement": 3},
+    # A movement number the catalogue has no movement list for is kept.
+    {"title": "Tchaikovsky: Symphony No. 5 in E Minor, Op. 64: II. Andante cantabile con alcuna licenza", "album_title": "", "artist_name": "Berliner Philharmoniker", "expected_work": "work:oo-7638", "expected_movement": 2},
+    {"title": "Schubert: Piano Sonata No. 21 In B Flat Major, D.960: I. Molto moderato", "album_title": "", "artist_name": "Alfred Brendel", "expected_work": "work:oo-21380", "expected_movement": 1},
+    # Not classical, and nothing to identify.
+    {"title": "Digital Love", "album_title": "Discovery", "artist_name": "Daft Punk", "expected_work": None, "expected_movement": None},
 ]
 
 FIXTURE_ALBUM_MATCH_CASES: list[dict[str, Any]] = [

@@ -19,6 +19,8 @@ import re
 import unicodedata
 from typing import Any
 
+from shared.identification import Agreement, compare_ids
+
 RECORDING_ID_PRIORITY = ("isrc", "mbid", "deezer_id")
 
 
@@ -47,10 +49,7 @@ def track_external_ids(track: Any) -> dict[str, str]:
 
 def recordings_conflict(left: Mapping[str, str], right: Mapping[str, str]) -> bool:
     """Portable IDs can corroborate different Deezer entries for the same recording."""
-    for field in RECORDING_ID_PRIORITY:
-        if field in left and field in right:
-            return left[field] != right[field]
-    return False
+    return compare_ids(left, right, RECORDING_ID_PRIORITY) is Agreement.CONFLICT
 
 
 def same_recording(left: Mapping[str, str], right: Mapping[str, str]) -> bool:

@@ -8,10 +8,11 @@ from collections import Counter
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import tempfile
 import time
 from typing import Any
 
-from shared.classic import catalogue, interpretations, parser, resolver
+from shared.classic import catalogue, identification, interpretations, resolver
 from shared.classic.corpus import (
     CORPUS_GENRES,
     FIXTURE_ALBUM_MATCH_CASES,
@@ -19,6 +20,60 @@ from shared.classic.corpus import (
     build_corpus_works,
 )
 from shared.classic.seed_data import SEED_COMPOSERS, SEED_WORKS
+from shared.identification import Observation
+
+
+def evaluate_track_identification(store: Any) -> dict[str, Any]:
+    """Identify every fixture track against ``store`` and score the decisions.
+
+    A decision is a true positive when it names the expected work, a false
+    positive when it names another, a false negative when it names none where
+    one was expected, and a true negative when it names none where none was.
+    """
+    identifier = identification.WorkIdentifier(store)
+    tp = fp = tn = fn = 0
+    movement_ok = movement_total = 0
+    details: list[dict[str, Any]] = []
+    for tr in FIXTURE_TRACK_ASSIGNMENT_CASES:
+        found = identifier.identify(Observation(
+            title=tr["title"],
+            album_title=tr.get("album_title") or "",
+            artists=tuple(a for a in [tr.get("artist_name")] if a),
+        ))
+        expected = tr["expected_work"]
+        predicted = found.work_id
+        if expected and predicted == expected:
+            tp += 1
+        elif predicted and predicted != expected:
+            fp += 1
+        elif expected:
+            fn += 1
+        else:
+            tn += 1
+        if expected and predicted == expected:
+            movement_total += 1
+            if found.movement == tr["expected_movement"]:
+                movement_ok += 1
+        details.append({
+            "title": tr["title"],
+            "expected_work": expected,
+            "predicted_work": predicted,
+            "status": found.verdict.status,
+            "expected_movement": tr["expected_movement"],
+            "predicted_movement": found.movement,
+            "evidence": found.evidence(),
+        })
+    return {
+        "total": len(FIXTURE_TRACK_ASSIGNMENT_CASES),
+        "tp": tp,
+        "fp": fp,
+        "tn": tn,
+        "fn": fn,
+        "precision": round(tp / max(tp + fp, 1), 4),
+        "recall": round(tp / max(tp + fn, 1), 4),
+        "movement_accuracy": round(movement_ok / max(movement_total, 1), 4),
+        "details": details,
+    }
 
 
 def run_fixture_eval() -> dict[str, Any]:
@@ -28,39 +83,13 @@ def run_fixture_eval() -> dict[str, Any]:
     work_by_id = {w["id"]: w for w in SEED_WORKS}
     comp_by_id = {c["id"]: c for c in SEED_COMPOSERS}
 
-    # 1. Work-to-track assignment & movement identification accuracy
-    tp = fp = tn = fn = 0
-    movement_ok = 0
-    movement_total = 0
-    track_case_details: list[dict[str, Any]] = []
-    for case in FIXTURE_TRACK_ASSIGNMENT_CASES:
-        work = work_by_id[case["work_id"]]
-        comp = comp_by_id[work["composer_id"]]
-        for tr in case["tracks"]:
-            res = parser.score_track_for_work(tr, work, comp)
-            expected = bool(tr["expected_match"])
-            predicted = bool(res["matched"])
-            if expected and predicted:
-                tp += 1
-            elif not expected and predicted:
-                fp += 1
-            elif not expected and not predicted:
-                tn += 1
-            else:
-                fn += 1
-            if expected:
-                movement_total += 1
-                if res["movement_index"] == tr["expected_movement"]:
-                    movement_ok += 1
-            track_case_details.append({
-                "work_id": case["work_id"],
-                "title": tr["title"],
-                "expected": expected,
-                "predicted": predicted,
-                "expected_movement": tr["expected_movement"],
-                "predicted_movement": res["movement_index"],
-                "score": res["score"],
-            })
+    # 1. Track -> work identification against the whole seeded catalogue.
+    with tempfile.TemporaryDirectory(prefix="classic-c0-") as tmp:
+        store = catalogue.ClassicCatalogueStore(Path(tmp) / "classic_catalogue.db")
+        try:
+            track_assignment = evaluate_track_identification(store)
+        finally:
+            store.close()
 
     # 2. Release-to-YouTube Music album matching (Hungarian assignment & abstention)
     album_ok = 0
@@ -94,26 +123,31 @@ def run_fixture_eval() -> dict[str, Any]:
         {"id": "t3", "title": "Symphony No. 5 in C Minor, Op. 67: III. Scherzo", "duration": 308, "isrc": "DEF057401300", "track_position": 3},
         {"id": "t4", "title": "Symphony No. 5 in C Minor, Op. 67: IV. Allegro", "duration": 660, "isrc": "DEF057401400", "track_position": 4},
     ]
-    cand_orig = interpretations._build_release_candidate(  # noqa: SLF001
-        {"id": "alb-orig", "title": "Beethoven: Symphonies Nos. 5 & 7", "release_date": "1975-01-01", "label": "DG", "contributors": [{"name": "Carlos Kleiber"}, {"name": "Wiener Philharmoniker"}]},
-        orig_tracks,
-        beethoven_5,
-        beethoven_comp,
-    )
-    cand_comp = interpretations._build_release_candidate(  # noqa: SLF001
-        {"id": "alb-comp", "title": "Best Classics Ever — 50 Masterpieces", "release_date": "2010-01-01", "nb_tracks": 50, "contributors": [{"name": "Carlos Kleiber"}, {"name": "Wiener Philharmoniker"}]},
-        orig_tracks[:1],
-        beethoven_5,
-        beethoven_comp,
-    )
+    with tempfile.TemporaryDirectory(prefix="classic-c0-") as tmp:
+        store = catalogue.ClassicCatalogueStore(Path(tmp) / "classic_catalogue.db")
+        try:
+            identifier = identification.WorkIdentifier(store)
+            cand_orig = interpretations._build_release_candidate(  # noqa: SLF001
+                {"id": "alb-orig", "title": "Beethoven: Symphonies Nos. 5 & 7", "release_date": "1975-01-01", "label": "DG", "contributors": [{"name": "Carlos Kleiber"}, {"name": "Wiener Philharmoniker"}]},
+                orig_tracks,
+                beethoven_5,
+                beethoven_comp,
+                identifier=identifier,
+            )
+            cand_comp = interpretations._build_release_candidate(  # noqa: SLF001
+                {"id": "alb-comp", "title": "Best Classics Ever — 50 Masterpieces", "release_date": "2010-01-01", "nb_tracks": 50, "contributors": [{"name": "Carlos Kleiber"}, {"name": "Wiener Philharmoniker"}]},
+                orig_tracks[:1],
+                beethoven_5,
+                beethoven_comp,
+                identifier=identifier,
+            )
+        finally:
+            store.close()
     merged = interpretations.merge_reissues([c for c in (cand_orig, cand_comp) if c], work_id=beethoven_5["id"])
 
     # 4. Q3 localized + original title coverage across the 50-work corpus
     es_covered = sum(1 for w in corpus if isinstance(w.get("titles"), dict) and "es" in w["titles"])
     orig_covered = sum(1 for w in corpus if w.get("title_original"))
-
-    precision = tp / max(tp + fp, 1)
-    recall = tp / max(tp + fn, 1)
 
     return {
         "mode": "fixture",
@@ -121,17 +155,7 @@ def run_fixture_eval() -> dict[str, Any]:
         "corpus_count": len(corpus),
         "genres_covered": {g: genre_counts.get(g, 0) for g in CORPUS_GENRES},
         "all_eight_genres_present": all(genre_counts.get(g, 0) > 0 for g in CORPUS_GENRES),
-        "track_assignment": {
-            "total": tp + fp + tn + fn,
-            "tp": tp,
-            "fp": fp,
-            "tn": tn,
-            "fn": fn,
-            "precision": round(precision, 4),
-            "recall": round(recall, 4),
-            "movement_accuracy": round(movement_ok / max(movement_total, 1), 4),
-            "details": track_case_details,
-        },
+        "track_assignment": track_assignment,
         "album_matching": {
             "total": len(FIXTURE_ALBUM_MATCH_CASES),
             "passed": album_ok,
@@ -154,7 +178,7 @@ def run_fixture_eval() -> dict[str, Any]:
 def run_live_eval(*, limit: int = 5) -> dict[str, Any]:
     """Run an opt-in paced live probe against MusicBrainz/Deezer over a corpus slice."""
     corpus = build_corpus_works()[:max(1, limit)]
-    store = catalogue.CatalogueStore()
+    store = catalogue.get_catalogue_store()
     results: list[dict[str, Any]] = []
     for work in corpus:
         comp = work.get("composer") or {}
@@ -206,9 +230,9 @@ def format_markdown_report(summary: dict[str, Any]) -> str:
         "",
         "| Measurement | Result | Notes |",
         "| --- | --- | --- |",
-        f"| Track -> work precision | {ta['precision']:.2%} ({ta['tp']}/{ta['tp'] + ta['fp']}) | Conflicting Op./Hob./ordinal numbers rejected |",
-        f"| Track -> work recall | {ta['recall']:.2%} ({ta['tp']}/{ta['tp'] + ta['fn']}) | Covers composer-prefixed & unprefixed titles |",
-        f"| Movement index accuracy | {ta['movement_accuracy']:.2%} | Exact movement position extraction |",
+        f"| Track -> work precision | {ta['precision']:.2%} ({ta['tp']}/{ta['tp'] + ta['fp']}) | Tracks named as a work that are that work, against the whole seeded catalogue |",
+        f"| Track -> work recall | {ta['recall']:.2%} ({ta['tp']}/{ta['tp'] + ta['fn']}) | Tracks with a work that are named as it; {ta['tn']} tracks correctly left unnamed |",
+        f"| Movement index accuracy | {ta['movement_accuracy']:.2%} | Movement of the correctly named tracks |",
         f"| YTM whole-release matching | {am['accuracy']:.2%} ({am['passed']}/{am['total']}) | Order-independent Hungarian assignment + abstention |",
         f"| Reissue merging | {rc['merged_recordings']} recording from 2 editions | Kleiber DG ISRC overlap merged; compilation/excerpt flagged (`{rc['compilation_detected']}` / `{rc['excerpt_detected']}`) |",
         f"| Q3 title localization coverage | {q3['es_localized']}/{q3['corpus_size']} ES, {q3['original']}/{q3['corpus_size']} original | Fallback chain: app -> English -> original |",

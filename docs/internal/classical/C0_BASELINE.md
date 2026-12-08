@@ -1,6 +1,6 @@
 # C0 Measurement Corpus Baseline
 
-- **Generated:** `2026-12-07T01:10:18.227535+00:00`
+- **Generated:** `2026-12-08T13:37:54.011313+00:00`
 - **Mode:** `fixture` (run `PYTHONPATH=. .venv/bin/python scripts/classic_corpus_eval.py --mode fixture`)
 - **Corpus size:** 50 works across all 8 required genres (`True`)
 
@@ -21,9 +21,9 @@
 
 | Measurement | Result | Notes |
 | --- | --- | --- |
-| Track -> work precision | 100.00% (8/8) | Conflicting Op./Hob./ordinal numbers rejected |
-| Track -> work recall | 100.00% (8/8) | Covers composer-prefixed & unprefixed titles |
-| Movement index accuracy | 100.00% | Exact movement position extraction |
+| Track -> work precision | 100.00% (22/22) | Tracks named as a work that are that work, against the whole seeded catalogue |
+| Track -> work recall | 100.00% (22/22) | Tracks with a work that are named as it; 3 tracks correctly left unnamed |
+| Movement index accuracy | 100.00% | Movement of the correctly named tracks |
 | YTM whole-release matching | 100.00% (3/3) | Order-independent Hungarian assignment + abstention |
 | Reissue merging | 1 recording from 2 editions | Kleiber DG ISRC overlap merged; compilation/excerpt flagged (`True` / `True`) |
 | Q3 title localization coverage | 50/50 ES, 50/50 original | Fallback chain: app -> English -> original |

@@ -47,10 +47,16 @@ def _lang_and_original_pref() -> tuple[str, bool]:
 
 def _library_snapshot(store: Any = None) -> dict[str, Any]:
     """The listener's library as the catalogue describes it now, in their language."""
-    snapshot = (store or library.get_classic_library_store()).get_library_snapshot()
+    store = store or library.get_classic_library_store()
+    cat = get_catalogue_store()
+    try:
+        library.reconcile_soundsible_import(cat, store=store)
+    except Exception:
+        logger.warning("Classic library: could not identify imported recordings again", exc_info=True)
+    snapshot = store.get_library_snapshot()
     lang, prefer_original = _lang_and_original_pref()
     return library.hydrate_library_snapshot(
-        snapshot, get_catalogue_store(), lang=lang, prefer_original=prefer_original,
+        snapshot, cat, lang=lang, prefer_original=prefer_original,
     )
 
 
