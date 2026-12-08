@@ -135,9 +135,39 @@ jobs:
             || { echo "::error::The bundle says $version but the tree declares $declared"; exit 1; }
           echo "Soundsible $version"
 
+      # A crash report from the phone names the system's frames but leaves the
+      # app's own as `Soundsible + 0x17ba0`. Turning those offsets back into
+      # functions and lines needs the debug symbols of this exact build, and
+      # the machine that reads the report is a Linux box with no Xcode. So the
+      # dSYM ships next to the IPA, together with a symbol table already
+      # demangled here, where `swift-demangle` exists:
+      # `scripts/ios_symbolicate.py` reads both.
+      - name: Package the debug symbols
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          dsym="build/Soundsible.xcarchive/dSYMs/Soundsible.app.dSYM"
+          test -d "$dsym" || { echo "::error::The archive has no dSYM at $dsym"; exit 1; }
+          dwarf="$dsym/Contents/Resources/DWARF/Soundsible"
+          xcrun dwarfdump --uuid "$dwarf"
+          mkdir -p build/symbols
+          cp -R "$dsym" build/symbols/
+          xcrun nm -n --defined-only "$dwarf" | xcrun swift-demangle --simplified > build/symbols/Soundsible.symbols.txt
+          (cd build/symbols && zip -qry ../Soundsible-dSYM.zip .)
+          ls -lh build/Soundsible-dSYM.zip
+
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: soundsible-ios-ipa
           path: ios/build/Soundsible.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      # Named `soundsible-*` on purpose: the release job attaches every such
+      # artifact, so a crash in a released build can be symbolicated too.
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: soundsible-ios-dsym
+          path: ios/build/Soundsible-dSYM.zip
           if-no-files-found: error
           retention-days: 14

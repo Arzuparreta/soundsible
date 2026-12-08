@@ -30,7 +30,7 @@ final class AppModel {
     init(tokenStore: TokenStore = KeychainTokenStore()) {
         self.tokenStore = tokenStore
         self.client = SoundsibleClient(
-            transport: URLSessionTransport(),
+            transport: LoggingTransport(base: URLSessionTransport()),
             tokenStore: tokenStore
         )
         let offline = OfflineStore()
@@ -61,6 +61,7 @@ final class AppModel {
             lastError = "This device is no longer paired with your Soundsible."
         } catch {
             // Anything else is the network, not the credential.
+            Log.lifecycle.error("Pairing check at launch failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -102,8 +103,10 @@ final class AppModel {
                 return false
             }
         } catch {
-            lastError = (error as? LocalizedError)?.errorDescription
+            let message = (error as? LocalizedError)?.errorDescription
                 ?? error.localizedDescription
+            lastError = message
+            Log.lifecycle.error("Pairing failed: \(message, privacy: .public)")
             return false
         }
     }

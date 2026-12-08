@@ -5,6 +5,7 @@ struct SoundsibleApp: App {
     // `@State` and not `@StateObject`: these models are `@Observable`, and the
     // Combine-era wrappers cannot see them at all.
     @State private var model = AppModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -13,7 +14,18 @@ struct SoundsibleApp: App {
                 .environment(model.player)
                 .environment(model.offline)
                 .preferredColorScheme(.dark)
-                .task { await model.start() }
+                .task {
+                    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+                    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+                    Log.lifecycle.notice("Launched Soundsible \(version, privacy: .public) (\(build, privacy: .public))")
+                    await model.start()
+                }
+        }
+        // Background playback is the app's reason to exist, and whether a
+        // failure happened before or after the screen locked is the first
+        // thing anyone debugging it needs to know.
+        .onChange(of: scenePhase) { _, phase in
+            Log.lifecycle.notice("Scene phase: \(String(describing: phase), privacy: .public)")
         }
     }
 }

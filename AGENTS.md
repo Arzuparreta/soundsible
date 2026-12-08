@@ -34,6 +34,10 @@
   `docs/internal/classical/HANDOFF.md` before working on it, and update its
   status table, decisions, open decisions and iteration log as items change.
 
+- iOS app on a real iPhone from Linux (installing builds, driving the app,
+  logs, crash reports): read `docs/internal/ios/DEVELOPMENT.md` and use
+  `scripts/ios_device.sh`. There is no iOS Simulator on Linux.
+
 - README demo GIF (`docs/images/demo-dark.gif` and `docs/images/demo-light.gif`):
   read `docs/internal/showcase/README.md` before regenerating it. The GIF is
   used in three places — Soundsible's `README.md`, the Soundsible landing page

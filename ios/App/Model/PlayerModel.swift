@@ -308,7 +308,7 @@ final class PlayerModel {
         decks.onCrossfadeFailed = { [weak self] error in
             guard let self else { return }
             let detail = error?.localizedDescription ?? "incoming deck did not become playable"
-            self.log.error("Crossfade preparation failed: \(detail)")
+            self.log.error("Crossfade preparation failed: \(detail, privacy: .public)")
             self.pendingCrossfade = nil
             self.isCrossfading = false
             if self.crossfadeOutgoingEnded {
@@ -324,7 +324,7 @@ final class PlayerModel {
         }
         decks.onPlaybackFailed = { [weak self] error in
             let detail = error?.localizedDescription ?? "no reason given"
-            self?.log.error("Playback failed: \(detail)")
+            self?.log.error("Playback failed: \(detail, privacy: .public)")
             self?.pause()
         }
     }
