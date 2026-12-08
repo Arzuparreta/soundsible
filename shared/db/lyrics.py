@@ -18,10 +18,12 @@ class LyricsStore:
 
     _LYRICS_NEGATIVE_TTL_SEC = 7 * 24 * 3600
 
-    def get_lyrics(self, track_id: str) -> Optional[Dict[str, Any]]:
+    def get_lyrics(self, track_id: str, current_source: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """Return the cached lyrics record for a track, or None if missing.
-        A not-found record (no synced/plain, not instrumental) expires after
-        7 days so the provider is retried; positive results never expire."""
+        A not-found record (no synced/plain, not instrumental) counts only when
+        `current_source`, the lookup that would run now, produced it, and it
+        expires after 7 days so the provider is retried; positive results
+        never expire."""
         if not track_id:
             return None
         with self._get_connection() as conn:
@@ -42,9 +44,7 @@ class LyricsStore:
                 # A negative result is only valid for the matcher that produced
                 # it. Algorithm upgrades must retry immediately instead of
                 # preserving stale misses for the full TTL.
-                from shared.main.lyrics import RESOLVER_SOURCE
-
-                if record.get("source") != RESOLVER_SOURCE:
+                if current_source is None or record.get("source") != current_source:
                     return None
                 cutoff = int(self._LYRICS_NEGATIVE_TTL_SEC)
                 fresh = conn.execute(

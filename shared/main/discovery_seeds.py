@@ -94,7 +94,7 @@ def clear_recent_seeds(user_id: str | None = None, *, clear_all: bool = False) -
 def load_saved_entity_artists(user_id: str | None = None) -> list[dict[str, str]]:
     """Return artist seeds extracted from bookmarked artists and albums, newest first."""
     try:
-        from player.saved_entities import get_entries
+        from shared.main.saved_entities import get_entries
 
         if user_id is not None:
             with user_context(user_id):

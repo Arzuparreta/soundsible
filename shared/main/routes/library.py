@@ -149,7 +149,7 @@ def _annotation_revisions(artwork):
 
 
 def _held_revision(user_id, fingerprint, dependencies):
-    from shared.api.library_revision import validator_key, validators
+    from shared.main.library_revision import validator_key, validators
 
     cached = validators.get(validator_key(user_id, fingerprint, dependencies))
     return cached if cached and request.if_none_match.contains_weak(cached) else None
@@ -158,7 +158,7 @@ def _held_revision(user_id, fingerprint, dependencies):
 def _try_fast_library_response(db, artwork, user_id, base):
     """Answer conditional 304s or verified journal deltas without loading all tracks."""
     from flask import Response
-    from shared.api import library_incremental
+    from shared.main import library_incremental
 
     try:
         source, read_stamp, has_tracks = db.public_read_state()
@@ -183,7 +183,7 @@ def _try_fast_library_response(db, artwork, user_id, base):
 
 
 def _prepare_incremental_state(source, artwork, previous=None):
-    from shared.api import library_incremental
+    from shared.main import library_incremental
 
     if previous is not None and previous["source"] == source:
         return previous
@@ -197,13 +197,13 @@ def _finalize_content_library_response(
     payload, user_id, artwork, base, wants_delta, dependencies, snapshot_fingerprint, loudness_ok
 ):
     """Serve content-hashed ETag validation and legacy row-hash deltas when journal proofs cannot."""
-    from shared.api.library_revision import validator_key, validators
+    from shared.main.library_revision import validator_key, validators
 
     tracks = payload.get("tracks") or []
     response = None
     signature = None
     if base:
-        from shared.api.library_serialization import compact_signature
+        from shared.main.library_serialization import compact_signature
         signature = compact_signature(payload, user_id)
     if signature is None:
         response = jsonify(payload)
@@ -222,7 +222,7 @@ def _finalize_content_library_response(
             pass
     if wants_delta:
         try:
-            from shared.api.library_deltas import exchange
+            from shared.main.library_deltas import exchange
             delta = exchange(user_id, revision, payload, base)
             if delta is not None:
                 candidate = jsonify(delta)
@@ -239,8 +239,8 @@ def _finalize_content_library_response(
 @library_bp.route("/api/library", methods=["GET"])
 def get_library():
     from flask import Response
-    from shared.api import library_incremental
-    from shared.api.library_revision import fingerprint
+    from shared.main import library_incremental
+    from shared.main.library_revision import fingerprint
     from shared.artwork import artwork_store
     from shared.database import DatabaseManager
     from shared.user_context import current_user_id
@@ -476,6 +476,7 @@ def _kick_enrichment(db, cache_key, artist, title, album, duration, record, *, p
     on the next play.
     """
     from shared.main.lyrics import poll_enrichment, record_text, settle_enrichment, worth_enriching
+    from shared.main.lyrics import cached as lyrics_cached
 
     if not worth_enriching(record):
         return record, False
@@ -485,7 +486,7 @@ def _kick_enrichment(db, cache_key, artist, title, album, duration, record, *, p
             settle_enrichment(db, cache_key, found)
 
         def needed():
-            return worth_enriching(db.get_lyrics(cache_key))
+            return worth_enriching(lyrics_cached(db, cache_key))
 
         status, found = poll_enrichment(
             artist,
@@ -498,10 +499,10 @@ def _kick_enrichment(db, cache_key, artist, title, album, duration, record, *, p
             needed=needed,
         )
         if status == "settled":
-            return db.get_lyrics(cache_key) or record, False
+            return lyrics_cached(db, cache_key) or record, False
         if status == "complete" and found is not None:
             settle_enrichment(db, cache_key, found)
-            return db.get_lyrics(cache_key) or {**record, **found}, False
+            return lyrics_cached(db, cache_key) or {**record, **found}, False
         return record, status == "pending"
 
     status, found = poll_enrichment(
@@ -525,6 +526,7 @@ def get_track_lyrics(track_id):
     non-blocking Phase 2 syllable/word enrichment."""
     from shared.database import instance_db
     from shared.main.lyrics import audio_key, poll_lyrics, settle_upgrade, store, worth_looking_up_again
+    from shared.main.lyrics import cached as lyrics_cached
 
     api = _get_api()
     lib = api["get_library"]()
@@ -547,7 +549,7 @@ def get_track_lyrics(track_id):
         return payload(updated, cached=cached, enriching=enriching)
 
     refresh = request.args.get("refresh") in ("1", "true")
-    cached = None if refresh else db.get_lyrics(track_id)
+    cached = None if refresh else lyrics_cached(db, track_id)
     if cached and not worth_looking_up_again(cached, track.duration):
         return serve_with_enrichment(cached, cached=True)
 
@@ -564,12 +566,12 @@ def get_track_lyrics(track_id):
         # The lookup may have settled the row and been forgotten since it was
         # read above; then there is nothing left to look up.
         def needed():
-            return worth_looking_up_again(db.get_lyrics(track_id), track.duration)
+            return worth_looking_up_again(lyrics_cached(db, track_id), track.duration)
     lookup_status, record = poll_lyrics(
         track.artist, track.title, track.album, track.duration, on_complete=settle, needed=needed,
     )
     if lookup_status == "settled":
-        return serve_with_enrichment(db.get_lyrics(track_id) or cached, cached=True)
+        return serve_with_enrichment(lyrics_cached(db, track_id) or cached, cached=True)
     if lookup_status != "complete":
         if cached:
             return payload(cached, cached=True)
@@ -594,6 +596,7 @@ def get_lyrics_by_metadata():
     metadata; cold provider work runs through the bounded coordinator."""
     from shared.database import instance_db
     from shared.main.lyrics import audio_key, metadata_cache_key, poll_lyrics, store
+    from shared.main.lyrics import cached as lyrics_cached
     from shared.music_identity import synced_lyrics_safe
 
     artist = (request.args.get("artist") or "").strip()
@@ -635,7 +638,7 @@ def get_lyrics_by_metadata():
         return payload(updated, cached=cached, enriching=enriching)
 
     if persist and not refresh:
-        cached = db.get_lyrics(cache_key)
+        cached = lyrics_cached(db, cache_key)
         if cached:
             return serve_with_enrichment(cached, cached=True)
 
@@ -1221,7 +1224,7 @@ def repair_library_files():
 
 @library_bp.route('/api/library/saved-entities', methods=['GET'])
 def get_saved_entities():
-    from player.saved_entities import get_entries
+    from shared.main.saved_entities import get_entries
     return jsonify({'entities': get_entries()})
 
 
@@ -1229,7 +1232,7 @@ def get_saved_entities():
 @require_scope(SCOPE_LIBRARY_WRITE, allow_trusted_network=True)
 @rate_limit('library_saved_entities', limit=120, window_sec=60)
 def update_saved_entity():
-    from player.saved_entities import set_saved
+    from shared.main.saved_entities import set_saved
     from shared.realtime import emit_to_user
     data = request.get_json(silent=True)
     if not isinstance(data, dict):

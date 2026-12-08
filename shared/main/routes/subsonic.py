@@ -746,10 +746,11 @@ def get_lyrics():
 def get_lyrics_by_song_id():
     from shared.database import instance_db
     from shared.main.lyrics import audio_key, poll_lyrics, provider, settle_upgrade, synced_timing_fits, worth_looking_up_again
+    from shared.main.lyrics import cached as lyrics_cached
 
     track = _track_or_404(_required("id"))
     db = instance_db()
-    cached = db.get_lyrics(track.id)
+    cached = lyrics_cached(db, track.id)
     if not cached:
         return {"lyricsList": {}}
     # The same once-only upgrade the player's route runs, so a listener who
@@ -760,14 +761,14 @@ def get_lyrics_by_song_id():
             if found is not None:
                 settle_upgrade(db, track.id, held, found)
         def needed():
-            return worth_looking_up_again(db.get_lyrics(track.id), track.duration)
+            return worth_looking_up_again(lyrics_cached(db, track.id), track.duration)
         status, record = poll_lyrics(
             track.artist, track.title, track.album, track.duration, on_complete=settle, needed=needed,
         )
         if status == "complete" and record is not None:
             cached = settle_upgrade(db, track.id, cached, record)
         elif status == "settled":
-            cached = db.get_lyrics(track.id) or cached
+            cached = lyrics_cached(db, track.id) or cached
     # lrc.red's terms ask for a credit wherever its lines are shown, and
     # OpenSubsonic's structured lyrics have no field to carry one.
     if provider(cached) == "lrc.red":

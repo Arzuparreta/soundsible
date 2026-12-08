@@ -73,7 +73,7 @@ def _known_deezer_artist_ids(user_id: str | None) -> dict[str, str]:
     """Best-effort Deezer ID lookup for negative-feedback checks only (never adds positive score)."""
     mapping: dict[str, str] = {}
     try:
-        from player.saved_entities import get_entries
+        from shared.main.saved_entities import get_entries
 
         entries = get_entries()
         for entry in entries:

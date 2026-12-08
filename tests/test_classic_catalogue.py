@@ -78,7 +78,7 @@ def test_musicbrainz_work_tree_with_mocks(isolated_runtime, monkeypatch):
         },
     )
     monkeypatch.setattr(
-        "shared.providers.wikidata.lookup_composer_portrait_and_description",
+        "shared.classic.wikidata.lookup_composer_portrait_and_description",
         lambda mbid, lang="en": {"portrait_url": "https://example.invalid/rach.jpg", "description": "Russian composer"},
     )
 

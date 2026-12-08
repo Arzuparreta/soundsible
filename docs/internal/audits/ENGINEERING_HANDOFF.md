@@ -87,7 +87,7 @@ RSS, energy savings, playback quality or acoustic acceptance.
   writes rows that differ; `expected_revision` is validated inside the transaction.
 - Journals and source hashes live in SQLite, not in resident metadata maps.
   `shared/library_changes.py`, `shared/sqlite_changes.py` and
-  `shared/api/library_incremental.py` implement source proofs and selection.
+  `shared/main/library_incremental.py` implement source proofs and selection.
 - The flat library endpoint answers from committed SQLite state. Conditional
   requests need the revision and annotation cursors, deltas read only affected
   rows, normalized catalog credits and changed headers, and full reads use

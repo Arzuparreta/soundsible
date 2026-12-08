@@ -16,10 +16,6 @@ PRODUCTS = {"shared.main": "main", "shared.classic": "classic"}
 
 #: Base → Soundsible imports that remain, each with why. The list may only shrink.
 REMAINING_BASE_TO_MAIN = {
-    # `DatabaseManager` composes every store of the per-user database as a
-    # mixin, Soundsible's lyrics, discovery and discovery-graph stores among
-    # them, so `shared/db/lyrics.py` stays in the base and reads this constant.
-    ("shared/db/lyrics.py", "shared.main.lyrics"),
     # `python run.py relay ...` installs Soundsible's relay; the command-line
     # entry point dispatches to it.
     ("run.py", "shared.main.relay_cli"),
@@ -83,6 +79,24 @@ def _crossings():
     return found
 
 
+def _is_source(module: str) -> bool:
+    path = ROOT / module.replace(".", "/")
+    return path.with_suffix(".py").is_file() or (path / "__init__.py").is_file()
+
+
+def _users():
+    """Each module, with the packages whose modules import it."""
+    found = {}
+    for path in _sources():
+        rel = path.relative_to(ROOT).as_posix()
+        own = _module_of(rel)
+        for module in _imports(rel, ast.parse(path.read_text(encoding="utf-8"))):
+            target = _resolve(module)
+            if target != own:
+                found.setdefault(target, set()).add(_package(own))
+    return found
+
+
 def test_the_base_imports_no_product_beyond_the_recorded_remainder():
     base_to_product = {(rel, module) for rel, own, module in _crossings() if own == "base"}
     assert base_to_product - REMAINING_BASE_TO_MAIN == set()
@@ -97,3 +111,14 @@ def test_the_base_finds_each_product_only_by_its_registered_name():
     assert set(components.PRODUCT_MODULES.values()) == set(PRODUCTS)
     for module in components.PRODUCT_MODULES.values():
         assert (ROOT / module.replace(".", "/") / "__init__.py").is_file()
+
+
+def test_a_base_module_only_one_product_uses_belongs_to_that_product():
+    # The base is what both products, or the base itself, need. A module that
+    # one product alone imports ships to people who never install that product.
+    alone = {
+        module: users.pop()
+        for module, users in _users().items()
+        if _package(module) == "base" and _is_source(module) and len(users) == 1 and users != {"base"}
+    }
+    assert alone == {}

@@ -138,7 +138,7 @@ def test_graph_seeds_rotate_filter_podcasts_and_reset_clears_history(tmp_path):
 
 
 def test_saved_entities_feed_taste_and_unrotated_release_seeds(tmp_path):
-    from player import saved_entities
+    from shared.main import saved_entities
 
     _setup_runtime(tmp_path)
     try:
@@ -191,7 +191,7 @@ def test_saved_entities_feed_taste_and_unrotated_release_seeds(tmp_path):
 
 
 def test_less_from_artist_excludes_taste_and_release_seeds_and_backfills_limit(tmp_path):
-    from player import saved_entities
+    from shared.main import saved_entities
 
     _setup_runtime(tmp_path)
     try:
@@ -244,7 +244,7 @@ def test_less_from_artist_excludes_taste_and_release_seeds_and_backfills_limit(t
 
 
 def test_taste_and_release_seeds_prevent_diacritic_hijack_and_id_bleed(tmp_path):
-    from player import saved_entities
+    from shared.main import saved_entities
 
     _setup_runtime(tmp_path)
     try:

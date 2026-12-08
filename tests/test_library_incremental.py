@@ -5,9 +5,9 @@ from types import SimpleNamespace
 from flask import Flask
 import pytest
 
-from shared.api import library_incremental as incremental
-from shared.api import library_revision as revisions
-from shared.api.library_revision import validators
+from shared.main import library_incremental as incremental
+from shared.main import library_revision as revisions
+from shared.main.library_revision import validators
 from shared.artwork import artwork_store
 from shared.database import DatabaseManager
 from shared.db import library as library_store
@@ -497,7 +497,7 @@ from flask import Flask
 from shared.database import DatabaseManager
 from shared.models import LibraryMetadata
 from shared.main.routes import library
-from shared.api import library_deltas
+from shared.main import library_deltas
 from shared.artwork import ArtworkStore
 import shared.artwork as artwork
 import shared.loudness.store as loudness

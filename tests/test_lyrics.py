@@ -292,12 +292,12 @@ def test_lyrics_track_not_found(monkeypatch):
 def test_db_negative_cache_expires(tmp_path):
     db = instance_db()
     db.set_lyrics("t1", synced=None, plain=None, instrumental=False, source=lyrics_module.RESOLVER_SOURCE)
-    assert db.get_lyrics("t1") is not None
+    assert lyrics_module.cached(db, "t1") is not None
     with db._get_connection() as conn:
         conn.execute(
             "UPDATE track_lyrics SET checked_at = datetime('now', '-8 days') WHERE track_id = 't1'"
         )
-    assert db.get_lyrics("t1") is None
+    assert lyrics_module.cached(db, "t1") is None
 
     db.set_lyrics("t2", synced="[00:01.00] x", plain="x", instrumental=False, source="lrclib")
     with db._get_connection() as conn:
@@ -310,7 +310,7 @@ def test_db_negative_cache_expires(tmp_path):
 def test_db_old_negative_cache_is_invalidated_immediately(tmp_path):
     db = instance_db()
     db.set_lyrics("old", synced=None, plain=None, instrumental=False, source="lrclib")
-    assert db.get_lyrics("old") is None
+    assert lyrics_module.cached(db, "old") is None
 
 
 def test_fetch_lyrics_search_fallback_picks_closest_duration(monkeypatch):
@@ -762,8 +762,8 @@ def test_a_read_that_crosses_the_upgrade_landing_does_not_look_up_again(monkeypa
     read = db.get_lyrics
     crossed = threading.Event()
 
-    def read_then_let_the_lookup_land(key):
-        row = read(key)
+    def read_then_let_the_lookup_land(key, current_source=None):
+        row = read(key, current_source)
         if not crossed.is_set():
             crossed.set()
             release.set()

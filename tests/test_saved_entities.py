@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from player import saved_entities as store
+from shared.main import saved_entities as store
 from shared.library_lifecycle import LibraryPersistenceError
 from shared.user_context import user_context, user_config_dir
 
