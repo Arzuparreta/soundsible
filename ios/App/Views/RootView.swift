@@ -15,13 +15,10 @@ struct RootView: View {
             PairingView()
 
         case let .paired(connection):
-            NavigationStack {
-                BrowseView(itemID: nil, title: connection.label)
-            }
-            // An inset of the whole stack rather than an overlay: every screen
-            // pushed onto it, Settings included, ends above the mini player.
-            // Padding each screen by hand left Settings' last rows under it.
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            ZStack(alignment: .bottom) {
+                NavigationStack {
+                    BrowseView(itemID: nil, title: connection.label)
+                }
                 if player.current != nil {
                     MiniPlayerBar { showNowPlaying = true }
                 }
@@ -30,6 +27,26 @@ struct RootView: View {
                 NowPlayingView()
             }
         }
+    }
+}
+
+extension View {
+    /// Room at the bottom of a screen for the mini player floating over it.
+    ///
+    /// Every screen pushed onto the navigation stack needs it. A safe-area
+    /// inset on the stack itself does not reach the screens pushed onto it,
+    /// and only the browse list had padding, so Settings' last section sat
+    /// under the mini player.
+    func reservesMiniPlayerSpace() -> some View {
+        modifier(MiniPlayerSpace())
+    }
+}
+
+private struct MiniPlayerSpace: ViewModifier {
+    @Environment(PlayerModel.self) private var player
+
+    func body(content: Content) -> some View {
+        content.safeAreaPadding(.bottom, player.current == nil ? 0 : 72)
     }
 }
 

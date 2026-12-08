@@ -89,6 +89,7 @@ struct BrowseView: View {
         }
         .refreshable { await load() }
         .task(id: itemID) { await load() }
+        .reservesMiniPlayerSpace()
     }
 
     /// A node with nothing in it says so, instead of a blank screen that reads

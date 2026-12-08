@@ -99,6 +99,7 @@ struct SettingsView: View {
                 Text("About")
             }
         }
+        .reservesMiniPlayerSpace()
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear(perform: saveDeviceName)
