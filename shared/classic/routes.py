@@ -9,7 +9,7 @@ from typing import Any
 from flask import Blueprint, jsonify, request
 
 from shared import components
-from shared.classic import interpretations, library, resolver
+from shared.classic import audio, interpretations, library, resolver
 from shared.classic.catalogue import get_catalogue_store, select_work_title
 from shared.classic.seed_data import GENRES
 from shared.download_pump import get_downloader
@@ -218,6 +218,11 @@ def classic_work_interpretations(work_id: str):
         return jsonify({"error": "Work not found"}), 404
     composer = work.get("composer") or cat.get_composer(work["composer_id"], live_fallback=False) or {}
     payload = interpretations.fetch_work_interpretations(work, composer, catalogue=cat, force_refresh=force)
+    # Look for the audio of the first complete recordings nobody has checked,
+    # so the list leads with recordings that play (C46).
+    played = {**work, "movements": payload["movements"]} if payload.get("movements") else work
+    audio.checks.start(played, payload.get("recordings") or [], catalogue=cat, get_downloader=get_downloader)
+    payload["recordings"] = audio.checks.attach(payload.get("recordings") or [], catalogue=cat)
     return jsonify(payload)
 
 

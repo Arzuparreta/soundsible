@@ -8,11 +8,11 @@ import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Optional
 
-from shared.classic import parser
+from shared.classic import audio, parser
 from shared.classic.identification import IDENTIFICATION_VERSION, WorkIdentifier, assign_movement
 from shared.classic.traces import record_trace
 from shared.classic import openopus
-from shared.identification import observation_from_deezer
+from shared.identification import SAME_AUDIO, Agreement, compare_duration, compare_words, observation_from_deezer
 from shared.providers import deezer
 from shared.text_utils import collapse_text, fold_text, match_tokens
 
@@ -310,29 +310,21 @@ def _performer_signature(performers: list[dict[str, Any]]) -> set[str]:
 
 
 def _is_same_performance(a: dict[str, Any], b: dict[str, Any]) -> tuple[bool, str]:
-    isrc_a = a["isrcs"]
-    isrc_b = b["isrcs"]
-    if isrc_a and isrc_b:
-        overlap = isrc_a & isrc_b
-        min_len = min(len(isrc_a), len(isrc_b))
-        if overlap and (len(overlap) >= max(2, min_len * 0.5) or (min_len == 1 and len(overlap) == 1)):
-            return True, "isrc_overlap"
-
-    sig_a = _performer_signature(a["performers"])
-    sig_b = _performer_signature(b["performers"])
-    if not sig_a or sig_a != sig_b:
+    """Whether two releases carry one performance: a shared ISRC says so, or the
+    same performers with every shared movement of the same running time."""
+    if a["isrcs"] & b["isrcs"]:
+        return True, "isrc_overlap"
+    performers = compare_words(_performer_signature(a["performers"]), _performer_signature(b["performers"]))
+    if performers is not Agreement.AGREE:
         return False, "different_performers"
-
-    durs_a = a["durations_by_pos"]
-    durs_b = b["durations_by_pos"]
-    shared_pos = set(durs_a) & set(durs_b)
-    if not shared_pos:
+    shared = set(a["durations_by_pos"]) & set(b["durations_by_pos"])
+    if not shared:
         return False, "no_shared_movements"
-    for pos in shared_pos:
-        da = durs_a[pos]
-        db = durs_b[pos]
-        if da > 0 and db > 0 and abs(da - db) > max(5, 0.025 * max(da, db)):
-            return False, "duration_mismatch"
+    durations = {
+        compare_duration(a["durations_by_pos"][pos], b["durations_by_pos"][pos], SAME_AUDIO) for pos in shared
+    }
+    if durations != {Agreement.AGREE}:
+        return False, "duration_mismatch"
     return True, "performers_and_durations"
 
 
@@ -391,7 +383,6 @@ def merge_reissues(
             "releases": releases,
             "reissue_count": len(releases),
             "merge_reasons": merge_notes,
-            "audio_status": {"status": "unknown"},
         })
 
     recordings.sort(
@@ -521,11 +512,8 @@ def fetch_work_interpretations(
     if not force_refresh:
         cached = catalogue.get_cached_interpretations(work_id)
         if cached is not None:
-            recordings = cached.get("recordings") or []
-            statuses = catalogue.get_recording_statuses([r["id"] for r in recordings])
-            for rec in recordings:
-                rec["audio_status"] = statuses.get(rec["id"], {"status": "unknown"})
-            return {**cached, "cached": True}
+            recordings = audio.checks.attach(cached.get("recordings") or [], catalogue=catalogue)
+            return {**cached, "recordings": recordings, "cached": True}
 
     queries = _build_deezer_queries(work, composer)
     sources_tried: list[str] = []
@@ -652,9 +640,7 @@ def fetch_work_interpretations(
         for perf in rec.get("performers") or []:
             catalogue.upsert_performer(perf)
 
-    statuses = catalogue.get_recording_statuses([r["id"] for r in recordings])
-    for rec in recordings:
-        rec["audio_status"] = statuses.get(rec["id"], {"status": "unknown"})
+    recordings = audio.checks.attach(recordings, catalogue=catalogue)
 
     result = {
         "work_id": work_id,

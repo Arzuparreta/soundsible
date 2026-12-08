@@ -90,7 +90,7 @@ export const classicZh = {
     attacca: 'attacca',
     playFromMovement: '从{movement}开始播放',
     recordings: '录音',
-    recordingsNote: '已找到音频的完整录音排在前面',
+    recordingsNote: '完整录音在前，可播放的排在最前',
     searchAgain: '重新搜索',
     includeExcerpts: '选段和合辑',
     findingRecordings: '正在查找这部作品的录音…',

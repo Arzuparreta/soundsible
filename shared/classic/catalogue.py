@@ -26,6 +26,19 @@ from shared.text_utils import collapse_text, fold_text, match_tokens
 
 logger = logging.getLogger(__name__)
 
+# Stamped on every audio match the resolver finds on its own. A cached match
+# without the current stamp was decided by an earlier matcher and is found
+# again; a source the listener chose (a whole-work video, movement by movement,
+# "unavailable") stays theirs whatever the version.
+AUDIO_MATCH_VERSION = 1
+_AUTOMATIC_SOURCES = frozenset({"release_album", "alternate_release", "abstained"})
+
+
+def audio_match_is_current(payload: dict[str, Any]) -> bool:
+    if payload.get("source_kind") not in _AUTOMATIC_SOURCES:
+        return True
+    return payload.get("match_version") == AUDIO_MATCH_VERSION
+
 CATALOGUE_DB_FILENAME = "classic_catalogue.db"
 _MBID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 
@@ -1234,9 +1247,10 @@ class ClassicCatalogueStore(SQLiteFile):
         if not row:
             return None
         try:
-            return json.loads(row["payload_json"])
+            payload = json.loads(row["payload_json"])
         except ValueError:
             return None
+        return payload if audio_match_is_current(payload) else None
 
     def get_recording_statuses(self, recording_ids: list[str]) -> dict[str, dict[str, Any]]:
         if not recording_ids:
@@ -1257,6 +1271,8 @@ class ClassicCatalogueStore(SQLiteFile):
                 payload = json.loads(r["payload_json"])
             except ValueError:
                 payload = {}
+            if not audio_match_is_current(payload):
+                continue
             out[rid] = {
                 "status": r["status"],
                 "source_kind": payload.get("source_kind"),

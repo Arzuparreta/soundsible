@@ -625,6 +625,27 @@ class WorkIdentifier:
         movement = assign_movement(claims, work.get("movements") or []) if work else None
         return WorkIdentification(verdict=verdict, work=work, movement=movement, claims=claims)
 
+    def relate(self, observation: Observation, work: dict[str, Any]) -> tuple[Agreement, WorkClaims]:
+        """Whether ``observation`` is ``work``, given that the work is already known.
+
+        Agrees when the track is identified as the work, or states enough of it
+        on its own (an upload titled ``II. Andante`` on the album ``Tchaikovsky:
+        Symphony No. 5``). Conflicts when anything it states contradicts the
+        work, or when it is identified as another work: ``New World Symphony
+        (Largo)`` is Dvořák's, whatever its running time.
+        """
+        found = self.identify(observation)
+        if found.work_id == work["id"]:
+            return Agreement.AGREE, found.claims
+        features = features_for(work, self._composer_names.get(str(work.get("composer_id") or ""), ""))
+        dims = compare(found.claims, features, self.names, self.owners)
+        if Agreement.CONFLICT in dims.values():
+            return Agreement.CONFLICT, found.claims
+        agreed = frozenset(k for k, v in dims.items() if v is Agreement.AGREE)
+        if found.verdict.resolved and "catalogue" not in agreed:
+            return Agreement.CONFLICT, found.claims
+        return (Agreement.AGREE if accepts(agreed) else Agreement.UNKNOWN), found.claims
+
 
 def clear_feature_cache() -> None:
     with _FEATURES_LOCK:

@@ -107,6 +107,7 @@ FIXTURE_TRACK_ASSIGNMENT_CASES: list[dict[str, Any]] = [
 FIXTURE_ALBUM_MATCH_CASES: list[dict[str, Any]] = [
     {
         "name": "Kleiber DG Beethoven 5 (remastered timing delta)",
+        "work_id": "work:beethoven-symphony-5",
         "release_title": "Beethoven: Symphonies Nos. 5 & 7",
         "release_tracks": [
             {"id": "dz-1", "title": "Symphony No. 5 in C Minor, Op. 67: I. Allegro con brio", "duration": 439, "movement_position": 1},
@@ -128,6 +129,7 @@ FIXTURE_ALBUM_MATCH_CASES: list[dict[str, Any]] = [
     },
     {
         "name": "Saariaho / Nagano (reordered tracks on YouTube Music)",
+        "work_id": "work:saariaho-lamour-de-loin",
         "release_title": "Saariaho: L'Amour de loin",
         "release_tracks": [
             {"id": "dz-s1", "title": "L'Amour de loin: Act I", "duration": 1420, "movement_position": 1},
@@ -151,6 +153,7 @@ FIXTURE_ALBUM_MATCH_CASES: list[dict[str, Any]] = [
     },
     {
         "name": "Wrong performance / duration mismatch (abstain)",
+        "work_id": "work:beethoven-symphony-5",
         "release_title": "Beethoven: Symphonies Nos. 5 & 7",
         "release_tracks": [
             {"id": "dz-1", "title": "Symphony No. 5: I. Allegro con brio", "duration": 439, "movement_position": 1},
@@ -167,5 +170,31 @@ FIXTURE_ALBUM_MATCH_CASES: list[dict[str, Any]] = [
             ],
         },
         "expected_matched": False,
+    },
+    {
+        # The live trace of 2026-12-08 (trace:6f78679de30640be): the only album
+        # YouTube Music returned for an LPO release of Tchaikovsky's Fifth was
+        # a twelve-CD compilation, and the old weighted matcher paired three
+        # movements on running time alone, movement II with Dvořák's Largo.
+        "name": "Compilation whose running times fit another work (no pairs)",
+        "work_id": "work:oo-7638",
+        "release_title": "Tchaikovsky 5th Symphony",
+        "release_tracks": [
+            {"id": "833202372", "title": "Symphony No. 5 In E Minor, Op. 64: I. Andante - Allegro con anima", "duration": 935, "movement_position": 1},
+            {"id": "833202382", "title": "Symphony No. 5 In E Minor, Op. 64: II. Andante cantabile, con alcuna licenza - Moderato con anima - Andante mosso - Allegro non tr", "duration": 749, "movement_position": 2},
+            {"id": "833202392", "title": "Symphony No. 5 In E Minor, Op. 64: III. Valse: Allegro moderato", "duration": 393, "movement_position": 3},
+            {"id": "833202402", "title": "Symphony No. 5 In E Minor, Op. 64: IV. Andante maestoso - Allegro vivace - Molto vivace - Moderato assai e molto maestoso - Presto", "duration": 781, "movement_position": 4},
+        ],
+        "yt_album": {
+            "id": "OLAK5uy_kx-R7r7raN72naUuyJmXVLJ-huE0cJAx0",
+            "title": "Album - A Calendar Of Classics - A 12 CD Set Of Romantic Classics For Every Month Of The Year",
+            "tracks": [
+                {"id": "oehIuB0uUQE", "title": "New World Symphony (Largo)", "duration": 745, "position": 1, "channel": ""},
+                {"id": "kWFlkSN_up0", "title": "Concerto In B Flat Major", "duration": 397, "position": 2, "channel": ""},
+                {"id": "NVg8YGcBDmM", "title": "Symphony No 5", "duration": 813, "position": 3, "channel": ""},
+            ],
+        },
+        "expected_matched": False,
+        "expected_pairs": 0,
     },
 ]

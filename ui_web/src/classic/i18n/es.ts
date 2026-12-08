@@ -90,7 +90,7 @@ export const classicEs = {
     attacca: 'attacca',
     playFromMovement: 'Reproducir desde {movement}',
     recordings: 'Grabaciones',
-    recordingsNote: 'Primero las grabaciones completas cuyo audio se ha encontrado',
+    recordingsNote: 'Primero las grabaciones completas; arriba, las que se pueden reproducir',
     searchAgain: 'Buscar de nuevo',
     includeExcerpts: 'Fragmentos y recopilaciones',
     findingRecordings: 'Buscando grabaciones de esta obra…',

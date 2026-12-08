@@ -91,28 +91,35 @@ def run_fixture_eval() -> dict[str, Any]:
         finally:
             store.close()
 
-    # 2. Release-to-YouTube Music album matching (Hungarian assignment & abstention)
+    # 2. Release-to-YouTube Music album matching: pairs, and no pair on running time alone
     album_ok = 0
     album_details: list[dict[str, Any]] = []
-    for case in FIXTURE_ALBUM_MATCH_CASES:
-        res = resolver.match_release_to_ytmusic_album(
-            case["release_tracks"],
-            case["yt_album"],
-            release_title=case["release_title"],
-        )
-        ok = bool(res["matched"]) == bool(case["expected_matched"])
-        if ok:
-            album_ok += 1
-        album_details.append({
-            "name": case["name"],
-            "expected": case["expected_matched"],
-            "matched": res["matched"],
-            "confidence": res["confidence"],
-            "coverage": res["coverage"],
-            "max_relative_delta": res["max_relative_delta"],
-            "reason": res["reason"],
-            "passed": ok,
-        })
+    with tempfile.TemporaryDirectory(prefix="classic-c0-") as tmp:
+        store = catalogue.ClassicCatalogueStore(Path(tmp) / "classic_catalogue.db")
+        try:
+            identifier = identification.WorkIdentifier(store)
+            for case in FIXTURE_ALBUM_MATCH_CASES:
+                res = resolver.match_release_to_ytmusic_album(
+                    case["release_tracks"],
+                    case["yt_album"],
+                    work=store.get_work(case["work_id"]),
+                    identifier=identifier,
+                )
+                ok = bool(res["matched"]) == bool(case["expected_matched"]) and (
+                    "expected_pairs" not in case or res["paired"] == case["expected_pairs"]
+                )
+                if ok:
+                    album_ok += 1
+                album_details.append({
+                    "name": case["name"],
+                    "expected": case["expected_matched"],
+                    "matched": res["matched"],
+                    "paired": res["paired"],
+                    "reason": res["reason"],
+                    "passed": ok,
+                })
+        finally:
+            store.close()
 
     # 3. Reissue grouping & compilation detection fixture check
     beethoven_5 = work_by_id["work:beethoven-symphony-5"]
@@ -233,19 +240,18 @@ def format_markdown_report(summary: dict[str, Any]) -> str:
         f"| Track -> work precision | {ta['precision']:.2%} ({ta['tp']}/{ta['tp'] + ta['fp']}) | Tracks named as a work that are that work, against the whole seeded catalogue |",
         f"| Track -> work recall | {ta['recall']:.2%} ({ta['tp']}/{ta['tp'] + ta['fn']}) | Tracks with a work that are named as it; {ta['tn']} tracks correctly left unnamed |",
         f"| Movement index accuracy | {ta['movement_accuracy']:.2%} | Movement of the correctly named tracks |",
-        f"| YTM whole-release matching | {am['accuracy']:.2%} ({am['passed']}/{am['total']}) | Order-independent Hungarian assignment + abstention |",
+        f"| YTM whole-release matching | {am['accuracy']:.2%} ({am['passed']}/{am['total']}) | Each release track paired with the one upload that is it; never on running time alone |",
         f"| Reissue merging | {rc['merged_recordings']} recording from 2 editions | Kleiber DG ISRC overlap merged; compilation/excerpt flagged (`{rc['compilation_detected']}` / `{rc['excerpt_detected']}`) |",
         f"| Q3 title localization coverage | {q3['es_localized']}/{q3['corpus_size']} ES, {q3['original']}/{q3['corpus_size']} original | Fallback chain: app -> English -> original |",
         "",
         "## Album matching ground-truth cases",
         "",
-        "| Case | Expected | Matched | Confidence | Coverage | Max Delta | Reason |",
-        "| --- | --- | --- | ---: | ---: | ---: | --- |",
+        "| Case | Expected | Matched | Tracks paired | Reason |",
+        "| --- | --- | --- | ---: | --- |",
     ])
     for row in am["details"]:
         lines.append(
-            f"| {row['name']} | {row['expected']} | {row['matched']} | {row['confidence']:.3f} | "
-            f"{row['coverage']:.2%} | {row['max_relative_delta']:.3f} | `{row['reason']}` |"
+            f"| {row['name']} | {row['expected']} | {row['matched']} | {row['paired']} | `{row['reason']}` |"
         )
     lines.append("")
     return "\n".join(lines)

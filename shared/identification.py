@@ -10,7 +10,11 @@ this module supplies the parts that do not depend on what is compared:
   credited names kept apart from whoever uploaded it;
 * :func:`credit_segments` and :class:`NameIndex` — which known people a text or
   a credit field names;
-* :func:`decide` — the decision itself.
+* comparers that answer agree, conflict or cannot tell for one dimension
+  (:func:`compare_ids`, :func:`compare_sets`, :func:`compare_words`,
+  :func:`compare_duration`);
+* :func:`decide` — the decision itself, and :func:`assign`, which pairs two
+  lists (the tracks of a release and the uploads of an album) one to one.
 
 The decision asks "which entity is this?" against every candidate the
 observation could be, never "is this compatible with X?" against one entity on
@@ -59,6 +63,54 @@ def compare_ids(left: Mapping[str, str], right: Mapping[str, str], priority: Ite
     for name in priority:
         if name in left and name in right:
             return Agreement.AGREE if left[name] == right[name] else Agreement.CONFLICT
+    return Agreement.UNKNOWN
+
+
+def compare_words(observed: Iterable[str], expected: Iterable[str], *, contained_agrees: bool = False) -> Agreement:
+    """Two names written as words: the same words agree, no shared word conflicts.
+
+    With ``contained_agrees``, an observation that holds every word of the
+    expected name also agrees (an upload titled ``Yellow (Remastered 2011)``
+    names the song ``Yellow``). Anything between cannot tell.
+    """
+    left, right = set(observed), set(expected)
+    if not left or not right:
+        return Agreement.UNKNOWN
+    if left == right or (contained_agrees and right <= left):
+        return Agreement.AGREE
+    return Agreement.UNKNOWN if left & right else Agreement.CONFLICT
+
+
+@dataclass(frozen=True)
+class DurationTolerance:
+    """How far apart two running times of one thing can be, and how far two things are.
+
+    Within ``max(agree_seconds, agree_ratio × longer)`` they agree; beyond
+    ``max(conflict_seconds, conflict_ratio × longer)`` they conflict; between
+    the two the running times cannot tell.
+    """
+
+    agree_seconds: float
+    agree_ratio: float
+    conflict_seconds: float
+    conflict_ratio: float
+
+
+#: One audio from two sources, such as a release's track and the same track on
+#: another service: masters differ by a few seconds of silence and fades, a
+#: different performance or edit by more.
+SAME_AUDIO = DurationTolerance(agree_seconds=4, agree_ratio=0.025, conflict_seconds=10, conflict_ratio=0.06)
+
+
+def compare_duration(observed: Any, expected: Any, tolerance: DurationTolerance) -> Agreement:
+    left, right = _int_or_none(observed), _int_or_none(expected)
+    if not left or not right:
+        return Agreement.UNKNOWN
+    delta, longer = abs(left - right), max(left, right)
+    if delta <= max(tolerance.agree_seconds, tolerance.agree_ratio * longer):
+        return Agreement.AGREE
+    if delta > max(tolerance.conflict_seconds, tolerance.conflict_ratio * longer):
+        return Agreement.CONFLICT
     return Agreement.UNKNOWN
 
 
@@ -140,6 +192,39 @@ def decide(
             "not_enough_to_name_one",
         )
     return Verdict(RESOLVED, chosen.candidate_id, chosen.agreed, (chosen.candidate_id,), len(rows), "unique")
+
+
+def assign(
+    rows: int,
+    columns: int,
+    compare: Callable[[int, int], Mapping[str, Agreement]],
+    *,
+    accepts: Callable[[frozenset[str]], bool],
+) -> dict[int, tuple[int, Verdict]]:
+    """Pairs each row with the one column it is, at most one row per column.
+
+    Each row is decided among the columns still free (:func:`decide`). A column
+    two rows both decide on goes to neither; a column one row takes is no
+    longer a candidate for the others, which are decided again. Rows that end
+    without a column are left out: a release track with no upload that is
+    it stays missing instead of borrowing a neighbour's.
+    """
+    table = {r: {c: Comparison(str(c), compare(r, c)) for c in range(columns)} for r in range(rows)}
+    taken: dict[int, tuple[int, Verdict]] = {}
+    while True:
+        used = {col for col, _ in taken.values()}
+        claims: dict[int, list[tuple[int, Verdict]]] = {}
+        for r in range(rows):
+            if r in taken:
+                continue
+            verdict = decide([cmp for c, cmp in table[r].items() if c not in used], accepts=accepts)
+            if verdict.resolved:
+                claims.setdefault(int(verdict.entity_id or 0), []).append((r, verdict))
+        settled = {col: found[0] for col, found in claims.items() if len(found) == 1}
+        if not settled:
+            return taken
+        for col, (r, verdict) in settled.items():
+            taken[r] = (col, verdict)
 
 
 # ---------------------------------------------------------------------------
@@ -458,10 +543,15 @@ __all__ = [
     "Observation",
     "Person",
     "RESOLVED",
+    "SAME_AUDIO",
     "UNRESOLVED",
+    "DurationTolerance",
     "Verdict",
+    "assign",
+    "compare_duration",
     "compare_ids",
     "compare_sets",
+    "compare_words",
     "credit_segments",
     "decide",
     "folded_contains",

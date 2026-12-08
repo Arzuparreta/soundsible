@@ -88,7 +88,7 @@ export const classicEn = {
     attacca: 'attacca',
     playFromMovement: 'Play from {movement}',
     recordings: 'Recordings',
-    recordingsNote: 'Complete recordings whose audio was found come first',
+    recordingsNote: 'Complete recordings first; those that play on top',
     searchAgain: 'Search again',
     includeExcerpts: 'Excerpts and compilations',
     findingRecordings: 'Looking for recordings of this work…',

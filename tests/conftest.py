@@ -125,6 +125,9 @@ def isolated_runtime(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(work, "start_reaper", lambda: None)
     from shared.artwork_recovery import recovery
     monkeypatch.setattr(recovery, "start", lambda: None)
+    # Nor look for Classic recordings' audio in the background.
+    from shared.classic import audio
+    monkeypatch.setattr(audio.checks, "start", lambda *a, **kw: None)
     # The checkout's own pre-move settings file is the developer's, not a test's.
     from shared.downloader import settings as downloader_settings
     monkeypatch.setattr(downloader_settings, "_LEGACY_PATH", root / "no-legacy-settings")
