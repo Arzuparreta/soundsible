@@ -1,7 +1,7 @@
-import { createRoot, createSignal } from 'solid-js';
+import { createEffect, createRoot, createSignal, on } from 'solid-js';
 import { toast } from '../lib/toast';
-import { classicApi } from './api';
-import { ct } from './i18n';
+import { classicApi, preferOriginalTitles } from './api';
+import { classicLocale, ct } from './i18n';
 import { workTitle } from './labels';
 import type {
   ClassicComposer,
@@ -27,6 +27,11 @@ const store = createRoot(() => {
   const [snapshot, setSnapshot] = createSignal<ClassicLibrarySnapshot>(EMPTY);
   const [loaded, setLoaded] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
+  // The engine names saved works in the language asked for, so a new language
+  // or title preference asks again for what is already loaded.
+  createEffect(on(() => [classicLocale(), preferOriginalTitles()], () => {
+    if (loaded()) void loadClassicLibrary(true);
+  }, { defer: true }));
   return { snapshot, setSnapshot, loaded, setLoaded, failed, setFailed };
 });
 

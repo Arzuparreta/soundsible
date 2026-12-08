@@ -53,6 +53,9 @@ export interface MediaRowProps {
    * where the whole list exists to be acted on and burying the verb in a menu
    * would cost a tap per item. */
   primaryAction?: { label: string; onSelect: () => void };
+  /** How the row's item is kept (`HoldingButton`), before the menu as on a
+   * song row, so the next step for a playable item is one tap away. */
+  holding?: JSX.Element;
   disabled?: boolean;
   onActivate?: () => void;
   onMenu?: (event?: MenuEvent) => void;
@@ -158,6 +161,7 @@ export function MediaRow(props: MediaRowProps) {
       <Show when={props.artwork === false && (busy() || favourite())}>
         <span class={styles.status} aria-hidden="true">{busy() ? <span data-row-busy>{busyGlyph()}</span> : <span data-row-favourite>{heart()}</span>}</span>
       </Show>
+      <Show when={props.holding && !props.editing}><span class={styles.holding}>{props.holding}</span></Show>
       <Show when={props.editing && props.editControls} fallback={<Show when={props.onMenu}>
         <IconButton class={styles.menu} data-row-menu data-pressable
           label={`${t('songRow.ariaMore')}: ${props.title}`} aria-haspopup="dialog" {...menuTap}>

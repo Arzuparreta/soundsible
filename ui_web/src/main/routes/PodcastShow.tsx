@@ -12,7 +12,8 @@ import { openContextMenu } from '../../lib/contextMenu';
 import { openPlayOnDevice } from '../../shell/DeviceSheet';
 import { podcastEpisodeToTrack, withPodcastEnclosure } from '../../lib/track';
 import { MoreIcon, RefreshIcon, SubscribeIcon, menuIcons } from '../../design/icons';
-import { HoldingButton } from '../components/CollectionButton';
+import { HoldingButton } from '../../design/HoldingButton';
+import { songHoldingLabels } from '../components/CollectionButton';
 import { createEffect, createMemo, createResource, createSignal, on, onCleanup, Show } from 'solid-js';
 import { useParams, useNavigate, useSearchParams } from '@solidjs/router';
 import { api } from '../../lib/api';
@@ -402,7 +403,7 @@ export default function PodcastShow() {
                       class={styles.epDownload}
                       holding={episode.holding}
                       downloadProgress={episode.downloadProgress}
-                      labels={{ streaming: t('podcastShow.ariaDownload'), owned: t('podcastShow.ariaDownloaded') }}
+                      labels={songHoldingLabels({ streaming: t('podcastShow.ariaDownload'), owned: t('podcastShow.ariaDownloaded') })}
                       onAct={() => void actions.downloadEpisode(ep(), show())}
                     />
                   }

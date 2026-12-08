@@ -1,11 +1,8 @@
-import { Match, Show, Switch } from 'solid-js';
 import { actions } from '../../stores';
 import { t } from '../../lib/i18n';
 import { songStatus, type SongHolding } from '../lib/songStatus';
 import type { SavedEntry } from '../../types/music';
-import { ProgressRing } from '../../design/ProgressRing';
-import { CheckIcon, DownloadIcon, SaveIcon } from '../../design/icons';
-import styles from './CollectionButton.module.css';
+import { HoldingButton } from '../../design/HoldingButton';
 
 export interface CollectionButtonProps {
   /** The song this control acts on — identity plus snapshot, from `lib/saved`. */
@@ -62,6 +59,7 @@ export function CollectionButton(props: CollectionButtonProps) {
   return (
     <HoldingButton
       holding={song.holding}
+      labels={songHoldingLabels()}
       downloadProgress={song.downloadProgress}
       compact={props.compact}
       class={props.class}
@@ -79,62 +77,12 @@ const HOLDING_LABELS: Record<SongHolding, string> = {
   owned: 'collection.owned',
 };
 
-export interface HoldingButtonProps {
-  holding: SongHolding;
-  downloadProgress?: number | null;
-  /** Per-state names for a surface whose item is not a song (an episode). */
-  labels?: Partial<Record<SongHolding, string>>;
-  compact?: boolean;
-  class?: string;
-  hideOwned?: boolean;
-  tooltip?: boolean;
-  /** Pressed while `unsaved` or `streaming`; the other two offer nothing. */
-  onAct: () => void;
-}
-
-/**
- * The drawing of a holding, shared by every item that can be downloaded: a
- * song through `CollectionButton`, a podcast episode directly. One slot, so
- * the arrow, the ring and the tick replace each other in place and the row
- * never reflows as a download moves through them.
- */
-export function HoldingButton(props: HoldingButtonProps) {
-  const label = () => props.labels?.[props.holding] ?? t(HOLDING_LABELS[props.holding]);
-  const slotClass = () =>
-    `${styles.slot}${props.compact ? ` ${styles.compact}` : ''}${props.class ? ` ${props.class}` : ''}`;
-
-  return (
-    <Show when={!(props.hideOwned && props.holding === 'owned')}>
-      <Show
-        when={props.holding !== 'downloading'}
-        fallback={
-          <span class={slotClass()} data-state="downloading">
-            <ProgressRing tone="download" progress={props.downloadProgress ?? null} size={props.compact ? 17 : 20} label={label()} />
-          </span>
-        }
-      >
-        <button
-          class={slotClass()}
-          type="button"
-          data-state={props.holding}
-          // The ✓ is a statement, not an offer — deleting a file is the track
-          // menu's job, and a tappable tick would be a trap next to it.
-          disabled={props.holding === 'owned'}
-          aria-label={label()}
-          title={props.tooltip ? label() : undefined}
-          onClick={(event) => {
-            // Rows are buttons themselves; acting on one must not also play it.
-            event.stopPropagation();
-            props.onAct();
-          }}
-        >
-          <Switch>
-            <Match when={props.holding === 'unsaved'}><SaveIcon /></Match>
-            <Match when={props.holding === 'streaming'}><DownloadIcon /></Match>
-            <Match when={props.holding === 'owned'}><CheckIcon /></Match>
-          </Switch>
-        </button>
-      </Show>
-    </Show>
-  );
+/** A song's holding names, with a surface's own names for some states (an episode). */
+export function songHoldingLabels(overrides: Partial<Record<SongHolding, string>> = {}): Record<SongHolding, string> {
+  return {
+    unsaved: overrides.unsaved ?? t(HOLDING_LABELS.unsaved),
+    streaming: overrides.streaming ?? t(HOLDING_LABELS.streaming),
+    downloading: overrides.downloading ?? t(HOLDING_LABELS.downloading),
+    owned: overrides.owned ?? t(HOLDING_LABELS.owned),
+  };
 }

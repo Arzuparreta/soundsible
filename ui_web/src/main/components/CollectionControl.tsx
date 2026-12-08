@@ -13,7 +13,8 @@ import { toast } from '../../lib/toast';
 import { ownedTrackForItem } from '../../stores';
 import type { CatalogItem } from '../../types/music';
 import { IconAction } from '../../design/ActionButton';
-import { MoreIcon, PinIcon, menuIcons } from '../../design/icons';
+import { MoreIcon, menuIcons } from '../../design/icons';
+import { BookmarkButton } from '../../design/BookmarkButton';
 import { openActionMenu, type MenuAction } from '../../design/ActionMenu';
 import styles from './CollectionControl.module.css';
 import { collectionArrivedCount as arrivedOf, collectionDownloadFraction } from '../lib/collectionState';
@@ -44,7 +45,6 @@ export function EntityBookmarkButton(props: { entity: SavedEntity }) {
     offeredCover = cover;
     untrack(() => void fillEntityCover(props.entity));
   });
-  const label = () => t(saved() ? 'savedEntities.remove' : 'savedEntities.save');
   const toggleSaved = async () => {
     if (changing()) return;
     setChanging(true);
@@ -55,15 +55,13 @@ export function EntityBookmarkButton(props: { entity: SavedEntity }) {
     }
   };
   return (
-    <IconAction
-      label={label()}
-      aria-pressed={saved()}
-      aria-busy={changing() || undefined}
+    <BookmarkButton
+      saved={saved()}
+      labels={{ save: t('savedEntities.save'), remove: t('savedEntities.remove') }}
+      busy={changing()}
       disabled={entitiesBusy() || changing()}
-      onClick={() => void toggleSaved()}
-    >
-      <PinIcon size={18} filled={saved()} />
-    </IconAction>
+      onToggle={() => void toggleSaved()}
+    />
   );
 }
 

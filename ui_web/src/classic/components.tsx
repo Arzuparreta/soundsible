@@ -1,6 +1,8 @@
 import { A, useNavigate } from '@solidjs/router';
 import { IconAction } from '../design/ActionButton';
-import { MoreIcon, PinIcon } from '../design/icons';
+import { BookmarkButton } from '../design/BookmarkButton';
+import { HoldingButton, type Holding } from '../design/HoldingButton';
+import { MoreIcon } from '../design/icons';
 import { mediaCard, MediaCardContent } from '../design/MediaCard';
 import { MediaRow } from '../design/MediaRow';
 import { t } from '../lib/i18n';
@@ -19,7 +21,7 @@ import {
   workFacts,
   workTitle,
 } from './labels';
-import { isSaved, toggleSaved, type SavedKind } from './library';
+import { isSaved, toggleSaved } from './library';
 import { isPending, knownResolution, performRecording } from './playback';
 import type { ClassicComposer, ClassicHistoryEntry, ClassicPerformerCredit, ClassicRecording, ClassicResolution, ClassicWork } from './types';
 
@@ -29,6 +31,9 @@ import type { ClassicComposer, ClassicHistoryEntry, ClassicPerformerCredit, Clas
  * `MediaCardContent` cards. Each one carries its menu (actions.tsx), so a row
  * offers the same verbs on every screen.
  */
+
+/** A recording from the listener's own files, imported from Soundsible. */
+const isLocalRecording = (recording: ClassicRecording) => recording.source === 'local' || recording.completeness === 'local';
 
 const playingWork = () => state.playback.currentTrack?.workId;
 const playingRecording = () => state.playback.currentTrack?.recordingId;
@@ -69,11 +74,16 @@ export function RecordingRow(props: {
   recording: ClassicRecording;
   /** On the work's own page the row names its performers only. */
   onWorkPage?: boolean;
+  /** In the library every row is kept, and a ✓ on each would say nothing. */
+  hideOwned?: boolean;
   onNeedsChoice?: (resolution: ClassicResolution) => void;
 }) {
   const navigate = useNavigate();
   const go = (path: string) => navigate(path);
-  const status = () => knownResolution(props.recording.id)?.status ?? props.recording.audio_status?.status;
+  // A recording from the listener's own files always plays; a status beside it would say nothing.
+  const status = () => (isLocalRecording(props.recording)
+    ? undefined
+    : knownResolution(props.recording.id)?.status ?? props.recording.audio_status?.status);
   const play = async () => {
     const resolution = await performRecording(props.work, props.recording, 'play');
     if (resolution && resolution.status !== 'resolved' && resolution.status !== 'playable') props.onNeedsChoice?.(resolution);
@@ -94,6 +104,7 @@ export function RecordingRow(props: {
       busy={isPending(props.recording.id)}
       busyLabel={ct('recording.finding')}
       onActivate={() => void play()}
+      holding={<RecordingHolding work={props.work} recording={props.recording} compact hideOwned={props.hideOwned} />}
       onMenu={(event?: MenuEvent) => openRecordingMenu(props.work, props.recording, go, { event, onWorkPage: props.onWorkPage })}
     />
   );
@@ -163,14 +174,49 @@ export function HistoryCard(props: { entry: ClassicHistoryEntry }) {
   );
 }
 
-/** The bookmark of an entity header, as Soundsible's: a pin that is filled once the thing is in the library. */
-export function SaveToggle(props: { kind: SavedKind; item: ClassicWork | ClassicRecording | ClassicComposer | ClassicPerformerCredit }) {
-  const saved = () => isSaved(props.kind, props.item.id);
+/** The bookmark of a work, composer or performer page: Soundsible's pin, filled once it is in the library. */
+export function BookmarkToggle(props: { kind: 'work' | 'composer' | 'performer'; item: ClassicWork | ClassicComposer | ClassicPerformerCredit }) {
   return (
-    <IconAction label={saved() ? ct('library.remove') : ct('library.save')} aria-pressed={saved()}
-      onClick={() => void toggleSaved(props.kind, props.item)}>
-      <PinIcon size={18} filled={saved()} />
-    </IconAction>
+    <BookmarkButton
+      saved={isSaved(props.kind, props.item.id)}
+      labels={{ save: ct('library.save'), remove: ct('library.remove') }}
+      onToggle={() => void toggleSaved(props.kind, props.item)}
+    />
+  );
+}
+
+/**
+ * How a recording is kept, drawn as a song's is in Soundsible: ＋ saves it to
+ * the library, ✓ says it is there. Classic has no file step, so a saved
+ * recording goes straight to ✓; removing it is its menu's job.
+ */
+export function RecordingHolding(props: {
+  work: ClassicWork;
+  recording: ClassicRecording;
+  compact?: boolean;
+  hideOwned?: boolean;
+  tooltip?: boolean;
+  framed?: boolean;
+  class?: string;
+}) {
+  const holding = (): Holding => (isLocalRecording(props.recording) || isSaved('recording', props.recording.id) ? 'owned' : 'unsaved');
+  const labels = (): Record<Holding, string> => ({
+    unsaved: ct('library.saveRecording'),
+    streaming: ct('library.saveRecording'),
+    downloading: ct('library.recordingSaved'),
+    owned: ct('library.recordingSaved'),
+  });
+  return (
+    <HoldingButton
+      holding={holding()}
+      labels={labels()}
+      compact={props.compact}
+      hideOwned={props.hideOwned}
+      tooltip={props.tooltip}
+      framed={props.framed}
+      class={props.class}
+      onAct={() => void toggleSaved('recording', { ...props.recording, work: props.work } as ClassicRecording)}
+    />
   );
 }
 

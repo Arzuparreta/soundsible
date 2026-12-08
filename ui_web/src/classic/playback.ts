@@ -105,6 +105,40 @@ function recordHistory(work: ClassicWork, recording: ClassicRecording): void {
   }).catch(() => {});
 }
 
+const performed = new Map<string, { work: ClassicWork; recording: ClassicRecording }>();
+const recordingLookups = new Map<string, Promise<{ work: ClassicWork; recording: ClassicRecording } | null>>();
+
+/**
+ * The work and recording behind a track in the player, for the commands the
+ * player offers on it (keep it, add it to a playlist, open its pages). What
+ * this session put in the player is known at once; a queue restored from an
+ * earlier session asks the engine once per recording.
+ */
+export function playedRecording(
+  recordingId: string,
+  workId?: string,
+): Promise<{ work: ClassicWork; recording: ClassicRecording } | null> {
+  const known = performed.get(recordingId);
+  if (known) return Promise.resolve(known);
+  let lookup = recordingLookups.get(recordingId);
+  if (!lookup) {
+    lookup = classicApi.recording(recordingId, workId)
+      .then(({ work, recording }) => {
+        const found = { work, recording };
+        performed.set(recordingId, found);
+        return found;
+      })
+      .catch(() => { recordingLookups.delete(recordingId); return null; });
+    recordingLookups.set(recordingId, lookup);
+  }
+  return lookup;
+}
+
+/** The work and recording behind a player track, when this session already knows them. */
+export function knownPlayedRecording(recordingId: string): { work: ClassicWork; recording: ClassicRecording } | undefined {
+  return performed.get(recordingId);
+}
+
 /** Puts a resolved recording into the player. Returns the tracks it queued. */
 export function performResolved(
   work: ClassicWork,
@@ -116,6 +150,7 @@ export function performResolved(
   const unique = action === 'play' ? undefined : Date.now().toString(36);
   const tracks = buildClassicUnitTracks(work, recording, resolution, unique);
   if (tracks.length === 0) return [];
+  performed.set(recording.id, { work, recording });
   if (action === 'play') {
     actions.playFrom(tracks, Math.max(0, Math.min(startIndex, tracks.length - 1)), {
       context: workContext(work, recording),

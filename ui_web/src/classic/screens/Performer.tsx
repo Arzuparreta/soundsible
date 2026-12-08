@@ -8,7 +8,7 @@ import { EntityHero, EntityMenuCover } from '../../shell/EntityHero';
 import { EntityBody, EntityPage } from '../../shell/EntityPage';
 import { openPerformerMenu } from '../actions';
 import { classicApi } from '../api';
-import { OptionsAction, RecordingRow, SaveToggle } from '../components';
+import { BookmarkToggle, OptionsAction, RecordingRow } from '../components';
 import { ct } from '../i18n';
 import { roleLabel } from '../labels';
 
@@ -37,7 +37,7 @@ export default function Performer() {
               openMenu={openMenu}
               meta={[p().instrument ?? '', appearances().length ? ct('performer.recordingCount', { count: appearances().length }) : '']}
               actions={<>
-                <SaveToggle kind="performer" item={p()} />
+                <BookmarkToggle kind="performer" item={p()} />
                 <OptionsAction onOpen={openMenu} />
               </>}
             />

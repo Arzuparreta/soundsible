@@ -12,7 +12,7 @@ import { EntityHero, EntityMenuCover } from '../../shell/EntityHero';
 import { EntityBody, EntityPage } from '../../shell/EntityPage';
 import { classicPaths, openRecordingMenu } from '../actions';
 import { classicApi, developerTracesEnabled } from '../api';
-import { OptionsAction, PerformerRow, SaveToggle } from '../components';
+import { OptionsAction, PerformerRow, RecordingHolding } from '../components';
 import { ct } from '../i18n';
 import { completenessLabel, durationLabel, workTitle } from '../labels';
 import { isPending, knownResolution, performRecording, performResolved, rememberResolution } from '../playback';
@@ -89,7 +89,7 @@ export default function Recording() {
               actions={<>
                 <ActionButton tone="primary" icon={<PlayIcon size={16} />} label={t('common.play')}
                   busy={isPending(recording().id)} onClick={() => void performRecording(work(), recording(), 'play')} />
-                <SaveToggle kind="recording" item={{ ...recording(), work: work() }} />
+                <RecordingHolding work={work()} recording={recording()} tooltip framed />
                 <Show when={developerTracesEnabled()}>
                   <ActionButton icon={menuIcons.info()} label={ct('work.traces')}
                     onClick={() => openTraceInspector({ workId: work().id, recordingId: recording().id })} />

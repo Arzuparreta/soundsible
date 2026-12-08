@@ -371,6 +371,78 @@ class ClassicLibraryStore(SQLiteFile):
         }
 
 
+LOCAL_LIBRARY_LABEL = "Local Soundsible Library"
+
+
+def release_year(value: Any) -> Optional[int]:
+    """The year of a release date written as a year, ``YYYYMMDD`` or ``YYYY-MM-DD``."""
+    digits = str(value or "").strip()[:4]
+    if len(digits) == 4 and digits.isdigit() and 1000 <= int(digits) <= 2999:
+        return int(digits)
+    return None
+
+
+def hydrate_library_snapshot(
+    snapshot: dict[str, Any],
+    catalogue: Any,
+    *,
+    lang: str = "en",
+    prefer_original: bool = False,
+) -> dict[str, Any]:
+    """Show what the listener saved as the catalogue describes it now.
+
+    A saved item keeps the copy taken when it was saved: an imported work has
+    no year or movements, a title is in the language of that moment, and a
+    recording saved without its work cannot say what it is a recording of.
+    The catalogue entry, in the language asked for, replaces the stored copy
+    wherever the catalogue still knows the work; the stored copy stays for the
+    rest, so nothing saved disappears.
+    """
+    works: dict[str, Optional[dict[str, Any]]] = {}
+
+    def current(work_id: Any) -> Optional[dict[str, Any]]:
+        key = str(work_id or "")
+        if not key:
+            return None
+        if key not in works:
+            try:
+                works[key] = catalogue.get_work(key, lang=lang, prefer_original=prefer_original, live_fallback=False)
+            except Exception:
+                logger.debug("Classic library: could not read work %s", key, exc_info=True)
+                works[key] = None
+        return works[key]
+
+    hydrated_works = []
+    for saved in snapshot.get("works") or []:
+        work = current(saved.get("id"))
+        hydrated_works.append({**saved, **work, "saved_at": saved.get("saved_at")} if work else saved)
+    snapshot["works"] = hydrated_works
+
+    for recording in snapshot.get("recordings") or []:
+        work = current(recording.get("work_id"))
+        if work:
+            recording["work"] = work
+        if recording.get("year") is not None:
+            recording["year"] = release_year(recording["year"])
+        if recording.get("label") == LOCAL_LIBRARY_LABEL:
+            recording["label"] = None
+
+    for playlist in snapshot.get("playlists") or []:
+        for item in playlist.get("items") or []:
+            work = current(item.get("work_id"))
+            if work:
+                item["work"] = work
+                item["title"] = work.get("display_title") or work.get("title") or item.get("title")
+
+    for entry in snapshot.get("history") or []:
+        work = current(entry.get("work_id"))
+        if work:
+            entry["title"] = work.get("display_title") or work.get("title") or entry.get("title")
+            composer = work.get("composer") or {}
+            entry["composer_name"] = composer.get("name") or entry.get("composer_name")
+    return snapshot
+
+
 def _match_soundsible_track(track: Any, catalogue: Any) -> Optional[dict[str, Any]]:
     """Recognize whether a Soundsible library track corresponds to a Classic work."""
     tags: dict[str, Any] = {}
@@ -473,8 +545,8 @@ def preview_soundsible_import(catalogue: Any, *, user_id: Optional[str] = None) 
                     "source": "local",
                     "performers": [{"id": f"perf:local:{hashlib.sha1(performer.encode(), usedforsecurity=False).hexdigest()[:8]}", "name": performer, "role": "conductor" if conductor else "performer"}],
                     "performers_summary": performer,
-                    "year": tr.year,
-                    "label": "Local Soundsible Library",
+                    "year": release_year(tr.year),
+                    "label": None,
                     "completeness": "local",
                     "movements": [],
                     "audio_status": {"status": "playable", "source_kind": "local_library"},

@@ -138,16 +138,16 @@ export const classicApi = {
   performer: (performerId: string) =>
     request<ClassicPerformerDetail>(`/api/classic/performers/${encodeURIComponent(performerId)}${titleQuery()}`),
 
-  library: () => request<ClassicLibrarySnapshot>('/api/classic/library'),
+  library: () => request<ClassicLibrarySnapshot>(`/api/classic/library${titleQuery()}`),
 
   saveLibraryItem: (kind: 'work' | 'recording' | 'composer' | 'performer', item: unknown) =>
-    request<{ status: string; library: ClassicLibrarySnapshot }>('/api/classic/library/save', {
+    request<{ status: string; library: ClassicLibrarySnapshot }>(`/api/classic/library/save${titleQuery()}`, {
       method: 'POST',
       body: { kind, item },
     }),
 
   removeLibraryItem: (kind: 'work' | 'recording' | 'composer' | 'performer', id: string) =>
-    request<{ status: string; library: ClassicLibrarySnapshot }>('/api/classic/library/save', {
+    request<{ status: string; library: ClassicLibrarySnapshot }>(`/api/classic/library/save${titleQuery()}`, {
       method: 'DELETE',
       body: { kind, id },
     }),
