@@ -95,10 +95,40 @@ public struct CarItemsResponse: Codable, Equatable, Sendable {
     public let items: [CarItem]
     public let status: String?
     public let playbackState: RemotePlaybackState?
+    /// Rows in the whole collection; present only on a paged answer.
+    public let total: Int?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, items, status
+        case id, title, items, status, total
         case playbackState = "playback_state"
+    }
+
+    /// The same node with every page's rows in place of the first page's.
+    func replacingItems(_ items: [CarItem]) -> CarItemsResponse {
+        CarItemsResponse(
+            id: id,
+            title: title,
+            items: items,
+            status: status,
+            playbackState: playbackState,
+            total: total
+        )
+    }
+
+    init(
+        id: String?,
+        title: String?,
+        items: [CarItem],
+        status: String?,
+        playbackState: RemotePlaybackState?,
+        total: Int?
+    ) {
+        self.id = id
+        self.title = title
+        self.items = items
+        self.status = status
+        self.playbackState = playbackState
+        self.total = total
     }
 }
 

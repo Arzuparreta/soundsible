@@ -19,6 +19,11 @@ final class AppModel {
     let client: SoundsibleClient
     let offline: OfflineStore
     let player: PlayerModel
+    /// The last browse tree the engine sent, for when it cannot be reached.
+    let browseCache = BrowseCache(
+        directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Browse", isDirectory: true)
+    )
 
     // Not `lazy`: `@Observable` turns stored properties into computed ones
     // with init accessors, which `lazy` cannot coexist with. Rebuilding a
@@ -83,6 +88,8 @@ final class AppModel {
 
     func unpair() async {
         player.detach()
+        // The saved tree belongs to that server; another one must not show it.
+        browseCache.removeAll()
         try? tokenStore.clear()
         phase = .unpaired
     }

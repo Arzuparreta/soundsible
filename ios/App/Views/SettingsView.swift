@@ -30,7 +30,7 @@ struct SettingsView: View {
             Section {
                 TextField("This device", text: $deviceName)
                     .autocorrectionDisabled()
-                    .onSubmit { DeviceIdentity.name = deviceName }
+                    .onSubmit(saveDeviceName)
             } header: {
                 Text("Device name")
             } footer: {
@@ -99,9 +99,10 @@ struct SettingsView: View {
                 Text("About")
             }
         }
+        .reservesMiniPlayerSpace()
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
-        .onDisappear { DeviceIdentity.name = deviceName }
+        .onDisappear(perform: saveDeviceName)
         .task { release = try? await model.client.latestRelease() }
         .confirmationDialog(
             "Unpair this device?",
@@ -114,6 +115,12 @@ struct SettingsView: View {
         } message: {
             Text("Downloaded music stays on the phone until you remove it.")
         }
+    }
+
+    private func saveDeviceName() {
+        guard deviceName != DeviceIdentity.name else { return }
+        DeviceIdentity.name = deviceName
+        player.announceDevice()
     }
 
     private var budgetBinding: Binding<Int64> {

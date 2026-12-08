@@ -16,6 +16,9 @@ final class PlayerModel {
     private(set) var isPlaying = false
     private(set) var positionSec: Double = 0
     private(set) var durationSec: Double?
+    /// Why the current track stopped, shown under its title until something
+    /// else plays.
+    private(set) var playbackError: String?
     private(set) var queue = PlayQueue()
     var crossfadeSeconds: Double = UserDefaults.standard.object(
         forKey: "com.soundsible.player.crossfade"
@@ -46,6 +49,8 @@ final class PlayerModel {
     /// actually stopped.
     private var pausedByInterruption = false
     private var statePublishTask: Task<Void, Never>?
+    /// When the engine last heard where playback is.
+    private var lastStatePublish: ContinuousClock.Instant?
     private var pendingCrossfade: CarItem?
     private var crossfadeOutgoingEnded = false
 
@@ -62,19 +67,23 @@ final class PlayerModel {
         self.client = client
         self.streamLoader = StreamAssetLoader(token: connection.token)
         self.artwork = ArtworkLoader(token: connection.token)
-        session.activate()
+        announceDevice()
+    }
 
+    /// Tell the engine this device exists and what it is called. Called on
+    /// attach and again when the name changes in Settings, which otherwise
+    /// only reached the engine on the next launch.
+    func announceDevice() {
+        guard let client else { return }
+        let registration = DeviceRegistration(deviceID: DeviceIdentity.id, deviceName: DeviceIdentity.name)
         Task {
-            try? await client.registerDevice(
-                DeviceRegistration(deviceID: DeviceIdentity.id, deviceName: DeviceIdentity.name)
-            )
+            try? await client.registerDevice(registration)
         }
     }
 
     func detach() {
         stop()
         session.deactivate()
-        commands.disconnect()
         connection = nil
         client = nil
         streamLoader = nil
@@ -83,14 +92,15 @@ final class PlayerModel {
 
     // MARK: - Starting playback
 
-    /// Play a list from a given position in it.
-    func play(items: [CarItem], startingAt index: Int) {
+    /// Play a list from a given position in it, the first track from
+    /// `positionSec`.
+    func play(items: [CarItem], startingAt index: Int, from positionSec: Double = 0) {
         guard items.indices.contains(index), items[index].isPlayable else { return }
         // Resolve the selected occurrence by position, even when a playlist
         // contains the same musical item more than once.
         let playableIndex = items.prefix(index).filter(\.isPlayable).count
         queue = PlayQueue(items: items, startIndex: playableIndex, repeatMode: queue.repeatMode)
-        startCurrent(fade: false)
+        startCurrent(fade: false, from: positionSec)
     }
 
     func toggle() {
@@ -99,6 +109,16 @@ final class PlayerModel {
 
     func resume() {
         guard current != nil else { return }
+        // A track that failed to load has no item left to resume; play means
+        // "try it again".
+        guard decks.hasPlayableItem else {
+            startCurrent(fade: false)
+            return
+        }
+        session.activate()
+        // Play after the last track ended starts that track over, as a play
+        // button on a finished song does everywhere else.
+        if decks.hasReachedEnd { decks.seek(to: 0) }
         decks.resume()
         isPlaying = true
         pausedByInterruption = false
@@ -122,6 +142,7 @@ final class PlayerModel {
         current = nil
         positionSec = 0
         durationSec = nil
+        playbackError = nil
         nowPlaying.clear()
         statePublishTask?.cancel()
     }
@@ -161,14 +182,21 @@ final class PlayerModel {
 
     // MARK: - The actual track change
 
-    private func startCurrent(fade: Bool) {
+    private func startCurrent(fade: Bool, from startSec: Double = 0) {
         guard let item = queue.current, let asset = asset(for: item) else {
+            log.error("Nothing to play for \(self.queue.current?.id ?? "an empty queue", privacy: .public): no download and no server")
             stop()
             return
         }
         current = item
         durationSec = item.durationSec.map(Double.init)
-        positionSec = 0
+        positionSec = startSec
+        playbackError = nil
+        // Set before Now Playing is published: the lock screen reads the rate
+        // from it, and a rate of 0 drew a paused player for a track that was
+        // starting.
+        isPlaying = true
+        session.activate()
 
         if fade, crossfadeSeconds > 0 {
             decks.crossfade(to: asset, duration: crossfadeSeconds)
@@ -176,10 +204,9 @@ final class PlayerModel {
             pendingCrossfade = nil
             isCrossfading = false
             crossfadeOutgoingEnded = false
-            decks.play(asset: asset)
+            decks.play(asset: asset, startAt: startSec)
             publishNowPlaying(for: item)
         }
-        isPlaying = true
 
         if let trackID = offline.heldTrackID(for: item) { offline.markPlayed(trackID) }
         refreshCommandAvailability()
@@ -194,6 +221,7 @@ final class PlayerModel {
     /// music and a spinner in a tunnel.
     private func asset(for item: CarItem) -> AVAsset? {
         if let trackID = offline.heldTrackID(for: item), let local = offline.localURL(for: trackID) {
+            log.info("\(item.id, privacy: .public) plays from its download")
             return AVURLAsset(url: local)
         }
         guard let path = item.streamURL,
@@ -243,6 +271,7 @@ final class PlayerModel {
     /// request per second.
     private func publishStateToServer() {
         guard let client, let current else { return }
+        lastStatePublish = .now
         statePublishTask?.cancel()
         let state = RemotePlaybackState(
             trackID: current.trackID ?? current.id,
@@ -264,6 +293,16 @@ final class PlayerModel {
             guard let self else { return }
             self.positionSec = position
             if self.durationSec == nil { self.durationSec = self.decks.durationSec }
+
+            // Position while playing reaches the engine every 15 s
+            // (docs/internal/remote/CONTRACT.md). Publishing only on transport
+            // changes left Recently Played resuming from where the track
+            // started, not from where the listener got to.
+            if self.isPlaying,
+               let last = self.lastStatePublish,
+               last.duration(to: .now) >= .seconds(15) {
+                self.publishStateToServer()
+            }
 
             // Start the fade early enough that it ends as the track does.
             if self.crossfadeSeconds > 0,
@@ -323,9 +362,11 @@ final class PlayerModel {
             }
         }
         decks.onPlaybackFailed = { [weak self] error in
+            guard let self else { return }
             let detail = error?.localizedDescription ?? "no reason given"
-            self?.log.error("Playback failed: \(detail, privacy: .public)")
-            self?.pause()
+            self.log.error("Playback of \(self.current?.id ?? "?", privacy: .public) failed: \(detail, privacy: .public)")
+            self.playbackError = error?.localizedDescription ?? "This track could not be played."
+            self.pause()
         }
     }
 

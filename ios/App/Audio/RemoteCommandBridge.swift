@@ -7,66 +7,59 @@ import MediaPlayer
 /// Enabling and disabling commands is not cosmetic: head units and the lock
 /// screen decide which buttons to draw from what is enabled here, so a command
 /// left on that does nothing shows a button that does nothing.
+///
+/// Connected once for the life of the app. Unpairing leaves the targets in
+/// place: they act on the player, which simply has nothing to play, and a
+/// bridge that removed its targets on unpair stayed deaf after pairing again.
 @MainActor
 final class RemoteCommandBridge {
+    /// Every handler runs on the main actor, whichever queue MediaPlayer used
+    /// to deliver the command.
     struct Handlers {
-        var play: () -> Void
-        var pause: () -> Void
-        var toggle: () -> Void
-        var next: () -> Void
-        var previous: () -> Void
-        var seek: (Double) -> Void
-        var skipForward: (Double) -> Void
-        var skipBackward: (Double) -> Void
+        var play: @MainActor @Sendable () -> Void
+        var pause: @MainActor @Sendable () -> Void
+        var toggle: @MainActor @Sendable () -> Void
+        var next: @MainActor @Sendable () -> Void
+        var previous: @MainActor @Sendable () -> Void
+        var seek: @MainActor @Sendable (Double) -> Void
+        var skipForward: @MainActor @Sendable (Double) -> Void
+        var skipBackward: @MainActor @Sendable (Double) -> Void
     }
 
     private let center = MPRemoteCommandCenter.shared()
-    private var handlers: Handlers?
+    private var isConnected = false
 
     func connect(_ handlers: Handlers) {
-        self.handlers = handlers
+        guard !isConnected else { return }
+        isConnected = true
 
-        center.playCommand.addTarget { [weak self] _ in
-            self?.handlers?.play()
-            return .success
-        }
-        center.pauseCommand.addTarget { [weak self] _ in
-            self?.handlers?.pause()
-            return .success
-        }
-        center.togglePlayPauseCommand.addTarget { [weak self] _ in
-            self?.handlers?.toggle()
-            return .success
-        }
-        center.nextTrackCommand.addTarget { [weak self] _ in
-            self?.handlers?.next()
-            return .success
-        }
-        center.previousTrackCommand.addTarget { [weak self] _ in
-            self?.handlers?.previous()
-            return .success
-        }
-        center.changePlaybackPositionCommand.addTarget { [weak self] event in
-            guard let event = event as? MPChangePlaybackPositionCommandEvent else {
-                return .commandFailed
-            }
-            self?.handlers?.seek(event.positionTime)
-            return .success
+        Self.addTarget(center.playCommand) { _ in handlers.play() }
+        Self.addTarget(center.pauseCommand) { _ in handlers.pause() }
+        Self.addTarget(center.togglePlayPauseCommand) { _ in handlers.toggle() }
+        Self.addTarget(center.nextTrackCommand) { _ in handlers.next() }
+        Self.addTarget(center.previousTrackCommand) { _ in handlers.previous() }
+        Self.addTarget(
+            center.changePlaybackPositionCommand,
+            value: { ($0 as? MPChangePlaybackPositionCommandEvent)?.positionTime }
+        ) { position in
+            if let position { handlers.seek(position) }
         }
 
         // Podcasts want a 30-second jump; music wants track skips. Both are
         // offered and the model decides which is meaningful for what is playing.
         center.skipForwardCommand.preferredIntervals = [30]
         center.skipBackwardCommand.preferredIntervals = [15]
-        center.skipForwardCommand.addTarget { [weak self] event in
-            guard let event = event as? MPSkipIntervalCommandEvent else { return .commandFailed }
-            self?.handlers?.skipForward(event.interval)
-            return .success
+        Self.addTarget(
+            center.skipForwardCommand,
+            value: { ($0 as? MPSkipIntervalCommandEvent)?.interval }
+        ) { interval in
+            if let interval { handlers.skipForward(interval) }
         }
-        center.skipBackwardCommand.addTarget { [weak self] event in
-            guard let event = event as? MPSkipIntervalCommandEvent else { return .commandFailed }
-            self?.handlers?.skipBackward(event.interval)
-            return .success
+        Self.addTarget(
+            center.skipBackwardCommand,
+            value: { ($0 as? MPSkipIntervalCommandEvent)?.interval }
+        ) { interval in
+            if let interval { handlers.skipBackward(interval) }
         }
 
         center.playCommand.isEnabled = true
@@ -96,15 +89,26 @@ final class RemoteCommandBridge {
         center.skipBackwardCommand.isEnabled = isPodcast
     }
 
-    func disconnect() {
-        center.playCommand.removeTarget(nil)
-        center.pauseCommand.removeTarget(nil)
-        center.togglePlayPauseCommand.removeTarget(nil)
-        center.nextTrackCommand.removeTarget(nil)
-        center.previousTrackCommand.removeTarget(nil)
-        center.changePlaybackPositionCommand.removeTarget(nil)
-        center.skipForwardCommand.removeTarget(nil)
-        center.skipBackwardCommand.removeTarget(nil)
-        handlers = nil
+    /// Registers one command.
+    ///
+    /// `nonisolated` for the same reason as `NowPlayingPublisher.artwork(for:)`:
+    /// a handler closure written in this main-actor class would carry main-actor
+    /// isolation, and Swift 6 traps when MediaPlayer calls it from any other
+    /// queue. Here the closure has no isolation; it reads what it needs from
+    /// the event on the calling queue and then reaches the main actor itself.
+    nonisolated private static func addTarget(
+        _ command: MPRemoteCommand,
+        value: @escaping @Sendable (MPRemoteCommandEvent) -> Double? = { _ in nil },
+        perform: @escaping @MainActor @Sendable (Double?) -> Void
+    ) {
+        command.addTarget { event in
+            let argument = value(event)
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { perform(argument) }
+            } else {
+                Task { @MainActor in perform(argument) }
+            }
+            return .success
+        }
     }
 }

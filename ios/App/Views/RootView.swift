@@ -30,6 +30,26 @@ struct RootView: View {
     }
 }
 
+extension View {
+    /// Room at the bottom of a screen for the mini player floating over it.
+    ///
+    /// Every screen pushed onto the navigation stack needs it. A safe-area
+    /// inset on the stack itself does not reach the screens pushed onto it,
+    /// and only the browse list had padding, so Settings' last section sat
+    /// under the mini player.
+    func reservesMiniPlayerSpace() -> some View {
+        modifier(MiniPlayerSpace())
+    }
+}
+
+private struct MiniPlayerSpace: ViewModifier {
+    @Environment(PlayerModel.self) private var player
+
+    func body(content: Content) -> some View {
+        content.safeAreaPadding(.bottom, player.current == nil ? 0 : 72)
+    }
+}
+
 /// The strip above the tab bar. Tapping it opens the full player.
 struct MiniPlayerBar: View {
     @Environment(PlayerModel.self) private var player
@@ -41,10 +61,17 @@ struct MiniPlayerBar: View {
                 Text(player.current?.title ?? "")
                     .font(.subheadline.weight(.medium))
                     .lineLimit(1)
-                Text(player.current?.artist ?? "")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                if let error = player.playbackError {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .lineLimit(1)
+                } else {
+                    Text(player.current?.artist ?? "")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
             Spacer(minLength: 0)
 
