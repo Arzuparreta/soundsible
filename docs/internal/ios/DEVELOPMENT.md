@@ -166,7 +166,12 @@ through LocalDevVPN. Setting it up on iOS 27 took several detours:
   fixed in place: sign the patched IPA with `plumesign sign … -o <out.ipa>`
   and install it with `pymobiledevice3 apps install <out.ipa>`, which keeps
   its data. The first launch afterwards still runs the passes once, so set
-  the anisette server and the certificate up again that one time. SideStore's
+  the anisette server and the certificate up again that one time. Its
+  database also moves into the shared container then, so SideStore forgets
+  its sources and the apps it installed (the apps stay on the phone): add the
+  source again and install each app from it, which updates the copy already
+  there and keeps its data. Certificate Management lists certificates only
+  after signing in. SideStore's
   `main` branch reads the groups from the entitlements instead, so releases
   after 0.7.0-alpha should not need this.
 * **Pairing file:** SideStore on iOS 26.4+ needs a *Remote Pairing* file, not
