@@ -82,7 +82,16 @@ async function installClassicMocks(page: Page) {
   let devTraces = true;
   const savedWorks: ReturnType<typeof workB5>[] = [];
   const playlists: { id: string; name: string; description: string; items: { item_id: string; work_id: string; title: string }[] }[] = [];
-  const library = () => ({ works: savedWorks, recordings: [], composers: [], performers: [], playlists, history: [] });
+  // Every kind the engine keeps, so a save's answer carries what was saved.
+  const savedOther: Record<'recording' | 'composer' | 'performer', { id: string }[]> = { recording: [], composer: [], performer: [] };
+  const library = () => ({
+    works: savedWorks,
+    recordings: savedOther.recording,
+    composers: savedOther.composer,
+    performers: savedOther.performer,
+    playlists,
+    history: [],
+  });
   const traces = [
     {
       trace_id: 'tr:demo-1',
@@ -294,6 +303,11 @@ async function installClassicMocks(page: Page) {
       const body = req.postDataJSON() as { kind: string; item?: ReturnType<typeof workB5>; id?: string };
       if (body.kind === 'work' && req.method() === 'POST' && body.item) savedWorks.unshift(body.item);
       if (body.kind === 'work' && req.method() === 'DELETE') savedWorks.splice(savedWorks.findIndex((w) => w.id === body.id), 1);
+      if (body.kind in savedOther) {
+        const list = savedOther[body.kind as keyof typeof savedOther];
+        if (req.method() === 'POST' && body.item) list.unshift(body.item);
+        if (req.method() === 'DELETE') list.splice(list.findIndex((entry) => entry.id === body.id), 1);
+      }
       return route.fulfill({ json: { status: 'ok', library: library() } });
     }
     if (path === '/api/classic/library/playlists' && req.method() === 'POST') {
