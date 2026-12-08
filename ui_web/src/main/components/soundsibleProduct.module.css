@@ -1,0 +1,24 @@
+/* DJ is the exceptional shell state, so it labels the artwork instead of
+   becoming another fixed-width transport control. NORMAL remains explicit in
+   the player surface, where the mode can actually be changed. */
+.coverModeBadge {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 17px;
+  padding: 0 5px;
+  color: var(--ink-on-accent);
+  font-size: 9px;
+  font-weight: var(--fw-bold);
+  line-height: 1;
+  letter-spacing: 0.08em;
+  background: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--ink-on-accent) 28%, transparent);
+  border-radius: var(--radius-full);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.34);
+  pointer-events: none;
+}

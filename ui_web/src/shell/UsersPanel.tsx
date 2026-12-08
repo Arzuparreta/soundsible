@@ -1,5 +1,5 @@
 import { SkeletonSurfaceRows } from '../design/SkeletonSurfaceRows';
-import { EmptyState } from './EmptyState';
+import { LoadFailed } from './EmptyState';
 import { For, Show, createResource, createSignal, onCleanup } from 'solid-js';
 import Button from '../design/Button';
 import { confirmDialog } from '../lib/confirm';
@@ -162,7 +162,7 @@ export function UsersPanel(props: { account?: () => User | null; current?: () =>
         </Show>
 
         <Show when={!list.loading} fallback={<SkeletonSurfaceRows coverClass={styles.avatar} class={styles.list} rowClass={styles.row} count={3} variant="user" />}>
-        <Show when={!list.error} fallback={<EmptyState tone="danger">{t('common.loadFailed')} <Button variant="secondary" onClick={() => void refetch()}>{t('common.retry')}</Button></EmptyState>}>
+        <Show when={!list.error} fallback={<LoadFailed onRetry={() => void refetch()} />}>
         <ul class={styles.list}>
           <For each={list() ?? []}>
             {(person) => (

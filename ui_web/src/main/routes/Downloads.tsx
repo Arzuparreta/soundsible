@@ -1,9 +1,8 @@
 import { NoCollectionMatches, createCollectionSearch } from '../components/CollectionSearch';
-import Button from '../components/Button';
 import { A } from '@solidjs/router';
 import button from '../../design/Button.module.css';
 import { ViewHeader } from '../../shell/ViewHeader';
-import { EmptyState } from '../../shell/EmptyState';
+import { EmptyState, LoadFailed } from '../../shell/EmptyState';
 import { CollectionRows, WHOLE_LIST_ROWS } from '../../shell/CollectionView';
 import { TrashIcon } from '../../design/icons';
 import { createMemo, createSignal, For, Show, onMount } from 'solid-js';
@@ -66,9 +65,7 @@ export default function Downloads() {
 
       <PrimaryScroll class={styles.scroll}>
         <Show when={failed()}>
-          <EmptyState compact tone="danger">
-            {t('common.loadFailed')} <Button variant="secondary" onClick={() => void load()}>{t('common.retry')}</Button>
-          </EmptyState>
+          <LoadFailed compact onRetry={() => void load()} />
         </Show>
 
         <Show

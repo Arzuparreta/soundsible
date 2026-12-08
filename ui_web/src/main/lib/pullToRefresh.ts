@@ -1,4 +1,4 @@
-import { createTouchMoveLease } from './touchMoveLease';
+import { createTouchMoveLease } from '../../lib/touchMoveLease';
 
 const ACTIVATION_SLOP = 8;
 /** How far the finger travels for each pixel the list gives: the pull drags

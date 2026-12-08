@@ -1,5 +1,5 @@
 import { CollectionToolbar } from '../components/CollectionToolbar';
-import Button from '../components/Button';
+import Button from '../../design/Button';
 import { liveRoomSearchFields } from '../../lib/librarySearch';
 import { NoCollectionMatches, createCollectionSearch } from '../components/CollectionSearch';
 import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js';

@@ -31,4 +31,8 @@ export const stageText = {
   artist: styles.artist,
   album: styles.album,
   separator: styles.bylineSeparator,
+  /** The save action, which the desktop lyrics stage drops when narrow. */
+  collectionAction: styles.collectionAction,
+  /** Wraps the favourite action, which the desktop lyrics stage shows from 460px. */
+  favouriteAction: styles.favouriteAction,
 };

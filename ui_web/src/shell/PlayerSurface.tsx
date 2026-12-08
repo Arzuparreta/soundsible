@@ -31,7 +31,7 @@ import { PlayerMiniHeader } from './PlayerMiniHeader';
 import { ProgressRing } from '../design/ProgressRing';
 import { pageVisible } from '../lib/pageVisibility';
 import type { NowPlayingMobilePanel } from './NowPlaying';
-import { deferredComponent } from '../lib/deferredComponent';
+import { deferredPlayerView } from './deferredPlayerView';
 import { recoverNowPlaying } from './nowPlayingRecovery';
 import {
   ShellProvider,
@@ -52,10 +52,9 @@ function mergePlayerConfig(
   return merged;
 }
 
-const NowPlaying = deferredComponent<Parameters<typeof import('./NowPlaying').NowPlaying>[0]>(
+const NowPlaying = deferredPlayerView<Parameters<typeof import('./NowPlaying').NowPlaying>[0]>(
   async () => ({ default: (await import('./NowPlaying')).NowPlaying }),
   async () => ({ default: await recoverNowPlaying() }),
-  styles.autoLoading,
 );
 
 /* Controls that own the touch themselves. Plain buttons are deliberately absent:
@@ -552,7 +551,7 @@ export function PlayerSurface() {
             >
               <PlayerMiniHeader mode={auto() ? 'auto' : 'now-playing'} onBack={closeCompactLyrics} />
               <div class={styles.compactLyricsBody}>
-                {/* deferredComponent handles chunk fetch; Suspense covers async lookup. */}
+                {/* deferredPlayerView handles chunk fetch; Suspense covers async lookup. */}
                 <Suspense fallback={
                   <div class={styles.autoLoading}>
                     <ProgressRing size={22} label={aux().loadingLabel()} />

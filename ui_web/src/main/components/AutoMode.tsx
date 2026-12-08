@@ -377,5 +377,3 @@ export function AutoMode(props: {
     </div>
   );
 }
-
-export { titleFit } from '../../lib/titleFit';

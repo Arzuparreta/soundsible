@@ -296,5 +296,3 @@ export function createScrobbling(opts: {
     setLastfmApp, removeLastfmApp, toggle, retry, disconnect,
   };
 }
-
-export type ScrobblingController = ReturnType<typeof createScrobbling>;

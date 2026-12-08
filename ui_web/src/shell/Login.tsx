@@ -1,4 +1,4 @@
-import { Show, createSignal, type ParentProps } from 'solid-js';
+import { Show, createSignal, splitProps, type JSX, type ParentProps } from 'solid-js';
 import Button from '../design/Button';
 import { BrandIcon } from './BrandIcon';
 import { t } from '../lib/i18n';
@@ -57,22 +57,18 @@ export default function Login(props: ParentProps<{ authenticate?: typeof perform
 
   return (
     <SessionScreen title={props.brand?.name() ?? t('login.title')} description={t('login.blurb')} iconSrc={props.brand?.iconSrc}>
-        <form class={styles.form} onSubmit={submit}>
-          <div class={styles.field}>
-            <label class={styles.label} for="login-username">
-              {t('login.username')}
-            </label>
-            <input
+        <SessionForm onSubmit={submit}>
+          <SessionField label={t('login.username')}>
+            <SessionInput
               id="login-username"
               name="username"
-              class={styles.input}
               type="text"
               autocomplete="username"
               autocapitalize="none"
               spellcheck={false}
               required
             />
-          </div>
+          </SessionField>
 
           <div class={styles.field}>
             <label class={styles.label} for="login-password">
@@ -101,16 +97,12 @@ export default function Login(props: ParentProps<{ authenticate?: typeof perform
             </div>
           </div>
 
-          <Show when={error()}>
-            <p class={styles.error} role="alert">
-              {error()}
-            </p>
-          </Show>
+          <SessionError message={error()} />
 
           <Button class={styles.submit} type="submit" disabled={busy()}>
             {busy() ? t('login.signingIn') : t('login.signIn')}
           </Button>
-        </form>
+        </SessionForm>
         {props.children}
     </SessionScreen>
   );
@@ -135,5 +127,44 @@ export function SessionScreen(props: ParentProps<{ title: string; description?: 
         {props.children}
       </div>
     </div>
+  );
+}
+
+/*
+ * The parts of the sign-in form, for every screen that asks for an account, a
+ * station or a pairing code, so they all read and behave as one form.
+ */
+
+/** A column of fields and buttons with the form's spacing. */
+export function SessionForm(props: JSX.FormHTMLAttributes<HTMLFormElement>) {
+  const [local, rest] = splitProps(props, ['class']);
+  return <form {...rest} class={local.class ? `${styles.form} ${local.class}` : styles.form} />;
+}
+
+/** A labelled field: the label wraps its control. */
+export function SessionField(props: ParentProps<{ label: string }>) {
+  return (
+    <label class={styles.field}>
+      <span class={styles.label}>{props.label}</span>
+      {props.children}
+    </label>
+  );
+}
+
+export function SessionInput(props: JSX.InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...props} class={styles.input} />;
+}
+
+/** A line under the fields that explains them. */
+export function SessionHint(props: ParentProps) {
+  return <p class={styles.blurb}>{props.children}</p>;
+}
+
+/** What went wrong, announced; nothing while there is no message. */
+export function SessionError(props: { message: string | null | undefined | false }) {
+  return (
+    <Show when={props.message}>
+      {(message) => <p class={styles.error} role="alert">{message()}</p>}
+    </Show>
   );
 }

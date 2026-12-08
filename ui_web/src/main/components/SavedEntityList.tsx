@@ -10,7 +10,7 @@ import { Rail, railLayout } from '../../design/Rail';
 import { Section, sectionLayout, SkeletonSection } from '../../design/Section';
 import { mediaCard, MediaCardContent } from '../../design/MediaCard';
 import { MoreIcon, PinIcon } from '../../design/icons';
-import Button from './Button';
+import Button from '../../design/Button';
 import styles from './SavedEntities.module.css';
 
 export interface SavedEntitiesProps {

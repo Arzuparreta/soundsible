@@ -1,12 +1,8 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from 'solid-js';
-import type { PodcastSearchResult, PodcastShowInfo, PodcastSubscription } from '../../types/podcast';
+import type { PodcastSearchResult, PodcastSubscription } from '../../types/podcast';
 import { request } from '../../lib/http';
 import { filterLocalCollection, normalizeLibraryQuery, podcastShowSearchFields } from '../../lib/librarySearch';
 import { podcastRecommendations, type RawPodcastRow } from './podcastRecommendations';
-
-export function podcastShowInfo(row: PodcastSearchResult): PodcastShowInfo {
-  return { title: row.title, author: row.author, rss_url: row.feed_url, image_url: row.image_url, itunes_collection_id: row.itunes_collection_id };
-}
 
 type PodcastMatch = { show: PodcastSearchResult; subscription?: PodcastSubscription };
 

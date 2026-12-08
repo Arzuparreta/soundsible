@@ -5,6 +5,7 @@ import PasswordFields from './PasswordFields';
 import { t } from '../lib/i18n';
 import { invites } from '../lib/session';
 import { AccessibilityButton } from './AccessibilityButton';
+import { SessionError, SessionField, SessionForm, SessionInput } from './Login';
 import type { ShellBrandConfig } from './productConfig';
 import styles from './Login.module.css';
 
@@ -64,14 +65,10 @@ export default function Invite(props: { token: string; brand?: ShellBrandConfig;
         </div>
 
         <Show when={preview()?.valid}>
-          <form class={styles.form} onSubmit={submit}>
-            <div class={styles.field}>
-              <label class={styles.label} for="invite-username">
-                {t('invite.username')}
-              </label>
-              <input
+          <SessionForm onSubmit={submit}>
+            <SessionField label={t('invite.username')}>
+              <SessionInput
                 id="invite-username"
-                class={styles.input}
                 type="text"
                 autocomplete="username"
                 autocapitalize="none"
@@ -80,23 +77,19 @@ export default function Invite(props: { token: string; brand?: ShellBrandConfig;
                 onInput={(e) => setUsername(e.currentTarget.value)}
                 required
               />
-            </div>
+            </SessionField>
 
             <PasswordFields onChange={setPassword} newLabel={t('invite.password')} />
             <Show when={password() === null && !busy()}>
               <span class={styles.hint}>{t('invite.passwordHint')}</span>
             </Show>
 
-            <Show when={error()}>
-              <p class={styles.error} role="alert">
-                {error()}
-              </p>
-            </Show>
+            <SessionError message={error()} />
 
             <Button class={styles.submit} type="submit" disabled={busy() || !password()}>
               {busy() ? t('invite.creating') : t('invite.create')}
             </Button>
-          </form>
+          </SessionForm>
         </Show>
       </div>
     </div>

@@ -1,5 +1,4 @@
 import { splitProps, type JSX, type ParentProps } from 'solid-js';
-import { TextControl } from './Control';
 import styles from './Stack.module.css';
 
 export type LayoutGap = '2xs' | 'xs' | 'sm' | 'md' | 'lg';
@@ -68,10 +67,4 @@ export function SurfaceCard(
     local.class ?? '',
   ].filter(Boolean).join(' ');
   return <div {...rest} class={cls()}>{local.children}</div>;
-}
-
-/** Single-line text field composing TextControl with inset background and hairline tokens. */
-export function TextField(props: Omit<JSX.InputHTMLAttributes<HTMLInputElement>, 'type'>) {
-  const [local, rest] = splitProps(props, ['class']);
-  return <TextControl {...rest} class={[styles.textField, local.class].filter(Boolean).join(' ')} />;
 }

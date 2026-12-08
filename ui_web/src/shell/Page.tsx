@@ -2,9 +2,6 @@ import { onMount, splitProps, type JSX, type ParentProps } from 'solid-js';
 import { registerPrimaryScroll } from '../lib/scrollHistory';
 import styles from './Page.module.css';
 
-/** `body`: the gutter and section spacing of a page made of Sections, for a `PrimaryScroll` under a header. */
-export const pageLayout = styles;
-
 /**
  * The page frame every route of every product uses. Two parts, always
  * together:

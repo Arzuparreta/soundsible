@@ -570,9 +570,9 @@ function PlayerTrackListRow(props: {
           <ArtworkSurface class={styles.cover} seed={props.entry.id} src={props.entry.cover} aria-hidden="true" />
           <span class={styles.meta}>
             <span class={styles.title}>{props.entry.title}</span>
-            {config.player.renderQueueEntrySubtitle
-              ? config.player.renderQueueEntrySubtitle(props.entry)
-              : <span class={styles.artist}>{props.entry.artist}</span>}
+            <span class={styles.artist}>
+              {config.player.renderQueueEntrySubtitle?.(props.entry) ?? props.entry.artist}
+            </span>
           </span>
         </div>
         <Show when={props.entry.menu || props.entry.onMove || props.entry.onCarry}>

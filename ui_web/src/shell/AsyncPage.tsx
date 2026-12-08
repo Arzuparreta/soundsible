@@ -53,13 +53,13 @@ export function asyncPage(load: () => Promise<{ default: Component }>, title: ()
     return <Show when={page()} keyed fallback={
       <PageView>
         <ViewHeader title={title()} />
-        <Show when={!failure()} fallback={<EmptyState tone="danger">
-          <Show when={failure() === 'reload'} fallback={<>
-            {t('common.loadFailed')} <Button variant="secondary" onClick={retry}>{t('common.retry')}</Button>
-          </>}>
-            {t('common.updatedPage')} <Button variant="secondary" onClick={() => window.location.reload()}>{t('common.reload')}</Button>
+        <Show when={!failure()} fallback={
+          <Show when={failure() === 'reload'} fallback={<LoadFailed onRetry={retry} />}>
+            <EmptyState tone="danger">
+              {t('common.updatedPage')} <Button variant="secondary" onClick={() => window.location.reload()}>{t('common.reload')}</Button>
+            </EmptyState>
           </Show>
-        </EmptyState>}>
+        }>
           <div class="route-loading" role="status">{t('common.loading')}</div>
         </Show>
       </PageView>

@@ -7,7 +7,7 @@ import { t } from '../../lib/i18n';
 import { trackMusic } from '../../lib/musicNavigation';
 import { hasPlayerFeature, supportsDestination } from '../../lib/playerPlatform';
 import type { ShellProductConfig } from '../../shell/productConfig';
-import omniStyles from '../../shell/OmniBar.module.css';
+import styles from './soundsibleProduct.module.css';
 import { ArtistLinks } from './MusicLinks';
 import { PodcastSkipIcon } from './PodcastSkipIcon';
 import { soundsibleNavigationConfig } from './primaryNavigation';
@@ -65,7 +65,7 @@ export const soundsibleProductConfig: ShellProductConfig = {
     },
     renderCoverBadge: () => (
       <Show when={player().autoMode.active}>
-        <span class={omniStyles.coverModeBadge} data-omni-mode-badge="" aria-hidden="true">DJ</span>
+        <span class={styles.coverModeBadge} data-omni-mode-badge="" aria-hidden="true">DJ</span>
       </Show>
     ),
     renderMiniSubtitle: (track, { mobile }) => {

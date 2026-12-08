@@ -55,7 +55,7 @@ vi.mock('../../shell/PlayerStage', () => ({ PlayerStage: (props: { mode: string;
   <div data-testid="shared-stage" data-mode={props.mode}>{state.playback.currentTrack ? null : props.empty as never}</div>
 ) }));
 
-import { AutoMode, titleFit } from './AutoMode';
+import { AutoMode } from './AutoMode';
 import { djErrand, endDjErrand } from '../../lib/djErrand';
 import { setPlayerCompact } from '../../lib/playerDock';
 
@@ -431,11 +431,6 @@ describe('AutoMode workspace', () => {
     const chip = screen.getByRole('status');
     fireEvent.click(within(chip).getByRole('button', { name: 'autoMode.route.useAsSource' }));
     expect(actions.useAutoTrackAsSource).toHaveBeenCalledWith(expect.objectContaining({ id: 'next' }));
-  });
-
-  it('keeps exact title-fit tiers exported for Stage', () => {
-    expect(titleFit('Redbone')).toBe('lg');
-    expect(titleFit('Ain’t No Mountain High Enough')).toBe('md');
   });
 });
 
