@@ -147,9 +147,28 @@ running it again worked.
 A free Apple ID signs for seven days. SideStore renews on the phone itself,
 through LocalDevVPN. Setting it up on iOS 27 took several detours:
 
-* **Install:** `plumesign sign -p SideStore.ipa --apple-id --register-and-install`
+* **Install:** patch `ALTAppGroups` first (below), then
+  `plumesign sign -p SideStore.ipa --apple-id --register-and-install`
   (SideStore's GitHub releases). The GUI installers (iloader, Impactor) need a
   desktop session; this machine usually has none.
+* **`ALTAppGroups` must name the signed app group.** `plumesign` renames the
+  app group entitlement to `group.com.SideStore.SideStore.<team>` but leaves
+  `ALTAppGroups` in `Info.plist` as `group.com.SideStore.SideStore`.
+  SideStore 0.7.0-alpha looks its shared container up through that key, gets
+  none, and on every launch reruns its maintenance passes: it signs out, drops
+  the certificate's private key, deactivates it and resets the anisette
+  settings. Its console log (`/Documents/ConsoleLogs` in SideStore's
+  container) shows `reconcileSelfReinstallation: Failed to get App Group
+  container.` followed by `Clearing all Keychain items`. Before signing, set
+  `ALTAppGroups` in `Payload/SideStore.app/Info.plist` and in
+  `PlugIns/AltWidgetExtension.appex/Info.plist` to
+  `["group.com.SideStore.SideStore.<team>"]`. An installed SideStore can be
+  fixed in place: sign the patched IPA with `plumesign sign … -o <out.ipa>`
+  and install it with `pymobiledevice3 apps install <out.ipa>`, which keeps
+  its data. The first launch afterwards still runs the passes once, so set
+  the anisette server and the certificate up again that one time. SideStore's
+  `main` branch reads the groups from the entitlements instead, so releases
+  after 0.7.0-alpha should not need this.
 * **Pairing file:** SideStore on iOS 26.4+ needs a *Remote Pairing* file, not
   the lockdown pairing record most tools write. With the old one, installs fail
   with "utun is present but no ipsec/IKEv2 interface found". Generate it with
@@ -175,11 +194,13 @@ through LocalDevVPN. Setting it up on iOS 27 took several detours:
   `plumesign` installed. Instead give SideStore the same certificate: in
   **Certificate Management**, long-press the account's certificate,
   **Add pKey (.der)**, pick a copy of `~/.config/PlumeImpactor/keys/<team>/key.pem`
-  put in SideStore's Documents, then swipe right → **Activate**, then sign in.
-  Delete the key file from the phone afterwards.
-* **When SideStore signs itself out** — any failed sign-in without a saved
-  password does — it also deactivates the certificate, and the next sign-in
-  offers to revoke again. Re-activate it in Certificate Management first.
+  put in SideStore's Documents as `key.pem`, then swipe right → **Activate**,
+  then sign in. The maintainer keeps that copy on the phone so the key can be
+  added again without the computer; leave it there.
+* **When SideStore signs itself out** it also deactivates the certificate,
+  and the next sign-in offers to revoke again. Re-activate it in Certificate
+  Management first. If it happens on every launch, `ALTAppGroups` is wrong
+  (above).
 
 SideStore counts against the free account's limit of three signed apps, as
 does Soundsible. A third app (WebDriverAgent, say) would use the last slot.
