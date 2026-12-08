@@ -49,6 +49,8 @@ final class PlayerModel {
     /// actually stopped.
     private var pausedByInterruption = false
     private var statePublishTask: Task<Void, Never>?
+    /// When the engine last heard where playback is.
+    private var lastStatePublish: ContinuousClock.Instant?
     private var pendingCrossfade: CarItem?
     private var crossfadeOutgoingEnded = false
 
@@ -269,6 +271,7 @@ final class PlayerModel {
     /// request per second.
     private func publishStateToServer() {
         guard let client, let current else { return }
+        lastStatePublish = .now
         statePublishTask?.cancel()
         let state = RemotePlaybackState(
             trackID: current.trackID ?? current.id,
@@ -290,6 +293,16 @@ final class PlayerModel {
             guard let self else { return }
             self.positionSec = position
             if self.durationSec == nil { self.durationSec = self.decks.durationSec }
+
+            // Position while playing reaches the engine every 15 s
+            // (docs/internal/remote/CONTRACT.md). Publishing only on transport
+            // changes left Recently Played resuming from where the track
+            // started, not from where the listener got to.
+            if self.isPlaying,
+               let last = self.lastStatePublish,
+               last.duration(to: .now) >= .seconds(15) {
+                self.publishStateToServer()
+            }
 
             // Start the fade early enough that it ends as the track does.
             if self.crossfadeSeconds > 0,
