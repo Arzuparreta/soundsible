@@ -9,7 +9,7 @@ import sqlite3
 import threading
 import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 from shared.classic.parser import (
     extract_catalogue_numbers,
@@ -25,6 +25,19 @@ from shared.runtime import get_data_dir
 from shared.text_utils import collapse_text, fold_text, match_tokens
 
 logger = logging.getLogger(__name__)
+
+# Stamped on every audio match the resolver finds on its own. A cached match
+# without the current stamp was decided by an earlier matcher and is found
+# again; a source the listener chose (a whole-work video, movement by movement,
+# "unavailable") stays theirs whatever the version.
+AUDIO_MATCH_VERSION = 1
+_AUTOMATIC_SOURCES = frozenset({"release_album", "alternate_release", "abstained"})
+
+
+def audio_match_is_current(payload: dict[str, Any]) -> bool:
+    if payload.get("source_kind") not in _AUTOMATIC_SOURCES:
+        return True
+    return payload.get("match_version") == AUDIO_MATCH_VERSION
 
 CATALOGUE_DB_FILENAME = "classic_catalogue.db"
 _MBID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
@@ -128,6 +141,33 @@ class ClassicCatalogueStore(SQLiteFile):
     def _prepare(self, conn: sqlite3.Connection) -> None:
         self._init_schema(conn)
         self._ensure_seeded(conn)
+        self._forget_stale_identifications(conn)
+
+    def _forget_stale_identifications(self, conn: sqlite3.Connection) -> None:
+        """Drop what an older identification derived: interpretations and movements read off releases.
+
+        Both were decided track by track by :mod:`shared.classic.identification`;
+        when it changes, they are computed again on the next visit instead of
+        keeping a decision the current rules would not make.
+        """
+        from shared.classic.identification import IDENTIFICATION_VERSION
+
+        row = conn.execute(
+            "SELECT value FROM catalogue_meta WHERE key = 'identification_version'"
+        ).fetchone()
+        if row and row["value"] == str(IDENTIFICATION_VERSION):
+            return
+        with conn:
+            conn.execute("DELETE FROM interpretations_cache")
+            conn.execute(
+                "UPDATE works SET movements_json = '[]', movements_source = '', updated_at = ? "
+                "WHERE movements_source = 'recordings'",
+                (time.time(),),
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO catalogue_meta (key, value) VALUES ('identification_version', ?)",
+                (str(IDENTIFICATION_VERSION),),
+            )
 
     def _init_schema(self, conn: sqlite3.Connection) -> None:
         conn.executescript(
@@ -410,6 +450,69 @@ class ClassicCatalogueStore(SQLiteFile):
         if composer is not None:
             work["composer"] = composer
         return work
+
+    def row_to_work(self, row: sqlite3.Row) -> dict[str, Any]:
+        """A work row as a work, without its composer."""
+        return self._row_to_work(row)
+
+    def all_composers(self) -> list[dict[str, Any]]:
+        with self._get_connection() as conn:
+            rows = conn.execute("SELECT * FROM composers").fetchall()
+        return [self._row_to_composer(r) for r in rows]
+
+    def catalogue_system_owners(self) -> dict[str, frozenset[str]]:
+        """Each catalogue system (``bwv``, ``k``, ``hob``) and the composers whose works it numbers."""
+        owners: dict[str, set[str]] = {}
+        with self._get_connection() as conn:
+            rows = conn.execute("SELECT composer_id, catalogue_keys FROM works WHERE catalogue_keys != ''").fetchall()
+        for row in rows:
+            for key in str(row["catalogue_keys"]).split():
+                owners.setdefault(key.split(":", 1)[0], set()).add(row["composer_id"])
+        return {system: frozenset(ids) for system, ids in owners.items()}
+
+    def identification_rows(
+        self,
+        *,
+        composer_ids: Iterable[str] = (),
+        title_names: Iterable[str] = (),
+        catalogue_keys: Iterable[str] = (),
+        phrases: Iterable[str] = (),
+        forms: Iterable[str] = (),
+        mbid: str = "",
+        cap: int = 6000,
+    ) -> list[sqlite3.Row]:
+        """Every work an identification has to tell apart, unordered.
+
+        Unlike search, popularity never decides which works are considered:
+        the works of the composers a track names (and works whose title names
+        them), or, with no composer, works sharing its catalogue number,
+        nickname or form.
+        """
+        clauses: list[str] = []
+        params: list[Any] = []
+        ids = list(composer_ids)
+        if ids:
+            clauses.append(f"composer_id IN ({','.join('?' for _ in ids)})")
+            params += ids
+        for name in title_names:
+            clauses.append("(LOWER(title) LIKE ? OR LOWER(title_original) LIKE ?)")
+            params += [f"%{name}%", f"%{name}%"]
+        for key in catalogue_keys:
+            clauses.append("((' ' || catalogue_keys || ' ') LIKE ? OR (' ' || catalogue_keys || ' ') LIKE ?)")
+            params += [f"% {key} %", f"% {key}:%"]
+        for phrase in [*phrases, *forms]:
+            clauses.append("search_text LIKE ?")
+            params.append(f"%{phrase}%")
+        if mbid:
+            clauses.append("mbid = ?")
+            params.append(mbid)
+        if not clauses:
+            return []
+        with self._get_connection() as conn:
+            return conn.execute(
+                f"SELECT * FROM works WHERE {' OR '.join(clauses)} LIMIT ?",
+                [*params, cap],
+            ).fetchall()
 
     def list_epochs(self) -> list[str]:
         """Periods that have at least one composer, in historical order."""
@@ -1144,9 +1247,10 @@ class ClassicCatalogueStore(SQLiteFile):
         if not row:
             return None
         try:
-            return json.loads(row["payload_json"])
+            payload = json.loads(row["payload_json"])
         except ValueError:
             return None
+        return payload if audio_match_is_current(payload) else None
 
     def get_recording_statuses(self, recording_ids: list[str]) -> dict[str, dict[str, Any]]:
         if not recording_ids:
@@ -1167,6 +1271,8 @@ class ClassicCatalogueStore(SQLiteFile):
                 payload = json.loads(r["payload_json"])
             except ValueError:
                 payload = {}
+            if not audio_match_is_current(payload):
+                continue
             out[rid] = {
                 "status": r["status"],
                 "source_kind": payload.get("source_kind"),

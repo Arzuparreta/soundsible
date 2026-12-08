@@ -32,7 +32,6 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import Future, ThreadPoolExecutor
-from difflib import SequenceMatcher
 from functools import partial
 from statistics import median
 from typing import Any, Callable, Dict, Optional
@@ -47,7 +46,26 @@ from shared.main.lyrics_formats import (
     parse_yrc,
     strip_netease_lrc_credits,
 )
-from shared.music_identity import canonical_music_identity, fold_music_text
+from shared.identification import (
+    Agreement,
+    Comparison,
+    DurationTolerance,
+    Scale,
+    compare_all,
+    compare_credits,
+    compare_duration,
+    compare_words,
+    decide,
+    level,
+)
+from shared.music_identity import (
+    artist_name_words,
+    canonical_music_identity,
+    fold_music_text,
+    plain_words,
+    song_title_words,
+    version_markers,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -70,8 +88,6 @@ _LRCLIB_TIMEOUT_SEC = 8.0
 _DEEZER_TIMEOUT_SEC = 1.25
 _MIN_FALLBACK_BUDGET_SEC = 1.0
 _MIN_NETEASE_FALLBACK_BUDGET_SEC = 2.0
-_MIN_MATCH_SCORE = 0.72
-_MIN_TITLE_SCORE = 0.68
 # "Busy, ask again in a moment" answers, retried while the budget allows.
 _LRCLIB_RETRY_STATUSES = frozenset({429, 503})
 _LRCLIB_DEFAULT_RETRY_SEC = 1.0
@@ -106,11 +122,6 @@ _RICH_LRC_RED_SOURCES = frozenset({RICH_LRC_RED_SOURCE, RICH_LRC_RED_AI_SOURCE})
 _LRC_RED_TIMEOUT_SEC = 3.0
 _NETEASE_TIMEOUT_SEC = 2.5
 _LYRICSPLUS_TIMEOUT_SEC = 3.5
-# The screen the provider comparison applied before counting a candidate as
-# the same song: stricter than LRCLIB's score, because loose full-text search
-# also returns other songs and other versions.
-_LRC_RED_MIN_TITLE = 0.80
-_LRC_RED_MIN_ARTIST = 0.72
 _LYRICSPLUS_MIN_JACCARD = 0.60
 _LRC_RED_ENRICH_MIN_JACCARD = 0.50
 _ISRC_RE = re.compile(r"^[A-Z0-9]{12}$")
@@ -118,63 +129,25 @@ _ISRC_RE = re.compile(r"^[A-Z0-9]{12}$")
 _LOOKUP_WORKERS = 2
 _ENRICH_WORKERS = 2
 
-_VERSION_TOKENS = {
-    "acoustic",
-    "acustico",
-    "demo",
-    "instrumental",
-    "karaoke",
-    "live",
-    "mix",
-    "remix",
-    "remaster",
-    "remastered",
-}
-
-
 def _canonical_metadata(artist: str, title: str) -> tuple[str, str]:
     identity = canonical_music_identity(artist, title, channel=artist)
     return identity.artist, identity.title
 
 
-def _version_tokens(value: Any) -> set[str]:
-    return set(fold_music_text(value).split()) & _VERSION_TOKENS
+def _title_dimensions(title: Any, candidate_title: Any) -> dict[str, Agreement]:
+    """The song's title words, and whether both name the same version of it."""
+    found = {"title": compare_words(
+        plain_words(song_title_words(title)[0]), plain_words(song_title_words(candidate_title)[0]),
+    )}
+    if version_markers(title) != version_markers(candidate_title):
+        found["version"] = Agreement.CONFLICT
+    return found
 
 
-def _similarity(left: Any, right: Any) -> float:
-    a, b = fold_music_text(left), fold_music_text(right)
-    if not a or not b:
-        return 0.0
-    if a == b:
-        return 1.0
-    return SequenceMatcher(None, a, b).ratio()
-
-
-def _duration_score(expected: Optional[int], candidate: Any) -> float:
-    if not expected or candidate is None:
-        return 0.6
-    try:
-        diff = abs(float(candidate) - float(expected))
-    except (TypeError, ValueError):
-        return 0.0
-    if diff <= 3:
-        return 1.0
-    if diff <= 8:
-        return 0.82
-    if diff <= 15:
-        return 0.55
-    if diff <= 30:
-        return 0.15
-    return 0.0
-
-
-def _candidate_score(
-    artist: str,
-    title: str,
-    album: Optional[str],
-    duration: Optional[int],
-    item: Dict[str, Any],
-) -> tuple[float, float]:
+def _row_dimensions(
+    artist: str, title: str, album: Optional[str], duration: Optional[int], item: Dict[str, Any],
+) -> dict[str, Agreement]:
+    """One LRCLIB or Deezer row against the recording, dimension by dimension."""
     candidate_title = item.get("trackName") or item.get("title_short") or item.get("title")
     candidate_artist = item.get("artistName")
     if not candidate_artist and isinstance(item.get("artist"), dict):
@@ -182,24 +155,32 @@ def _candidate_score(
     candidate_album = item.get("albumName")
     if not candidate_album and isinstance(item.get("album"), dict):
         candidate_album = item["album"].get("title")
-
-    title_score = _similarity(title, candidate_title)
-    artist_score = _similarity(artist, candidate_artist)
-    album_score = _similarity(album, candidate_album) if album else 0.6
-    duration_score = _duration_score(duration, item.get("duration"))
-    score = 0.50 * title_score + 0.30 * artist_score + 0.15 * duration_score + 0.05 * album_score
-
-    expected_versions = _version_tokens(title)
-    candidate_versions = _version_tokens(candidate_title)
-    if expected_versions != candidate_versions:
-        score -= 0.18
-    return max(0.0, score), title_score
+    return {
+        **_title_dimensions(title, candidate_title),
+        "artist": compare_credits(artist_name_words(artist), artist_name_words(candidate_artist)),
+        "album": compare_words(song_title_words(album)[0], song_title_words(candidate_album)[0]),
+        "timing": compare_duration(item.get("duration"), duration, TIMING),
+    }
 
 
 #: How far a recording's length may sit from the one its lyrics were timed
 #: against before the timing is doubted. LRCLIB itself matches within two
 #: seconds; a cut with an intro or a coda is off by ten or more.
 TIMING_TOLERANCE_SEC = 3
+# Timed lines follow a recording whose length is within the tolerance.
+TIMING = DurationTolerance(
+    agree_seconds=TIMING_TOLERANCE_SEC, agree_ratio=0, conflict_seconds=TIMING_TOLERANCE_SEC, conflict_ratio=0,
+)
+
+# Lyrics are this song's when title and artist agree; another album changes
+# nothing. Lyrics of another cut (other timing, a live take) still carry the
+# song's words, so they are the answer only when nothing closer is found.
+LYRICS = Scale(
+    level("this_song", {"title", "artist"}, tolerates={"album"}),
+    level("other_cut", {"title", "artist"}, tolerates={"album", "timing", "version"}),
+)
+# lrc.red is asked for its timing, so its hit has to be this cut.
+TIMED_LYRICS = Scale(level("this_cut", {"title", "artist"}, tolerates={"album"}))
 
 
 def _synced_duration(item: Dict[str, Any], results: Any) -> Optional[int]:
@@ -516,18 +497,15 @@ def _pick_best(
     album: Optional[str],
     duration: Optional[int],
 ) -> Optional[Dict[str, Any]]:
-    ranked: list[tuple[float, float, Dict[str, Any]]] = []
-    if isinstance(results, list):
-        for item in results:
-            if isinstance(item, dict):
-                score, title_score = _candidate_score(artist, title, album, duration, item)
-                ranked.append((score, title_score, item))
-    if not ranked:
-        return None
-    score, title_score, item = max(ranked, key=lambda row: row[0])
-    if score < _MIN_MATCH_SCORE or title_score < _MIN_TITLE_SCORE:
-        return None
-    return item
+    rows = [item for item in results if isinstance(item, dict)] if isinstance(results, list) else []
+    verdict = decide(
+        [Comparison(str(i), _row_dimensions(artist, title, album, duration, item)) for i, item in enumerate(rows)],
+        LYRICS,
+        # Rows the recording cannot tell apart are copies of one song's lyrics.
+        same_entity=lambda a, b: True,
+        representative=lambda c: int(c.candidate_id),
+    )
+    return rows[int(verdict.entity_id)] if verdict.resolved else None
 
 
 def _lrclib_search(
@@ -655,40 +633,51 @@ def _lyricsplus_get(params: Dict[str, Any], timeout_sec: float) -> Optional[requ
     )
 
 
-def _screen_hit(
+def _lrc_red_hit(hits: Any, artist: str, title: str, duration: Optional[int]) -> Optional[Dict[str, Any]]:
+    """The lrc.red hit that is this cut; manual timing before ``byModel``."""
+    rows = [
+        hit for hit in (hits if isinstance(hits, list) else [])
+        if isinstance(hit, dict) and _ISRC_RE.match(str(hit.get("isrc") or ""))
+    ]
+    return _timed_hit(
+        rows, artist, title, duration,
+        credits=lambda hit: hit.get("artist") if isinstance(hit.get("artist"), list) else [hit.get("artist")],
+        title_of=lambda hit: hit.get("title"),
+        seconds=lambda hit: hit.get("duration"),
+        preference=lambda hit: bool(hit.get("byModel")),
+    )
+
+
+def _timed_hit(
+    rows: list[Dict[str, Any]],
     artist: str,
     title: str,
     duration: Optional[int],
-    cand_artist: Any,
-    cand_title: Any,
-    cand_duration: Any,
-) -> Optional[float]:
-    """Return combined title+artist similarity if a candidate passes identity
-    and duration screening, or ``None``."""
-    title_score = _similarity(title, cand_title)
-    if title_score < _LRC_RED_MIN_TITLE:
-        return None
-    artist_names = cand_artist if isinstance(cand_artist, list) else [cand_artist]
-    artist_score = max((_similarity(artist, name) for name in artist_names if name), default=0.0)
-    if (
-        artist_score < _LRC_RED_MIN_ARTIST
-        or _version_tokens(title) != _version_tokens(cand_title)
-        or not synced_timing_fits(duration, cand_duration)
-    ):
-        return None
-    return title_score + artist_score
+    *,
+    credits: Callable[[Dict[str, Any]], list[Any]],
+    title_of: Callable[[Dict[str, Any]], Any],
+    seconds: Callable[[Dict[str, Any]], Any],
+    preference: Callable[[Dict[str, Any]], Any] = lambda hit: 0,
+) -> Optional[Dict[str, Any]]:
+    """The row of a timed-lyrics provider that is this cut (:data:`TIMED_LYRICS`)."""
 
+    def dimensions(hit: Dict[str, Any]) -> dict[str, Agreement]:
+        credited = [compare_credits(artist_name_words(artist), artist_name_words(n)) for n in credits(hit) if n]
+        return {
+            **_title_dimensions(title, title_of(hit)),
+            # Any one credited name being the artist is enough.
+            "artist": Agreement.AGREE if Agreement.AGREE in credited else compare_all(credited),
+            "timing": compare_duration(seconds(hit), duration, TIMING),
+        }
 
-def _lrc_red_hit(hits: Any, artist: str, title: str, duration: Optional[int]) -> Optional[Dict[str, Any]]:
-    """Best matching lrc.red search hit; manual timing ranks ahead of ``byModel``."""
-    ranked: list[tuple[bool, float, Dict[str, Any]]] = []
-    for hit in hits if isinstance(hits, list) else []:
-        if not isinstance(hit, dict) or not _ISRC_RE.match(str(hit.get("isrc") or "")):
-            continue
-        score = _screen_hit(artist, title, duration, hit.get("artist"), hit.get("title"), hit.get("duration"))
-        if score is not None:
-            ranked.append((not bool(hit.get("byModel")), score, hit))
-    return max(ranked, key=lambda row: (row[0], row[1]))[2] if ranked else None
+    verdict = decide(
+        [Comparison(str(i), dimensions(hit)) for i, hit in enumerate(rows)],
+        TIMED_LYRICS,
+        # Hits the recording cannot tell apart are copies of one timing.
+        same_entity=lambda a, b: True,
+        representative=lambda c: (preference(rows[int(c.candidate_id)]), int(c.candidate_id)),
+    )
+    return rows[int(verdict.entity_id)] if verdict.resolved else None
 
 
 def _lrc_red_lookup(
@@ -744,22 +733,22 @@ def _netease_lookup(
     )
     data = search.json() if search is not None else None
     songs = (data.get("result") or {}).get("songs") if isinstance(data, dict) and data.get("code") == 200 and isinstance(data.get("result"), dict) else None
-    ranked: list[tuple[float, Dict[str, Any], Optional[int]]] = []
-    for song in songs if isinstance(songs, list) else []:
-        if not isinstance(song, dict) or not song.get("id"):
-            continue
-        names = [str(a.get("name") or "") for a in (song.get("artists") or []) if isinstance(a, dict)]
+    def seconds(song: Dict[str, Any]) -> Optional[int]:
         try:
             dur_ms = float(song.get("duration") or 0)
-            dur_sec = int(round(dur_ms / 1000.0)) if dur_ms > 0 else None
         except (TypeError, ValueError):
-            dur_sec = None
-        score = _screen_hit(artist, title, duration, [", ".join(names)] + names, song.get("name"), dur_sec)
-        if score is not None:
-            ranked.append((score, song, dur_sec))
-    if not ranked or deadline - time.monotonic() < 0.2:
+            return None
+        return int(round(dur_ms / 1000.0)) if dur_ms > 0 else None
+
+    def credits(song: Dict[str, Any]) -> list[str]:
+        names = [str(a.get("name") or "") for a in (song.get("artists") or []) if isinstance(a, dict)]
+        return [", ".join(names), *names]
+
+    rows = [s for s in (songs if isinstance(songs, list) else []) if isinstance(s, dict) and s.get("id")]
+    song = _timed_hit(rows, artist, title, duration, credits=credits, title_of=lambda s: s.get("name"), seconds=seconds)
+    if song is None or deadline - time.monotonic() < 0.2:
         return None
-    _, song, dur_sec = max(ranked, key=lambda row: row[0])
+    dur_sec = seconds(song)
     lyric_resp = _netease_get(
         "/api/song/lyric",
         {"id": song["id"], "lv": 1, "yv": 1, "tv": 0},

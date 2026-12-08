@@ -8,9 +8,21 @@ import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Optional
 
-from shared.classic import parser
+from shared.classic import audio, parser
+from shared.classic.identification import IDENTIFICATION_VERSION, WorkIdentifier, assign_movement
 from shared.classic.traces import record_trace
 from shared.classic import openopus
+from shared.identification import (
+    SAME_AUDIO,
+    Agreement,
+    Comparison,
+    Scale,
+    compare_all,
+    compare_duration,
+    compare_words,
+    level,
+    observation_from_deezer,
+)
 from shared.providers import deezer
 from shared.text_utils import collapse_text, fold_text, match_tokens
 
@@ -192,6 +204,7 @@ def _build_release_candidate(
     work: dict[str, Any],
     composer: dict[str, Any],
     *,
+    identifier: WorkIdentifier,
     openopus_roles: Optional[dict[str, str]] = None,
     historical_composers: frozenset[str] = frozenset(),
 ) -> Optional[dict[str, Any]]:
@@ -203,17 +216,10 @@ def _build_release_candidate(
     by_movement: dict[int, tuple[float, dict[str, Any]]] = {}
 
     for tr in album_tracks:
-        res = parser.score_track_for_work(
-            {
-                **tr,
-                "album_title": album_data.get("title") or "",
-                "contributors": album_data.get("contributors") or [],
-            },
-            work,
-            composer,
-        )
-        if not res["matched"]:
+        found = identifier.identify(observation_from_deezer(tr, album_data))
+        if found.work_id != work["id"]:
             continue
+        strength = float(found.strength)
         tr_entry = {
             "deezer_id": str(tr.get("id") or ""),
             "title": collapse_text(tr.get("title") or ""),
@@ -221,17 +227,17 @@ def _build_release_candidate(
             "isrc": str(tr.get("isrc") or "").strip().upper() or None,
             "track_position": int(tr.get("track_position") or 0) or None,
             "disk_number": int(tr.get("disk_number") or 1),
-            "score": res["score"],
-            "evidence": res["evidence"],
+            "score": strength,
+            "evidence": found.evidence(),
         }
-        mvt_pos = res["movement_index"]
+        mvt_pos = assign_movement(found.claims, movements)
         if mvt_pos is not None:
             tr_entry["movement_position"] = mvt_pos
             prev = by_movement.get(mvt_pos)
-            if prev is None or res["score"] > prev[0]:
-                by_movement[mvt_pos] = (res["score"], tr_entry)
+            if prev is None or strength > prev[0]:
+                by_movement[mvt_pos] = (strength, tr_entry)
         else:
-            unmatched_pos_tracks.append((tr_entry, res["score"]))
+            unmatched_pos_tracks.append((tr_entry, strength))
 
     if not by_movement and not unmatched_pos_tracks:
         return None
@@ -313,31 +319,25 @@ def _performer_signature(performers: list[dict[str, Any]]) -> set[str]:
     return {fold_text(p.get("name")) for p in performers if fold_text(p.get("name"))}
 
 
+# Two releases carry one performance when they share an ISRC, whatever else
+# differs, or name the same performers with every shared movement of the same
+# running time.
+SAME_PERFORMANCE = Scale(
+    level("isrc_overlap", {"isrc"}, tolerates={"performers", "durations"}),
+    level("performers_and_durations", {"performers", "durations"}),
+)
+
+
 def _is_same_performance(a: dict[str, Any], b: dict[str, Any]) -> tuple[bool, str]:
-    isrc_a = a["isrcs"]
-    isrc_b = b["isrcs"]
-    if isrc_a and isrc_b:
-        overlap = isrc_a & isrc_b
-        min_len = min(len(isrc_a), len(isrc_b))
-        if overlap and (len(overlap) >= max(2, min_len * 0.5) or (min_len == 1 and len(overlap) == 1)):
-            return True, "isrc_overlap"
-
-    sig_a = _performer_signature(a["performers"])
-    sig_b = _performer_signature(b["performers"])
-    if not sig_a or sig_a != sig_b:
-        return False, "different_performers"
-
-    durs_a = a["durations_by_pos"]
-    durs_b = b["durations_by_pos"]
-    shared_pos = set(durs_a) & set(durs_b)
-    if not shared_pos:
-        return False, "no_shared_movements"
-    for pos in shared_pos:
-        da = durs_a[pos]
-        db = durs_b[pos]
-        if da > 0 and db > 0 and abs(da - db) > max(5, 0.025 * max(da, db)):
-            return False, "duration_mismatch"
-    return True, "performers_and_durations"
+    shared = set(a["durations_by_pos"]) & set(b["durations_by_pos"])
+    found = SAME_PERFORMANCE.grade(Comparison(b["release"]["id"], {
+        "isrc": Agreement.AGREE if a["isrcs"] & b["isrcs"] else Agreement.UNKNOWN,
+        "performers": compare_words(_performer_signature(a["performers"]), _performer_signature(b["performers"])),
+        "durations": compare_all(
+            compare_duration(a["durations_by_pos"][pos], b["durations_by_pos"][pos], SAME_AUDIO) for pos in shared
+        ),
+    }))
+    return (True, found.name) if found else (False, "different_performance")
 
 
 def merge_reissues(
@@ -395,7 +395,6 @@ def merge_reissues(
             "releases": releases,
             "reissue_count": len(releases),
             "merge_reasons": merge_notes,
-            "audio_status": {"status": "unknown"},
         })
 
     recordings.sort(
@@ -439,9 +438,9 @@ def _work_run(
     album_data: dict[str, Any],
     album_tracks: list[dict[str, Any]],
     work: dict[str, Any],
-    composer: dict[str, Any],
+    identifier: WorkIdentifier,
 ) -> list[dict[str, Any]]:
-    """The longest run of consecutive album tracks that belong to ``work``."""
+    """The longest run of consecutive album tracks identified as ``work``."""
     ordered = sorted(
         album_tracks,
         key=lambda t: (int(t.get("disk_number") or 1), int(t.get("track_position") or 0)),
@@ -449,13 +448,13 @@ def _work_run(
     best: list[dict[str, Any]] = []
     run: list[dict[str, Any]] = []
     for tr in ordered:
-        res = parser.score_track_for_work(
-            {**tr, "album_title": album_data.get("title") or "", "contributors": album_data.get("contributors") or []},
-            work,
-            composer,
-        )
-        if res["matched"]:
-            run.append({**tr, "_score": res["score"]})
+        found = identifier.identify(observation_from_deezer(tr, album_data))
+        if found.work_id == work["id"]:
+            run.append({
+                **tr,
+                "_score": float(found.strength),
+                "_movement_title": found.claims.movement_text or collapse_text(tr.get("title") or ""),
+            })
             if len(run) > len(best):
                 best = list(run)
         else:
@@ -463,15 +462,11 @@ def _work_run(
     return best
 
 
-def _movement_title(track_title: str, composer_name: str) -> str:
-    parsed = parser.parse_track_title(track_title, composer_name)
-    return parsed.movement_part or collapse_text(track_title)
-
-
 def infer_movements_from_releases(
     albums: list[tuple[dict[str, Any], list[dict[str, Any]]]],
     work: dict[str, Any],
-    composer: dict[str, Any],
+    *,
+    identifier: WorkIdentifier,
 ) -> list[dict[str, Any]]:
     """A movement list for a work the catalogue has none for, read off its releases.
 
@@ -481,9 +476,11 @@ def infer_movements_from_releases(
     releases give at that position (the best-matching release breaks a tie,
     so one mislabelled release cannot reorder the work), and each duration is
     the median over them. Returns ``[]`` when no release holds the work.
+
+    Only tracks identified as this work count: a release of another
+    composer's work of the same name is a different work, not a vote.
     """
-    composer_name = str(composer.get("name") or "")
-    runs = [run for alb, tracks in albums if (run := _work_run(alb, tracks, work, composer))]
+    runs = [run for alb, tracks in albums if (run := _work_run(alb, tracks, work, identifier))]
     if not runs:
         return []
     counts: dict[int, int] = {}
@@ -498,9 +495,9 @@ def infer_movements_from_releases(
         if size > 1:
             votes: dict[str, list[str]] = {}
             for run in agreeing:
-                candidate = _movement_title(str(run[idx - 1].get("title") or ""), composer_name)
+                candidate = str(run[idx - 1]["_movement_title"])
                 votes.setdefault(fold_text(candidate), []).append(candidate)
-            own = _movement_title(str(track.get("title") or ""), composer_name)
+            own = str(track["_movement_title"])
             winner = max(votes.values(), key=lambda group: (len(group), fold_text(group[0]) == fold_text(own)))
             title = own if fold_text(winner[0]) == fold_text(own) else winner[0]
         else:
@@ -527,11 +524,8 @@ def fetch_work_interpretations(
     if not force_refresh:
         cached = catalogue.get_cached_interpretations(work_id)
         if cached is not None:
-            recordings = cached.get("recordings") or []
-            statuses = catalogue.get_recording_statuses([r["id"] for r in recordings])
-            for rec in recordings:
-                rec["audio_status"] = statuses.get(rec["id"], {"status": "unknown"})
-            return {**cached, "cached": True}
+            recordings = audio.checks.attach(cached.get("recordings") or [], catalogue=catalogue)
+            return {**cached, "recordings": recordings, "cached": True}
 
     queries = _build_deezer_queries(work, composer)
     sources_tried: list[str] = []
@@ -553,6 +547,7 @@ def fetch_work_interpretations(
         if len(raw_tracks) >= 120:
             break
 
+    identifier = WorkIdentifier(catalogue)
     album_buckets: dict[str, list[dict[str, Any]]] = {}
     trace_candidates: list[dict[str, Any]] = []
     for tr in raw_tracks.values():
@@ -560,19 +555,23 @@ def fetch_work_interpretations(
         aid = str(album.get("id") or "")
         if not aid:
             continue
-        score_res = parser.score_track_for_work(tr, work, composer)
+        found = identifier.identify(observation_from_deezer(tr))
+        # A search row carries little: keep a track the row cannot tell from this
+        # work, and let its release, read in full below, decide.
+        kept = found.work_id == work_id or (not found.verdict.resolved and work_id in found.verdict.front)
         if len(trace_candidates) < 30:
             trace_candidates.append({
                 "track_id": str(tr.get("id")),
                 "album_id": aid,
                 "title": tr.get("title"),
-                "matched": score_res["matched"],
-                "score": score_res["score"],
-                "movement_index": score_res["movement_index"],
-                "evidence": score_res["evidence"],
+                "matched": kept,
+                "identified_as": found.work_id,
+                "score": found.strength,
+                "movement_index": found.movement,
+                "evidence": found.evidence(),
             })
-        if score_res["matched"]:
-            album_buckets.setdefault(aid, []).append({**tr, "_score": score_res["score"]})
+        if kept:
+            album_buckets.setdefault(aid, []).append({**tr, "_score": float(found.strength)})
 
     # Prioritize candidate albums with more matched movements and higher score.
     ranked_album_ids = sorted(
@@ -607,7 +606,7 @@ def fetch_work_interpretations(
         movements = infer_movements_from_releases(
             [album_details[aid] for aid in ranked_album_ids if aid in album_details],
             work,
-            composer,
+            identifier=identifier,
         )
         if movements:
             work = {**work, "movements": movements, "movements_source": "recordings"}
@@ -641,6 +640,7 @@ def fetch_work_interpretations(
             tr_rows,
             work,
             composer,
+            identifier=identifier,
             openopus_roles=openopus_roles,
             historical_composers=historical_composers,
         )
@@ -652,9 +652,7 @@ def fetch_work_interpretations(
         for perf in rec.get("performers") or []:
             catalogue.upsert_performer(perf)
 
-    statuses = catalogue.get_recording_statuses([r["id"] for r in recordings])
-    for rec in recordings:
-        rec["audio_status"] = statuses.get(rec["id"], {"status": "unknown"})
+    recordings = audio.checks.attach(recordings, catalogue=catalogue)
 
     result = {
         "work_id": work_id,
@@ -662,6 +660,7 @@ def fetch_work_interpretations(
         "queries": queries,
         "recordings": recordings,
         "total_albums_examined": len(album_details),
+        "identification_version": IDENTIFICATION_VERSION,
         "cached": False,
     }
     catalogue.set_cached_interpretations(work_id, result)

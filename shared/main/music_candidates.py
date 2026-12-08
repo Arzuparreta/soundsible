@@ -321,7 +321,7 @@ def resolve_generated_playback(item: dict, user_id: str | None) -> dict:
     best_title = str(best.get("title") or current.title)
     best_channel = str(best.get("channel") or best.get("uploader") or "")
     resolved = canonical_music_identity(current.artist, best_title, channel=best_channel)
-    if resolved.version_tokens != current.version_tokens or resolved.source_rank <= current.source_rank:
+    if resolved.versions != current.versions or resolved.source_rank <= current.source_rank:
         return item
     video_id = str(best.get("id") or "")
     if not validate_youtube_video_id(video_id):

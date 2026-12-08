@@ -1,5 +1,5 @@
 import { A, useNavigate, useParams } from '@solidjs/router';
-import { createMemo, createResource, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal, For, onCleanup, Show } from 'solid-js';
 import { ActionButton } from '../../design/ActionButton';
 import { Chip } from '../../design/ChipGroup';
 import { Control } from '../../design/Control';
@@ -21,7 +21,7 @@ import { classicApi, developerTracesEnabled } from '../api';
 import { BookmarkToggle, OptionsAction, RecordingRow } from '../components';
 import { ct } from '../i18n';
 import { durationLabel, genreLabel, keyBesideTitle, movementCountLabel, workTitle } from '../labels';
-import { interpretationsFor, isPending, performResolved, playWork, rankRecordings, rememberResolution } from '../playback';
+import { audioBeingChecked, interpretationsFor, isPending, performResolved, playWork, rememberResolution } from '../playback';
 import { ResolutionChoicesPanel } from '../ResolutionChoicesPanel';
 import { openTraceInspector } from '../TraceInspector';
 import type { ClassicRecording, ClassicResolution } from '../types';
@@ -35,10 +35,17 @@ export default function Work() {
   const workId = () => decodeURIComponent(params.id || '');
   const [work, { refetch }] = createResource(workId, (id) => classicApi.work(id));
   const [refresh, setRefresh] = createSignal(0);
+  const [reread, setReread] = createSignal(0);
   const [interps, { refetch: refetchInterps }] = createResource(
-    () => ({ id: workId(), refresh: refresh() }),
-    ({ id, refresh }) => interpretationsFor(id, refresh > 0),
+    () => ({ id: workId(), refresh: refresh(), reread: reread() }),
+    ({ id, refresh, reread }) => interpretationsFor(id, refresh > 0, reread > 0),
   );
+  // While the engine looks for some recordings' audio, ask it again for their state and order.
+  createEffect(() => {
+    if (!audioBeingChecked(interps.latest?.recordings)) return;
+    const timer = setTimeout(() => setReread((n) => n + 1), 2000);
+    onCleanup(() => clearTimeout(timer));
+  });
   const [withExcerpts, setWithExcerpts] = createSignal(false);
   const [choice, setChoice] = createSignal<{ recording: ClassicRecording; resolution: ClassicResolution } | null>(null);
 
@@ -55,7 +62,7 @@ export default function Work() {
   const recordings = createMemo(() => {
     const all = interps.latest?.recordings || [];
     const whole = all.filter((r) => !r.is_excerpt && !r.is_compilation);
-    return rankRecordings(withExcerpts() || whole.length === 0 ? all : whole);
+    return withExcerpts() || whole.length === 0 ? all : whole;
   });
 
   const choiceUpdated = (recording: ClassicRecording, next: ClassicResolution) => {

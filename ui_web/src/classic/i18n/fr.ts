@@ -90,7 +90,7 @@ export const classicFr = {
     attacca: 'attacca',
     playFromMovement: 'Lire à partir de {movement}',
     recordings: 'Enregistrements',
-    recordingsNote: 'D’abord les enregistrements complets dont l’audio a été trouvé',
+    recordingsNote: 'D’abord les enregistrements complets ; en tête, ceux qui peuvent être lus',
     searchAgain: 'Chercher à nouveau',
     includeExcerpts: 'Extraits et compilations',
     findingRecordings: 'Recherche d’enregistrements de cette œuvre…',

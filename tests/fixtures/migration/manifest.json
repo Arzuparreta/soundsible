@@ -4,7 +4,7 @@
     "module": "shared.main.migration.match",
     "AUTO_ACCEPT_THRESHOLD": 0.95,
     "CONFIRM_THRESHOLD": 0.9,
-    "note": "Bump manifest version if track_match_score weights or thresholds change."
+    "note": "Bump manifest version if compare_track, match_level or the thresholds change."
   },
   "scenarios": [
     {

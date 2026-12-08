@@ -16,8 +16,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 import re
-import unicodedata
 from typing import Any
+
+from shared.identification import Agreement, compare_ids
+from shared.text_utils import match_tokens, strip_brackets, strip_featuring
 
 RECORDING_ID_PRIORITY = ("isrc", "mbid", "deezer_id")
 
@@ -47,10 +49,7 @@ def track_external_ids(track: Any) -> dict[str, str]:
 
 def recordings_conflict(left: Mapping[str, str], right: Mapping[str, str]) -> bool:
     """Portable IDs can corroborate different Deezer entries for the same recording."""
-    for field in RECORDING_ID_PRIORITY:
-        if field in left and field in right:
-            return left[field] != right[field]
-    return False
+    return compare_ids(left, right, RECORDING_ID_PRIORITY) is Agreement.CONFLICT
 
 
 def same_recording(left: Mapping[str, str], right: Mapping[str, str]) -> bool:
@@ -109,30 +108,84 @@ PRESENTATION_TOKENS = frozenset(
         "videoclip",
     }
 )
-VERSION_TOKENS = frozenset(
-    {
-        "8d",
-        "acoustic",
-        "acustico",
-        "cover",
-        "demo",
-        "instrumental",
-        "karaoke",
-        "live",
-        "mashup",
-        "mix",
-        "nightcore",
-        "parody",
-        "remaster",
-        "remastered",
-        "remix",
-        "reverb",
-        "slowed",
-        "sped",
-        "tribute",
-        "unplugged",
-    }
-)
+# What makes a recording another version of a song, one marker each with the
+# ways titles write it. The one list identity keys, YouTube resolution and
+# lyrics read; a remaster is the same recording and is not here.
+VERSION_MARKERS: dict[str, tuple[str, ...]] = {
+    "live": ("live", "en directo", "en vivo", "directo"),
+    "cover": ("cover",),
+    "karaoke": ("karaoke",),
+    "instrumental": ("instrumental",),
+    "remix": ("remix",),
+    "acoustic": ("acoustic", "acustico"),
+    "unplugged": ("unplugged",),
+    "sped up": ("sped up",),
+    "slowed": ("slowed",),
+    "nightcore": ("nightcore",),
+    "8d": ("8d",),
+    "reverb": ("reverb",),
+    "tribute": ("tribute",),
+    "medley": ("medley",),
+    "mashup": ("mashup",),
+    "parody": ("parody",),
+    "backing track": ("backing track",),
+    "acapella": ("acapella", "a cappella", "a capela"),
+    "extended": ("extended",),
+    "radio edit": ("radio edit",),
+    "club mix": ("club mix",),
+    "vip mix": ("vip mix",),
+    "demo": ("demo",),
+    "trailer": ("trailer",),
+    "teaser": ("teaser",),
+    "snippet": ("snippet",),
+    "preview": ("preview",),
+}
+_MARKER_SPELLINGS = {
+    marker: tuple(" " + " ".join(match_tokens(word)) + " " for word in words)
+    for marker, words in VERSION_MARKERS.items()
+}
+MARKER_WORDS = frozenset(t for words in VERSION_MARKERS.values() for word in words for t in match_tokens(word))
+
+
+def version_markers(text: Any) -> frozenset[str]:
+    """The versions a title states: ``Song (En Directo)`` is ``{"live"}``."""
+    folded = " " + " ".join(match_tokens(text)) + " "
+    return frozenset(m for m, spellings in _MARKER_SPELLINGS.items() if any(sp in folded for sp in spellings))
+
+
+# Words too common in band names to say two artists are different ones.
+_NAME_FILLER = frozenset({"the", "and", "los", "las", "les", "die", "der", "el", "la", "le", "de", "y"})
+
+
+# Words an upload adds around a song's title that do not make it another
+# recording: how it is presented, and a remaster of the same master.
+_NEUTRAL_WORDS = PRESENTATION_TOKENS | frozenset({
+    "mv", "visual", "visualizer", "visualiser", "officiel", "remaster", "remastered", "remasterizado",
+    "remasterizada", "quality", "high", "version", "versión", "ost",
+})
+
+
+def plain_words(words: frozenset[str]) -> frozenset[str]:
+    """A title's words without presentation labels and numbers (years, remaster dates)."""
+    return frozenset(w for w in words if w not in _NEUTRAL_WORDS and not w.isdigit())
+
+
+def song_title_words(text: Any) -> tuple[frozenset[str], frozenset[str]]:
+    """A song title's words outside its brackets, and all of them.
+
+    Guest credits and version markers are left out: they are read as their own
+    dimensions, not as words of the title.
+    """
+    clean = strip_featuring(text)
+    every = frozenset(t for t in match_tokens(clean) if t not in MARKER_WORDS)
+    core = frozenset(t for t in match_tokens(strip_brackets(clean)) if t not in MARKER_WORDS)
+    return core or every, every
+
+
+def artist_name_words(name: Any) -> frozenset[str]:
+    """The words that tell one artist's name from another's."""
+    return frozenset(t for t in match_tokens(name) if len(t) > 1 and t not in _NAME_FILLER)
+
 
 SOURCE_RANK = {
     "official_audio": 70,
@@ -146,10 +199,8 @@ SOURCE_RANK = {
 
 
 def fold_music_text(value: Any) -> str:
-    text = unicodedata.normalize("NFKD", str(value or ""))
-    text = "".join(ch for ch in text if not unicodedata.combining(ch)).casefold()
-    text = re.sub(r"[^\w]+", " ", text, flags=re.UNICODE)
-    return _SPACE_RE.sub(" ", text).strip()
+    """The words of a name as every matcher reads them (`match_tokens`), one space apart."""
+    return " ".join(match_tokens(value))
 
 
 def _strip_presentation_groups(value: str) -> str:
@@ -182,13 +233,13 @@ def _artist_matches(left: Any, right: Any) -> bool:
 class MusicIdentity:
     artist: str
     title: str
-    version_tokens: frozenset[str]
+    versions: frozenset[str]
     source_kind: str
     source_rank: int
 
     @property
     def key(self) -> str:
-        versions = ",".join(sorted(self.version_tokens))
+        versions = ",".join(sorted(self.versions))
         return f"{fold_music_text(self.artist)}\x00{fold_music_text(self.title)}\x00{versions}"
 
 
@@ -238,7 +289,7 @@ def canonical_music_identity(
             canonical_artist = title_artist or supplied_clean or channel_artist
         canonical_title = _strip_presentation_groups(clean_title) or raw_title
 
-    versions = frozenset(set(fold_music_text(raw_title).split()) & VERSION_TOKENS)
+    versions = version_markers(raw_title)
     folded_title = fold_music_text(source_title or raw_title)
     folded_channel = fold_music_text(raw_channel)
     # The uploader cannot certify itself as the artist. Ownership needs
@@ -272,7 +323,7 @@ def canonical_music_identity(
     return MusicIdentity(
         artist=canonical_artist or supplied_clean or raw_channel,
         title=canonical_title,
-        version_tokens=versions,
+        versions=versions,
         source_kind=source_kind,
         source_rank=SOURCE_RANK[source_kind],
     )

@@ -4,6 +4,7 @@ inference from releases, and the catalogue routes built on them."""
 from __future__ import annotations
 
 from shared.classic import catalogue, interpretations
+from shared.classic.identification import WorkIdentifier
 from shared.classic.seed_data import EPOCHS
 from shared.classic.snapshot import build_catalogue_seed, load_openopus_snapshot, tidy_catalogue_numbers, tidy_title
 
@@ -124,7 +125,6 @@ def test_movements_are_inferred_from_the_releases_that_agree(isolated_runtime):
     suite = next(w for w in store.search_catalogue("Bach BWV 1007")["works"] if "BWV 1007" in w["title"])
     work = store.get_work(suite["id"])
     assert work is not None and not work["movements"]
-    composer = work["composer"]
     names = ["Prélude", "Allemande", "Courante", "Sarabande", "Menuet I & II", "Gigue"]
 
     def suite_tracks(durations: list[int]) -> list[tuple[str, int]]:
@@ -142,12 +142,13 @@ def test_movements_are_inferred_from_the_releases_that_agree(isolated_runtime):
         # A release with only the Prélude must not shorten the work.
         _album(4, suite_tracks([155])[:1]),
     ]
-    movements = interpretations.infer_movements_from_releases(albums, work, composer)
+    identifier = WorkIdentifier(store)
+    movements = interpretations.infer_movements_from_releases(albums, work, identifier=identifier)
     assert [m["position"] for m in movements] == [1, 2, 3, 4, 5, 6]
     assert "Prélude" in movements[0]["title"]
     assert "Allemande" in movements[1]["title"] and "Courante" in movements[2]["title"]
     assert movements[1]["duration"] == 260  # the median of 250, 260 and 270
-    assert interpretations.infer_movements_from_releases([], work, composer) == []
+    assert interpretations.infer_movements_from_releases([], work, identifier=identifier) == []
     store.close()
 
 

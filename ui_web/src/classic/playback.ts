@@ -14,9 +14,10 @@ import { buildClassicUnitTracks, isPlayableResolution } from './units';
  *
  * - a recording is resolved once per session (`resolutionFor`) and becomes one
  *   playback unit (`units.ts`);
- * - a work plays its best recording: the first one whose audio resolves,
- *   complete recordings before partial ones, never an excerpt unless it is all
- *   there is (`playWork`);
+ * - a work plays its best recording: the first one, in the order the engine
+ *   gives them, whose audio resolves (`playWork`). The engine orders a work's
+ *   recordings by their audio state (complete first, playable before
+ *   unchecked before failed) and checks the first ones itself;
  * - a programme is a list of works: the first starts at once and the others
  *   join the queue as they resolve (`playProgramme`).
  */
@@ -50,10 +51,14 @@ export function rememberResolution(resolution: ClassicResolution): void {
   setResolutions((prev) => ({ ...prev, [resolution.recording_id]: resolution }));
 }
 
-/** Interpretations of a work, fetched once per session unless `refresh`. */
-export function interpretationsFor(workId: string, refresh = false): Promise<ClassicInterpretationsPayload> {
+/**
+ * Interpretations of a work, fetched once per session. `refresh` searches
+ * them again; `reread` only asks the engine again for their audio state and
+ * order, as a page does while some of them are being checked.
+ */
+export function interpretationsFor(workId: string, refresh = false, reread = false): Promise<ClassicInterpretationsPayload> {
   const cached = interpretationRequests.get(workId);
-  if (cached && !refresh) return cached;
+  if (cached && !refresh && !reread) return cached;
   const request = classicApi.interpretations(workId, refresh);
   interpretationRequests.set(workId, request);
   request.catch(() => interpretationRequests.delete(workId));
@@ -68,18 +73,14 @@ export async function resolutionFor(work: ClassicWork, recording: ClassicRecordi
   return resolution;
 }
 
-/** Recordings in the order a listener would want to try them. */
-export function rankRecordings(recordings: readonly ClassicRecording[]): ClassicRecording[] {
-  const rank = (rec: ClassicRecording) => {
-    const status = knownResolution(rec.id)?.status ?? rec.audio_status?.status;
-    const playable = status === 'resolved' || status === 'playable' ? 0 : status === 'unavailable' || status === 'unresolved' ? 2 : 1;
-    const whole = rec.completeness === 'complete' ? 0 : rec.completeness === 'partial' ? 1 : 2;
-    return playable * 10 + whole * 3 + (rec.is_compilation ? 1 : 0);
-  };
-  return recordings
-    .map((rec, index) => ({ rec, index, score: rank(rec) }))
-    .sort((a, b) => a.score - b.score || a.index - b.index)
-    .map((item) => item.rec);
+/** True while the engine is looking for the audio of some of these recordings. */
+export function audioBeingChecked(recordings: readonly ClassicRecording[] | undefined): boolean {
+  return (recordings || []).some((rec) => rec.audio_status?.status === 'checking');
+}
+
+function failedThisSession(rec: ClassicRecording): boolean {
+  const known = knownResolution(rec.id);
+  return Boolean(known && !isPlayableResolution(known));
 }
 
 function workContext(work: ClassicWork, recording: ClassicRecording): PlaybackContextDescriptor {
@@ -194,7 +195,7 @@ async function firstPlayable(
 ): Promise<{ recording: ClassicRecording; resolution: ClassicResolution; work: ClassicWork } | null> {
   const payload = await interpretationsFor(work.id);
   const resolvedWork = payload.movements?.length ? { ...work, movements: payload.movements } : work;
-  const candidates = rankRecordings(payload.recordings || []);
+  const candidates = (payload.recordings || []).filter((r) => !r.is_excerpt && !failedThisSession(r));
   const ordered = preferred ? [preferred, ...candidates.filter((r) => r.id !== preferred.id)] : candidates;
   for (const recording of ordered.slice(0, 4)) {
     try {

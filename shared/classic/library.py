@@ -13,8 +13,9 @@ from pathlib import Path
 from typing import Any, Optional
 
 from shared.audio_files import AudioProcessor
-from shared.classic import parser
+from shared.classic.identification import IDENTIFICATION_VERSION, WorkIdentification, WorkIdentifier
 from shared.database import USER_DB_FILENAME, SQLiteFile, user_db
+from shared.identification import observation_from_track
 from shared.user_context import require_user_id, user_config_dir
 
 logger = logging.getLogger(__name__)
@@ -343,6 +344,76 @@ class ClassicLibraryStore(SQLiteFile):
             for r in rows
         ]
 
+    def imported_recordings(self, *, older_than: int) -> list[tuple[dict[str, Any], float]]:
+        """Recordings an import saved with an identification older than ``older_than``."""
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT payload_json, saved_at FROM saved_recordings
+                WHERE json_extract(payload_json, '$.source') = 'local'
+                  AND COALESCE(json_extract(payload_json, '$.identification_version'), 0) < ?
+                """,
+                (older_than,),
+            ).fetchall()
+        out: list[tuple[dict[str, Any], float]] = []
+        for row in rows:
+            try:
+                out.append((json.loads(row["payload_json"]), float(row["saved_at"])))
+            except ValueError:
+                continue
+        return out
+
+    def saved_row(self, kind: str, item_id: str) -> Optional[tuple[dict[str, Any], float]]:
+        table, col = {
+            "work": ("saved_works", "work_id"),
+            "composer": ("saved_composers", "composer_id"),
+        }[kind]
+        with self._get_connection() as conn:
+            row = conn.execute(f"SELECT payload_json, saved_at FROM {table} WHERE {col} = ?", (item_id,)).fetchone()
+        if row is None:
+            return None
+        try:
+            return json.loads(row["payload_json"]), float(row["saved_at"])
+        except ValueError:
+            return None
+
+    def work_has_recordings(self, work_id: str) -> bool:
+        with self._get_connection() as conn:
+            return conn.execute("SELECT 1 FROM saved_recordings WHERE work_id = ? LIMIT 1", (work_id,)).fetchone() is not None
+
+    def composer_has_works(self, composer_id: str) -> bool:
+        with self._get_connection() as conn:
+            row = conn.execute(
+                """
+                SELECT 1 FROM saved_works
+                WHERE json_extract(payload_json, '$.composer_id') = ?
+                   OR json_extract(payload_json, '$.composer.id') = ?
+                LIMIT 1
+                """,
+                (composer_id, composer_id),
+            ).fetchone()
+        return row is not None
+
+    def playlist_items_for_recordings(self, recording_ids: set[str]) -> list[dict[str, Any]]:
+        if not recording_ids:
+            return []
+        ids = sorted(recording_ids)
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                f"SELECT id, playlist_id, recording_id FROM classic_playlist_items "
+                f"WHERE recording_id IN ({','.join('?' for _ in ids)})",
+                ids,
+            ).fetchall()
+        return [{"id": r["id"], "playlist_id": r["playlist_id"], "recording_id": r["recording_id"]} for r in rows]
+
+    def replace_playlist_item(self, item_id: str, item: dict[str, Any]) -> None:
+        """Point a playlist item at another work and recording, keeping its place."""
+        with self._get_connection() as conn:
+            conn.execute(
+                "UPDATE classic_playlist_items SET work_id = ?, recording_id = ?, payload_json = ? WHERE id = ?",
+                (str(item["work_id"]), item.get("recording_id"), json.dumps(item, ensure_ascii=False), item_id),
+            )
+
     def get_library_snapshot(self) -> dict[str, Any]:
 
         def load_table(sql: str) -> list[dict[str, Any]]:
@@ -443,102 +514,53 @@ def hydrate_library_snapshot(
     return snapshot
 
 
-def _match_soundsible_track(track: Any, catalogue: Any) -> Optional[dict[str, Any]]:
-    """Recognize whether a Soundsible library track corresponds to a Classic work."""
+IMPORT_SOURCE = "soundsible_import"
+
+
+def _identify_soundsible_track(
+    track: Any, identifier: WorkIdentifier,
+) -> tuple[Optional[WorkIdentification], dict[str, Any]]:
+    """The catalogue work a Soundsible library track is (``None`` when it cannot be named), and its tags."""
     tags: dict[str, Any] = {}
     if getattr(track, "local_path", None):
         local_file = Path(track.local_path)
         if local_file.is_file():
             tags = AudioProcessor.read_tags(str(local_file))
-
-    work_mbid = tags.get("work_mbid")
-    if work_mbid:
-        work = catalogue.get_work(work_mbid, live_fallback=False)
-        if work:
-            return {
-                "work": work,
-                "movement_index": tags.get("movement_number") or 1,
-                "score": 1.0,
-                "tags": tags,
-                "reason": "work_mbid_tag",
-            }
-
-    composer_hint = str(tags.get("composer") or "").strip()
-    work_hint = str(tags.get("work") or "").strip()
-    mvt_title = str(tags.get("movement_name") or track.title or "").strip()
-
-    query = " ".join(part for part in (composer_hint, work_hint or track.title) if part).strip()
-    if not query:
-        return None
-    search_hits = catalogue.search_catalogue(query, live_musicbrainz=False, limit=6)
-    candidates = search_hits.get("works") or []
-    if not candidates and track.album:
-        candidates = catalogue.search_catalogue(f"{composer_hint} {track.album}".strip(), live_musicbrainz=False, limit=6).get("works") or []
-
-    synthetic_title = f"{work_hint}: {mvt_title}" if work_hint and mvt_title and work_hint not in mvt_title else (work_hint or track.title)
-    best_match: Optional[dict[str, Any]] = None
-    best_score = 0.0
-    for work in candidates:
-        comp = work.get("composer") or {}
-        score_res = parser.score_track_for_work(
-            {
-                "title": synthetic_title,
-                "album_title": track.album,
-                "artist_name": composer_hint or track.artist,
-                "contributors": [{"name": composer_hint}] if composer_hint else [],
-            },
-            work,
-            comp,
-        )
-        if score_res["matched"] and score_res["score"] > best_score:
-            best_score = score_res["score"]
-            best_match = {
-                "work": work,
-                "movement_index": tags.get("movement_number") or score_res["movement_index"] or 1,
-                "score": score_res["score"],
-                "tags": tags,
-                "reason": "c4_tags" if (composer_hint or work_hint) else "title_parser",
-            }
-    return best_match
+    found = identifier.identify(observation_from_track(track, tags))
+    return (found if found.verdict.resolved else None), tags
 
 
-def preview_soundsible_import(catalogue: Any, *, user_id: Optional[str] = None) -> dict[str, Any]:
-    """Read Soundsible's library read-only and identify classical works and playlists."""
-    uid = user_id or require_user_id()
-    soundsible_db_path = user_config_dir(uid, create=False) / USER_DB_FILENAME
-    if not soundsible_db_path.is_file():
-        return {
-            "works": [],
-            "playlists": [],
-            "tracks_scanned": 0,
-            "matched_tracks": 0,
-        }
-
-    metadata = user_db(uid).load_library_metadata()
-    tracks_by_id = {t.id: t for t in metadata.tracks}
-
+def _group_soundsible_tracks(
+    tracks: list[Any],
+    catalogue: Any,
+    identifier: WorkIdentifier,
+) -> tuple[dict[tuple[str, str], dict[str, Any]], dict[str, tuple[str, str]]]:
+    """Identified tracks as local recordings: one per work and release."""
     grouped: dict[tuple[str, str], dict[str, Any]] = {}
-    matched_by_track_id: dict[str, tuple[str, str]] = {}
-    matched_tracks = 0
-
-    for tr in metadata.tracks:
+    by_track: dict[str, tuple[str, str]] = {}
+    works: dict[str, Optional[dict[str, Any]]] = {}
+    for tr in tracks:
         if getattr(tr, "media_kind", None) == "podcast_episode":
             continue
-        match = _match_soundsible_track(tr, catalogue)
-        if not match:
+        found, tags = _identify_soundsible_track(tr, identifier)
+        if found is None or found.work_id is None:
             continue
-        matched_tracks += 1
-        work = match["work"]
-        album_name = tr.album or work.get("display_title") or work.get("title") or "Local recording"
+        if found.work_id not in works:
+            works[found.work_id] = catalogue.get_work(found.work_id, live_fallback=False)
+        work = works[found.work_id]
+        if not work:
+            continue
+        # Tracks of one release are one recording; without a release, those of one artist.
+        album_name = tr.album or (f"artist:{tr.artist}" if tr.artist else work.get("title") or "Local recording")
         group_key = (work["id"], album_name)
-        matched_by_track_id[tr.id] = group_key
+        by_track[tr.id] = group_key
         if group_key not in grouped:
             rec_seed = f"local:{work['id']}:{album_name}"
             rec_id = f"rec:local:{hashlib.sha1(rec_seed.encode('utf-8'), usedforsecurity=False).hexdigest()[:12]}"
-            conductor = match["tags"].get("conductor")
+            conductor = tags.get("conductor")
             performer = conductor or tr.album_artist or tr.artist or "Local library"
             grouped[group_key] = {
-                "work": work,
+                "work": {**work, "saved_by": IMPORT_SOURCE},
                 "recording": {
                     "id": rec_id,
                     "work_id": work["id"],
@@ -550,12 +572,20 @@ def preview_soundsible_import(catalogue: Any, *, user_id: Optional[str] = None) 
                     "completeness": "local",
                     "movements": [],
                     "audio_status": {"status": "playable", "source_kind": "local_library"},
+                    "saved_by": IMPORT_SOURCE,
+                    "identification_version": IDENTIFICATION_VERSION,
                 },
                 "reasons": set(),
             }
-        grouped[group_key]["reasons"].add(match["reason"])
-        grouped[group_key]["recording"]["movements"].append({
-            "position": int(match["movement_index"] or (len(grouped[group_key]["recording"]["movements"]) + 1)),
+        entry = grouped[group_key]
+        entry["reasons"].add(found.basis)
+        taken = {m["position"] for m in entry["recording"]["movements"]}
+        position = found.movement
+        if position is None or position in taken:
+            # A track whose movement is not stated goes after the ones that are.
+            position = max(taken, default=0) + 1
+        entry["recording"]["movements"].append({
+            "position": int(position),
             "title": tr.title,
             "duration": int(tr.duration or 0),
             "track_id": tr.id,
@@ -563,19 +593,52 @@ def preview_soundsible_import(catalogue: Any, *, user_id: Optional[str] = None) 
             "verified": True,
             "source_kind": "local_library",
         })
-
-    works_out: list[dict[str, Any]] = []
     for entry in grouped.values():
-        mvts = sorted(entry["recording"]["movements"], key=lambda m: m["position"])
-        entry["recording"]["movements"] = mvts
-        works_out.append({
+        entry["recording"]["movements"].sort(key=lambda m: m["position"])
+    return grouped, by_track
+
+
+def _soundsible_metadata(uid: str) -> Any:
+    if not (user_config_dir(uid, create=False) / USER_DB_FILENAME).is_file():
+        return None
+    return user_db(uid).load_library_metadata()
+
+
+def _playlist_item(entry: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "work_id": entry["work"]["id"],
+        "recording_id": entry["recording"]["id"],
+        "title": entry["work"].get("display_title") or entry["work"].get("title"),
+        "recording": entry["recording"],
+    }
+
+
+def preview_soundsible_import(catalogue: Any, *, user_id: Optional[str] = None) -> dict[str, Any]:
+    """Read Soundsible's library read-only and identify classical works and playlists."""
+    uid = user_id or require_user_id()
+    metadata = _soundsible_metadata(uid)
+    if metadata is None:
+        return {
+            "works": [],
+            "playlists": [],
+            "tracks_scanned": 0,
+            "matched_tracks": 0,
+        }
+
+    tracks_by_id = {t.id: t for t in metadata.tracks}
+    grouped, matched_by_track_id = _group_soundsible_tracks(metadata.tracks, catalogue, WorkIdentifier(catalogue))
+
+    works_out = [
+        {
             "work_id": entry["work"]["id"],
             "title": entry["work"].get("display_title") or entry["work"].get("title"),
             "composer": entry["work"].get("composer"),
             "recording": entry["recording"],
             "match_reasons": sorted(entry["reasons"]),
             "work": entry["work"],
-        })
+        }
+        for entry in grouped.values()
+    ]
 
     playlists_out: list[dict[str, Any]] = []
     for pname, track_ids in (metadata.playlists or {}).items():
@@ -585,13 +648,7 @@ def preview_soundsible_import(catalogue: Any, *, user_id: Optional[str] = None) 
             gk = matched_by_track_id.get(tid)
             if gk and gk not in seen_groups and tid in tracks_by_id:
                 seen_groups.add(gk)
-                entry = grouped[gk]
-                items.append({
-                    "work_id": entry["work"]["id"],
-                    "recording_id": entry["recording"]["id"],
-                    "title": entry["work"].get("display_title") or entry["work"].get("title"),
-                    "recording": entry["recording"],
-                })
+                items.append(_playlist_item(grouped[gk]))
         if items:
             playlists_out.append({"name": pname, "items": items})
 
@@ -599,8 +656,16 @@ def preview_soundsible_import(catalogue: Any, *, user_id: Optional[str] = None) 
         "works": works_out,
         "playlists": playlists_out,
         "tracks_scanned": len(metadata.tracks),
-        "matched_tracks": matched_tracks,
+        "matched_tracks": len(matched_by_track_id),
     }
+
+
+def _save_imported(store: ClassicLibraryStore, work: dict[str, Any], recording: dict[str, Any]) -> None:
+    store.save_item("work", work)
+    comp = work.get("composer")
+    if isinstance(comp, dict) and comp.get("id"):
+        store.save_item("composer", {**comp, "saved_by": IMPORT_SOURCE})
+    store.save_item("recording", recording)
 
 
 def apply_soundsible_import(
@@ -623,12 +688,8 @@ def apply_soundsible_import(
     for row in preview["works"]:
         if allowed_works is not None and row["work_id"] not in allowed_works:
             continue
-        store.save_item("work", row["work"])
+        _save_imported(store, row["work"], row["recording"])
         imported_works += 1
-        comp = row.get("composer")
-        if isinstance(comp, dict) and comp.get("id"):
-            store.save_item("composer", comp)
-        store.save_item("recording", row["recording"])
         imported_recordings += 1
 
     for plist in preview["playlists"]:
@@ -645,3 +706,91 @@ def apply_soundsible_import(
         "imported_recordings": imported_recordings,
         "imported_playlists": imported_playlists,
     }
+
+
+_RECONCILE_LOCK = threading.Lock()
+# A work or composer saved within this many seconds of an imported recording
+# was saved by the import that saved the recording (imports before
+# IDENTIFICATION_VERSION 1 did not mark what they saved).
+_SAME_IMPORT_SEC = 5.0
+
+
+def _saved_by_import(row: Optional[tuple[dict[str, Any], float]], imported_at: float) -> bool:
+    if row is None:
+        return False
+    payload, saved_at = row
+    return payload.get("saved_by") == IMPORT_SOURCE or abs(saved_at - imported_at) <= _SAME_IMPORT_SEC
+
+
+def reconcile_soundsible_import(
+    catalogue: Any,
+    *,
+    user_id: Optional[str] = None,
+    store: Optional[ClassicLibraryStore] = None,
+) -> dict[str, Any]:
+    """Decide again the imports an older identification decided.
+
+    Each imported recording carries the identification version that named its
+    work. When that version is older, its tracks are identified again and the
+    recording is replaced by what the current rules make of the same tracks.
+    Only the import's own decisions change: a new work is saved where the old
+    one is still in the library, the old one leaves only if the import saved
+    it, playlist items that held the recording follow its tracks, and what the
+    listener saved or removed themselves stays as they left it.
+    """
+    uid = user_id or require_user_id()
+    store = store or get_classic_library_store(uid)
+    with _RECONCILE_LOCK:
+        stale = store.imported_recordings(older_than=IDENTIFICATION_VERSION)
+        if not stale:
+            return {"status": "current", "reidentified": 0}
+        metadata = _soundsible_metadata(uid)
+        if metadata is None:
+            return {"status": "soundsible_library_missing", "reidentified": 0}
+        tracks_by_id = {t.id: t for t in metadata.tracks}
+        old_work_of_track: dict[str, str] = {}
+        for recording, _ in stale:
+            for movement in recording.get("movements") or []:
+                tid = str(movement.get("track_id") or "")
+                if tid in tracks_by_id and tid not in old_work_of_track:
+                    old_work_of_track[tid] = str(recording.get("work_id") or "")
+        grouped, by_track = _group_soundsible_tracks(
+            [tracks_by_id[t] for t in old_work_of_track], catalogue, WorkIdentifier(catalogue),
+        )
+        saved_before = {wid for wid in set(old_work_of_track.values()) if store.saved_row("work", wid)}
+
+        stale_ids = {recording["id"] for recording, _ in stale}
+        for recording_id in stale_ids:
+            store.remove_item("recording", recording_id)
+        for group_key, entry in grouped.items():
+            store.save_item("recording", entry["recording"])
+            tracks = [tid for tid, key in by_track.items() if key == group_key]
+            if any(old_work_of_track.get(tid) in saved_before for tid in tracks):
+                _save_imported(store, entry["work"], entry["recording"])
+
+        kept_works = {entry["work"]["id"] for entry in grouped.values()}
+        for recording, imported_at in stale:
+            work_id = str(recording.get("work_id") or "")
+            if not work_id or work_id in kept_works or store.work_has_recordings(work_id):
+                continue
+            work_row = store.saved_row("work", work_id)
+            if not _saved_by_import(work_row, imported_at):
+                continue
+            store.remove_item("work", work_id)
+            composer_id = str((work_row[0].get("composer") or {}).get("id") or work_row[0].get("composer_id") or "")
+            if composer_id and not store.composer_has_works(composer_id):
+                if _saved_by_import(store.saved_row("composer", composer_id), work_row[1]):
+                    store.remove_item("composer", composer_id)
+
+        first_track = {
+            recording["id"]: str((recording.get("movements") or [{}])[0].get("track_id") or "")
+            for recording, _ in stale
+        }
+        for item in store.playlist_items_for_recordings(stale_ids):
+            group_key = by_track.get(first_track.get(item["recording_id"], ""))
+            if group_key:
+                store.replace_playlist_item(item["id"], _playlist_item(grouped[group_key]))
+            else:
+                store.remove_playlist_item(item["playlist_id"], item["id"])
+
+        return {"status": "reidentified", "reidentified": len(stale), "recordings": len(grouped)}

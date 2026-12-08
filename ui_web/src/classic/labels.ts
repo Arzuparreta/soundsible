@@ -68,6 +68,7 @@ export function audioStatusLabel(status: string | null | undefined): string {
   switch (status) {
     case 'playable':
     case 'resolved': return ct('recording.statusReady');
+    case 'checking': return ct('recording.finding');
     case 'partial': return ct('recording.statusPartial');
     case 'unresolved':
     case 'needs_selection': return ct('recording.statusNeedsChoice');

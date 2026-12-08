@@ -7,6 +7,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from typing import Any
 
+from shared.identification import Agreement, Comparison, Scale, decide, level
+
 from flask import Blueprint, jsonify, request
 
 try:
@@ -662,29 +664,43 @@ _RELEASE_EDITION_SUFFIX = re.compile(
 )
 
 
+# A Deezer album is the release asked for when its credited artist and its
+# title agree; an edition ("Deluxe", "Remastered") counts only when no row is
+# the title exactly.
+RELEASE = Scale(level("release", {"artist", "edition_title"}))
+
+
 def _resolve_album_deezer_id(name: str, artist: str, artist_deezer_id: str = "") -> str | None:
     """Resolve a release only when its title and credited artist agree."""
     rows = deezer.search_albums(f"{name} {artist}".strip())
     wanted_title, wanted_artist = fold_text(name), fold_text(artist)
-    exact: set[str] = set()
-    editions: set[str] = set()
-    for row in rows:
-        album_id = str(row.get("id") or "")
+
+    def dimensions(row: dict[str, Any]) -> dict[str, Agreement]:
         credit = row.get("artist") if isinstance(row.get("artist"), dict) else {}
-        credit_id = primary_deezer_artist(str(credit.get("id") or ""))
         if artist_deezer_id:
-            matches_artist = credit_id == primary_deezer_artist(artist_deezer_id)
+            same_artist = primary_deezer_artist(str(credit.get("id") or "")) == primary_deezer_artist(artist_deezer_id)
         else:
-            matches_artist = fold_text(credit.get("name")) == wanted_artist
-        if not album_id.isdigit() or not matches_artist:
-            continue
+            same_artist = fold_text(credit.get("name")) == wanted_artist
         title = catalog_service.clean(row.get("title"))
-        if fold_text(title) == wanted_title:
-            exact.add(album_id)
-        elif fold_text(_RELEASE_EDITION_SUFFIX.sub("", title)) == wanted_title:
-            editions.add(album_id)
-    matches = exact or editions
-    return next(iter(matches)) if len(matches) == 1 else None
+        exact = fold_text(title) == wanted_title
+        return {
+            "artist": Agreement.AGREE if same_artist else Agreement.CONFLICT,
+            # An exact title is also the title once editions are read away, so
+            # its agreements contain an edition's and it wins over one.
+            "title": Agreement.AGREE if exact else Agreement.UNKNOWN,
+            "edition_title": (
+                Agreement.AGREE if exact or fold_text(_RELEASE_EDITION_SUFFIX.sub("", title)) == wanted_title
+                else Agreement.CONFLICT
+            ),
+        }
+
+    albums = [row for row in rows if str(row.get("id") or "").isdigit()]
+    verdict = decide(
+        [Comparison(str(row["id"]), dimensions(row)) for row in albums], RELEASE,
+        # Two rows of one release id are one release.
+        same_entity=lambda a, b: a.candidate_id == b.candidate_id,
+    )
+    return verdict.entity_id if verdict.resolved else None
 
 
 @catalog_bp.route("/api/catalog/artist", methods=["GET"])

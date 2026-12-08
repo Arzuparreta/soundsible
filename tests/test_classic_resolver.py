@@ -1,35 +1,53 @@
-"""Tests for C8 Hungarian assignment, YTM whole-release matching, abstention, and all 6 Q2 choices."""
+"""Tests for whole-release YouTube Music matching (C8, C45), abstention, and all 6 Q2 choices."""
 
 from __future__ import annotations
 
 from shared.classic import catalogue, resolver
+from shared.classic.identification import WorkIdentifier
 from shared.classic.corpus import FIXTURE_ALBUM_MATCH_CASES
 
 
-def test_hungarian_assignment_and_album_matching_fixtures():
+def test_album_matching_fixtures(isolated_runtime):
+    store = catalogue.get_catalogue_store()
+    identifier = WorkIdentifier(store)
+    results = {}
     for case in FIXTURE_ALBUM_MATCH_CASES:
+        work = store.get_work(case["work_id"])
         res = resolver.match_release_to_ytmusic_album(
-            case["release_tracks"],
-            case["yt_album"],
-            release_title=case["release_title"],
+            case["release_tracks"], case["yt_album"], work=work, identifier=identifier,
         )
         assert res["matched"] is case["expected_matched"], f"{case['name']}: {res}"
+        if "expected_pairs" in case:
+            assert res["paired"] == case["expected_pairs"], f"{case['name']}: {res}"
+        results[case["name"]] = res
 
-    # Verify Saariaho scrambled order matched each movement to its true video ID.
-    saariaho = FIXTURE_ALBUM_MATCH_CASES[1]
-    s_res = resolver.match_release_to_ytmusic_album(
-        saariaho["release_tracks"],
-        saariaho["yt_album"],
-        release_title=saariaho["release_title"],
-    )
-    by_pos = {a["movement_position"]: a["video_id"] for a in s_res["assignments"]}
-    assert by_pos == {
+    # Reordered uploads: each act goes to the upload that is it.
+    saariaho = results[FIXTURE_ALBUM_MATCH_CASES[1]["name"]]
+    assert {a["movement_position"]: a["video_id"] for a in saariaho["assignments"]} == {
         1: "ytSaariaho01",
         2: "ytSaariaho02",
         3: "ytSaariaho03",
         4: "ytSaariaho04",
         5: "ytSaariaho05",
     }
+    store.close()
+
+
+def test_running_time_alone_never_pairs_an_upload(isolated_runtime):
+    """Same durations, but the uploads name another work or say nothing at all."""
+    store = catalogue.get_catalogue_store()
+    work = store.get_work("work:beethoven-symphony-5")
+    release = [
+        {"title": "Symphony No. 5: I. Allegro con brio", "duration": 439, "movement_position": 1},
+        {"title": "Symphony No. 5: II. Andante con moto", "duration": 594, "movement_position": 2},
+    ]
+    album = {"id": "x", "title": "Relaxing Classics", "tracks": [
+        {"id": "a", "title": "Moonlight Sonata", "duration": 439},
+        {"id": "b", "title": "Track 2", "duration": 594},
+    ]}
+    res = resolver.match_release_to_ytmusic_album(release, album, work=work, identifier=WorkIdentifier(store))
+    assert res["paired"] == 0 and not res["partial"]
+    store.close()
 
 
 def _sample_work_and_recording(store):
@@ -169,20 +187,23 @@ def test_abstention_offers_all_six_q2_choices_and_executes_explicit_choices(isol
     assert step2["movements"][0]["verified"] is False
 
     # Choice 5: movement_by_movement carries mixed-performance warning
-    monkeypatch.setattr(
-        "shared.classic.resolver.search_match_candidates",
-        lambda artist, title, cookies=None, max_results=6: [
-            {"id": "vidMovMatch", "title": title, "channel": artist, "duration": 440}
-        ],
-    )
-    monkeypatch.setattr(
-        "shared.classic.resolver.best_candidate",
-        lambda artist, title, dur, rows: (rows[0], 0.91, "title_artist_duration", []),
-    )
+    # Each movement is the upload that names this work and this movement; the
+    # performer's upload is preferred over another of the same movement.
+    def movement_search(artist, title, cookies=None, max_results=6):
+        movement = title.split(": ", 1)[1]
+        number = movement.split(".")[0]
+        return [
+            {"id": f"vidOther{number}".ljust(11, "x")[:11], "title": f"Beethoven: Symphony No. 5 - {movement}", "channel": "Somebody", "duration": 400},
+            {"id": f"vidKleib{number}".ljust(11, "x")[:11], "title": f"Beethoven: Symphony No. 5 - {movement} (Carlos Kleiber)", "channel": "Archive", "duration": 440},
+            {"id": f"vidNinth{number}".ljust(11, "x")[:11], "title": f"Beethoven: Symphony No. 9 - {movement}", "channel": "Somebody", "duration": 440},
+        ]
+
+    monkeypatch.setattr("shared.classic.resolver.search_match_candidates", movement_search)
     mbm = resolver.apply_q2_choice(work, rec, choice="movement_by_movement", catalogue=store)
     assert mbm["status"] == "playable"
     assert mbm["mixed_performance_warning"] is True
     assert all(m["verified"] is True for m in mbm["movements"])
+    assert all(m["video_id"].startswith("vidKleib") for m in mbm["movements"])
 
     # Choice 6: unavailable
     unavail = resolver.apply_q2_choice(work, rec, choice="unavailable", catalogue=store)

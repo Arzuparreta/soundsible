@@ -101,7 +101,7 @@ export interface ClassicRelease {
 }
 
 export interface ClassicAudioStatus {
-  status: 'unknown' | 'resolved' | 'playable' | 'partial' | 'unresolved' | 'unavailable' | string;
+  status: 'unknown' | 'checking' | 'resolved' | 'playable' | 'partial' | 'unresolved' | 'unavailable' | string;
   source_kind?: string | null;
   matched_release_id?: string | null;
   resolved_at?: number;

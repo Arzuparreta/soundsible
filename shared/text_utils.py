@@ -26,11 +26,9 @@ def sanitize_cli_message(text: str) -> str:
 
 
 # ── Matching helpers ─────────────────────────────────────────────────────────
-# Deliberately only the forms that were byte-identical in several places. The
-# other `_norm`/`_clean` helpers around the codebase look similar but are not:
-# `resolution_confidence._norm` also strips punctuation and filler words, and
-# `discovery_intelligence._norm` deliberately leaves internal whitespace alone.
-# Folding those together here would change what matches what.
+# The one way text is folded for matching: `fold_text` for a whole string,
+# `match_tokens` for its words. What each matcher compares those words on lives
+# with the matcher (`shared.identification` and its users).
 
 
 def collapse_text(value: object, limit: int | None = None) -> str:
@@ -75,6 +73,27 @@ def fold_text(value: object) -> str:
 def match_tokens(value: object) -> tuple[str, ...]:
     """Word tokens of the folded text: ``In Rainbows!`` -> ``('in', 'rainbows')``."""
     return tuple(_TOKEN.findall(fold_text(value)))
+
+
+_FEATURING = re.compile(
+    # "(feat. X)", or "feat. X" up to the next " - " or "|": "A ft. X - Song" keeps "A - Song".
+    r"\s*[\(\[](?:feat\.?|ft\.?|featuring|with|con|prod\.?(?:\s+by|\s+por)?)\s+[^\)\]]*[\)\]]"
+    r"|\s+(?:feat\.?|ft\.|featuring)\s+.*?(?=\s+[-–—|]\s|\s*\||$)",
+    re.IGNORECASE,
+)
+
+
+def strip_featuring(value: object) -> str:
+    """A title or credit without its featured artists and producers: ``Song (feat. X)`` → ``Song``."""
+    return collapse_text(_FEATURING.sub("", collapse_text(value)))
+
+
+_BRACKETS = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")
+
+
+def strip_brackets(value: object) -> str:
+    """A name without anything in brackets: ``Lykke Li (La Vie d'Adèle)`` → ``Lykke Li``."""
+    return collapse_text(_BRACKETS.sub(" ", collapse_text(value)))
 
 
 def strip_release_junk(value: object) -> str:

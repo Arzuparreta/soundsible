@@ -5,7 +5,7 @@ import tempfile
 import pytest
 
 from shared.resolution_confidence import (
-    score_candidate,
+    assess_candidate,
     classify_confidence,
     best_candidate,
     CONFIDENCE_HIGH,
@@ -18,27 +18,27 @@ from shared.database import DatabaseManager
 
 def test_exact_title_artist_short_duration_delta_is_high():
     candidate = {"title": "Bohemian Rhapsody", "channel": "Queen", "duration": 354}
-    score, reason = score_candidate("Queen", "Bohemian Rhapsody", 354, candidate)
+    score, reason = assess_candidate("Queen", "Bohemian Rhapsody", 354, candidate)
     assert score >= CONFIDENCE_HIGH
     assert reason == "title_artist_duration"
 
 
 def test_exact_title_artist_no_duration_is_medium_or_high():
     candidate = {"title": "Bohemian Rhapsody", "channel": "Queen", "duration": 0}
-    score, reason = score_candidate("Queen", "Bohemian Rhapsody", None, candidate)
+    score, reason = assess_candidate("Queen", "Bohemian Rhapsody", None, candidate)
     assert score >= CONFIDENCE_MEDIUM
     assert "title_artist" in reason
 
 
 def test_mismatched_title_is_low():
     candidate = {"title": "Something Completely Different", "channel": "Nobody", "duration": 200}
-    score, _ = score_candidate("Queen", "Bohemian Rhapsody", 354, candidate)
+    score, _ = assess_candidate("Queen", "Bohemian Rhapsody", 354, candidate)
     assert score < CONFIDENCE_MEDIUM
 
 
 def test_title_only_match_when_channel_differs():
     candidate = {"title": "Bohemian Rhapsody", "channel": "SomeCoverBand", "duration": 354}
-    score, reason = score_candidate("Queen", "Bohemian Rhapsody", 354, candidate)
+    score, reason = assess_candidate("Queen", "Bohemian Rhapsody", 354, candidate)
     assert score >= CONFIDENCE_MEDIUM
     assert "title" in reason
 
@@ -47,8 +47,8 @@ def test_large_duration_delta_penalizes():
     # duration within 5s → higher score than duration off by > 30s
     candidate_close = {"title": "Bohemian Rhapsody", "channel": "Queen", "duration": 356}
     candidate_far = {"title": "Bohemian Rhapsody", "channel": "Queen", "duration": 90}
-    score_close, _ = score_candidate("Queen", "Bohemian Rhapsody", 354, candidate_close)
-    score_far, _ = score_candidate("Queen", "Bohemian Rhapsody", 354, candidate_far)
+    score_close, _ = assess_candidate("Queen", "Bohemian Rhapsody", 354, candidate_close)
+    score_far, _ = assess_candidate("Queen", "Bohemian Rhapsody", 354, candidate_far)
     assert score_close > score_far
 
 
@@ -238,11 +238,11 @@ def test_a_resolution_made_for_a_running_time_is_not_rewritten_by_another():
 def test_a_same_length_live_or_acapella_upload_never_reaches_auto_acceptance():
     for version in ("En Directo", "En Vivo", "A Cappella"):
         row = {"title": f"Song ({version})", "channel": "Artist", "duration": 210}
-        confidence, reason = score_candidate("Artist", "Song", 210, row)
+        confidence, reason = assess_candidate("Artist", "Song", 210, row)
         assert reason == "other_version"
         assert classify_confidence(confidence) != "high"
 
-    score, reason = score_candidate(
+    score, reason = assess_candidate(
         "Artist", "Song (En Directo)", 210,
         {"title": "Song (Live)", "channel": "Artist", "duration": 210},
     )
