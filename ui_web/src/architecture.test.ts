@@ -46,22 +46,6 @@ function violations(files: string[], forbidden: (target: string, file: string) =
 
 const inLayer = (target: string, layers: readonly string[]) => layers.some((layer) => target === layer || target.startsWith(`${layer}/`));
 
-/*
- * Shell stylesheets a Soundsible slot still styles itself with. Each class
- * here is Soundsible-only styling that still lives in a shell stylesheet,
- * mostly inside compound selectors of the lyrics stage. Classic and TV use
- * none; a new entry needs a reason, and moving a class out removes one.
- */
-const MAIN_SHELL_STYLESHEETS: Record<string, string> = {
-  'main/components/soundsiblePlayerExtensions.tsx -> shell/NowPlaying.module.css': 'lyricsPending, collectionAction, favouriteAction (lyrics stage selectors)',
-  'main/components/soundsiblePlayerExtensions.tsx -> shell/PlayerSurface.module.css': 'autoLoading (Auto DJ panel)',
-  'main/components/soundsiblePlayerExtensions.tsx -> shell/PlayerTrackList.module.css': 'artist (queue row artist links)',
-  'main/components/soundsibleProduct.tsx -> shell/OmniBar.module.css': 'coverModeBadge (DJ badge on the mini player cover)',
-  'main/mobile/AndroidStart.tsx -> shell/Login.module.css': 'form, field, label, input, blurb, error (Android pairing reuses the sign-in form)',
-  'main/components/SubsonicAccessView.tsx -> shell/SettingsSections.module.css': 'mono, secret (settings values)',
-  'main/components/CommunitySettingsView.tsx -> shell/SettingsSections.module.css': 'mono (settings values)',
-};
-
 describe('web code layers', () => {
   it('keeps the platform free of the shell and of every product', () => {
     const files = PLATFORM.flatMap(sources);
@@ -87,12 +71,22 @@ describe('web code layers', () => {
     expect(violations(sources('classic'), (target) => forbidden.some((rx) => rx.test(target)))).toEqual([]);
   });
 
+  it('keeps in the platform only what more than one product, or the platform itself, imports', () => {
+    const importers = new Map<string, Set<string>>();
+    for (const rel of [...PLATFORM, 'shell', ...PRODUCTS].flatMap(sources)) {
+      for (const target of imports(rel)) {
+        const layer = rel.split('/')[0];
+        importers.set(target, (importers.get(target) ?? new Set()).add(inLayer(layer, PRODUCTS) ? layer : 'shared'));
+      }
+    }
+    const owned = ['lib', 'stores'].flatMap(sources).map((rel) => rel.replace(/\.tsx?$/, ''))
+      .filter((module) => importers.get(module)?.size === 1 && !importers.get(module)?.has('shared'))
+      .map((module) => `${module} (only ${[...importers.get(module)!][0]})`);
+    expect(owned).toEqual([]);
+  });
+
   it('lets products reach the shell through its modules, not its stylesheets', () => {
-    const found = PRODUCTS.flatMap(sources).flatMap((rel) =>
-      imports(rel).filter((target) => /^shell\/.*\.module\.css$/.test(target)).map((target) => `${rel} -> ${target}`));
-    expect(found.filter((edge) => !(edge in MAIN_SHELL_STYLESHEETS))).toEqual([]);
-    // An entry that no longer matches an import is stale: remove it.
-    expect(Object.keys(MAIN_SHELL_STYLESHEETS).filter((edge) => !found.includes(edge))).toEqual([]);
+    expect(violations(PRODUCTS.flatMap(sources), (target) => /^shell\/.*\.module\.css$/.test(target))).toEqual([]);
   });
 
   it('builds every route page from the shared page frame (shell/Page.tsx)', () => {

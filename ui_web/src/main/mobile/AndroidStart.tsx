@@ -2,9 +2,9 @@ import { openTrackMenu } from '../components/trackActions';
 import { openPlayOnDevice } from '../../shell/DeviceSheet';
 import { openMetadataEditor } from '../components/MetadataEditor';
 import { openPlaylistPicker } from '../components/PlaylistPicker';
-import Login, { SessionScreen } from '../../shell/Login';
-import loginStyles from '../../shell/Login.module.css';
-import Button from '../components/Button';
+import Login, { SessionError, SessionField, SessionForm, SessionHint, SessionInput, SessionScreen } from '../../shell/Login';
+import { Stack } from '../../design/Stack';
+import Button from '../../design/Button';
 import { nativeCopy } from './clipboard';
 import { chooseNativeImport } from './import';
 import SharedPlayer from './SharedPlayer';
@@ -443,18 +443,18 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
   /** Pairing signs in with a code shown by another Soundsible, on the first
    * connection and on the sign-in screen of a known server alike. */
   const Pairing = () => <>
-    <div class={loginStyles.form} data-pairing>
+    <Stack data-pairing>
       <Button variant="secondary" type="button" data-pairing-scan disabled={busy()} onClick={() => void scanPairing()}>{t('android.pairing.scan')}</Button>
       <Button variant="secondary" type="button" data-pairing-manual aria-expanded={manualPairing()} disabled={busy()} onClick={() => setManualPairing(open => !open)}>{t('android.pairing.useCode')}</Button>
-    </div>
-    <Show when={manualPairing()}><form class={loginStyles.form} data-pairing-form onSubmit={pairWithCode}>
-      <label class={loginStyles.field}><span class={loginStyles.label}>{t('android.pairing.code')}</span>
-        <input class={loginStyles.input} ref={pairingInput} data-pairing-code required maxLength={12}
+    </Stack>
+    <Show when={manualPairing()}><SessionForm data-pairing-form onSubmit={pairWithCode}>
+      <SessionField label={t('android.pairing.code')}>
+        <SessionInput ref={pairingInput} data-pairing-code required maxLength={12}
           autocomplete="one-time-code" autocapitalize="characters" spellcheck={false} disabled={busy()} />
-      </label>
-      <p class={loginStyles.blurb}>{t('android.pairing.codeHint')}</p>
+      </SessionField>
+      <SessionHint>{t('android.pairing.codeHint')}</SessionHint>
       <Button type="submit" disabled={busy()}>{t('android.pairing.pair')}</Button>
-    </form></Show>
+    </SessionForm></Show>
   </>;
   return <div data-testid={server() ? 'android-configured' : 'android-unconfigured'}>
     <Show when={incomingInvite.selection()}>{invitation => <section class={styles.library} data-testid="android-incoming-invite">
@@ -465,13 +465,13 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
     <Show when={!user()}>
       <Show when={needsLogin() && !inviteToken()} fallback={
         <SessionScreen title={t('android.title')} description={t('android.serverHint')}>
-          <form class={loginStyles.form} onSubmit={connect}>
-            <label class={loginStyles.field}><span class={loginStyles.label}>{t('android.server')}</span>
-              <input class={loginStyles.input} type="url" required value={origin()} autocomplete="url"
+          <SessionForm onSubmit={connect}>
+            <SessionField label={t('android.server')}>
+              <SessionInput type="url" required value={origin()} autocomplete="url"
                 disabled={busy()} onInput={event => setOrigin(event.currentTarget.value)} />
-            </label>
+            </SessionField>
             <Button type="submit" disabled={busy()}>{t('android.connect')}</Button>
-          </form>
+          </SessionForm>
           <Pairing />
           <Button type="button" variant="secondary" onClick={props.switchLibrary}>{t('standalone.switchToDevice')}</Button>
           <Show when={inviteToken()}>{token => {
@@ -479,7 +479,7 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
             return <NativeInvite token={token()} current={() => captured === epoch && !user()} onCancel={() => { setInviteToken(null); setNeedsLogin(true); }}
               onAccepted={async () => { if (captured !== epoch) return; setInviteToken(null); await revalidateIdentity(); }} />;
           }}</Show>
-          <Show when={error()}><p class={loginStyles.error} role="alert">{error()}</p></Show>
+          <SessionError message={error()} />
           <Show when={busy()}><p role="status">{t('common.loading')}</p></Show>
           <Show when={stale()}><p role="status">{t('library.unreachable')} <Button variant="secondary" disabled={busy()} onClick={() => void refresh()}>{t('common.retry')}</Button></p></Show>
         </SessionScreen>
@@ -490,7 +490,7 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
           }}>{t('android.changeServer')}</Button>
           <Pairing />
           <Button type="button" variant="secondary" onClick={props.switchLibrary}>{t('standalone.switchToDevice')}</Button>
-          <Show when={error()}><p class={loginStyles.error} role="alert">{error()}</p></Show>
+          <SessionError message={error()} />
         </Login>
       </Show>
     </Show>

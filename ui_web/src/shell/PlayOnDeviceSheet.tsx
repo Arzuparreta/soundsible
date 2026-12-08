@@ -6,9 +6,8 @@ import { toast } from '../lib/toast';
 import { t } from '../lib/i18n';
 import type { Track } from '../types/music';
 import styles from './DeviceSheet.module.css';
-import { EmptyState } from './EmptyState';
+import { EmptyState, LoadFailed } from './EmptyState';
 import { SkeletonSurfaceRows } from '../design/SkeletonSurfaceRows';
-import Button from '../design/Button';
 import { Control } from '../design/Control';
 import { deviceIcon } from './deviceIcon';
 import { createResponsiveTap } from '../lib/responsiveTap';
@@ -43,11 +42,7 @@ function DeviceListState(props: { list: ReturnType<typeof createDeviceList>; emp
     <Show when={!props.list.loading()} fallback={<SkeletonSurfaceRows coverClass={styles.icon} rowClass={styles.item} count={3} variant="device" />}>
       <Show
         when={!props.list.failed()}
-        fallback={
-          <EmptyState compact tone="danger">
-            {t('common.loadFailed')} <Button variant="secondary" onClick={() => void props.list.load()}>{t('common.retry')}</Button>
-          </EmptyState>
-        }
+        fallback={<LoadFailed compact onRetry={() => void props.list.load()} />}
       >
         <Show when={props.list.devs().length > 0} fallback={<EmptyState compact>{props.empty}</EmptyState>}>
           {props.children}

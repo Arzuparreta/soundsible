@@ -95,6 +95,9 @@
   "src/main/components/SearchResultRow.module.css": {
     "styles": 2
   },
+  "src/main/components/soundsibleProduct.module.css": {
+    "styles": 7
+  },
   "src/main/components/TopResultCard.tsx": {
     "controls": 1,
     "inlineStyles": 1
@@ -143,7 +146,7 @@
     "styles": 14
   },
   "src/main/mobile/AndroidStart.tsx": {
-    "controls": 4
+    "controls": 2
   },
   "src/main/mobile/IncomingSong.tsx": {
     "controls": 3
@@ -262,9 +265,6 @@
   "src/shell/EntityHero.tsx": {
     "inlineStyles": 2
   },
-  "src/shell/Invite.tsx": {
-    "controls": 1
-  },
   "src/shell/Login.module.css": {
     "styles": 13
   },
@@ -281,7 +281,7 @@
     "styles": 69
   },
   "src/shell/OmniBar.module.css": {
-    "styles": 62
+    "styles": 55
   },
   "src/shell/OmniBar.tsx": {
     "controls": 5,

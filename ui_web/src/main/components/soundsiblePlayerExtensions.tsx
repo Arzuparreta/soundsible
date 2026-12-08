@@ -1,4 +1,4 @@
-import { lazy, Show, Suspense } from 'solid-js';
+import { lazy, Show } from 'solid-js';
 import { isSavedTrack } from '../../stores';
 import { isCurrentTrackPodcast, player } from '../../stores/player';
 import { hasPlayerFeature } from '../../lib/playerPlatform';
@@ -6,18 +6,14 @@ import { trackMusic } from '../../lib/musicNavigation';
 import { savedFromTrack } from '../../lib/saved';
 import { futureEntries } from '../../lib/playbackQueue';
 import { communityHostActive } from '../lib/communityGate';
-import { deferredComponent } from '../../lib/deferredComponent';
 import { t } from '../../lib/i18n';
 import type { AutoModePanelId } from '../lib/autoModeLayout';
 import { Control } from '../../design/Control';
 import { KaraokeMicIcon } from '../../design/icons';
-import { ProgressRing } from '../../design/ProgressRing';
 import { openPlayOnDevice } from '../../shell/DeviceSheet';
 import type { ShellPlayerSurfaceExtensions, ShellSecondaryModeConfig } from '../../shell/productConfig';
-import playerSurfaceStyles from '../../shell/PlayerSurface.module.css';
-import nowPlayingStyles from '../../shell/NowPlaying.module.css';
+import { deferredPlayerView } from '../../shell/deferredPlayerView';
 import { StageByline, StageTitle, stageText } from '../../shell/StageText';
-import trackListStyles from '../../shell/PlayerTrackList.module.css';
 import { AlbumLink, ArtistLinks } from './MusicLinks';
 import { CollectionButton } from './CollectionButton';
 import { FavouriteButton } from './FavouriteButton';
@@ -27,34 +23,19 @@ import { openPlaylistPicker } from './PlaylistPicker';
 import { buildTrackMenu, openTrackMenu } from './trackActions';
 import { recoverAutoMode, recoverLyricsPanel } from './nowPlayingRecovery';
 
-const AutoMode = deferredComponent<Parameters<typeof import('./AutoMode').AutoMode>[0]>(
+const AutoMode = deferredPlayerView<Parameters<typeof import('./AutoMode').AutoMode>[0]>(
   async () => ({ default: (await import('./playerViews')).AutoMode }),
   async () => ({ default: await recoverAutoMode() }),
-  playerSurfaceStyles.autoLoading,
 );
 
-const CompactLyrics = deferredComponent<NonNullable<Parameters<typeof import('./LyricsPanel').LyricsPanel>[0]>>(
+const CompactLyrics = deferredPlayerView<NonNullable<Parameters<typeof import('./LyricsPanel').LyricsPanel>[0]>>(
   async () => ({ default: (await import('./playerViews')).LyricsPanel }),
   async () => ({ default: await recoverLyricsPanel() }),
-  playerSurfaceStyles.autoLoading,
 );
 
 const StageLyricsLoader = lazy(() => import('./playerViews').then((m) => ({ default: m.LyricsPanel })));
 const LiveRoomPanel = lazy(() => import('./LiveRoomPanel').then((m) => ({ default: m.LiveRoomPanel })));
 
-function StageLyrics() {
-  return (
-    <Suspense
-      fallback={(
-        <div class={nowPlayingStyles.lyricsPending}>
-          <ProgressRing size={22} label={t('lyricsPanel.loading')} />
-        </div>
-      )}
-    >
-      <StageLyricsLoader variant="stage" />
-    </Suspense>
-  );
-}
 
 const djSecondaryMode: ShellSecondaryModeConfig = {
   id: 'dj',
@@ -90,7 +71,7 @@ export const soundsiblePlayerExtensions: ShellPlayerSurfaceExtensions = {
     compactLabel: () => t('nowPlaying.lyricsLabel'),
     loadingLabel: () => t('lyricsPanel.loading'),
     icon: () => <KaraokeMicIcon size={18} />,
-    renderDesktop: () => <StageLyrics />,
+    renderDesktop: () => <StageLyricsLoader variant="stage" />,
     renderCompact: () => <CompactLyrics />,
   },
   renderStageMeta: (track) => {
@@ -115,13 +96,13 @@ export const soundsiblePlayerExtensions: ShellPlayerSurfaceExtensions = {
         <Show when={!podcast}>
           <CollectionButton
             entry={savedFromTrack(track)}
-            class={`${stageText.action} ${nowPlayingStyles.collectionAction}`}
+            class={`${stageText.action} ${stageText.collectionAction}`}
             hideOwned
             tooltip
           />
         </Show>
         <Show when={!podcast && isSavedTrack(track)}>
-          <span class={nowPlayingStyles.favouriteAction}>
+          <span class={stageText.favouriteAction}>
             <FavouriteButton favourite={savedFromTrack(track)} class={stageText.action} tooltip />
           </span>
         </Show>
@@ -173,7 +154,7 @@ export const soundsiblePlayerExtensions: ShellPlayerSurfaceExtensions = {
     />
   ),
   renderQueueEntrySubtitle: (entry) => (
-    <ArtistLinks class={trackListStyles.artist} music={entry.music ?? { artist: entry.artist, view: 'library' }} />
+    <ArtistLinks music={entry.music ?? { artist: entry.artist, view: 'library' }} />
   ),
   onFirstOpen: () => {
     void import('./playerViews').catch(() => {});

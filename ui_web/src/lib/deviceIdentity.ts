@@ -50,7 +50,6 @@ export const TV_REMOTE_COMMANDS = WEB_REMOTE_COMMANDS.filter(
   (command) => !command.startsWith('dj.') && !TV_EXCLUDED_COMMANDS.has(command),
 );
 
-export type TvRemoteCommand = (typeof TV_REMOTE_COMMANDS)[number];
 
 export interface DeviceEnvironment {
   userAgent: string;

@@ -5,7 +5,7 @@ import { ActionButton, IconAction } from '../../design/ActionButton';
 import { Chip } from '../../design/ChipGroup';
 import { Control } from '../../design/Control';
 import { ListRow } from '../../design/ListRow';
-import Button from '../components/Button';
+import Button from '../../design/Button';
 import { mobileListLayout } from '../../lib/listLayout';
 import { MusicListRow } from '../components/MusicListRow';
 import { openContextMenu } from '../../lib/contextMenu';
@@ -26,13 +26,13 @@ import styles from './PodcastShow.module.css';
 import { neutralCoverStyle } from '../../lib/cover';
 import { SkeletonRegion, SkeletonRows } from '../../design/Skeleton';
 import { SkeletonSurfaceRows } from '../../design/SkeletonSurfaceRows';
-import { EmptyState } from '../../shell/EmptyState';
+import { EmptyState, LoadFailed } from '../../shell/EmptyState';
 import { CollectionRows } from '../../shell/CollectionView';
 import type { MenuEvent } from '../../lib/menuEvent';
 import { navigateBackOr } from '../../lib/scrollHistory';
 import { followPodcast, shownPodcast } from '../lib/podcasts';
 import { toast } from '../../lib/toast';
-import { attachPullToRefresh, PULL_ARMED, type PullFrame } from '../../lib/pullToRefresh';
+import { attachPullToRefresh, PULL_ARMED, type PullFrame } from '../lib/pullToRefresh';
 import { HEADER_ARTWORK, ROW_ARTWORK, podcastArtwork } from '../../lib/podcastArtwork';
 import { PageView, PrimaryScroll } from '../../shell/Page';
 
@@ -338,7 +338,9 @@ export default function PodcastShow() {
         >
           <Show when={episodes().length} fallback={
             <Show when={!failed() && onlyDownloaded()} fallback={
-              <EmptyState tone={failed() ? 'danger' : undefined}>{failed() ? t('common.loadFailed') : t('podcastShow.empty')} <Show when={failed()}><Button variant="secondary" onClick={() => void refetch()}>{t('common.retry')}</Button></Show></EmptyState>
+              <Show when={!failed()} fallback={<LoadFailed onRetry={() => void refetch()} />}>
+                <EmptyState>{t('podcastShow.empty')}</EmptyState>
+              </Show>
             }>
               {/* The filter emptied the list, not the feed: say so, and undo it here. */}
               <EmptyState compact>

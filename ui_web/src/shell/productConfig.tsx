@@ -87,6 +87,7 @@ export interface ShellPlayerSurfaceExtensions {
     render: () => JSX.Element;
   };
   renderQueueEntryRow?: (props: ShellQueueEntryRowProps) => JSX.Element;
+  /** The line under a queue row title, inside the row's subtitle typography. Default: the artist. */
   renderQueueEntrySubtitle?: (entry: PlayerTrackListEntry) => JSX.Element;
   onFirstOpen?: () => void;
 }

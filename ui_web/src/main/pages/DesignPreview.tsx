@@ -1,7 +1,7 @@
 import { MusicListRow } from '../components/MusicListRow';
 import { openContextMenu } from '../../lib/contextMenu';
 import { createSignal, For } from 'solid-js';
-import Button from '../components/Button';
+import Button from '../../design/Button';
 import SongRow from '../components/SongRow';
 import type { Track } from '../../types/music';
 import styles from './DesignPreview.module.css';

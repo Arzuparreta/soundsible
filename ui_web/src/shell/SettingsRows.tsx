@@ -1,4 +1,4 @@
-import { createUniqueId, For, Show, type JSX } from 'solid-js';
+import { createUniqueId, For, Show, type JSX, type ParentProps } from 'solid-js';
 import { createResponsiveTap } from '../lib/responsiveTap';
 import { A, useNavigate } from '@solidjs/router';
 import type { SettingAnchor } from '../lib/settingsCatalog';
@@ -406,6 +406,11 @@ export function InputRow(props: {
       />
     </div>
   );
+}
+
+/** A value read character by character: an address, a user name, a version. */
+export function MonoValue(props: ParentProps) {
+  return <span class={styles.mono}>{props.children}</span>;
 }
 
 export { styles as settingsRowStyles };

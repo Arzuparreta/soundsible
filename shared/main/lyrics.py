@@ -85,6 +85,12 @@ RESOLVER_SOURCE = "lrclib:v6"
 LRC_RED_SOURCE = "lrc.red:v6"
 NETEASE_SOURCE = "netease:v6"
 _CURRENT_SOURCES = frozenset({RESOLVER_SOURCE, LRC_RED_SOURCE, NETEASE_SOURCE})
+
+
+def cached(db, key: str) -> Optional[Dict[str, Any]]:
+    """The stored record for `key`; a stored miss counts only when this resolver made it."""
+    return db.get_lyrics(key, RESOLVER_SOURCE)
+
 #: Resolvers whose records carry a trustworthy ``synced_duration``.
 _LENGTH_SOURCES = frozenset({"lrclib:v5", RESOLVER_SOURCE, LRC_RED_SOURCE, NETEASE_SOURCE})
 

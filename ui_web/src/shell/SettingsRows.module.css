@@ -419,3 +419,11 @@
 .choiceGrid .label {
   font-size: var(--text-label);
 }
+
+/* A value read character by character: an address, a name, a version. */
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}

@@ -1,8 +1,8 @@
 import { Show } from 'solid-js';
 import type { SubsonicAccess } from '../../lib/api';
 import { t } from '../../lib/i18n';
-import { ActionRow, SettingRow, SettingsGroup, ValueRow } from '../../shell/SettingsRows';
-import styles from '../../shell/SettingsSections.module.css';
+import { ActionRow, MonoValue, SettingRow, SettingsGroup, ValueRow } from '../../shell/SettingsRows';
+import styles from './SubsonicAccessView.module.css';
 
 /** Pure presentation; the client supplies the actual engine URL and credential lifetime. */
 export function SubsonicAccessView(props: { access: SubsonicAccess | null; password: string; busy: boolean; unavailable?: boolean;
@@ -13,12 +13,12 @@ export function SubsonicAccessView(props: { access: SubsonicAccess | null; passw
         <ValueRow
           anchor="subsonic-server"
           label={t('subsonic.server')}
-          value={<span class={styles.mono}>{props.serverUrl}</span>}
+          value={<MonoValue>{props.serverUrl}</MonoValue>}
         />
         <ValueRow
           anchor="subsonic-username"
           label={t('subsonic.username')}
-          value={<span class={styles.mono}>{props.access?.username ?? '—'}</span>}
+          value={<MonoValue>{props.access?.username ?? '—'}</MonoValue>}
         />
         <ActionRow
           anchor="subsonic-copy-server"

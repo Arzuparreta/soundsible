@@ -1,5 +1,5 @@
-import Button from '../components/Button';
-import { afterPaint } from '../../lib/afterPaint';
+import Button from '../../design/Button';
+import { afterPaint } from '../lib/afterPaint';
 import albumGrid from '../components/AlbumGrid.module.css';
 import artistGrid from '../components/ArtistGrid.module.css';
 import { SkeletonCards, SkeletonRows } from '../components/Skeleton';

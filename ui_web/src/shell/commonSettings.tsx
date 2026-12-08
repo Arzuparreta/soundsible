@@ -22,12 +22,11 @@ import { PairedDevicesPanel } from './PairDevice';
 import { passwordDialog } from './passwordDialog';
 import { ScrobblingPanel } from './ScrobblingPanel';
 import { SettingsLoad } from './SettingsLoad';
-import { ActionRow, InputRow, SettingsGroup, SwitchRow } from './SettingsRows';
+import { ActionRow, InputRow, MonoValue, SettingsGroup, SwitchRow } from './SettingsRows';
 import { UpdateNotice } from './UpdateNotice';
 import { UsersPanel } from './UsersPanel';
 import { SETTINGS_CATALOG, type SectionCatalog } from '../lib/settingsCatalog';
 import { useProductConfig, type ShellSettingsSection } from './productConfig';
-import styles from './SettingsSections.module.css';
 
 export type { ShellSettingsSection as SettingsSection };
 
@@ -287,7 +286,7 @@ export function CommonAboutSection(props: { extraRows?: () => JSX.Element } = {}
           <AboutSettingsView
             online={state.online}
             brandLabel={config.brand.name()}
-            version={<span class={styles.mono}>{t('settings.version')}</span>}
+            version={<MonoValue>{t('settings.version')}</MonoValue>}
           >
             {props.extraRows?.()}
           </AboutSettingsView>

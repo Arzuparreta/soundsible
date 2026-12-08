@@ -1,6 +1,5 @@
 import type { Track } from '../../../types/music';
 import { isMusicTrack, isPodcastTrack } from '../../../lib/track';
-import { coverUrl } from '../../../lib/media';
 import { withRecord, type ReleaseRecord } from '../../../lib/catalogTrack';
 import type { ProgramTrack } from './runtime';
 
@@ -34,8 +33,6 @@ export function programTrack(track: Track): ProgramTrack | null {
   if (source === 'preview' && !/^[A-Za-z0-9_-]{11}$/.test(track.id)) return null;
   return { source, item_id: track.item_id, id: track.id, title: track.title, artist: track.artist, album: track.album, ...release(track), duration: track.duration, loudness_lufs: track.loudness_lufs, loudness_peak_dbtp: track.loudness_peak_dbtp };
 }
-export const programCover = (track?: ProgramTrack): string | undefined =>
-  track?.source === 'local' && !track.offline ? coverUrl(track.id, 'thumb') : undefined;
 
 export function mixedProgram(tracks: Track[], selectedIndex: number): { tracks: ProgramTrack[]; index: number } {
   const converted = tracks.map(programTrack);

@@ -19,7 +19,8 @@ from shared.classic.parser import (
 from shared.classic.seed_data import EPOCHS, GENRES
 from shared.classic.snapshot import SNAPSHOT_VERSION, build_catalogue_seed, catalogue_keys
 from shared.database import SQLiteFile
-from shared.providers import musicbrainz, wikidata
+from shared.classic import wikidata
+from shared.providers import musicbrainz
 from shared.runtime import get_data_dir
 from shared.text_utils import collapse_text, fold_text, match_tokens
 

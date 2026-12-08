@@ -252,9 +252,9 @@ def test_subsonic_reloads_an_upgrade_that_lands_after_its_cache_read(tmp_path, m
     read = db.get_lyrics
     crossed = False
 
-    def read_then_settle(key):
+    def read_then_settle(key, current_source=None):
         nonlocal crossed
-        row = read(key)
+        row = read(key, current_source)
         if not crossed:
             crossed = True
             db.set_lyrics(key, synced="[00:01.00]New words", plain="New words", instrumental=False,
@@ -315,7 +315,7 @@ def test_subsonic_lyrics_from_an_older_resolver_are_looked_up_again(tmp_path, mo
     first = harness.ok("getLyricsBySongId", id="tr-t1")["lyricsList"]["structuredLyrics"][0]
     assert first["synced"] is True
     for _ in range(200):
-        if instance_db().get_lyrics("t1")["source"] == lyrics_module.RESOLVER_SOURCE:
+        if lyrics_module.cached(instance_db(), "t1")["source"] == lyrics_module.RESOLVER_SOURCE:
             break
         harness.ok("getLyricsBySongId", id="tr-t1")
         time.sleep(0.005)

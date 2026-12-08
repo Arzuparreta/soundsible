@@ -17,10 +17,6 @@ export { createSlots, type Place, type Slot } from '../lib/collectionSlots';
  * bounded: most albums sit below it and scroll without running any script. */
 export const WHOLE_LIST_ROWS = 60;
 
-export const gridSlotClass = styles.gridSlot;
-export const hiddenSlotClass = styles.slotHidden;
-export const scrollingFastClass = styles.scrollingFast;
-
 function readSlotHeight(element: HTMLElement): number {
   const rect = element.getBoundingClientRect().height;
   return rect > 0 ? Math.ceil(rect) : element.offsetHeight;

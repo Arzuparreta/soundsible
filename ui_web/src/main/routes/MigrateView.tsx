@@ -19,7 +19,7 @@ import { collectionArrivedCount } from '../lib/collectionState';
 import { countedFraction } from '../../lib/downloadProgress';
 import { ViewHeader } from '../../shell/ViewHeader';
 import { ProgressRing } from '../../design/ProgressRing';
-import Button from '../components/Button';
+import Button from '../../design/Button';
 import { toast } from '../../lib/toast';
 import { copyText } from '../../lib/clipboard';
 import { createResponsiveTap } from '../../lib/responsiveTap';

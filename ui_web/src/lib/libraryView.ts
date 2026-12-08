@@ -10,8 +10,6 @@ import {
 } from './albumBrowse';
 import { t as tr } from './i18n';
 
-export type SortMode = 'recent' | 'az' | 'fav';
-
 function persisted(key: string, def: string) {
   const [get, set] = createSignal(localStorage.getItem(key) ?? def);
   const setP = (v: string) => {

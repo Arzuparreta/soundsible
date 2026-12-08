@@ -90,7 +90,7 @@ def test_performer_role_derivation_and_reissue_merging(isolated_runtime, monkeyp
     monkeypatch.setattr("shared.providers.deezer.album", lambda aid: albums[str(aid)])
     monkeypatch.setattr("shared.providers.deezer.album_tracks", lambda aid: {"data": tracks_by_album[str(aid)]})
     monkeypatch.setattr(
-        "shared.providers.openopus.lookup_performer_roles",
+        "shared.classic.openopus.lookup_performer_roles",
         lambda names: {"Carlos Kleiber": "conductor"},
     )
 

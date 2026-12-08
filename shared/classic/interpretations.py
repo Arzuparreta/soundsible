@@ -10,7 +10,8 @@ from typing import Any, Optional
 
 from shared.classic import parser
 from shared.classic.traces import record_trace
-from shared.providers import deezer, openopus
+from shared.classic import openopus
+from shared.providers import deezer
 from shared.text_utils import collapse_text, fold_text, match_tokens
 
 logger = logging.getLogger(__name__)
