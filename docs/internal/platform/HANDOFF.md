@@ -26,7 +26,7 @@ All measurements below were taken on `main` at `1dbe024d`.
 
 | # | Item | Status |
 | --- | --- | --- |
-| P0 | Agree on the principle, the primitives and the channels ([proposal](#proposal)); answer Q1–Q11 | open — for discussion |
+| P0 | Agree on the principle, the primitives and the channels ([proposal](#proposal)); answer Q1–Q11 | open — Q1 and Q2 decided 2026-12-09; Q8 analysed, recommendation (c) awaiting confirmation |
 | E1 | Classify every engine route by channel, audience, consumers and fate | proposed |
 | E2 | One schema toolchain: extend `scripts/api_contract.py` to several schema files and to Swift output | proposed |
 | E3 | Session handshake: engine version, contract version, products, capabilities, scopes | proposed |
@@ -595,21 +595,103 @@ pull request, one impact label, all checks green on the latest head.
 
 | # | Question | Options | Recommendation |
 | --- | --- | --- | --- |
-| Q1 | The three iOS gaps | (a) build them as the first slices of the new contract; (b) patch `/api/car/*` now (stream tokens in the tree, a radio node, a search screen on car search) and migrate later | (a). (b) adds code to the module the proposal removes, and car search would give iOS a different search from the web. |
-| Q2 | iOS UI technology | (a) SwiftUI, native runtime (today); (b) Capacitor with the web UI and a native runtime, as Android | (a), given the goal of an app that uses what the web cannot. (b) is the cheaper path to parity and stays possible because the runtime and contract are the same either way. |
+| Q1 | The three iOS gaps | (a) build them as the first slices of the new contract; (b) patch `/api/car/*` now (stream tokens in the tree, a radio node, a search screen on car search) and migrate later | **Decided (a)**, see [decisions](#decisions). |
+| Q2 | iOS UI technology | (a) SwiftUI, native runtime (today); (b) Capacitor with the web UI and a native runtime, as Android | **Decided (a)**, see [decisions](#decisions). |
 | Q3 | How far the engine drives screens | (a) Pages for content screens only; (b) also collection and tool screens | (a): collection screens must work offline; tool screens are interaction-heavy. |
 | Q4 | Schema toolchain | (a) extend the repository's own generator (`scripts/api_contract.py`); (b) OpenAPI 3.1 with third-party generators | (a): already in CI, no Java or Node dependency on the iOS path; an OpenAPI export can be produced from the same schemas for agents and third parties. |
 | Q5 | Versioning the public contract | (a) `/api/v1/` prefix plus handshake, additive changes within a major, removals after one release; (b) version header on existing paths | (a): it separates the public contract from internal web routes physically. |
 | Q6 | Media credential for `AVPlayer` and head units | (a) a per-device media token in the URL, revoked with the device; (b) header through a resource loader (today's `StreamAssetLoader.swift`) plus short-lived signed URLs | (a) removes the resource loader and the token minting at every open; needs a security review of tokens in URLs (logs, referers). |
 | Q7 | Source of strings | (a) the TS shell dictionaries stay the source, exported to an Apple string catalogue; (b) move the source to JSON (ICU) and generate TS | (a): no web change and no payload change. |
-| Q8 | Android's packaged web bundle lags the engine | (a) a compatibility window for every internal endpoint it calls; (b) load the UI from the station when connected, keep the packaged UI for the phone library and offline start; (c) Android's web bundle uses only v1 for data | needs analysis; (b) or (c). Today every web endpoint is effectively public. |
+| Q8 | Android's packaged web bundle lags the engine | (a) a compatibility window for every internal endpoint it calls; (b) load the UI from the station when connected, keep the packaged UI for the phone library and offline start; (c) Android's web bundle uses only v1 for data | Owner narrowed it to (b) or (c) on 2026-12-09. [Analysis](#q8-analysis-androids-packaged-web-bundle): **(c)**, with (a) as the rule while the web data layer moves to v1; (b) rejected in both of its forms. Awaiting confirmation. |
 | Q9 | Engine regrouped into context packages | (a) yes, by mechanical moves guided by the import graph; (b) keep the flat modules | (a), after E1, as pure-move commits; it is what lets an agent find a context by folder. |
 | Q10 | Collection screens on native | (a) computed on the device from Sync; (b) Pages from the engine | (a): offline, instant filters. |
 | Q11 | Kotlin generation | (a) generate Kotlin too; (b) Android native keeps hand parsing for its small set | (b) until Android native grows beyond the Program and Auto. |
 
 ## Decisions
 
-None yet.
+| Date | # | Decision | Consequences |
+| --- | --- | --- | --- |
+| 2026-12-09 | Q1 | The iOS podcast, Radio and search gaps are built directly on the new contract. `/api/car/*` gets no new features. | I2–I4 wait for the contract pieces they use: E2 (Swift output), E3 (handshake), E4 (media), E5 (`search` and `podcast_show` Pages), E8 (the plan command). `/api/car/*` stays as it is for Android Auto until A1. |
+| 2026-12-09 | Q2 | The iOS app stays SwiftUI with a native runtime, to use everything the platform offers: performance, Liquid Glass, system integration. | The deployment target is already iOS 26 (`ios/project.yml`), so Liquid Glass and the current SwiftUI APIs need no fallback. `SoundsibleDesign` (I8) uses system materials and controls for chrome (tab bar, mini player, sheets, menus) and the shared tokens for content (type scale, spacing, artwork, accents); the W3 mapping table records, per primitive, where iOS follows the system instead of the web's look. Large lists use lazy SwiftUI containers with artwork decoded off the main thread; their scrolling is measured on the device, not assumed. |
+
+### Q8 analysis: Android's packaged web bundle
+
+Measured on `docs/platform-architecture` at `cb316f13` (code identical to
+`main` at `1dbe024d`).
+
+**What the Android app is today.** The APK packages the Solid bundle and runs
+it at `https://localhost` (`ui_web/capacitor.config.json` has no
+`server.url`). The bundle never talks to the network itself: every REST call
+goes through the native `SoundsibleEngine` plugin (`main/mobile/engine.ts` →
+`EnginePlugin.request`), events arrive through the same plugin, and artwork
+through `/__engine/<generation>/…`, which `MainActivity.kt` serves from native
+code. The session cookie exists only in native code. `MainActivity.kt` states
+the boundary: "Remote pages, embeds and images cannot inherit credentials or
+access the bridge." The bridge gives the page playback, offline copies, the
+phone library, file import, clipboard and the engine transport.
+
+**How much of the web API the APK depends on.** Following imports from
+`main/mobile/main.tsx` and `main/main.tsx` (the method of
+`scripts/android_parity_inventory.py`): the Android entry reaches 433 files,
+393 of them shared with the browser entry's 400, and both contain the same 111
+`/api/…` path literals. Every endpoint the web app calls is called by an APK
+that may be several releases old. `ui_web/src/lib/api.ts` changed in 35
+commits between 2026-10-09 and 2026-12-08, and 12 releases were tagged between
+2026-11-26 and 2026-12-08, so an APK more than a few days old is running
+against an engine whose web API has moved.
+
+**(b) Load the UI from the station.** Two ways to do it, both rejected:
+
+- *Point the WebView at the station* (Capacitor `server.url` or navigating to
+  the station origin). The station's page would receive the native bridge.
+  Today a station may be plain HTTP on a private network
+  (`EnginePlugin.configure` accepts it), so anyone on that network who can
+  alter the page would reach the phone library, import and offline copies
+  through the bridge. It reverses the boundary `MainActivity.kt` enforces.
+  Capacitor documents `server.url` as meant for live-reload during
+  development, "not intended for use in production"
+  ([Capacitor configuration](https://capacitorjs.com/docs/v5/config)). It
+  also does not remove the packaged bundle: the phone library and an offline
+  start still need it, so the app would carry two UI versions.
+- *Download the station's bundle, verify it and run it locally* (the
+  "live update" pattern). This keeps the boundary only if the bundle is
+  verified against a release signature whose public key is in the APK, not
+  merely served by the station: `release.yml` would have to sign the web
+  bundle. And the downloaded bundle calls the native plugins of the installed
+  APK: 19 commits touched `*Plugin.kt` between 2026-10-09 and 2026-12-08, so a
+  bundle could run only on an APK whose plugin interface it was built for,
+  and the app falls back to its packaged bundle otherwise. The version gap
+  moves from bundle↔engine to bundle↔plugins; it does not go away, and the
+  app gains download, storage, signature checks and rollback.
+
+**(c) The packaged bundle speaks only the versioned contract.** The bundle
+stays in the APK, so the security boundary, offline start and the phone
+library are unchanged. Version gaps are handled the way iOS will handle them:
+the session handshake (E3) says which contract versions the engine accepts,
+changes within a major version are additive, the app hides capabilities the
+engine does not offer (an APK newer than its station), and an APK older than
+the oldest accepted major shows "update the app" instead of failing screen by
+screen. Because the APK reaches nearly all of the web code, (c) means in
+practice that the web app's data layer moves to v1 — which is where the
+proposal takes it anyway (W2, E7, E8). It is the only option that ends with
+one contract for every client.
+
+**Recommendation.** (c), done in this order:
+
+1. E1 marks every route the Android entry reaches as `public` (all 111 path
+   literals today).
+2. E3 ships the handshake; the APK sends its contract version and the engine
+   answers whether it accepts it.
+3. Until those routes have v1 replacements, (a) is the rule for them: a
+   change is additive, and a removal keeps a one-release wrapper, as the
+   remote-control work did for `/api/playback/remote-command`.
+4. A CI check, built on the reachability of `android_parity_inventory.py`,
+   fails when Android-reachable web code calls a route that is not `public`.
+   When every reachable call is v1, the wrappers rule ends.
+
+Open within Q8: how many releases a major version stays accepted, and whether
+the APK should also refuse to start a station-connected session against an
+engine *older* than its own minimum.
 
 ## Findings outside the plan
 
@@ -629,6 +711,7 @@ None yet.
 | Date | Change |
 | --- | --- |
 | 2026-12-08 | First proposal: diagnosis of the engine API, the clients and the iOS gaps on `1dbe024d`; principle, primitives, channels, platform layering, plan, open decisions Q1–Q11. |
+| 2026-12-09 | Owner decided Q1 (iOS gaps on the new contract) and Q2 (SwiftUI); consequences recorded. Q8 narrowed to (b) or (c) and analysed: recommendation (c) with (a) as the transition rule, (b) rejected in both forms. |
 
 ## Sources
 
@@ -639,3 +722,4 @@ None yet.
 - Thoughtworks Technology Radar, [Server-driven UI](https://thoughtworks.com/radar/techniques/server-driven-ui).
 - Figma / designsystems.com, [How Spotify's design system goes beyond platforms](https://www.designsystems.com/how-spotifys-design-system-goes-beyond-platforms/).
 - [Style Dictionary](https://github.com/amzn/style-dictionary).
+- Capacitor, [Configuration](https://capacitorjs.com/docs/v5/config) (`server.url`); Capawesome, [The right way to update your Capacitor app remotely](https://capawesome.io/blog/the-right-way-to-update-your-capacitor-app-remotely/).
