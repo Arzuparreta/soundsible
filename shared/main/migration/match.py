@@ -1,65 +1,74 @@
+"""Which library track a row of somebody's export is.
+
+Each candidate is compared with the row on the dimensions both can state —
+ISRC, title, artist, album and running time — each one agreeing, conflicting
+or unable to tell (`shared.identification`). The answer is a level, not a sum
+of weights:
+
+- the same recording: one ISRC, or title and artist both agree with nothing
+  else conflicting;
+- worth confirming: title and artist agree but the album or the running time
+  says otherwise, or one of the two agrees and the other cannot tell;
+- not this track: anything else, and any conflict on title or artist.
+
+The levels keep the stored 0–1 scale (`AUTO_ACCEPT_THRESHOLD`,
+`CONFIRM_THRESHOLD`) so saved jobs and their review screens read the same.
+"""
+
 from __future__ import annotations
 
-import re
-import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass
-from difflib import SequenceMatcher
-from typing import Iterable, Optional
+from typing import Iterable, Mapping, Optional
 
+from shared.identification import SAME_AUDIO, Agreement, compare_duration, compare_words
 from shared.main.migration.models import SourceTrack
 from shared.models import Track
+from shared.text_utils import match_tokens, strip_featuring
 
 AUTO_ACCEPT_THRESHOLD = 0.95
 CONFIRM_THRESHOLD = 0.90
-_FEAT_PATTERN = re.compile(r"\s*[\(\[](feat\.?|ft\.?|featuring)\s+[^)\]]+[\)\]]", re.IGNORECASE)
-_NON_WORD = re.compile(r"[^a-z0-9]+")
+_SAME = 1.0
+_CONFIRM = 0.90
 
 
 def normalize_tokens(text: str) -> str:
-    value = unicodedata.normalize("NFKD", str(text or ""))
-    value = "".join(ch for ch in value if not unicodedata.combining(ch))
-    value = _FEAT_PATTERN.sub("", value).casefold()
-    return " ".join(_NON_WORD.sub(" ", value).split())
+    """A name as the words it is written with, credits for guests left out."""
+    return " ".join(match_tokens(strip_featuring(text)))
 
 
-def _ratio(left: str, right: str) -> float:
-    if not left and not right:
-        return 1.0
-    if not left or not right:
+def _words(text: str) -> frozenset[str]:
+    return frozenset(normalize_tokens(text).split())
+
+
+def compare_track(source: SourceTrack, local: Track) -> dict[str, Agreement]:
+    """One library track against one export row, dimension by dimension."""
+    dims = {
+        "title": compare_words(_words(source.title), _words(local.title)),
+        "artist": compare_words(_words(source.artist), _words(local.artist or local.album_artist)),
+        "album": compare_words(_words(source.album), _words(local.album)),
+        "duration": compare_duration(source.duration, local.duration, SAME_AUDIO),
+    }
+    isrc, local_isrc = str(source.isrc or "").casefold(), str(getattr(local, "isrc", None) or "").casefold()
+    if isrc and isrc == local_isrc:
+        # Another ISRC is no conflict: one recording carries a code per release.
+        dims["isrc"] = Agreement.AGREE
+    return dims
+
+
+def match_level(dims: Mapping[str, Agreement]) -> float:
+    """How surely the track is the row: `_SAME`, `_CONFIRM` or 0."""
+    if dims.get("isrc") is Agreement.AGREE:
+        return _SAME
+    title, artist = dims.get("title"), dims.get("artist")
+    if Agreement.CONFLICT in (title, artist):
         return 0.0
-    return SequenceMatcher(None, left, right).ratio()
-
-
-def _duration_score(source: int, local: int) -> float:
-    if not source or not local:
-        return 1.0
-    delta = abs(source - local)
-    if delta <= 2:
-        return 1.0
-    if delta <= 5:
-        return 0.85
-    if delta <= 12:
-        return 0.45
+    if title is Agreement.AGREE and artist is Agreement.AGREE:
+        others = (dims.get("album"), dims.get("duration"))
+        return _CONFIRM if Agreement.CONFLICT in others else _SAME
+    if Agreement.AGREE in (title, artist):
+        return _CONFIRM
     return 0.0
-
-
-def track_match_score(source: SourceTrack, local: Track) -> float:
-    title = normalize_tokens(source.title)
-    artist = normalize_tokens(source.artist)
-    album = normalize_tokens(source.album)
-    local_title = normalize_tokens(local.title)
-    local_artist = normalize_tokens(local.artist or local.album_artist)
-    local_album = normalize_tokens(local.album)
-    score = (
-        0.53 * _ratio(title, local_title)
-        + 0.30 * _ratio(artist, local_artist)
-        + 0.10 * _ratio(album, local_album)
-        + 0.07 * _duration_score(source.duration, int(local.duration or 0))
-    )
-    if source.isrc and getattr(local, "isrc", None) and source.isrc.casefold() == local.isrc.casefold():
-        return 1.0
-    return min(1.0, score)
 
 
 @dataclass
@@ -85,7 +94,7 @@ class MatchResult:
 
 
 class LibraryMatcher:
-    """Exact indexes first; fuzzy scoring only on bounded candidate buckets."""
+    """Exact indexes first; comparison only on bounded candidate buckets."""
 
     def __init__(self, tracks: Iterable[Track], *, exclude_podcasts: bool = True):
         self.tracks = [
@@ -132,14 +141,15 @@ class LibraryMatcher:
 
     def match(self, source: SourceTrack, source_index: int = 0, min_score: float = CONFIRM_THRESHOLD) -> MatchResult:
         best: Track | None = None
-        best_score = 0.0
+        best_key = (0.0, 0)
         for track in self.candidates(source):
-            score = track_match_score(source, track)
-            if score > best_score:
-                best = track
-                best_score = score
-        matched_id = best.id if best and best_score >= min_score else None
-        confidence = best_score if matched_id else 0.0
+            dims = compare_track(source, track)
+            # The surest level first; within it, the track that agrees on more.
+            key = (match_level(dims), sum(1 for v in dims.values() if v is Agreement.AGREE))
+            if key[0] and key > best_key:
+                best, best_key = track, key
+        matched_id = best.id if best and best_key[0] >= min_score else None
+        confidence = best_key[0] if matched_id else 0.0
         return MatchResult(
             source_index=source_index,
             source=source,

@@ -5,7 +5,7 @@ aggregate match statistics for the Phase 1 migration gate (`docs/internal/LAYER_
 
 ## `manifest.json`
 
-- **`version`**: increment when you change **`shared/main/migration/match.py`** weights/thresholds or replace fixture files so stats drift.
+- **`version`**: increment when you change **`shared/main/migration/match.py`** comparison rules or thresholds or replace fixture files so stats drift.
 - **`scenarios`**: each entry lists inputs (`export` CSV/JSON or raw `sources` list), a **`library`** JSON file (`tracks` array compatible with `Track.from_dict`), and **`expected_stats`** as returned by `migration_stats()` after `match_sources_to_library()`.
 
 ## Files
@@ -21,4 +21,4 @@ aggregate match statistics for the Phase 1 migration gate (`docs/internal/LAYER_
 
 ## Regression policy
 
-If `track_match_score` or thresholds change, recompute expectations (run the test or the small probe in CI) and bump **`manifest.json` `version`**.
+If `compare_track`, `match_level` or the thresholds change, recompute expectations (run the test or the small probe in CI) and bump **`manifest.json` `version`**.

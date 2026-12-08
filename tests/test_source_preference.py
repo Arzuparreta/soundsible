@@ -1,17 +1,10 @@
 """Prefer the artist's own upload over somebody else's repost of it.
 
-`_norm` treats "official" and "lyrics" as filler and strips them, so the
-canonical upload and a third party's repackaging of the same recording score
-identically on title. What separated them was accident: a six-second gap from
-the album running time lost to a five-second one, because the duration bands
-break at five. That put "Bohemian Rhapsody (Official Video)" third, below a
-lyrics reupload.
-
-Two mechanisms, deliberately different in kind:
-- a small score adjustment, because a reupload really is a worse answer,
-- a tiebreak in ranking, because once two candidates are equally credible as
-  *this track*, which upload to keep is a separate question — and settling it
-  by nudging a constant until one wins by 0.01 would re-answer it at random.
+An official video and a lyrics reupload of the same recording agree on the
+same things: title, artist, running time. Both are this track, so they land in
+the same category. Which upload to keep is a separate question, settled only
+among candidates of that category: the artist's own upload first, then a plain
+upload before a repackaging. It never lifts a worse match over a better one.
 """
 
 import pytest
@@ -20,21 +13,22 @@ from shared.resolution_confidence import (
     best_candidate,
     classify_confidence,
     is_official_source,
-    score_candidate,
+    assess_candidate,
 )
 
 OFFICIAL = {"title": "Coldplay - Yellow (Official Video)", "channel": "Coldplay", "duration": 273}
 LYRICS = {"title": "Coldplay - Yellow (Lyrics)", "channel": "LyricLandia", "duration": 269}
 
 
-def test_the_official_upload_outscores_the_reupload():
-    official, _ = score_candidate("Coldplay", "Yellow", 269, OFFICIAL)
-    lyrics, _ = score_candidate("Coldplay", "Yellow", 269, LYRICS)
+def test_the_official_upload_is_preferred_to_the_reupload():
+    assert assess_candidate("Coldplay", "Yellow", 269, OFFICIAL) == assess_candidate("Coldplay", "Yellow", 269, LYRICS)
 
-    assert official > lyrics
+    best, _, _, _ = best_candidate("Coldplay", "Yellow", 269, [LYRICS, OFFICIAL])
+
+    assert best is OFFICIAL
 
 
-def test_the_official_upload_is_chosen_even_when_it_scores_lower():
+def test_the_official_upload_is_chosen_over_a_closer_reupload():
     """The real case: an official video six seconds off the album length, beside
     a lyrics reupload five seconds off. Both are plainly the right track."""
     official = {"title": "Queen – Bohemian Rhapsody (Official Video)", "channel": "Queen Official", "duration": 360}
@@ -94,11 +88,13 @@ def test_what_does_not(candidate):
         "Coldplay - Yellow (Subtitulado)",
     ],
 )
-def test_repackagings_are_marked_down(title):
-    repackaged, _ = score_candidate("Coldplay", "Yellow", 269, {"title": title, "channel": "Third Party", "duration": 269})
-    plain, _ = score_candidate("Coldplay", "Yellow", 269, {"title": "Coldplay - Yellow", "channel": "Third Party", "duration": 269})
+def test_repackagings_come_after_a_plain_upload(title):
+    repackaged = {"title": title, "channel": "Third Party", "duration": 269}
+    plain = {"title": "Coldplay - Yellow", "channel": "Third Party", "duration": 269}
 
-    assert repackaged < plain
+    best, _, _, _ = best_candidate("Coldplay", "Yellow", 269, [repackaged, plain])
+
+    assert best is plain
 
 
 def test_an_official_lyric_video_nets_out():
@@ -106,8 +102,8 @@ def test_an_official_lyric_video_nets_out():
     both = {"title": "Yellow (Official Lyric Video)", "channel": "Coldplay", "duration": 269}
     neither = {"title": "Yellow", "channel": "Coldplay", "duration": 269}
 
-    with_both, _ = score_candidate("Coldplay", "Yellow", 269, both)
-    with_neither, _ = score_candidate("Coldplay", "Yellow", 269, neither)
+    with_both, _ = assess_candidate("Coldplay", "Yellow", 269, both)
+    with_neither, _ = assess_candidate("Coldplay", "Yellow", 269, neither)
 
     assert with_both == pytest.approx(with_neither, abs=0.01)
 

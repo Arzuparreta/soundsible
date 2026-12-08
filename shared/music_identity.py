@@ -16,10 +16,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 import re
-import unicodedata
 from typing import Any
 
 from shared.identification import Agreement, compare_ids
+from shared.text_utils import match_tokens
 
 RECORDING_ID_PRIORITY = ("isrc", "mbid", "deezer_id")
 
@@ -145,10 +145,8 @@ SOURCE_RANK = {
 
 
 def fold_music_text(value: Any) -> str:
-    text = unicodedata.normalize("NFKD", str(value or ""))
-    text = "".join(ch for ch in text if not unicodedata.combining(ch)).casefold()
-    text = re.sub(r"[^\w]+", " ", text, flags=re.UNICODE)
-    return _SPACE_RE.sub(" ", text).strip()
+    """The words of a name as every matcher reads them (`match_tokens`), one space apart."""
+    return " ".join(match_tokens(value))
 
 
 def _strip_presentation_groups(value: str) -> str:

@@ -1,43 +1,69 @@
-"""
-Resolution confidence scoring for YouTube ↔ Deezer track matching.
+"""Which YouTube upload is a recording.
 
-Returns a float 0–1 confidence score for a candidate YouTube result given
-a known artist, title, and optional duration from a Deezer source.
+A request names a recording: its artist, its title and, when known, its
+running time (from Deezer, a library file, a playlist being imported). Each
+candidate upload is compared with it dimension by dimension, and each
+dimension agrees, conflicts or cannot tell (:mod:`shared.identification`):
 
-Thresholds:
-  HIGH   >= 0.75  — direct save, no review needed
-  MEDIUM  0.40–0.74 — show alternatives sheet before saving
-  LOW    < 0.40  — surface alternatives; warn user match is uncertain
+``title``
+    The words of the two titles, without version markers and featured
+    credits. Agrees when one title holds every word of the other outside its
+    brackets: ``Aida: Preludio`` is the request ``Verdi: Aida: Preludio``, and
+    ``Space Oddity (2009 Remaster)`` the request ``Space Oddity (2015
+    Remaster)``. Conflicts when the two share no word.
+``artist``
+    The names the upload credits: YouTube Music's structured artists, an
+    ``Artist - Song`` title, the channel without its ``Topic``, ``VEVO`` or
+    ``Official`` label. Conflicts only when the upload states another artist
+    in its metadata or its title; a channel is who uploaded it, which is never
+    a statement against the request (a Topic channel names the performer of a
+    recording Deezer credits to its composer).
+``duration``
+    The two running times (:data:`UPLOAD`).
+``version``
+    Live, remix, karaoke, a cover…: a marker on one side only conflicts, so a
+    request for the remix finds the remix and nobody gets the live take of a
+    studio track.
+
+Every upload with no conflict that agrees on title and artist, and either on
+the running time or on the exact title (``words``: the upload's song title is
+the request's, word for word), is this recording. Such uploads are
+interchangeable as far as identity goes, so the one played is the most
+official of them (``source_rank``), then one that is not a lyrics or
+translation repost, then one whose running time agrees. An upload that only
+holds the title and the artist, or only the title, is a guess to confirm.
+
+The result keeps the shape every caller and stored resolution already has:
+``confidence_reason`` names the category, and ``confidence`` writes it on the
+0–1 scale (:data:`CONFIDENCE_HIGH`, :data:`CONFIDENCE_MEDIUM`) that stored
+resolutions and clients read. Nothing is weighted: the number is the category.
 """
 
 from __future__ import annotations
 
 import re
-import unicodedata
 
-from shared.music_identity import canonical_music_identity
-
-_PAREN_RE = re.compile(r"\s*[\(\[].*?[\)\]]")
-_PUNCT_RE = re.compile(r"[^\w\s]")
-_WS_RE = re.compile(r"\s+")
-
-_FILLER_WORDS = frozenset(
-    ["official", "video", "audio", "lyrics", "hd", "hq", "4k", "music", "ft", "feat"]
+from shared.identification import (
+    Agreement,
+    credit_segments,
+    DurationTolerance,
+    compare_duration,
+    compare_words,
+    folded_contains,
 )
+from shared.music_identity import PRESENTATION_TOKENS, canonical_music_identity, clean_artist, youtube_music_metadata
+from shared.text_utils import match_tokens, strip_featuring
 
 CONFIDENCE_HIGH = 0.75
 CONFIDENCE_MEDIUM = 0.40
 
-#: Words that make a recording a different thing from the track that was asked
-#: for. `_norm` strips bracketed text before comparing, so "(Live at Wembley)"
-#: and "(Karaoke Version)" vanish and the take ties the studio recording on
-#: title alone. With a running time close enough — a live cut usually is — that
-#: was worth 0.90 and a silent save of the wrong version.
-#:
-#: The comparison runs both ways. A marker the request never asked for means the
-#: candidate is the wrong recording; a marker the request *did* ask for and the
-#: candidate lacks means the same thing from the other side, so someone looking
-#: for a remix is not handed the original.
+#: Two uploads of one recording. A music video adds an intro or an outro of
+#: tens of seconds and is still the recording; an extended mix or a radio edit
+#: is another.
+UPLOAD = DurationTolerance(agree_seconds=5, agree_ratio=0.02, conflict_seconds=30, conflict_ratio=0.15)
+
+#: Words that make a recording a different thing from the track asked for,
+#: compared both ways and word-bounded ("Alive" is not live).
 _VERSION_MARKERS = (
     "live",
     "cover",
@@ -56,38 +82,17 @@ _VERSION_MARKERS = (
     "mashup",
     "parody",
     "backing track",
+    "acapella",
+    "extended",
+    "radio edit",
+    "club mix",
+    "vip mix",
+    "demo",
+    "trailer",
+    "teaser",
+    "snippet",
+    "preview",
 )
-#: Enough to put an unrequested version below the recording it was competing
-#: with, and below the bar for saving without asking.
-_VERSION_PENALTY = 0.20
-
-#: Where a recording was uploaded from, which `_norm` also erases: "official"
-#: and "lyrics" are filler words, stripped before titles are compared. Two
-#: candidates carrying the same recording therefore score identically whether
-#: one is the artist's own upload and the other is a third party's repackaging
-#: of it — and small accidents decide, like the six-second running time of an
-#: official video losing to a lyrics reupload's five.
-#:
-#: This is a preference between sources, not evidence about which track it is,
-#: so both adjustments are small enough that title, artist and duration still
-#: decide what the recording actually is.
-_OFFICIAL_TITLE_MARKERS = ("official",)
-_OFFICIAL_CHANNEL_MARKERS = ("vevo", "- topic", "official")
-_REPACKAGE_MARKERS = (
-    "lyrics",
-    "lyric video",
-    "letra",
-    "letras",
-    "sub espanol",
-    "sub español",
-    "subtitulado",
-    "traducida",
-    "traduccion",
-    "traducción",
-)
-_OFFICIAL_BONUS = 0.15
-_REPACKAGE_PENALTY = 0.15
-
 _MARKER_ALIASES = {
     "live": ("live", "en directo", "en vivo", "directo"),
     "acapella": ("acapella", "a cappella", "a capela"),
@@ -97,191 +102,183 @@ _MARKER_RES = {
         r"(?<!\w)(?:" + "|".join(re.escape(word) for word in _MARKER_ALIASES.get(marker, (marker,))) + r")(?!\w)",
         re.IGNORECASE,
     )
-    for marker in (*_VERSION_MARKERS, "acapella")
+    for marker in _VERSION_MARKERS
 }
-_REPACKAGE_RES = tuple(
-    re.compile(rf"(?<!\w){re.escape(marker)}(?!\w)", re.IGNORECASE)
-    for marker in _REPACKAGE_MARKERS
+_MARKER_WORDS = frozenset(
+    token for marker in _VERSION_MARKERS for word in _MARKER_ALIASES.get(marker, (marker,)) for token in match_tokens(word)
 )
 
-
-def is_official_source(candidate: dict) -> bool:
-    """True when a candidate looks like the artist's own upload.
-
-    Used to break ties between candidates we are equally confident about. Beyond
-    sounding right, these are the uploads that are still there next year: a
-    third-party reupload is what disappears and leaves a saved track dead.
-    """
-    title = candidate.get("title") or ""
-    channel = (candidate.get("channel") or candidate.get("uploader") or "").casefold()
-    if any(marker in channel for marker in _OFFICIAL_CHANNEL_MARKERS):
-        return True
-    return any(
-        re.search(rf"(?<!\w){re.escape(marker)}(?!\w)", title, re.IGNORECASE)
-        for marker in _OFFICIAL_TITLE_MARKERS
+#: Reposts of a recording by somebody else, with lyrics or a translation over it.
+_REPACKAGE_RES = tuple(
+    re.compile(rf"(?<!\w){re.escape(marker)}(?!\w)", re.IGNORECASE)
+    for marker in (
+        "lyrics", "lyric video", "letra", "letras", "sub espanol", "sub español",
+        "subtitulado", "traducida", "traduccion", "traducción",
     )
+)
+
+_OFFICIAL_CHANNEL_MARKERS = ("vevo", "- topic", "official")
+# Words too common in band names to say two artists are different ones.
+_NAME_FILLER = frozenset({"the", "and", "los", "las", "les", "die", "der", "el", "la", "le", "de", "y"})
+
+# Category → (rank, number on the stored scale). Lower ranks are better answers.
+_CATEGORIES = {
+    "title_artist_duration": (0, 1.0),
+    "title_artist": (0, 0.85),
+    "title_artist_unconfirmed": (1, 0.65),
+    "title_only": (2, 0.55),
+    "weak": (3, 0.3),
+    "other_version": (4, 0.2),
+    "no_match": (5, 0.0),
+}
+_NAME_SPLIT = re.compile(r"\s*(?:,|&|\+|/|\bx\b|\band\b|\by\b|\bfeat\.?|\bft\.?|\bwith\b|\bcon\b)\s*", re.IGNORECASE)
 
 
-def _source_preference(artist: str, candidate_title: str, candidate_channel: str) -> int:
-    return canonical_music_identity(
-        artist,
-        candidate_title,
-        channel=candidate_channel,
-    ).source_rank
+def _versions(text: str) -> frozenset[str]:
+    return frozenset(marker for marker, pattern in _MARKER_RES.items() if pattern.search(text or ""))
 
 
-def _source_adjustment(artist: str, candidate_title: str, candidate_channel: str) -> float:
-    """Prefer the artist's own upload over somebody else's repost of it.
-
-    An "official lyric video" earns both marks and nets out at zero, which is
-    right: it is the canonical upload and it is a lyrics video.
-    """
-    title = candidate_title or ""
-    channel = candidate_channel or ""
-    adjustment = 0.0
-    kind = canonical_music_identity(artist, title, channel=channel).source_kind
-    if kind == "official_audio":
-        adjustment += _OFFICIAL_BONUS
-    elif kind == "artist_audio":
-        adjustment += 0.12
-    elif kind == "official_video":
-        adjustment += 0.08
-    elif kind in {"official_lyrics", "artist_upload"}:
-        adjustment += _OFFICIAL_BONUS
-    if any(pattern.search(title) for pattern in _REPACKAGE_RES):
-        adjustment -= _REPACKAGE_PENALTY
-    return adjustment
+_BRACKETS = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")
+# Words an upload adds around a song's title that do not make it another
+# recording: how it is presented, and a remaster of the same master.
+_NEUTRAL_WORDS = PRESENTATION_TOKENS | frozenset({
+    "mv", "visual", "visualizer", "visualiser", "officiel", "remaster", "remastered", "remasterizado",
+    "remasterizada", "quality", "high", "version", "versión", "ost",
+})
 
 
-def _version_mismatch(sought_title: str, candidate_title: str) -> bool:
-    """True when request and candidate disagree about which version this is."""
-    if not candidate_title:
-        return False
-    sought = sought_title or ""
-    return any(
-        bool(pattern.search(candidate_title)) != bool(pattern.search(sought))
-        for pattern in _MARKER_RES.values()
-    )
+def _plain(words: frozenset[str]) -> frozenset[str]:
+    return frozenset(w for w in words if w not in _NEUTRAL_WORDS and not w.isdigit())
 
 
-def _norm(text: str) -> str:
-    """Lowercase, strip parens/brackets, punctuation, filler words, collapse whitespace."""
-    if not text:
-        return ""
-    t = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
-    t = t.lower()
-    t = _PAREN_RE.sub("", t)
-    t = _PUNCT_RE.sub(" ", t)
-    t = _WS_RE.sub(" ", t).strip()
-    words = [w for w in t.split() if w not in _FILLER_WORDS]
-    return " ".join(words)
+def _title_words(text: str) -> tuple[frozenset[str], frozenset[str]]:
+    """The words of a title outside its brackets, and all of them."""
+    clean = strip_featuring(text)
+    every = frozenset(t for t in match_tokens(clean) if t not in _MARKER_WORDS)
+    core = frozenset(t for t in match_tokens(_BRACKETS.sub(" ", clean)) if t not in _MARKER_WORDS)
+    return core or every, every
 
 
-def _token_overlap(a: str, b: str) -> float:
-    """Jaccard overlap on word tokens."""
-    ta = set(a.split())
-    tb = set(b.split())
-    if not ta or not tb:
-        return 0.0
-    return len(ta & tb) / len(ta | tb)
+def _title_readings(title: str) -> list[frozenset[str]]:
+    """The request's words, and the same without a leading credit (``Verdi: Aida: Preludio``)."""
+    readings = [_title_words(title)[1]]
+    segments = credit_segments(strip_featuring(title))
+    if len(segments) > 1 and len(match_tokens(segments[0])) <= 3:
+        readings.append(_title_words(" ".join(segments[1:]))[1])
+    return readings
 
 
-def score_candidate(
-    artist: str,
-    title: str,
-    duration_s: int | float | None,
-    candidate: dict,
-) -> tuple[float, str]:
-    """
-    Score a YouTube search result candidate.
-
-    Returns (score 0–1, reason_code).
-    reason_code is one of: title_artist_duration, title_artist, title_only, weak, no_match
-    """
-    norm_title = _norm(title)
-    norm_artist = _norm(artist)
-    cand_title = _norm(candidate.get("title") or "")
-    cand_channel = _norm(candidate.get("channel") or candidate.get("uploader") or "")
-    cand_duration = candidate.get("duration") or 0
-
-    score = 0.0
-
-    # — Title similarity (up to 0.45) —
-    if norm_title and cand_title:
-        if norm_title == cand_title:
-            title_score = 0.45
-        elif norm_title in cand_title or cand_title in norm_title:
-            title_score = 0.35
-        else:
-            overlap = _token_overlap(norm_title, cand_title)
-            title_score = overlap * 0.35
-        score += title_score
-    else:
-        title_score = 0.0
-
-    # — Artist/channel similarity (up to 0.30) —
-    if norm_artist and cand_channel:
-        if norm_artist == cand_channel:
-            artist_score = 0.30
-        elif norm_artist in cand_channel or cand_channel in norm_artist:
-            artist_score = 0.22
-        else:
-            overlap = _token_overlap(norm_artist, cand_channel)
-            artist_score = overlap * 0.22
-        score += artist_score
-    else:
-        artist_score = 0.0
-
-    # — Duration delta (up to 0.25, penalty if very wrong) —
-    duration_score = 0.0
-    if duration_s and cand_duration:
-        delta = abs(float(duration_s) - float(cand_duration))
-        if delta <= 2:
-            duration_score = 0.25
-        elif delta <= 5:
-            duration_score = 0.18
-        elif delta <= 15:
-            duration_score = 0.08
-        elif delta > 30:
-            duration_score = -0.10
-        score += duration_score
-
-    # — Unrequested version (flat penalty) —
-    # Applied after the three components because it is not a similarity signal:
-    # a live take can match title, artist and running time perfectly and still
-    # be the wrong recording to save.
-    wrong_version = _version_mismatch(title, candidate.get("title") or "")
-    if wrong_version:
-        score = min(score - _VERSION_PENALTY, CONFIDENCE_HIGH - 0.01)
-
-    # — Source preference —
-    if not wrong_version:
-        score += _source_adjustment(
-            artist,
-            candidate.get("title") or "",
-            candidate.get("channel") or candidate.get("uploader") or "",
+def _compare_title(title: str, artist: str, candidate: dict) -> dict[str, Agreement]:
+    """``title``: one title holds the other's words outside its brackets.
+    ``words``: past its artist's name and its presentation labels, the upload's
+    title says exactly the request's words, brackets included."""
+    sought_core, sought = _title_words(title)
+    found_core, found = _title_words(str(candidate.get("title") or ""))
+    if not sought or not found:
+        return {"title": Agreement.UNKNOWN}
+    # The upload's own title must say more than one word to stand for a longer request.
+    if sought_core <= found or (len(found_core) > 1 and found_core <= sought):
+        names = frozenset(match_tokens(artist)) | frozenset(
+            t for name in _credits(candidate)[0] + _credits(candidate)[1] for t in match_tokens(name)
         )
+        plain_found = _plain(found - (names - sought))
+        exact = any(_plain(words) == plain_found for words in _title_readings(title))
+        return {"title": Agreement.AGREE, **({"words": Agreement.AGREE} if exact else {})}
+    return {"title": Agreement.UNKNOWN if sought & found else Agreement.CONFLICT}
 
-    score = max(0.0, min(1.0, score))
 
-    # Build reason code
-    has_title = title_score >= 0.25
-    has_artist = artist_score >= 0.15
-    has_duration = duration_score >= 0.08
-    if wrong_version:
-        reason = "other_version"
-    elif has_title and has_artist and has_duration:
-        reason = "title_artist_duration"
-    elif has_title and has_artist:
-        reason = "title_artist"
-    elif has_title:
-        reason = "title_only"
-    elif score >= CONFIDENCE_MEDIUM:
-        reason = "weak"
+def _artist_words(name: str) -> frozenset[str]:
+    return frozenset(t for t in match_tokens(name) if len(t) > 1 and t not in _NAME_FILLER)
+
+
+def _credits(candidate: dict) -> tuple[list[str], list[str]]:
+    """Names the upload states about its music, and the name of its channel."""
+    meta = youtube_music_metadata(candidate)
+    channel = clean_artist(candidate.get("channel") or candidate.get("uploader") or "")
+    if meta.get("artist_metadata_explicit"):
+        stated = [str(a) for a in (meta.get("artists") or []) if a] or [str(meta.get("artist") or "")]
     else:
-        reason = "no_match"
+        # An "Artist - Song" title; a name that is only the channel's says nothing.
+        artist = str(meta.get("artist") or "")
+        stated = [artist] if artist and match_tokens(artist) != match_tokens(channel) else []
+    return [s for s in stated if s], [channel] if channel else []
 
-    return score, reason
+
+def _names_in(tokens: tuple[str, ...], name: tuple[str, ...]) -> bool:
+    """``name`` written in ``tokens``, word for word or run together (``Kase.O`` in ``KaseO TV``)."""
+    if not name:
+        return False
+    if folded_contains(tokens, name):
+        return True
+    compact = "".join(name)
+    return any(
+        "".join(tokens[i:j]) == compact for i in range(len(tokens)) for j in range(i + 1, len(tokens) + 1)
+    )
+
+
+def _compare_artist(artist: str, candidate: dict) -> Agreement:
+    sought = match_tokens(artist)
+    if not sought:
+        return Agreement.UNKNOWN
+    # Each credited name of the request on its own: "Massive Attack, Elizabeth Fraser".
+    sought_names = [t for part in _NAME_SPLIT.split(artist) if (t := match_tokens(part))]
+    stated, channel = _credits(candidate)
+    for name in (*stated, *channel):
+        tokens = match_tokens(name)
+        if _names_in(tokens, sought) or any(
+            _names_in(tokens, part) or tokens == part for part in sought_names if len("".join(part)) >= 4
+        ):
+            return Agreement.AGREE
+    compact = "".join(sought)
+    for name in channel:
+        # A channel named after the artist with something run onto it: "RealVIXX", "LuzbelOficialMexico".
+        joined = "".join(match_tokens(name))
+        if len(compact) >= 4 and joined != compact and (joined.startswith(compact) or joined.endswith(compact)):
+            return Agreement.AGREE
+    if _names_in(match_tokens(candidate.get("title")), sought):
+        # "Yellow - Coldplay": the artist is in the title, on whichever side.
+        return Agreement.AGREE
+    if stated and all(compare_words(_artist_words(name), _artist_words(artist)) is Agreement.CONFLICT for name in stated):
+        return Agreement.CONFLICT
+    return Agreement.UNKNOWN
+
+
+def compare_candidate(artist: str, title: str, duration_s: int | float | None, candidate: dict) -> dict[str, Agreement]:
+    """One upload against the recording asked for, dimension by dimension."""
+    candidate_title = str(candidate.get("title") or "")
+    dims: dict[str, Agreement] = {}
+    if candidate_title:
+        dims.update(_compare_title(title, artist, candidate))
+        if _versions(candidate_title) != _versions(title):
+            dims["version"] = Agreement.CONFLICT
+    dims["artist"] = _compare_artist(artist, candidate)
+    dims["duration"] = compare_duration(candidate.get("duration"), duration_s, UPLOAD)
+    return dims
+
+
+def category(dims: dict[str, Agreement]) -> str:
+    conflicts = {k for k, v in dims.items() if v is Agreement.CONFLICT}
+    agreed = {k for k, v in dims.items() if v is Agreement.AGREE}
+    if conflicts:
+        # Another cut of the song usually runs another length: its running time
+        # does not make it another song.
+        if "version" in conflicts and conflicts <= {"version", "duration"} and "title" in agreed:
+            return "other_version"
+        return "no_match"
+    if {"title", "artist", "duration"} <= agreed:
+        return "title_artist_duration"
+    if {"title", "artist"} <= agreed:
+        # Without a running time, only the request's exact title names the recording.
+        return "title_artist" if "words" in agreed else "title_artist_unconfirmed"
+    if "title" in agreed:
+        return "title_only"
+    return "weak" if agreed else "no_match"
+
+
+def assess_candidate(artist: str, title: str, duration_s: int | float | None, candidate: dict) -> tuple[float, str]:
+    """One upload's category, and that category on the stored 0–1 scale."""
+    reason = category(compare_candidate(artist, title, duration_s, candidate))
+    return _CATEGORIES[reason][1], reason
 
 
 def classify_confidence(score: float) -> str:
@@ -292,6 +289,25 @@ def classify_confidence(score: float) -> str:
     return "low"
 
 
+def is_official_source(candidate: dict) -> bool:
+    """True when a candidate looks like the artist's own upload: these are the
+    uploads still there next year, when a repost has been taken down."""
+    title = candidate.get("title") or ""
+    channel = (candidate.get("channel") or candidate.get("uploader") or "").casefold()
+    if any(marker in channel for marker in _OFFICIAL_CHANNEL_MARKERS):
+        return True
+    return bool(re.search(r"(?<!\w)official(?!\w)", title, re.IGNORECASE))
+
+
+def _source_rank(artist: str, candidate: dict) -> int:
+    channel = candidate.get("channel") or candidate.get("uploader") or ""
+    return canonical_music_identity(artist, candidate.get("title") or "", channel=channel).source_rank
+
+
+def _repackaged(candidate: dict) -> bool:
+    return any(pattern.search(candidate.get("title") or "") for pattern in _REPACKAGE_RES)
+
+
 def best_candidate(
     artist: str,
     title: str,
@@ -299,57 +315,38 @@ def best_candidate(
     candidates: list[dict],
     top_n: int = 5,
 ) -> tuple[dict | None, float, str, list[dict]]:
-    """
-    Pick the best YouTube candidate and return scored alternatives.
+    """The upload to play for a recording, with the alternatives in order.
 
-    Returns (best_candidate, confidence_score, confidence_reason, ranked_candidates).
-    ranked_candidates includes score/confidence on each item, capped at top_n.
+    Returns ``(best, confidence, confidence_reason, ranked)``; each ranked
+    candidate carries its own ``confidence``, ``confidence_reason`` and
+    ``confidence_level``, capped at ``top_n``.
     """
     if not candidates:
         return None, 0.0, "no_match", []
-
-    scored: list[tuple[float, str, dict]] = []
-    for c in candidates:
-        s, reason = score_candidate(artist, title, duration_s, c)
-        scored.append((s, reason, c))
-
-    # Near-equal score first, then the artist's own upload, then the exact score.
-    #
-    # Ordering on the score alone let accidents pick the winner: an official
-    # video six seconds off the album running time lost to a lyrics reupload
-    # five seconds off, because the duration bands happen to break at five. Once
-    # two candidates are equally credible as *this track*, which upload to keep
-    # is a separate question with a settled answer — and one that a score nudged
-    # until it wins by 0.01 would keep re-answering at random.
-    #
-    # "Equally credible" has to mean close, not merely the same band: `medium`
-    # spans 0.40 to 0.74, wide enough that the wrong song from the right channel
-    # would outrank the right song from somebody else's.
-    scored.sort(
-        key=lambda x: (
-            round(x[0], 1),
-            _source_preference(
-                artist,
-                x[2].get("title") or "",
-                x[2].get("channel") or x[2].get("uploader") or "",
+    assessed = []
+    for index, candidate in enumerate(candidates):
+        dims = compare_candidate(artist, title, duration_s, candidate)
+        reason = category(dims)
+        rank, score = _CATEGORIES[reason]
+        assessed.append((
+            (
+                rank,
+                -_source_rank(artist, candidate),
+                _repackaged(candidate),
+                dims.get("duration") is not Agreement.AGREE,
+                index,
             ),
-            x[0],
-        ),
-        reverse=True,
-    )
-
-    best_score, best_reason, best = scored[0]
-
-    ranked = []
-    for s, r, c in scored[:top_n]:
-        ranked.append({
-            **c,
-            "confidence": round(s, 3),
-            "confidence_reason": r,
-            "confidence_level": classify_confidence(s),
-        })
-
-    return best, round(best_score, 3), best_reason, ranked
+            score,
+            reason,
+            candidate,
+        ))
+    assessed.sort(key=lambda item: item[0])
+    _, best_score, best_reason, best = assessed[0]
+    ranked = [
+        {**c, "confidence": s, "confidence_reason": r, "confidence_level": classify_confidence(s)}
+        for _, s, r, c in assessed[:top_n]
+    ]
+    return best, best_score, best_reason, ranked
 
 
 def rerank_cached_resolution(
@@ -358,21 +355,15 @@ def rerank_cached_resolution(
     duration_s: int | float | None,
     cached: dict,
 ) -> dict | None:
-    """The cached resolution re-ranked for a running time, if that changes it.
+    """The cached resolution decided again for a running time, if that changes it.
 
     The cache is keyed by artist and title alone, so whoever resolves a song
-    first decides it for everyone after — and a caller that knew no running
-    time lets a music video, with its spoken intro and its coda, beat the
-    album audio from the same artist. A later caller that does know the time
-    re-ranks the candidates already stored: no search, just the score the
-    first caller could not compute.
-
-    Returns the record to store in place of `cached`, or None when the time
-    changes nothing. The same winner can come back with another confidence —
-    a medium match the time confirms, a high one the time contradicts — and
-    that is a change too: it decides whether a save goes ahead unasked. A
-    winner the stored candidates do not include was chosen some other way —
-    by a person, say — and is left alone.
+    first decides it for everyone after, and a caller that knew no running
+    time lets a music video beat the album audio. A later caller that knows
+    the time decides again among the candidates already stored, with no
+    search. Returns the record to store in place of ``cached``, or None when
+    nothing changes. A winner the stored candidates do not include was chosen
+    some other way (by a person, say) and is left alone.
     """
     candidates = cached.get("candidates") or []
     winner = cached.get("id")

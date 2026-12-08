@@ -29,7 +29,7 @@ from shared.downloader import youtube_downloader as yd  # noqa: E402
 import yt_dlp  # noqa: E402
 from shared.downloader.youtube import search  # noqa: E402
 from shared.memo import Memo  # noqa: E402
-from shared.resolution_confidence import classify_confidence, score_candidate  # noqa: E402
+from shared.resolution_confidence import classify_confidence, assess_candidate  # noqa: E402
 
 
 @pytest.fixture
@@ -89,10 +89,10 @@ def test_empty_track_asks_nothing(downloader, monkeypatch):
 def test_a_duration_is_what_lets_a_match_reach_high():
     """The point of all of the above, stated as a score."""
     candidate = {"title": "Bohemian Rhapsody", "channel": "Queen", "duration": 354}
-    with_duration, _ = score_candidate("Queen", "Bohemian Rhapsody", 354, candidate)
+    with_duration, _ = assess_candidate("Queen", "Bohemian Rhapsody", 354, candidate)
 
     without = dict(candidate, duration=0)
-    without_duration, _ = score_candidate("Queen", "Bohemian Rhapsody", 354, without)
+    without_duration, _ = assess_candidate("Queen", "Bohemian Rhapsody", 354, without)
 
     assert classify_confidence(with_duration) == "high"
     assert with_duration > without_duration
@@ -114,7 +114,7 @@ def test_empty_video_search_recovers_music_candidates_with_real_durations(downlo
     assert [call['use_ytmusic'] for call in calls] == [False, True]
     assert peeks == ['8lbGTPi60TA']
     assert rows[0]['duration'] == 344
-    score, reason = score_candidate('Robe', 'Por Ser un Pervertido', 343, rows[0])
+    score, reason = assess_candidate('Robe', 'Por Ser un Pervertido', 343, rows[0])
     assert classify_confidence(score) == 'high'
     assert reason == 'title_artist_duration'
 

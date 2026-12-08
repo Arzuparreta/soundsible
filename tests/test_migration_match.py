@@ -5,7 +5,8 @@ from shared.main.migration.match import (
     CONFIRM_THRESHOLD,
     match_sources_to_library,
     migration_stats,
-    track_match_score,
+    compare_track,
+    match_level,
 )
 from shared.main.migration.models import SourceTrack
 from shared.main.migration.parsers import ParseError, parse_apple_music_csv, parse_export, parse_spotify_json
@@ -62,7 +63,7 @@ def test_parse_invalid_json_raises():
         raise AssertionError("expected ParseError")
 
 
-def test_track_match_score_identical_high():
+def test_the_same_title_artist_and_album_is_accepted():
     src = SourceTrack(title="Hello World", artist="Some Artist", album="LP")
     lib = Track(
         id="x",
@@ -76,7 +77,7 @@ def test_track_match_score_identical_high():
         bitrate=128,
         format="mp3",
     )
-    assert track_match_score(src, lib) >= AUTO_ACCEPT_THRESHOLD
+    assert match_level(compare_track(src, lib)) >= AUTO_ACCEPT_THRESHOLD
 
 
 def test_fixture_apple_csv_sample_loads():
@@ -122,3 +123,47 @@ def test_confirmation_band_between_thresholds():
     assert CONFIRM_THRESHOLD <= r.confidence < AUTO_ACCEPT_THRESHOLD
     assert r.needs_confirmation is True
     assert r.auto_accept is False
+
+
+def _track(title: str, artist: str, album: str = "", duration: int = 200, isrc: str = "") -> Track:
+    return Track(
+        id=f"{title}-{album}",
+        title=title,
+        artist=artist,
+        album=album,
+        duration=duration,
+        file_hash="h",
+        original_filename="x.mp3",
+        file_size=1,
+        bitrate=128,
+        format="mp3",
+        isrc=isrc or None,
+    )
+
+
+def test_another_album_asks_before_it_is_taken():
+    """The single and the album track share a title and an artist, not always a cut."""
+    src = SourceTrack(title="Song", artist="Band", album="Early Demos")
+    assert match_level(compare_track(src, _track("Song", "Band", "Greatest Hits"))) == CONFIRM_THRESHOLD
+
+
+def test_another_artist_is_never_the_track():
+    src = SourceTrack(title="Hurt", artist="Johnny Cash")
+    assert match_level(compare_track(src, _track("Hurt", "Nine Inch Nails"))) == 0.0
+
+
+def test_one_isrc_is_the_same_recording_whatever_the_names_say():
+    src = SourceTrack(title="Canción", artist="Banda", isrc="USABC1234567")
+    assert match_level(compare_track(src, _track("Song", "Band", isrc="USABC1234567"))) >= AUTO_ACCEPT_THRESHOLD
+
+
+def test_a_guest_credit_is_not_part_of_the_title():
+    src = SourceTrack(title="Song (feat. Guest)", artist="Band", album="LP")
+    assert match_level(compare_track(src, _track("Song", "Band", "LP"))) >= AUTO_ACCEPT_THRESHOLD
+
+
+def test_the_library_track_that_agrees_on_more_is_chosen():
+    src = SourceTrack(title="Song", artist="Band", album="LP", duration=200)
+    other_cut = _track("Song", "Band", "Live at Somewhere", 260)
+    right = _track("Song", "Band", "LP", 201)
+    assert match_sources_to_library([src], [other_cut, right])[0].matched_track_id == right.id
