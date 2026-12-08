@@ -1,14 +1,13 @@
 """Which library track a row of somebody's export is.
 
 Each candidate is compared with the row on the dimensions both can state —
-ISRC, title, artist, album and running time — each one agreeing, conflicting
-or unable to tell (`shared.identification`). The answer is a level, not a sum
-of weights:
+ISRC, title, artist, album and running time — and the decision is
+:func:`shared.identification.decide` on :data:`LIBRARY_SCALE`:
 
-- the same recording: one ISRC, or title and artist both agree with nothing
-  else conflicting;
-- worth confirming: title and artist agree but the album or the running time
-  says otherwise, or one of the two agrees and the other cannot tell;
+- the same recording: one ISRC, or title and artist agree with nothing else
+  conflicting;
+- worth confirming: title or artist agrees and the other cannot tell, or both
+  agree but the album or the running time says otherwise;
 - not this track: anything else, and any conflict on title or artist.
 
 The levels keep the stored 0–1 scale (`AUTO_ACCEPT_THRESHOLD`,
@@ -21,15 +20,21 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Iterable, Mapping, Optional
 
-from shared.identification import SAME_AUDIO, Agreement, compare_duration, compare_words
+from shared.identification import SAME_AUDIO, Agreement, Comparison, Scale, compare_duration, compare_words, decide, level
 from shared.main.migration.models import SourceTrack
 from shared.models import Track
 from shared.text_utils import match_tokens, strip_featuring
 
 AUTO_ACCEPT_THRESHOLD = 0.95
 CONFIRM_THRESHOLD = 0.90
-_SAME = 1.0
-_CONFIRM = 0.90
+
+LIBRARY_SCALE = Scale(
+    # One recording carries an ISRC per release, so another ISRC is no conflict
+    # and the same one is the recording whatever the names say.
+    level("same_isrc", {"isrc"}, tolerates={"title", "artist", "album", "duration"}, value=1.0),
+    level("same", {"title", "artist"}, value=1.0),
+    level("confirm", {"title"}, {"artist"}, tolerates={"album", "duration"}, value=CONFIRM_THRESHOLD),
+)
 
 
 def normalize_tokens(text: str) -> str:
@@ -57,18 +62,9 @@ def compare_track(source: SourceTrack, local: Track) -> dict[str, Agreement]:
 
 
 def match_level(dims: Mapping[str, Agreement]) -> float:
-    """How surely the track is the row: `_SAME`, `_CONFIRM` or 0."""
-    if dims.get("isrc") is Agreement.AGREE:
-        return _SAME
-    title, artist = dims.get("title"), dims.get("artist")
-    if Agreement.CONFLICT in (title, artist):
-        return 0.0
-    if title is Agreement.AGREE and artist is Agreement.AGREE:
-        others = (dims.get("album"), dims.get("duration"))
-        return _CONFIRM if Agreement.CONFLICT in others else _SAME
-    if Agreement.AGREE in (title, artist):
-        return _CONFIRM
-    return 0.0
+    """How surely one library track is the row, on its own."""
+    found = LIBRARY_SCALE.grade(Comparison("", dims))
+    return found.value if found else 0.0
 
 
 @dataclass
@@ -140,16 +136,19 @@ class LibraryMatcher:
         return list(pool.values())[:120]
 
     def match(self, source: SourceTrack, source_index: int = 0, min_score: float = CONFIRM_THRESHOLD) -> MatchResult:
-        best: Track | None = None
-        best_key = (0.0, 0)
-        for track in self.candidates(source):
-            dims = compare_track(source, track)
-            # The surest level first; within it, the track that agrees on more.
-            key = (match_level(dims), sum(1 for v in dims.values() if v is Agreement.AGREE))
-            if key[0] and key > best_key:
-                best, best_key = track, key
-        matched_id = best.id if best and best_key[0] >= min_score else None
-        confidence = best_key[0] if matched_id else 0.0
+        tracks = self.candidates(source)
+        verdict = decide(
+            [Comparison(str(i), compare_track(source, track)) for i, track in enumerate(tracks)],
+            LIBRARY_SCALE,
+            # Library files the row reaches at one level are, for the row, the
+            # same song (a duplicate, the album and the compilation copy): take
+            # the one that agrees on more, then the first.
+            same_entity=lambda a, b: LIBRARY_SCALE.grade(a) == LIBRARY_SCALE.grade(b),
+            representative=lambda c: (-len(c.agreed), int(c.candidate_id)),
+        )
+        best = tracks[int(verdict.entity_id)] if verdict.resolved else None
+        matched_id = best.id if best and verdict.value >= min_score else None
+        confidence = verdict.value if matched_id else 0.0
         return MatchResult(
             source_index=source_index,
             source=source,

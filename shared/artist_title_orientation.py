@@ -27,17 +27,13 @@ identically, and a duration window would reject every one of them.
 from __future__ import annotations
 
 import logging
-import re
 from dataclasses import dataclass
 from typing import Any, Callable, Sequence
 
-from shared.identification import Agreement, compare_words
-from shared.text_utils import match_tokens, strip_featuring
+from shared.identification import Comparison, Scale, compare_words, level
+from shared.text_utils import match_tokens, strip_brackets, strip_featuring
 
 logger = logging.getLogger(__name__)
-
-_BRACKETS = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")
-
 
 @dataclass(frozen=True)
 class Orientation:
@@ -57,17 +53,18 @@ def _row_artist(row: dict[str, Any]) -> str:
 
 def _words(text: object) -> tuple[str, ...]:
     """A name's words outside its brackets: "Lykke Li (La Vie d'Adèle)" is Lykke Li."""
-    return match_tokens(_BRACKETS.sub(" ", strip_featuring(text)))
+    return match_tokens(strip_brackets(strip_featuring(text)))
+
+
+# A catalog row confirms a reading when it names that artist and that title, word for word.
+READING = Scale(level("confirmed", {"artist", "title"}))
 
 
 def _confirms(artist: str, title: str, row: dict[str, Any]) -> bool:
-    """The row names this artist and this title, word for word."""
-    row_artist = _words(_row_artist(row))
-    row_title = _words(row.get("title_short") or row.get("title") or "")
-    return (
-        compare_words(_words(artist), row_artist) is Agreement.AGREE
-        and compare_words(_words(title), row_title) is Agreement.AGREE
-    )
+    return READING.grade(Comparison("", {
+        "artist": compare_words(_words(artist), _words(_row_artist(row))),
+        "title": compare_words(_words(title), _words(row.get("title_short") or row.get("title") or "")),
+    })) is not None
 
 
 def choose_orientation(

@@ -30,8 +30,9 @@ import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from shared.identification import Comparison, compare_credits
 from shared.main import lyrics as production
-from shared.music_identity import fold_music_text
+from shared.music_identity import artist_name_words, fold_music_text
 
 PROVIDERS = ("lrclib", "lrc_red", "better_ttml", "better_qq", "better_kugou", "unison", "bini_legacy")
 SEED = "soundsible-lyrics-2026-11-15"
@@ -214,14 +215,19 @@ def candidate_evidence(track, candidate):
     if duration is not None:
         duration = float(duration)
     same_isrc = bool(track.get("isrc") and track["isrc"] == candidate.get("isrc"))
-    title_score = production._similarity(track["query_title"], title)
-    artist_score = production._similarity(track["query_artist"], artist)
-    version_match = production._version_tokens(track["query_title"]) == production._version_tokens(title)
-    identity = "matched" if same_isrc or (title_score >= .8 and artist_score >= .72 and version_match) else "mismatch" if title or artist else "unverified"
+    # The same dimensions and scale production screens timed lyrics with; the
+    # running time is reported apart, so identity leaves it out.
+    dims = {
+        **production._title_dimensions(track["query_title"], title),
+        "artist": compare_credits(artist_name_words(track["query_artist"]), artist_name_words(artist)),
+    }
+    found = production.TIMED_LYRICS.grade(Comparison("", dims))
+    identity = "matched" if same_isrc or found else "mismatch" if title or artist else "unverified"
     delta = abs(duration - track["duration"]) if duration and track.get("duration") else None
     return {"identity": identity, "candidate_title": title or None, "candidate_artist": artist or None,
             "candidate_duration": duration, "duration_delta_sec": delta, "duration_compatible": delta <= 3 if delta is not None else None,
-            "title_similarity": round(title_score, 4), "artist_similarity": round(artist_score, 4), "version_match": version_match}
+            "title": dims["title"].value, "artist": dims["artist"].value,
+            "version_match": "version" not in dims, "agreed": len(Comparison("", dims).agreed)}
 
 
 def timing_evidence(track, row):
@@ -348,7 +354,7 @@ def lookup(provider, track, http):
             def score(row):
                 evidence = candidate_evidence(track, row)
                 return (evidence["identity"] == "matched", evidence["duration_compatible"] is not False,
-                        evidence["title_similarity"] + evidence["artist_similarity"])
+                        evidence["agreed"])
             candidate = max(rows, key=score)
             if candidate_evidence(track, candidate)["identity"] != "matched":
                 return {"status": "candidate_mismatch", **candidate_evidence(track, candidate), **flags}, set()

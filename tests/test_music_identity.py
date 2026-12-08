@@ -9,7 +9,7 @@ def test_youtube_presentation_noise_is_removed_but_version_is_retained():
     )
     assert identity.artist == "Abel York"
     assert identity.title == "Where Are You (Remix)"
-    assert identity.version_tokens == frozenset({"remix"})
+    assert identity.versions == frozenset({"remix"})
 
 
 def test_topic_audio_is_preferred_over_third_party_lyrics():

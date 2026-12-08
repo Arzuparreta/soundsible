@@ -267,6 +267,47 @@ An account without a canonical marker is migrated once using the previous manife
   bounded above zero; it never becomes a blacklist. Search and manual queues do
   not call this ranker.
 
+**Recognising music** (`shared/identification.py`, `shared/music_identity.py`):
+
+Every question of the form "is this the same recording, work or release as
+that?" is answered by one decision, in both products. Search ranking (which
+rows best answer a query) and recommendation ranking are different questions
+and do not use it.
+
+- **Reading text.** `music_identity` reads what titles and credits say:
+  `song_title_words`, `plain_words`, `artist_name_words` and `version_markers`
+  (one list of version markers: live, remix, extended, radio edit…).
+  `text_utils` holds the text primitives under them (`match_tokens`,
+  `strip_featuring`, `strip_brackets`).
+- **Comparing.** Each comparer answers one dimension with an `Agreement`:
+  agree, conflict or cannot tell (`compare_words`, `compare_credits`,
+  `compare_ids`, `compare_sets`, `compare_duration` with a named
+  `DurationTolerance`, and `compare_all` for several of one kind).
+- **Deciding.** A caller builds one `Comparison` per candidate (a dict of
+  dimension → agreement) and declares a `Scale`: the `Level`s an answer can
+  have, surest first, each with the agreements that earn it and the conflicts
+  it tolerates. `decide()` takes the surest level any candidate earns, rules
+  out every candidate with a conflict that level does not tolerate, and names
+  the one candidate whose agreements no other's contain; `same_entity` and
+  `representative` say which candidates are one entity for the question and
+  which of them to answer with. `assign()` pairs two lists with it, and
+  `Scale.grade()` asks whether one candidate is enough on its own.
+
+| Question | Scale |
+| --- | --- |
+| Which YouTube upload is this recording | `resolution_confidence.UPLOAD_SCALE` |
+| Which library track is this export row | `migration.match.LIBRARY_SCALE` |
+| Which owned file is this catalog recording | `catalog_reconciliation.OWNED` |
+| Which lyrics are this song's / this cut's | `lyrics.LYRICS`, `lyrics.TIMED_LYRICS` |
+| Which Deezer album is this release | `routes.catalog.RELEASE` |
+| Does a catalog row confirm this artist/title reading | `artist_title_orientation.READING` |
+| Which classical work is this track | `classic.identification.WORK` |
+| Which upload is this release track / this movement | `classic.resolver.TRACK`, `classic.resolver.MOVEMENT` |
+| Are two releases one performance | `classic.interpretations.SAME_PERFORMANCE` |
+
+A wrong answer is fixed where it comes from: in what a comparer reads, or in
+what a level needs or tolerates. No caller keeps a decision of its own.
+
 ### 4A. Playback loading contract (client)
 
 The engine cannot make a cold preview instant — there is a yt-dlp extraction behind it — so the UI is built to make the wait *legible and idempotent* rather than pretend it is not there. Three rules, all in `ui_web/src/stores/index.ts` and `ui_web/src/lib/audio.ts`:

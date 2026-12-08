@@ -88,6 +88,14 @@ def strip_featuring(value: object) -> str:
     return collapse_text(_FEATURING.sub("", collapse_text(value)))
 
 
+_BRACKETS = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")
+
+
+def strip_brackets(value: object) -> str:
+    """A name without anything in brackets: ``Lykke Li (La Vie d'Adèle)`` → ``Lykke Li``."""
+    return collapse_text(_BRACKETS.sub(" ", collapse_text(value)))
+
+
 def strip_release_junk(value: object) -> str:
     """Drop bracketed format/release annotations from a title.
 

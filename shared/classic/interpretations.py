@@ -12,7 +12,17 @@ from shared.classic import audio, parser
 from shared.classic.identification import IDENTIFICATION_VERSION, WorkIdentifier, assign_movement
 from shared.classic.traces import record_trace
 from shared.classic import openopus
-from shared.identification import SAME_AUDIO, Agreement, compare_duration, compare_words, observation_from_deezer
+from shared.identification import (
+    SAME_AUDIO,
+    Agreement,
+    Comparison,
+    Scale,
+    compare_all,
+    compare_duration,
+    compare_words,
+    level,
+    observation_from_deezer,
+)
 from shared.providers import deezer
 from shared.text_utils import collapse_text, fold_text, match_tokens
 
@@ -309,23 +319,25 @@ def _performer_signature(performers: list[dict[str, Any]]) -> set[str]:
     return {fold_text(p.get("name")) for p in performers if fold_text(p.get("name"))}
 
 
+# Two releases carry one performance when they share an ISRC, whatever else
+# differs, or name the same performers with every shared movement of the same
+# running time.
+SAME_PERFORMANCE = Scale(
+    level("isrc_overlap", {"isrc"}, tolerates={"performers", "durations"}),
+    level("performers_and_durations", {"performers", "durations"}),
+)
+
+
 def _is_same_performance(a: dict[str, Any], b: dict[str, Any]) -> tuple[bool, str]:
-    """Whether two releases carry one performance: a shared ISRC says so, or the
-    same performers with every shared movement of the same running time."""
-    if a["isrcs"] & b["isrcs"]:
-        return True, "isrc_overlap"
-    performers = compare_words(_performer_signature(a["performers"]), _performer_signature(b["performers"]))
-    if performers is not Agreement.AGREE:
-        return False, "different_performers"
     shared = set(a["durations_by_pos"]) & set(b["durations_by_pos"])
-    if not shared:
-        return False, "no_shared_movements"
-    durations = {
-        compare_duration(a["durations_by_pos"][pos], b["durations_by_pos"][pos], SAME_AUDIO) for pos in shared
-    }
-    if durations != {Agreement.AGREE}:
-        return False, "duration_mismatch"
-    return True, "performers_and_durations"
+    found = SAME_PERFORMANCE.grade(Comparison(b["release"]["id"], {
+        "isrc": Agreement.AGREE if a["isrcs"] & b["isrcs"] else Agreement.UNKNOWN,
+        "performers": compare_words(_performer_signature(a["performers"]), _performer_signature(b["performers"])),
+        "durations": compare_all(
+            compare_duration(a["durations_by_pos"][pos], b["durations_by_pos"][pos], SAME_AUDIO) for pos in shared
+        ),
+    }))
+    return (True, found.name) if found else (False, "different_performance")
 
 
 def merge_reissues(

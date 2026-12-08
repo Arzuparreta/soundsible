@@ -12,9 +12,11 @@ from shared.identification import (
     Comparison,
     NameIndex,
     Person,
+    Scale,
     compare_sets,
     credit_segments,
     decide,
+    level,
     name_key,
     observation_from_deezer,
     observation_from_track,
@@ -23,8 +25,8 @@ from shared.identification import (
 A, C, U = Agreement.AGREE, Agreement.CONFLICT, Agreement.UNKNOWN
 
 
-def _any(agreed: frozenset[str]) -> bool:
-    return bool(agreed)
+# Any one agreeing dimension names a candidate.
+ANY = Scale(level("named", *({d} for d in ("composer", "ordinal", "form", "title", "catalogue", "key"))))
 
 
 def test_a_conflict_removes_a_candidate_and_the_one_left_is_named():
@@ -33,7 +35,7 @@ def test_a_conflict_removes_a_candidate_and_the_one_left_is_named():
             Comparison("guarnieri", {"composer": C, "ordinal": A, "form": A}),
             Comparison("shostakovich", {"composer": A, "ordinal": A, "form": A}),
         ],
-        accepts=_any,
+        ANY,
     )
     assert verdict.status == RESOLVED and verdict.entity_id == "shostakovich"
 
@@ -44,7 +46,7 @@ def test_candidates_that_fit_equally_are_ambiguous_not_the_first_one():
             Comparison("guarnieri", {"ordinal": A, "form": A, "title": A}),
             Comparison("henze", {"ordinal": A, "form": A, "title": A}),
         ],
-        accepts=_any,
+        ANY,
     )
     assert verdict.status == AMBIGUOUS
     assert set(verdict.front) == {"guarnieri", "henze"}
@@ -56,23 +58,58 @@ def test_a_candidate_whose_agreements_contain_anothers_is_chosen():
             Comparison("rachmaninoff", {"catalogue": A, "key": A, "ordinal": A, "form": A}),
             Comparison("guarnieri", {"catalogue": U, "key": U, "ordinal": A, "form": A}),
         ],
-        accepts=_any,
+        ANY,
     )
     assert verdict.entity_id == "rachmaninoff"
 
 
 def test_not_enough_to_name_one_and_duplicates_of_one_entity():
-    weak = decide([Comparison("x", {"form": A})], accepts=lambda agreed: "ordinal" in agreed)
+    weak = decide([Comparison("x", {"form": A})], Scale(level("named", {"ordinal"})))
     assert weak.status == UNRESOLVED and weak.reason == "not_enough_to_name_one"
-    assert decide([Comparison("x", {"form": U})], accepts=_any).status == UNRESOLVED
+    assert decide([Comparison("x", {"form": U})], ANY).status == UNRESOLVED
 
     duplicates = decide(
         [Comparison("b", {"catalogue": A}), Comparison("a", {"catalogue": A})],
-        accepts=_any,
+        ANY,
         same_entity=lambda left, right: True,
         representative=lambda c: c.candidate_id,
     )
     assert duplicates.status == RESOLVED and duplicates.entity_id == "a"
+
+
+# A library-matching scale: one ISRC or title and artist is the track; another
+# album only means asking first.
+LIBRARY = Scale(
+    level("same", {"isrc"}, {"title", "artist"}, value=1.0),
+    level("ask", {"title"}, {"artist"}, tolerates={"album"}, value=0.9),
+)
+
+
+def test_a_tolerated_conflict_lowers_the_level_instead_of_ruling_out():
+    verdict = decide([Comparison("t", {"title": A, "artist": A, "album": C})], LIBRARY)
+    assert verdict.resolved and verdict.level.name == "ask" and verdict.value == 0.9
+
+
+def test_the_surest_level_sets_the_bar_for_every_candidate():
+    """The track that agrees on everything wins; the other album is no longer a contender."""
+    verdict = decide(
+        [
+            Comparison("compilation", {"title": A, "artist": A, "album": C}),
+            Comparison("album", {"title": A, "artist": A, "album": A}),
+        ],
+        LIBRARY,
+    )
+    assert verdict.entity_id == "album" and verdict.level.name == "same"
+
+
+def test_a_conflict_no_level_tolerates_rules_a_candidate_out():
+    assert decide([Comparison("t", {"title": A, "artist": C})], LIBRARY).status == UNRESOLVED
+
+
+def test_grade_is_the_surest_level_one_candidate_earns():
+    assert LIBRARY.grade(Comparison("t", {"isrc": A})).name == "same"
+    assert LIBRARY.grade(Comparison("t", {"artist": A})).name == "ask"
+    assert LIBRARY.grade(Comparison("t", {"album": A})) is None
 
 
 def test_compare_sets():

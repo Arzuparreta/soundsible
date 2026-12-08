@@ -57,6 +57,8 @@ from shared.classic.parser import (
 from shared.identification import (
     Agreement,
     Comparison,
+    Scale,
+    level,
     NameIndex,
     Observation,
     Person,
@@ -78,9 +80,9 @@ SPECIFIC = frozenset({"work_mbid", "catalogue", "ordinal", "nickname", "title"})
 # Dimensions that name a work without a composer.
 IDENTIFYING = frozenset({"work_mbid", "catalogue", "nickname"})
 
-
-def accepts(agreed: frozenset[str]) -> bool:
-    return bool(agreed & SPECIFIC) and ("composer" in agreed or bool(agreed & IDENTIFYING))
+# A composer and a form name a kind of piece; the composer and one specific
+# dimension name a work, and so does an identifying dimension on its own.
+WORK = Scale(level("work", *({"composer", d} for d in sorted(SPECIFIC)), *({d} for d in sorted(IDENTIFYING))))
 
 
 # ---------------------------------------------------------------------------
@@ -617,7 +619,7 @@ class WorkIdentifier:
 
         verdict = decide(
             comparisons,
-            accepts=accepts,
+            WORK,
             same_entity=same_work,
             representative=lambda c: features[c.candidate_id].rank,
         )
@@ -638,13 +640,10 @@ class WorkIdentifier:
         if found.work_id == work["id"]:
             return Agreement.AGREE, found.claims
         features = features_for(work, self._composer_names.get(str(work.get("composer_id") or ""), ""))
-        dims = compare(found.claims, features, self.names, self.owners)
-        if Agreement.CONFLICT in dims.values():
+        against = Comparison(work["id"], compare(found.claims, features, self.names, self.owners))
+        if against.conflicts or (found.verdict.resolved and "catalogue" not in against.agreed):
             return Agreement.CONFLICT, found.claims
-        agreed = frozenset(k for k, v in dims.items() if v is Agreement.AGREE)
-        if found.verdict.resolved and "catalogue" not in agreed:
-            return Agreement.CONFLICT, found.claims
-        return (Agreement.AGREE if accepts(agreed) else Agreement.UNKNOWN), found.claims
+        return (Agreement.AGREE if WORK.grade(against) else Agreement.UNKNOWN), found.claims
 
 
 def clear_feature_cache() -> None:

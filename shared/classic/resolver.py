@@ -44,26 +44,28 @@ from shared.identification import (
     SAME_AUDIO,
     Agreement,
     Comparison,
+    Scale,
     Observation,
     assign,
     compare_duration,
     compare_words,
     decide,
     folded_contains,
+    level,
 )
 from shared.text_utils import match_tokens
 from shared.url_utils import validate_youtube_video_id
 
 logger = logging.getLogger(__name__)
 
-_IDENTIFYING = frozenset({"work", "movement", "title"})
+# An upload is a release track when its running time agrees and so does
+# something that names the music: running time alone fits other pieces.
+TRACK = Scale(level("track", *({"duration", d} for d in ("work", "movement", "title"))))
+# Movement by movement, an upload has to be this work and this movement.
+MOVEMENT = Scale(level("movement", {"work", "movement"}))
 # One movement found on its own can be a coincidence of running times; two
 # that agree are the same recording.
 _MIN_PARTIAL_PAIRS = 2
-
-
-def _pair_accepts(agreed: frozenset[str]) -> bool:
-    return "duration" in agreed and bool(agreed & _IDENTIFYING)
 
 
 def _work_composer(work: dict[str, Any]) -> str:
@@ -124,7 +126,7 @@ def match_release_to_ytmusic_album(
             dims["title"] = Agreement.AGREE
         return dims
 
-    pairs = assign(len(release_tracks), len(uploads), compare, accepts=_pair_accepts) if uploads else {}
+    pairs = assign(len(release_tracks), len(uploads), compare, TRACK) if uploads else {}
     assignments = []
     for r, (c, verdict) in sorted(pairs.items()):
         track, upload = release_tracks[r], uploads[c]
@@ -685,7 +687,7 @@ def apply_q2_choice(
                 }))
             verdict = decide(
                 comparisons,
-                accepts=lambda agreed: {"work", "movement"} <= agreed,
+                MOVEMENT,
                 # Several uploads of this movement that state the same things are as good as each other.
                 same_entity=lambda a, b: a.agreed == b.agreed,
                 representative=lambda c: [str(r["id"]) for r in rows].index(c.candidate_id),

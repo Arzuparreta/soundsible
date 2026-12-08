@@ -10,6 +10,7 @@ import re
 from shared.catalog_resolution import cached_resolution
 from shared.deezer_catalog import is_ambiguous_recording
 from shared.library_lifecycle import LibraryPersistenceError, serialized
+from shared.identification import SAME_AUDIO, Agreement, Comparison, Scale, compare_duration, decide, level
 from shared.music_identity import recording_ids, recordings_conflict, same_recording, track_external_ids
 from shared.resolution_confidence import classify_confidence
 from shared.text_utils import identity_key
@@ -17,6 +18,25 @@ from shared.text_utils import identity_key
 
 def _isrc(value):
     return re.sub(r"[\s-]", "", str(value or "")).upper()
+
+
+# An owned file is this recording when its name and running time agree and so
+# does a portable recording ID, or the upload a confident resolution chose.
+OWNED = Scale(level("owned", {"name", "duration", "ids"}, {"name", "duration", "video"}))
+
+
+def _owned_dimensions(track, item, refs, video):
+    local_refs = recording_ids(track_external_ids(track))
+    ids = Agreement.CONFLICT if recordings_conflict(refs, local_refs) else (
+        Agreement.AGREE if same_recording(refs, local_refs) else Agreement.UNKNOWN
+    )
+    same_name = identity_key(track.title, track.artist) == identity_key(item.get('title') or '', item.get('artist') or '')
+    return {
+        'name': Agreement.AGREE if same_name else Agreement.CONFLICT,
+        'duration': compare_duration(track.duration, item.get('duration'), SAME_AUDIO),
+        'ids': ids,
+        'video': Agreement.AGREE if video and video == track.youtube_id else Agreement.UNKNOWN,
+    }
 
 
 def recording_match(item, tracks, db):
@@ -34,20 +54,11 @@ def recording_match(item, tracks, db):
     if db is not None and not ambiguous:
         cached = cached_resolution(db, artist, title, item.get("duration"))
     video = cached.get('id') if cached and classify_confidence(cached.get('confidence') or 0) == 'high' else None
-    matches = []
-    for track in tracks:
-        if getattr(track, 'media_kind', None) == 'podcast_episode':
-            continue
-        if identity_key(track.title, track.artist) != identity_key(title, artist):
-            continue
-        if not track.duration or not item.get('duration') or abs(track.duration - item['duration']) > 10:
-            continue
-        local_refs = recording_ids(track_external_ids(track))
-        if recordings_conflict(refs, local_refs):
-            continue
-        if same_recording(refs, local_refs) or (video and video == track.youtube_id):
-            matches.append(track)
-    return matches[0] if len(matches) == 1 else None
+    owned = [t for t in tracks if getattr(t, 'media_kind', None) != 'podcast_episode']
+    verdict = decide(
+        [Comparison(str(i), _owned_dimensions(t, item, refs, video)) for i, t in enumerate(owned)], OWNED,
+    )
+    return owned[int(verdict.entity_id)] if verdict.resolved else None
 
 
 def orphan_release_changes(track, item):

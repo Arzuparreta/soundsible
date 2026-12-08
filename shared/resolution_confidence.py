@@ -25,18 +25,18 @@ dimension agrees, conflicts or cannot tell (:mod:`shared.identification`):
     request for the remix finds the remix and nobody gets the live take of a
     studio track.
 
-Every upload with no conflict that agrees on title and artist, and either on
-the running time or on the exact title (``words``: the upload's song title is
-the request's, word for word), is this recording. Such uploads are
-interchangeable as far as identity goes, so the one played is the most
-official of them (``source_rank``), then one that is not a lyrics or
-translation repost, then one whose running time agrees. An upload that only
-holds the title and the artist, or only the title, is a guess to confirm.
+The levels an upload can reach are :data:`UPLOAD_SCALE`, and the choice is
+:func:`shared.identification.decide`: an upload that agrees on everything
+another agrees on, and more, wins over it (an exact title over a "G-Mix" that
+carries no version marker; the album's running time over a video's). Uploads
+the decision cannot tell apart are one recording to the listener when their
+level is high, so the one played is the most official of them
+(``source_rank``), then one that is not a lyrics or translation repost.
 
 The result keeps the shape every caller and stored resolution already has:
-``confidence_reason`` names the category, and ``confidence`` writes it on the
+``confidence_reason`` names the level, and ``confidence`` is its value on the
 0–1 scale (:data:`CONFIDENCE_HIGH`, :data:`CONFIDENCE_MEDIUM`) that stored
-resolutions and clients read. Nothing is weighted: the number is the category.
+resolutions and clients read. Nothing is weighted: the number is the level.
 """
 
 from __future__ import annotations
@@ -45,13 +45,25 @@ import re
 
 from shared.identification import (
     Agreement,
+    Comparison,
+    Scale,
+    decide,
+    level,
     credit_segments,
     DurationTolerance,
     compare_duration,
     compare_words,
     folded_contains,
 )
-from shared.music_identity import PRESENTATION_TOKENS, canonical_music_identity, clean_artist, youtube_music_metadata
+from shared.music_identity import (
+    artist_name_words,
+    canonical_music_identity,
+    clean_artist,
+    plain_words,
+    song_title_words,
+    version_markers,
+    youtube_music_metadata,
+)
 from shared.text_utils import match_tokens, strip_featuring
 
 CONFIDENCE_HIGH = 0.75
@@ -64,50 +76,6 @@ UPLOAD = DurationTolerance(agree_seconds=5, agree_ratio=0.02, conflict_seconds=3
 
 #: Words that make a recording a different thing from the track asked for,
 #: compared both ways and word-bounded ("Alive" is not live).
-_VERSION_MARKERS = (
-    "live",
-    "cover",
-    "karaoke",
-    "instrumental",
-    "remix",
-    "acoustic",
-    "unplugged",
-    "sped up",
-    "slowed",
-    "nightcore",
-    "8d",
-    "reverb",
-    "tribute",
-    "medley",
-    "mashup",
-    "parody",
-    "backing track",
-    "acapella",
-    "extended",
-    "radio edit",
-    "club mix",
-    "vip mix",
-    "demo",
-    "trailer",
-    "teaser",
-    "snippet",
-    "preview",
-)
-_MARKER_ALIASES = {
-    "live": ("live", "en directo", "en vivo", "directo"),
-    "acapella": ("acapella", "a cappella", "a capela"),
-}
-_MARKER_RES = {
-    marker: re.compile(
-        r"(?<!\w)(?:" + "|".join(re.escape(word) for word in _MARKER_ALIASES.get(marker, (marker,))) + r")(?!\w)",
-        re.IGNORECASE,
-    )
-    for marker in _VERSION_MARKERS
-}
-_MARKER_WORDS = frozenset(
-    token for marker in _VERSION_MARKERS for word in _MARKER_ALIASES.get(marker, (marker,)) for token in match_tokens(word)
-)
-
 #: Reposts of a recording by somebody else, with lyrics or a translation over it.
 _REPACKAGE_RES = tuple(
     re.compile(rf"(?<!\w){re.escape(marker)}(?!\w)", re.IGNORECASE)
@@ -118,53 +86,28 @@ _REPACKAGE_RES = tuple(
 )
 
 _OFFICIAL_CHANNEL_MARKERS = ("vevo", "- topic", "official")
-# Words too common in band names to say two artists are different ones.
-_NAME_FILLER = frozenset({"the", "and", "los", "las", "les", "die", "der", "el", "la", "le", "de", "y"})
 
-# Category → (rank, number on the stored scale). Lower ranks are better answers.
-_CATEGORIES = {
-    "title_artist_duration": (0, 1.0),
-    "title_artist": (0, 0.85),
-    "title_artist_unconfirmed": (1, 0.65),
-    "title_only": (2, 0.55),
-    "weak": (3, 0.3),
-    "other_version": (4, 0.2),
-    "no_match": (5, 0.0),
-}
+# What an upload is, surest first, each on the stored 0–1 scale.
+UPLOAD_SCALE = Scale(
+    level("title_artist_duration", {"title", "artist", "duration"}, value=1.0),
+    # Without a running time, only the request's exact title names the recording.
+    level("title_artist", {"title", "artist", "words"}, value=0.85),
+    level("title_artist_unconfirmed", {"title", "artist"}, value=0.65),
+    level("title_only", {"title"}, value=0.55),
+    level("weak", {"artist"}, {"duration"}, value=0.3),
+    # Another cut of the song usually runs another length: its running time
+    # does not make it another song.
+    level("other_version", {"title"}, tolerates={"version", "duration"}, value=0.2),
+)
 _NAME_SPLIT = re.compile(r"\s*(?:,|&|\+|/|\bx\b|\band\b|\by\b|\bfeat\.?|\bft\.?|\bwith\b|\bcon\b)\s*", re.IGNORECASE)
-
-
-def _versions(text: str) -> frozenset[str]:
-    return frozenset(marker for marker, pattern in _MARKER_RES.items() if pattern.search(text or ""))
-
-
-_BRACKETS = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")
-# Words an upload adds around a song's title that do not make it another
-# recording: how it is presented, and a remaster of the same master.
-_NEUTRAL_WORDS = PRESENTATION_TOKENS | frozenset({
-    "mv", "visual", "visualizer", "visualiser", "officiel", "remaster", "remastered", "remasterizado",
-    "remasterizada", "quality", "high", "version", "versión", "ost",
-})
-
-
-def _plain(words: frozenset[str]) -> frozenset[str]:
-    return frozenset(w for w in words if w not in _NEUTRAL_WORDS and not w.isdigit())
-
-
-def _title_words(text: str) -> tuple[frozenset[str], frozenset[str]]:
-    """The words of a title outside its brackets, and all of them."""
-    clean = strip_featuring(text)
-    every = frozenset(t for t in match_tokens(clean) if t not in _MARKER_WORDS)
-    core = frozenset(t for t in match_tokens(_BRACKETS.sub(" ", clean)) if t not in _MARKER_WORDS)
-    return core or every, every
 
 
 def _title_readings(title: str) -> list[frozenset[str]]:
     """The request's words, and the same without a leading credit (``Verdi: Aida: Preludio``)."""
-    readings = [_title_words(title)[1]]
+    readings = [song_title_words(title)[1]]
     segments = credit_segments(strip_featuring(title))
     if len(segments) > 1 and len(match_tokens(segments[0])) <= 3:
-        readings.append(_title_words(" ".join(segments[1:]))[1])
+        readings.append(song_title_words(" ".join(segments[1:]))[1])
     return readings
 
 
@@ -172,8 +115,8 @@ def _compare_title(title: str, artist: str, candidate: dict) -> dict[str, Agreem
     """``title``: one title holds the other's words outside its brackets.
     ``words``: past its artist's name and its presentation labels, the upload's
     title says exactly the request's words, brackets included."""
-    sought_core, sought = _title_words(title)
-    found_core, found = _title_words(str(candidate.get("title") or ""))
+    sought_core, sought = song_title_words(title)
+    found_core, found = song_title_words(str(candidate.get("title") or ""))
     if not sought or not found:
         return {"title": Agreement.UNKNOWN}
     # The upload's own title must say more than one word to stand for a longer request.
@@ -181,14 +124,10 @@ def _compare_title(title: str, artist: str, candidate: dict) -> dict[str, Agreem
         names = frozenset(match_tokens(artist)) | frozenset(
             t for name in _credits(candidate)[0] + _credits(candidate)[1] for t in match_tokens(name)
         )
-        plain_found = _plain(found - (names - sought))
-        exact = any(_plain(words) == plain_found for words in _title_readings(title))
+        plain_found = plain_words(found - (names - sought))
+        exact = any(plain_words(words) == plain_found for words in _title_readings(title))
         return {"title": Agreement.AGREE, **({"words": Agreement.AGREE} if exact else {})}
     return {"title": Agreement.UNKNOWN if sought & found else Agreement.CONFLICT}
-
-
-def _artist_words(name: str) -> frozenset[str]:
-    return frozenset(t for t in match_tokens(name) if len(t) > 1 and t not in _NAME_FILLER)
 
 
 def _credits(candidate: dict) -> tuple[list[str], list[str]]:
@@ -238,7 +177,7 @@ def _compare_artist(artist: str, candidate: dict) -> Agreement:
     if _names_in(match_tokens(candidate.get("title")), sought):
         # "Yellow - Coldplay": the artist is in the title, on whichever side.
         return Agreement.AGREE
-    if stated and all(compare_words(_artist_words(name), _artist_words(artist)) is Agreement.CONFLICT for name in stated):
+    if stated and all(compare_words(artist_name_words(name), artist_name_words(artist)) is Agreement.CONFLICT for name in stated):
         return Agreement.CONFLICT
     return Agreement.UNKNOWN
 
@@ -249,36 +188,17 @@ def compare_candidate(artist: str, title: str, duration_s: int | float | None, c
     dims: dict[str, Agreement] = {}
     if candidate_title:
         dims.update(_compare_title(title, artist, candidate))
-        if _versions(candidate_title) != _versions(title):
+        if version_markers(candidate_title) != version_markers(title):
             dims["version"] = Agreement.CONFLICT
     dims["artist"] = _compare_artist(artist, candidate)
     dims["duration"] = compare_duration(candidate.get("duration"), duration_s, UPLOAD)
     return dims
 
 
-def category(dims: dict[str, Agreement]) -> str:
-    conflicts = {k for k, v in dims.items() if v is Agreement.CONFLICT}
-    agreed = {k for k, v in dims.items() if v is Agreement.AGREE}
-    if conflicts:
-        # Another cut of the song usually runs another length: its running time
-        # does not make it another song.
-        if "version" in conflicts and conflicts <= {"version", "duration"} and "title" in agreed:
-            return "other_version"
-        return "no_match"
-    if {"title", "artist", "duration"} <= agreed:
-        return "title_artist_duration"
-    if {"title", "artist"} <= agreed:
-        # Without a running time, only the request's exact title names the recording.
-        return "title_artist" if "words" in agreed else "title_artist_unconfirmed"
-    if "title" in agreed:
-        return "title_only"
-    return "weak" if agreed else "no_match"
-
-
 def assess_candidate(artist: str, title: str, duration_s: int | float | None, candidate: dict) -> tuple[float, str]:
-    """One upload's category, and that category on the stored 0–1 scale."""
-    reason = category(compare_candidate(artist, title, duration_s, candidate))
-    return _CATEGORIES[reason][1], reason
+    """One upload's level on its own, as (stored value, name)."""
+    found = UPLOAD_SCALE.grade(Comparison("", compare_candidate(artist, title, duration_s, candidate)))
+    return (found.value, found.name) if found else (0.0, "no_match")
 
 
 def classify_confidence(score: float) -> str:
@@ -323,30 +243,37 @@ def best_candidate(
     """
     if not candidates:
         return None, 0.0, "no_match", []
-    assessed = []
-    for index, candidate in enumerate(candidates):
-        dims = compare_candidate(artist, title, duration_s, candidate)
-        reason = category(dims)
-        rank, score = _CATEGORIES[reason]
-        assessed.append((
-            (
-                rank,
-                -_source_rank(artist, candidate),
-                _repackaged(candidate),
-                dims.get("duration") is not Agreement.AGREE,
-                index,
-            ),
-            score,
-            reason,
-            candidate,
-        ))
-    assessed.sort(key=lambda item: item[0])
-    _, best_score, best_reason, best = assessed[0]
-    ranked = [
-        {**c, "confidence": s, "confidence_reason": r, "confidence_level": classify_confidence(s)}
-        for _, s, r, c in assessed[:top_n]
+    comparisons = [
+        Comparison(str(index), compare_candidate(artist, title, duration_s, candidate))
+        for index, candidate in enumerate(candidates)
     ]
-    return best, best_score, best_reason, ranked
+
+    def preference(c: Comparison) -> tuple:
+        # Every level the listener is told is high names this recording, so
+        # those uploads are interchangeable: play the artist's own, then one
+        # that is not a repost. Below that each level is a guess, surer first.
+        candidate = candidates[int(c.candidate_id)]
+        found = UPLOAD_SCALE.grade(c)
+        tier = 0 if found and found.value >= CONFIDENCE_HIGH else UPLOAD_SCALE.rank(found)
+        return (tier, -_source_rank(artist, candidate), _repackaged(candidate), UPLOAD_SCALE.rank(found), int(c.candidate_id))
+
+    verdict = decide(comparisons, UPLOAD_SCALE, same_entity=lambda a, b: True, representative=preference)
+    ordered = sorted(comparisons, key=preference)
+    if verdict.resolved:
+        ordered.remove(next(c for c in ordered if c.candidate_id == verdict.entity_id))
+        ordered.insert(0, next(c for c in comparisons if c.candidate_id == verdict.entity_id))
+
+    def described(c: Comparison) -> dict:
+        found = UPLOAD_SCALE.grade(c)
+        value, reason = (found.value, found.name) if found else (0.0, "no_match")
+        return {
+            **candidates[int(c.candidate_id)],
+            "confidence": value, "confidence_reason": reason, "confidence_level": classify_confidence(value),
+        }
+
+    ranked = [described(c) for c in ordered[:top_n]]
+    best = ranked[0]
+    return candidates[int(ordered[0].candidate_id)], best["confidence"], best["confidence_reason"], ranked
 
 
 def rerank_cached_resolution(

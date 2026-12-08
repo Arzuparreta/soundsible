@@ -12,9 +12,17 @@ this module supplies the parts that do not depend on what is compared:
   a credit field names;
 * comparers that answer agree, conflict or cannot tell for one dimension
   (:func:`compare_ids`, :func:`compare_sets`, :func:`compare_words`,
-  :func:`compare_duration`);
+  :func:`compare_credits`, :func:`compare_duration`, and :func:`compare_all`
+  for several of one kind);
+* :class:`Scale` — the answers one kind of decision can give, surest first,
+  each a :class:`Level` naming the agreements that earn it and the conflicts
+  that only lower a candidate to it;
 * :func:`decide` — the decision itself, and :func:`assign`, which pairs two
   lists (the tracks of a release and the uploads of an album) one to one.
+
+Every place Soundsible or Classic recognises music declares its dimensions and
+its scale and calls :func:`decide` (or :meth:`Scale.grade` when it only asks
+whether one candidate is enough). None of them carries a decision of its own.
 
 The decision asks "which entity is this?" against every candidate the
 observation could be, never "is this compatible with X?" against one entity on
@@ -81,6 +89,31 @@ def compare_words(observed: Iterable[str], expected: Iterable[str], *, contained
     return Agreement.UNKNOWN if left & right else Agreement.CONFLICT
 
 
+def compare_credits(observed: Iterable[str], expected: Iterable[str]) -> Agreement:
+    """Two credits written as words, either of which may list more names.
+
+    ``Juice WRLD, Marshmello`` credits ``Juice WRLD``, and ``Shakira, Burna
+    Boy`` is credited by ``Shakira``: one holding every word of the other
+    agrees; no word in common conflicts.
+    """
+    left, right = set(observed), set(expected)
+    if left and right and (left <= right or right <= left):
+        return Agreement.AGREE
+    return compare_words(left, right)
+
+
+def compare_all(agreements: Iterable[Agreement]) -> Agreement:
+    """Several comparisons of one dimension (each movement's running time) as one.
+
+    Any conflict conflicts; every one agreeing agrees; otherwise, or with
+    nothing compared, it cannot tell.
+    """
+    found = set(agreements)
+    if Agreement.CONFLICT in found:
+        return Agreement.CONFLICT
+    return Agreement.AGREE if found == {Agreement.AGREE} else Agreement.UNKNOWN
+
+
 @dataclass(frozen=True)
 class DurationTolerance:
     """How far apart two running times of one thing can be, and how far two things are.
@@ -136,6 +169,52 @@ UNRESOLVED = "unresolved"
 
 
 @dataclass(frozen=True)
+class Level:
+    """One answer a decision can give, and what a candidate needs to earn it.
+
+    ``needs`` lists sets of dimensions; a candidate earns the level when every
+    dimension of one of those sets agrees. ``tolerates`` names the dimensions
+    whose conflict lowers a candidate to this level instead of ruling it out:
+    another album does not make a library track another song, it only means
+    asking first. ``value`` is the level on the 0–1 scale callers store.
+    """
+
+    name: str
+    needs: tuple[frozenset[str], ...]
+    tolerates: frozenset[str] = frozenset()
+    value: float = 1.0
+
+    def reached_by(self, comparison: "Comparison") -> bool:
+        return comparison.conflicts <= self.tolerates and any(need <= comparison.agreed for need in self.needs)
+
+
+def level(name: str, *needs: Iterable[str], tolerates: Iterable[str] = (), value: float = 1.0) -> Level:
+    """``level("same", {"title", "artist"}, {"isrc"})``: either set earns it."""
+    return Level(name, tuple(frozenset(n) for n in needs), frozenset(tolerates), value)
+
+
+@dataclass(frozen=True)
+class Scale:
+    """The levels one kind of decision can give, surest first."""
+
+    levels: tuple[Level, ...]
+
+    def __init__(self, *levels: Level):
+        object.__setattr__(self, "levels", tuple(levels))
+
+    def grade(self, comparison: Comparison) -> Optional[Level]:
+        """The surest level the candidate earns on its own, or None."""
+        return next((lvl for lvl in self.levels if lvl.reached_by(comparison)), None)
+
+    def rank(self, found: Optional[Level]) -> int:
+        """Position of a level, surest first; a candidate with none comes last."""
+        return self.levels.index(found) if found is not None else len(self.levels)
+
+    def by_name(self, name: str) -> Level:
+        return next(lvl for lvl in self.levels if lvl.name == name)
+
+
+@dataclass(frozen=True)
 class Verdict:
     status: str
     entity_id: Optional[str]
@@ -144,62 +223,64 @@ class Verdict:
     front: tuple[str, ...]
     considered: int
     reason: str
+    level: Optional[Level] = None
 
     @property
     def resolved(self) -> bool:
         return self.status == RESOLVED
 
+    @property
+    def value(self) -> float:
+        return self.level.value if self.level is not None and self.resolved else 0.0
+
 
 def decide(
     comparisons: Iterable[Comparison],
+    scale: Scale,
     *,
-    accepts: Callable[[frozenset[str]], bool],
     same_entity: Optional[Callable[[Comparison, Comparison], bool]] = None,
     representative: Optional[Callable[[Comparison], Any]] = None,
 ) -> Verdict:
-    """The entity an observation is, or why it cannot be named.
+    """The entity an observation is, at the surest level it can be named, or why not.
 
-    ``accepts`` says whether a set of agreeing dimensions is enough to name an
-    entity at all (a composer and a form name a kind of piece, not a work).
-    ``same_entity`` recognises two catalogue rows for one entity, which a
-    catalogue built from several sources holds; ``representative`` orders them
-    (lowest first) to pick the row to answer with.
+    The surest level any candidate earns sets the bar. Every candidate whose
+    conflicts that level tolerates still contends, whether or not it earns the
+    level itself: a candidate that agrees on as much in other ways keeps the
+    observation ambiguous. Of the contenders, the observation is the one whose
+    agreements no other contender's contain. ``same_entity`` recognises two
+    candidates that are one entity for this question (two catalogue rows of one
+    work, two uploads of one recording); ``representative`` orders them, lowest
+    first, to pick the one to answer with.
     """
     rows = list(comparisons)
-    viable = [c for c in rows if not c.conflicts and c.agreed]
-    if not viable:
+    earned = [found for found in map(scale.grade, rows) if found is not None]
+    bar = min(earned, key=scale.rank) if earned else None
+    tolerated = bar.tolerates if bar is not None else frozenset()
+    contenders = [c for c in rows if c.agreed and c.conflicts <= tolerated]
+    if not contenders:
         return Verdict(UNRESOLVED, None, frozenset(), (), len(rows), "no_candidate_agrees")
-    front = [c for c in viable if not any(other.agreed > c.agreed for other in viable)]
+    front = [c for c in contenders if not any(other.agreed > c.agreed for other in contenders)]
     if len(front) > 1 and same_entity is not None and all(same_entity(front[0], c) for c in front[1:]):
         front = [min(front, key=representative) if representative else front[0]]
     if len(front) > 1:
         return Verdict(
-            AMBIGUOUS,
-            None,
-            frozenset(),
-            tuple(c.candidate_id for c in front),
-            len(rows),
+            AMBIGUOUS, None, frozenset(), tuple(c.candidate_id for c in front), len(rows),
             "several_candidates_fit_equally",
         )
     chosen = front[0]
-    if not accepts(chosen.agreed):
+    found = scale.grade(chosen)
+    if found is None:
         return Verdict(
-            UNRESOLVED,
-            None,
-            chosen.agreed,
-            (chosen.candidate_id,),
-            len(rows),
-            "not_enough_to_name_one",
+            UNRESOLVED, None, chosen.agreed, (chosen.candidate_id,), len(rows), "not_enough_to_name_one",
         )
-    return Verdict(RESOLVED, chosen.candidate_id, chosen.agreed, (chosen.candidate_id,), len(rows), "unique")
+    return Verdict(RESOLVED, chosen.candidate_id, chosen.agreed, (chosen.candidate_id,), len(rows), "unique", found)
 
 
 def assign(
     rows: int,
     columns: int,
     compare: Callable[[int, int], Mapping[str, Agreement]],
-    *,
-    accepts: Callable[[frozenset[str]], bool],
+    scale: Scale,
 ) -> dict[int, tuple[int, Verdict]]:
     """Pairs each row with the one column it is, at most one row per column.
 
@@ -217,7 +298,7 @@ def assign(
         for r in range(rows):
             if r in taken:
                 continue
-            verdict = decide([cmp for c, cmp in table[r].items() if c not in used], accepts=accepts)
+            verdict = decide([cmp for c, cmp in table[r].items() if c not in used], scale)
             if verdict.resolved:
                 claims.setdefault(int(verdict.entity_id or 0), []).append((r, verdict))
         settled = {col: found[0] for col, found in claims.items() if len(found) == 1}
@@ -542,12 +623,16 @@ __all__ = [
     "NameIndex",
     "Observation",
     "Person",
+    "Level",
     "RESOLVED",
     "SAME_AUDIO",
+    "Scale",
     "UNRESOLVED",
     "DurationTolerance",
     "Verdict",
     "assign",
+    "compare_all",
+    "compare_credits",
     "compare_duration",
     "compare_ids",
     "compare_sets",
@@ -555,6 +640,7 @@ __all__ = [
     "credit_segments",
     "decide",
     "folded_contains",
+    "level",
     "name_key",
     "observation_from_deezer",
     "observation_from_track",
