@@ -36,6 +36,7 @@ final class DualDeckPlayer {
     // once nothing else can reach this object, so there is nothing to race.
     private nonisolated(unsafe) var timeObservers: [Any?] = [nil, nil]
     private var observerTasks: [Task<Void, Never>] = []
+    private var statusObservations: [NSKeyValueObservation] = []
     private var fade: Task<Void, Never>?
     private var fadeGeneration = 0
     private let log = Logger(subsystem: "com.soundsible.player", category: "decks")
@@ -43,12 +44,15 @@ final class DualDeckPlayer {
     private var active: AVPlayer { players[activeIndex] }
     private var idle: AVPlayer { players[1 - activeIndex] }
 
-    var isPlaying: Bool { active.rate > 0 }
-
-    var positionSec: Double {
-        let time = active.currentTime()
-        return time.isNumeric ? time.seconds : 0
+    /// The current deck holds an item that has not failed, so `resume()` has
+    /// something to resume.
+    var hasPlayableItem: Bool {
+        guard let item = active.currentItem else { return false }
+        return item.status != .failed
     }
+
+    /// The current deck played its item to the end.
+    var hasReachedEnd: Bool { Self.hasEnded(active) }
 
     var durationSec: Double? {
         guard let duration = active.currentItem?.duration, duration.isNumeric else { return nil }
@@ -68,18 +72,33 @@ final class DualDeckPlayer {
         players[activeIndex].volume = 1
         observeEnds()
         observeTime()
+        observeItemStatus()
     }
 
     // MARK: - Transport
 
     /// Replace what is playing, with no fade.
+    ///
+    /// When the idle deck already holds this asset — `preload(asset:)` staged
+    /// it while the previous track played — the decks swap and the staged item
+    /// plays, with its first bytes already buffered. Building a fresh item
+    /// instead threw the preload away and fetched the same file twice.
     func play(asset: AVAsset, startAt positionSec: Double = 0) {
         cancelFade()
-        idle.pause()
-        idle.volume = 0
-
-        let item = AVPlayerItem(asset: asset)
-        active.replaceCurrentItem(with: item)
+        if let staged = idle.currentItem,
+           staged.status != .failed,
+           Self.sameAsset(staged.asset, asset) {
+            let outgoing = active
+            swapDecks()
+            outgoing.pause()
+            outgoing.replaceCurrentItem(with: nil)
+            outgoing.volume = 0
+        } else {
+            idle.pause()
+            idle.replaceCurrentItem(with: nil)
+            idle.volume = 0
+            active.replaceCurrentItem(with: AVPlayerItem(asset: asset))
+        }
         active.volume = 1
         if positionSec > 0 {
             active.seek(to: CMTime(seconds: positionSec, preferredTimescale: 600))
@@ -213,6 +232,9 @@ final class DualDeckPlayer {
     /// Preload the next track so its first bytes are already in flight.
     func preload(asset: AVAsset) {
         guard fade == nil else { return }
+        if let staged = idle.currentItem, staged.status != .failed, Self.sameAsset(staged.asset, asset) {
+            return
+        }
         idle.replaceCurrentItem(with: AVPlayerItem(asset: asset))
         idle.volume = 0
     }
@@ -304,6 +326,36 @@ final class DualDeckPlayer {
             }
         }
         observerTasks.append(failures)
+    }
+
+    /// An item that never became playable — the server refused the stream,
+    /// went away, or sent something that is not audio — fails through its
+    /// `status`, not through `failedToPlayToEndTime`, which only covers a
+    /// track that had started. Without this the player sat "playing" in
+    /// silence and nothing said why.
+    private func observeItemStatus() {
+        for (index, player) in players.enumerated() {
+            statusObservations.append(Self.observeStatus(of: player) { [weak self] in
+                guard let self, index == self.activeIndex,
+                      let item = self.players[index].currentItem,
+                      item.status == .failed
+                else { return }
+                self.onPlaybackFailed?(item.error)
+            })
+        }
+    }
+
+    /// KVO delivers on whatever queue changed the value. Built outside the
+    /// main actor so the closure carries no isolation for Swift 6 to trap on
+    /// (see `NowPlayingPublisher.artwork(for:)`), it only forwards to the main
+    /// actor.
+    nonisolated private static func observeStatus(
+        of player: AVPlayer,
+        report: @escaping @MainActor @Sendable () -> Void
+    ) -> NSKeyValueObservation {
+        player.observe(\.currentItem?.status, options: [.new]) { _, _ in
+            Task { @MainActor in report() }
+        }
     }
 
     private func observeTime() {

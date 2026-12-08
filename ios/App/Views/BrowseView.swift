@@ -157,6 +157,9 @@ struct CarItemRow: View {
             }
         }
         .padding(.vertical, 2)
+        // A plain-style button only answers taps on what it draws; without a
+        // shape the gap between the title and the duration was dead.
+        .contentShape(Rectangle())
     }
 
     static func clock(_ seconds: Int) -> String {

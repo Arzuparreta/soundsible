@@ -41,10 +41,17 @@ struct MiniPlayerBar: View {
                 Text(player.current?.title ?? "")
                     .font(.subheadline.weight(.medium))
                     .lineLimit(1)
-                Text(player.current?.artist ?? "")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                if let error = player.playbackError {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .lineLimit(1)
+                } else {
+                    Text(player.current?.artist ?? "")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
             Spacer(minLength: 0)
 

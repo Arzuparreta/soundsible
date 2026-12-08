@@ -21,24 +21,44 @@ final class AudioSessionController {
 
     private let log = Logger(subsystem: "com.soundsible.player", category: "audio-session")
     private var observers: [Task<Void, Never>] = []
+    private var isActive = false
 
-    func activate() {
-        let session = AVAudioSession.sharedInstance()
+    init() {
+        // Setting the category is free; it does not touch anybody else's
+        // audio. `.longFormAudio` is the policy that lets AirPlay 2 and
+        // CarPlay treat this as a music app rather than a beep.
         do {
-            // `.longFormAudio` is the policy that lets AirPlay 2 and CarPlay
-            // treat this as a music app rather than a beep.
-            try session.setCategory(.playback, mode: .default, policy: .longFormAudio)
-            try session.setActive(true)
+            try AVAudioSession.sharedInstance().setCategory(
+                .playback,
+                mode: .default,
+                policy: .longFormAudio
+            )
         } catch {
-            log.error("Could not activate the audio session: \(error.localizedDescription, privacy: .public)")
+            log.error("Could not set the audio session category: \(error.localizedDescription, privacy: .public)")
         }
         observeInterruptions()
         observeRouteChanges()
     }
 
+    /// Take the audio. Call right before something starts to sound.
+    ///
+    /// Not on launch: activating a `.playback` session stops whatever another
+    /// app is playing, and opening Soundsible to browse must not silence the
+    /// podcast somebody is listening to.
+    func activate() {
+        guard !isActive else { return }
+        do {
+            try AVAudioSession.sharedInstance().setActive(true)
+            isActive = true
+        } catch {
+            log.error("Could not activate the audio session: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Give the audio back, so another app's paused playback can resume.
     func deactivate() {
-        observers.forEach { $0.cancel() }
-        observers.removeAll()
+        guard isActive else { return }
+        isActive = false
         do {
             try AVAudioSession.sharedInstance().setActive(
                 false,
@@ -68,6 +88,9 @@ final class AudioSessionController {
 
                 switch type {
                 case .began:
+                    // iOS has already deactivated the session; the next
+                    // `activate()` has to really activate it again.
+                    self.isActive = false
                     self.onInterruptionBegan?()
                 case .ended:
                     let options = (notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt)

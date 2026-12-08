@@ -161,10 +161,17 @@ def _podcast_items(metadata) -> list[dict]:
     ][:MAX_CAR_ITEMS]
 
 
-def _collection_page(item_id: str, items: list[dict]):
-    # Older clients retain the unpaged response; native clients request bounded pages.
+def _collection_page(item_id: str, items: list[dict], *, legacy_limit: int | None = None, **extra):
+    """Answer one collection, paged when the client asks for pages.
+
+    Older clients retain the unpaged response, including the cut it always had
+    (`legacy_limit`), so a head unit that expects at most `MAX_CAR_ITEMS` rows
+    keeps getting that. Native clients request bounded pages and so reach every
+    row of a collection larger than one page.
+    """
     if "page" not in request.args and "page_size" not in request.args:
-        return jsonify({"id": item_id, "items": items, "status": "ok"})
+        rows = items if legacy_limit is None else items[:legacy_limit]
+        return jsonify({"id": item_id, **extra, "items": rows, "status": "ok"})
     try:
         page = int(request.args.get("page", "0"))
         size = int(request.args.get("page_size", str(MAX_CAR_ITEMS)))
@@ -173,7 +180,7 @@ def _collection_page(item_id: str, items: list[dict]):
     except ValueError:
         return jsonify({"error": "Invalid collection page"}), 400
     offset = page * size
-    return jsonify({"id": item_id, "items": items[offset:offset + size],
+    return jsonify({"id": item_id, **extra, "items": items[offset:offset + size],
                     "total": len(items), "page": page, "page_size": size, "status": "ok"})
 
 
@@ -218,7 +225,7 @@ def get_car_items(item_id: str):
     if not metadata:
         return jsonify({"items": [], "status": "library_not_loaded"}), 404
 
-    # Newest first. Both lists below are cut to `MAX_CAR_ITEMS`, and the
+    # Newest first. Unpaged answers below are cut to `MAX_CAR_ITEMS`, and the
     # manifest is stored oldest first, so an unsorted cut showed a head unit the
     # two hundred oldest songs in the library and never the ones just added.
     tracks = sorted(
@@ -237,8 +244,8 @@ def get_car_items(item_id: str):
     if item_id == "all-tracks":
         if collection is not None:
             songs = [track for track in collection['items'] if track.get('in_library', True)]
-            return jsonify(id=item_id, items=[_track_item(track) for track in songs[:MAX_CAR_ITEMS]], status='ok')
-        return jsonify({"id": item_id, "items": [_track_item(t) for t in tracks[:MAX_CAR_ITEMS]], "status": "ok"})
+            return _collection_page(item_id, [_track_item(track) for track in songs], legacy_limit=MAX_CAR_ITEMS)
+        return _collection_page(item_id, [_track_item(t) for t in tracks], legacy_limit=MAX_CAR_ITEMS)
 
     if item_id == "playlists":
         return _collection_page(item_id, _playlist_items(metadata))
@@ -249,17 +256,18 @@ def get_car_items(item_id: str):
         if playlist_ids is None:
             return jsonify({"error": "Playlist not found"}), 404
         items = [_track_item(by_id[tid]) for tid in playlist_ids if tid in by_id]
-        return jsonify({"id": item_id, "title": name, "items": items[:MAX_CAR_ITEMS], "status": "ok"})
+        return _collection_page(item_id, items, legacy_limit=MAX_CAR_ITEMS, title=name)
 
     if item_id == "favourites":
         if collection is not None:
             marked = [entry['item_id'] for entry in collection['saved'] if entry.get('favourite')]
-            return jsonify(id=item_id, items=[_track_item(by_id[value]) for value in marked if value in by_id][:MAX_CAR_ITEMS], status='ok')
+            return _collection_page(item_id, [_track_item(by_id[value]) for value in marked if value in by_id],
+                                    legacy_limit=MAX_CAR_ITEMS)
         # Only the ones we actually hold a file for — a head unit cannot stream
         # a preview.
         favourite_ids = api["favourite_library_ids"]()
         items = [_track_item(by_id[tid]) for tid in favourite_ids if tid in by_id]
-        return jsonify({"id": item_id, "items": items[:MAX_CAR_ITEMS], "status": "ok"})
+        return _collection_page(item_id, items, legacy_limit=MAX_CAR_ITEMS)
 
     if item_id == "recently-played":
         scope = api["get_scope_from_request"]()
@@ -284,7 +292,7 @@ def get_car_items(item_id: str):
         # Only acquired episodes in this account can become native sources.
         episodes = [t for t in tracks if getattr(t, "media_kind", None) == "podcast_episode"
                     and str(getattr(t, "podcast_feed_id", "") or "") == feed_id]
-        return jsonify({"id": item_id, "items": [_track_item(t) for t in episodes[:MAX_CAR_ITEMS]], "status": "ok"})
+        return _collection_page(item_id, [_track_item(t) for t in episodes], legacy_limit=MAX_CAR_ITEMS)
 
     if item_id == "radio":
         # Radio offers acquired musical items, not every file variant of one
@@ -292,10 +300,10 @@ def get_car_items(item_id: str):
         music = ([t for t in collection['items'] if t.get('media_kind') != 'podcast_episode'
                   and t.get('source') != 'preview'] if collection is not None else
                  [t for t in tracks if getattr(t, "media_kind", None) != "podcast_episode"])
-        seed_items = [_track_item(t) for t in music[:MAX_CAR_ITEMS]]
+        seed_items = [_track_item(t) for t in music]
         for item in seed_items:
             item["kind"] = "radio_seed"
             item["radio_seed_track_id"] = item.get("track_id")
-        return jsonify({"id": item_id, "items": seed_items, "status": "ok"})
+        return _collection_page(item_id, seed_items, legacy_limit=MAX_CAR_ITEMS)
 
     return jsonify({"error": "Car item not found"}), 404

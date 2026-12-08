@@ -51,6 +51,12 @@ struct NowPlayingView: View {
                     .multilineTextAlignment(.center)
                 Text(player.current?.artist ?? "")
                     .foregroundStyle(.secondary)
+                if let error = player.playbackError {
+                    Text(error)
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
+                }
             }
             .padding(.horizontal, 32)
 

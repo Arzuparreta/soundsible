@@ -275,3 +275,26 @@ def test_large_car_collections_are_paged_without_changing_legacy_response(tmp_pa
         assert len({row["id"] for page in pages for row in page["items"]}) == 405
         for query in ("page=-1", "page=bad", "page_size=201", "page_size=0"):
             assert client.get(f"{path}?{query}").status_code == 400
+
+
+def test_track_collections_page_past_the_legacy_cut(tmp_path, monkeypatch):
+    """The home row says how many songs there are; a native client has to be
+    able to reach every one of them, while an unpaged head unit keeps the
+    `MAX_CAR_ITEMS` cut it always had."""
+    reset_runtime()
+    _make_runtime(tmp_path)
+    tracks = [_track(f"t{i}", f"Song {i}") for i in range(405)]
+    for index, track in enumerate(tracks):
+        track.added_at = f"2026-01-01T00:00:{index:05d}"
+    metadata = LibraryMetadata(version=1, tracks=tracks, settings={},
+                               playlists={"Long": [track.id for track in tracks]})
+    _patch_api(monkeypatch, metadata, favourites=[track.id for track in tracks])
+    client = _make_app().test_client()
+    for parent in ("all-tracks", "playlist:Long", "favourites", "radio"):
+        path = f"/api/car/items/{parent}"
+        assert len(client.get(path).get_json()["items"]) == car_routes.MAX_CAR_ITEMS
+        pages = [client.get(f"{path}?page={page}&page_size=200").get_json() for page in range(3)]
+        assert [len(page["items"]) for page in pages] == [200, 200, 5]
+        assert all(page["total"] == 405 for page in pages)
+        assert len({row["track_id"] for page in pages for row in page["items"]}) == 405
+    assert client.get("/api/car/items/playlist:Long?page=0&page_size=10").get_json()["title"] == "Long"

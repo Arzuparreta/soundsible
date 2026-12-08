@@ -77,6 +77,20 @@ final class NowPlayingPublisher {
         center.nowPlayingInfo = info
     }
 
+    /// Wraps a cover for `MPNowPlayingInfoCenter`.
+    ///
+    /// `nonisolated` is the whole point. MediaPlayer calls the request handler
+    /// on its own queue when it serialises the payload. Written inside this
+    /// main-actor class, the closure inherits main-actor isolation, Swift 6
+    /// checks that isolation when the closure runs, and the check fails on
+    /// MediaPlayer's queue: `_dispatch_assert_queue_fail` and the app dies about
+    /// a second after the first track starts — as soon as its cover arrives.
+    /// Built here, the closure has no isolation to check. It only reads an
+    /// immutable image, so any queue may call it.
+    nonisolated private static func artwork(for image: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+    }
+
     private func loadArtwork(for item: CarItem, url: URL?, loader: ArtworkLoader) {
         artworkTask?.cancel()
         artworkItemID = item.id
@@ -92,7 +106,7 @@ final class NowPlayingPublisher {
             guard !Task.isCancelled else { return }
             guard let self, self.artworkItemID == item.id else { return }
 
-            let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+            let artwork = Self.artwork(for: image)
             var info = self.center.nowPlayingInfo ?? [:]
             info[MPMediaItemPropertyArtwork] = artwork
             self.center.nowPlayingInfo = info

@@ -96,8 +96,43 @@ final class SoundsibleClientTests: XCTestCase {
 
         XCTAssertEqual(
             transport.requests[0].url?.absoluteString,
-            "http://soundsible.local:5005/api/car/items/playlist:Road%20Trip"
+            "http://soundsible.local:5005/api/car/items/playlist:Road%20Trip?page=0&page_size=200"
         )
+    }
+
+    func testCollectionsAreReadPageByPageUntilEveryRowArrived() async throws {
+        func row(_ id: String) -> String {
+            #"{"id":"\#(id)","kind":"track","track_id":"\#(id)","title":"\#(id)","is_playable":true}"#
+        }
+        let first = (0..<200).map { row("a\($0)") }.joined(separator: ",")
+        let second = (0..<5).map { row("b\($0)") }.joined(separator: ",")
+        let transport = StubTransport([
+            .init(status: 200, body: Data(#"{"id":"all-tracks","items":[\#(first)],"total":205,"status":"ok"}"#.utf8)),
+            .init(status: 200, body: Data(#"{"id":"all-tracks","items":[\#(second)],"total":205,"status":"ok"}"#.utf8)),
+        ])
+        let client = SoundsibleClient(transport: transport, tokenStore: makeStore())
+
+        let response = try await client.items("all-tracks")
+
+        XCTAssertEqual(response.items.count, 205)
+        XCTAssertEqual(response.items.last?.id, "b4")
+        XCTAssertEqual(
+            transport.requests.map { $0.url?.query },
+            ["page=0&page_size=200", "page=1&page_size=200"]
+        )
+    }
+
+    func testAShrinkingCollectionStopsAtTheFirstEmptyPage() async throws {
+        let transport = StubTransport([
+            .init(status: 200, body: Data(#"{"items":[{"id":"a","title":"a"}],"total":300,"status":"ok"}"#.utf8)),
+            .init(status: 200, body: Data(#"{"items":[],"total":1,"status":"ok"}"#.utf8)),
+        ])
+        let client = SoundsibleClient(transport: transport, tokenStore: makeStore())
+
+        let response = try await client.items("favourites")
+
+        XCTAssertEqual(response.items.map(\.id), ["a"])
+        XCTAssertEqual(transport.requests.count, 2)
     }
 
     func testTrackItemsDecodeRelativeStreamURLs() async throws {

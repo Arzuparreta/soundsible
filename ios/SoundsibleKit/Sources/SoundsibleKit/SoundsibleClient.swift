@@ -37,12 +37,35 @@ public actor SoundsibleClient {
     /// The id can carry a slash (`playlist:Road Trip`), and the engine routes it
     /// through a `<path:item_id>` converter, so it is percent-encoded here
     /// against the path-allowed set rather than passed through raw.
+    ///
+    /// Collections are fetched page by page until every row has arrived. An
+    /// unpaged answer stops at 200 rows, so "All Tracks — 391 tracks" used to
+    /// list 200 of them. A node the engine does not page (`recently-played`),
+    /// or an engine too old to page it, answers without `total` and the first
+    /// answer is the whole node.
     public func items(_ itemID: String) async throws -> CarItemsResponse {
         let encoded = itemID.addingPercentEncoding(
             withAllowedCharacters: .soundsiblePathSegment
         ) ?? itemID
-        return try await get("/api/car/items/\(encoded)")
+        let path = "/api/car/items/\(encoded)"
+        let first: CarItemsResponse = try await get("\(path)?page=0&page_size=\(Self.pageSize)")
+        guard let total = first.total else { return first }
+
+        var items = first.items
+        var page = 1
+        while items.count < total {
+            let next: CarItemsResponse = try await get("\(path)?page=\(page)&page_size=\(Self.pageSize)")
+            // A collection that shrank while it was being read ends early
+            // rather than asking for empty pages forever.
+            guard !next.items.isEmpty else { break }
+            items.append(contentsOf: next.items)
+            page += 1
+        }
+        return first.replacingItems(items)
     }
+
+    /// The engine's largest page (`MAX_CAR_ITEMS`).
+    static let pageSize = 200
 
     // MARK: - Presence and playback state
 
