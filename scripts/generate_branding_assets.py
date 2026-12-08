@@ -2,7 +2,7 @@
 """Generate all Soundsible branding SVGs and derived raster icons from one inherited source.
 
 Every variant (square app icon, rounded icon, circular icon, transparent mark,
-and Pride rainbow alt) inherits the exact same geometry primitives from
+Pride rainbow alt, and the Soundsible Classic icon) inherits the exact same geometry primitives from
 ``branding/components.json`` and the Glacier Slate material palette.
 
 Requires ``rsvg-convert`` (librsvg) and Pillow (``PIL``).
@@ -44,6 +44,27 @@ GLACIER_PALETTE = {
     "grain": 0.048,
 }
 
+# Soundsible Classic: the app icon on an ivory field with a five-line staff behind
+# the disc, brass depth edges and a cream front S.
+CLASSIC_PALETTE = {
+    **GLACIER_PALETTE,
+    "field_hi": "#fbf6ea",
+    "field_mid": "#e6d9bd",
+    "field_lo": "#b49d74",
+    "corner_hi": "#8a7350",
+    "corner_lo": "#4f4029",
+    "front_hi": "#fffdf7",
+    "front_mid": "#f1e9d8",
+    "front_lo": "#cfc1a3",
+    "bdepth_hi": "#c9a564",
+    "bdepth_lo": "#7d6236",
+    "wash": "#fff4dc",
+    "wash_op": 0.32,
+    "rim_col": "#fff3d6",
+    "staff": "#3a2e1c",
+    "staff_op": 0.5,
+}
+
 PRIDE_STRIPES = (
     (0.0, 86.0, "#e53935"),
     (85.3, 86.0, "#fb8c00"),
@@ -71,6 +92,9 @@ def build_svg(
       - ``"app"``: Glacier Slate background + lifted obsidian disc + sculpted SS mark.
       - ``"alt"``: Pride rainbow background + inherited obsidian disc + sculpted SS mark.
       - ``"mark"``: Transparent backgroundless sculpted SS mark only.
+
+    A palette with a ``staff`` colour draws a five-line staff across the app
+    field, behind the disc.
     """
     p = palette
     defs: list[str] = []
@@ -168,6 +192,13 @@ def build_svg(
         )
         body.append('<rect width="512" height="512" fill="url(#field)"/>')
         body.append(f'<path d="{paths["base"]}" fill="url(#corner)"/>')
+        if "staff" in p:
+            for line in range(5):
+                y = 128 + line * 64
+                body.append(
+                    f'<rect x="0" y="{y - 2.2:.1f}" width="512" height="4.4" '
+                    f'fill="{p["staff"]}" opacity="{p["staff_op"]}"/>'
+                )
     elif mode == "alt":
         for y, h, color in PRIDE_STRIPES:
             body.append(f'<rect x="0" y="{y}" width="512" height="{h}" fill="{color}"/>')
@@ -278,6 +309,8 @@ def main() -> None:
         branding / "logo-app-alt-rounded.svg": build_svg(paths, mode="alt", rx=rx),
         branding / "logo-app-alt-round.svg": build_svg(paths, mode="alt", rx=256.0),
         branding / "logo-mark.svg": build_svg(paths, mode="mark", rx=0.0),
+        branding / "logo-classic.svg": build_svg(paths, mode="app", rx=0.0, palette=CLASSIC_PALETTE),
+        branding / "logo-classic-rounded.svg": build_svg(paths, mode="app", rx=rx, palette=CLASSIC_PALETTE),
     }
     for path, content in svg_files.items():
         path.write_text(content, encoding="utf-8")
@@ -286,6 +319,7 @@ def main() -> None:
     for name in ("logo-mark.svg", "logo-app.svg", "logo-app-rounded.svg"):
         shutil.copy2(branding / name, pub_icons / name)
     shutil.copy2(branding / "logo-mark.svg", asset_icons / "logo-mark.svg")
+    shutil.copy2(branding / "logo-classic-rounded.svg", pub_icons / "classic-icon.svg")
 
     # 2. Branding PNGs (all true PNGs, zero JPEG-with-.png-extension)
     render_png(branding / "logo-app.svg", branding / "logo-app.png", 1024, opaque=True)
@@ -302,6 +336,11 @@ def main() -> None:
     render_png(branding / "logo-app.svg", pub_icons / "icon-192.png", 192, opaque=True)
     render_png(branding / "logo-app.svg", pub_icons / "icon-512.png", 512, opaque=True)
     render_png(branding / "logo-app.svg", pub_icons / "apple-touch-icon.png", 180, opaque=True)
+
+    # Soundsible Classic web icons
+    render_png(branding / "logo-classic.svg", pub_icons / "classic-icon-192.png", 192, opaque=True)
+    render_png(branding / "logo-classic.svg", pub_icons / "classic-icon-512.png", 512, opaque=True)
+    render_png(branding / "logo-classic.svg", pub_icons / "classic-apple-touch-icon.png", 180, opaque=True)
 
     for name in ("icon-192.png", "icon-512.png", "apple-touch-icon.png"):
         shutil.copy2(pub_icons / name, asset_icons / name)

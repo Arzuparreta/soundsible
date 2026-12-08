@@ -43,7 +43,7 @@ export function TvRail(props: TvRailProps) {
     >
       <div class={styles.tvBrand} aria-hidden="true">
         <BrandIcon />
-        <span hidden={!focus.inRail()}>soundsible</span>
+        <span hidden={!focus.inRail()}>TV</span>
       </div>
       <nav
         class={styles.tvRailList}
