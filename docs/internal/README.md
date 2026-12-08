@@ -36,6 +36,7 @@ Read the matching handoff before continuing one of these lines of work.
 | Web UI architecture review | [audits/WEB_UI_REVIEW_HANDOFF.md](audits/WEB_UI_REVIEW_HANDOFF.md) |
 | Remote control | [remote/HANDOFF.md](remote/HANDOFF.md) — wire contract in [remote/CONTRACT.md](remote/CONTRACT.md) |
 | Soundsible Classic | [classical/HANDOFF.md](classical/HANDOFF.md) — classical music product: study, sources, decisions, architecture and implementation order |
+| Platform architecture | [platform/HANDOFF.md](platform/HANDOFF.md) — engine API channels and contracts, and how web, Android, iOS and car clients share them (proposal) |
 
 ## Folders
 
@@ -45,6 +46,7 @@ Read the matching handoff before continuing one of these lines of work.
 | [`dj/`](dj/) | DJ analysis work packages (P12–P18), detector comparison and probes. |
 | [`classical/`](classical/) | Soundsible Classic study, specification and status handoff. |
 | [`discovery/`](discovery/) | Discovery, recommendations and music sources study, backlog and iteration handoff. |
+| [`platform/`](platform/) | Engine API shape, cross-platform contracts and client architecture handoff. |
 | [`audits/`](audits/) | Dated engineering and architecture reviews. |
 | [`performance/`](performance/) | Performance investigations with their raw results. |
 | [`engineering/`](engineering/) | Library integrity, recovery and catalog reconciliation. |

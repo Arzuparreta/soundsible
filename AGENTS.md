@@ -38,6 +38,12 @@
   logs, crash reports): read `docs/internal/ios/DEVELOPMENT.md` and use
   `scripts/ios_device.sh`. There is no iOS Simulator on Linux.
 
+- Platform architecture (the engine API's shape and versioning, contracts and
+  generated types, what the iOS app, Android, Android Auto and the web share,
+  design tokens and strings across platforms, capabilities): read
+  `docs/internal/platform/HANDOFF.md` before working on it, and update its
+  status table, decisions, open decisions and iteration log as items change.
+
 - README demo GIF (`docs/images/demo-dark.gif` and `docs/images/demo-light.gif`):
   read `docs/internal/showcase/README.md` before regenerating it. The GIF is
   used in three places — Soundsible's `README.md`, the Soundsible landing page
