@@ -36,7 +36,7 @@ Read the matching handoff before continuing one of these lines of work.
 | Web UI architecture review | [audits/WEB_UI_REVIEW_HANDOFF.md](audits/WEB_UI_REVIEW_HANDOFF.md) |
 | Remote control | [remote/HANDOFF.md](remote/HANDOFF.md) — wire contract in [remote/CONTRACT.md](remote/CONTRACT.md) |
 | Soundsible Classic | [classical/HANDOFF.md](classical/HANDOFF.md) — classical music product: study, sources, decisions, architecture and implementation order |
-| Platform architecture | [platform/HANDOFF.md](platform/HANDOFF.md) — engine API channels and contracts, and how web, Android, iOS and car clients share them (proposal) |
+| Platform architecture | [platform/HANDOFF.md](platform/HANDOFF.md) — engine API channels and contracts, and how web, Android, iOS and car clients share them |
 
 ## Folders
 
