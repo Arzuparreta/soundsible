@@ -22,12 +22,21 @@ struct BrowseView: View {
 
     var body: some View {
         List {
-            if let failure {
+            if let failure, items.isEmpty {
                 ContentUnavailableView(
                     "Could not reach your Soundsible",
                     systemImage: "wifi.exclamationmark",
                     description: Text(failure)
                 )
+            } else if let failure {
+                // The saved copy is on screen; say it is one, and why.
+                Label {
+                    Text("Showing the last saved copy. \(failure)")
+                } icon: {
+                    Image(systemName: "wifi.exclamationmark")
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             }
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 row(for: item, at: index)
@@ -129,6 +138,13 @@ struct BrowseView: View {
         failure = nil
         isLoading = true
         defer { isLoading = false }
+        // The saved copy goes up at once, so the screen is usable before the
+        // engine answers — and when it never does, which is the only way to
+        // reach downloaded music without a connection.
+        if items.isEmpty, let saved = model.browseCache.load(itemID) {
+            items = saved.items
+            resumeState = saved.playbackState
+        }
         do {
             // `Optional.map` cannot carry an `await`, so the branch is explicit.
             let response: CarItemsResponse
@@ -139,8 +155,10 @@ struct BrowseView: View {
             }
             items = response.items
             resumeState = response.playbackState
+            model.browseCache.save(response, for: itemID)
         } catch {
             failure = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            Log.network.error("Browsing \(itemID ?? "home", privacy: .public) failed: \(failure ?? "", privacy: .public)")
         }
     }
 

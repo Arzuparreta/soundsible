@@ -64,6 +64,14 @@ it with `run:<id>`.
 * Taps, drags and the home button go through CoreDevice
   (`pymobiledevice3 developer core-device hid`). A tap takes about a second.
 * Typing text is untested.
+* `ui` moves the accessibility focus through every element, and a list
+  scrolls to follow it: after `ui` a long list sits at its end. Read the
+  screen with a screenshot when the scroll position matters.
+* `launch` kills the app before starting it. To come back to a running app —
+  to check that playback survived the background — tap its icon instead.
+* A phone woken with `button home` turns its screen off again within seconds,
+  so a lock-screen check is `button home`, then the tap at once, then a
+  screenshot after another `button home`.
 
 ### Logs
 
@@ -84,6 +92,23 @@ Two rules for app code, both because the log is read from another machine:
 `App/Support/Log.swift` holds the shared loggers. `LoggingTransport` logs
 every request the API client sends (method, path, status, bytes, time);
 streams, artwork and downloads bypass that client and log their own failures.
+
+### Callbacks from Apple frameworks
+
+The app target defaults to main-actor isolation, and Swift 6 checks that
+isolation when a closure runs, not only when it compiles. A closure written in
+a main-actor type is main-actor isolated; when a framework calls it from its
+own queue the check fails with `_dispatch_assert_queue_fail` and the app dies
+with `EXC_BREAKPOINT`. That was the crash on the first track: MediaPlayer
+calls `MPMediaItemArtwork`'s request handler on its own queue.
+
+So every closure that an Apple framework stores and calls back later —
+artwork handlers, remote command targets, KVO change handlers — is built in a
+`nonisolated` function, where it carries no isolation, and reaches the main
+actor itself. `NowPlayingPublisher.artwork(for:)`,
+`RemoteCommandBridge.addTarget` and `DualDeckPlayer.observeStatus` are the
+pattern. Callbacks delivered on `.main` (a periodic time observer on the main
+queue, a capture delegate set with `queue: .main`) pass the check.
 
 ### Crashes
 
