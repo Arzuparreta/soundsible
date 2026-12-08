@@ -28,6 +28,7 @@ Read the matching handoff before continuing one of these lines of work.
 | Area | Handoff |
 | --- | --- |
 | Android port | [android/HANDOFF.md](android/HANDOFF.md) — development setup in [ANDROID.md](ANDROID.md) |
+| iOS app | [ios/DEVELOPMENT.md](ios/DEVELOPMENT.md) — installing, driving and observing the app on an iPhone from Linux |
 | DJ mode | [dj/HANDOFF.md](dj/HANDOFF.md) — responsibilities in [dj/ARCHITECTURE.md](dj/ARCHITECTURE.md), direction in [dj/DIRECTION.md](dj/DIRECTION.md) |
 | Discovery & recommendations | [discovery/HANDOFF.md](discovery/HANDOFF.md) — gap study vs. Spotify/Apple Music, backlog, and decisions |
 | Architecture review | [audits/ARCHITECTURE_HANDOFF.md](audits/ARCHITECTURE_HANDOFF.md) |

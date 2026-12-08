@@ -30,7 +30,7 @@ final class AudioSessionController {
             try session.setCategory(.playback, mode: .default, policy: .longFormAudio)
             try session.setActive(true)
         } catch {
-            log.error("Could not activate the audio session: \(error.localizedDescription)")
+            log.error("Could not activate the audio session: \(error.localizedDescription, privacy: .public)")
         }
         observeInterruptions()
         observeRouteChanges()
@@ -45,7 +45,7 @@ final class AudioSessionController {
                 options: .notifyOthersOnDeactivation
             )
         } catch {
-            log.error("Could not deactivate the audio session: \(error.localizedDescription)")
+            log.error("Could not deactivate the audio session: \(error.localizedDescription, privacy: .public)")
         }
     }
 

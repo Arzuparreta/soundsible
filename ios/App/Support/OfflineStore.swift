@@ -123,7 +123,7 @@ final class OfflineStore {
             guard let http = response as? HTTPURLResponse,
                   (200..<300).contains(http.statusCode)
             else {
-                log.error("Download of \(trackID) returned a failure status")
+                log.error("Download of \(trackID, privacy: .public) returned a failure status")
                 try? FileManager.default.removeItem(at: temporary)
                 return
             }
@@ -146,7 +146,7 @@ final class OfflineStore {
             )
             persist()
         } catch {
-            log.error("Download of \(trackID) failed: \(error.localizedDescription)")
+            log.error("Download of \(trackID, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 

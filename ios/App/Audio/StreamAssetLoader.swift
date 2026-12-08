@@ -157,7 +157,7 @@ nonisolated extension StreamAssetLoader: URLSessionDataDelegate {
             return
         }
         guard (200..<300).contains(http.statusCode) else {
-            log.error("Stream request returned \(http.statusCode)")
+            log.error("Stream request returned \(http.statusCode, privacy: .public)")
             _ = removeTransfer(for: dataTask)
             transfer.loadingRequest.finishLoading(
                 with: NSError(
@@ -197,7 +197,7 @@ nonisolated extension StreamAssetLoader: URLSessionDataDelegate {
               !transfer.loadingRequest.isCancelled
         else { return }
         if let error {
-            log.error("Stream request failed: \(error.localizedDescription)")
+            log.error("Stream request failed: \(error.localizedDescription, privacy: .public)")
             transfer.loadingRequest.finishLoading(with: error)
         } else {
             transfer.loadingRequest.finishLoading()
