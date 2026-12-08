@@ -83,12 +83,17 @@ struct NowPlayingView: View {
                     Image(systemName: "shuffle")
                         .foregroundStyle(player.isShuffled ? Color.accentColor : .secondary)
                 }
+                .accessibilityLabel("Shuffle")
+                .accessibilityValue(player.isShuffled ? "On" : "Off")
                 Button {
                     player.repeatMode = player.repeatMode.next
                 } label: {
                     Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
                         .foregroundStyle(player.repeatMode == .off ? .secondary : Color.accentColor)
                 }
+                // The symbol's own label read "Repeat 1" with repeat off.
+                .accessibilityLabel("Repeat")
+                .accessibilityValue(player.repeatMode == .off ? "Off" : player.repeatMode == .all ? "All" : "One")
                 RoutePickerButton()
                     .frame(width: 28, height: 28)
                     .accessibilityLabel("Choose where to play")

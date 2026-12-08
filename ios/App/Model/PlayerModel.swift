@@ -65,11 +65,17 @@ final class PlayerModel {
         self.client = client
         self.streamLoader = StreamAssetLoader(token: connection.token)
         self.artwork = ArtworkLoader(token: connection.token)
+        announceDevice()
+    }
 
+    /// Tell the engine this device exists and what it is called. Called on
+    /// attach and again when the name changes in Settings, which otherwise
+    /// only reached the engine on the next launch.
+    func announceDevice() {
+        guard let client else { return }
+        let registration = DeviceRegistration(deviceID: DeviceIdentity.id, deviceName: DeviceIdentity.name)
         Task {
-            try? await client.registerDevice(
-                DeviceRegistration(deviceID: DeviceIdentity.id, deviceName: DeviceIdentity.name)
-            )
+            try? await client.registerDevice(registration)
         }
     }
 
@@ -84,14 +90,15 @@ final class PlayerModel {
 
     // MARK: - Starting playback
 
-    /// Play a list from a given position in it.
-    func play(items: [CarItem], startingAt index: Int) {
+    /// Play a list from a given position in it, the first track from
+    /// `positionSec`.
+    func play(items: [CarItem], startingAt index: Int, from positionSec: Double = 0) {
         guard items.indices.contains(index), items[index].isPlayable else { return }
         // Resolve the selected occurrence by position, even when a playlist
         // contains the same musical item more than once.
         let playableIndex = items.prefix(index).filter(\.isPlayable).count
         queue = PlayQueue(items: items, startIndex: playableIndex, repeatMode: queue.repeatMode)
-        startCurrent(fade: false)
+        startCurrent(fade: false, from: positionSec)
     }
 
     func toggle() {
@@ -173,7 +180,7 @@ final class PlayerModel {
 
     // MARK: - The actual track change
 
-    private func startCurrent(fade: Bool) {
+    private func startCurrent(fade: Bool, from startSec: Double = 0) {
         guard let item = queue.current, let asset = asset(for: item) else {
             log.error("Nothing to play for \(self.queue.current?.id ?? "an empty queue", privacy: .public): no download and no server")
             stop()
@@ -181,7 +188,7 @@ final class PlayerModel {
         }
         current = item
         durationSec = item.durationSec.map(Double.init)
-        positionSec = 0
+        positionSec = startSec
         playbackError = nil
         // Set before Now Playing is published: the lock screen reads the rate
         // from it, and a rate of 0 drew a paused player for a track that was
@@ -195,7 +202,7 @@ final class PlayerModel {
             pendingCrossfade = nil
             isCrossfading = false
             crossfadeOutgoingEnded = false
-            decks.play(asset: asset)
+            decks.play(asset: asset, startAt: startSec)
             publishNowPlaying(for: item)
         }
 
@@ -212,6 +219,7 @@ final class PlayerModel {
     /// music and a spinner in a tunnel.
     private func asset(for item: CarItem) -> AVAsset? {
         if let trackID = offline.heldTrackID(for: item), let local = offline.localURL(for: trackID) {
+            log.info("\(item.id, privacy: .public) plays from its download")
             return AVURLAsset(url: local)
         }
         guard let path = item.streamURL,

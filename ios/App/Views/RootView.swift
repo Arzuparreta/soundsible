@@ -15,10 +15,13 @@ struct RootView: View {
             PairingView()
 
         case let .paired(connection):
-            ZStack(alignment: .bottom) {
-                NavigationStack {
-                    BrowseView(itemID: nil, title: connection.label)
-                }
+            NavigationStack {
+                BrowseView(itemID: nil, title: connection.label)
+            }
+            // An inset of the whole stack rather than an overlay: every screen
+            // pushed onto it, Settings included, ends above the mini player.
+            // Padding each screen by hand left Settings' last rows under it.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 if player.current != nil {
                     MiniPlayerBar { showNowPlaying = true }
                 }

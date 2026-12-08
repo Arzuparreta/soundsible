@@ -16,6 +16,9 @@ struct BrowseView: View {
     @State private var items: [CarItem] = []
     @State private var isLoading = true
     @State private var failure: String?
+    @State private var isPinning = false
+    /// Where the last session stopped; only `recently-played` carries it.
+    @State private var resumeState: RemotePlaybackState?
 
     var body: some View {
         List {
@@ -42,7 +45,14 @@ struct BrowseView: View {
                         Image(systemName: "gearshape")
                     }
                 }
-            } else if playableItems.count > 1 {
+            } else if isPinning {
+                // Downloads run one track at a time and can take minutes; the
+                // menu came back at once and nothing said they had started.
+                ToolbarItem(placement: .topBarTrailing) {
+                    ProgressView()
+                        .accessibilityLabel("Downloading")
+                }
+            } else if !playableItems.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
@@ -64,13 +74,29 @@ struct BrowseView: View {
         .overlay {
             if isLoading, items.isEmpty, failure == nil {
                 ProgressView()
+            } else if !isLoading, items.isEmpty, failure == nil {
+                emptyState
             }
         }
         .refreshable { await load() }
         .task(id: itemID) { await load() }
-        // The mini player floats over the list; without this the last row hides
-        // behind it.
-        .safeAreaPadding(.bottom, player.current == nil ? 0 : 64)
+    }
+
+    /// A node with nothing in it says so, instead of a blank screen that reads
+    /// as still loading or broken.
+    @ViewBuilder
+    private var emptyState: some View {
+        if itemID?.hasPrefix("podcast:") == true {
+            // The engine's car tree offers only episodes this account has
+            // downloaded; a followed show with none lists nothing.
+            ContentUnavailableView(
+                "No downloaded episodes",
+                systemImage: "mic",
+                description: Text("Episodes you download in Soundsible appear here.")
+            )
+        } else {
+            ContentUnavailableView("Nothing here yet", systemImage: "music.note.list")
+        }
     }
 
     private var playableItems: [CarItem] {
@@ -87,7 +113,7 @@ struct BrowseView: View {
             }
         } else {
             Button {
-                player.play(items: items, startingAt: index)
+                player.play(items: items, startingAt: index, from: resumePosition(for: item))
             } label: {
                 CarItemRow(
                     item: item,
@@ -112,13 +138,27 @@ struct BrowseView: View {
                 response = try await model.client.home()
             }
             items = response.items
+            resumeState = response.playbackState
         } catch {
             failure = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }
 
+    /// "Resume the latest Soundsible session" means from where it stopped,
+    /// not from the top of the track.
+    private func resumePosition(for item: CarItem) -> Double {
+        guard let state = resumeState,
+              let trackID = state.trackID,
+              trackID == item.trackID || trackID == item.id,
+              let position = state.positionSec, position > 0
+        else { return 0 }
+        return position
+    }
+
     private func pinForOffline() async {
         guard let itemID, case let .paired(connection) = model.phase else { return }
+        isPinning = true
+        defer { isPinning = false }
         await offline.pin(
             collectionID: itemID,
             items: playableItems,
