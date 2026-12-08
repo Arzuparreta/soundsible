@@ -12,7 +12,10 @@ import SoundsibleKit
 /// *what*. Values that are not secrets — paths, status codes, track IDs, error
 /// descriptions — are therefore logged with `privacy: .public`. Tokens, pairing
 /// codes and full request headers are never logged at all.
-enum Log {
+///
+/// `nonisolated`: the target defaults to `MainActor`, and these are used from
+/// network and audio callbacks that run elsewhere. `Logger` is `Sendable`.
+nonisolated enum Log {
     static let subsystem = "com.soundsible.player"
 
     static let network = Logger(subsystem: subsystem, category: "network")
@@ -24,7 +27,7 @@ enum Log {
 /// Wraps the real transport so the kit, which has no `os` on Linux, stays
 /// unaware of it. The query string is left out because it is where a URL would
 /// carry anything sensitive; the engine's API keeps credentials in headers.
-struct LoggingTransport: HTTPTransport {
+nonisolated struct LoggingTransport: HTTPTransport {
     let base: any HTTPTransport
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
