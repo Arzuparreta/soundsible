@@ -1,0 +1,72 @@
+# The engine contract
+
+What every Soundsible client may rely on from the engine, and the machinery that
+keeps the engine and its clients in step. The reasons behind each rule are in
+the [platform handoff](HANDOFF.md); this page is the reference.
+
+## Channels
+
+Every route belongs to one channel. The channel says what kind of exchange it
+is, not which feature it serves.
+
+| Channel | Carries | Transport |
+| --- | --- | --- |
+| `session` | sign-in, pairing, tokens, the handshake | REST |
+| `sync` | the account's own collection and state | REST, cursor |
+| `pages` | content the engine composes: search, catalog artist and album, podcast show, Home | REST |
+| `commands` | mutations and plan requests | REST `POST`/`PUT`/`PATCH`/`DELETE` |
+| `media` | audio bytes and artwork | HTTP with `Range` |
+| events | changes and live state | Socket.IO (not routes; see [events](#events)) |
+
+Two more values describe routes that are not API channels: `app` (a web app's
+documents and assets) and `subsonic` (the OpenSubsonic protocol under `/rest`).
+
+## Audiences
+
+| Audience | Who calls it | How it may change |
+| --- | --- | --- |
+| `public` | a client that ships apart from the engine: the Android APK (its native code *and* its packaged web bundle) and the iOS app | only additively while its contract major is served |
+| `web` | only the web apps this engine serves itself (`/player/`, `/classic/`, `/tv/`, the desktop shell's player) | freely |
+| `interop` | third-party protocols and agents (`/rest`, `/api/agent`) | by that protocol's own rules |
+
+## Contract majors
+
+- **v0** is every `public` route outside a versioned prefix: the routes the
+  APKs released before the handshake reach. A request with no contract major is
+  a v0 request.
+- **v1** and later live under `/api/v<major>/`.
+- Within a major only additive changes are allowed: new optional fields, page
+  kinds, section layouts, commands, capabilities. Clients ignore what they do
+  not know.
+- The engine serves the current and the previous major. A new major is cut only
+  when the owner decides; it groups every incompatible change pending at that
+  moment. The release that stops serving a major carries `impact:major`.
+- Compatibility code lives only in the engine: one adapter from the previous
+  major to the current services. Apps carry none, and each app speaks one major.
+- Agents never start a new major on their own: they make the change additive or
+  propose the major to the owner.
+
+## The route catalog
+
+[`shared/contracts/routes.json`](../../../shared/contracts/routes.json) declares
+every route the engine serves, one line each: channel, audience, fate and the
+clients whose shipped code names it. `scripts/route_catalog.py` derives the
+consumers by scanning the clients (the web entries by import reachability, the
+Android Kotlin, the iOS Swift, the desktop shell's Rust) and checks the
+catalog. `tests/test_route_catalog.py` fails when:
+
+- the engine serves a route the catalog does not declare, or the catalog
+  declares one nobody serves;
+- a route a separately shipped client names (`android`, `android-native`,
+  `auto`, `ios`) is not `public`;
+- a route under `/api/v<major>/` is not `public`, or names a provider
+  (`youtube`, `deezer`, `musicbrainz`, …);
+- the recorded consumers differ from the scan
+  (`python scripts/route_catalog.py --write` refreshes them).
+
+Adding a route therefore means declaring it. Channel, audience and fate are
+decisions; consumers are measured.
+
+A route's `fate` is `keep`, or `replaced` with `replaced_by` naming the route
+that supersedes it. A replaced `public` route stays served while its major is
+in the window.

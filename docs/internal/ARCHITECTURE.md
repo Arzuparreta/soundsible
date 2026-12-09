@@ -60,6 +60,14 @@ flowchart LR
 
 ### 4. Station Engine internals
 
+**The contract.** Every route is declared in `shared/contracts/routes.json` with
+its channel (session, sync, pages, commands, media), its audience (`public` for
+what separately shipped apps reach, `web` for the engine's own web apps,
+`interop` for `/rest` and agents) and the clients that call it; a test fails on
+an undeclared route. The rules for changing public routes, the contract majors
+and the generated types are in [the engine contract](platform/CONTRACT.md).
+
+
 The Flask application lives in `shared/api/__init__.py`. It:
 
 - Registers blueprints for **library**, **playback**, **downloader**, **config**, **discovery**, **podcasts**, and **agent** (`shared/api/routes/`).
