@@ -87,6 +87,7 @@ CORS(
         "Content-Type",
         "X-Soundsible-Admin-Token",
         "X-Soundsible-Agent-Token",
+        "X-Soundsible-Contract",
         "X-Soundsible-CSRF",
         "X-Soundsible-Work",
         "X-Soundsible-Work-Request",
@@ -184,12 +185,14 @@ def _set_security_headers(resp):
 
 # Endpoints reachable before you are anybody: the login itself, the check the
 # player uses to decide whether to show a login screen, health for the shell,
+# the session handshake (an app must learn it is too old before signing in),
 # and the pairing claim a new device performs with only a visible code.
 PUBLIC_API_PATHS = frozenset({
     "/api/auth/state",
     "/api/auth/login",
     "/api/auth/logout",
     "/api/health",
+    "/api/session",
     "/api/pairing/sessions/claim",
     "/api/tv-auth/requests",
     "/api/tv-auth/status",
@@ -250,6 +253,9 @@ def _bind_request_user():
         g._soundsible_user_tokens = user_tokens
     user_tokens.append(None)
     user_id = _resolve_request_user_id()
+    # Who this request is, as the gate decided: None for an anonymous one,
+    # whatever an enclosing context had bound.
+    g.request_user_id = user_id
 
     if user_id is None and instance_requires_login() and not _api_request_is_public():
         return jsonify({"error": "Authentication required", "code": "login_required"}), 401
@@ -764,6 +770,7 @@ from shared.api.routes.loudness import loudness_bp
 from shared.api.routes.scrobble import scrobble_bp
 from shared.api.routes.updates import updates_bp
 from shared.api.routes.components import components_bp
+from shared.api.routes.session import check_contract_header, session_bp
 from shared import components as _components_registry
 
 # The base engine's own routes.
@@ -780,8 +787,10 @@ for _blueprint in (
     scrobble_bp,
     updates_bp,
     components_bp,
+    session_bp,
 ):
     app.register_blueprint(_blueprint)
+app.before_request(check_contract_header)
 # Each product present in this installation (Soundsible, Classic) registers its
 # component and mounts its routes; the base imports none of them by name.
 _components_registry.register_products()

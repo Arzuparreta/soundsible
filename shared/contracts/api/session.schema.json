@@ -1,0 +1,156 @@
+{
+  "title": "Session handshake",
+  "description": "What GET /api/session answers. Every client reads it when it connects: the engine's version, the contract majors it serves and the verdict for the major the client was built for (sent as the X-Soundsible-Contract header; none means 0), the enabled products, the capabilities a control may be shown for, and the account and its scopes when the request is signed in. /api/session is outside every major and only ever grows.",
+  "$defs": {
+    "Capability": {
+      "description": "A named feature. The engine lists those its enabled products and configuration offer and the account's scopes allow; a client shows a control only for a capability that is listed and that it implements. Clients ignore names they do not know.",
+      "enum": [
+        "remote",
+        "downloads",
+        "offline",
+        "search",
+        "discover",
+        "radio",
+        "autoplay",
+        "dj",
+        "podcasts",
+        "live",
+        "lyrics",
+        "classic"
+      ]
+    },
+    "ContractVerdict": {
+      "description": "ok: the engine serves the client's major. update_app: the client's major is older than every major served. update_engine: the client's major is newer than the engine's current one.",
+      "enum": [
+        "ok",
+        "update_app",
+        "update_engine"
+      ]
+    },
+    "SessionContract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "current",
+        "served",
+        "client",
+        "verdict"
+      ],
+      "properties": {
+        "current": {
+          "type": "integer",
+          "description": "The newest major this engine speaks."
+        },
+        "served": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Every major this engine answers, oldest first: the current and the previous one."
+        },
+        "client": {
+          "type": "integer",
+          "description": "The major this request declared."
+        },
+        "verdict": {
+          "$ref": "#/$defs/ContractVerdict"
+        }
+      }
+    },
+    "SessionProduct": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "SessionAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "username",
+        "display_name",
+        "role",
+        "scopes"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "SessionResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine_version",
+        "contract",
+        "requires_login",
+        "account",
+        "products",
+        "capabilities"
+      ],
+      "properties": {
+        "engine_version": {
+          "type": "string"
+        },
+        "contract": {
+          "$ref": "#/$defs/SessionContract"
+        },
+        "requires_login": {
+          "type": "boolean",
+          "description": "Whether this engine needs a signed-in account; when true and account is null, the client signs in."
+        },
+        "account": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionAccount"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "products": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SessionProduct"
+          },
+          "description": "Enabled products. Empty while the client is not signed in to an engine that requires it."
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Capability"
+          },
+          "description": "Empty while the client is not signed in to an engine that requires it."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,135 @@
+"""The session handshake every client reads at connect (E3)."""
+
+import hashlib
+import uuid
+
+import pytest
+
+from shared import capabilities, components, contract_versions
+from shared.api import app as api_app
+from shared.contract_versions import HEADER
+from shared.database import instance_db
+from shared.hardening import SCOPE_LIBRARY_READ, SCOPE_PLAYBACK_CONTROL, _rate_limiter
+from shared.multiuser_migration import ensure_multiuser_layout
+from shared.user_cores import reset_user_cores
+from shared.users import create_user, set_password
+
+
+@pytest.fixture
+def client():
+    _rate_limiter._events.clear()
+    reset_user_cores()
+    yield api_app.test_client()
+    _rate_limiter._events.clear()
+
+
+def _login_required():
+    summary = ensure_multiuser_layout()
+    set_password(summary["user_id"], "hunter22")
+    return create_user("ana", password="secret123")
+
+
+def _bearer(user_id, scopes):
+    token = uuid.uuid4().hex
+    instance_db().create_auth_token(str(uuid.uuid4()), hashlib.sha256(token.encode()).hexdigest(),
+                                    kind="paired_device", scopes=scopes, user_id=user_id)
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_an_anonymous_app_learns_the_versions_and_that_it_must_sign_in(client):
+    _login_required()
+    body = client.get("/api/session").get_json()
+    assert body["contract"] == {"current": contract_versions.CURRENT_MAJOR,
+                                "served": list(contract_versions.SERVED_MAJORS),
+                                "client": 0, "verdict": "ok"}
+    assert body["requires_login"] is True
+    assert (body["account"], body["products"], body["capabilities"]) == (None, [], [])
+    assert body["engine_version"]
+
+
+def test_a_signed_in_account_gets_its_scopes_products_and_capabilities(client):
+    _login_required()
+    client.post("/api/auth/login", json={"username": "ana", "password": "secret123"})
+    body = client.get("/api/session", headers={HEADER: "1"}).get_json()
+    assert body["contract"]["verdict"] == "ok" and body["contract"]["client"] == 1
+    assert body["account"]["username"] == "ana"
+    assert SCOPE_LIBRARY_READ in body["account"]["scopes"]
+    assert {product["id"] for product in body["products"]} == {
+        spec.id for spec in components.enabled_specs() if spec.id != components.BASE_COMPONENT}
+    assert body["capabilities"] == capabilities.allowed(capabilities.offered(), set(body["account"]["scopes"]))
+    assert {"search", "radio", "podcasts"} <= set(body["capabilities"])
+
+
+def test_scopes_remove_the_capabilities_they_do_not_allow(client):
+    user = _login_required()
+    body = client.get("/api/session", headers=_bearer(user["id"], [SCOPE_PLAYBACK_CONTROL])).get_json()
+    assert body["account"]["scopes"] == [SCOPE_PLAYBACK_CONTROL]
+    assert body["capabilities"] == ["remote"]
+
+
+def test_a_single_passwordless_account_reads_without_a_credential(client, monkeypatch):
+    """Off the trusted network and with no credential, the unscoped read routes still answer it."""
+    from shared.api.routes import session
+
+    ensure_multiuser_layout()
+    monkeypatch.setattr(session, "get_request_auth_context", lambda **_: None)
+    body = client.get("/api/session").get_json()
+    assert body["requires_login"] is False
+    assert body["account"]["scopes"] == [SCOPE_LIBRARY_READ]
+    assert "downloads" not in body["capabilities"] and "search" in body["capabilities"]
+
+
+@pytest.mark.parametrize(("major", "verdict"), [(0, "ok"), (1, "ok"), (2, "update_engine")])
+def test_the_verdict_for_each_major(major, verdict):
+    assert contract_versions.verdict(major) == verdict
+
+
+def test_an_app_older_than_the_window_is_told_to_update(monkeypatch):
+    monkeypatch.setattr(contract_versions, "CURRENT_MAJOR", 3)
+    monkeypatch.setattr(contract_versions, "SERVED_MAJORS", (2, 3))
+    assert contract_versions.verdict(1) == "update_app"
+    assert contract_versions.verdict(4) == "update_engine"
+
+
+def test_the_window_is_the_current_and_the_previous_major():
+    current = contract_versions.CURRENT_MAJOR
+    assert contract_versions.SERVED_MAJORS == tuple(m for m in (current - 1, current) if m >= 0)
+
+
+@pytest.mark.parametrize(("value", "major"), [(None, 0), ("", 0), (" 1 ", 1), ("x", None), ("-1", None),
+                                              ("1.0", None), ("٣", None), ("99999", None)])
+def test_the_header_is_a_small_whole_number(value, major):
+    assert contract_versions.requested_major(value) == major
+
+
+def test_any_route_refuses_a_major_it_does_not_serve_but_the_handshake_answers(client):
+    ensure_multiuser_layout()
+    refused = client.get("/api/health", headers={HEADER: "9"})
+    assert refused.status_code == 400
+    assert refused.get_json()["code"] == "contract_unsupported"
+    assert refused.get_json()["verdict"] == "update_engine"
+    assert client.get("/api/health", headers={HEADER: "nope"}).get_json()["code"] == "contract_invalid"
+    assert client.get("/api/health", headers={HEADER: "1"}).status_code == 200
+    answered = client.get("/api/session", headers={HEADER: "9"})
+    assert answered.status_code == 200 and answered.get_json()["contract"]["verdict"] == "update_engine"
+
+
+def test_every_declared_capability_is_in_the_vocabulary_and_every_word_is_declared():
+    from shared.classic import register_classic_component
+    from shared.main import register as register_main
+    from scripts.contract.schema import registry
+
+    register_main()
+    register_classic_component()
+    declared = [name for spec in components.list_registered_components() for name in spec.capabilities]
+    vocabulary = registry().definition("session.Capability")[1]["enum"]
+    assert len(declared) == len(set(declared))
+    assert sorted(declared) == sorted(vocabulary)
+
+
+def test_a_cross_origin_app_may_send_the_header(client):
+    """Android's packaged bundle calls the engine from another origin."""
+    preflight = client.options("/api/session", headers={
+        "Origin": "https://localhost", "Access-Control-Request-Method": "GET",
+        "Access-Control-Request-Headers": HEADER})
+    assert HEADER.lower() in preflight.headers.get("Access-Control-Allow-Headers", "").lower()

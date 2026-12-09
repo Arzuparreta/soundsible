@@ -1,4 +1,4 @@
-"""The DJ API contract: its generated web types, its validator and its examples."""
+"""The API contract: its generated client types, its validator and its examples."""
 
 import json
 from pathlib import Path
@@ -15,6 +15,7 @@ DEFINITIONS = {
     "dj-place.json": "dj.DjPlacementResponse",
     "dj-repair.json": "dj.DjRepairResponse",
     "dj-transition.json": "dj.DjTransitionResponse",
+    "session.json": "session.SessionResponse",
 }
 
 
@@ -23,7 +24,7 @@ def test_generated_client_types_match_the_schemas():
 
 
 @pytest.mark.parametrize("name", sorted(DEFINITIONS))
-def test_examples_android_parses_match_the_schema(name):
+def test_the_examples_clients_parse_match_the_schema(name):
     api_contract.validate_response(DEFINITIONS[name], json.loads((EXAMPLES / name).read_text()))
 
 

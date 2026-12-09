@@ -39,6 +39,7 @@ def register_classic_component() -> components.ComponentSpec:
             blueprints=_classic_blueprints,
             data_paths_fn=_classic_data_paths,
             close_stores_fn=_close_classic_stores,
+            capabilities=("classic",),
         )
     )
 

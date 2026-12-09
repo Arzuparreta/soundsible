@@ -30,6 +30,7 @@ SWIFT_DIR = ROOT / "ios/SoundsibleKit/Sources/SoundsibleContract"
 #: imports vanish from the bundle); Swift reaches the iOS app's contract module.
 TARGETS = {
     "dj": ("typescript", "swift"),
+    "session": ("typescript", "swift"),
 }
 
 

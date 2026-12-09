@@ -46,6 +46,42 @@ documents and assets) and `subsonic` (the OpenSubsonic protocol under `/rest`).
 - Agents never start a new major on their own: they make the change additive or
   propose the major to the owner.
 
+`shared/contract_versions.py` holds `CURRENT_MAJOR` and derives
+`SERVED_MAJORS` from it.
+
+## The session handshake
+
+`GET /api/session` (`session.SessionResponse`) is outside every major, so an
+app of any age reaches it, and it only ever grows. It needs no sign-in. Every
+client reads it when it connects.
+
+- The client sends the major it was built for in `X-Soundsible-Contract`; no
+  header means 0. The answer's `contract` gives the engine's current major, the
+  majors it serves and a verdict: `ok`, `update_app` (the app's major is older
+  than every major served) or `update_engine` (newer than the engine's current
+  one). Outside the window the app says which side to update instead of
+  failing screen by screen.
+- Any other route that receives a major the engine does not serve answers
+  `400 {code: "contract_unsupported", verdict, served}`; an unreadable header
+  answers `400 {code: "contract_invalid"}`.
+- `account` (with its `scopes`), `products` and `capabilities` describe the
+  caller. Before sign-in on an engine that requires it they are `null`, `[]`
+  and `[]`.
+
+## Capabilities
+
+A capability is a named feature; the vocabulary is the enum
+`session.Capability`. Each component declares what it offers in its
+`ComponentSpec.capabilities`: the base `remote`, `downloads`, `offline`;
+Soundsible `search`, `discover`, `radio`, `autoplay`, `dj`, `podcasts`, `live`,
+`lyrics`; Classic `classic`. The handshake lists those of the enabled
+components that the caller's scopes allow (`shared/capabilities.py`: `remote`
+needs `playback:control`, `downloads` needs `download:add`, everything else
+`library:read`). A client shows a control only for a listed capability it
+implements, and ignores names it does not know. A test fails when a declared
+capability is missing from the schema or a word in the schema is declared by
+nobody; adding one is an additive change.
+
 ## The route catalog
 
 [`shared/contracts/routes.json`](../../../shared/contracts/routes.json) declares

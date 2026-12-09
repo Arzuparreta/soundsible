@@ -32,6 +32,13 @@ final class ContractDecodingTests: XCTestCase {
         _ = try JSONDecoder().decode(DjTransitionResponse.self, from: contractExample("dj-transition.json"))
     }
 
+    func testTheSessionExampleDecodes() throws {
+        let session = try JSONDecoder().decode(SessionResponse.self, from: contractExample("session.json"))
+        XCTAssertEqual(session.contract.verdict, .ok)
+        XCTAssertEqual(session.account?.displayName, "Ana")
+        XCTAssertTrue(session.capabilities.contains(.radio))
+    }
+
     func testAnEnumValueThisBuildDoesNotKnowDecodesAsUnknown() throws {
         let decoded = try JSONDecoder().decode([ListeningPlanIntent].self, from: Data(#"["radio","jam"]"#.utf8))
         XCTAssertEqual(decoded, [.radio, .unknown("jam")])
