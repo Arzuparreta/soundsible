@@ -212,7 +212,7 @@ def contract_responses():
 
 @pytest.fixture(autouse=True)
 def contract(monkeypatch, contract_responses):
-    """Validate the successful JSON answers of every route the catalog gives a schema."""
+    """Validate the successful JSON answers of every engine route the catalog gives a schema."""
     from flask import request, request_finished
     from flask.testing import FlaskClient
 
@@ -225,7 +225,9 @@ def contract(monkeypatch, contract_responses):
         answers = []
 
         def capture(sender, response, **extra):
-            if response.status_code != 200 or not request.url_rule:
+            # Engine routes live in blueprints. A route a test registers on a
+            # bare app is a stub standing in for one, not the engine's answer.
+            if response.status_code != 200 or not request.url_rule or request.blueprint is None:
                 return
             definitions = contract_responses.get(f"{request.method} {request.url_rule.rule}")
             if definitions:
