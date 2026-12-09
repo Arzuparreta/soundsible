@@ -1,6 +1,16 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { expect, it } from 'vitest';
 import { artworkAccent } from './artworkPalette';
 import { blend, contrast, deriveCustomColors } from '../boot/customColors.js';
+
+interface AccentVector {
+  name: string;
+  seed: string;
+  scheme: 'dark' | 'light';
+  canvas: string;
+  expected: Record<string, string>;
+}
 
 it('keeps artwork ink, fill states and on-fill ink legible at the material extremes', () => {
   for (const scheme of ['dark', 'light'] as const) {
@@ -19,5 +29,15 @@ it('keeps artwork ink, fill states and on-fill ink legible at the material extre
         }
       }
     }
+  }
+});
+
+it('matches the shared cross-platform artwork accent vectors', () => {
+  const { vectors } = JSON.parse(
+    readFileSync(path.resolve(process.cwd(), '../shared/contracts/design/accent_vectors.json'), 'utf8'),
+  ) as { vectors: AccentVector[] };
+  expect(vectors.length).toBeGreaterThan(0);
+  for (const vector of vectors) {
+    expect(artworkAccent(vector.seed, vector.scheme, vector.canvas), vector.name).toEqual(vector.expected);
   }
 });

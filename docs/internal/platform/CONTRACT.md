@@ -424,3 +424,33 @@ names: every literal event the engine emits or listens for is catalogued, and
 every catalogued event is emitted. On the web, `ui_web/src/lib/socket.ts` takes
 its payload types from the generated `eventsContract.ts` and fails to compile
 when it listens for or sends an event the catalog does not have.
+
+## Design tokens
+
+[`shared/contracts/design/tokens.json`](../../../shared/contracts/design/tokens.json)
+is the shared base layer of colours, typography, spacing, radii, strokes,
+density recipes and motion timings across platforms.
+
+- **Axes and cascade.** Tokens with an `axis` declare values per mode (`theme`:
+  `dark`, `light`, `high-contrast`, `light-high-contrast`; `size`: `compact`,
+  `normal`, `large`). A mode that omits a token falls back through the axis's
+  ordered fallback list (`light` → `dark`; `light-high-contrast` →
+  `high-contrast` → `light` → `dark`).
+- **Derived values.** A token may alias another of the same type (`{"ref":
+  name}`) or take a colour at a given opacity (`{"alpha": [name, fraction]}`),
+  resolved within the same mode when both share an axis.
+- **Generator and checks.** `scripts/design_tokens.py` validates the source
+  file (names, types, modes, references, cycles) and generates
+  `ui_web/src/styles/generated/baseTokens.css` (`--write` / `--check`, guarded
+  by `tests/test_design_tokens.py`).
+- **Base vs web-only split.** `ui_web/src/styles/tokens.css` imports the
+  generated base layer and `ui_web/src/design/motion/motion.css`, keeping only
+  web-specific rules: the player stage (`--stage-*`), glass materials, sidebar
+  dimensions, shadows, z-index layers, desktop `@media (min-width: 1024px)`
+  tightening, CSS `calc()`/`clamp()` recipes and `forced-colors` overrides.
+- **Artwork accent vectors.**
+  [`shared/contracts/design/accent_vectors.json`](../../../shared/contracts/design/accent_vectors.json)
+  pins input/output test cases for `artworkAccent` / `accentRamp` (`ink-on-accent`,
+  `accent`, `accent-hover`, `accent-press`, `accent-ink`, `accent-ink-hover`),
+  so every platform's artwork-accent implementation matches the web's contrast
+  envelope ([artwork accent handoff](../ui/ARTWORK_ACCENT_HANDOFF.md)).

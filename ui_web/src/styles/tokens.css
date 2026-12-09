@@ -1,23 +1,19 @@
+@import './generated/baseTokens.css';
 @import '../design/motion/motion.css';
 
 /*
- * Design tokens — single source of truth for the new player UI.
- * Direction (locked 2026-06-16): DARK · DENSE · PRO, adaptive density
- * (comfortable on mobile, denser on desktop), neutral controls and a separate brand palette.
- * Continuity preserved with the existing player/Tauri shell (DESIGN.md).
+ * Design tokens. The base layer (colours per theme, type, spacing, radius,
+ * density per interface size, motion) is generated from
+ * shared/contracts/design/tokens.json into ./generated/baseTokens.css, which
+ * every platform shares. This file holds what only the web has: the player
+ * stage and glass materials, the sidebar, layering, shadows, the recipes built
+ * from base tokens with calc() and clamp(), and the desktop and forced-colors
+ * rules. Direction (locked 2026-06-16): DARK · DENSE · PRO, adaptive density
+ * (comfortable on mobile, denser on desktop), neutral controls and a separate
+ * brand palette (DESIGN.md).
  */
 :root {
   color-scheme: dark;
-  /* ── Surfaces (layered near-black for depth, subtle elevation — no heavy shadows) ── */
-  --bg-base: #0c0c0e; /* app background */
-  --bg-raised: #141417; /* cards, list-row hover */
-  --bg-elevated: #1b1b1f; /* popovers, sheets, modals */
-  --bg-inset: #08080a; /* inputs, wells, log panes */
-  --bg-hover: #202025; /* deliberate pointer feedback, one step above raised */
-  --bg-active: #27272d; /* pressed controls / selected neutral surfaces */
-  --hairline: #26262b; /* default borders */
-  --hairline-strong: #34343a; /* emphasized dividers */
-  --hairline-soft: rgba(255, 255, 255, 0.055);
 
   /* ── Navigation (stage-backed surfaces override the material below) ── */
   --sidebar-hover: var(--bg-hover);
@@ -38,99 +34,13 @@
   --sidebar-badge-size: 20px;
   --sidebar-dot-size: 6px;
 
-  /* ── Ink ── */
-  --ink-primary: #f2f2f5;
-  --ink-secondary: #a0a0a8;
-  /* 4.6:1 on --bg-hover, the lightest surface it sits on, and 5.6:1 on
-     --bg-base. The earlier #6a6a72 was 3.65:1 on the base. */
-  --ink-tertiary: #888890;
-  --ink-on-accent: #13151a;
-
-  /* Resting accent, shared with the artwork and custom palettes. */
-  --accent: #bcbfc6;
-  --accent-hover: #d3d5da;
-  --accent-press: #a4a8b1;
-  --accent-ink: #d0d2d8;
-  --accent-ink-hover: #e2e4e9;
-  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
-  --accent-faint: color-mix(in srgb, var(--accent) 7.5%, transparent);
-  --accent-glow: color-mix(in srgb, var(--accent) 22%, transparent);
-  --selection-bg: rgba(165, 181, 214, 0.26);
-  --brand-gold: #e0bc00; /* badge/mark only — never a primary fill */
-
-  /* ── Status ── */
-  --info: #3178c6;
-  --success: #34c759;
-  /* Download activity stays green independently of the theme's brand accent. */
-  --download-ink: var(--success);
-  --warning: #e0a72b;
-  --danger: #ff453a;
-  /* Near-black keeps 5.7:1 on the dark theme’s danger fill. */
-  --ink-on-danger: #1f0503;
-
-  /* ── Typography ── */
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-
-  --text-display: 32px;
-  --text-h1: 24px;
-  --text-h2: 20px;
-  --text-h3: 18px;
-  --text-title: 16px;
-  --text-body: 15px;
-  --text-label: 13px;
-  --text-caption: 12px;
-  --text-mono: 12.5px;
-  --text-nano: 9px;
-  --text-meter: 10.5px;
-  --text-micro: 10px;
-  --text-tiny: 11px;
-
-  /* Semantic icon sizes. Component-specific artwork may opt out, but interface
-     glyphs use these so text and controls never grow around a tiny icon. */
-  --icon-sm: 16px;
-  --icon-md: 20px;
-  --icon-lg: 24px;
-
-  --lh-tight: 1.15;
-  --lh-snug: 1.3;
-  --lh-normal: 1.5;
-
-  --fw-regular: 400;
-  --fw-medium: 500;
-  --fw-semibold: 600;
-  --fw-bold: 700;
-
-  /* ── Spacing (8px base) ── */
-  --space-2xs: 2px;
-  --space-xs: 4px;
-  --space-sm: 8px;
-  --space-md: 12px;
-  --space-lg: 16px;
-  --space-xl: 24px;
-  --space-2xl: 32px;
-  --space-3xl: 48px;
-
-  /* ── Radius ── */
-  --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-full: 999px;
-
-  /* The keyboard focus ring: one width for every control, drawn in
-     --accent-ink, outside the control by the same distance. */
-  --focus-ring-width: 2px;
+  /* The keyboard focus ring: --focus-ring-width, drawn in --accent-ink. */
   --focus-ring: var(--focus-ring-width) solid var(--accent-ink);
-  /* The download ring's line, the same at every diameter. */
-  --progress-ring-width: 2px;
-  /* Dims artwork under a mark drawn on it (a download ring, a busy spinner). */
-  --artwork-scrim: rgba(0, 0, 0, 0.55);
   /* Compatibility alias used by older player modules. */
   --radius-pill: var(--radius-full);
   /* The corner a panel gets: the player's workspace tiles, and the floating
      mini-player that opens them. Viewport-responsive rather than a step on the
-     scale above, because the same corner has to read the same on a 390px phone
+     radius scale, because the same corner has to read the same on a 390px phone
      and on a wide desktop tile. One declaration, so the pill you press and the
      panel it uncovers cannot drift apart. */
   --radius-panel: clamp(18px, 1.7vw, 28px);
@@ -142,12 +52,9 @@
   --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.6);
   --shadow-accent: 0 8px 24px rgba(172, 177, 190, 0.17);
 
-  /* ── Atmosphere + loading ── */
+  /* ── Atmosphere ── */
   --ambient-accent: rgba(172, 177, 190, 0.055);
   --ambient-highlight: rgba(255, 255, 255, 0.025);
-  --skeleton-base: #17171b;
-  --skeleton-highlight: #24242a;
-  --skeleton-on-raised: var(--skeleton-highlight);
 
   /* ── Glass for rail controls and the custom theme ── */
   --glass-fill: rgba(16, 16, 20, 0.9);
@@ -167,28 +74,14 @@
   --z-toast: 1300;
   --z-max: 9999;
 
-  /* ── Density (ADAPTIVE) ──
+  /* ── Density recipes ──
      A touch target and a visible control are not the same thing. Mobile keeps
-     44px for primary controls while compact navigation choices use the denser
-     pill/segment tokens and receive breathing room from their parent rows. */
-  --row-h: 56px; /* list row height */
-  --control-h: 44px; /* min touch target */
-  --home-shortcut-h: 60px; /* quick-access tile height on Home */
+     --control-h for primary controls while compact navigation choices use the
+     denser pill and segment tokens and receive breathing room from their parent
+     rows. */
   /* The touch shell's top bar (AppBar): one touch row plus breathing room.
      Declared against --control-h, so it follows every interface size. */
   --topbar-h: calc(var(--control-h) + 12px);
-  --pill-h: 34px; /* chips and low-emphasis filters */
-  --segment-h: 36px; /* segmented navigation */
-  --cover-sm: 44px; /* row thumbnail */
-  --gutter: 16px; /* page horizontal padding */
-  --list-gap: 2px; /* gap between rows */
-  /* The floating mini-player. Its height lives here, with the other density
-     recipes, because the shell has to reserve room for a pill it does not
-     contain: it is positioned out of flow over the scroller. One value, so the
-     pill and the clearance under it can never drift apart. */
-  --mini-player-h: 64px;
-  /* The same gap on every free side — left, right, and down to the tab bar. */
-  --mini-player-inset: 10px;
   /* Browse cards (album, artist and playlist artwork in rails and grids).
      A grid column is at least `min` wide, narrower only where two columns
      would not otherwise fit a small phone, and the columns share the row
@@ -198,125 +91,16 @@
      opening it into the grid keeps every card's size. */
   --browse-grid-columns: repeat(auto-fill, minmax(min(var(--browse-card-min), calc((100% - var(--browse-card-gap)) / 2)), 1fr));
   --browse-grid-row-gap: var(--space-xl);
-  --browse-card-min: 144px;
   --browse-columns: max(2, round(down, tan(atan2(100cqi + var(--browse-card-gap), var(--browse-card-min) + var(--browse-card-gap))) + 0.001, 1));
   --browse-card-width: calc((100cqi - (var(--browse-columns) - 1) * var(--browse-card-gap)) / var(--browse-columns));
-  --browse-card-gap: var(--space-lg);
-}
-
-/* Normal is the product default. Compact is the exact pre-accessibility UI
-   above; these recipes deliberately scale categories rather than applying CSS
-   zoom, so layout can reflow instead of being magnified out of its viewport. */
-:root[data-interface-size='normal'] {
-  --text-display: 37px;
-  --text-h1: 28px;
-  --text-h2: 23px;
-  --text-h3: 20px;
-  --text-title: 18px;
-  --text-body: 17px;
-  --text-label: 15px;
-  --text-caption: 14px;
-  --text-mono: 14px;
-  --text-nano: 11px;
-  --text-meter: 12px;
-  --text-micro: 12px;
-  --text-tiny: 13px;
-
-  --icon-sm: 18px;
-  --icon-md: 22px;
-  --icon-lg: 27px;
-
-  --space-sm: 9px;
-  --space-md: 13px;
-  --space-lg: 18px;
-  --space-xl: 26px;
-  --space-2xl: 36px;
-  --space-3xl: 52px;
-
-  --row-h: 64px;
-  --control-h: 48px;
-  --pill-h: 40px;
-  --segment-h: 42px;
-  --cover-sm: 50px;
-  --gutter: 18px;
-  --mini-player-h: 68px;
-}
-
-:root[data-interface-size='large'] {
-  --text-display: 42px;
-  --text-h1: 32px;
-  --text-h2: 27px;
-  --text-h3: 24px;
-  --text-title: 21px;
-  --text-body: 20px;
-  --text-label: 17px;
-  --text-caption: 16px;
-  --text-mono: 16px;
-  --text-nano: 13px;
-  --text-meter: 14px;
-  --text-micro: 14px;
-  --text-tiny: 15px;
-
-  --icon-sm: 20px;
-  --icon-md: 25px;
-  --icon-lg: 30px;
-
-  --space-sm: 10px;
-  --space-md: 14px;
-  --space-lg: 20px;
-  --space-xl: 28px;
-  --space-2xl: 38px;
-  --space-3xl: 56px;
-
-  --row-h: 72px;
-  --control-h: 56px;
-  --pill-h: 46px;
-  --segment-h: 48px;
-  --cover-sm: 60px;
-  --gutter: 20px;
-  --list-gap: 3px;
-  --mini-player-h: 76px;
 }
 
 /* Light theme: token overrides only (every surface reads these vars). */
 :root[data-theme='light'] {
-  /* A darker green keeps the small ring above 3:1 on pale surfaces. */
-  --download-ink: #16803c;
   color-scheme: light;
-  --bg-base: #f6f6f7;
-  --bg-raised: #ffffff;
-  --bg-elevated: #ffffff;
-  --bg-inset: #ececee;
-  --bg-hover: #f1f1f3;
-  --bg-active: #e8e8eb;
-  --hairline: #e3e3e7;
-  --hairline-strong: #d2d2d8;
-  --hairline-soft: rgba(0, 0, 0, 0.055);
-
-  --ink-primary: #16161a;
-  --ink-secondary: #55555f;
-  /* Deepened from #88888f: at 3.2:1 the old value failed even the 3:1 floor for
-     non-text, and captions on player glass fell under it. */
-  --ink-tertiary: #6f6f78;
-
-  --accent: #464a54;
-  --accent-hover: #353943;
-  --accent-press: #555963;
-  --accent-ink: #41454d;
-  --accent-ink-hover: #30343b;
-  --ink-on-accent: #ffffff;
-  --selection-bg: rgba(84, 105, 149, 0.19);
-
-  /* The dark theme's red is 3.2:1 as text on this page. Deepened to 5.1:1 on
-     the base, which also carries white text at 5.5:1. */
-  --danger: #c9271d;
-  --ink-on-danger: #ffffff;
 
   --ambient-accent: rgba(78, 82, 94, 0.045);
   --ambient-highlight: rgba(255, 255, 255, 0.6);
-  --skeleton-base: #e8e8eb;
-  --skeleton-highlight: #f6f6f7;
-  --skeleton-on-raised: #e2e2e7;
 
   /* Same inversion the light stage makes with --stage-material: a high-alpha
      white, so dark ink stays readable over whatever scrolls past, and a dark
@@ -336,22 +120,6 @@
 /* Explicit low-vision palette. The regular themes remain visually untouched;
    this mode spends subtlety on stronger text, control and focus separation. */
 :root[data-high-contrast='true'] {
-  --ink-primary: #ffffff;
-  --ink-secondary: #d2d2da;
-  --ink-tertiary: #b2b2bd;
-  --skeleton-base: #26262d;
-  --skeleton-on-raised: #34343c;
-  --hairline: #5b5b66;
-  --hairline-strong: #858590;
-  --hairline-soft: rgba(255, 255, 255, 0.22);
-  --accent: #e2e4e9;
-  --accent-ink: var(--accent);
-  --accent-ink-hover: var(--accent-hover);
-  --accent-hover: #f2f3f5;
-  --accent-press: #c6c9d1;
-  --accent-soft: rgba(226, 228, 233, 0.22);
-  --accent-faint: rgba(226, 228, 233, 0.13);
-  --ink-on-accent: #121418;
 
   /* Same trade the stage makes in high contrast: the effect is spent on
      separation. The surface goes nearly opaque so nothing scrolling underneath
@@ -364,22 +132,6 @@
 }
 
 :root[data-theme='light'][data-high-contrast='true'] {
-  --ink-primary: #050507;
-  --ink-secondary: #303038;
-  --ink-tertiary: #4b4b55;
-  --skeleton-base: #d8d8df;
-  --skeleton-on-raised: #cacad4;
-  --hairline: #9696a1;
-  --hairline-strong: #656570;
-  --hairline-soft: rgba(0, 0, 0, 0.2);
-  --accent: #2e3138;
-  --accent-hover: #20232a;
-  --accent-press: #424650;
-  --accent-ink: #2e3138;
-  --accent-ink-hover: #20232a;
-  --accent-soft: rgba(46, 49, 56, 0.16);
-  --accent-faint: rgba(46, 49, 56, 0.09);
-  --ink-on-accent: #ffffff;
 
   /* Light glass keeps the stronger line on a white base. */
   --glass-fill: rgba(255, 255, 255, 0.96);
