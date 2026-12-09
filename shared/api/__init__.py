@@ -776,6 +776,7 @@ from shared.api.routes.session import check_contract_header, session_bp
 from shared.api.v1.commands import commands_bp as commands_v1_bp
 from shared.api.v1.media import media_bp as media_v1_bp
 from shared.api.v1.pages import pages_bp as pages_v1_bp
+from shared.api.v1.sync import sync_bp as sync_v1_bp
 from shared.api.v1.session import session_v1_bp
 from shared import components as _components_registry
 
@@ -798,6 +799,7 @@ for _blueprint in (
     media_v1_bp,
     pages_v1_bp,
     commands_v1_bp,
+    sync_v1_bp,
 ):
     app.register_blueprint(_blueprint)
 app.before_request(check_contract_header)

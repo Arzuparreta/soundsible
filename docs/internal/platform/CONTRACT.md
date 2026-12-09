@@ -270,6 +270,47 @@ services and return dicts; they import neither Flask nor routes, and no
 service imports them (`tests/test_layering.py`). A product registers a builder
 by name (`home`, `search`) or by Ref kind.
 
+## Sync
+
+The account's collection in one document (`sync.SyncDocument`,
+`shared/contracts/api/sync.schema.json`): what collection screens (songs,
+albums, artists, playlists, favourites, bookmarks, followed shows) are
+computed from on the device, online or not.
+
+```
+GET /api/v1/sync                → 200 the document, ETag W/"<cursor>"
+GET /api/v1/sync?cursor=<cursor> (or If-None-Match: W/"<cursor>")
+                                → 304 when nothing in it changed
+```
+
+| Field | Holds |
+| --- | --- |
+| `items` | every item the account holds, saves or keeps in a playlist, newest first; each with its `ref` (`item:<item_id>`), the Ref the media channel plays |
+| `files` | the library's files, in library order |
+| `saved` | the saved songs, their identity keys and the favourite mark |
+| `playlists` | `{ref, name, items}` in the account's order; `items` are `item:` Refs |
+| `shows` | the followed shows, each with its `show:` Ref |
+| `saved_entities` | the artist and album bookmarks, each with the Ref of what it opens |
+| `settings` | the library settings the web keeps (playlist order and covers, …) |
+| `cursor`, `revision`, `library_revision` | what names this state |
+
+The cursor changes with any part of the document: the collection, the
+library, the artwork and loudness annotations, and the bookmarks. It is taken
+before the document is built, so a change that lands meanwhile makes the next
+request answer in full, never 304 for a state the client has not seen. The
+answer is always the whole document; it is gzipped for a client that accepts
+it (5.6 MB for 3,000 songs, 0.36 MB gzipped) and only sent when it changed.
+
+`/api/library/collection` (v0) answers the same snapshot in the v0 shape;
+both are built by `shared/main/sync.py`, which the product registers with
+`shared.product_hooks.register_sync`.
+
+The web reads the document when the handshake says the engine serves major 1
+(`ui_web/src/lib/contract.ts`), and the v0 reads otherwise: the Android app
+carries its own copy of the web bundle, which can be newer than the station.
+It sends `X-Soundsible-Contract` only on the handshake and on `/api/v1/`
+requests.
+
 ## Commands
 
 What a client asks the engine to change (`commands.CommandRequest`,

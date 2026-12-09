@@ -33,6 +33,7 @@ TARGETS = {
     "dj": ("typescript", "swift"),
     "pages": ("typescript", "swift"),
     "session": ("typescript", "swift"),
+    "sync": ("typescript", "swift"),
 }
 
 

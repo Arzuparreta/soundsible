@@ -579,6 +579,8 @@ async function loadStore(
     },
   }));
   vi.doMock('../lib/confirm', () => ({ confirmDialog }));
+  // An engine without contract v1: the store reads the major-0 library routes mocked above.
+  vi.doMock('../lib/contract', () => ({ servesContract: () => false, forgetHandshake: vi.fn() }));
   vi.doMock('../lib/haptics', () => ({ vibrate: vi.fn() }));
   /** Events the store subscribed to, so a test can send one the way the engine
    * would — a remote control command, a handoff from another device. */

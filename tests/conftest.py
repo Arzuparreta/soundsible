@@ -238,7 +238,13 @@ def contract(monkeypatch, contract_responses):
         for definitions, answer in answers:
             if not answer.is_json:
                 raise ContractError(f"{definitions[0]}: expected a JSON response")
-            body = answer.get_json(silent=True)
+            if answer.headers.get("Content-Encoding") == "gzip":
+                import gzip
+                import json
+
+                body = json.loads(gzip.decompress(answer.get_data()))
+            else:
+                body = answer.get_json(silent=True)
             errors = []
             for definition in definitions:
                 try:

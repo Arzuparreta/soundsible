@@ -91,6 +91,20 @@ def _music_plan(data):
     return _build_music_plan(data)
 
 
+def _sync_cursor():
+    from shared.main import sync
+    from shared.user_cores import get_library
+
+    return sync.cursor(get_library())
+
+
+def _sync_document(cursor):
+    from shared.main import sync
+    from shared.user_cores import get_library
+
+    return sync.document(get_library(), cursor)
+
+
 def register() -> components.ComponentSpec:
     """Register `soundsible-main` with the base component registry."""
     product_hooks.register_request_context(_request_rates)
@@ -98,6 +112,7 @@ def register() -> components.ComponentSpec:
     product_hooks.register_media_image(_remote_image)
     product_hooks.register_preview_ready(_preview_ready)
     product_hooks.register_recommendation_ranker(_rank)
+    product_hooks.register_sync(cursor=_sync_cursor, document=_sync_document)
     from shared.main import commands, pages
 
     pages.register()

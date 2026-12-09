@@ -1,0 +1,536 @@
+{
+  "title": "Sync",
+  "description": "The sync channel: the account's collection in one document (GET /api/v1/sync), answered again only when its cursor changed. Collection screens (songs, albums, artists, playlists, favourites) are computed on the device from it.",
+  "$defs": {
+    "CollectionSong": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "artist"
+      ],
+      "description": "A song as the collection holds it: a file's metadata, or a saved song's snapshot when it has no file.",
+      "properties": {
+        "ref": {
+          "anyOf": [
+            {
+              "$ref": "pages.schema.json#/$defs/Ref"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`item:<item_id>`, what the media channel plays (`/api/v1/media/<ref>`, `…/<ref>/artwork`). Null when the item id cannot be a Ref (an id from an old import); set on items only."
+        },
+        "id": {
+          "type": "string",
+          "description": "The playback source: a file's id, or a preview's video id."
+        },
+        "item_id": {
+          "type": "string",
+          "description": "The collection item: stable through downloads and file replacements."
+        },
+        "title": {
+          "type": "string"
+        },
+        "artist": {
+          "type": "string"
+        },
+        "artists": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "album": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "album_artist": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "genre": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "track_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "disc_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "disc_total": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "is_compilation": {
+          "type": "boolean"
+        },
+        "duration": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds."
+        },
+        "added_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "When the song joined the library, naive UTC ISO-8601: what \"recently added\" sorts by."
+        },
+        "file_hash": {
+          "type": "string"
+        },
+        "original_filename": {
+          "type": "string"
+        },
+        "file_size": {
+          "type": "number",
+          "description": "Bytes."
+        },
+        "bitrate": {
+          "type": "number",
+          "description": "kbps."
+        },
+        "format": {
+          "type": "string"
+        },
+        "audio_quality": {
+          "enum": [
+            "unknown",
+            "lossy",
+            "lossless"
+          ]
+        },
+        "is_local": {
+          "type": "boolean"
+        },
+        "cover_art_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cover_source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "metadata_modified_by_user": {
+          "type": "boolean"
+        },
+        "musicbrainz_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "isrc": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "youtube_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "media_kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`music`, `podcast_episode`, or null for music."
+        },
+        "podcast_feed_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "podcast_episode_guid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "podcast_rss_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "loudness_lufs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "EBU R128 integrated loudness; absent until measured."
+        },
+        "loudness_peak_dbtp": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "True peak in dBTP, from the same measurement."
+        },
+        "artwork_scope": {
+          "type": "string"
+        },
+        "artwork_revision": {
+          "type": "string"
+        },
+        "artwork_width": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "artwork_height": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "can_remove_download": {
+          "type": "boolean",
+          "description": "The file came from a download the item can stream without."
+        },
+        "source": {
+          "enum": [
+            "preview"
+          ],
+          "description": "Set when the item has no file and plays its preview."
+        },
+        "cover": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A preview's picture URL."
+        },
+        "originKeys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "A preview's identity keys."
+        },
+        "unavailable": {
+          "type": "boolean",
+          "description": "A saved song with no audio to stream yet."
+        },
+        "in_library": {
+          "const": false,
+          "description": "Present (false) on an item held only by a playlist."
+        }
+      }
+    },
+    "SavedSong": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "item_id",
+        "keys",
+        "favourite"
+      ],
+      "description": "A song the account saved: its identity keys and the mark on it.",
+      "properties": {
+        "item_id": {
+          "type": "string"
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "favourite": {
+          "type": "boolean"
+        },
+        "favourited_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "added_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "artist": {
+          "type": "string"
+        },
+        "album": {
+          "type": "string"
+        },
+        "album_artist": {
+          "type": "string"
+        },
+        "thumbnail": {
+          "type": "string"
+        },
+        "duration": {
+          "type": "number"
+        },
+        "track_number": {
+          "type": "integer"
+        },
+        "disc_number": {
+          "type": "integer"
+        },
+        "year": {
+          "type": "integer"
+        },
+        "recording_ambiguous": {
+          "type": "boolean"
+        }
+      }
+    },
+    "SyncPlaylist": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "name",
+        "items"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "pages.schema.json#/$defs/Ref",
+          "description": "`playlist:<id>`: kept through a rename."
+        },
+        "name": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "pages.schema.json#/$defs/Ref"
+          },
+          "description": "`item:<item_id>` Refs, in order."
+        }
+      }
+    },
+    "FollowedShow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "id",
+        "title",
+        "rss_url"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "pages.schema.json#/$defs/Ref",
+          "description": "`show:…`: the show's Page and its follow state."
+        },
+        "id": {
+          "type": "string",
+          "description": "The subscription."
+        },
+        "title": {
+          "type": "string"
+        },
+        "author": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rss_url": {
+          "type": "string"
+        },
+        "image_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "itunes_collection_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "Bookmark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "id",
+        "kind",
+        "name",
+        "artist",
+        "cover",
+        "destination",
+        "keys",
+        "added_at"
+      ],
+      "description": "An artist or album the account bookmarked; independent of the songs it holds.",
+      "properties": {
+        "ref": {
+          "anyOf": [
+            {
+              "$ref": "pages.schema.json#/$defs/Ref"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Page or screen it opens: a `catalog_artist` or `catalog_album`, or the library's own `artist:<id>` or `album:<id>`. Null when a library id cannot be a Ref."
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "artist",
+            "album"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "artist": {
+          "type": "string",
+          "description": "An album's artist; empty for an artist."
+        },
+        "cover": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string",
+          "description": "The web path it opens."
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "added_at": {
+          "type": "string"
+        }
+      }
+    },
+    "SyncDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "cursor",
+        "revision",
+        "library_revision",
+        "items",
+        "files",
+        "saved",
+        "playlists",
+        "shows",
+        "saved_entities",
+        "settings"
+      ],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "cursor": {
+          "type": "string",
+          "description": "Send it back as `?cursor=` (or `If-None-Match`): an unchanged collection answers 304."
+        },
+        "revision": {
+          "type": "integer",
+          "description": "The collection's revision."
+        },
+        "library_revision": {
+          "type": "integer",
+          "description": "The library's revision; events name it (`library_updated`)."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CollectionSong"
+          },
+          "description": "Every item the account holds, saves or keeps in a playlist, newest first."
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CollectionSong"
+          },
+          "description": "The library's files, in library order."
+        },
+        "saved": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SavedSong"
+          },
+          "description": "The saved songs and their marks, in the order they were saved."
+        },
+        "playlists": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SyncPlaylist"
+          },
+          "description": "In the account's order."
+        },
+        "shows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FollowedShow"
+          }
+        },
+        "saved_entities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Bookmark"
+          },
+          "description": "Newest first."
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "The library's settings (playlist order and covers, …), as the web keeps them."
+        }
+      }
+    }
+  }
+}

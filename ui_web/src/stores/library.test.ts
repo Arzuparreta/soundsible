@@ -4,10 +4,14 @@ import type { LibrarySnapshot } from '../lib/api';
 import type { Track } from '../types/music';
 
 const mocks = vi.hoisted(() => ({
-  getCollection: vi.fn(), getLibrary: vi.fn(), getSaved: vi.fn(), syncCatalog: vi.fn(),
+  getCollection: vi.fn(), getLibrary: vi.fn(), getSaved: vi.fn(), getSync: vi.fn(), syncCatalog: vi.fn(),
   invalidateCatalogSync: vi.fn(), registerArtworkMetadata: vi.fn(), patchArtworkMetadata: vi.fn(),
+  servesContract: vi.fn(), forgetHandshake: vi.fn(),
+  applySyncedEntities: vi.fn(), readSavedEntitiesFrom: vi.fn(), savedEntitiesMark: vi.fn(),
 }));
 vi.mock('../lib/api', () => ({ api: mocks }));
+vi.mock('../lib/contract', () => mocks);
+vi.mock('../lib/savedEntities', () => mocks);
 vi.mock('../lib/media', () => ({ registerArtworkMetadata: mocks.registerArtworkMetadata, patchArtworkMetadata: mocks.patchArtworkMetadata }));
 vi.mock('./catalog', () => mocks);
 vi.mock('./core', () => {
@@ -32,6 +36,9 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.getSaved.mockResolvedValue([]);
   mocks.syncCatalog.mockResolvedValue(true);
+  // An engine without contract v1: what every test below reads, unless it says otherwise.
+  mocks.servesContract.mockReturnValue(false);
+  mocks.savedEntitiesMark.mockReturnValue(0);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -294,4 +301,85 @@ it('uses the canonical snapshot as one resource and retains it on 304', async ()
   await syncLibrary();
   expect(mocks.getCollection).toHaveBeenLastCalledWith(undefined);
   expect(mocks.getLibrary).toHaveBeenCalledTimes(1);
+});
+
+
+// --- Contract v1: the Sync document ------------------------------------------------
+
+const syncDocument = (cursor: string, title = 'Song') => ({
+  v: 1, cursor, revision: 3, library_revision: 7,
+  files: [{ id: 'file-1', item_id: 'item-1', title, artist: 'Artist' }],
+  items: [{ ref: 'item:item-1', id: 'file-1', item_id: 'item-1', title, artist: 'Artist' },
+    { ref: 'item:item-2', id: 'B1111111111', item_id: 'item-2', title: 'Saved', artist: 'Other', source: 'preview' }],
+  saved: [{ item_id: 'item-2', keys: ['yt:B1111111111'], favourite: true }],
+  playlists: [{ ref: 'playlist:p1', name: 'Road', items: ['item:item-2', 'item:item-1'] }],
+  shows: [{ ref: 'show:s', id: 'sub-1', title: 'The Show', rss_url: 'https://feeds.example.com/a.xml' }],
+  saved_entities: [{ ref: 'catalog_artist:x', id: 'b1', kind: 'artist', name: 'Björk', artist: '', cover: '',
+    destination: '/artist/Bj%C3%B6rk', keys: [], added_at: '2026-12-09T00:00:00Z' }],
+  settings: { playlist_ids: { Road: 'p1' } },
+});
+
+it('reads the whole collection from the Sync document when the engine serves contract v1', async () => {
+  const { syncLibrary } = await import('./library');
+  const { state } = await import('./core');
+  mocks.servesContract.mockReturnValue(true);
+  mocks.savedEntitiesMark.mockReturnValue(4);
+  mocks.getSync.mockResolvedValueOnce(syncDocument('c1')).mockResolvedValueOnce(null);
+
+  await syncLibrary();
+  expect(state.library.map(row => row.id)).toEqual(['file-1']);
+  expect(state.collectionItems?.map(row => row.item_id)).toEqual(['item-1', 'item-2']);
+  expect(state.playlists).toEqual({ Road: ['item-2', 'item-1'] });
+  expect(state.podcastSubscriptions[0]).toMatchObject({ id: 'sub-1', title: 'The Show' });
+  expect(state.saved).toEqual([{ item_id: 'item-2', keys: ['yt:B1111111111'], favourite: true }]);
+  expect(mocks.applySyncedEntities).toHaveBeenCalledWith(syncDocument('c1').saved_entities, 4);
+
+  const items = state.collectionItems;
+  await syncLibrary();
+  expect(mocks.getSync.mock.calls).toEqual([[undefined], ['c1']]);
+  expect(state.collectionItems).toBe(items);
+  expect(mocks.getLibrary).not.toHaveBeenCalled();
+  expect(mocks.getCollection).not.toHaveBeenCalled();
+  expect(mocks.getSaved).not.toHaveBeenCalled();
+  expect(state.libraryError).toBe(false);
+});
+
+it('asks the Sync document for bookmarks only while the engine serves contract v1', async () => {
+  const { syncLibrary } = await import('./library');
+  mocks.servesContract.mockReturnValue(true);
+  mocks.getSync.mockResolvedValue(null);
+  await syncLibrary();
+  const read = mocks.readSavedEntitiesFrom.mock.calls.at(-1)?.[0];
+  expect(typeof read).toBe('function');
+
+  mocks.servesContract.mockReturnValue(false);
+  mocks.getLibrary.mockResolvedValueOnce(snapshot('a'));
+  await syncLibrary();
+  expect(mocks.readSavedEntitiesFrom).toHaveBeenLastCalledWith(undefined);
+});
+
+it('waits for the handshake once, and drops a sync the account changed under', async () => {
+  const { syncLibrary, invalidateLibrarySync } = await import('./library');
+  const handshake = deferred<boolean>();
+  mocks.servesContract.mockReturnValueOnce(handshake.promise).mockReturnValue(true);
+  mocks.getSync.mockResolvedValue(syncDocument('fresh'));
+  const stale = syncLibrary();
+  await vi.waitFor(() => expect(mocks.servesContract).toHaveBeenCalledOnce());
+  invalidateLibrarySync();
+  expect(mocks.forgetHandshake).toHaveBeenCalledOnce();
+  await syncLibrary();
+  handshake.resolve(true);
+  await stale;
+  expect(mocks.getSync).toHaveBeenCalledOnce();
+});
+
+it('keeps the last collection when a Sync document is not one', async () => {
+  const { syncLibrary } = await import('./library');
+  const { state } = await import('./core');
+  mocks.servesContract.mockReturnValue(true);
+  mocks.getSync.mockResolvedValueOnce(syncDocument('c1')).mockResolvedValueOnce({ v: 2 });
+  await syncLibrary();
+  await syncLibrary();
+  expect(state.libraryError).toBe(true);
+  expect(state.library.map(row => row.id)).toEqual(['file-1']);
 });

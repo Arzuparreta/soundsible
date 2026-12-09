@@ -19,6 +19,7 @@ DEFINITIONS = {
     "dj-transition.json": "dj.DjTransitionResponse",
     "pages-album.json": "pages.Page",
     "session.json": "session.SessionResponse",
+    "sync.json": "sync.SyncDocument",
 }
 
 

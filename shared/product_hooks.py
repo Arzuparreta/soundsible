@@ -93,3 +93,21 @@ def register_media_image(handler: Callable[[str], Any]) -> None:
 
 def media_image() -> Optional[Callable[[str], Any]]:
     return _media_image
+
+
+# The sync channel (`/api/v1/sync`) answers the account's collection in one
+# document. The product that owns the collection registers how it is named
+# (``cursor()``) and built (``document(cursor)``); without one there is no
+# document to send.
+SyncCursor = Callable[[], str]
+SyncDocument = Callable[[str], dict[str, Any]]
+_sync: Optional[tuple[SyncCursor, SyncDocument]] = None
+
+
+def register_sync(*, cursor: SyncCursor, document: SyncDocument) -> None:
+    global _sync
+    _sync = (cursor, document)
+
+
+def sync_source() -> Optional[tuple[SyncCursor, SyncDocument]]:
+    return _sync

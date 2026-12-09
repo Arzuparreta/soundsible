@@ -1,5 +1,7 @@
 import type { SavedEntity } from './savedEntities';
 import { ApiError, request } from './http';
+import { contractHeaders } from './contract';
+import type { SyncDocument } from './generated/syncContract';
 import type { WorkReference } from './http';
 import type { DownloadEvidence } from './track';
 export { request, setUnauthorizedHandler, ApiError } from './http';
@@ -748,6 +750,13 @@ export const api = {
     });
     return snapshot ? { ...snapshot, etag } : null;
   },
+  /** The account's collection in one document (contract v1). Null when it has
+   * not changed since `cursor`. Past the default deadline for the same reason
+   * as `getCollection`. */
+  getSync: (cursor?: string): Promise<SyncDocument | null> =>
+    request<SyncDocument | null>('/api/v1/sync', {
+      headers: contractHeaders, cache: 'no-store', timeoutMs: 30000, ifNoneMatch: cursor && `W/"${cursor}"`,
+    }),
   getLibrary: async (revision?: string): Promise<LibrarySnapshot | LibraryDelta | null> => {
     let nextRevision: string | undefined;
     let collection = false;

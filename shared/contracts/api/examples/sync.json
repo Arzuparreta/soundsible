@@ -1,0 +1,164 @@
+{
+  "v": 1,
+  "cursor": "4c1f0a9e",
+  "revision": 12,
+  "library_revision": 40,
+  "items": [
+    {
+      "ref": "item:5d41402a-bc4b-2a76-b971-9d911017c592",
+      "id": "dQw4w9WgXcQ",
+      "item_id": "5d41402a-bc4b-2a76-b971-9d911017c592",
+      "title": "Joga",
+      "artist": "Björk",
+      "duration": 305,
+      "source": "preview",
+      "cover": "https://img.youtube.com/vi/dQw4w9WgXcQ/mqdefault.jpg",
+      "originKeys": [
+        "yt:dQw4w9WgXcQ",
+        "isrc:GBAAN9700011"
+      ],
+      "unavailable": false,
+      "added_at": "2026-12-08T09:30:00"
+    },
+    {
+      "id": "9f86d081884c7d65",
+      "item_id": "9f86d081884c7d65",
+      "title": "Hyperballad",
+      "artist": "Björk",
+      "artists": [
+        "Björk"
+      ],
+      "album": "Post",
+      "album_artist": "Björk",
+      "year": 1995,
+      "genre": null,
+      "track_number": 6,
+      "disc_number": 1,
+      "disc_total": null,
+      "is_compilation": false,
+      "duration": 321,
+      "added_at": "2026-12-01T10:00:00",
+      "file_hash": "9f86d081884c7d65",
+      "original_filename": "Hyperballad.m4a",
+      "file_size": 7340032,
+      "bitrate": 256,
+      "format": "m4a",
+      "audio_quality": "lossy",
+      "is_local": false,
+      "cover_art_key": null,
+      "cover_source": null,
+      "metadata_modified_by_user": false,
+      "musicbrainz_id": null,
+      "isrc": "GBAAN9500016",
+      "youtube_id": null,
+      "media_kind": null,
+      "podcast_feed_id": null,
+      "podcast_episode_guid": null,
+      "podcast_rss_url": null,
+      "loudness_lufs": -11.2,
+      "loudness_peak_dbtp": -0.4,
+      "can_remove_download": false,
+      "ref": "item:9f86d081884c7d65"
+    }
+  ],
+  "files": [
+    {
+      "id": "9f86d081884c7d65",
+      "item_id": "9f86d081884c7d65",
+      "title": "Hyperballad",
+      "artist": "Björk",
+      "artists": [
+        "Björk"
+      ],
+      "album": "Post",
+      "album_artist": "Björk",
+      "year": 1995,
+      "genre": null,
+      "track_number": 6,
+      "disc_number": 1,
+      "disc_total": null,
+      "is_compilation": false,
+      "duration": 321,
+      "added_at": "2026-12-01T10:00:00",
+      "file_hash": "9f86d081884c7d65",
+      "original_filename": "Hyperballad.m4a",
+      "file_size": 7340032,
+      "bitrate": 256,
+      "format": "m4a",
+      "audio_quality": "lossy",
+      "is_local": false,
+      "cover_art_key": null,
+      "cover_source": null,
+      "metadata_modified_by_user": false,
+      "musicbrainz_id": null,
+      "isrc": "GBAAN9500016",
+      "youtube_id": null,
+      "media_kind": null,
+      "podcast_feed_id": null,
+      "podcast_episode_guid": null,
+      "podcast_rss_url": null,
+      "loudness_lufs": -11.2,
+      "loudness_peak_dbtp": -0.4,
+      "can_remove_download": false
+    }
+  ],
+  "saved": [
+    {
+      "item_id": "5d41402a-bc4b-2a76-b971-9d911017c592",
+      "keys": [
+        "yt:dQw4w9WgXcQ",
+        "isrc:GBAAN9700011"
+      ],
+      "favourite": true,
+      "favourited_at": "2026-12-08T09:31:00",
+      "added_at": "2026-12-08T09:30:00",
+      "title": "Joga",
+      "artist": "Björk",
+      "duration": 305
+    }
+  ],
+  "playlists": [
+    {
+      "ref": "playlist:pl-7f3a",
+      "name": "Road",
+      "items": [
+        "item:5d41402a-bc4b-2a76-b971-9d911017c592",
+        "item:9f86d081884c7d65"
+      ]
+    }
+  ],
+  "shows": [
+    {
+      "ref": "show:WzEsImh0dHBzOi8vZmVlZHMuZXhhbXBsZS5jb20vc2hvdy54bWwiLCJmYTdlOWYwMWU1MzQyYjJmOGFmYjYxOTg1NmUwZTk2NiJd",
+      "id": "sub-1",
+      "title": "The Show",
+      "author": "Host",
+      "rss_url": "https://feeds.example.com/show.xml",
+      "image_url": null,
+      "itunes_collection_id": null
+    }
+  ],
+  "saved_entities": [
+    {
+      "ref": "catalog_artist:WzEsIjQyIiwiQmrDtnJrIl0",
+      "id": "b1",
+      "kind": "artist",
+      "name": "Björk",
+      "artist": "",
+      "cover": "",
+      "destination": "/artist/Bj%C3%B6rk?view=discover&deezer_id=42",
+      "keys": [
+        "artist:deezer:42"
+      ],
+      "added_at": "2026-12-09T00:00:00+00:00"
+    }
+  ],
+  "settings": {
+    "playlist_ids": {
+      "Road": "pl-7f3a"
+    },
+    "playlist_order": [
+      "Road"
+    ]
+  }
+}

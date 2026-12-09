@@ -58,6 +58,16 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertEqual(result.plan?.items[1].playable?.duration, 240)
     }
 
+    func testTheSyncExampleDecodes() throws {
+        let document = try JSONDecoder().decode(SyncDocument.self, from: contractExample("sync.json"))
+        XCTAssertEqual(document.items.map(\.ref), ["item:5d41402a-bc4b-2a76-b971-9d911017c592", "item:9f86d081884c7d65"])
+        XCTAssertEqual(document.items[0].source, .preview)
+        XCTAssertEqual(document.files[0].audioQuality, .lossy)
+        XCTAssertEqual(document.playlists[0].items.count, 2)
+        XCTAssertEqual(document.savedEntities[0].kind, .artist)
+        XCTAssertEqual(document.settings["playlist_order"], .array([.string("Road")]))
+    }
+
     func testAnEnumValueThisBuildDoesNotKnowDecodesAsUnknown() throws {
         let decoded = try JSONDecoder().decode([ListeningPlanIntent].self, from: Data(#"["radio","jam"]"#.utf8))
         XCTAssertEqual(decoded, [.radio, .unknown("jam")])

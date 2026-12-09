@@ -170,7 +170,7 @@ def test_unavailable_revision_falls_back_to_full_validation(endpoint, monkeypatc
     copies = []
     original = LibraryMetadata.to_public_dict
     monkeypatch.setattr(LibraryMetadata, 'to_public_dict', lambda self: (copies.append(1), original(self))[1])
-    monkeypatch.setattr(route, '_annotation_revisions', lambda _: (_ for _ in ()).throw(sqlite3.OperationalError('busy')))
+    monkeypatch.setattr(route.sync, 'annotation_revisions', lambda _: (_ for _ in ()).throw(sqlite3.OperationalError('busy')))
     assert client.get('/api/library', headers={'If-None-Match': first.headers['ETag']}).status_code == 304
     assert copies == [1]
 

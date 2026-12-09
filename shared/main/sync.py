@@ -1,0 +1,140 @@
+"""The account's collection as one document: what the sync channel answers.
+
+The collection (`shared/collection.py`) holds the items, the files, the saved
+songs and the playlists; the library state holds the settings and the followed
+shows; `saved_entities` holds the artist and album bookmarks. This module puts
+them in one snapshot, annotated with loudness and artwork, and gives it a
+cursor that changes whenever any part of it does
+(docs/internal/platform/CONTRACT.md#sync).
+
+`collection_payload` is the shape contract v0 answers (`/api/library/collection`
+and every playlist edit); `document` is contract v1's `sync.SyncDocument`, the
+same snapshot with a Ref on everything a client opens or plays.
+"""
+
+from __future__ import annotations
+
+import logging
+from hashlib import sha256
+from typing import Any, Optional
+
+from shared.refs import Ref
+
+logger = logging.getLogger(__name__)
+
+
+def annotation_revisions(artwork) -> tuple:
+    """What the annotations added to every song depend on: the artwork and loudness stores."""
+    from shared.loudness import LoudnessStore
+
+    return artwork.public_revision(), LoudnessStore().public_revision()
+
+
+def _bookmarks_stamp() -> Optional[tuple[int, int]]:
+    from shared.user_context import user_config_dir
+
+    try:
+        stat = (user_config_dir() / "saved_entities.json").stat()
+    except OSError:
+        return None
+    return stat.st_mtime_ns, stat.st_size
+
+
+def cursor(lib) -> str:
+    """Names this account's collection as it is now; any change to the document changes it.
+
+    Taken before the document is built: a change that lands while it is built
+    makes the next request answer in full again, never a 304 for a newer state.
+    """
+    from shared.artwork import artwork_store
+    from shared.collection import Collection
+    from shared.user_context import require_user_id
+
+    lib.refresh_if_stale()
+    state = (require_user_id(), Collection(lib.db).revisions(), annotation_revisions(artwork_store()),
+             _bookmarks_stamp())
+    return sha256(repr(state).encode()).hexdigest()
+
+
+def collection_payload(lib) -> dict[str, Any]:
+    """The collection snapshot, its songs annotated (contract v0's shape)."""
+    from shared.artwork import artwork_store
+    from shared.collection import Collection
+    from shared.loudness import annotate_tracks
+
+    payload = Collection(lib.db).snapshot()
+    rows = [*payload["files"], *(row for row in payload["items"] if row.get("source") == "preview")]
+    annotate_tracks(rows)
+    artwork_store().annotate(rows)
+    return payload
+
+
+def _ref(kind: str, ident: object) -> Optional[str]:
+    try:
+        return str(Ref(kind, str(ident)))
+    except ValueError:
+        return None
+
+
+def _bookmark_ref(entry: dict) -> Optional[str]:
+    """The Page a bookmark opens: the catalog's artist or album, or the library's own."""
+    from shared.main.refs import catalog_album_ref, catalog_artist_ref
+
+    kind = entry["kind"]
+    ids = dict(key.split(":", 2)[1:] for key in entry.get("keys") or () if key.count(":") >= 2)
+    if "library" in ids:
+        return _ref(kind, ids["library"])
+    provider = ids.get("deezer")
+    if kind == "artist":
+        return str(catalog_artist_ref(entry["name"], provider))
+    return str(catalog_album_ref(entry["name"], entry.get("artist") or "", provider))
+
+
+def _bookmarks() -> list[dict]:
+    from shared.main import saved_entities
+
+    return [{**entry, "ref": _bookmark_ref(entry)} for entry in saved_entities.get_entries()]
+
+
+def _shows(subscriptions: list) -> list[dict]:
+    from shared.main.refs import show_ref
+
+    shows = []
+    for sub in subscriptions:
+        if not isinstance(sub, dict) or not sub.get("rss_url") or not sub.get("id"):
+            continue
+        shows.append({"ref": str(show_ref(sub["rss_url"])), "id": sub["id"], "title": sub.get("title") or "",
+                      "author": sub.get("author"), "rss_url": sub["rss_url"], "image_url": sub.get("image_url"),
+                      "itunes_collection_id": sub.get("itunes_collection_id")})
+    return shows
+
+
+def document(lib, cursor_value: str) -> dict[str, Any]:
+    """The collection as contract v1 sends it (`sync.SyncDocument`)."""
+    from shared.models import PLAYLIST_IDS
+
+    payload = collection_payload(lib)
+    playlist_ids = (payload["settings"] or {}).get(PLAYLIST_IDS) or {}
+    playlists = []
+    for name, items in payload["playlists"].items():
+        ref = _ref("playlist", playlist_ids.get(name, ""))
+        if ref is None:
+            # Every playlist has an id (`LibraryMetadata` keeps the invariant);
+            # one without is a library this engine has not upgraded yet.
+            logger.warning("Sync: playlist %r has no id", name)
+            continue
+        members = [_ref("item", item_id) for item_id in items]
+        playlists.append({"ref": ref, "name": name, "items": [member for member in members if member]})
+    return {
+        "v": 1,
+        "cursor": cursor_value,
+        "revision": payload["revision"],
+        "library_revision": payload["library_revision"],
+        "items": [{**row, "ref": _ref("item", row.get("item_id"))} for row in payload["items"]],
+        "files": payload["files"],
+        "saved": payload["saved"],
+        "playlists": playlists,
+        "shows": _shows(payload["podcast_subscriptions"]),
+        "saved_entities": _bookmarks(),
+        "settings": payload["settings"],
+    }

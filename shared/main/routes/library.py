@@ -8,7 +8,7 @@ import logging
 from urllib.parse import unquote
 
 from flask import Blueprint, request, jsonify
-from shared.main import saved_songs
+from shared.main import saved_songs, sync
 from shared.hardening import SCOPE_ADMIN_DANGEROUS, SCOPE_LIBRARY_WRITE, rate_limit, require_scope
 from shared.user_context import require_user_id
 
@@ -143,11 +143,6 @@ def _library_response(response, revision):
     return response
 
 
-def _annotation_revisions(artwork):
-    from shared.loudness import LoudnessStore
-    return artwork.public_revision(), LoudnessStore().public_revision()
-
-
 def _held_revision(user_id, fingerprint, dependencies):
     from shared.main.library_revision import validator_key, validators
 
@@ -172,7 +167,7 @@ def _try_fast_library_response(db, artwork, user_id, base):
                 if partial is not None:
                     return partial, state
         elif read_stamp is not None and request.if_none_match:
-            dependencies_now = _annotation_revisions(artwork) if has_tracks else ()
+            dependencies_now = sync.annotation_revisions(artwork) if has_tracks else ()
             held = _held_revision(user_id, read_stamp, dependencies_now)
             if held:
                 return _library_response(Response(), held), None
@@ -215,7 +210,7 @@ def _finalize_content_library_response(
     if dependencies is not None and snapshot_fingerprint is not None and loudness_ok is True:
         try:
             # Cache only the detached content under an unchanged annotation token.
-            current_dependencies = _annotation_revisions(artwork) if tracks else ()
+            current_dependencies = sync.annotation_revisions(artwork) if tracks else ()
             if current_dependencies == dependencies:
                 validators.put(validator_key(user_id, snapshot_fingerprint, dependencies), revision)
         except Exception:
@@ -275,7 +270,7 @@ def get_library():
         if not lib.metadata:
             return jsonify({"error": "Library not loaded"}), 404
         try:
-            dependencies = _annotation_revisions(artwork) if lib.metadata.tracks else ()
+            dependencies = sync.annotation_revisions(artwork) if lib.metadata.tracks else ()
             if request.if_none_match:
                 held = _held_revision(user_id, fingerprint(lib.metadata), dependencies)
                 if held:
@@ -287,7 +282,7 @@ def get_library():
     snapshot_fingerprint = stamp
     if stamp is not None:
         try:
-            dependencies = _annotation_revisions(artwork) if payload["tracks"] else ()
+            dependencies = sync.annotation_revisions(artwork) if payload["tracks"] else ()
         except Exception:
             dependencies = None
     elif dependencies is not None:
@@ -801,42 +796,18 @@ def get_saved_entries():
 
 @library_bp.route("/api/library/collection", methods=["GET"])
 def get_collection():
-    """One account snapshot: musical items, sources, marks and memberships."""
-    api = _get_api()
-    lib = api["get_library"]()
-    lib.refresh_if_stale()
-    from shared.collection import Collection
-    from shared.artwork import artwork_store
-    from shared.user_context import require_user_id
-    collection = Collection(lib.db)
-    dependencies = _annotation_revisions(artwork_store())
-    revisions = collection.revisions()
-    token = sha256(repr((require_user_id(), revisions, dependencies)).encode()).hexdigest()
+    """One account snapshot: musical items, sources, marks and memberships (`shared/main/sync.py`)."""
+    lib = _get_api()["get_library"]()
+    token = sync.cursor(lib)
     if request.if_none_match.contains_weak(token):
         response = jsonify(None)
         response.status_code = 304
-        response.set_etag(token, weak=True)
-        response.headers['Cache-Control'] = 'private, no-cache'
-        response.vary.update(('Cookie', 'X-Soundsible-Admin-Token'))
-        return response
-    payload = _collection_payload(lib)
-    response = jsonify(payload)
-    if revisions != (payload['revision'], payload['library_revision']) or dependencies != _annotation_revisions(artwork_store()):
-        token = sha256(response.get_data()).hexdigest()
+    else:
+        response = jsonify(sync.collection_payload(lib))
     response.set_etag(token, weak=True)
     response.headers['Cache-Control'] = 'private, no-cache'
     response.vary.update(('Cookie', 'X-Soundsible-Admin-Token'))
     return response
-
-
-def _collection_payload(lib):
-    from shared.collection import Collection
-    payload = Collection(lib.db).snapshot()
-    rows = [*payload['files'], *(row for row in payload['items'] if row.get('source') == 'preview')]
-    annotate_tracks(rows)
-    from shared.artwork import artwork_store
-    artwork_store().annotate(rows)
-    return payload
 
 
 @library_bp.route("/api/library/saved/toggle", methods=["POST"])
@@ -1004,7 +975,7 @@ def add_track_to_playlist(name):
     try:
         if "entry" in data:
             lib, item_id, _ = playlists.add_to_playlist(unquote(name), entry=data["entry"])
-            return jsonify(status="success", item_id=item_id, **_collection_payload(lib))
+            return jsonify(status="success", item_id=item_id, **sync.collection_payload(lib))
         _, _, metadata = playlists.add_to_playlist(unquote(name), item_id=data.get("track_id"))
     except playlists.PlaylistError as exc:
         return jsonify(error=str(exc)), exc.status
