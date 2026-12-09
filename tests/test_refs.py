@@ -15,7 +15,7 @@ def test_a_ref_round_trips_through_its_text():
 
 @pytest.mark.parametrize("text", [
     None, 3, "", "playlist", "playlist:", ":abc", "nope:abc",
-    "item:has space", "item:a/b", "item:a:b", "item:café", "item:" + "a" * 513,
+    "item:has space", "item:a/b", "item:a:b", "item:café", "item:" + "a" * 2049,
 ])
 def test_anything_else_is_not_a_ref(text):
     with pytest.raises(ValueError):
@@ -62,4 +62,4 @@ def test_unpack_refuses_what_opaque_did_not_make(token):
 
 def test_an_opaque_id_that_would_not_fit_a_ref_is_refused():
     with pytest.raises(ValueError):
-        opaque("x" * 400)
+        opaque("x" * 1600)

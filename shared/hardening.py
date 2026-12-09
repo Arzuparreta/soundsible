@@ -300,7 +300,31 @@ def _credential_context() -> Optional[dict]:
                     context = _legacy_agent_context(legacy_agent)
                     context["user_id"] = _resolve_owner_user_id()
 
+    if context is None:
+        context = _media_key_context()
     return context
+
+
+def _media_key_context() -> Optional[dict]:
+    """A device's media key, honoured on the media channel and nowhere else.
+
+    It grants no scope: the media routes need only an identity, and every
+    scoped route refuses it.
+    """
+    from shared import media_keys
+
+    if not request.path.startswith(media_keys.MEDIA_PATH):
+        return None
+    user_id = media_keys.account_for(request.args.get(media_keys.QUERY_PARAMETER))
+    if not user_id:
+        return None
+    return {
+        "source": "media_key",
+        "kind": "media",
+        "scopes": set(),
+        "record": {"name": "media-key"},
+        "user_id": user_id,
+    }
 
 
 def current_user_id_from_request() -> Optional[str]:

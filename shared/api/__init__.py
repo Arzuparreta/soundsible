@@ -771,6 +771,8 @@ from shared.api.routes.scrobble import scrobble_bp
 from shared.api.routes.updates import updates_bp
 from shared.api.routes.components import components_bp
 from shared.api.routes.session import check_contract_header, session_bp
+from shared.api.v1.media import media_bp as media_v1_bp
+from shared.api.v1.session import session_v1_bp
 from shared import components as _components_registry
 
 # The base engine's own routes.
@@ -788,6 +790,8 @@ for _blueprint in (
     updates_bp,
     components_bp,
     session_bp,
+    session_v1_bp,
+    media_v1_bp,
 ):
     app.register_blueprint(_blueprint)
 app.before_request(check_contract_header)
@@ -1214,7 +1218,9 @@ def start_api(
     confirm_started()
     check_in_background()
     try:
-        socketio.run(app, host=runtime.host, port=runtime.port, debug=debug)
+        # No access log, even in debug: a request line carries its query
+        # string, and a media URL's query string is a device's media key.
+        socketio.run(app, host=runtime.host, port=runtime.port, debug=debug, log_output=False)
     finally:
         stop_api()
 

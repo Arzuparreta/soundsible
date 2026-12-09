@@ -194,3 +194,16 @@ public struct SessionResponse: Codable, Equatable, Sendable {
         case capabilities
     }
 }
+
+public struct MediaKeyResponse: Codable, Equatable, Sendable {
+    /// This device's media key, shown once. Append it as ?key= to media paths (/api/v1/media/...) when the player cannot send the device's credential. It reads only audio and artwork, and stops working when the device's credential is revoked or a new key is minted.
+    public var key: String
+
+    public init(key: String) {
+        self.key = key
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case key
+    }
+}

@@ -481,6 +481,12 @@ class Collection:
         with self.db._get_connection() as conn:
             return item_for_keys(conn, keys)
 
+    def keys_of(self, item_id):
+        """Every identity key the collection holds for ``item_id`` (``yt:…``, ``isrc:…``)."""
+        with self.db._get_connection() as conn:
+            return [key for (key,) in conn.execute(
+                'SELECT key FROM collection_keys WHERE item_id=? ORDER BY key', (item_id,))]
+
     def revisions(self):
         with self.db._get_connection() as conn:
             row = conn.execute('''SELECT c.revision,COALESCE(l.revision,0)

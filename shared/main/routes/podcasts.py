@@ -328,10 +328,14 @@ def episodes_by_feed_url():
 def podcast_artwork():
     """Show or episode artwork, fetched by the engine (see
     `shared.main.podcast_artwork`) and served as a JPEG of at most `size` pixels."""
+    return draw_remote_artwork((request.args.get("url") or "").strip())
+
+
+def draw_remote_artwork(url: str):
+    """A remote picture fetched, sized (`?size=`, `?fit=`) and cached by the engine."""
     from shared.main import podcast_artwork as artwork
     from shared.artwork import SIZES
 
-    url = (request.args.get("url") or "").strip()
     size = request.args.get("size")
     fit = request.args.get("fit", "original")
     try:
@@ -393,7 +397,29 @@ def enclosure_stream(token: str):
     decoded = decode_enclosure_stream_token(token)
     if not decoded:
         return jsonify({"error": "Invalid or expired token"}), 400
-    url = decoded["enclosure_url"]
+    return stream_enclosure(decoded["enclosure_url"])
+
+
+def episode_ref(enclosure_url: str):
+    """The Ref of a podcast episode: its enclosure, signed so only the engine can mint one."""
+    from shared.media_paths import signed_id
+    from shared.refs import Ref
+
+    return Ref("episode", signed_id("episode", enclosure_url))
+
+
+def episode_audio(ident: str):
+    """`/api/v1/media/episode:<id>`: the enclosure, streamed through the engine."""
+    from shared.media_paths import signed_value
+
+    url = signed_value("episode", ident)
+    if url is None:
+        return jsonify(error="No media for this reference", code="media_not_found"), 404
+    return stream_enclosure(url)
+
+
+def stream_enclosure(url: str):
+    """Proxy a podcast enclosure, passing the client's `Range` through."""
     try:
         assert_safe_http_url(url)
     except ValueError:

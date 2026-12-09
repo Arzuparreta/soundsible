@@ -146,18 +146,77 @@ Every channel names a thing by its Ref, `"<kind>:<id>"` (`shared/refs.py`).
 Clients store, compare and send Refs back; they never take one apart.
 
 - **Kinds.** The base declares `item`, `album`, `artist`, `playlist`, `show`,
-  `episode`, `catalog_album`, `catalog_artist`, `station`. A product adds its
+  `episode`, `catalog_track`, `catalog_album`, `catalog_artist`, `station`
+  (`catalog_track` is a recording outside the collection, such as a Radio
+  preview). A product adds its
   own with `refs.register_kinds` when its component registers (Classic:
   `composer`, `work`, `recording`, `performer`). A kind has one owner.
-- **Ids.** URL-unreserved characters only (`A-Z a-z 0-9 . _ ~ -`, at most 512),
+- **Ids.** URL-unreserved characters only (`A-Z a-z 0-9 . _ ~ -`, at most 2048),
   so a Ref goes into a path unescaped. An identity that is not such a string
   is packed with `refs.opaque(version, ...)`: compact JSON in unpadded
   base64url, deterministic, unpacked only by the adapter that minted it. No
   provider name appears in a Ref, packed or not; a new payload layout gets a
-  new leading version.
+  new leading version. An id that names something the engine will fetch (a
+  podcast enclosure, a remote picture) is also signed with the station's key
+  (`shared/signing.py`, `media_paths.signed_id`), so a client cannot make the
+  engine fetch a URL of its choosing.
 - **Playlists.** A playlist's id is stored in the library settings,
   `settings.playlist_ids` (name → id), beside `playlist_order` and
   `playlist_covers`. It is assigned when the playlist is created, moves with a
   rename, is dropped with the playlist and is never reused.
   `LibraryMetadata.playlist_id(name)` and `playlist_named_by(id)` translate.
   The name-addressed playlist routes stay as v0.
+
+## Media
+
+Bytes and artwork for a Ref, resolved when the URL is opened
+(`shared/api/v1/media.py`):
+
+| Path | Answers |
+| --- | --- |
+| `GET /api/v1/media/<ref>` | audio, with `Range`: `item` (the downloaded file, or the saved song's preview when it is not downloaded), `catalog_track` (a preview), `episode` (the enclosure, streamed through the engine) |
+| `GET /api/v1/media/<ref>/artwork` | the picture the engine holds for `item`, `album`, `playlist`, `catalog_track` |
+| `GET /api/v1/media/image/<id>` | a remote picture the engine signed (`media_paths.image_path`), fetched, sized (`?size=`, `?fit=`) and cached |
+
+The path for a Ref never changes and never expires; what it resolves to is
+decided when it is opened. The engine writes these paths into its answers
+without any credential (`shared/media_paths.py`). The base resolves its kinds;
+a product registers the kinds it adds with `product_hooks.register_media`.
+
+### The media key
+
+`POST /api/v1/session/media-key` (`session.MediaKeyResponse`) gives the calling
+device a key, shown once, for players that cannot send a cookie or a header
+(`AVPlayer`, background downloads, car head units, cast receivers). The client
+appends it as `?key=` to media paths.
+
+- It identifies its account **only** on `/api/v1/media/…`
+  (`hardening._media_key_context`). Anywhere else, including as a bearer
+  token, it is nobody. It grants no scope.
+- It is bound to the credential that minted it (a session, a paired device, an
+  agent token): it stops working when that credential is revoked or expires,
+  or the account is disabled. Minting again replaces the previous key.
+  Credentials without an account (the trusted-network owner, the legacy admin
+  token) cannot mint one.
+- The engine stores only its SHA-256 (`media_keys` table). Keys are 256 random
+  bits after the prefix `smk_`.
+- **No log keeps it.** Every handler on the root logger formats through
+  `logging_setup._RedactingFormatter`, which replaces anything matching
+  `smk_…` in the finished line (message, arguments, traceback); telemetry
+  lines are scrubbed the same way; the WSGI access log is off even in debug;
+  unhandled errors log the path without the query string. A reverse proxy in
+  front of the engine is the operator's: it must not log query strings.
+- Media answers carry `Referrer-Policy: no-referrer` and are never cacheable by
+  shared caches.
+
+#### Security review (E4)
+
+| Threat | Mitigation | Residual risk |
+| --- | --- | --- |
+| A key leaks (screenshot of a URL, a client log, a proxy log) | It reads only that account's audio and artwork; revoking the device or minting a new key kills it | Whoever holds it can play the account's music until then |
+| A key is used to read or change anything else | Honoured only on the media path; not an `auth_tokens` row, so the bearer path never sees it; no scopes | none known |
+| A key outlives its device | Validity is a join on the live credential row each request | A session key lives as long as the session (its expiry) |
+| Guessing a key | 256 random bits; only hashes stored | none |
+| SSRF through a forged `episode` or `image` id | HMAC-SHA256 (128-bit tag, per-purpose) over the URL with a per-station key; the URL still passes `assert_safe_http_url` | A URL the engine once signed stays fetchable: that is what keeps a listed episode playable |
+| Abuse of previews (`catalog_track` names any video id) | Same rule and rate limit as `/api/preview/stream`, which any signed-in client could already call | The engine fetches and caches a preview on request |
+| Key in logs | Redacting formatter on every root handler, telemetry scrub, no access log | A third-party library that writes to `stderr` directly, bypassing logging, would not be scrubbed; none does with request URLs today |

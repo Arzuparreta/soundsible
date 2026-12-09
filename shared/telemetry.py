@@ -283,6 +283,9 @@ def emit(category: str, event: Mapping[str, Any]) -> None:
     if not is_telemetry_enabled():
         return
     norm = _normalize_category(category)
-    line = json.dumps(dict(event), ensure_ascii=False, separators=(",", ":")) + "\n"
+    from shared.media_keys import redact
+
+    # Clients send free text (a failure reason, an error); none of it may keep a media key.
+    line = redact(json.dumps(dict(event), ensure_ascii=False, separators=(",", ":"))) + "\n"
     with _lock:
         _writer_for(norm).emit_line(norm, line)

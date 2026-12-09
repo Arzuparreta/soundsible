@@ -41,3 +41,8 @@ export interface SessionResponse {
   /** Empty while the client is not signed in to an engine that requires it. */
   capabilities: Capability[];
 }
+
+export interface MediaKeyResponse {
+  /** This device's media key, shown once. Append it as ?key= to media paths (/api/v1/media/...) when the player cannot send the device's credential. It reads only audio and artwork, and stops working when the device's credential is revoked or a new key is minted. */
+  key: string;
+}

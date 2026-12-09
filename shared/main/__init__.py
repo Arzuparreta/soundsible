@@ -71,9 +71,23 @@ def _rank(rows, *, source):
     return rank_recommendation_rows(rows, source=source)
 
 
+def _episode_audio(ident):
+    from shared.main.routes.podcasts import episode_audio
+
+    return episode_audio(ident)
+
+
+def _remote_image(url):
+    from shared.main.routes.podcasts import draw_remote_artwork
+
+    return draw_remote_artwork(url)
+
+
 def register() -> components.ComponentSpec:
     """Register `soundsible-main` with the base component registry."""
     product_hooks.register_request_context(_request_rates)
+    product_hooks.register_media("episode", audio=_episode_audio)
+    product_hooks.register_media_image(_remote_image)
     product_hooks.register_preview_ready(_preview_ready)
     product_hooks.register_recommendation_ranker(_rank)
     return components.register_component(

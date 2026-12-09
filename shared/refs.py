@@ -8,8 +8,11 @@ Two rules keep a Ref stable and safe to put in a path:
 
 - The id is made of URL-unreserved characters only (``A-Z a-z 0-9 . _ ~ -``),
   so a Ref needs no escaping in ``/api/v1/pages/<ref>`` or in a media URL.
-  An identity that is not already such a string (a podcast GUID, a catalog
-  entity known by a provider's id and a name) is packed with :func:`opaque`.
+  An identity that is not already such a string (a podcast enclosure, a
+  catalog entity known by a provider's id and a name) is packed with
+  :func:`opaque`. An id the engine must be able to trust when it comes back
+  (one that names a URL the engine will fetch) is also signed
+  (``shared/signing.py``).
 - No provider name appears in a Ref, not even inside an opaque payload. The
   adapter that mints one knows which provider its payload means, and a new
   payload layout gets a new leading version number.
@@ -30,7 +33,8 @@ from typing import Any
 
 #: Kinds the base engine knows. ``item`` is a song or episode in a collection
 #: (its ``item_id``); ``album``/``artist`` are collection entities;
-#: ``catalog_album``/``catalog_artist`` are entities known only to the catalog.
+#: ``catalog_track``/``catalog_album``/``catalog_artist`` are things known only
+#: to the catalog (a Radio preview is a ``catalog_track``).
 BASE_KINDS = (
     "item",
     "album",
@@ -38,12 +42,14 @@ BASE_KINDS = (
     "playlist",
     "show",
     "episode",
+    "catalog_track",
     "catalog_album",
     "catalog_artist",
     "station",
 )
 
-MAX_ID_LENGTH = 512
+#: Long enough for a signed podcast enclosure URL, short enough for any path.
+MAX_ID_LENGTH = 2048
 _ID = re.compile(r"[A-Za-z0-9._~-]+")
 _KIND = re.compile(r"[a-z][a-z0-9_]*")
 

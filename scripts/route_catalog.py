@@ -182,11 +182,16 @@ def paths_in(text: str) -> set[str]:
     return found
 
 
+#: Types generated from the contract schemas (`scripts/api_contract.py`).
+GENERATED = ROOT / "ui_web/src/lib/generated"
+
+
 def client_paths() -> dict[str, set[str]]:
     """Each client, with the `/api/` paths its sources name."""
     clients: dict[str, set[str]] = {}
     for client, entry in WEB_ENTRIES.items():
-        clients[client] = set().union(*(paths_in(path.read_text(encoding="utf-8")) for path in reachable(entry)))
+        clients[client] = set().union(*(paths_in(path.read_text(encoding="utf-8"))
+                                        for path in reachable(entry) if GENERATED not in path.parents))
     native = ROOT / "android/app/src/main"
     clients["android-native"], clients["auto"] = set(), set()
     for path in sorted(native.rglob("*.kt")):
@@ -194,7 +199,8 @@ def client_paths() -> dict[str, set[str]]:
         clients[client] |= paths_in(path.read_text(encoding="utf-8"))
     clients["ios"] = set()
     for path in sorted((ROOT / "ios").rglob("*.swift")):
-        if "Tests" not in path.parts and ".build" not in path.parts:
+        # Generated contract types describe answers; their comments call nothing.
+        if not {"Tests", ".build", "SoundsibleContract"} & set(path.parts):
             clients["ios"] |= paths_in(path.read_text(encoding="utf-8"))
     clients["desktop"] = set()
     for path in sorted((ROOT / "desktop-shell/src-tauri/src").rglob("*.rs")):

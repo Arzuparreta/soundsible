@@ -460,6 +460,17 @@ class SchemaMixin:
             CREATE INDEX IF NOT EXISTS idx_auth_tokens_user
             ON auth_tokens (user_id)
         """)
+        # A device's media key (`shared/media_keys.py`): read-only access to its
+        # account's audio and artwork, bound to the credential that minted it,
+        # so it stops working the moment that credential is revoked.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS media_keys (
+                key_hash TEXT PRIMARY KEY,
+                credential_id TEXT NOT NULL UNIQUE,
+                user_id TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
 
     @staticmethod
     def _create_subsonic_credentials_table(conn):
