@@ -13,6 +13,9 @@ keyed by `"<METHOD> <rule>"`:
                web        only the web apps this engine serves itself; changes freely
                interop    third-party protocols and agents (`/rest`, `/api/agent`)
     fate       keep | replaced (by `replaced_by`, kept while its major is served)
+    response   optional: the definition (`<namespace>.<Definition>`, or a list of
+               them, any of which may match) a successful JSON answer follows;
+               tests/conftest.py validates every such answer in every test
     consumers  derived, never edited: which clients' sources name the route
 
 The consumers are found by scanning the clients' sources for `/api/` paths:
@@ -259,6 +262,20 @@ def dump(catalog: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _definitions_exist(names) -> list[str]:
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from scripts.contract.schema import ContractError, registry
+
+    missing = []
+    for name in [names] if isinstance(names, str) else names:
+        try:
+            registry().definition(name)
+        except ContractError:
+            missing.append(name)
+    return missing
+
+
 def problems(catalog: dict, routes, found: dict[str, list[str]]) -> list[str]:
     """Everything wrong with the catalog against the engine and the clients."""
     out = []
@@ -280,6 +297,8 @@ def problems(catalog: dict, routes, found: dict[str, list[str]]) -> list[str]:
             out.append(f"{key}: a replaced route names its replacement in replaced_by, and only then")
         if entry.get("replaced_by") and entry["replaced_by"] not in declared:
             out.append(f"{key}: replaced_by {entry['replaced_by']!r} is not a declared route")
+        for name in _definitions_exist(entry.get("response", [])):
+            out.append(f"{key}: response {name!r} is no contract definition")
         if entry.get("consumers", []) != found.get(key, []):
             out.append(f"{key}: consumers are {found.get(key, [])}, the catalog says {entry.get('consumers', [])}"
                        " (python scripts/route_catalog.py --write)")

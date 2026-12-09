@@ -191,57 +191,61 @@ def isolated_runtime(tmp_path_factory, monkeypatch):
         reset_runtime()
 
 
-#: Engine endpoints whose successful answers must match the DJ API contract.
-_CONTRACT_ROUTES = {
-    "/api/discovery/music/plan": "ListeningPlanResponse",
-    "/api/discovery/music/dj-plan": "DjPlanResponse",
-    "/api/discovery/music/dj-place": "DjPlacementResponse",
-    "/api/discovery/music/dj-repair": "DjRepairResponse",
-    "/api/discovery/music/dj-transition": "DjTransitionResponse",
-}
-
-
 @pytest.fixture(scope="session")
-def dj_contract_schema():
-    from scripts.api_contract import load
+def contract_responses():
+    """`"<METHOD> <rule>"` -> the definitions a successful answer must match.
 
-    return load()
+    Declared once, in the route catalog's `response` field: a route with a
+    schema is validated in every test that calls it.
+    """
+    from scripts.contract.schema import registry
+    from scripts.route_catalog import load
+
+    registry()
+    declared = {}
+    for key, entry in load()["routes"].items():
+        response = entry.get("response")
+        if response:
+            declared[key] = [response] if isinstance(response, str) else list(response)
+    return declared
 
 
 @pytest.fixture(autouse=True)
-def dj_contract(monkeypatch, dj_contract_schema):
-    """Validate successful responses from the real DJ blueprint during tests."""
+def contract(monkeypatch, contract_responses):
+    """Validate the successful JSON answers of every route the catalog gives a schema."""
     from flask import request, request_finished
     from flask.testing import FlaskClient
 
-    from scripts.api_contract import ContractError, validate_response
+    from scripts.contract.schema import ContractError, validate_definition
 
     original = FlaskClient.open
 
     def checked(self, *args, **kwargs):
         app = self.application
-        if "discovery" not in app.blueprints:
-            return original(self, *args, **kwargs)
-
         answers = []
 
         def capture(sender, response, **extra):
-            if request.blueprint != "discovery" or response.status_code != 200 or not request.url_rule:
+            if response.status_code != 200 or not request.url_rule:
                 return
-            definition = _CONTRACT_ROUTES.get(request.url_rule.rule)
-            if definition:
-                if definition == "DjPlacementResponse":
-                    payload = request.get_json(silent=True)
-                    if isinstance(payload, dict) and payload.get("requests") is not None:
-                        definition = "DjPlacementsResponse"
-                answers.append((definition, response))
+            definitions = contract_responses.get(f"{request.method} {request.url_rule.rule}")
+            if definitions:
+                answers.append((definitions, response))
 
         with request_finished.connected_to(capture, app):
             response = original(self, *args, **kwargs)
-        for definition, answer in answers:
+        for definitions, answer in answers:
             if not answer.is_json:
-                raise ContractError(f"{definition}: expected a JSON response")
-            validate_response(definition, answer.get_json(silent=True), dj_contract_schema)
+                raise ContractError(f"{definitions[0]}: expected a JSON response")
+            body = answer.get_json(silent=True)
+            errors = []
+            for definition in definitions:
+                try:
+                    validate_definition(definition, body)
+                    break
+                except ContractError as error:
+                    errors.append(str(error))
+            else:
+                raise ContractError("; ".join(errors))
         return response
 
     monkeypatch.setattr(FlaskClient, "open", checked)

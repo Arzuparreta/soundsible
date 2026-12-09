@@ -11,14 +11,14 @@ from scripts import api_contract
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "shared/contracts/api/examples"
 DEFINITIONS = {
-    "dj-plan.json": "DjPlanResponse",
-    "dj-place.json": "DjPlacementResponse",
-    "dj-repair.json": "DjRepairResponse",
-    "dj-transition.json": "DjTransitionResponse",
+    "dj-plan.json": "dj.DjPlanResponse",
+    "dj-place.json": "dj.DjPlacementResponse",
+    "dj-repair.json": "dj.DjRepairResponse",
+    "dj-transition.json": "dj.DjTransitionResponse",
 }
 
 
-def test_generated_web_types_match_the_schema():
+def test_generated_client_types_match_the_schemas():
     assert api_contract.main(["--check"]) == 0, "run python scripts/api_contract.py --write"
 
 
@@ -47,16 +47,16 @@ def test_the_validator_names_what_breaks(change, message):
     body = _plan()
     change(body)
     with pytest.raises(api_contract.ContractError, match=message):
-        api_contract.validate_response("DjPlanResponse", body)
+        api_contract.validate_response("dj.DjPlanResponse", body)
 
 
 def test_seed_analysis_may_be_partial_but_items_may_not():
     body = _plan()
     body["seed_analysis"] = {"bpm": 120.0}
-    api_contract.validate_response("DjPlanResponse", body)
+    api_contract.validate_response("dj.DjPlanResponse", body)
     del body["items"][0]["analysis"]["analysed"]
     with pytest.raises(api_contract.ContractError, match="missing 'analysed'"):
-        api_contract.validate_response("DjPlanResponse", body)
+        api_contract.validate_response("dj.DjPlanResponse", body)
 
 
 @pytest.mark.parametrize("remove, message", [
@@ -68,7 +68,7 @@ def test_v6_route_retains_its_measurements_and_transition_chain(remove, message)
     body = _plan()
     remove(body)
     with pytest.raises(api_contract.ContractError, match=message):
-        api_contract.validate_response("DjPlanResponse", body)
+        api_contract.validate_response("dj.DjPlanResponse", body)
 
 
 @pytest.mark.parametrize("filename, remove, message", [
@@ -90,12 +90,14 @@ def test_placement_and_refinement_require_valid_measurements(filename, remove, m
     ("application/json", "DjPlacementResponse: missing 'v'"),
 ])
 def test_contract_gate_uses_the_matched_request_even_with_an_environ_builder(mimetype, message):
+    # dj-place answers one placement or several; the catalog accepts either
+    # shape, so the body here is neither.
     app = Flask(__name__)
     routes = Blueprint("discovery", __name__)
 
     @routes.post("/api/discovery/music/dj-place")
     def place():
-        return Response('{"placements":[]}', mimetype=mimetype)
+        return Response('{}', mimetype=mimetype)
 
     app.register_blueprint(routes)
     builder = EnvironBuilder(app, path="/api/discovery/music/dj-place?source=test", method="POST", json={})

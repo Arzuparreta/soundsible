@@ -1,0 +1,53 @@
+import Foundation
+import XCTest
+@testable import SoundsibleContract
+
+/// The repository's `shared/contracts` directory, found from this file.
+let contractsDirectory: URL = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()  // SoundsibleContractTests
+    .deletingLastPathComponent()  // Tests
+    .deletingLastPathComponent()  // SoundsibleKit
+    .deletingLastPathComponent()  // ios
+    .deletingLastPathComponent()  // repository
+    .appendingPathComponent("shared/contracts")
+
+func contractExample(_ name: String) throws -> Data {
+    try Data(contentsOf: contractsDirectory.appendingPathComponent("api/examples/\(name)"))
+}
+
+/// The examples the engine's tests hold to the schema decode into the generated
+/// types: the Swift side of the same contract.
+final class ContractDecodingTests: XCTestCase {
+    func testThePlanExampleDecodes() throws {
+        let response = try JSONDecoder().decode(DjPlanResponse.self, from: contractExample("dj-plan.json"))
+        guard case let .djRouteResponse(route) = response else {
+            return XCTFail("The v6 plan example is a route response")
+        }
+        XCTAssertFalse(route.items.isEmpty)
+    }
+
+    func testThePlacementRepairAndTransitionExamplesDecode() throws {
+        _ = try JSONDecoder().decode(DjPlacementResponse.self, from: contractExample("dj-place.json"))
+        _ = try JSONDecoder().decode(DjRepairResponse.self, from: contractExample("dj-repair.json"))
+        _ = try JSONDecoder().decode(DjTransitionResponse.self, from: contractExample("dj-transition.json"))
+    }
+
+    func testAnEnumValueThisBuildDoesNotKnowDecodesAsUnknown() throws {
+        let decoded = try JSONDecoder().decode([ListeningPlanIntent].self, from: Data(#"["radio","jam"]"#.utf8))
+        XCTAssertEqual(decoded, [.radio, .unknown("jam")])
+        XCTAssertEqual(decoded.map(\.rawValue), ["radio", "jam"])
+    }
+
+    func testAnEnumEncodesItsWireValue() throws {
+        let encoded = try JSONEncoder().encode([ListeningPlanIntent.autoMode])
+        XCTAssertEqual(String(decoding: encoded, as: UTF8.self), #"["auto_mode"]"#)
+    }
+
+    func testJSONValueRoundTrips() throws {
+        let text = #"{"a":[1,"b",true,null]}"#
+        let value = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+        XCTAssertEqual(value, .object(["a": .array([.number(1), .string("b"), .bool(true), .null])]))
+        let again = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value))
+        XCTAssertEqual(again, value)
+    }
+}

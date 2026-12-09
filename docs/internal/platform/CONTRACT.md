@@ -70,3 +70,36 @@ decisions; consumers are measured.
 A route's `fate` is `keep`, or `replaced` with `replaced_by` naming the route
 that supersedes it. A replaced `public` route stays served while its major is
 in the window.
+
+## Schemas and generated types
+
+Each `shared/contracts/api/<namespace>.schema.json` (and, for events,
+`shared/contracts/events/`) is one namespace. A definition is named
+`<namespace>.<Definition>`; names are unique across files, because Swift and
+Kotlin keep every definition in one module. A file references another file's
+definition with `{"$ref": "<namespace>.schema.json#/$defs/<Definition>"}`.
+
+`scripts/api_contract.py` is the only generator ([Q4](HANDOFF.md#decisions)):
+
+| Piece | Where |
+| --- | --- |
+| Loading, cross-file references, the validator | `scripts/contract/schema.py` |
+| TypeScript emitter (`ui_web/src/lib/generated/<namespace>Contract.ts`) | `scripts/contract/typescript.py` |
+| Swift emitter (`ios/SoundsibleKit/Sources/SoundsibleContract/<Namespace>Contract.swift`) | `scripts/contract/swift.py` |
+| Which namespaces reach which language | `TARGETS` in `scripts/api_contract.py` |
+
+`python scripts/api_contract.py --write` regenerates everything; `--check`
+fails when a generated file is stale (`tests/test_api_contract.py`). A schema
+with no declared target fails the check too.
+
+What the Swift emitter guarantees, so that additive changes stay additive:
+
+- An enum value the build does not know decodes as `.unknown(String)`.
+- Unknown object keys are ignored.
+- A required property is decoded strictly; an optional or nullable one is `T?`.
+
+**Responses are validated in every test.** A route's catalog entry may name a
+`response` definition (or a list, any of which may match).
+`tests/conftest.py` validates every successful JSON answer of such a route, in
+every test that calls it. Declaring the response is therefore the whole of
+wiring a new schema into the engine's tests.

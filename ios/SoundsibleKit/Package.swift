@@ -14,10 +14,21 @@ let package = Package(
     platforms: [.iOS(.v26), .macOS(.v26)],
     products: [
         .library(name: "SoundsibleKit", targets: ["SoundsibleKit"]),
+        .library(name: "SoundsibleContract", targets: ["SoundsibleContract"]),
     ],
     targets: [
+        // Generated from shared/contracts by scripts/api_contract.py. Never edited by hand.
+        .target(
+            name: "SoundsibleContract",
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
         .target(
             name: "SoundsibleKit",
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        .testTarget(
+            name: "SoundsibleContractTests",
+            dependencies: ["SoundsibleContract"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
