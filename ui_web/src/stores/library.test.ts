@@ -383,3 +383,18 @@ it('keeps the last collection when a Sync document is not one', async () => {
   expect(state.libraryError).toBe(true);
   expect(state.library.map(row => row.id)).toEqual(['file-1']);
 });
+
+it('holds the collection a Sync cursor names until the account changes', async () => {
+  const { syncLibrary, holdsCollection, invalidateLibrarySync } = await import('./library');
+  expect(holdsCollection('c1')).toBe(false);
+  mocks.servesContract.mockReturnValue(true);
+  mocks.getSync.mockResolvedValueOnce(syncDocument('c1'));
+  await syncLibrary();
+  expect(holdsCollection('c1')).toBe(true);
+  expect(holdsCollection('c2')).toBe(false);
+  // An engine that could not name the collection: always pull.
+  expect(holdsCollection(null)).toBe(false);
+  expect(holdsCollection(undefined)).toBe(false);
+  invalidateLibrarySync();
+  expect(holdsCollection('c1')).toBe(false);
+});

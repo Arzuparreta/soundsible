@@ -10,8 +10,9 @@ import { chooseNativeImport } from './import';
 import SharedPlayer from './SharedPlayer';
 import NativeSettingsAbout from './SettingsAbout';
 import { actions as sharedActions, applyDownloadEvent, collectionItemId, state as sharedState } from '../../stores';
+import { bustCovers } from '../../lib/media';
 import { savedFromTrack } from '../../lib/saved';
-import { syncLibrary } from '../../stores/library';
+import { holdsCollection, syncLibrary } from '../../stores/library';
 import type { DownloadEvent } from '../../types/download';
 import { syncSavedEntities } from '../../lib/savedEntities';
 import { toast } from '../../lib/toast';
@@ -36,6 +37,7 @@ import { createIncomingLinks } from './incoming';
 import IncomingSong from './IncomingSong';
 import { engine, useEngine, watchEngine } from './engine';
 import { dispatchDiscoveryFeedReady } from '../../lib/discoveryEvents';
+import type { CollectionChanged, DiscoveryFeedReady } from '../../lib/generated/eventsContract';
 import { createNativeFileDeletion } from './fileDeletion';
 import { openNativeMetadataEditor } from './metadataEditor';
 import { retireNativeSource } from './sourceRetirement';
@@ -218,12 +220,19 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
       if (current !== epoch || !user()) return;
       if (event === 'connect') { setEventsOnline(true); void refreshAccount(); }
       else if (event === 'disconnect' || event === 'connect_error') setEventsOnline(false);
-      else if (event === 'discovery_feed_ready') dispatchDiscoveryFeedReady(data);
+      else if (event === 'discovery_feed_ready') dispatchDiscoveryFeedReady((data ?? {}) as DiscoveryFeedReady);
       // Same frames as the web's socket: a completion lists the song as just
       // downloaded and refreshes the library at once.
       else if (event === 'downloader_update') applyDownloadEvent((data ?? {}) as DownloadEvent);
-      else if (event === 'saved_entities_updated') void syncSavedEntities();
-      else void sync();
+      else {
+        // A collection event: as on the web's socket, the store already holding
+        // the cursor it names has nothing to pull.
+        const changed = (data ?? {}) as Partial<CollectionChanged>;
+        if (changed.cover_changed) bustCovers();
+        if (holdsCollection(changed.cursor)) return;
+        if (event === 'saved_entities_updated') void syncSavedEntities();
+        else void sync();
+      }
     });
     if (current !== epoch) stop(); else cancelEvents = stop;
   }

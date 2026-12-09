@@ -1,10 +1,7 @@
-export interface DiscoveryFeedReadyEvent {
-  reason?: string;
-  limit?: number;
-  generated_at?: number;
-  browse_error?: boolean;
-  error?: boolean;
-}
+import type { DiscoveryFeedReady } from './generated/eventsContract';
+
+/** The `discovery_feed_ready` payload (`events.DiscoveryFeedReady`). */
+export type DiscoveryFeedReadyEvent = DiscoveryFeedReady;
 
 type DiscoveryFeedReadyListener = (data: DiscoveryFeedReadyEvent) => void;
 

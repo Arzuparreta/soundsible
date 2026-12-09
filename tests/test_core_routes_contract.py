@@ -340,7 +340,9 @@ def _patch_playback_api(monkeypatch, *, playback_state=None):
     _devices = {}
 
     def fake_register_device(scope, device_id, device_name, device_type, form_factor=None):
-        dev = {"device_id": device_id, "device_name": device_name, "device_type": device_type, "form_factor": form_factor}
+        # The row `playback_state` answers (events.Device): the route emits it as device_updated.
+        dev = {"device_id": device_id, "device_name": device_name, "device_type": device_type, "form_factor": form_factor,
+               "online": False, "socket_active": False, "protocol": None, "commands": [], "playing": None}
         _devices.setdefault(scope, {})[device_id] = dev
         return dev
 

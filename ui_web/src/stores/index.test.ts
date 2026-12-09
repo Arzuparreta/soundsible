@@ -137,6 +137,37 @@ describe('DJ session work and first mix', () => {
   });
 });
 
+describe('collection events', () => {
+  const doc = (cursor: string) => ({ v: 1, cursor, revision: 1, library_revision: 1, items: [], files: [], saved: [],
+    playlists: [], shows: [], saved_entities: [], settings: {} });
+
+  it('pulls the Sync document only for a collection it does not hold yet', async () => {
+    vi.useFakeTimers();
+    try {
+      const getSync = vi.fn().mockResolvedValue(doc('c1'));
+      const store = await loadStore({ __servesContract: true, getSync });
+      store.initStore();
+      await vi.advanceTimersByTimeAsync(2_000);
+      const pulls = getSync.mock.calls.length;
+      expect(pulls).toBeGreaterThan(0);
+
+      store.fireSocketEvent('library_updated', { cursor: 'c1' });
+      store.fireSocketEvent('favourites_updated', { cursor: 'c1' });
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(getSync).toHaveBeenCalledTimes(pulls);
+
+      getSync.mockResolvedValue(doc('c2'));
+      store.fireSocketEvent('favourites_updated', { cursor: 'c2' });
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(getSync).toHaveBeenCalledTimes(pulls + 1);
+      // An engine older than contract 1 names no cursor: pull.
+      store.fireSocketEvent('library_updated');
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(getSync).toHaveBeenCalledTimes(pulls + 2);
+    } finally { vi.useRealTimers(); }
+  });
+});
+
 describe('portable remote playback', () => {
   it('starts a DJ selection when play.tracks arrives for music during DJ mode, matching a local tap', async () => {
     const track = { id: 'dQw4w9WgXcQ', title: 'Song', artist: 'A', source: 'preview' as const };
@@ -580,7 +611,8 @@ async function loadStore(
   }));
   vi.doMock('../lib/confirm', () => ({ confirmDialog }));
   // An engine without contract v1: the store reads the major-0 library routes mocked above.
-  vi.doMock('../lib/contract', () => ({ servesContract: () => false, forgetHandshake: vi.fn() }));
+  // `__servesContract: true` puts it on contract v1, reading the mocked `getSync`.
+  vi.doMock('../lib/contract', () => ({ servesContract: () => Boolean(apiOverrides.__servesContract), forgetHandshake: vi.fn() }));
   vi.doMock('../lib/haptics', () => ({ vibrate: vi.fn() }));
   /** Events the store subscribed to, so a test can send one the way the engine
    * would — a remote control command, a handoff from another device. */

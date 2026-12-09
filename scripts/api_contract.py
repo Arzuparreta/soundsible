@@ -31,6 +31,7 @@ SWIFT_DIR = ROOT / "ios/SoundsibleKit/Sources/SoundsibleContract"
 TARGETS = {
     "commands": ("typescript", "swift"),
     "dj": ("typescript", "swift"),
+    "events": ("typescript", "swift"),
     "pages": ("typescript", "swift"),
     "session": ("typescript", "swift"),
     "sync": ("typescript", "swift"),

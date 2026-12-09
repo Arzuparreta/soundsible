@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, request, setRequestTransport, setUnauthorizedHandler } from '../../lib/http';
-import type { DiscoveryFeedReadyEvent } from '../../lib/discoveryEvents';
+import type { EngineEventData } from './engine';
 import { setResourceOrigin } from '../../lib/config';
 const native = vi.hoisted(() => ({ request: vi.fn(), cancel: vi.fn(), events: vi.fn(), stopEvents: vi.fn(), addListener: vi.fn() }));
 vi.mock('@capacitor/core', () => ({ registerPlugin: () => native }));
@@ -81,7 +81,7 @@ describe('native account transport', () => {
     } finally { vi.useRealTimers(); }
   });
   it('ignores old generation socket events and removes the listener on disposal', async () => {
-    let deliver!: (event: { event: string; generation: number; data?: DiscoveryFeedReadyEvent }) => void;
+    let deliver!: (event: { event: string; generation: number; data?: EngineEventData }) => void;
     const remove = vi.fn().mockResolvedValue(undefined);
     native.addListener.mockImplementation(async (_event, callback) => { deliver = callback; return { remove }; });
     const received = vi.fn();

@@ -798,6 +798,7 @@ def get_saved_entries():
 def get_collection():
     """One account snapshot: musical items, sources, marks and memberships (`shared/main/sync.py`)."""
     lib = _get_api()["get_library"]()
+    lib.refresh_if_stale()
     token = sync.cursor(lib)
     if request.if_none_match.contains_weak(token):
         response = jsonify(None)

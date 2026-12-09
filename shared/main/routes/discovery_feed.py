@@ -772,10 +772,10 @@ def _refresh_discovery_feed_cache(
             else:
                 _DISCOVERY_FEED_INFLIGHT.discard(cache_key)
                 _DISCOVERY_FEED_DIRTY.discard(cache_key)
-        emit = _get_api().get("emit_to_user")
-        if callable(emit):
+        emit_to_user = _get_api().get("emit_to_user")
+        if callable(emit_to_user):
             try:
-                emit("discovery_feed_ready", payload, user_id=user_id)
+                emit_to_user("discovery_feed_ready", payload, user_id=user_id)
             except Exception as exc:
                 logger.debug("Discovery feed ready emit failed: %s", exc)
         if rerun:
@@ -984,10 +984,10 @@ def _sync_home_new_releases_bg(
                         changed = True
         with _DISCOVERY_FEED_LOCK:
             _NEW_RELEASES_SYNCED_AT[user_key] = time.time()
-        emit = _get_api().get("emit_to_user") if changed else None
-        if callable(emit):
+        emit_to_user = _get_api().get("emit_to_user") if changed else None
+        if callable(emit_to_user):
             try:
-                emit(
+                emit_to_user(
                     "discovery_feed_ready",
                     {"reason": "new_releases", "generated_at": int(time.time())},
                     user_id=user_id,

@@ -125,11 +125,11 @@ export interface Bookmark {
 
 export interface SyncDocument {
   v: 1;
-  /** Send it back as `?cursor=` (or `If-None-Match`): an unchanged collection answers 304. */
+  /** Send it back as `?cursor=` (or `If-None-Match`): an unchanged collection answers 304. The collection events (`events.CollectionChanged`) carry the cursor after their change, so a client holding it skips the pull. */
   cursor: string;
   /** The collection's revision. */
   revision: number;
-  /** The library's revision; events name it (`library_updated`). */
+  /** The library's revision. */
   library_revision: number;
   /** Every item the account holds, saves or keeps in a playlist, newest first. */
   items: CollectionSong[];

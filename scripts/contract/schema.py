@@ -188,3 +188,25 @@ def validate_definition(qualified: str, body, contracts: Registry | None = None)
     owner, _ = contracts.definition(qualified)
     name = qualified.partition(".")[2]
     validate(body, {"$ref": f"#/$defs/{name}"}, owner, qualified)
+
+
+#: The events catalog: the definitions in `shared/contracts/events/events.schema.json`
+#: whose properties name every Socket.IO event and its payload.
+EVENT_CATALOGS = ("ServerEvents", "ClientEvents")
+
+
+def validate_event(event: str, args: tuple, catalog: str = "ServerEvents", contracts: Registry | None = None) -> None:
+    """Validate one Socket.IO emit, `emit(event, *args)`, against the events catalog.
+
+    An event outside the catalog fails, and so does more than one argument: a
+    payload is one value, or none (`null` in the catalog).
+    """
+    contracts = contracts or registry()
+    owner = contracts["events"]
+    events = owner.defs[catalog]["properties"]
+    if event not in events:
+        raise ContractError(f"{event!r} is not in the events catalog ({catalog})")
+    if len(args) > 1:
+        raise ContractError(f"{event}: {len(args)} arguments; an event carries one payload or none")
+    validate(args[0] if args else None, events[event], owner, f"events.{event}")
+

@@ -380,3 +380,47 @@ registered per verb and Ref kind on `shared.commands`; the route
 `podcast_subscriptions`, `download_pump.enqueue`) and import neither Flask
 nor routes (`tests/test_layering.py`). The v0 routes for the same changes call
 the same services.
+
+## Events
+
+Socket.IO events announce changes and carry live state. Every event either side
+emits, and its payload, is in the catalog
+(`shared/contracts/events/events.schema.json`): `ServerEvents` names what the
+engine emits, `ClientEvents` what a client emits, and `EventAcks` the answer to
+each acknowledged event. A payload is one value, or none (`null` in the
+catalog).
+
+| Event | Payload | Sent to |
+| --- | --- | --- |
+| `library_updated`, `favourites_updated`, `saved_entities_updated` | `CollectionChanged {cursor, cover_changed?}` | the account's sockets |
+| `downloader_update` | `DownloaderUpdate`: a job's changed fields | the job owner's sockets |
+| `downloader_log` | `DownloaderLog {data}` | the account's sockets; instance-wide lines to every socket |
+| `discovery_feed_ready` | `DiscoveryFeedReady` | the account's sockets |
+| `loudness_updated` | none | every socket |
+| `device_updated` | `DeviceUpdated {device, server_now_ms}` | the account's sockets |
+| `device_state` | `DeviceState`: one device's playback publication | the sockets watching that device |
+| `device_command` | `DeviceCommand {name, args}`, answered with a `DeviceCommandAnswer` | the one socket that owns the device |
+| `playback_register`, `watch_device`, `unwatch_device` | client → engine | — |
+
+**An event announces; the channel carries.** A collection event names the
+change, and the client reads the change from the sync channel. Its `cursor` is
+the sync cursor of the collection after the change: a client whose store
+already holds that cursor (it made the change itself, or pulled since) skips
+the pull. `null` means the engine could not name it, and the client pulls.
+`shared/realtime.py` adds the cursor to every collection event, so no emit site
+can leave it out; the cursor only reads, takes no lock, and an event is never
+held back for want of one.
+
+The remote-control payloads (`Device`, `DeviceState`, `DeviceCommand`) are
+typed at the envelope. The playing track, `live` and `session` keep the shape
+the device's player published; [the remote contract](../remote/CONTRACT.md)
+describes them.
+
+**Checks.** `tests/conftest.py` validates every payload the engine emits
+through `shared.realtime.socketio` in every test, and fails the test at
+teardown (emit sites swallow transport errors, so a raise there would be
+lost). `tests/test_events.py` holds the catalog and the code to the same
+names: every literal event the engine emits or listens for is catalogued, and
+every catalogued event is emitted. On the web, `ui_web/src/lib/socket.ts` takes
+its payload types from the generated `eventsContract.ts` and fails to compile
+when it listens for or sends an event the catalog does not have.

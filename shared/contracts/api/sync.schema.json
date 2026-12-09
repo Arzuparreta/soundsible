@@ -474,7 +474,7 @@
         },
         "cursor": {
           "type": "string",
-          "description": "Send it back as `?cursor=` (or `If-None-Match`): an unchanged collection answers 304."
+          "description": "Send it back as `?cursor=` (or `If-None-Match`): an unchanged collection answers 304. The collection events (`events.CollectionChanged`) carry the cursor after their change, so a client holding it skips the pull."
         },
         "revision": {
           "type": "integer",
@@ -482,7 +482,7 @@
         },
         "library_revision": {
           "type": "integer",
-          "description": "The library's revision; events name it (`library_updated`)."
+          "description": "The library's revision."
         },
         "items": {
           "type": "array",

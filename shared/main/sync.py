@@ -45,12 +45,13 @@ def cursor(lib) -> str:
 
     Taken before the document is built: a change that lands while it is built
     makes the next request answer in full again, never a 304 for a newer state.
+    Only reads, and takes no lock, so the events that announce a change can
+    carry it (`shared/realtime.py`).
     """
     from shared.artwork import artwork_store
     from shared.collection import Collection
     from shared.user_context import require_user_id
 
-    lib.refresh_if_stale()
     state = (require_user_id(), Collection(lib.db).revisions(), annotation_revisions(artwork_store()),
              _bookmarks_stamp())
     return sha256(repr(state).encode()).hexdigest()

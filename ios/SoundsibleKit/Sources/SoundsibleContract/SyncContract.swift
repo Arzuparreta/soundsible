@@ -410,11 +410,11 @@ public struct Bookmark: Codable, Equatable, Sendable {
 
 public struct SyncDocument: Codable, Equatable, Sendable {
     public var v: Int
-    /// Send it back as `?cursor=` (or `If-None-Match`): an unchanged collection answers 304.
+    /// Send it back as `?cursor=` (or `If-None-Match`): an unchanged collection answers 304. The collection events (`events.CollectionChanged`) carry the cursor after their change, so a client holding it skips the pull.
     public var cursor: String
     /// The collection's revision.
     public var revision: Int
-    /// The library's revision; events name it (`library_updated`).
+    /// The library's revision.
     public var libraryRevision: Int
     /// Every item the account holds, saves or keeps in a playlist, newest first.
     public var items: [CollectionSong]

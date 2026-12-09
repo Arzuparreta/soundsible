@@ -295,6 +295,14 @@ async function syncOnce(): Promise<void> {
  * event — where being a second late costs nothing and refetching per event
  * costs a full library payload and index rebuild each time.
  */
+/** Whether the collection this store installed is the one `cursor` names, so a
+ * collection event carrying it (`library_updated`, `favourites_updated`,
+ * `saved_entities_updated`) brings nothing to pull. An engine that names no
+ * cursor, or a store on contract 0, always pulls. */
+export function holdsCollection(cursor: string | null | undefined): boolean {
+  return !!cursor && cursor === syncCursor;
+}
+
 export function syncLibrarySoon(): Promise<void> {
   if (coalesceTimer) clearTimeout(coalesceTimer);
   const settled = new Promise<void>((resolve) => soonWaiters.push(resolve));

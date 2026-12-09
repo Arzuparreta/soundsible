@@ -1,0 +1,675 @@
+{
+  "title": "Events",
+  "description": "The Socket.IO events of the events channel (docs/internal/platform/CONTRACT.md#events). ServerEvents and ClientEvents are the catalog: every event either side emits is a property there, its value the payload. An event announces a change; the client reads the change from its channel (a CollectionChanged event is followed by GET /api/v1/sync).",
+  "$defs": {
+    "ClientEvents": {
+      "description": "The catalog of what a client emits to the engine.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "playback_register",
+        "watch_device",
+        "unwatch_device"
+      ],
+      "properties": {
+        "playback_register": {
+          "$ref": "#/$defs/PlaybackRegistration"
+        },
+        "watch_device": {
+          "$ref": "#/$defs/WatchDevice",
+          "description": "Acknowledged with a WatchDeviceAnswer."
+        },
+        "unwatch_device": {
+          "$ref": "#/$defs/WatchDevice",
+          "description": "Acknowledged with an UnwatchDeviceAnswer."
+        }
+      }
+    },
+    "CollectionChanged": {
+      "description": "A change to the account's collection: library_updated (items, files, playlists, shows, settings), favourites_updated (saved songs), saved_entities_updated (artist and album bookmarks).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cursor"
+      ],
+      "properties": {
+        "cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The sync cursor naming the collection after this change (`GET /api/v1/sync`). A client already holding it has the change and need not pull; null when the engine could not name it, so pull."
+        },
+        "cover_changed": {
+          "type": "boolean",
+          "description": "library_updated only: an artwork changed, so a client drops the covers it cached."
+        }
+      }
+    },
+    "Device": {
+      "description": "A device registered for playback in the account (docs/internal/remote/CONTRACT.md).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_id",
+        "device_name",
+        "device_type",
+        "form_factor",
+        "online",
+        "socket_active",
+        "protocol",
+        "commands",
+        "playing"
+      ],
+      "properties": {
+        "device_id": {
+          "type": "string"
+        },
+        "device_name": {
+          "type": "string"
+        },
+        "device_type": {
+          "$ref": "#/$defs/DeviceType"
+        },
+        "form_factor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FormFactor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "online": {
+          "type": "boolean",
+          "description": "An instance of the device holds a socket."
+        },
+        "socket_active": {
+          "type": "boolean",
+          "description": "The same as online; kept for clients older than online."
+        },
+        "protocol": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The remote protocol its owning instance speaks; null when offline."
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The remote commands its owning instance accepts."
+        },
+        "playing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DevicePlaying"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "DeviceCommand": {
+      "description": "A remote command for this socket's player. The socket answers with a DeviceCommandAnswer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "A command of `shared/remote/commands.json`."
+        },
+        "args": {
+          "type": "object",
+          "description": "As that command declares them.",
+          "additionalProperties": {}
+        }
+      }
+    },
+    "DeviceCommandAnswer": {
+      "description": "What a player answers to a device_command.",
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "const": "applied"
+            },
+            "rev": {
+              "type": "integer"
+            },
+            "state": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "reason"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "rejected",
+                "unreachable"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            },
+            "step": {
+              "enum": [
+                "export",
+                "import"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "DevicePlaying": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "track",
+        "is_playing",
+        "position_sec",
+        "measured_at_ms",
+        "mode",
+        "rev"
+      ],
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/PlaybackTrack"
+        },
+        "is_playing": {
+          "type": "boolean"
+        },
+        "position_sec": {
+          "type": "number"
+        },
+        "measured_at_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mode": {
+          "$ref": "#/$defs/PlayingMode"
+        },
+        "rev": {
+          "type": "integer"
+        }
+      }
+    },
+    "DeviceState": {
+      "description": "A device published its playback; sent to the sockets watching that device.",
+      "type": "object",
+      "additionalProperties": false,
+      "$extends": "#/$defs/PlaybackPublication",
+      "required": [
+        "server_now_ms"
+      ],
+      "properties": {
+        "server_now_ms": {
+          "type": "integer"
+        }
+      }
+    },
+    "DeviceType": {
+      "enum": [
+        "web",
+        "desktop",
+        "android",
+        "ios",
+        "agent",
+        "car",
+        "mobile"
+      ]
+    },
+    "DeviceUpdated": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device",
+        "server_now_ms"
+      ],
+      "properties": {
+        "device": {
+          "$ref": "#/$defs/Device"
+        },
+        "server_now_ms": {
+          "type": "integer",
+          "description": "The engine's clock, to place measured_at_ms on the client's."
+        }
+      }
+    },
+    "DiscoveryFeedReady": {
+      "description": "The discover feed the account asked for is ready to read again.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "reason": {
+          "type": "string",
+          "description": "new_releases: the new-releases rail changed. Absent: the feed was rebuilt. A client ignores a reason it does not know."
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "generated_at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Epoch seconds."
+        },
+        "browse_error": {
+          "type": "boolean",
+          "description": "The catalog could not be browsed; the feed keeps the sections it had."
+        },
+        "error": {
+          "type": "boolean",
+          "description": "The rebuild failed; the previous feed stands."
+        }
+      }
+    },
+    "DownloadStatus": {
+      "enum": [
+        "pending",
+        "downloading",
+        "completed",
+        "failed",
+        "interrupted"
+      ]
+    },
+    "DownloaderLog": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "data"
+      ],
+      "properties": {
+        "data": {
+          "type": "string",
+          "description": "One line of the download log."
+        }
+      }
+    },
+    "DownloaderUpdate": {
+      "description": "One job of the account's download queue changed; the fields present are those that changed. A finished job is announced by library_updated, not here.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The download job."
+        },
+        "status": {
+          "$ref": "#/$defs/DownloadStatus"
+        },
+        "progress_percent": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "0 to 100; null clears the bar (a retried job)."
+        },
+        "speed": {
+          "type": "string",
+          "description": "As the downloader prints it, e.g. `1.2MiB/s`."
+        },
+        "eta": {
+          "type": "string",
+          "description": "As the downloader prints it, e.g. `00:12`."
+        },
+        "phase": {
+          "enum": [
+            "downloading",
+            "processing"
+          ]
+        },
+        "total_bytes": {
+          "type": "integer"
+        }
+      }
+    },
+    "EventAcks": {
+      "description": "The answer to each acknowledged event, by event name.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_command",
+        "watch_device",
+        "unwatch_device"
+      ],
+      "properties": {
+        "device_command": {
+          "$ref": "#/$defs/DeviceCommandAnswer",
+          "description": "The client's answer."
+        },
+        "watch_device": {
+          "$ref": "#/$defs/WatchDeviceAnswer",
+          "description": "The engine's answer."
+        },
+        "unwatch_device": {
+          "$ref": "#/$defs/UnwatchDeviceAnswer",
+          "description": "The engine's answer."
+        }
+      }
+    },
+    "FormFactor": {
+      "enum": [
+        "phone",
+        "tablet",
+        "computer",
+        "tv"
+      ]
+    },
+    "PlaybackPublication": {
+      "description": "What a device last published about its playback.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_id",
+        "rev",
+        "track_id",
+        "track",
+        "position_sec",
+        "is_playing",
+        "measured_at_ms",
+        "live"
+      ],
+      "properties": {
+        "device_id": {
+          "type": "string"
+        },
+        "rev": {
+          "type": "integer",
+          "description": "Grows with every publication of this device."
+        },
+        "track_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "track": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlaybackTrack"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "position_sec": {
+          "type": "number"
+        },
+        "is_playing": {
+          "type": "boolean"
+        },
+        "measured_at_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "live": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The player's live state: phase, duration, volume, DJ (docs/internal/remote/CONTRACT.md)."
+        },
+        "session": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The playback session: queue, lanes, modes (docs/internal/remote/CONTRACT.md). In device_state, present only when the publication carried it; null clears it."
+        }
+      }
+    },
+    "PlaybackRegistration": {
+      "description": "A player registers its socket as the device's instance, so remote commands reach it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_id"
+      ],
+      "properties": {
+        "device_id": {
+          "type": "string"
+        },
+        "device_name": {
+          "type": "string"
+        },
+        "device_type": {
+          "type": "string",
+          "description": "A DeviceType; anything else is stored as desktop."
+        },
+        "form_factor": {
+          "type": "string",
+          "description": "A FormFactor; anything else is stored as unknown."
+        },
+        "instance_id": {
+          "type": "string",
+          "description": "This running copy of the app; a device can run several."
+        },
+        "protocol": {
+          "type": "integer"
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "PlaybackTrack": {
+      "description": "The track a device publishes as playing, in the shape that device's player holds it (docs/internal/remote/CONTRACT.md). Only the id is promised.",
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      }
+    },
+    "PlayingMode": {
+      "enum": [
+        "normal",
+        "dj",
+        "radio",
+        "podcast"
+      ]
+    },
+    "ServerEvents": {
+      "description": "The catalog of what the engine emits: each event's name and its payload.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "library_updated",
+        "favourites_updated",
+        "saved_entities_updated",
+        "loudness_updated",
+        "downloader_update",
+        "downloader_log",
+        "discovery_feed_ready",
+        "device_updated",
+        "device_state",
+        "device_command"
+      ],
+      "properties": {
+        "library_updated": {
+          "$ref": "#/$defs/CollectionChanged",
+          "description": "To the account's sockets."
+        },
+        "favourites_updated": {
+          "$ref": "#/$defs/CollectionChanged",
+          "description": "To the account's sockets."
+        },
+        "saved_entities_updated": {
+          "$ref": "#/$defs/CollectionChanged",
+          "description": "To the account's sockets."
+        },
+        "loudness_updated": {
+          "type": "null",
+          "description": "To every socket: the engine measured more loudness, so a client reads the gains again. No payload."
+        },
+        "downloader_update": {
+          "$ref": "#/$defs/DownloaderUpdate",
+          "description": "To the job owner's sockets."
+        },
+        "downloader_log": {
+          "$ref": "#/$defs/DownloaderLog",
+          "description": "To the account's sockets; instance-wide lines go to every socket."
+        },
+        "discovery_feed_ready": {
+          "$ref": "#/$defs/DiscoveryFeedReady",
+          "description": "To the account's sockets."
+        },
+        "device_updated": {
+          "$ref": "#/$defs/DeviceUpdated",
+          "description": "To the account's sockets."
+        },
+        "device_state": {
+          "$ref": "#/$defs/DeviceState",
+          "description": "To the sockets watching that device (watch_device)."
+        },
+        "device_command": {
+          "$ref": "#/$defs/DeviceCommand",
+          "description": "To the one socket that owns the device; acknowledged with a DeviceCommandAnswer."
+        }
+      }
+    },
+    "UnwatchDeviceAnswer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ok"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "device_id": {
+          "type": "string"
+        }
+      }
+    },
+    "WatchDevice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_id"
+      ],
+      "properties": {
+        "device_id": {
+          "type": "string"
+        }
+      }
+    },
+    "WatchDeviceAnswer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device",
+        "state",
+        "server_now_ms"
+      ],
+      "properties": {
+        "device": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Device"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlaybackPublication"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null when the device has published nothing."
+        },
+        "server_now_ms": {
+          "type": "integer"
+        },
+        "error": {
+          "const": "unknown_device"
+        }
+      }
+    }
+  }
+}

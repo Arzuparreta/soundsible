@@ -211,6 +211,36 @@ def contract_responses():
 
 
 @pytest.fixture(autouse=True)
+def events_contract(monkeypatch):
+    """Validate every Socket.IO event the engine emits against the events catalog.
+
+    Emit sites swallow transport errors (an event must not fail the change it
+    announces), so a mismatch is collected and fails the test at teardown
+    instead of being raised inside them.
+    """
+    from scripts.contract.schema import ContractError, validate_event
+    from shared import realtime
+
+    broken: list[str] = []
+    server = realtime.socketio
+
+    def checking(original):
+        def emit(event, *args, **kwargs):
+            try:
+                validate_event(event, args)
+            except ContractError as error:
+                broken.append(str(error))
+            return original(event, *args, **kwargs)
+        return emit
+
+    monkeypatch.setattr(server, "emit", checking(server.emit))
+    monkeypatch.setattr(server, "call", checking(server.call))
+    yield
+    if broken:
+        raise ContractError("; ".join(broken))
+
+
+@pytest.fixture(autouse=True)
 def contract(monkeypatch, contract_responses):
     """Validate the successful JSON answers of every engine route the catalog gives a schema."""
     from flask import request, request_finished
