@@ -281,6 +281,9 @@ class LibraryStore:
                         saved.insert(0, {**entry, "item_id": item_id})
                         save_entries(conn, saved)
                     metadata.add_to_playlist(name, item_id)
+                # Whole-library writes from any client reach this point, so the
+                # playlist-id invariant is held here, not only in the mutators.
+                metadata.assign_playlist_ids()
                 # One detached copy of the headers is both stored and proven,
                 # whatever happens to the live model meanwhile.
                 headers = metadata.public_headers()

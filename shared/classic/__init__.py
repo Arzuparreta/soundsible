@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from shared import components
+from shared import components, refs
 from shared.classic.catalogue import catalogue_db_path, close_catalogue_store
 from shared.classic.library import close_classic_library_stores
 from shared.classic.traces import trace_log_path
@@ -27,6 +27,7 @@ def _close_classic_stores() -> None:
 
 def register_classic_component() -> components.ComponentSpec:
     """Register `soundsible-classic` with the base component registry."""
+    refs.register_kinds(components.CLASSIC_COMPONENT, "composer", "work", "recording", "performer")
     return components.register_component(
         components.ComponentSpec(
             id=components.CLASSIC_COMPONENT,

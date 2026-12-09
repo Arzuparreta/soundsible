@@ -10,8 +10,10 @@ from dataclasses import dataclass, asdict, field, fields, replace
 from typing import List, Dict, Iterator, Optional, Any
 from enum import Enum
 import json
+import secrets
 import uuid
 
+from shared.refs import Ref
 from shared.time_utils import utc_now_iso_naive
 
 
@@ -134,6 +136,51 @@ class Track:
 
 
 _TRACK_FIELDS = frozenset(item.name for item in fields(Track))
+#: `settings` key mapping each playlist name to its stable id. Playlists are
+#: keyed by name everywhere else (`playlists`, `playlist_order`,
+#: `playlist_covers`); the id is what a `playlist:<id>` Ref names, so it
+#: survives a rename. It lives beside the other per-playlist settings so every
+#: path that carries them — exports, deltas, fingerprints — carries it too.
+PLAYLIST_IDS = "playlist_ids"
+
+
+def _is_playlist_ref_id(value: Any) -> bool:
+    try:
+        Ref("playlist", value)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def assign_playlist_ids(names, settings: Dict[str, Any]) -> bool:
+    """Give every playlist in ``names`` an id and forget ids of missing ones.
+
+    An id, once given, never changes and is never reused. Returns whether
+    ``settings`` changed.
+    """
+    stored = settings.get(PLAYLIST_IDS)
+    current = stored if isinstance(stored, dict) else {}
+    ids: Dict[str, str] = {}
+    taken: set = set()
+    for name in names:
+        value = current.get(name)
+        # Whole-library writes come from clients; keep only what can be a Ref.
+        if _is_playlist_ref_id(value) and value not in taken:
+            ids[name] = value
+            taken.add(value)
+    for name in names:
+        if name not in ids:
+            value = secrets.token_hex(8)
+            while value in taken:
+                value = secrets.token_hex(8)
+            ids[name] = value
+            taken.add(value)
+    if ids == stored or (not ids and PLAYLIST_IDS not in settings):
+        return False
+    settings[PLAYLIST_IDS] = ids
+    return True
+
+
 PUBLIC_HEADER_FIELDS = ("version", "playlists", "settings", "last_updated",
                         "podcast_subscriptions", "podcast_episode_cache")
 _PUBLIC_TRACK_FIELDS = tuple(item.name for item in fields(Track)
@@ -463,7 +510,27 @@ class LibraryMetadata:
         self.playlists[name] = track_ids or []
         if isinstance(self.settings.get("playlist_order"), list):
             self.settings["playlist_order"] = self.ordered_playlist_names()
+        self.assign_playlist_ids()
         self.last_updated = utc_now_iso_naive()
+
+    def assign_playlist_ids(self) -> bool:
+        """Hold the invariant: every playlist has one stable id (`PLAYLIST_IDS`)."""
+        return assign_playlist_ids(list(self.playlists), self.settings)
+
+    def playlist_id(self, name: str) -> Optional[str]:
+        """The stable id of playlist ``name``, or None if it has none yet."""
+        ids = self.settings.get(PLAYLIST_IDS)
+        value = ids.get(name) if isinstance(ids, dict) and name in self.playlists else None
+        return value if isinstance(value, str) else None
+
+    def playlist_named_by(self, playlist_id: str) -> Optional[str]:
+        """The current name of the playlist whose stable id is ``playlist_id``."""
+        ids = self.settings.get(PLAYLIST_IDS)
+        if isinstance(ids, dict):
+            for name, value in ids.items():
+                if value == playlist_id and name in self.playlists:
+                    return name
+        return None
     
     def add_to_playlist(self, playlist_name: str, track_id: str) -> bool:
         """
@@ -511,9 +578,10 @@ class LibraryMetadata:
         del self.playlists[name]
         if isinstance(self.settings.get("playlist_order"), list):
             self.settings["playlist_order"] = self.ordered_playlist_names()
-        pc = self.settings.get("playlist_covers")
-        if isinstance(pc, dict):
-            pc.pop(name, None)
+        for key in ("playlist_covers", PLAYLIST_IDS):
+            mapping = self.settings.get(key)
+            if isinstance(mapping, dict):
+                mapping.pop(name, None)
         self.last_updated = utc_now_iso_naive()
         return True
 
@@ -530,9 +598,10 @@ class LibraryMetadata:
         self.playlists[new_name] = self.playlists.pop(old_name)
         if isinstance(self.settings.get("playlist_order"), list):
             self.settings["playlist_order"] = [new_name if name == old_name else name for name in order]
-        pc = self.settings.get("playlist_covers")
-        if isinstance(pc, dict) and old_name in pc:
-            pc[new_name] = pc.pop(old_name)
+        for key in ("playlist_covers", PLAYLIST_IDS):
+            mapping = self.settings.get(key)
+            if isinstance(mapping, dict) and old_name in mapping:
+                mapping[new_name] = mapping.pop(old_name)
         self.last_updated = utc_now_iso_naive()
         return True
 
@@ -610,6 +679,7 @@ class LibraryMetadata:
             for k in list(pc.keys()):
                 if k not in valid:
                     del pc[k]
+        self.assign_playlist_ids()
         self.last_updated = utc_now_iso_naive()
 
 

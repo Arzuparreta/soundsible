@@ -2,6 +2,7 @@
 from dataclasses import replace
 import json
 import sqlite3
+from unittest.mock import ANY
 
 import pytest
 
@@ -48,7 +49,7 @@ def test_restore_after_failed_upgrade(isolated_runtime, tmp_path):
     recovered = DatabaseManager(str(restored / 'config/users/owner/library.db')).load_library_metadata()
     assert recovered.tracks[0].title == 'Original'
     assert recovered.playlists == {'Mix': ['song']}
-    assert recovered.settings == {'theme': 'dark'}
+    assert recovered.settings == {'theme': 'dark', 'playlist_ids': {'Mix': ANY}}
     assert get_user('owner')['username'] == 'owner'
     assert DownloadQueueManager().list_items(user_id='owner')[0]['id'] == job_id
     with user_context('owner'):

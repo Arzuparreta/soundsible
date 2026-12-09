@@ -103,3 +103,25 @@ What the Swift emitter guarantees, so that additive changes stay additive:
 `tests/conftest.py` validates every successful JSON answer of such a route, in
 every test that calls it. Declaring the response is therefore the whole of
 wiring a new schema into the engine's tests.
+
+## References
+
+Every channel names a thing by its Ref, `"<kind>:<id>"` (`shared/refs.py`).
+Clients store, compare and send Refs back; they never take one apart.
+
+- **Kinds.** The base declares `item`, `album`, `artist`, `playlist`, `show`,
+  `episode`, `catalog_album`, `catalog_artist`, `station`. A product adds its
+  own with `refs.register_kinds` when its component registers (Classic:
+  `composer`, `work`, `recording`, `performer`). A kind has one owner.
+- **Ids.** URL-unreserved characters only (`A-Z a-z 0-9 . _ ~ -`, at most 512),
+  so a Ref goes into a path unescaped. An identity that is not such a string
+  is packed with `refs.opaque(version, ...)`: compact JSON in unpadded
+  base64url, deterministic, unpacked only by the adapter that minted it. No
+  provider name appears in a Ref, packed or not; a new payload layout gets a
+  new leading version.
+- **Playlists.** A playlist's id is stored in the library settings,
+  `settings.playlist_ids` (name → id), beside `playlist_order` and
+  `playlist_covers`. It is assigned when the playlist is created, moves with a
+  rename, is dropped with the playlist and is never reused.
+  `LibraryMetadata.playlist_id(name)` and `playlist_named_by(id)` translate.
+  The name-addressed playlist routes stay as v0.

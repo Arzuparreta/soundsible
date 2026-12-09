@@ -834,6 +834,30 @@ class SchemaMixin:
         """)
 
     @staticmethod
+    def _assign_playlist_ids(conn):
+        """Give the playlists of a library saved before playlists had ids their ids.
+
+        A Ref must not change between reads, so the ids are stored once here
+        rather than invented on every load. The write bumps the revision, so
+        clients holding the old headers fetch the new ones.
+        """
+        import json
+        from shared.models import assign_playlist_ids
+        row = conn.execute('SELECT settings_json FROM library_state WHERE singleton=1').fetchone()
+        if row is None:
+            return
+        try:
+            settings = json.loads(row[0])
+        except (TypeError, ValueError):
+            return
+        if not isinstance(settings, dict):
+            return
+        names = [name for (name,) in conn.execute('SELECT name FROM playlists ORDER BY position')]
+        if assign_playlist_ids(names, settings):
+            conn.execute('UPDATE library_state SET settings_json=?, revision=revision+1 WHERE singleton=1',
+                         (json.dumps(settings, ensure_ascii=False),))
+
+    @staticmethod
     def _drop_retired_tables(conn):
         """Remove state left behind by features that no longer exist."""
         for table in RETIRED_TABLES:
@@ -917,6 +941,7 @@ class SchemaMixin:
             self._sync_catalog_projection(conn)
             from shared.library_changes import install
             install(conn)
+            self._assign_playlist_ids(conn)
             from shared import library_search
             library_search.install(conn)
             # Builds the index once after an upgrade or a Python/Unicode change;
