@@ -62,9 +62,20 @@ def show_feed(ident: str) -> Optional[str]:
     return signed_value("show", ident)
 
 
-def episode_ref(enclosure_url: str) -> Ref:
-    return Ref("episode", signed_id("episode", enclosure_url))
+def episode_ref(enclosure_url: str, rss_url: Optional[str] = None) -> Ref:
+    """An episode: its enclosure, and the feed that lists it when known (what a download describes it from)."""
+    return Ref("episode", signed_id("episode", f"{enclosure_url}\n{rss_url or ''}"))
+
+
+def episode_source(ident: str) -> Optional[tuple[str, Optional[str]]]:
+    """``(enclosure_url, rss_url or None)`` of an episode id the engine minted, or None."""
+    value = signed_value("episode", ident)
+    if value is None or value.count("\n") != 1:
+        return None
+    enclosure, feed = value.split("\n")
+    return (enclosure, feed or None) if enclosure else None
 
 
 def episode_enclosure(ident: str) -> Optional[str]:
-    return signed_value("episode", ident)
+    source = episode_source(ident)
+    return source[0] if source else None

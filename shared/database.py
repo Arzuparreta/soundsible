@@ -28,6 +28,7 @@ from shared.db.discovery_graph import DiscoveryGraphStore
 from shared.db.media_cache import MediaCache
 from shared.db.lyrics import LyricsStore
 from shared.db.accounts import AccountStore
+from shared.db.command_receipts import CommandReceipts
 from shared.db.pairing import PairingStore
 from shared.db.tv_auth import TvAuthStore
 
@@ -273,6 +274,7 @@ class DatabaseManager(
     MediaCache,
     LyricsStore,
     AccountStore,
+    CommandReceipts,
     PairingStore,
     TvAuthStore,
     SQLiteFile,

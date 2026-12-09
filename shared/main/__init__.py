@@ -83,6 +83,14 @@ def _remote_image(url):
     return draw_remote_artwork(url)
 
 
+def _music_plan(data):
+    # The plan needs the discovery feed and seed graph, which still live in
+    # route modules (docs/internal/platform/HANDOFF.md, implementation decisions).
+    from shared.main.routes.auto_mode import _build_music_plan
+
+    return _build_music_plan(data)
+
+
 def register() -> components.ComponentSpec:
     """Register `soundsible-main` with the base component registry."""
     product_hooks.register_request_context(_request_rates)
@@ -90,9 +98,10 @@ def register() -> components.ComponentSpec:
     product_hooks.register_media_image(_remote_image)
     product_hooks.register_preview_ready(_preview_ready)
     product_hooks.register_recommendation_ranker(_rank)
-    from shared.main import pages
+    from shared.main import commands, pages
 
     pages.register()
+    commands.register(plan=_music_plan)
     return components.register_component(
         components.ComponentSpec(
             id=components.MAIN_COMPONENT,

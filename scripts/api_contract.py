@@ -29,6 +29,7 @@ SWIFT_DIR = ROOT / "ios/SoundsibleKit/Sources/SoundsibleContract"
 #: Which clients each namespace is generated for. The web's types are free (type
 #: imports vanish from the bundle); Swift reaches the iOS app's contract module.
 TARGETS = {
+    "commands": ("typescript", "swift"),
     "dj": ("typescript", "swift"),
     "pages": ("typescript", "swift"),
     "session": ("typescript", "swift"),

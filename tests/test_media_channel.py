@@ -111,6 +111,15 @@ def test_a_saved_song_that_is_not_downloaded_plays_its_preview(client, ana, monk
     assert opened == ["dQw4w9WgXcQ"]
 
 
+def test_an_item_whose_file_was_replaced_plays_its_new_file(client, ana, monkeypatch):
+    # Replacing a file (`id_replacements`) gives the file a new id and keeps
+    # the item's: the item is found through the collection, not as a track id.
+    from shared.collection import Collection
+
+    monkeypatch.setattr(Collection, "files_of", lambda self, item_id: ["song"] if item_id == "kept-item" else [])
+    assert client.get("/api/v1/media/item:kept-item").data.startswith(b"ID3")
+
+
 def test_a_radio_preview_plays_from_its_catalog_ref(client, ana, monkeypatch):
     opened = []
     monkeypatch.setattr("shared.api.routes.playback.preview_stream_proxy", lambda video: opened.append(video) or "audio")

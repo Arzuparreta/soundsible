@@ -15,9 +15,11 @@ from shared.refs import Ref, opaque, unpack
 
 PREFIX = "/api/v1/media/"
 
-# Layouts of the ids below; a new layout gets a new number. A catalog_track is
-# either a known preview (1) or a recording described by the catalog (2).
+# Layouts of the ids below; a new layout gets a new number. A signed id is
+# layout 1. A catalog_track is either a known preview (1) or a recording
+# described by the catalog (2).
 _SIGNED = 1
+_PREVIEW = 1
 _RECORDING = 2
 
 
@@ -50,9 +52,9 @@ def image_path(url: str) -> str:
     return f"{PREFIX}image/{signed_id('image', url)}"
 
 
-def catalog_track_ref(video_id: str) -> Ref:
-    """A recording known to the catalog but not in the collection (a Radio preview)."""
-    return Ref("catalog_track", opaque(_SIGNED, video_id))
+def catalog_track_ref(video_id: str, title: str = "", artist: str = "", duration: Optional[float] = None) -> Ref:
+    """A recording the catalog knows by its preview (a search row, a Radio item), outside the collection."""
+    return Ref("catalog_track", opaque(_PREVIEW, video_id, title, artist, duration))
 
 
 def catalog_recording_ref(title: str, artist: str, duration: Optional[float],
@@ -66,16 +68,30 @@ def catalog_recording_ref(title: str, artist: str, duration: Optional[float],
     return Ref("catalog_track", opaque(_RECORDING, title, artist, duration, clean))
 
 
+def _seconds(value: object) -> bool:
+    return value is None or (isinstance(value, (int, float)) and not isinstance(value, bool))
+
+
 def catalog_track_source(ident: str) -> Optional[dict]:
-    """What a catalog_track id names: ``{"video_id": …}`` or ``{"title", "artist", "duration", "evidence"}``."""
+    """What a catalog_track id names: ``{"title", "artist", "duration"}`` and either
+    ``"video_id"`` (a preview) or ``"evidence"`` (a described recording); None otherwise.
+
+    Nothing in it is signed: a video id only ever plays that video, and a
+    description is matched like a search, so a client gains nothing by writing one.
+    """
     try:
         parts = unpack(ident)
     except ValueError:
         return None
-    if len(parts) == 2 and parts[0] == _SIGNED and isinstance(parts[1], str):
-        return {"video_id": parts[1]}
-    if (len(parts) == 5 and parts[0] == _RECORDING and isinstance(parts[1], str) and isinstance(parts[2], str)
-            and (parts[3] is None or isinstance(parts[3], (int, float))) and isinstance(parts[4], dict)):
-        return {"title": parts[1], "artist": parts[2], "duration": parts[3],
-                "evidence": {str(k): str(v) for k, v in parts[4].items()}}
+    if len(parts) != 5:
+        return None
+    if parts[0] == _PREVIEW:
+        _, video_id, title, artist, duration = parts
+        if all(isinstance(text, str) for text in (video_id, title, artist)) and _seconds(duration):
+            return {"video_id": video_id, "title": title, "artist": artist, "duration": duration}
+    elif parts[0] == _RECORDING:
+        _, title, artist, duration, evidence = parts
+        if isinstance(title, str) and isinstance(artist, str) and _seconds(duration) and isinstance(evidence, dict):
+            return {"title": title, "artist": artist, "duration": duration,
+                    "evidence": {str(k): str(v) for k, v in evidence.items()}}
     return None

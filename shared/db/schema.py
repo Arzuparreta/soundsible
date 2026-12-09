@@ -471,6 +471,20 @@ class SchemaMixin:
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        # What a command answered, by its idempotency key (`shared/commands/`):
+        # a retried command gets the first answer instead of running twice.
+        # `status` is NULL while the first attempt is still running.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS command_receipts (
+                user_id TEXT NOT NULL,
+                idempotency_key TEXT NOT NULL,
+                fingerprint TEXT NOT NULL,
+                status INTEGER,
+                body TEXT,
+                created_at REAL NOT NULL,
+                PRIMARY KEY (user_id, idempotency_key)
+            )
+        """)
 
     @staticmethod
     def _create_subsonic_credentials_table(conn):

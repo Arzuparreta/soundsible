@@ -481,6 +481,12 @@ class Collection:
         with self.db._get_connection() as conn:
             return item_for_keys(conn, keys)
 
+    def files_of(self, item_id):
+        """The library files that hold ``item_id``, oldest binding first."""
+        with self.db._get_connection() as conn:
+            return [file_id for (file_id,) in conn.execute(
+                'SELECT file_id FROM collection_files WHERE item_id=? ORDER BY rowid', (item_id,))]
+
     def keys_of(self, item_id):
         """Every identity key the collection holds for ``item_id`` (``yt:…``, ``isrc:…``)."""
         with self.db._get_connection() as conn:

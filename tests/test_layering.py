@@ -190,10 +190,14 @@ def test_the_blueprint_guard_allows_one_blueprints_own_files():
 
 
 #: Page builders (`shared/pages/` and each product's `pages/`) compose Pages
-#: from services. Transport calls them; they never call transport, and no
-#: service calls them.
+#: from services, and command handlers (`shared/commands/` and each product's
+#: `commands.py`) carry out Commands with them. Transport calls both; they
+#: never call transport, and no service calls them.
 PAGE_PACKAGES = ("shared.pages", "shared.main.pages", "shared.classic.pages")
-#: Who may import a page package: transport, and the product registration that installs builders.
+COMMAND_PACKAGES = ("shared.commands", "shared.main.commands", "shared.classic.commands")
+#: What a command handler may take from the pages layer: the shapes, not the builders.
+PAGE_MODEL = "shared.pages"
+#: Who may import either: transport, and the product registration that installs them.
 PAGE_CALLERS = ("shared/api/", "shared/main/routes/", "shared/classic/routes/")
 PAGE_REGISTRARS = {"shared/main/__init__.py", "shared/classic/__init__.py"}
 
@@ -207,13 +211,16 @@ def _page_layer_imports(rel: str, source: str) -> list[str]:
     offenders = []
     for line, module, name, _ in _imports(rel, ast.parse(source)):
         full = f"{module}.{name}" if name else module
-        if _in(module_of_file, PAGE_PACKAGES):
+        if _in(module_of_file, PAGE_PACKAGES + COMMAND_PACKAGES):
             if _in(module, ("flask",)) or _is_api_package(module, name) or _in(full, ROUTE_PACKAGES) \
                     or _in(module, ROUTE_PACKAGES):
                 offenders.append(f"{rel}:{line} imports {full}")
+            elif _in(module_of_file, COMMAND_PACKAGES) and _in(full, PAGE_PACKAGES) \
+                    and not (full == PAGE_MODEL or module == PAGE_MODEL):
+                offenders.append(f"{rel}:{line} imports {full}")
         elif rel.startswith(PAGE_CALLERS) or rel in PAGE_REGISTRARS:
             continue
-        elif _in(module, PAGE_PACKAGES) or _in(full, PAGE_PACKAGES):
+        elif _in(module, PAGE_PACKAGES + COMMAND_PACKAGES) or _in(full, PAGE_PACKAGES + COMMAND_PACKAGES):
             offenders.append(f"{rel}:{line} imports {full}")
     return offenders
 
@@ -233,6 +240,15 @@ def test_pages_import_services_and_only_transport_imports_pages():
     ("shared/pages/__init__.py", "from shared.api.v1 import pages"),
     ("shared/main/catalog_profiles.py", "from shared.main.pages import cards"),
     ("shared/collection.py", "from shared import pages"),
+    ("shared/main/commands.py", "from flask import request"),
+    ("shared/main/commands.py", "from shared.main.pages import cards"),
+    ("shared/commands/__init__.py", "from shared.api.v1 import commands"),
+    ("shared/main/saved_songs.py", "from shared import commands"),
+    ("shared/main/playlists.py", "from shared.main.commands import register"),
 ])
 def test_the_page_guard_sees_every_spelling(rel, source):
     assert _page_layer_imports(rel, source)
+
+
+def test_a_command_handler_may_build_with_the_page_model():
+    assert _page_layer_imports("shared/main/commands.py", "from shared import commands, pages") == []

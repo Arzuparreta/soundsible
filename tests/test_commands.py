@@ -1,0 +1,467 @@
+"""The commands channel (E8): verbs on Refs, sent once with an idempotency key.
+
+Every successful answer goes through the `contract` fixture (tests/conftest.py)
+and is validated against `commands.CommandResult`. The handlers run against a
+real account library; only the network (the catalog, feeds, the planner's
+sources) is replaced.
+"""
+
+import hashlib
+import time
+import uuid
+
+import pytest
+
+from shared import commands, media_paths
+from shared.api import app as api_app
+from shared.commands import receipts
+from shared.database import instance_db
+from shared.hardening import _rate_limiter
+from shared.main import commands as main_commands
+from shared.main import refs as main_refs
+from shared.main.pages import cards
+from shared.models import PLAYLIST_IDS, LibraryMetadata, Track
+from shared.multiuser_migration import ensure_multiuser_layout
+from shared.refs import Ref
+from shared.user_context import user_context
+from shared.user_cores import get_favourites_manager, get_user_core, reset_user_cores
+
+VIDEO = "dQw4w9WgXcQ"
+FEED = "https://feeds.example.com/show.xml"
+EPISODE = "https://cdn.example.com/episode-1.mp3"
+
+
+@pytest.fixture
+def client():
+    _rate_limiter._events.clear()
+    reset_user_cores()
+    yield api_app.test_client()
+    _rate_limiter._events.clear()
+
+
+def _send(client, verb, body, key=None, **headers):
+    return client.post(f"/api/v1/commands/{verb}", json=body,
+                       headers={receipts.HEADER: key or uuid.uuid4().hex, **headers})
+
+
+def _track(track_id, title):
+    return Track(id=track_id, title=title, artist="Artist", album="Album", duration=200, file_hash=track_id,
+                 original_filename=f"{track_id}.m4a", file_size=10, bitrate=128, format="m4a")
+
+
+def _seed(**metadata):
+    metadata = {"tracks": [], "playlists": {}, **metadata}
+    user_id = ensure_multiuser_layout()["user_id"]
+    with user_context(user_id):
+        library = get_user_core(user_id).library
+        library.metadata = LibraryMetadata(version=1, settings={}, **metadata)
+        assert library._save_metadata() is True
+    return user_id
+
+
+def _preview(title="Song", artist="Artist", duration=200):
+    return str(media_paths.catalog_track_ref(VIDEO, title, artist, duration))
+
+
+def _counting(monkeypatch, verb="save", kind="item", answers=None):
+    """Replace ``verb`` on ``kind`` with a handler that counts its runs and answers from ``answers``."""
+    calls = []
+
+    def handler(ref, args):
+        calls.append(ref)
+        answer = (answers or [])[len(calls) - 1] if answers and len(calls) <= len(answers) else None
+        if isinstance(answer, BaseException):
+            raise answer
+        return commands.result("done")
+
+    monkeypatch.setitem(commands._handlers, (verb, kind), handler)
+    return calls
+
+
+# --- The transport ----------------------------------------------------------------
+
+
+def test_a_command_without_an_idempotency_key_is_refused(client):
+    for headers in ({}, {receipts.HEADER: "short"}, {receipts.HEADER: "has spaces in it"}):
+        answer = client.post("/api/v1/commands/save", json={"ref": "item:a"}, headers=headers)
+        assert answer.status_code == 400 and answer.get_json()["code"] == "idempotency_key_required"
+
+
+def test_an_unknown_verb_is_a_404(client):
+    answer = _send(client, "delete_everything", {"ref": "item:a"})
+    assert answer.status_code == 404 and answer.get_json()["code"] == "unknown_command"
+
+
+@pytest.mark.parametrize("body", [
+    {"ref": "nothing:a"}, {"ref": "item:"}, {}, {"ref": "item:a", "playlist": 3},
+    {"ref": "item:a", "intent": "dj"}, {"ref": "item:a", "limit": 0}, {"ref": "item:a", "limit": True},
+    {"ref": "item:a", "exclude": ["item:b"] * 201}, {"ref": "item:a", "exclude": ["bad"]},
+])
+def test_a_malformed_command_is_refused_before_anything_runs(client, monkeypatch, body):
+    calls = _counting(monkeypatch, "plan")
+    answer = _send(client, "plan", body)
+    assert answer.status_code == 400 and answer.get_json()["code"] == "invalid_command"
+    assert calls == []
+
+
+def test_a_verb_that_does_not_apply_to_the_kind_says_so(client):
+    answer = _send(client, "subscribe", {"ref": "item:a"})
+    assert answer.status_code == 422 and answer.get_json()["code"] == "command_not_applicable"
+
+
+def test_a_retry_gets_the_first_answer_without_running_again(client, monkeypatch):
+    calls = _counting(monkeypatch)
+    first = _send(client, "save", {"ref": "item:a"}, key="retry-key-1")
+    again = _send(client, "save", {"ref": "item:a"}, key="retry-key-1")
+
+    assert first.status_code == again.status_code == 200 and len(calls) == 1
+    assert again.get_json() == first.get_json() == {
+        "verb": "save", "ref": "item:a", "status": "done", "item": None, "plan": None}
+    assert again.headers["Idempotent-Replayed"] == "true" and "Idempotent-Replayed" not in first.headers
+    assert first.headers["Cache-Control"] == "no-store"
+
+
+def test_a_refusal_is_replayed_too(client):
+    first = _send(client, "subscribe", {"ref": "item:a"}, key="refusal-key")
+    again = _send(client, "subscribe", {"ref": "item:a"}, key="refusal-key")
+    assert first.status_code == again.status_code == 422 and again.headers["Idempotent-Replayed"] == "true"
+
+
+def test_a_key_used_for_another_command_is_refused(client, monkeypatch):
+    calls = _counting(monkeypatch)
+    _send(client, "save", {"ref": "item:a"}, key="reused-key-1")
+    answer = _send(client, "save", {"ref": "item:b"}, key="reused-key-1")
+    assert answer.status_code == 409 and answer.get_json()["code"] == "idempotency_key_reused"
+    assert len(calls) == 1
+
+
+def test_a_retry_while_the_first_attempt_runs_is_told_so(client, monkeypatch):
+    seen = []
+
+    def handler(ref, args):
+        seen.append(_send(client, "save", {"ref": "item:a"}, key="running-key"))
+        return commands.result("done")
+
+    monkeypatch.setitem(commands._handlers, ("save", "item"), handler)
+    assert _send(client, "save", {"ref": "item:a"}, key="running-key").status_code == 200
+    assert seen[0].status_code == 409 and seen[0].get_json()["code"] == "command_in_progress"
+
+
+@pytest.mark.parametrize("failure", [commands.CommandError("Upstream down", 502, "download_failed"),
+                                     RuntimeError("boom")])
+def test_a_server_failure_is_not_kept_so_the_key_can_run_again(client, monkeypatch, failure):
+    calls = _counting(monkeypatch, answers=[failure])
+    assert _send(client, "save", {"ref": "item:a"}, key="failing-key").status_code >= 500
+    again = _send(client, "save", {"ref": "item:a"}, key="failing-key")
+    assert again.status_code == 200 and "Idempotent-Replayed" not in again.headers and len(calls) == 2
+
+
+def test_receipts_are_forgotten_after_a_day_and_unfinished_attempts_after_ten_minutes():
+    db = instance_db()
+    now = time.time()
+    assert db.claim_command_receipt("u", "key-1", "print", now - receipts.KEEP_SEC, 0) is None
+    assert db.claim_command_receipt("u", "key-1", "print", 0, 0) == ("print", None, None)
+    # The attempt never settled: past the abandon window the key is free again.
+    assert db.claim_command_receipt("u", "key-1", "print", 0, now + 1) is None
+    db.settle_command_receipt("u", "key-1", 200, "{}")
+    assert db.claim_command_receipt("u", "key-1", "print", 0, now + 1) == ("print", 200, "{}")
+    assert db.claim_command_receipt("u", "key-1", "print", now + 1, 0) is None
+    # Keys belong to an account.
+    assert db.claim_command_receipt("v", "key-1", "print", 0, 0) is None
+
+
+def _token(user_id, scopes):
+    raw = uuid.uuid4().hex
+    instance_db().create_auth_token(str(uuid.uuid4()), hashlib.sha256(raw.encode()).hexdigest(), name="test",
+                                    kind="agent", scopes=list(scopes), user_id=user_id)
+    return raw
+
+
+@pytest.mark.parametrize("scopes, verb, allowed", [
+    (("library:read",), "save", False),
+    (("library:write",), "save", True),
+    (("library:write",), "download", False),
+    (("download:add",), "download", True),
+    (("library:read",), "plan", True),
+])
+def test_each_verb_asks_for_its_own_scope(client, monkeypatch, scopes, verb, allowed):
+    calls = _counting(monkeypatch, verb)
+    token = _token(_seed(), scopes)
+    answer = _send(client, verb, {"ref": "item:a"}, Authorization=f"Bearer {token}")
+    assert (answer.status_code == 200) is allowed and len(calls) == int(allowed)
+    assert allowed or answer.status_code == 403
+
+
+# --- The vocabulary ---------------------------------------------------------------
+
+
+def test_the_verbs_and_scopes_are_the_contracts():
+    from scripts.contract.schema import registry
+
+    assert set(registry().definition("commands.CommandVerb")[1]["enum"]) == set(commands.VERBS) == set(commands.SCOPES)
+
+
+def test_every_action_is_carried_out_by_the_device_or_by_a_command():
+    from scripts.contract.schema import registry
+
+    actions = set(registry().definition("pages.Action")[1]["enum"])
+    assert actions == commands.DEVICE_ACTIONS | set(commands.ACTION_COMMANDS)
+    assert not commands.DEVICE_ACTIONS & set(commands.ACTION_COMMANDS)
+    assert set(commands.ACTION_COMMANDS.values()) <= set(commands.VERBS)
+
+
+@pytest.mark.parametrize("offered, kind", [
+    (cards.OWNED_SONG, "item"), (cards.CATALOG_SONG, "catalog_track"), (cards.ARTIST, "catalog_artist"),
+    (cards.ALBUM, "catalog_album"), (cards.PLAYLIST, "playlist"), (cards.EPISODE, "episode"),
+    (("subscribe", "unsubscribe"), "show"),
+])
+def test_every_action_a_card_offers_has_a_command_for_its_kind(offered, kind):
+    for action in offered:
+        assert action in commands.DEVICE_ACTIONS or kind in commands.kinds(commands.ACTION_COMMANDS[action]), action
+
+
+# --- Songs -------------------------------------------------------------------------
+
+
+def _holds(user_id, keys, *, favourite=False):
+    with user_context(user_id):
+        manager = get_favourites_manager()
+        return manager.is_favourite_keys(keys) if favourite else manager.is_saved_keys(keys)
+
+
+def test_a_catalog_song_is_saved_once_and_unsaved_once(client):
+    user = _seed()
+    ref = _preview()
+    saved = _send(client, "save", {"ref": ref}).get_json()
+    assert saved["status"] == "done" and Ref.parse(saved["item"]).kind == "item"
+    assert _holds(user, [f"yt:{VIDEO}"])
+    assert _send(client, "save", {"ref": ref}).get_json()["status"] == "unchanged"
+
+    assert _send(client, "unsave", {"ref": ref}).get_json() == {
+        "verb": "unsave", "ref": ref, "status": "done", "item": None, "plan": None}
+    assert not _holds(user, [f"yt:{VIDEO}"])
+    assert _send(client, "unsave", {"ref": ref}).get_json()["status"] == "unchanged"
+
+
+def test_a_described_song_is_saved_by_its_identifiers_and_favourited(client, monkeypatch):
+    resolving = []
+    monkeypatch.setattr("shared.main.saved_songs.schedule_resolve", resolving.append)
+    user = _seed()
+    ref = str(media_paths.catalog_recording_ref("Song", "Artist", 200, {"isrc": "gbx1", "deezer_id": "12"}))
+
+    answer = _send(client, "favourite", {"ref": ref}).get_json()
+    assert answer["status"] == "done" and answer["item"]
+    assert _holds(user, ["isrc:GBX1"], favourite=True)
+    assert resolving and resolving[0]["keys"] == ["deezer:12", "isrc:GBX1"]
+    assert _send(client, "favourite", {"ref": ref}).get_json()["status"] == "unchanged"
+    assert _send(client, "unfavourite", {"ref": ref}).get_json()["status"] == "done"
+    # Unmarking keeps the song saved.
+    assert _holds(user, ["isrc:GBX1"]) and not _holds(user, ["isrc:GBX1"], favourite=True)
+
+
+def test_a_catalog_song_with_no_identity_cannot_be_saved(client):
+    _seed()
+    ref = str(media_paths.catalog_recording_ref("Song", "Artist", None, {}))
+    answer = _send(client, "save", {"ref": ref})
+    assert answer.status_code == 422 and answer.get_json()["code"] == "command_not_applicable"
+
+
+def test_a_song_is_added_to_a_playlist_named_by_its_ref(client):
+    _seed(tracks=[_track("a", "First")], playlists={"Road": []})
+    playlist = client.get("/api/library").get_json()["settings"][PLAYLIST_IDS]["Road"]
+
+    answer = _send(client, "add_to_playlist", {"ref": _preview(), "playlist": f"playlist:{playlist}"}).get_json()
+    assert answer["status"] == "done"
+    held = client.get("/api/library").get_json()["playlists"]["Road"]
+    assert held == [Ref.parse(answer["item"]).id]
+
+    missing = _send(client, "add_to_playlist", {"ref": "item:a", "playlist": "playlist:nope"})
+    assert missing.status_code == 404 and missing.get_json()["code"] == "unknown_ref"
+    no_playlist = _send(client, "add_to_playlist", {"ref": "item:a"})
+    assert no_playlist.status_code == 400
+
+
+@pytest.mark.parametrize("answer, status, expected", [
+    ({"status": "queued", "queue_id": "q1"}, 200, (200, "queued")),
+    ({"status": "needs_review", "candidates": []}, 200, (200, "needs_review")),
+    ({"status": "failed", "reason": "not_found"}, 404, (404, "recording_not_found")),
+    ({"status": "failed", "reason": "search_error"}, 502, (502, "download_failed")),
+])
+def test_a_catalog_song_download_asks_for_the_audio_it_names(client, monkeypatch, answer, status, expected):
+    asked = []
+    monkeypatch.setattr("shared.main.catalog_acquisition.save_recording",
+                        lambda data: asked.append(data) or (answer, status))
+    _seed()
+    sent = _send(client, "download", {"ref": _preview("Song", "Artist", 200)})
+
+    assert asked == [{"title": "Song", "artist": "Artist", "duration": 200, "confirm_video_id": VIDEO,
+                      "identity_keys": [f"yt:{VIDEO}"]}]
+    body = sent.get_json()
+    assert sent.status_code == expected[0] and (body.get("status") or body.get("code")) == expected[1]
+
+
+def test_a_described_song_download_carries_only_its_identifiers(client, monkeypatch):
+    asked = []
+    monkeypatch.setattr("shared.main.catalog_acquisition.save_recording",
+                        lambda data: asked.append(data) or ({"status": "queued"}, 200))
+    _seed()
+    ref = str(media_paths.catalog_recording_ref("Song", "Artist", None, {"isrc": "GBX1"}))
+    assert _send(client, "download", {"ref": ref}).get_json()["status"] == "queued"
+    assert asked == [{"title": "Song", "artist": "Artist", "duration": None, "external_ids": {"isrc": "GBX1"}}]
+
+
+def test_a_downloaded_item_is_not_downloaded_again(client):
+    _seed(tracks=[_track("a", "First")])
+    assert _send(client, "download", {"ref": "item:a"}).get_json()["status"] == "unchanged"
+
+
+def test_a_saved_song_downloads_from_its_video_as_itself(client, monkeypatch):
+    queued = []
+    monkeypatch.setattr("shared.download_pump.enqueue",
+                        lambda items, user_id: queued.extend(items) or ([{"index": 0}], []))
+    _seed()
+    item = Ref.parse(_send(client, "save", {"ref": _preview()}).get_json()["item"])
+
+    assert _send(client, "download", {"ref": str(item)}).get_json()["status"] == "queued"
+    assert queued[0]["video_id"] == VIDEO and queued[0]["identity_keys"][:2] == [f"item:{item.id}", f"yt:{VIDEO}"]
+
+
+# --- Plans ----------------------------------------------------------------------------
+
+
+def _plan(intent, items):
+    """A `dj.ListeningPlanResponse` holding ``items``, as `music_plan.build_music_plan` answers."""
+    return {
+        "v": 1, "plan_id": "plan-1", "intent": intent, "profile": "balanced", "seed_identity": VIDEO,
+        "degraded": False, "pool_counts": {"local": 0, "related": 4, "discovery": 0}, "generated_at": 1765238400.0,
+        "items": [{"id": f"song-{index}", "source": "preview", "source_pool": "related",
+                   "recommendation_identity": f"song-{index}", "recommendation_source": intent, **item}
+                  for index, item in enumerate(items)],
+    }
+
+
+def test_a_plan_seeds_from_the_ref_and_gives_every_song_its_playable(client, monkeypatch):
+    built = []
+
+    def build(data):
+        built.append(data)
+        return _plan(data["intent"], [
+            {"track_id": "a", "title": "Owned", "artist": "A"},
+            {"youtube_id": VIDEO, "title": "Preview", "artist": "B", "duration": 180},
+            {"title": "Described", "artist": "C", "external_ids": {"isrc": "GBX2", "spotify": "s"}},
+            {"title": "", "artist": ""},
+        ]), 200
+
+    monkeypatch.setitem(commands._handlers, ("plan", "catalog_track"), main_commands._planner(build))
+    _seed()
+    owned = str(Ref("item", "a"))
+    other = str(media_paths.catalog_recording_ref("Other", "D", None, {"deezer_id": "77"}))
+
+    answer = _send(client, "plan", {"ref": _preview("Seed", "Artist", 200), "exclude": [owned, other],
+                                    "limit": 5}).get_json()
+
+    assert built[0]["seed"] == {"title": "Seed", "artist": "Artist", "duration": 200, "youtube_id": VIDEO}
+    assert built[0]["intent"] == "radio" and built[0]["limit"] == 5
+    assert set(built[0]["exclude"]) >= {VIDEO, "a", "music:deezer:77"}
+    items = answer["plan"]["items"]
+    assert items[0]["playable"]["media"] == media_paths.audio_path("item:a")
+    assert Ref.parse(items[1]["playable"]["ref"]) == media_paths.catalog_track_ref(VIDEO, "Preview", "B", 180)
+    described = media_paths.catalog_track_source(Ref.parse(items[2]["playable"]["ref"]).id)
+    assert described["evidence"] == {"isrc": "GBX2"}
+    assert "playable" not in items[3]
+
+
+def test_a_plan_that_fails_says_why(client, monkeypatch):
+    monkeypatch.setitem(commands._handlers, ("plan", "catalog_track"),
+                        main_commands._planner(lambda data: ({"error": "seed is required"}, 400)))
+    _seed()
+    answer = _send(client, "plan", {"ref": _preview()})
+    assert answer.status_code == 400 and answer.get_json()["code"] == "plan_failed"
+
+
+# --- Artists, albums and shows ----------------------------------------------------------
+
+
+def test_artists_and_albums_are_bookmarked_where_the_web_would_open_them(client):
+    from shared.main import saved_entities
+
+    user = _seed()
+    artist = str(main_refs.catalog_artist_ref("Sigur Rós", "123"))
+    album = str(main_refs.catalog_album_ref("Ágætis byrjun", "Sigur Rós", "456"))
+
+    assert _send(client, "save", {"ref": artist}).get_json()["status"] == "done"
+    assert _send(client, "save", {"ref": album}).get_json()["status"] == "done"
+    assert _send(client, "save", {"ref": artist}).get_json()["status"] == "unchanged"
+    with user_context(user):
+        held = {entry["kind"]: entry for entry in saved_entities.get_entries()}
+    assert held["artist"]["destination"] == "/artist/Sigur%20R%C3%B3s?view=discover&deezer_id=123"
+    assert held["album"]["destination"] == (
+        "/album/%C3%81g%C3%A6tis%20byrjun?artist=Sigur+R%C3%B3s&view=discover&deezer_id=456")
+    assert held["artist"]["keys"] == ["artist:deezer:123"]
+
+    assert _send(client, "unsave", {"ref": artist}).get_json()["status"] == "done"
+    assert _send(client, "unsave", {"ref": artist}).get_json()["status"] == "unchanged"
+
+
+def test_an_album_download_reads_the_album_the_ref_names(client, monkeypatch):
+    asked = []
+    monkeypatch.setattr("shared.main.catalog_acquisition.download_album",
+                        lambda deezer_id, user_id: asked.append(deezer_id) or {"id": "job"})
+    monkeypatch.setattr("shared.main.catalog_profiles.album_profile",
+                        lambda *args: ({"deezer_id": "999"}, False))
+    _seed()
+    named = str(main_refs.catalog_album_ref("Album", "Artist", "456"))
+    unnamed = str(main_refs.catalog_album_ref("Album", "Artist"))
+    assert _send(client, "download", {"ref": named}).get_json()["status"] == "queued"
+    assert _send(client, "download", {"ref": unnamed}).get_json()["status"] == "queued"
+    assert asked == ["456", "999"]
+
+
+def test_a_show_is_followed_once(client, monkeypatch):
+    from shared.main import podcast_subscriptions
+
+    followed = []
+
+    monkeypatch.setattr(podcast_subscriptions, "subscribe",
+                        lambda rss_url, **_: followed.append(rss_url) or {"id": "p1", "rss_url": rss_url})
+    _seed()
+    show = str(main_refs.show_ref(FEED))
+    assert _send(client, "subscribe", {"ref": show}).get_json()["status"] == "done"
+    assert followed == [FEED]
+    assert _send(client, "unsubscribe", {"ref": show}).get_json()["status"] == "unchanged"
+
+
+def test_a_followed_show_is_not_followed_again_and_is_unfollowed(client):
+    _seed(podcast_subscriptions=[{"id": "p1", "title": "The Show", "author": "Host", "rss_url": FEED}])
+    show = str(main_refs.show_ref(FEED))
+    assert _send(client, "subscribe", {"ref": show}).get_json()["status"] == "unchanged"
+    assert _send(client, "unsubscribe", {"ref": show}).get_json()["status"] == "done"
+    assert client.get("/api/library").get_json().get("podcast_subscriptions", []) == []
+
+
+def test_a_show_or_episode_the_engine_did_not_sign_is_unknown(client):
+    _seed()
+    for verb, ref in (("subscribe", "show:forged"), ("download", "episode:forged")):
+        answer = _send(client, verb, {"ref": ref})
+        assert answer.status_code == 404 and answer.get_json()["code"] == "unknown_ref"
+
+
+def test_an_episode_download_is_described_by_its_feed(client, monkeypatch):
+    from shared.main import podcast_rss
+
+    queued = []
+    monkeypatch.setattr("shared.download_pump.enqueue",
+                        lambda items, user_id: queued.extend(items) or ([{"index": 0}], []))
+    monkeypatch.setattr(podcast_rss, "fetch_feed_body", lambda url: podcast_rss.FeedPage(b"<rss/>", None))
+    monkeypatch.setattr(podcast_rss, "parse_feed", lambda xml, url: (
+        {"title": "The Show", "image_url": "https://img.example.com/show.jpg"},
+        [{"guid": "g1", "title": "Episode One", "enclosure_url": EPISODE, "duration_sec": 600, "image": ""}]))
+    _seed()
+
+    answer = _send(client, "download", {"ref": str(main_refs.episode_ref(EPISODE, FEED))})
+    assert answer.get_json()["status"] == "queued"
+    assert queued == [{
+        "source_type": "podcast_enclosure", "enclosure_url": EPISODE, "guid": "g1", "title": "Episode One",
+        "show_title": "The Show", "thumbnail_url": "https://img.example.com/show.jpg", "duration_sec": 600,
+        "podcast_feed_id": "", "podcast_rss_url": FEED,
+    }]

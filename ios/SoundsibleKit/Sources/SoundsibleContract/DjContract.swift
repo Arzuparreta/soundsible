@@ -544,8 +544,10 @@ public struct ListeningPlanItem: Codable, Equatable, Sendable {
     public var loudnessLufs: Double?
     public var loudnessPeakDbtp: Double?
     public var resolutionCandidates: Int?
+    /// What plays it through the media channel; set by the plan command (contract v1).
+    public var playable: Playable?
 
-    public init(itemId: String? = nil, id: String, trackId: String? = nil, youtubeId: String? = nil, discoveryYoutubeId: String? = nil, playbackSourceKind: String? = nil, canonicalIdentity: String? = nil, title: String, artist: String, artistIsChannel: Bool? = nil, artistMetadataExplicit: Bool? = nil, artists: [String]? = nil, deezerArtistId: String? = nil, deezerAlbumId: String? = nil, sourceTitle: String? = nil, sourceArtist: String? = nil, album: String? = nil, duration: Double? = nil, cover: String? = nil, source: Source, sourcePool: SourcePool, reason: String? = nil, reasonCode: String? = nil, recommendationIdentity: String, recommendationSource: ListeningPlanIntent, score: Double? = nil, externalIds: [String: JSONValue?]? = nil, transition: DjTransitionPlan? = nil, analysis: DjAnalysis? = nil, requestId: String? = nil, kind: Kind? = nil, label: String? = nil, sourceSetId: String? = nil, sourceSetLabel: String? = nil, lineage: [String]? = nil, sourceWeight: Double? = nil, semanticScore: Double? = nil, routeKind: DjRouteKind? = nil, semanticBasis: String? = nil, personalScore: Double? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, resolutionCandidates: Int? = nil) {
+    public init(itemId: String? = nil, id: String, trackId: String? = nil, youtubeId: String? = nil, discoveryYoutubeId: String? = nil, playbackSourceKind: String? = nil, canonicalIdentity: String? = nil, title: String, artist: String, artistIsChannel: Bool? = nil, artistMetadataExplicit: Bool? = nil, artists: [String]? = nil, deezerArtistId: String? = nil, deezerAlbumId: String? = nil, sourceTitle: String? = nil, sourceArtist: String? = nil, album: String? = nil, duration: Double? = nil, cover: String? = nil, source: Source, sourcePool: SourcePool, reason: String? = nil, reasonCode: String? = nil, recommendationIdentity: String, recommendationSource: ListeningPlanIntent, score: Double? = nil, externalIds: [String: JSONValue?]? = nil, transition: DjTransitionPlan? = nil, analysis: DjAnalysis? = nil, requestId: String? = nil, kind: Kind? = nil, label: String? = nil, sourceSetId: String? = nil, sourceSetLabel: String? = nil, lineage: [String]? = nil, sourceWeight: Double? = nil, semanticScore: Double? = nil, routeKind: DjRouteKind? = nil, semanticBasis: String? = nil, personalScore: Double? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, resolutionCandidates: Int? = nil, playable: Playable? = nil) {
         self.itemId = itemId
         self.id = id
         self.trackId = trackId
@@ -589,6 +591,7 @@ public struct ListeningPlanItem: Codable, Equatable, Sendable {
         self.loudnessLufs = loudnessLufs
         self.loudnessPeakDbtp = loudnessPeakDbtp
         self.resolutionCandidates = resolutionCandidates
+        self.playable = playable
     }
 
     enum CodingKeys: String, CodingKey {
@@ -635,6 +638,7 @@ public struct ListeningPlanItem: Codable, Equatable, Sendable {
         case loudnessLufs = "loudness_lufs"
         case loudnessPeakDbtp = "loudness_peak_dbtp"
         case resolutionCandidates = "resolution_candidates"
+        case playable
     }
 
     public enum Source: Codable, Equatable, Hashable, Sendable {
@@ -1278,8 +1282,10 @@ public struct DjRouteItem: Codable, Equatable, Sendable {
     public var loudnessLufs: Double?
     public var loudnessPeakDbtp: Double?
     public var resolutionCandidates: Int?
+    /// What plays it through the media channel; set by the plan command (contract v1).
+    public var playable: Playable?
 
-    public init(itemId: String? = nil, id: String, trackId: String? = nil, youtubeId: String? = nil, discoveryYoutubeId: String? = nil, playbackSourceKind: String? = nil, canonicalIdentity: String? = nil, title: String, artist: String, artistIsChannel: Bool? = nil, artistMetadataExplicit: Bool? = nil, artists: [String]? = nil, deezerArtistId: String? = nil, deezerAlbumId: String? = nil, sourceTitle: String? = nil, sourceArtist: String? = nil, album: String? = nil, duration: Double? = nil, cover: String? = nil, source: Source, sourcePool: SourcePool, reason: String? = nil, reasonCode: String? = nil, recommendationIdentity: String, recommendationSource: ListeningPlanIntent, score: Double? = nil, externalIds: [String: JSONValue?]? = nil, transition: DjTransitionPlan, analysis: DjAnalysis, requestId: String? = nil, kind: Kind? = nil, label: String? = nil, sourceSetId: String? = nil, sourceSetLabel: String? = nil, lineage: [String]? = nil, sourceWeight: Double? = nil, semanticScore: Double? = nil, routeKind: DjRouteKind? = nil, semanticBasis: String? = nil, personalScore: Double? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, resolutionCandidates: Int? = nil) {
+    public init(itemId: String? = nil, id: String, trackId: String? = nil, youtubeId: String? = nil, discoveryYoutubeId: String? = nil, playbackSourceKind: String? = nil, canonicalIdentity: String? = nil, title: String, artist: String, artistIsChannel: Bool? = nil, artistMetadataExplicit: Bool? = nil, artists: [String]? = nil, deezerArtistId: String? = nil, deezerAlbumId: String? = nil, sourceTitle: String? = nil, sourceArtist: String? = nil, album: String? = nil, duration: Double? = nil, cover: String? = nil, source: Source, sourcePool: SourcePool, reason: String? = nil, reasonCode: String? = nil, recommendationIdentity: String, recommendationSource: ListeningPlanIntent, score: Double? = nil, externalIds: [String: JSONValue?]? = nil, transition: DjTransitionPlan, analysis: DjAnalysis, requestId: String? = nil, kind: Kind? = nil, label: String? = nil, sourceSetId: String? = nil, sourceSetLabel: String? = nil, lineage: [String]? = nil, sourceWeight: Double? = nil, semanticScore: Double? = nil, routeKind: DjRouteKind? = nil, semanticBasis: String? = nil, personalScore: Double? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, resolutionCandidates: Int? = nil, playable: Playable? = nil) {
         self.itemId = itemId
         self.id = id
         self.trackId = trackId
@@ -1323,6 +1329,7 @@ public struct DjRouteItem: Codable, Equatable, Sendable {
         self.loudnessLufs = loudnessLufs
         self.loudnessPeakDbtp = loudnessPeakDbtp
         self.resolutionCandidates = resolutionCandidates
+        self.playable = playable
     }
 
     enum CodingKeys: String, CodingKey {
@@ -1369,6 +1376,7 @@ public struct DjRouteItem: Codable, Equatable, Sendable {
         case loudnessLufs = "loudness_lufs"
         case loudnessPeakDbtp = "loudness_peak_dbtp"
         case resolutionCandidates = "resolution_candidates"
+        case playable
     }
 
     public enum Source: Codable, Equatable, Hashable, Sendable {
@@ -1712,11 +1720,13 @@ public struct DjPlacementItem: Codable, Equatable, Sendable {
     public var loudnessLufs: Double?
     public var loudnessPeakDbtp: Double?
     public var resolutionCandidates: Int?
+    /// What plays it through the media channel; set by the plan command (contract v1).
+    public var playable: Playable?
     public var ownerQueueId: String?
     /// A collection placement names the occurrence each item becomes.
     public var queueId: String?
 
-    public init(itemId: String? = nil, id: String, trackId: String? = nil, youtubeId: String? = nil, discoveryYoutubeId: String? = nil, playbackSourceKind: String? = nil, canonicalIdentity: String? = nil, title: String, artist: String, artistIsChannel: Bool? = nil, artistMetadataExplicit: Bool? = nil, artists: [String]? = nil, deezerArtistId: String? = nil, deezerAlbumId: String? = nil, sourceTitle: String? = nil, sourceArtist: String? = nil, album: String? = nil, duration: Double? = nil, cover: String? = nil, source: Source, sourcePool: SourcePool, reason: String? = nil, reasonCode: String? = nil, recommendationIdentity: String, recommendationSource: ListeningPlanIntent, score: Double? = nil, externalIds: [String: JSONValue?]? = nil, transition: DjTransitionPlan, analysis: DjAnalysis, requestId: String? = nil, kind: Kind? = nil, label: String? = nil, sourceSetId: String? = nil, sourceSetLabel: String? = nil, lineage: [String]? = nil, sourceWeight: Double? = nil, semanticScore: Double? = nil, routeKind: RouteKind, semanticBasis: String? = nil, personalScore: Double? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, resolutionCandidates: Int? = nil, ownerQueueId: String? = nil, queueId: String? = nil) {
+    public init(itemId: String? = nil, id: String, trackId: String? = nil, youtubeId: String? = nil, discoveryYoutubeId: String? = nil, playbackSourceKind: String? = nil, canonicalIdentity: String? = nil, title: String, artist: String, artistIsChannel: Bool? = nil, artistMetadataExplicit: Bool? = nil, artists: [String]? = nil, deezerArtistId: String? = nil, deezerAlbumId: String? = nil, sourceTitle: String? = nil, sourceArtist: String? = nil, album: String? = nil, duration: Double? = nil, cover: String? = nil, source: Source, sourcePool: SourcePool, reason: String? = nil, reasonCode: String? = nil, recommendationIdentity: String, recommendationSource: ListeningPlanIntent, score: Double? = nil, externalIds: [String: JSONValue?]? = nil, transition: DjTransitionPlan, analysis: DjAnalysis, requestId: String? = nil, kind: Kind? = nil, label: String? = nil, sourceSetId: String? = nil, sourceSetLabel: String? = nil, lineage: [String]? = nil, sourceWeight: Double? = nil, semanticScore: Double? = nil, routeKind: RouteKind, semanticBasis: String? = nil, personalScore: Double? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, resolutionCandidates: Int? = nil, playable: Playable? = nil, ownerQueueId: String? = nil, queueId: String? = nil) {
         self.itemId = itemId
         self.id = id
         self.trackId = trackId
@@ -1760,6 +1770,7 @@ public struct DjPlacementItem: Codable, Equatable, Sendable {
         self.loudnessLufs = loudnessLufs
         self.loudnessPeakDbtp = loudnessPeakDbtp
         self.resolutionCandidates = resolutionCandidates
+        self.playable = playable
         self.ownerQueueId = ownerQueueId
         self.queueId = queueId
     }
@@ -1808,6 +1819,7 @@ public struct DjPlacementItem: Codable, Equatable, Sendable {
         case loudnessLufs = "loudness_lufs"
         case loudnessPeakDbtp = "loudness_peak_dbtp"
         case resolutionCandidates = "resolution_candidates"
+        case playable
         case ownerQueueId = "owner_queue_id"
         case queueId = "queue_id"
     }
@@ -2038,10 +2050,12 @@ public struct DjRepairItem: Codable, Equatable, Sendable {
     public var loudnessLufs: Double?
     public var loudnessPeakDbtp: Double?
     public var resolutionCandidates: Int?
+    /// What plays it through the media channel; set by the plan command (contract v1).
+    public var playable: Playable?
     public var queueId: String?
     public var ownerQueueId: String?
 
-    public init(itemId: String? = nil, id: String, trackId: String? = nil, youtubeId: String? = nil, discoveryYoutubeId: String? = nil, playbackSourceKind: String? = nil, canonicalIdentity: String? = nil, title: String, artist: String, artistIsChannel: Bool? = nil, artistMetadataExplicit: Bool? = nil, artists: [String]? = nil, deezerArtistId: String? = nil, deezerAlbumId: String? = nil, sourceTitle: String? = nil, sourceArtist: String? = nil, album: String? = nil, duration: Double? = nil, cover: String? = nil, source: Source, sourcePool: SourcePool, reason: String? = nil, reasonCode: String? = nil, recommendationIdentity: String, recommendationSource: ListeningPlanIntent, score: Double? = nil, externalIds: [String: JSONValue?]? = nil, transition: DjTransitionPlan, analysis: DjAnalysis, requestId: String? = nil, kind: Kind? = nil, label: String? = nil, sourceSetId: String? = nil, sourceSetLabel: String? = nil, lineage: [String]? = nil, sourceWeight: Double? = nil, semanticScore: Double? = nil, routeKind: DjRouteKind, semanticBasis: String? = nil, personalScore: Double? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, resolutionCandidates: Int? = nil, queueId: String? = nil, ownerQueueId: String? = nil) {
+    public init(itemId: String? = nil, id: String, trackId: String? = nil, youtubeId: String? = nil, discoveryYoutubeId: String? = nil, playbackSourceKind: String? = nil, canonicalIdentity: String? = nil, title: String, artist: String, artistIsChannel: Bool? = nil, artistMetadataExplicit: Bool? = nil, artists: [String]? = nil, deezerArtistId: String? = nil, deezerAlbumId: String? = nil, sourceTitle: String? = nil, sourceArtist: String? = nil, album: String? = nil, duration: Double? = nil, cover: String? = nil, source: Source, sourcePool: SourcePool, reason: String? = nil, reasonCode: String? = nil, recommendationIdentity: String, recommendationSource: ListeningPlanIntent, score: Double? = nil, externalIds: [String: JSONValue?]? = nil, transition: DjTransitionPlan, analysis: DjAnalysis, requestId: String? = nil, kind: Kind? = nil, label: String? = nil, sourceSetId: String? = nil, sourceSetLabel: String? = nil, lineage: [String]? = nil, sourceWeight: Double? = nil, semanticScore: Double? = nil, routeKind: DjRouteKind, semanticBasis: String? = nil, personalScore: Double? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, resolutionCandidates: Int? = nil, playable: Playable? = nil, queueId: String? = nil, ownerQueueId: String? = nil) {
         self.itemId = itemId
         self.id = id
         self.trackId = trackId
@@ -2085,6 +2099,7 @@ public struct DjRepairItem: Codable, Equatable, Sendable {
         self.loudnessLufs = loudnessLufs
         self.loudnessPeakDbtp = loudnessPeakDbtp
         self.resolutionCandidates = resolutionCandidates
+        self.playable = playable
         self.queueId = queueId
         self.ownerQueueId = ownerQueueId
     }
@@ -2133,6 +2148,7 @@ public struct DjRepairItem: Codable, Equatable, Sendable {
         case loudnessLufs = "loudness_lufs"
         case loudnessPeakDbtp = "loudness_peak_dbtp"
         case resolutionCandidates = "resolution_candidates"
+        case playable
         case queueId = "queue_id"
         case ownerQueueId = "owner_queue_id"
     }

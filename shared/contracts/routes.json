@@ -238,6 +238,7 @@
     "PATCH /api/users/<user_id>": {"channel": "commands", "audience": "public", "fate": "keep", "consumers": ["android", "classic", "tv", "web"]},
     "POST /api/users/<user_id>/password": {"channel": "commands", "audience": "public", "fate": "keep", "consumers": ["android", "classic", "tv", "web"]},
     "DELETE /api/users/<user_id>/sessions": {"channel": "commands", "audience": "public", "fate": "keep", "consumers": ["android", "classic", "tv", "web"]},
+    "POST /api/v1/commands/<verb>": {"channel": "commands", "audience": "public", "fate": "keep", "response": "commands.CommandResult", "consumers": []},
     "GET /api/v1/media/<ref>": {"channel": "media", "audience": "public", "fate": "keep", "consumers": []},
     "GET /api/v1/media/<ref>/artwork": {"channel": "media", "audience": "public", "fate": "keep", "consumers": []},
     "GET /api/v1/media/image/<ident>": {"channel": "media", "audience": "public", "fate": "keep", "consumers": []},

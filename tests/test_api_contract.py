@@ -12,6 +12,7 @@ from scripts import api_contract
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "shared/contracts/api/examples"
 DEFINITIONS = {
+    "commands-plan.json": "commands.CommandResult",
     "dj-plan.json": "dj.DjPlanResponse",
     "dj-place.json": "dj.DjPlacementResponse",
     "dj-repair.json": "dj.DjRepairResponse",

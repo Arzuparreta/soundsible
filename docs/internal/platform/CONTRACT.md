@@ -269,3 +269,73 @@ product's `pages/` package (Soundsible: `shared/main/pages/`). They call
 services and return dicts; they import neither Flask nor routes, and no
 service imports them (`tests/test_layering.py`). A product registers a builder
 by name (`home`, `search`) or by Ref kind.
+
+## Commands
+
+What a client asks the engine to change (`commands.CommandRequest`,
+`shared/contracts/api/commands.schema.json`): a verb from a closed list
+applied to a Ref.
+
+```
+POST /api/v1/commands/<verb>
+Idempotency-Key: 6f1c0e3a-…
+{"ref": "catalog_track:…"}
+```
+
+| Verb | Ref kinds | What it does | Scope |
+| --- | --- | --- | --- |
+| `save`, `unsave` | `item`, `catalog_track` | the song in or out of the collection | `library:write` |
+| `save`, `unsave` | `catalog_artist`, `catalog_album` | the artist or album in or out of the bookmarks | `library:write` |
+| `favourite`, `unfavourite` | `item`, `catalog_track` | the mark on a song; favouriting saves it first, unfavouriting keeps it | `library:write` |
+| `download` | `item`, `catalog_track`, `catalog_album`, `episode` | queue the audio: a song, every song of an album the library lacks, an episode | `download:add` |
+| `subscribe`, `unsubscribe` | `show` | follow or stop following a show | `library:write` |
+| `add_to_playlist` | `item`, `catalog_track` | append the song to the playlist in `playlist` (a `playlist` Ref) | `library:write` |
+| `plan` | `item`, `catalog_track` | the songs that continue from the Ref (`intent`: `radio`, the default, or `autoplay`; `exclude`: up to 200 Refs already queued or played; `limit`: 1 to 24) | `library:read` |
+
+The answer is `commands.CommandResult`: the verb and Ref, a `status`
+(`done`, `unchanged` when it already was so, `queued` for work that runs in
+the background, `needs_review` when the engine is not sure which audio is the
+song and did nothing), `item` when the command made or touched a collection
+item other than the Ref (a catalog song saved or added to a playlist), and
+`plan` for `plan`: a `dj.ListeningPlanResponse` whose items each carry a
+`playable`, so a client plays them through the media channel without
+interpreting the planner's fields. A refusal is `{error, code}` with a 4xx
+status; `code` is one of `invalid_command`, `unknown_command`, `unknown_ref`,
+`command_not_applicable`, `idempotency_key_required`,
+`idempotency_key_reused`, `command_in_progress`, `recording_not_found`,
+`no_audio_source`, `download_rejected`, `download_failed`, `feed_unavailable`,
+`plan_failed`.
+
+**Everything comes from the Ref.** A handler acts on what the Ref names and on
+the engine's own records: a catalog song's title and identifiers from its id,
+an episode's description from its feed, an album's tracklist from the
+catalog. A client cannot make the engine save, download or fetch something by
+describing it in the body. Show and episode Refs are signed, so only feeds the
+engine listed are ever fetched.
+
+**Idempotency.** Every command carries an `Idempotency-Key` header: 8 to 128
+URL-unreserved characters the client makes up (a UUID). The engine keeps the
+first answer for 24 hours, per account (`command_receipts` in the instance
+database, `shared/commands/receipts.py`):
+
+- the same key with the same verb and body gets the first answer again,
+  marked `Idempotent-Replayed: true`, without running again;
+- the same key with another verb or body is refused (`409
+  idempotency_key_reused`);
+- the same key while the first attempt still runs is refused (`409
+  command_in_progress`); an attempt unsettled after ten minutes is given up;
+- a 5xx answer is not kept, so the client may retry with the same key.
+
+A Page's Actions map to commands (`shared.commands.ACTION_COMMANDS`):
+`start_radio` is `plan`, the others share the verb's name. `open`, `play`,
+`play_next`, `add_to_queue`, `share`, `start_dj` and `keep_offline` are
+carried out on the device (`DEVICE_ACTIONS`). A test holds every Action a card
+offers to a command registered for that card's Ref kind.
+
+Handlers live in each product (Soundsible: `shared/main/commands.py`) and are
+registered per verb and Ref kind on `shared.commands`; the route
+(`shared/api/v1/commands.py`) only translates HTTP. Handlers call services
+(`saved_songs`, `saved_entities`, `playlists`, `catalog_acquisition`,
+`podcast_subscriptions`, `download_pump.enqueue`) and import neither Flask
+nor routes (`tests/test_layering.py`). The v0 routes for the same changes call
+the same services.

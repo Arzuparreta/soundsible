@@ -7,7 +7,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 from flask import Flask
 
+import shared.api  # noqa: F401  # the application first: it mounts the route module imported below
 import shared.main.routes.podcasts as podcasts
+from shared.main import podcast_subscriptions as subscriptions
 from shared.models import LibraryMetadata
 from shared.main.podcast_rss import FeedCheck, FeedPage
 
@@ -29,9 +31,9 @@ FEED = b"""<?xml version="1.0" encoding="UTF-8"?>
 
 @pytest.fixture(autouse=True)
 def _nothing_looked_at_yet():
-    podcasts._checked.clear()
+    subscriptions.checked.clear()
     yield
-    podcasts._checked.clear()
+    subscriptions.checked.clear()
 
 
 @pytest.fixture()
@@ -88,11 +90,21 @@ def _podcast_library(metadata):
     return api, lib
 
 
+def _following(api, check):
+    """Subscribing goes through `shared.main.podcast_subscriptions`, against this library and feed."""
+    from contextlib import ExitStack
+
+    stack = ExitStack()
+    stack.enter_context(patch("shared.user_cores.ensure_library_metadata", api["ensure_library_metadata"]))
+    stack.enter_context(patch("shared.realtime.emit_to_user", api["emit_to_user"]))
+    stack.enter_context(patch("shared.hardening.get_request_auth_context", return_value={"kind": "owner"}))
+    stack.enter_context(patch("shared.main.podcast_subscriptions.check_feed", return_value=check))
+    return stack
+
+
 def test_subscribing_records_what_the_feed_says_about_the_show(client):
     api, lib = _podcast_library(LibraryMetadata(version=1, tracks=[], playlists={}, settings={}))
-    with patch.object(podcasts, "_get_api", return_value=api), \
-            patch("shared.hardening.get_request_auth_context", return_value={"kind": "owner"}), \
-            patch.object(podcasts, "check_feed", return_value=FeedCheck(FeedPage(FEED, None), {"etag": '"v1"'})):
+    with _following(api, FeedCheck(FeedPage(FEED, None), {"etag": '"v1"'})):
         resp = client.post("/api/podcasts/subscribe", json={"rss_url": "https://example.com/rss"})
     assert resp.status_code == 200
     sub = resp.get_json()["subscription"]
@@ -108,19 +120,15 @@ def test_subscribing_records_what_the_feed_says_about_the_show(client):
 def test_subscribing_keeps_the_feeds_artwork_over_a_directory_thumbnail(client):
     api, _ = _podcast_library(LibraryMetadata(version=1, tracks=[], playlists={}, settings={}))
     thumbnail = "https://is1-ssl.mzstatic.com/image/thumb/x.jpg/100x100bb.png"
-    with patch.object(podcasts, "_get_api", return_value=api), \
-            patch("shared.hardening.get_request_auth_context", return_value={"kind": "owner"}), \
-            patch.object(podcasts, "check_feed", return_value=FeedCheck(FeedPage(FEED, None), {})):
+    with _following(api, FeedCheck(FeedPage(FEED, None), {})):
         sub = client.post("/api/podcasts/subscribe", json={
             "rss_url": "https://example.com/rss", "image_url": thumbnail}).get_json()["subscription"]
         bare = client.post("/api/podcasts/subscribe", json={
             "rss_url": "https://example.com/bare", "image_url": thumbnail}).get_json()["subscription"]
     assert sub["image_url"] == "https://cdn.example.com/show.jpg"
     assert bare["image_url"] == "https://cdn.example.com/show.jpg"
-    with patch.object(podcasts, "_get_api", return_value=api), \
-            patch("shared.hardening.get_request_auth_context", return_value={"kind": "owner"}), \
-            patch.object(podcasts, "check_feed", return_value=FeedCheck(
-                FeedPage(FEED.replace(b'<itunes:image href="https://cdn.example.com/show.jpg" />', b""), None), {})):
+    with _following(api, FeedCheck(
+            FeedPage(FEED.replace(b'<itunes:image href="https://cdn.example.com/show.jpg" />', b""), None), {})):
         artless = client.post("/api/podcasts/subscribe", json={
             "rss_url": "https://example.com/artless", "image_url": thumbnail}).get_json()["subscription"]
     # A feed without artwork leaves the directory's as the only one there is.
@@ -180,7 +188,7 @@ def _kept_show(metadata, feed=FEED, validators=None):
     next open is the first look at it since."""
     looked = FeedCheck(FeedPage(feed, None), validators or {})
     show, episodes = podcasts.parse_feed(feed, "https://example.com/rss")
-    metadata.podcast_episode_cache["feed"] = podcasts._cached_episodes(episodes, None, looked, show["image_url"])
+    metadata.podcast_episode_cache["feed"] = subscriptions.cached_episodes(episodes, None, looked, show["image_url"])
     return _followed(metadata)
 
 
@@ -259,7 +267,7 @@ def test_a_show_reopened_within_the_minute_is_not_looked_at_again(client):
     _open(client, api, FeedCheck(None, {}))
     _, again = _open(client, api, FeedCheck(None, {}))
     again.assert_not_called()
-    podcasts._checked["feed"] -= podcasts._RECHECK_SEC
+    subscriptions.checked["feed"] -= podcasts._RECHECK_SEC
     _, later = _open(client, api, FeedCheck(None, {}))
     later.assert_called_once()
 
@@ -309,7 +317,7 @@ def test_a_show_followed_with_a_thumbnail_takes_the_feeds_artwork_on_its_next_re
     api["emit_to_user"].assert_called_once_with("library_updated")
     lib.require_saved.assert_called_once()
     # From then on an unchanged feed is an unchanged feed again.
-    podcasts._checked.clear()
+    subscriptions.checked.clear()
     _, again = _open(client, api, FeedCheck(None, {"etag": '"v1"'}))
     again.assert_called_once_with("https://example.com/rss", {"etag": '"v1"'})
     api["emit_to_user"].assert_called_once()

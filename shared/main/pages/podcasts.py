@@ -43,7 +43,7 @@ def show_page(ref: Ref, params: pages.Params) -> dict:
         raise pages.PageUnavailable(f"The feed could not be read: {exc}", 502) from exc
     title = show.get("title") or rss_url
     subscribed = rss_url in subscribed_feeds()
-    found = [cards.episode(row) for row in episodes]
+    found = [cards.episode(row, rss_url) for row in episodes]
     head = pages.header(title, subtitle=show.get("author") or None,
                         artwork=cards.remote_artwork(show.get("image_url")),
                         actions=("unsubscribe" if subscribed else "subscribe",))

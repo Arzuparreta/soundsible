@@ -159,6 +159,23 @@ def get_track_by_id(lib: LibraryManager, track_id: str) -> Optional[Track]:
     return None
 
 
+def get_item_track(lib: LibraryManager, item_id: str) -> Optional[Track]:
+    """The file a collection item plays from, or None when it has none.
+
+    An item keeps its id when its file is replaced (`id_replacements`), so the
+    item id is not always a track id; a bare track id, which older clients
+    send, still resolves.
+    """
+    if lib.db:
+        from shared.collection import Collection
+
+        for file_id in Collection(lib.db).files_of(item_id):
+            track = get_track_by_id(lib, file_id)
+            if track is not None:
+                return track
+    return get_track_by_id(lib, item_id)
+
+
 def ensure_library_metadata():
     """The library and metadata a write is about to change, as they are *now*.
 

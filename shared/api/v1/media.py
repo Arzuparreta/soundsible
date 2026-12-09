@@ -68,10 +68,10 @@ def image(ident: str):
 
 
 def _library_track(item_id: str):
-    from shared.user_cores import get_library, get_track_by_id
+    from shared.user_cores import get_item_track, get_library
 
     lib = get_library()
-    return lib, get_track_by_id(lib, item_id)
+    return lib, get_item_track(lib, item_id)
 
 
 def _preview_source(lib, item_id: str) -> str | None:

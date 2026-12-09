@@ -280,7 +280,7 @@ def test_title_score_prefers_the_title_the_query_nearly_fills():
 def test_text_score_folds_accents_and_accepts_reordered_tokens():
     def score(query, title):
         return catalog_search.text_score(
-            catalog_routes.fold_text(query),
+            fold_text(query),
             frozenset(catalog_search.match_tokens(query)),
             title,
             catalog_search._TITLE_EXACT, catalog_search._TITLE_PREFIX, catalog_search._TITLE_CONTAINS,

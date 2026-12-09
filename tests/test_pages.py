@@ -137,7 +137,8 @@ def test_search_draws_the_search_services_sections_as_cards(client, monkeypatch)
     assert media_paths.catalog_track_source(deezer.id) == {
         "title": "Bohemian Rhapsody", "artist": "Queen", "duration": 354,
         "evidence": {"deezer_id": "9", "isrc": "GBUM71029604"}}
-    assert media_paths.catalog_track_source(preview.id) == {"video_id": "dQw4w9WgXcQ"}
+    assert media_paths.catalog_track_source(preview.id) == {
+        "video_id": "dQw4w9WgXcQ", "title": "A preview", "artist": "Someone", "duration": 212}
     assert next(s for s in page["sections"] if s["id"] == "songs")["total"] == 40
     artist = Ref.parse(_cards(page, "top")[0]["ref"])
     assert main_refs.catalog_artist(artist.id) == {"name": "Queen", "provider_id": "1"}

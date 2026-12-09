@@ -291,7 +291,7 @@ def test_fresh_and_conditional_reads_agree_during_a_missing_track_purge(client, 
 
 
 def test_subscribing_preserves_the_playlist_saved_during_its_feed_fetch(client, monkeypatch):
-    from shared.main.routes import podcasts
+    from shared.main import podcast_subscriptions
     from shared.main.podcast_rss import FeedCheck, FeedPage
 
     user_id = ensure_multiuser_layout()['user_id']
@@ -323,8 +323,8 @@ def test_subscribing_preserves_the_playlist_saved_during_its_feed_fetch(client, 
         return FeedCheck(FeedPage(feed, None), {})
 
     monkeypatch.setattr(lib.db, 'replace_library', before_commit)
-    monkeypatch.setattr(podcasts, 'assert_safe_http_url', lambda _: None)
-    monkeypatch.setattr(podcasts, 'check_feed', fetch)
+    monkeypatch.setattr(podcast_subscriptions, 'assert_safe_http_url', lambda _: None)
+    monkeypatch.setattr(podcast_subscriptions, 'check_feed', fetch)
     response = client.post('/api/podcasts/subscribe', json={'rss_url': 'https://example.test/feed'})
     assert response.status_code == 200
     sub = response.get_json()['subscription']

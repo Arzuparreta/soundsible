@@ -184,6 +184,9 @@ def _favourites_client(monkeypatch, metadata, fav, library_ids=None):
         "emit_to_user": emit,
         "is_trusted_network": lambda: True,
     })
+    # Saving goes through `shared.main.saved_songs`, which reads the same two.
+    monkeypatch.setattr("shared.user_cores.get_favourites_manager", lambda *args, **kwargs: fav)
+    monkeypatch.setattr("shared.realtime.emit_to_user", emit)
 
     app = Flask(__name__)
     app.register_blueprint(library_bp)
@@ -410,6 +413,8 @@ def _patch_downloader_api(monkeypatch):
         "queue_manager_dl": fake_svc,
         "start_downloader_pump": lambda: None,
         "parse_intake_item": lambda item: (item, None),
+        "enqueue": lambda items, user_id: ([{"index": n, "id": row["id"], "source_type": None}
+                                             for n, row in enumerate(fake_svc.add_many(items, user_id=user_id))], []),
         "is_trusted_network": lambda: True,
         "downloader_service": fake_svc,
     })

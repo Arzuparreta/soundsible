@@ -20,7 +20,7 @@ export type PageKind = "home" | "search" | "catalog_artist" | "catalog_album" | 
 export type SectionLayout = "rows" | "rail" | "grid" | "grid_round" | "hero";
 
 /** A verb that applies to the card's Ref. The engine says which apply; the client owns the label, icon and gesture. */
-export type Action = "open" | "play" | "play_next" | "add_to_queue" | "start_radio" | "start_dj" | "save" | "unsave" | "favourite" | "unfavourite" | "download" | "remove_download" | "keep_offline" | "add_to_playlist" | "not_interested" | "subscribe" | "unsubscribe" | "share";
+export type Action = "open" | "play" | "play_next" | "add_to_queue" | "start_radio" | "start_dj" | "save" | "unsave" | "favourite" | "unfavourite" | "download" | "keep_offline" | "add_to_playlist" | "subscribe" | "unsubscribe" | "share";
 
 export type Badge = "in_library" | "downloaded" | "explicit" | "lossless" | "new";
 

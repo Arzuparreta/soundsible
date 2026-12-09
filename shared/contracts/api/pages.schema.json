@@ -69,10 +69,8 @@
         "favourite",
         "unfavourite",
         "download",
-        "remove_download",
         "keep_offline",
         "add_to_playlist",
-        "not_interested",
         "subscribe",
         "unsubscribe",
         "share"

@@ -562,6 +562,41 @@ def start_downloader_pump() -> bool:
     return orchestrator.start_downloader_pump(process_queue_background)
 
 
+def enqueue(raw_items: list, user_id: Optional[str]) -> tuple[list[dict], list[dict]]:
+    """Validate download requests and queue the valid ones for ``user_id``; ``(accepted, rejected)``.
+
+    Each accepted entry is ``{"index", "id", "source_type"}`` for the request
+    at that index; each rejected one ``{"index", "reason", "item"}``. The pump
+    is started when anything was queued.
+    """
+    import hashlib
+    import json
+
+    from shared.download_queue import parse_intake_item
+
+    validated, rejected = [], []
+    for index, item in enumerate(raw_items):
+        parsed, err = parse_intake_item(item)
+        if err:
+            rejected.append({"index": index, "reason": err, "item": item})
+            continue
+        parsed["intake_source"] = parsed.get("source_type")
+        parsed["intake_payload_hash"] = hashlib.sha256(
+            json.dumps(parsed, sort_keys=True, default=str).encode("utf-8")
+        ).hexdigest()
+        validated.append((index, parsed))
+    durable = queue_manager_dl.add_many([parsed for _, parsed in validated], user_id=user_id) if validated else []
+    accepted = [{"index": index, "id": row["id"], "source_type": parsed.get("source_type")}
+                for (index, parsed), row in zip(validated, durable)]
+    if accepted:
+        try:
+            if not queue_manager_dl.is_processing:
+                start_downloader_pump()
+        except Exception:
+            logger.debug("Download pump did not start", exc_info=True)
+    return accepted, rejected
+
+
 def mirror_track_into_pool(track: Track) -> None:
     """
     Keep the download pool's library in sync with the main manifest.

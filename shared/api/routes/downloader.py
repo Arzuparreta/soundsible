@@ -4,8 +4,6 @@ Downloader queue, YouTube search, discover, and downloader config routes.
 
 from shared.library_lifecycle import LibraryPersistenceError
 
-import hashlib
-import json
 import logging
 from pathlib import Path
 
@@ -39,7 +37,7 @@ _peek_memo: Memo[dict] = Memo(ttl_sec=_PEEK_CACHE_TTL_SEC, maxsize=256)
 def _get_api():
     from shared.api import is_trusted_network
     from shared.user_cores import get_library
-    from shared.download_pump import get_downloader, queue_manager_dl, start_downloader_pump, downloader_service
+    from shared.download_pump import enqueue, get_downloader, queue_manager_dl, start_downloader_pump, downloader_service
     from shared.download_queue import parse_intake_item
     from shared.user_context import current_user_id
 
@@ -50,6 +48,7 @@ def _get_api():
         "queue_manager_dl": queue_manager_dl,
         "start_downloader_pump": start_downloader_pump,
         "parse_intake_item": parse_intake_item,
+        "enqueue": enqueue,
         "is_trusted_network": is_trusted_network,
         "downloader_service": downloader_service,
     }
@@ -182,33 +181,10 @@ def add_to_downloader_queue():
         data = request.json
         if not data:
             return jsonify({"status": "error", "message": "No JSON data received"}), 400
-        items = data.get("items", [])
-        added_ids = []
-        accepted = []
-        validated = []
-        rejected = []
-        for idx, item in enumerate(items):
-            parsed, err = api["parse_intake_item"](item)
-            if err:
-                rejected.append({"index": idx, "reason": err, "item": item})
-                continue
-            parsed["intake_source"] = parsed.get("source_type")
-            parsed["intake_payload_hash"] = hashlib.sha256(
-                json.dumps(parsed, sort_keys=True, default=str).encode("utf-8")
-            ).hexdigest()
-            validated.append((idx, parsed))
-        durable = api["queue_manager_dl"].add_many([parsed for _, parsed in validated], user_id=api["user_id"])
-        for (idx, parsed), new_item in zip(validated, durable):
-            added_ids.append(new_item["id"])
-            accepted.append({"index": idx, "id": new_item["id"], "source_type": parsed.get("source_type")})
+        accepted, rejected = api["enqueue"](data.get("items", []), api["user_id"])
+        added_ids = [row["id"] for row in accepted]
         status = "queued" if accepted else "error"
         code = 200 if accepted else 400
-        if accepted:
-            try:
-                if not api["queue_manager_dl"].is_processing:
-                    api["start_downloader_pump"]()
-            except Exception:
-                pass
         return jsonify({"status": status, "ids": added_ids, "accepted": accepted, "rejected": rejected}), code
     except LibraryPersistenceError:
         raise

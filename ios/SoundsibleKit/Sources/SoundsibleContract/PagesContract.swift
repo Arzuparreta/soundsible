@@ -124,10 +124,8 @@ public enum Action: Codable, Equatable, Hashable, Sendable {
     case favourite
     case unfavourite
     case download
-    case removeDownload
     case keepOffline
     case addToPlaylist
-    case notInterested
     case subscribe
     case unsubscribe
     case share
@@ -147,10 +145,8 @@ public enum Action: Codable, Equatable, Hashable, Sendable {
         case "favourite": self = .favourite
         case "unfavourite": self = .unfavourite
         case "download": self = .download
-        case "remove_download": self = .removeDownload
         case "keep_offline": self = .keepOffline
         case "add_to_playlist": self = .addToPlaylist
-        case "not_interested": self = .notInterested
         case "subscribe": self = .subscribe
         case "unsubscribe": self = .unsubscribe
         case "share": self = .share
@@ -171,10 +167,8 @@ public enum Action: Codable, Equatable, Hashable, Sendable {
         case .favourite: "favourite"
         case .unfavourite: "unfavourite"
         case .download: "download"
-        case .removeDownload: "remove_download"
         case .keepOffline: "keep_offline"
         case .addToPlaylist: "add_to_playlist"
-        case .notInterested: "not_interested"
         case .subscribe: "subscribe"
         case .unsubscribe: "unsubscribe"
         case .share: "share"

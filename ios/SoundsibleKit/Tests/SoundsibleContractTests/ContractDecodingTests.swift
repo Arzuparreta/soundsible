@@ -48,6 +48,16 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertEqual(page.sections[1].cards[0].actions, [.open, .save, .download])
     }
 
+    func testThePlanCommandExampleDecodes() throws {
+        let result = try JSONDecoder().decode(CommandResult.self, from: contractExample("commands-plan.json"))
+        XCTAssertEqual(result.verb, .plan)
+        XCTAssertEqual(result.status, .done)
+        XCTAssertNil(result.item)
+        XCTAssertEqual(result.plan?.items[0].playable?.ref, "item:4f0c1a2b")
+        XCTAssertEqual(result.plan?.items[0].playable?.media, "/api/v1/media/item:4f0c1a2b")
+        XCTAssertEqual(result.plan?.items[1].playable?.duration, 240)
+    }
+
     func testAnEnumValueThisBuildDoesNotKnowDecodesAsUnknown() throws {
         let decoded = try JSONDecoder().decode([ListeningPlanIntent].self, from: Data(#"["radio","jam"]"#.utf8))
         XCTAssertEqual(decoded, [.radio, .unknown("jam")])

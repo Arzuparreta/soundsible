@@ -86,10 +86,10 @@ def test_taking_many_out_keeps_hearts_and_files(manager):
 
 def test_the_batch_route_saves_and_never_flips(monkeypatch):
     from shared.api import app
-    from shared.main.routes import library
+    from shared.main import saved_songs
 
     resolved = []
-    monkeypatch.setattr(library, "_schedule_favourite_resolve", lambda entry: resolved.append(entry["keys"][0]))
+    monkeypatch.setattr(saved_songs, "schedule_resolve", lambda entry: resolved.append(entry["keys"][0]))
     app.config["TESTING"] = True
     client = app.test_client()
     entries = [{"keys": [f"deezer:{n}"], "title": f"Song {n}", "artist": "A"} for n in (1, 2)]

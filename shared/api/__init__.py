@@ -85,6 +85,7 @@ CORS(
     allow_headers=[
         "Authorization",
         "Content-Type",
+        "Idempotency-Key",
         "X-Soundsible-Admin-Token",
         "X-Soundsible-Agent-Token",
         "X-Soundsible-Contract",
@@ -93,6 +94,7 @@ CORS(
         "X-Soundsible-Work-Request",
         "Range",
     ],
+    expose_headers=["Idempotent-Replayed"],
 )
 
 
@@ -771,6 +773,7 @@ from shared.api.routes.scrobble import scrobble_bp
 from shared.api.routes.updates import updates_bp
 from shared.api.routes.components import components_bp
 from shared.api.routes.session import check_contract_header, session_bp
+from shared.api.v1.commands import commands_bp as commands_v1_bp
 from shared.api.v1.media import media_bp as media_v1_bp
 from shared.api.v1.pages import pages_bp as pages_v1_bp
 from shared.api.v1.session import session_v1_bp
@@ -794,6 +797,7 @@ for _blueprint in (
     session_v1_bp,
     media_v1_bp,
     pages_v1_bp,
+    commands_v1_bp,
 ):
     app.register_blueprint(_blueprint)
 app.before_request(check_contract_header)

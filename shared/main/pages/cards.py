@@ -29,7 +29,7 @@ from shared.url_utils import validate_youtube_video_id
 
 OWNED_SONG = ("play", "play_next", "add_to_queue", "start_radio", "add_to_playlist", "share")
 CATALOG_SONG = ("play", "play_next", "add_to_queue", "start_radio", "save", "download", "share")
-ARTIST = ("open", "start_radio", "save")
+ARTIST = ("open", "save")
 ALBUM = ("open", "save", "download")
 PLAYLIST = ("open", "play")
 EPISODE = ("play", "play_next", "add_to_queue", "download")
@@ -80,7 +80,7 @@ def song(row: Mapping[str, Any], *, index: Optional[int] = None) -> Optional[dic
                           playable=pages.playable(ref, duration), actions=OWNED_SONG)
     video = (row.get("external_ids") or {}).get("youtube_id")
     if row.get("source") == "youtube" and isinstance(video, str) and validate_youtube_video_id(video):
-        ref = catalog_track_ref(video)
+        ref = catalog_track_ref(video, title, str(row.get("artist") or ""), duration)
     else:
         artist = str(row.get("artist") or "").strip()
         if not artist:
@@ -161,12 +161,12 @@ def show(rss_url: str, title: str, *, author: str = "", image: object = None, su
                       actions=("open", "unsubscribe" if subscribed else "subscribe"))
 
 
-def episode(row: Mapping[str, Any]) -> Optional[dict]:
-    """An episode from a parsed feed (`podcast_rss.parse_feed`)."""
+def episode(row: Mapping[str, Any], rss_url: Optional[str] = None) -> Optional[dict]:
+    """An episode from a parsed feed (`podcast_rss.parse_feed`) at ``rss_url``."""
     enclosure = row.get("enclosure_url")
     if not isinstance(enclosure, str) or not enclosure:
         return None
-    ref = episode_ref(enclosure)
+    ref = episode_ref(enclosure, rss_url)
     duration = row.get("duration_sec") or None
     return pages.card(ref, str(row.get("title") or "").strip() or enclosure, artwork=remote_artwork(row.get("image")),
                       date=row.get("published"), playable=pages.playable(ref, duration), actions=EPISODE)
