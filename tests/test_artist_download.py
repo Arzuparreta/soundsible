@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from shared.main.routes import catalog
+from shared.main import catalog_profiles as catalog
 from shared.main.migration import collections
 
 

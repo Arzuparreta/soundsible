@@ -195,7 +195,7 @@ def test_resolve_seed_artist_skips_malformed_ids_and_combining_only_input(monkey
 
 
 def test_release_radar_sorted_newest_first_45d_window_badge_and_dedup(monkeypatch):
-    from shared.main.routes.catalog import _deezer_artist_releases
+    from shared.main.catalog_profiles import _deezer_artist_releases
 
     ref_today = datetime.date(2026, 11, 22)
     album_calls = []

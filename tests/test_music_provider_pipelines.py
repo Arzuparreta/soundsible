@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 from shared import catalog_resolution, deezer_catalog, related_work
 
-from shared.main import catalog_search, discovery_graph_store, music_candidates
+from shared.main import catalog_profiles, catalog_search, discovery_graph_store, music_candidates
 from shared.main.routes import catalog
 from shared.database import DatabaseManager
 from shared.deezer_catalog import catalog_item
@@ -191,7 +191,7 @@ def test_album_resolution_does_not_substitute_another_title_or_artist(monkeypatc
         {"id": 1, "title": "Camisa de Fuerza", "artist": {"name": "Tribute"}},
         {"id": 2, "title": "Camisa de Fuerza (Instrumental)", "artist": {"name": "Kase.O"}},
     ])
-    assert catalog._resolve_album_deezer_id("Camisa de Fuerza", "Kase.O") is None
+    assert catalog_profiles._resolve_album_deezer_id("Camisa de Fuerza", "Kase.O") is None
 
 
 def test_ambiguous_recording_requires_evidence_specific_to_the_cut(monkeypatch):
@@ -215,8 +215,8 @@ def test_named_release_can_use_a_reviewed_artist_id_and_reject_a_homonym(monkeyp
         {"id": 1000589291, "title": "Camisa de Fuerza", "artist": {"id": 318620741, "name": "Kase.o"}},
         {"id": 19, "title": "Camisa de Fuerza", "artist": {"id": 29, "name": "Kase.O"}},
     ])
-    assert catalog._resolve_album_deezer_id("Camisa de Fuerza", "Kase.O") is None
-    assert catalog._resolve_album_deezer_id("Camisa de Fuerza", "Kase.O", "346661") == "1000589291"
+    assert catalog_profiles._resolve_album_deezer_id("Camisa de Fuerza", "Kase.O") is None
+    assert catalog_profiles._resolve_album_deezer_id("Camisa de Fuerza", "Kase.O", "346661") == "1000589291"
 
 
 def test_catalog_conflict_is_available_to_resolvers_outside_search(tmp_path, monkeypatch):

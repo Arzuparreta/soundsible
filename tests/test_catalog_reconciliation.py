@@ -7,6 +7,8 @@ import pytest
 from flask import Flask
 
 from player.library import LibraryManager
+from shared import deezer_catalog
+from shared.main import catalog_profiles
 from shared.main.routes import catalog
 from shared.main.catalog_reconciliation import annotate_owned_recordings, reconcile_album, recording_match
 from shared.database import StaleLibraryWrite, instance_db
@@ -81,7 +83,7 @@ def test_name_and_duration_alone_do_not_certify_a_recording():
 
 
 def test_deezer_short_title_does_not_erase_a_live_version(cached):
-    item = catalog.deezer_catalog.track_to_catalog_item({
+    item = deezer_catalog.track_to_catalog_item({
         'id': 1, 'title': 'Contra Todos (Directo Mérida, Teatro Romano)', 'title_short': 'Contra Todos',
         'duration': 427, 'artist': {'name': 'Robe'}, 'album': {'title': 'Live'},
     })
@@ -179,7 +181,7 @@ def test_other_accounts_do_not_receive_the_repair(lib, cached):
 def test_album_route_read_then_authenticated_repair(lib, cached, monkeypatch):
     import shared.api as api
     monkeypatch.setattr(_catalog_search, 'engine_api', lambda: {'get_library': lambda: lib})
-    monkeypatch.setattr(catalog, '_deezer_album_profile', lambda *args: profile())
+    monkeypatch.setattr(catalog_profiles, '_deezer_album_profile', lambda *args: profile())
     emit = Mock()
     monkeypatch.setattr("shared.realtime.emit_to_user", emit)
     _catalog_search.album_memo.clear()
