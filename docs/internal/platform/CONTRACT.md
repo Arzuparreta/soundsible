@@ -174,7 +174,7 @@ Bytes and artwork for a Ref, resolved when the URL is opened
 
 | Path | Answers |
 | --- | --- |
-| `GET /api/v1/media/<ref>` | audio, with `Range`: `item` (the downloaded file, or the saved song's preview when it is not downloaded), `catalog_track` (a preview), `episode` (the enclosure, streamed through the engine) |
+| `GET /api/v1/media/<ref>` | audio, with `Range`: `item` (the downloaded file, or the saved song's preview when it is not downloaded), `catalog_track` (a preview, or a described recording matched to one when opened), `episode` (the enclosure, streamed through the engine) |
 | `GET /api/v1/media/<ref>/artwork` | the picture the engine holds for `item`, `album`, `playlist`, `catalog_track` |
 | `GET /api/v1/media/image/<id>` | a remote picture the engine signed (`media_paths.image_path`), fetched, sized (`?size=`, `?fit=`) and cached |
 
@@ -220,3 +220,52 @@ appends it as `?key=` to media paths.
 | SSRF through a forged `episode` or `image` id | HMAC-SHA256 (128-bit tag, per-purpose) over the URL with a per-station key; the URL still passes `assert_safe_http_url` | A URL the engine once signed stays fetchable: that is what keeps a listed episode playable |
 | Abuse of previews (`catalog_track` names any video id) | Same rule and rate limit as `/api/preview/stream`, which any signed-in client could already call | The engine fetches and caches a preview on request |
 | Key in logs | Redacting formatter on every root handler, telemetry scrub, no access log | A third-party library that writes to `stderr` directly, bypassing logging, would not be scrubbed; none does with request URLs today |
+
+## Pages
+
+A content screen composed by the engine (`pages.Page`,
+`shared/contracts/api/pages.schema.json`), drawn by each client with its own
+components. Collection screens (songs, albums, playlists, favourites) are not
+Pages: clients compute them from Sync. Tool screens (Now Playing, settings)
+are native.
+
+| Path | Page |
+| --- | --- |
+| `GET /api/v1/pages/home` | `home`: the songs added last, the playlists, the shows followed |
+| `GET /api/v1/pages/search?q=` | `search`: the catalog search's top result and sections; under two characters, no sections |
+| `GET /api/v1/pages/<ref>` | the page about a Ref: `catalog_artist`, `catalog_album`, `show` (`?cursor=` for the next part of a long feed) |
+
+A Page is a title, an optional header and Sections of Cards:
+
+- **Section**: a stable `id` within its page kind, a `layout` from a closed
+  list (`rows`, `rail`, `grid`, `grid_round`, `hero`), `total` when the cards
+  are fewer than there are, and the cards. A section with no cards is never
+  sent.
+- **Card**: a Ref, a title and subtitle (data, such as a song and its
+  artist), `artwork` and `playable.media` as media paths, a `date` for the
+  client to format, an `index` (a track number), `badges`, and the `actions`
+  that apply to its Ref.
+- **Messages, not text.** A section's `title` and `note` are Messages:
+  `{catalogue, key, params}`, a key in the client's own dictionary (`shell`
+  for the base, `main` for Soundsible) with `{name}` placeholders. The engine
+  sends no display text it would have to translate; titles that are data (an
+  artist's name, a query) are plain strings. A test holds every key the
+  builders emit to the English dictionaries.
+- **Actions** are verbs from a closed list; the client owns the label, icon
+  and gesture, and draws only the ones it implements.
+- **Partial.** `partial: true` says a source did not answer and the page shows
+  what the others gave.
+
+Which Ref a card carries: a song the account holds is its collection item
+(`item:<item_id>`); a song the catalog lists is a `catalog_track`, either a
+preview's video id or the recording's description (title, artist, duration,
+identifiers), matched to audio when its media path is opened; artists and
+albums are `catalog_artist` and `catalog_album`, packing the name and the
+provider id when there is one (`shared/main/refs.py`); a show and an episode
+are signed feed and enclosure URLs.
+
+Builders live in `shared/pages/` (the model and the registry) and each
+product's `pages/` package (Soundsible: `shared/main/pages/`). They call
+services and return dicts; they import neither Flask nor routes, and no
+service imports them (`tests/test_layering.py`). A product registers a builder
+by name (`home`, `search`) or by Ref kind.

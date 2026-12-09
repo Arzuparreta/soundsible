@@ -187,3 +187,52 @@ def test_the_blueprint_guard_sees_every_spelling(source):
 
 def test_the_blueprint_guard_allows_one_blueprints_own_files():
     assert _borrowed_privates("shared/main/routes/discovery.py", "from .auto_mode import _helper") == []
+
+
+#: Page builders (`shared/pages/` and each product's `pages/`) compose Pages
+#: from services. Transport calls them; they never call transport, and no
+#: service calls them.
+PAGE_PACKAGES = ("shared.pages", "shared.main.pages", "shared.classic.pages")
+#: Who may import a page package: transport, and the product registration that installs builders.
+PAGE_CALLERS = ("shared/api/", "shared/main/routes/", "shared/classic/routes/")
+PAGE_REGISTRARS = {"shared/main/__init__.py", "shared/classic/__init__.py"}
+
+
+def _in(module, packages):
+    return any(module == package or module.startswith(package + ".") for package in packages)
+
+
+def _page_layer_imports(rel: str, source: str) -> list[str]:
+    module_of_file = rel[:-3].replace("/", ".").removesuffix(".__init__")
+    offenders = []
+    for line, module, name, _ in _imports(rel, ast.parse(source)):
+        full = f"{module}.{name}" if name else module
+        if _in(module_of_file, PAGE_PACKAGES):
+            if _in(module, ("flask",)) or _is_api_package(module, name) or _in(full, ROUTE_PACKAGES) \
+                    or _in(module, ROUTE_PACKAGES):
+                offenders.append(f"{rel}:{line} imports {full}")
+        elif rel.startswith(PAGE_CALLERS) or rel in PAGE_REGISTRARS:
+            continue
+        elif _in(module, PAGE_PACKAGES) or _in(full, PAGE_PACKAGES):
+            offenders.append(f"{rel}:{line} imports {full}")
+    return offenders
+
+
+def test_pages_import_services_and_only_transport_imports_pages():
+    offenders = []
+    for path in _sources():
+        rel = path.relative_to(ROOT).as_posix()
+        offenders += _page_layer_imports(rel, path.read_text(encoding="utf-8"))
+    assert offenders == []
+
+
+@pytest.mark.parametrize("rel, source", [
+    ("shared/main/pages/search.py", "from flask import request"),
+    ("shared/main/pages/search.py", "from shared.main.routes.catalog import catalog_search"),
+    ("shared/main/pages/search.py", "from shared.main.routes import catalog"),
+    ("shared/pages/__init__.py", "from shared.api.v1 import pages"),
+    ("shared/main/catalog_profiles.py", "from shared.main.pages import cards"),
+    ("shared/collection.py", "from shared import pages"),
+])
+def test_the_page_guard_sees_every_spelling(rel, source):
+    assert _page_layer_imports(rel, source)

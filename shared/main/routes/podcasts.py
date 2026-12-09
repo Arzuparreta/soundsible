@@ -400,19 +400,11 @@ def enclosure_stream(token: str):
     return stream_enclosure(decoded["enclosure_url"])
 
 
-def episode_ref(enclosure_url: str):
-    """The Ref of a podcast episode: its enclosure, signed so only the engine can mint one."""
-    from shared.media_paths import signed_id
-    from shared.refs import Ref
-
-    return Ref("episode", signed_id("episode", enclosure_url))
-
-
 def episode_audio(ident: str):
     """`/api/v1/media/episode:<id>`: the enclosure, streamed through the engine."""
-    from shared.media_paths import signed_value
+    from shared.main.refs import episode_enclosure
 
-    url = signed_value("episode", ident)
+    url = episode_enclosure(ident)
     if url is None:
         return jsonify(error="No media for this reference", code="media_not_found"), 404
     return stream_enclosure(url)

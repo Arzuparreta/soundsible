@@ -1,6 +1,7 @@
 """The API contract: its generated client types, its validator and its examples."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ DEFINITIONS = {
     "dj-place.json": "dj.DjPlacementResponse",
     "dj-repair.json": "dj.DjRepairResponse",
     "dj-transition.json": "dj.DjTransitionResponse",
+    "pages-album.json": "pages.Page",
     "session.json": "session.SessionResponse",
 }
 
@@ -107,3 +109,20 @@ def test_contract_gate_uses_the_matched_request_even_with_an_environ_builder(mim
             app.test_client().open(builder)
     finally:
         builder.close()
+
+
+#: SwiftUI and Foundation types an iOS view file sees next to `SoundsibleContract`.
+#: A generated type with one of these names is ambiguous in every such file.
+SWIFT_TAKEN = {
+    "Section", "Text", "Image", "Button", "List", "Label", "Group", "Form", "Color", "Font", "Link", "Menu",
+    "Toggle", "Picker", "View", "Shape", "Path", "Table", "Grid", "Gauge", "Stepper", "Slider", "Divider",
+    "Spacer", "Alert", "Animation", "Data", "Date", "URL", "UUID", "Locale", "Notification", "Measurement",
+    "Progress", "Timer", "Bundle", "Scene", "App", "Window", "State", "Binding", "Environment",
+}
+
+
+def test_no_generated_swift_type_shadows_a_swiftui_or_foundation_name():
+    names = set()
+    for text in (text for path, text in api_contract.outputs().items() if path.suffix == ".swift"):
+        names |= set(re.findall(r"^public (?:struct|enum|typealias) (\w+)", text, re.M))
+    assert names and not names & SWIFT_TAKEN

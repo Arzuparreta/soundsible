@@ -6,7 +6,7 @@ Inside a file, `{"$ref": "#/$defs/X"}` names a definition of the same file and
 `{"$ref": "refs.schema.json#/$defs/Ref"}` one of another file.
 
 The subset of JSON Schema the files use: type, enum, const, properties,
-required, additionalProperties, items, prefixItems, minItems, maxItems, anyOf,
+required, additionalProperties, items, prefixItems, minItems, maxItems, anyOf, pattern,
 $ref, description — plus two keywords of our own: `$extends`, which copies
 another definition's properties and required names (the child's win), and
 `partial`, on a reference, which waives the referenced definition's required
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -155,6 +156,8 @@ def validate(instance, schema: dict, owner: Schema, path: str = "$", *, partial:
         kinds = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
         if not any(_TYPES[kind](instance) for kind in kinds):
             raise ContractError(f"{path}: expected {'/'.join(kinds)}, got {type(instance).__name__}")
+    if "pattern" in schema and isinstance(instance, str) and not re.search(schema["pattern"], instance):
+        raise ContractError(f"{path}: {instance!r} does not match {schema['pattern']}")
     if isinstance(instance, dict) and ("properties" in schema or "additionalProperties" in schema):
         properties = schema.get("properties", {})
         if not partial:

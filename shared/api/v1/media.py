@@ -115,7 +115,6 @@ def _album_artwork(album_id: str):
 
 
 def _playlist_artwork(playlist_id: str):
-    from shared.api.routes.playback import get_track_cover
     from shared.user_cores import get_library
 
     lib = get_library()
@@ -128,17 +127,44 @@ def _playlist_artwork(playlist_id: str):
     return _item_artwork(cover) if cover else _not_found()
 
 
+def _catalog_video(ident: str) -> str | None:
+    """The preview that plays a catalog_track, matched now when the catalog only described it."""
+    source = media_paths.catalog_track_source(ident)
+    if source is None:
+        return None
+    if "video_id" in source:
+        return source["video_id"]
+    from shared import catalog_resolution
+    from shared.collection import Collection
+    from shared.download_pump import get_downloader
+    from shared.user_context import current_user_id
+
+    evidence = source["evidence"]
+    if evidence.get("deezer_id") and current_user_id():
+        owned = Collection().owned_deezer_recording(evidence["deezer_id"])
+        if owned:
+            return owned[1]
+    duration = int(source["duration"]) if source["duration"] else None
+    best, _ = catalog_resolution.resolve_candidates(
+        get_downloader, source["artist"], source["title"], duration, external_ids=evidence)
+    # A match that might be another version is not played on anyone's behalf.
+    if not best or best.get("confidence_reason") in {"ambiguous_recording", "other_version"}:
+        return None
+    return best.get("id")
+
+
 def _catalog_track_audio(ident: str):
     from shared.api.routes.playback import preview_stream_proxy
 
-    video_id = media_paths.catalog_track_source(ident)
+    video_id = _catalog_video(ident)
     return preview_stream_proxy(video_id) if video_id else _not_found()
 
 
 def _catalog_track_artwork(ident: str):
     from shared.api.routes.playback import preview_cover_redirect
 
-    video_id = media_paths.catalog_track_source(ident)
+    source = media_paths.catalog_track_source(ident)
+    video_id = source.get("video_id") if source else None
     return preview_cover_redirect(video_id) if video_id else _not_found()
 
 

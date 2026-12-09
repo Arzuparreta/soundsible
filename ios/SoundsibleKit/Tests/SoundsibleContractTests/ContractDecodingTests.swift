@@ -39,6 +39,15 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertTrue(session.capabilities.contains(.radio))
     }
 
+    func testThePageExampleDecodes() throws {
+        let page = try JSONDecoder().decode(Page.self, from: contractExample("pages-album.json"))
+        XCTAssertEqual(page.kind, .catalogAlbum)
+        XCTAssertEqual(page.sections.map(\.layout), [.rows, .rail])
+        XCTAssertEqual(page.sections[0].cards[0].playable?.duration, 223)
+        XCTAssertEqual(page.sections[1].title?.params["artist"], "Queen")
+        XCTAssertEqual(page.sections[1].cards[0].actions, [.open, .save, .download])
+    }
+
     func testAnEnumValueThisBuildDoesNotKnowDecodesAsUnknown() throws {
         let decoded = try JSONDecoder().decode([ListeningPlanIntent].self, from: Data(#"["radio","jam"]"#.utf8))
         XCTAssertEqual(decoded, [.radio, .unknown("jam")])

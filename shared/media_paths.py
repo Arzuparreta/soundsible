@@ -15,8 +15,10 @@ from shared.refs import Ref, opaque, unpack
 
 PREFIX = "/api/v1/media/"
 
-# Layout version of the signed ids below; a new layout gets a new number.
+# Layouts of the ids below; a new layout gets a new number. A catalog_track is
+# either a known preview (1) or a recording described by the catalog (2).
 _SIGNED = 1
+_RECORDING = 2
 
 
 def audio_path(ref: Ref | str) -> str:
@@ -53,9 +55,27 @@ def catalog_track_ref(video_id: str) -> Ref:
     return Ref("catalog_track", opaque(_SIGNED, video_id))
 
 
-def catalog_track_source(ident: str) -> Optional[str]:
+def catalog_recording_ref(title: str, artist: str, duration: Optional[float],
+                          evidence: Optional[dict] = None) -> Ref:
+    """A recording the catalog knows only by its description and identifiers.
+
+    Which audio plays it is decided when the media path is opened
+    (`catalog_resolution`), exactly as `/api/catalog/resolve` decides it.
+    """
+    clean = {key: str(value) for key, value in sorted((evidence or {}).items()) if value}
+    return Ref("catalog_track", opaque(_RECORDING, title, artist, duration, clean))
+
+
+def catalog_track_source(ident: str) -> Optional[dict]:
+    """What a catalog_track id names: ``{"video_id": …}`` or ``{"title", "artist", "duration", "evidence"}``."""
     try:
         parts = unpack(ident)
     except ValueError:
         return None
-    return parts[1] if len(parts) == 2 and parts[0] == _SIGNED and isinstance(parts[1], str) else None
+    if len(parts) == 2 and parts[0] == _SIGNED and isinstance(parts[1], str):
+        return {"video_id": parts[1]}
+    if (len(parts) == 5 and parts[0] == _RECORDING and isinstance(parts[1], str) and isinstance(parts[2], str)
+            and (parts[3] is None or isinstance(parts[3], (int, float))) and isinstance(parts[4], dict)):
+        return {"title": parts[1], "artist": parts[2], "duration": parts[3],
+                "evidence": {str(k): str(v) for k, v in parts[4].items()}}
+    return None

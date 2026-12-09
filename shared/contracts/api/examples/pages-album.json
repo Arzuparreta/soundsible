@@ -1,0 +1,69 @@
+{
+  "kind": "catalog_album",
+  "ref": "catalog_album:WzEsIjUiLCJPcGVyYSIsIlF1ZWVuIiwiMSJd",
+  "title": "A Night at the Opera",
+  "header": {
+    "title": "A Night at the Opera",
+    "subtitle": "Queen",
+    "description": "EMI",
+    "artwork": "/api/v1/media/image/WzEsImh0dHBzOi8vaW1nLmV4YW1wbGUvby5qcGciLCI0ZjJkIl0",
+    "date": "1975-11-21",
+    "actions": ["save", "download"]
+  },
+  "sections": [
+    {
+      "id": "tracks",
+      "title": null,
+      "layout": "rows",
+      "note": null,
+      "total": null,
+      "cards": [
+        {
+          "ref": "item:3f9a1c2b",
+          "title": "Death on Two Legs",
+          "subtitle": "Queen",
+          "artwork": "/api/v1/media/item:3f9a1c2b/artwork",
+          "date": null,
+          "index": 1,
+          "badges": ["in_library"],
+          "playable": {"ref": "item:3f9a1c2b", "media": "/api/v1/media/item:3f9a1c2b", "duration": 223},
+          "actions": ["play", "play_next", "add_to_queue", "start_radio", "add_to_playlist", "share"]
+        },
+        {
+          "ref": "catalog_track:WzIsIkxhemluZyIsIlF1ZWVuIiw2OCx7ImRlZXplcl9pZCI6IjEyIn1d",
+          "title": "Lazing on a Sunday Afternoon",
+          "subtitle": "Queen",
+          "artwork": null,
+          "date": null,
+          "index": 2,
+          "badges": [],
+          "playable": {"ref": "catalog_track:WzIsIkxhemluZyIsIlF1ZWVuIiw2OCx7ImRlZXplcl9pZCI6IjEyIn1d", "media": "/api/v1/media/catalog_track:WzIsIkxhemluZyIsIlF1ZWVuIiw2OCx7ImRlZXplcl9pZCI6IjEyIn1d", "duration": 68},
+          "actions": ["play", "play_next", "add_to_queue", "start_radio", "save", "download", "share"]
+        }
+      ]
+    },
+    {
+      "id": "more_by_artist",
+      "title": {"catalogue": "main", "key": "album.moreBy", "params": {"artist": "Queen"}},
+      "layout": "rail",
+      "note": null,
+      "total": null,
+      "cards": [
+        {
+          "ref": "catalog_album:WzEsIjYiLCJBIERheSBhdCB0aGUgUmFjZXMiLCJRdWVlbiIsIjEiXQ",
+          "title": "A Day at the Races",
+          "subtitle": "Queen",
+          "artwork": null,
+          "date": "1976",
+          "index": null,
+          "badges": [],
+          "playable": null,
+          "actions": ["open", "save", "download"]
+        }
+      ]
+    }
+  ],
+  "cursor": null,
+  "partial": false,
+  "generated_at": 1765238400
+}

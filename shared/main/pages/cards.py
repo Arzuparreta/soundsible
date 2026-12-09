@@ -1,0 +1,172 @@
+"""Cards for what Soundsible's pages list: songs, artists, albums, playlists, shows, episodes.
+
+One function per thing a card can show, each taking the record a service
+already returns (a catalog search row, a release, a collection item, a feed
+episode) and returning a `pages.Card`. Which Ref a card carries is decided
+here, once:
+
+- a song the account holds is its collection item (`item:<item_id>`), played
+  from the media channel like anything else in the collection;
+- a song the catalog lists is a `catalog_track`: a preview by its video id
+  when the row has one, otherwise the recording's description, matched to
+  audio when the media path is opened (`media_paths.catalog_recording_ref`);
+- artists and albums are `catalog_artist` and `catalog_album`
+  (`shared/main/refs.py`), whose pages are built in `catalog.py` here.
+
+Actions are the verbs each card offers; the client owns label, icon and gesture.
+"""
+
+from __future__ import annotations
+
+import copy
+from typing import Any, Mapping, Optional
+
+from shared import pages
+from shared.media_paths import artwork_path, catalog_recording_ref, catalog_track_ref, image_path
+from shared.main.refs import catalog_album_ref, catalog_artist_ref, episode_ref, show_ref
+from shared.refs import Ref
+from shared.url_utils import validate_youtube_video_id
+
+OWNED_SONG = ("play", "play_next", "add_to_queue", "start_radio", "add_to_playlist", "share")
+CATALOG_SONG = ("play", "play_next", "add_to_queue", "start_radio", "save", "download", "share")
+ARTIST = ("open", "start_radio", "save")
+ALBUM = ("open", "save", "download")
+PLAYLIST = ("open", "play")
+EPISODE = ("play", "play_next", "add_to_queue", "download")
+
+
+def remote_artwork(url: object) -> Optional[str]:
+    """A remote picture through the engine, or None for anything that is not an http(s) URL."""
+    if isinstance(url, str) and url.startswith(("https://", "http://")):
+        return image_path(url)
+    return None
+
+
+def _evidence(row: Mapping[str, Any]) -> dict[str, str]:
+    external = row.get("external_ids") or {}
+    return {field: str(external[field]) for field in ("deezer_id", "isrc", "musicbrainz_id")
+            if isinstance(external.get(field), str) and external[field]}
+
+
+def _owned_item(row: Mapping[str, Any]) -> Optional[str]:
+    # A file the library holds answers to its track id too; `with_account`
+    # replaces that with the collection item whenever there is an account.
+    item_id = row.get("item_id") or row.get("track_id")
+    return str(item_id) if item_id else None
+
+
+def with_account(body: dict) -> dict:
+    """The account's collection items over a copy of a catalog body, shared by every account."""
+    from shared.collection import Collection
+    from shared.user_context import current_user_id
+
+    if not current_user_id():
+        return body
+    return Collection().annotate_catalog(copy.deepcopy(body))
+
+
+def song(row: Mapping[str, Any], *, index: Optional[int] = None) -> Optional[dict]:
+    """A song from catalog search, a top-tracks list or a tracklist."""
+    title = str(row.get("title") or "").strip()
+    if not title:
+        return None
+    duration = row.get("duration") if isinstance(row.get("duration"), (int, float)) else None
+    owned = _owned_item(row)
+    badges = ["in_library"] if (row.get("action_state") or {}).get("in_library") or owned else []
+    if owned:
+        ref = Ref("item", owned)
+        return pages.card(ref, title, subtitle=row.get("artist") or row.get("subtitle"),
+                          artwork=artwork_path(ref), index=index, badges=badges,
+                          playable=pages.playable(ref, duration), actions=OWNED_SONG)
+    video = (row.get("external_ids") or {}).get("youtube_id")
+    if row.get("source") == "youtube" and isinstance(video, str) and validate_youtube_video_id(video):
+        ref = catalog_track_ref(video)
+    else:
+        artist = str(row.get("artist") or "").strip()
+        if not artist:
+            return None
+        ref = catalog_recording_ref(title, artist, duration, _evidence(row))
+    return pages.card(ref, title, subtitle=row.get("artist") or row.get("subtitle"),
+                      artwork=remote_artwork(row.get("cover")), index=index, badges=badges,
+                      playable=pages.playable(ref, duration), actions=CATALOG_SONG)
+
+
+def artist(name: str, *, provider_id: Optional[str] = None, picture: object = None,
+           in_library: bool = False) -> Optional[dict]:
+    name = (name or "").strip()
+    if not name:
+        return None
+    return pages.card(catalog_artist_ref(name, provider_id), name, artwork=remote_artwork(picture),
+                      badges=["in_library"] if in_library else [], actions=ARTIST)
+
+
+def album(title: str, *, artist_name: str = "", provider_id: Optional[str] = None,
+          artist_provider_id: Optional[str] = None, cover: object = None, date: object = None,
+          in_library: bool = False) -> Optional[dict]:
+    title = (title or "").strip()
+    if not title:
+        return None
+    ref = catalog_album_ref(title, artist_name, provider_id, artist_provider_id)
+    return pages.card(ref, title, subtitle=artist_name or None, artwork=remote_artwork(cover), date=date,
+                      badges=["in_library"] if in_library else [], actions=ALBUM)
+
+
+def search_row(row: Mapping[str, Any]) -> Optional[dict]:
+    """Any catalog search row, by its type."""
+    kind = row.get("type")
+    external = row.get("external_ids") or {}
+    raw = row.get("raw") or {}
+    in_library = bool((row.get("action_state") or {}).get("in_library"))
+    if kind in ("track", "library_track"):
+        return song(row)
+    if kind == "artist":
+        return artist(str(row.get("title") or ""), provider_id=external.get("deezer_artist_id"),
+                      picture=row.get("cover"), in_library=in_library)
+    if kind == "album":
+        return album(str(row.get("title") or ""), artist_name=str(row.get("artist") or ""),
+                     provider_id=external.get("deezer_album_id"),
+                     artist_provider_id=raw.get("deezer_artist_id"), cover=row.get("cover"),
+                     in_library=in_library)
+    return None
+
+
+def release(entry: Mapping[str, Any], artist_name: str, artist_provider_id: Optional[str]) -> Optional[dict]:
+    """One of an artist's releases, as the discography lists it."""
+    return album(str(entry.get("title") or ""), artist_name=artist_name,
+                 provider_id=str(entry.get("deezer_id") or "") or None, artist_provider_id=artist_provider_id,
+                 cover=entry.get("cover"), date=entry.get("release_date") or entry.get("year"))
+
+
+def collection_song(item: Mapping[str, Any]) -> Optional[dict]:
+    """A song in the account's collection, from `Collection.snapshot()`."""
+    item_id = item.get("item_id")
+    title = str(item.get("title") or "").strip()
+    if not item_id or not title:
+        return None
+    ref = Ref("item", str(item_id))
+    duration = item.get("duration") if isinstance(item.get("duration"), (int, float)) else None
+    return pages.card(ref, title, subtitle=item.get("artist") or None, artwork=artwork_path(ref),
+                      badges=["downloaded"] if item.get("source") != "preview" else [],
+                      playable=None if item.get("unavailable") else pages.playable(ref, duration),
+                      actions=OWNED_SONG)
+
+
+def playlist(playlist_id: str, name: str) -> dict:
+    ref = Ref("playlist", playlist_id)
+    return pages.card(ref, name, artwork=artwork_path(ref), actions=PLAYLIST)
+
+
+def show(rss_url: str, title: str, *, author: str = "", image: object = None, subscribed: bool = False) -> dict:
+    return pages.card(show_ref(rss_url), title or rss_url, subtitle=author or None, artwork=remote_artwork(image),
+                      actions=("open", "unsubscribe" if subscribed else "subscribe"))
+
+
+def episode(row: Mapping[str, Any]) -> Optional[dict]:
+    """An episode from a parsed feed (`podcast_rss.parse_feed`)."""
+    enclosure = row.get("enclosure_url")
+    if not isinstance(enclosure, str) or not enclosure:
+        return None
+    ref = episode_ref(enclosure)
+    duration = row.get("duration_sec") or None
+    return pages.card(ref, str(row.get("title") or "").strip() or enclosure, artwork=remote_artwork(row.get("image")),
+                      date=row.get("published"), playable=pages.playable(ref, duration), actions=EPISODE)

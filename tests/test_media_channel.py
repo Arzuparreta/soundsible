@@ -125,9 +125,11 @@ def test_an_episode_ref_plays_long_after_it_was_listed_and_cannot_be_forged(clie
 
     opened = []
     monkeypatch.setattr(podcasts, "stream_enclosure", lambda url: opened.append(url) or "audio")
+    from shared.main.refs import episode_ref
+
     url = "https://feeds.example/episode-1.mp3"
-    ref = podcasts.episode_ref(url)
-    assert ref == podcasts.episode_ref(url)
+    ref = episode_ref(url)
+    assert ref == episode_ref(url)
     assert client.get(media_paths.audio_path(ref)).status_code == 200
     assert opened == [url]
 
@@ -208,3 +210,21 @@ def test_every_kind_the_base_resolves_is_a_known_kind():
     for kind in ("item", "album", "playlist", "catalog_track"):
         assert kind in kinds() and product_hooks.media_artwork(kind)
     assert product_hooks.media_audio("item") and product_hooks.media_audio("catalog_track")
+
+
+@pytest.mark.parametrize("reason, plays", [("isrc_match", True), ("other_version", False), ("ambiguous_recording", False)])
+def test_a_described_recording_is_matched_when_opened_and_never_to_another_version(client, ana, monkeypatch, reason, plays):
+    asked, opened = [], []
+
+    def resolve(get_downloader, artist, title, duration, external_ids=None, **kwargs):
+        asked.append((artist, title, duration, external_ids))
+        return {"id": "dQw4w9WgXcQ", "confidence_reason": reason}, []
+
+    monkeypatch.setattr("shared.catalog_resolution.resolve_candidates", resolve)
+    monkeypatch.setattr("shared.api.routes.playback.preview_stream_proxy", lambda video: opened.append(video) or "audio")
+    ref = media_paths.catalog_recording_ref("Song", "Artist", 201.6, {"isrc": "GBX", "deezer_id": ""})
+
+    response = client.get(media_paths.audio_path(ref))
+
+    assert asked == [("Artist", "Song", 201, {"isrc": "GBX"})]
+    assert (response.status_code == 200) is plays and opened == (["dQw4w9WgXcQ"] if plays else [])

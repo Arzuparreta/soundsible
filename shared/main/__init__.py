@@ -90,6 +90,9 @@ def register() -> components.ComponentSpec:
     product_hooks.register_media_image(_remote_image)
     product_hooks.register_preview_ready(_preview_ready)
     product_hooks.register_recommendation_ranker(_rank)
+    from shared.main import pages
+
+    pages.register()
     return components.register_component(
         components.ComponentSpec(
             id=components.MAIN_COMPONENT,
