@@ -18,8 +18,9 @@ def install(app, root: Path, accounts):
     external = "https://podcasts.fixture.example"
     audio = (root / "preview.mp4").read_bytes()
     records = []
-    controls = {"peek_status": 0, "enclosure_status": 0}
+    controls = {"peek_status": 0, "media_status": 0, "enclosure_status": 0}
     peek_requests = []
+    media_requests = []
     feeds = {}
     for name, uid in accounts.items():
         url = f"{external}/{name}/feed.xml"
@@ -176,6 +177,10 @@ def install(app, root: Path, accounts):
             peek_requests.append({"status": controls["peek_status"]})
             if controls["peek_status"]:
                 return jsonify({"error": "synthetic podcast preparation failure"}), controls["peek_status"]
+        if request.method == "GET" and request.path.startswith("/api/v1/media/episode:"):
+            media_requests.append({"status": controls["media_status"], "range": request.headers.get("Range")})
+            if controls["media_status"]:
+                return jsonify({"error": "synthetic podcast playback failure"}), controls["media_status"]
 
     @app.route("/__fixture/podcast", methods=["POST"])
     def podcast_control():
@@ -215,4 +220,4 @@ def install(app, root: Path, accounts):
 
     @app.route("/api/android-fixture/podcast-stats")
     def podcast_stats():
-        return jsonify({"upstream": records, "peek_requests": peek_requests})
+        return jsonify({"upstream": records, "peek_requests": peek_requests, "media_requests": media_requests})
