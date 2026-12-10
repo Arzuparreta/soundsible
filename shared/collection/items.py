@@ -12,8 +12,8 @@ from pathlib import Path
 import sqlite3
 import uuid
 
-from shared.library_dates import earliest, now, parse, track_keys
-from shared.library_lifecycle import serialized
+from shared.collection.library_dates import earliest, now, parse, track_keys
+from shared.collection.library_lifecycle import serialized
 from shared.music_identity import recording_ids
 from shared.url_utils import validate_youtube_video_id
 
@@ -56,7 +56,7 @@ def ready(conn):
 
 
 def library_ready(conn):
-    from shared.collection_repair import MIGRATION
+    from shared.collection.repair import MIGRATION
     done = {row[0] for row in conn.execute(
         "SELECT name FROM collection_migrations WHERE name IN ('legacy-playlists',?)", (MIGRATION,))}
     return ready(conn) and done == {'legacy-playlists', MIGRATION}
@@ -143,7 +143,7 @@ def admit(conn, entry, *, initial_id=None):
         if snapshot.get('unavailable') and entry.get('title'):
             snapshot.update({key: entry[key] for key in ('title', 'artist', 'duration') if key in entry})
             snapshot.pop('unavailable', None)
-        from shared.collection_entries import _fill_snapshot
+        from shared.collection.entries import _fill_snapshot
         _fill_snapshot(snapshot, entry)
         encoded = json.dumps(snapshot, ensure_ascii=False)
         held = row[2] or conn.execute('SELECT 1 FROM collection_files WHERE item_id=? LIMIT 1', (item_id,)).fetchone() or conn.execute(
@@ -180,7 +180,7 @@ def reference(conn, value):
 
 def _legacy_reference_evidence(current, db_path):
     """Strong, unique evidence from the pre-SQLite backup, read only once."""
-    from shared.models import LibraryMetadata
+    from shared.collection.models import LibraryMetadata
     backup = Path(db_path).with_name('library.json.pre-sqlite.bak')
     if not backup.is_file():
         return {}
@@ -236,7 +236,7 @@ def _legacy_saved(path):
     if not path.exists():
         return []
     data = json.loads(path.read_text(encoding='utf-8'))
-    from shared.collection_entries import _bare_entry, _stored_entry
+    from shared.collection.entries import _bare_entry, _stored_entry
     if not isinstance(data, dict) or not ({'saved', 'favourites'} & data.keys()):
         raise ValueError('Invalid legacy saved-song document')
     values = data.get('saved', data.get('favourites'))
@@ -365,7 +365,7 @@ def sync(conn, metadata, db_path, replacements=None, *, acquisition_keys=None):
             conn.execute('DELETE FROM collection_keys WHERE item_id=?', (old,))
             conn.execute('DELETE FROM collection_sources WHERE item_id=?', (old,))
             conn.execute('DELETE FROM collection_items WHERE id=?', (old,))
-    from shared.collection_repair import MIGRATION, Evidence, describe_legacy, repair
+    from shared.collection.repair import MIGRATION, Evidence, describe_legacy, repair
     evidence = Evidence(conn, db_path)
     if migrating:
         save_entries(conn, describe_legacy(conn, _legacy_saved(Path(db_path).with_name('favourites.json')), evidence))
@@ -405,7 +405,7 @@ def entries(conn):
 
 def save_entries(conn, values):
     """Persist saved/favourite properties on the SAME entities as playlists."""
-    from shared.collection_repair import require_description
+    from shared.collection.repair import require_description
     retained = set()
     for position, entry in enumerate(values):
         require_description(conn, entry)
@@ -468,7 +468,7 @@ class Collection:
         with self.transaction() as conn:
             if not ready(conn):
                 conn.execute('INSERT INTO collection_state VALUES (1,0)')
-                from shared.collection_repair import Evidence, describe_legacy
+                from shared.collection.repair import Evidence, describe_legacy
                 save_entries(conn, describe_legacy(conn, _legacy_saved(self.db.db_path.with_name('favourites.json')),
                                                    Evidence(conn, self.db.db_path)))
 

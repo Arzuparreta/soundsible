@@ -28,7 +28,7 @@ def collection_references(response):
     if response.status_code == 200 and response.is_json and current_user_id() and (
         request.method == 'GET' or request.path == '/api/catalog/resolve'
     ):
-        from shared.collection import Collection
+        from shared.collection.items import Collection
         # Decode the response, not a shallow copy of a cached provider body.
         # Account references must never be retained in a provider's cache.
         body = Collection().annotate_catalog(response.get_json())
@@ -54,7 +54,7 @@ def catalog_search():
 @catalog_bp.route("/api/catalog/resolve", methods=["POST"])
 @rate_limit("catalog_resolve", limit=80, window_sec=60)
 def catalog_resolve():
-    from shared.collection import Collection
+    from shared.collection.items import Collection
     from shared.identity.user_context import current_user_id
 
     data = request.get_json(silent=True) or {}
@@ -201,7 +201,7 @@ def catalog_album():
 def catalog_album_reconcile():
     """Repair verified orphan recordings from an authoritative album listing."""
     from shared.main.catalog_reconciliation import annotate_owned_recordings, reconcile_album
-    from shared.library_lifecycle import LibraryPersistenceError
+    from shared.collection.library_lifecycle import LibraryPersistenceError
     from shared.main.migration.collections import valid_deezer_id
     from shared.presence.realtime import emit_to_user
 

@@ -2,7 +2,7 @@
 Downloader queue, YouTube search, discover, and downloader config routes.
 """
 
-from shared.library_lifecycle import LibraryPersistenceError
+from shared.collection.library_lifecycle import LibraryPersistenceError
 
 import logging
 from pathlib import Path
@@ -31,7 +31,7 @@ _peek_memo: Memo[dict] = Memo(ttl_sec=_PEEK_CACHE_TTL_SEC, maxsize=256)
 
 def _get_api():
     from shared.api import is_trusted_network
-    from shared.user_cores import get_library
+    from shared.collection.user_cores import get_library
     from shared.acquisition.download_pump import (
         enqueue,
         get_downloader,
@@ -268,7 +268,7 @@ def trigger_downloader():
 @require_instance_admin()
 @rate_limit("downloader_sync", limit=10, window_sec=300)
 def trigger_downloader_sync():
-    from shared.library_tasks import run_sync_task
+    from shared.collection.library_tasks import run_sync_task
     run_sync_task()
     return jsonify({"status": "started"})
 

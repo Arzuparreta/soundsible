@@ -11,7 +11,7 @@ from flask import Flask
 import shared.main.lyrics as lyrics_module
 from shared.database import instance_db
 from shared.identity.hardening import _reset_rate_limits_for_tests
-from shared.models import Track
+from shared.collection.models import Track
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
 _ROOT = Path(__file__).resolve().parents[1]

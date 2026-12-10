@@ -46,7 +46,7 @@ def describes_something(conn, entry: Dict[str, Any]) -> bool:
     the video identifies it and a later surface fills the title. A bare
     reference to a file the library does not hold identifies nothing.
     """
-    from shared.collection import admission_item
+    from shared.collection.items import admission_item
     return _identifies(entry) or admission_item(conn, admission_keys(entry)) is not None
 
 
@@ -231,7 +231,7 @@ def describe_legacy(conn, values: List[Dict[str, Any]], evidence: Evidence) -> L
 
 def repair(conn, metadata, evidence: Evidence) -> bool:
     """Describe, merge or remove every stored item that has neither a file nor a title."""
-    from shared.collection import admit, item_for_keys
+    from shared.collection.items import admit, item_for_keys
     changed = False
     rows = conn.execute('''SELECT id,snapshot FROM collection_items i
         WHERE NOT EXISTS(SELECT 1 FROM collection_files f WHERE f.item_id=i.id)''').fetchall()

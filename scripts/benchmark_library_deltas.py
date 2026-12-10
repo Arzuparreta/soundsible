@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from flask import Flask
 from shared.main import library_deltas as history
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.identity.user_context import user_context
 
 

@@ -185,7 +185,7 @@ class SchemaMixin:
                 FOREIGN KEY (playlist_name) REFERENCES playlists(name) ON DELETE CASCADE
             )
         """)
-        from shared.collection import create_schema
+        from shared.collection.items import create_schema
         create_schema(conn)
         # Track ids used to be content hashes, so a lossless technical rewrite
         # could change the id without changing the song.  Keep the old names as
@@ -867,7 +867,7 @@ class SchemaMixin:
         clients holding the old headers fetch the new ones.
         """
         import json
-        from shared.models import assign_playlist_ids
+        from shared.collection.models import assign_playlist_ids
         row = conn.execute('SELECT settings_json FROM library_state WHERE singleton=1').fetchone()
         if row is None:
             return
@@ -964,10 +964,10 @@ class SchemaMixin:
             self._create_performance_indexes(conn)
             self._drop_retired_tables(conn)
             self._sync_catalog_projection(conn)
-            from shared.library_changes import install
+            from shared.collection.library_changes import install
             install(conn)
             self._assign_playlist_ids(conn)
-            from shared import library_search
+            from shared.collection import library_search
             library_search.install(conn)
             # Builds the index once after an upgrade or a Python/Unicode change;
             # otherwise a single state read.

@@ -15,7 +15,7 @@ from shared.main.discovery_graph_store import (
     youtube_mix_edges,
 )
 from shared.main.discovery_profile import ArtistProfileEntry
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.providers import deezer
 from shared.identity.user_context import user_context
 

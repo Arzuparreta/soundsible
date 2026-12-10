@@ -60,7 +60,7 @@ primarily improves repeated saves and small edits.
 A save now rebuilds the artist/album projection only when a song's catalog
 fields or order change. The old writer rebuilt it on every save, which also
 applied any change to the projection rules at the next save. That job belongs to
-`shared.library_catalog.PROJECTION_VERSION` now: bump it with any change that
+`shared.collection.library_catalog.PROJECTION_VERSION` now: bump it with any change that
 makes the same tracks project differently, and each library rebuilds once, in
 manifest order, when the engine next opens it. The same check rebuilds songs
 that have no catalog links at all. Otherwise a start costs two small reads.

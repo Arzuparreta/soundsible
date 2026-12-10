@@ -11,10 +11,10 @@ from shared import product_hooks
 from shared.api import app as api_app
 from shared.database import instance_db
 from shared.identity.hardening import _rate_limiter
-from shared.models import Track
+from shared.collection.models import Track
 from shared.identity.multiuser_migration import ensure_multiuser_layout
 from shared.identity.user_context import user_context
-from shared.user_cores import get_user_core, reset_user_cores
+from shared.collection.user_cores import get_user_core, reset_user_cores
 from shared.identity.users import create_user, set_password
 
 
@@ -104,7 +104,7 @@ def test_what_does_not_resolve_is_a_404(client, ana, ref):
 
 
 def test_a_saved_song_that_is_not_downloaded_plays_its_preview(client, ana, monkeypatch):
-    from shared.collection import Collection
+    from shared.collection.items import Collection
 
     opened = []
     monkeypatch.setattr(Collection, "keys_of", lambda self, item_id: ["isrc:X", "yt:dQw4w9WgXcQ"])
@@ -116,7 +116,7 @@ def test_a_saved_song_that_is_not_downloaded_plays_its_preview(client, ana, monk
 def test_an_item_whose_file_was_replaced_plays_its_new_file(client, ana, monkeypatch):
     # Replacing a file (`id_replacements`) gives the file a new id and keeps
     # the item's: the item is found through the collection, not as a track id.
-    from shared.collection import Collection
+    from shared.collection.items import Collection
 
     monkeypatch.setattr(Collection, "files_of", lambda self, item_id: ["song"] if item_id == "kept-item" else [])
     assert client.get("/api/v1/media/item:kept-item").data.startswith(b"ID3")

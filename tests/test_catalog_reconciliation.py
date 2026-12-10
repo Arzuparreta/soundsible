@@ -12,8 +12,8 @@ from shared.main import catalog_profiles
 from shared.main.routes import catalog
 from shared.main.catalog_reconciliation import annotate_owned_recordings, reconcile_album, recording_match
 from shared.database import StaleLibraryWrite, instance_db
-from shared.library_lifecycle import LibraryPersistenceError
-from shared.models import LibraryMetadata, Track
+from shared.collection.library_lifecycle import LibraryPersistenceError
+from shared.collection.models import LibraryMetadata, Track
 from shared.identity.user_context import user_context
 
 

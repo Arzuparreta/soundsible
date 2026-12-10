@@ -11,10 +11,10 @@ from shared.main.library_revision import validators
 from shared.media.artwork import artwork_store
 from shared.database import DatabaseManager
 from shared.db import library as library_store
-from shared.library_fingerprint import fingerprint
+from shared.collection.library_fingerprint import fingerprint
 from shared.media.loudness import LoudnessStore, LoudnessMeasurement
 from shared.media.loudness.store import reset_connections, _connect
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.sqlite_changes import cursor, install_changes, changes_since
 from shared.identity.user_context import user_context
 
@@ -495,7 +495,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from flask import Flask
 from shared.database import DatabaseManager
-from shared.models import LibraryMetadata
+from shared.collection.models import LibraryMetadata
 from shared.main.routes import library
 from shared.main import library_deltas
 from shared.media.artwork import ArtworkStore
@@ -540,7 +540,7 @@ def test_external_reorder_followed_by_save_cannot_skip_order(endpoint):
 
 
 def test_write_failure_rolls_back_journal_and_source(endpoint, monkeypatch):
-    import shared.library_changes as changes
+    import shared.collection.library_changes as changes
     client, lib, _ = endpoint
     first = client.get('/api/library?delta=1')
     before = lib.db.public_source()
@@ -667,7 +667,7 @@ def test_a_previous_response_projection_bootstraps_once(endpoint):
 
 
 def test_live_header_edit_during_a_save_is_neither_stored_nor_certified(endpoint, monkeypatch):
-    import shared.collection as collection
+    import shared.collection.items as collection
     client, lib, _ = endpoint
     first = client.get('/api/library?delta=1')
     lib.metadata.tracks[0].title = 'Saved'
@@ -728,7 +728,7 @@ def test_live_header_edit_during_a_track_patch_cannot_enter_the_delta(endpoint, 
 
 
 def test_track_mutation_after_sql_write_cannot_reuse_the_old_validator(endpoint, monkeypatch):
-    from shared import library_changes
+    from shared.collection import library_changes
     client, lib, _ = endpoint
     first = client.get('/api/library')
     track = lib.metadata.tracks[0]
@@ -827,7 +827,7 @@ def test_locked_history_cache_still_delivers_a_verified_delta(endpoint, monkeypa
 def test_artist_fanout_caps_database_work_before_deduplicating(tmp_path, artist_count):
     from contextlib import closing
     import sqlite3
-    from shared import library_changes
+    from shared.collection import library_changes
 
     db = DatabaseManager(str(tmp_path / 'library.db'))
     db.replace_library(model(1))
@@ -859,7 +859,7 @@ def test_artist_fanout_caps_database_work_before_deduplicating(tmp_path, artist_
 
 
 def test_direct_read_migrates_pre_collection_canonical_database(endpoint):
-    from shared.collection import library_ready
+    from shared.collection.items import library_ready
 
     client, lib, _ = endpoint
     with lib.db._get_connection() as conn:

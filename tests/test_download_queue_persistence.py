@@ -194,7 +194,7 @@ def test_recovery_preserves_result_and_changes_attempt(tmp_path):
 def test_batch_failure_rolls_back_all_acceptances(tmp_path, monkeypatch):
     import sqlite3
     import pytest
-    from shared.library_lifecycle import LibraryPersistenceError
+    from shared.collection.library_lifecycle import LibraryPersistenceError
     manager = DownloadQueueManager(tmp_path / 'queue.json')
     write = manager._write
     counter = 0
@@ -212,7 +212,7 @@ def test_batch_failure_rolls_back_all_acceptances(tmp_path, monkeypatch):
 
 def test_corrupt_legacy_queue_is_not_replaced(tmp_path):
     import pytest
-    from shared.library_lifecycle import LibraryPersistenceError
+    from shared.collection.library_lifecycle import LibraryPersistenceError
     path = tmp_path / 'queue.json'
     path.write_text('[truncated')
     with pytest.raises(LibraryPersistenceError):

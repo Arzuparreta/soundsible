@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from shared.downloader.cloud_sync import CloudSync
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 
 
 def _track(suffix: str) -> Track:

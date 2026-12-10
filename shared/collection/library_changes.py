@@ -44,8 +44,8 @@ def install(conn):
 
 def sync_source(conn, metadata, order_changed, headers, fingerprint):
     """Publish the proof computed while storing the track rows."""
-    from shared.library_fingerprint import header_digest
-    from shared.models import LibraryMetadata
+    from shared.collection.library_fingerprint import header_digest
+    from shared.collection.models import LibraryMetadata
 
     conn.execute('DELETE FROM library_public_rows WHERE id NOT IN (SELECT track_id FROM library_tracks)')
     if type(metadata) is not LibraryMetadata or fingerprint is None:
@@ -80,7 +80,7 @@ def sync_track_source(conn, metadata, position, changes, previous_values, previo
     the same detached values for the edited row and headers.
     Call inside the revision-checked write transaction; errors roll it back.
     """
-    from shared.library_fingerprint import header_digest, public_row_digest, track_edit_fingerprints
+    from shared.collection.library_fingerprint import header_digest, public_row_digest, track_edit_fingerprints
     tracks = metadata.tracks
     headers = metadata.public_headers()
     after = tracks[position].to_public_dict()

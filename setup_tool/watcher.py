@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
-from shared.models import PlayerConfig
+from shared.collection.models import PlayerConfig
 
 class MusicFolderHandler(FileSystemEventHandler):
     def __init__(self, scan_callback):

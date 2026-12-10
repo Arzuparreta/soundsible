@@ -17,7 +17,7 @@ from flask import Flask
 
 from shared.main.routes.subsonic import subsonic_bp
 from shared.database import DatabaseManager
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.main.subsonic import credentials
 from shared.identity.users import create_user
 
@@ -168,8 +168,8 @@ def build(
 
     from player.favourites_manager import FavouritesManager
 
-    monkeypatch.setattr("shared.user_cores.get_library", lambda: library, raising=False)
-    monkeypatch.setattr("shared.user_cores.get_favourites_manager", lambda *a, **k: FavouritesManager(), raising=False)
+    monkeypatch.setattr("shared.collection.user_cores.get_library", lambda: library, raising=False)
+    monkeypatch.setattr("shared.collection.user_cores.get_favourites_manager", lambda *a, **k: FavouritesManager(), raising=False)
     monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None, raising=False)
     monkeypatch.setattr("shared.api.is_trusted_network", lambda *a, **k: True, raising=False)
 

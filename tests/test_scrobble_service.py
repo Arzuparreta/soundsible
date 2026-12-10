@@ -426,7 +426,7 @@ def test_published_playback_becomes_now_playing_and_then_a_queued_play(service, 
 
 def test_the_library_record_is_used_over_what_the_client_published(service, remotes, monkeypatch):
     from shared.database import user_db
-    from shared.models import LibraryMetadata
+    from shared.collection.models import LibraryMetadata
     from tests.subsonic_support import track as make_track
 
     library = make_track("t1", title="Proper Title", artist="Proper Artist", album="Record", duration=180)

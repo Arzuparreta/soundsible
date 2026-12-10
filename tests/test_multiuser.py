@@ -11,7 +11,7 @@ import json
 import pytest
 
 from shared.api import app as api_app
-from shared.user_cores import get_user_core, reset_user_cores
+from shared.collection.user_cores import get_user_core, reset_user_cores
 from shared.database import instance_db
 from shared.identity.hardening import _rate_limiter
 from shared.identity.multiuser_migration import BACKUP_SUFFIX, ensure_multiuser_layout
@@ -161,7 +161,7 @@ def test_two_accounts_get_separate_directories_and_favourites():
     ana = create_user("ana", password="secret123")
     bob = create_user("bob", password="secret123")
 
-    from shared.models import LibraryMetadata, Track
+    from shared.collection.models import LibraryMetadata, Track
 
     for user, track_id in ((ana, "track-a"), (bob, "track-b")):
         with user_context(user["id"]):

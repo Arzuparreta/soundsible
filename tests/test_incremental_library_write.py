@@ -10,7 +10,7 @@ import pytest
 import shared.database as database
 from shared.database import DatabaseManager, StaleLibraryWrite
 from shared.db import library as library_store
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 
 
 def legacy_class():

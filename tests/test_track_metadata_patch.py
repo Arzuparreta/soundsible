@@ -5,11 +5,11 @@ from pathlib import Path
 import pytest
 
 from player.library import LibraryManager
-from shared.library_fingerprint import fingerprint
-from shared.library_lifecycle import LibraryPersistenceError
+from shared.collection.library_fingerprint import fingerprint
+from shared.collection.library_lifecycle import LibraryPersistenceError
 from scripts.benchmark_library_export import library
 from shared.acquisition import download_pump
-from shared import library_tasks
+from shared.collection import library_tasks
 from shared.presence import realtime
 
 
@@ -201,7 +201,7 @@ def test_projection_failure_rolls_back_track_and_revision(manager, monkeypatch):
     title = manager.metadata.tracks[0].title
     def fail(*args, **kwargs):
         raise OSError('projection failed')
-    monkeypatch.setattr('shared.library_search.sync', fail)
+    monkeypatch.setattr('shared.collection.library_search.sync', fail)
     with pytest.raises(LibraryPersistenceError):
         manager.patch_track_metadata(manager.metadata.tracks[0].id, {'title': 'Never committed'})
     assert manager.db.get_library_revision() == before
@@ -313,7 +313,7 @@ def test_stable_cover_rejects_bad_image_or_failed_commit_before_publication(mana
 def test_labels_reach_the_pool_catalog_only_while_one_account_owns_it(monkeypatch, shared_pool):
     from types import SimpleNamespace
     import shared.api as api
-    from shared.models import LibraryMetadata
+    from shared.collection.models import LibraryMetadata
 
     pool = library(2)
     edited = deepcopy(pool.tracks[0])

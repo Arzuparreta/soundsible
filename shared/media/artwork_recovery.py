@@ -177,7 +177,7 @@ class ArtworkRecovery:
         # the two-task ceiling and avoids competing disk scans across accounts.
         while not self.stop_event.wait(30):
             try:
-                from shared.user_cores import get_user_core
+                from shared.collection.user_cores import get_user_core
                 from shared.presence.realtime import emit_to_user
                 from shared.identity.users import list_users
                 cores = []

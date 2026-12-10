@@ -9,7 +9,7 @@ from flask import Flask
 import pytest
 
 from shared.main import library_deltas as history
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.runtime import get_cache_dir
 
 

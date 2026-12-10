@@ -10,7 +10,7 @@ import pytest
 from flask import Flask
 
 from shared.memo import Memo
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 from shared.text_utils import fold_text
 import shared.main.catalog_profiles as catalog_profiles

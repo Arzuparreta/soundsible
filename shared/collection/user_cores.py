@@ -12,8 +12,8 @@ from typing import Optional
 
 from player.favourites_manager import FavouritesManager
 from player.library import LibraryManager
-from shared import library_dates
-from shared.models import LibraryMetadata, Track
+from shared.collection import library_dates
+from shared.collection.models import LibraryMetadata, Track
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ def get_user_core(user_id: Optional[str] = None) -> _UserCore:
         return core
     # Only construction may write. Ordinary playback reads never wait for the
     # lifecycle lock while another account uploads/edits metadata.
-    from shared.library_lifecycle import coordinated
+    from shared.collection.library_lifecycle import coordinated
     with coordinated(), _user_cores_lock:
         core = _user_cores.get(uid)
         if core is None:
@@ -167,7 +167,7 @@ def get_item_track(lib: LibraryManager, item_id: str) -> Optional[Track]:
     send, still resolves.
     """
     if lib.db:
-        from shared.collection import Collection
+        from shared.collection.items import Collection
 
         for file_id in Collection(lib.db).files_of(item_id):
             track = get_track_by_id(lib, file_id)

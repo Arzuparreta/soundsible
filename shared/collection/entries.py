@@ -1,6 +1,6 @@
 """Validated musical descriptors and metadata merge rules, independent of storage."""
 from typing import Any, Dict, List, Optional, Set
-from shared import library_dates
+from shared.collection import library_dates
 
 #: Snapshot fields kept alongside the keys, so a saved song that is not
 #: downloaded is still renderable and playable.

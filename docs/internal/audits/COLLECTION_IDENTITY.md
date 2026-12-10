@@ -95,7 +95,7 @@ empty collection.
 
 A saved song must say what it is: a new item needs a title, an identity
 beyond library file references (a video saved bare is identified by its
-video), or a file the library holds (`shared/collection_repair.py`, enforced
+video), or a file the library holds (`shared/collection/repair.py`, enforced
 in `save_entries` and playlist admission). A bare `lib:<id>` naming a file
 the library does not hold identifies nothing and is rejected. The July 2026 favourites migration broke this. It turned
 every v1 favourite id into a bare `lib:<id>` with no title, including video

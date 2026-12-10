@@ -333,7 +333,7 @@ class DownloadQueueManager:
 
     @contextmanager
     def _connection(self):
-        from shared.library_lifecycle import LibraryPersistenceError
+        from shared.collection.library_lifecycle import LibraryPersistenceError
         conn = None
         try:
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -362,7 +362,7 @@ class DownloadQueueManager:
                      (item['id'], item['status'], json.dumps(item), time.time()))
 
     def initialize(self, *, recover=False):
-        from shared.library_lifecycle import coordinated, LibraryPersistenceError
+        from shared.collection.library_lifecycle import coordinated, LibraryPersistenceError
         owner_id = None
         if not self._legacy_path:
             from shared.identity.users import get_admin_user
@@ -471,7 +471,7 @@ class DownloadQueueManager:
             return sorted(shared + mine)[-self.max_logs :]
 
     def add_many(self, items, *, user_id=None):
-        from shared.library_lifecycle import coordinated, LibraryPersistenceError
+        from shared.collection.library_lifecycle import coordinated, LibraryPersistenceError
         self._ensure_ready()
         added = []
         with coordinated(), self.lock, self._connection() as conn:
@@ -506,7 +506,7 @@ class DownloadQueueManager:
             return result
 
     def _mutate(self, item_id, change, *, user_id=None, attempt=None):
-        from shared.library_lifecycle import coordinated
+        from shared.collection.library_lifecycle import coordinated
         self._ensure_ready()
         with coordinated(), self.lock, self._connection() as conn:
             conn.execute('BEGIN IMMEDIATE')
@@ -604,7 +604,7 @@ class DownloadQueueManager:
         self._clear(user_id, {'pending', 'failed', 'interrupted'})
 
     def _clear(self, user_id, statuses):
-        from shared.library_lifecycle import coordinated
+        from shared.collection.library_lifecycle import coordinated
         self._ensure_ready()
         removed = 0
         with coordinated(), self.lock, self._connection() as conn:

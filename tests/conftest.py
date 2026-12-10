@@ -170,7 +170,7 @@ def isolated_runtime(tmp_path_factory, monkeypatch):
         except Exception:
             pass
         unbind_user(token)
-        from shared.user_cores import reset_user_cores
+        from shared.collection.user_cores import reset_user_cores
 
         reset_user_cores()
         try:

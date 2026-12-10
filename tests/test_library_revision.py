@@ -10,7 +10,7 @@ from shared.main.library_revision import fingerprint, validators
 from shared.media.artwork import ArtworkStore, artwork_store
 from shared.media.loudness import LoudnessMeasurement, LoudnessStore
 from shared.media.loudness.store import loudness_db_path, reset_connections
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.identity.user_context import user_context
 
 

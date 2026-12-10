@@ -69,14 +69,14 @@ def image(ident: str):
 
 
 def _library_track(item_id: str):
-    from shared.user_cores import get_item_track, get_library
+    from shared.collection.user_cores import get_item_track, get_library
 
     lib = get_library()
     return lib, get_item_track(lib, item_id)
 
 
 def _preview_source(lib, item_id: str) -> str | None:
-    from shared.collection import Collection
+    from shared.collection.items import Collection
     from shared.url_utils import validate_youtube_video_id
 
     for key in Collection(lib.db).keys_of(item_id) if lib.db else ():
@@ -108,7 +108,7 @@ def _item_artwork(item_id: str):
 
 def _album_artwork(album_id: str):
     from shared.api.routes.playback import get_track_cover
-    from shared.user_cores import get_library
+    from shared.collection.user_cores import get_library
 
     lib = get_library()
     album = lib.db.get_album(album_id) if lib.db else None
@@ -116,7 +116,7 @@ def _album_artwork(album_id: str):
 
 
 def _playlist_artwork(playlist_id: str):
-    from shared.user_cores import get_library
+    from shared.collection.user_cores import get_library
 
     lib = get_library()
     lib.refresh_if_stale()
@@ -136,7 +136,7 @@ def _catalog_video(ident: str) -> str | None:
     if "video_id" in source:
         return source["video_id"]
     from shared import catalog_resolution
-    from shared.collection import Collection
+    from shared.collection.items import Collection
     from shared.acquisition.download_pump import get_downloader
     from shared.identity.user_context import current_user_id
 

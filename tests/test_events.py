@@ -22,7 +22,7 @@ from shared.api import app as api_app
 from shared.identity.hardening import _rate_limiter
 from shared.identity.multiuser_migration import ensure_multiuser_layout
 from shared.identity.user_context import user_context
-from shared.user_cores import get_user_core, reset_user_cores
+from shared.collection.user_cores import get_user_core, reset_user_cores
 
 ROOT = Path(__file__).resolve().parents[1]
 VIDEO = "dQw4w9WgXcQ"

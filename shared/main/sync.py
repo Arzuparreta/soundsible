@@ -1,6 +1,6 @@
 """The account's collection as one document: what the sync channel answers.
 
-The collection (`shared/collection.py`) holds the items, the files, the saved
+The collection (`shared/collection/items.py`) holds the items, the files, the saved
 songs and the playlists; the library state holds the settings and the followed
 shows; `saved_entities` holds the artist and album bookmarks. This module puts
 them in one snapshot, annotated with loudness and artwork, and gives it a
@@ -49,7 +49,7 @@ def cursor(lib) -> str:
     carry it (`shared/presence/realtime.py`).
     """
     from shared.media.artwork import artwork_store
-    from shared.collection import Collection
+    from shared.collection.items import Collection
     from shared.identity.user_context import require_user_id
 
     state = (require_user_id(), Collection(lib.db).revisions(), annotation_revisions(artwork_store()),
@@ -60,7 +60,7 @@ def cursor(lib) -> str:
 def collection_payload(lib) -> dict[str, Any]:
     """The collection snapshot, its songs annotated (contract v0's shape)."""
     from shared.media.artwork import artwork_store
-    from shared.collection import Collection
+    from shared.collection.items import Collection
     from shared.media.loudness import annotate_tracks
 
     payload = Collection(lib.db).snapshot()
@@ -112,7 +112,7 @@ def _shows(subscriptions: list) -> list[dict]:
 
 def document(lib, cursor_value: str) -> dict[str, Any]:
     """The collection as contract v1 sends it (`sync.SyncDocument`)."""
-    from shared.models import PLAYLIST_IDS
+    from shared.collection.models import PLAYLIST_IDS
 
     payload = collection_payload(lib)
     playlist_ids = (payload["settings"] or {}).get(PLAYLIST_IDS) or {}

@@ -178,8 +178,8 @@ def workload(args):
         result['source_sha256'] = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
                                    for name in ('shared/atomic_file.py', 'shared/acquisition/orchestrator.py',
                                                 'player/library.py', 'shared/database.py',
-                                                'scripts/benchmark_playback_load.py', 'shared/library_fingerprint.py',
-                                                'shared/library_changes.py', 'shared/models.py')}
+                                                'scripts/benchmark_playback_load.py', 'shared/collection/library_fingerprint.py',
+                                                'shared/collection/library_changes.py', 'shared/collection/models.py')}
         print(json.dumps(result), flush=True)
         if failures or (args.scenario != 'idle' and not samples):
             raise SystemExit(1)

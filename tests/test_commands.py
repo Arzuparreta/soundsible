@@ -21,11 +21,11 @@ from shared.identity.hardening import _rate_limiter
 from shared.main import commands as main_commands
 from shared.main import refs as main_refs
 from shared.main.pages import cards
-from shared.models import PLAYLIST_IDS, LibraryMetadata, Track
+from shared.collection.models import PLAYLIST_IDS, LibraryMetadata, Track
 from shared.identity.multiuser_migration import ensure_multiuser_layout
 from shared.refs import Ref
 from shared.identity.user_context import user_context
-from shared.user_cores import get_favourites_manager, get_user_core, reset_user_cores
+from shared.collection.user_cores import get_favourites_manager, get_user_core, reset_user_cores
 
 VIDEO = "dQw4w9WgXcQ"
 FEED = "https://feeds.example.com/show.xml"

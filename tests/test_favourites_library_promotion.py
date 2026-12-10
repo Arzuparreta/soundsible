@@ -10,10 +10,10 @@ invisible in both.
 import pytest
 
 from player.favourites_manager import library_key
-from shared.models import Track
+from shared.collection.models import Track
 from tests.conftest import TEST_USER_ID
 from shared.acquisition import library_intake
-from shared import user_cores
+from shared.collection import user_cores
 
 
 @pytest.fixture

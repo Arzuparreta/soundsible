@@ -10,7 +10,7 @@ import pytest
 from shared.main.migration.match import match_sources_to_library, migration_stats
 from shared.main.migration.models import SourceTrack
 from shared.main.migration.parsers import parse_export
-from shared.models import Track
+from shared.collection.models import Track
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "migration"
 MANIFEST = FIXTURES / "manifest.json"

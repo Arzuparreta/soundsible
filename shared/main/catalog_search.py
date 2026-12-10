@@ -30,10 +30,10 @@ from shared.memo import Memo
 from shared.acquisition.download_pump import get_downloader, queue_manager_dl, start_downloader_pump
 from shared.acquisition.download_queue import parse_intake_item
 from shared.identity.user_context import current_user_id
-from shared.user_cores import get_library
+from shared.collection.user_cores import get_library
 from shared.artist_aliases import primary_deezer_artist
 from shared.database import DatabaseManager
-from shared.library_search import search_text, search_title
+from shared.collection.library_search import search_text, search_title
 from shared.musicbrainz import normalize_recording_mbid
 from shared.music_identity import recording_ids, recordings_conflict, youtube_music_metadata
 from shared.providers import deezer, musicbrainz
@@ -301,7 +301,7 @@ def score_folded(
     """`text_score` for a field that is already folded.
 
     The local search index stores exactly these folded texts, and its
-    candidate filter (`shared.library_search`) must keep every row this can
+    candidate filter (`shared.collection.library_search`) must keep every row this can
     score above zero.
     """
     if not text or not q_folded:
@@ -729,7 +729,7 @@ def local_catalog(query: str, limit: int) -> list[dict[str, Any]]:
     ``"title artist album"`` joined together, which matched across field
     boundaries.
 
-    Candidates come from the on-disk search index (`shared.library_search`)
+    Candidates come from the on-disk search index (`shared.collection.library_search`)
     when its fingerprint proves it describes this exact model; otherwise, as
     with unsaved edits, every track is scanned. Both feed the same ranker and
     selection, so the result and its order do not depend on which was used.

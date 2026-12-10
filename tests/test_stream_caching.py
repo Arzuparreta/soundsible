@@ -30,8 +30,8 @@ def client():
 @pytest.fixture
 def downloaded_track(tmp_path, monkeypatch):
     """One real file on disk, registered in the bound user's library."""
-    from shared.user_cores import get_user_core
-    from shared.models import Track
+    from shared.collection.user_cores import get_user_core
+    from shared.collection.models import Track
     from shared.identity.user_context import user_context
 
     tracks_dir = tmp_path / "tracks"
@@ -78,10 +78,10 @@ def test_a_stream_carries_something_to_revalidate_against(client, downloaded_tra
 @pytest.mark.parametrize('removed', [False, True])
 def test_library_poll_and_stream_see_changes_committed_by_another_manager(client, tmp_path, monkeypatch, removed):
     from player.library import LibraryManager
-    from shared.models import LibraryMetadata, Track
+    from shared.collection.models import LibraryMetadata, Track
     from shared.path_resolver import register_scan_roots
     from shared.identity.user_context import user_context
-    from shared.user_cores import get_user_core
+    from shared.collection.user_cores import get_user_core
 
     music = tmp_path / "music"
     music.mkdir()

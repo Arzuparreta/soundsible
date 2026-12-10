@@ -15,7 +15,7 @@ from shared.main.discovery_seeds import (
     select_release_seed_artists,
     select_taste_artists,
 )
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 from shared.identity.user_context import user_context
 

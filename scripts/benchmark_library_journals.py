@@ -29,7 +29,7 @@ from shared.main import library_deltas as history
 from shared.main.library_revision import validators
 from shared.media.loudness import LoudnessStore, LoudnessMeasurement
 from shared.media.loudness.store import reset_connections
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.identity.user_context import user_context
 from scripts.benchmark_library_deltas import timed, apply
 from scripts.benchmark_library_writes import measure

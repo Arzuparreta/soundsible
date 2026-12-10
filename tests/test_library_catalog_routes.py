@@ -14,7 +14,7 @@ from flask import Flask
 
 from shared.main.routes.library_catalog import library_catalog_bp
 from shared.database import DatabaseManager
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 
 
 def _track(
@@ -75,7 +75,7 @@ def _client(tmp_path, monkeypatch, *tracks: Track, with_index: bool = True):
         db = DatabaseManager(str(tmp_path / "library.db"))
         db.sync_from_metadata(metadata)
     library = _FakeLibrary(metadata, db)
-    monkeypatch.setattr("shared.user_cores.get_library", lambda: library, raising=False)
+    monkeypatch.setattr("shared.collection.user_cores.get_library", lambda: library, raising=False)
 
     app = Flask(__name__)
     app.register_blueprint(library_catalog_bp)

@@ -9,7 +9,7 @@ import re
 
 from shared.catalog_resolution import cached_resolution
 from shared.deezer_catalog import is_ambiguous_recording
-from shared.library_lifecycle import LibraryPersistenceError, serialized
+from shared.collection.library_lifecycle import LibraryPersistenceError, serialized
 from shared.identification import SAME_AUDIO, Agreement, Comparison, Scale, compare_duration, decide, level
 from shared.music_identity import recording_ids, recordings_conflict, same_recording, track_external_ids
 from shared.resolution_confidence import classify_confidence

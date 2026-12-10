@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
-from shared.models import Track
+from shared.collection.models import Track
 from shared.musicbrainz import normalize_recording_mbid
 
 from shared.media.audio_files import AudioProcessor

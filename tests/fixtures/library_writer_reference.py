@@ -4,7 +4,7 @@ from __future__ import annotations
 
 def _replace_catalog_projection(conn, tracks: Iterable[Track]) -> None:
         """Replace derived entities/links while preserving surviving user state."""
-        from shared.library_catalog import build_catalog_snapshot
+        from shared.collection.library_catalog import build_catalog_snapshot
 
         track_list = list(tracks)
         snapshot = build_catalog_snapshot(track_list)

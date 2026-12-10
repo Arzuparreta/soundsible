@@ -9,7 +9,7 @@ import pytest
 from setup_tool.scanner import LibraryScanner, ScanResult, ScannedFile
 from shared.api.library_scan import LibraryScanService
 from shared.database import DatabaseManager
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.path_resolver import path_within_roots, register_scan_roots, resolve_local_track_path
 
 RECORDING_MBID = "b1a9c0e9-d987-4042-ae91-78d6a3267d69"

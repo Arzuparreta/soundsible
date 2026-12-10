@@ -18,7 +18,7 @@ from types import FunctionType
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from shared.models import Track
+from shared.collection.models import Track
 
 
 def measure(function, query, repeats):

@@ -10,7 +10,7 @@ from shared.main.migration.match import (
 )
 from shared.main.migration.models import SourceTrack
 from shared.main.migration.parsers import ParseError, parse_apple_music_csv, parse_export, parse_spotify_json
-from shared.models import Track
+from shared.collection.models import Track
 
 
 def _lib_track(i: int) -> Track:

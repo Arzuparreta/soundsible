@@ -15,7 +15,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Iterable
 
-from shared.models import Track
+from shared.collection.models import Track
 
 
 _CATALOG_NAMESPACE = uuid.UUID("5274f9d0-7ca4-5a61-9234-cdf923fd8e5d")

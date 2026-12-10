@@ -13,9 +13,9 @@ from shared.main.migration import collections
 from shared.main.migration.models import MigrationManifest, SourceTrack
 from shared.main.migration.service import MigrationRunner
 from shared.main.migration.store import MigrationStore
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from tests.conftest import TEST_USER_ID
-from shared import user_cores
+from shared.collection import user_cores
 
 
 def _row(track_id: int, title: str, position: int) -> dict:

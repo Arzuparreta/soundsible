@@ -7,7 +7,7 @@ import requests
 
 from shared.main.routes import podcasts_directory as directory
 from shared.main.routes import discovery
-from shared.models import LibraryMetadata
+from shared.collection.models import LibraryMetadata
 
 
 @pytest.fixture

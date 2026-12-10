@@ -13,7 +13,7 @@ from shared.database import instance_db
 from shared.main.discovery_federation import clear_federation_cache, sync_federated_signals
 from shared.main.discovery_intelligence import save_discovery_settings
 from shared.main.discovery_profile import ArtistProfileEntry
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.providers import deezer
 from shared.scrobble.clients import LastFmClient, ListenBrainzClient
 from shared.scrobble.service import LASTFM, LISTENBRAINZ, MALOJA

@@ -96,7 +96,7 @@ def audio_only(path: Path) -> Path:
     after, and no track id has to be remapped.
     """
     try:
-        from shared.library_repair import repair_file
+        from shared.collection.library_repair import repair_file
 
         result = repair_file(path)
         return Path(result.path) if result else path

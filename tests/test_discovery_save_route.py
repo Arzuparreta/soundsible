@@ -78,7 +78,7 @@ def _fake_parse_intake(item: dict):
     }, None
 from shared.database import instance_db
 from shared.providers import deezer
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 from shared.telemetry import init_telemetry, reset_telemetry
 from test_dj_sections import measured as _measured_grid

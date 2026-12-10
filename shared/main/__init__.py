@@ -93,14 +93,14 @@ def _music_plan(data):
 
 def _sync_cursor():
     from shared.main import sync
-    from shared.user_cores import get_library
+    from shared.collection.user_cores import get_library
 
     return sync.cursor(get_library())
 
 
 def _sync_document(cursor):
     from shared.main import sync
-    from shared.user_cores import get_library
+    from shared.collection.user_cores import get_library
 
     return sync.document(get_library(), cursor)
 

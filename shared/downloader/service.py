@@ -9,9 +9,9 @@ from typing import Optional
 
 from shared.atomic_file import replace_contents
 from shared.file_revision import FileRevision, publication_lock, read_revision, revision
-from shared.library_lifecycle import LibraryPersistenceError, serialized
-from shared.models import LibraryMetadata
-from shared.library_json import LibraryJSONWriter
+from shared.collection.library_lifecycle import LibraryPersistenceError, serialized
+from shared.collection.models import LibraryMetadata
+from shared.collection.library_json import LibraryJSONWriter
 
 from .cloud_sync import CloudSync
 from .config import DEFAULT_QUALITY, LIBRARY_FILENAME

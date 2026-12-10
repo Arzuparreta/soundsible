@@ -21,11 +21,11 @@ from shared.identity.hardening import _rate_limiter
 from shared.main import refs as main_refs
 from shared.main.pages import cards
 from shared.main.pages import search as search_page
-from shared.models import PLAYLIST_IDS, LibraryMetadata, Track
+from shared.collection.models import PLAYLIST_IDS, LibraryMetadata, Track
 from shared.identity.multiuser_migration import ensure_multiuser_layout
 from shared.refs import Ref
 from shared.identity.user_context import user_context
-from shared.user_cores import get_user_core, reset_user_cores
+from shared.collection.user_cores import get_user_core, reset_user_cores
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOGUES = {"shell": "ui_web/src/lib/i18n/shell/en.ts", "main": "ui_web/src/main/i18n/en.ts"}
@@ -157,7 +157,7 @@ def test_a_short_query_is_an_empty_search_page(client, monkeypatch):
 
 
 def test_a_signed_in_account_sees_its_own_songs_as_collection_items(client, monkeypatch):
-    from shared.collection import Collection
+    from shared.collection.items import Collection
 
     body = _search_body()
     monkeypatch.setattr("shared.main.catalog_search.cached_search", lambda q, types, limit: (body, True))

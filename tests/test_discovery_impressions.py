@@ -13,7 +13,7 @@ from shared.database import instance_db, user_db
 from shared.main.discovery_browse import build_browse_sections
 from shared.main.discovery_graph_store import impression_fatigue_multiplier
 from shared.main.discovery_intelligence import save_discovery_settings
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.providers import deezer
 
 

@@ -25,7 +25,7 @@ from shared.main.discovery_intelligence import (
     save_discovery_settings,
     undo_discovery_feedback,
 )
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 from shared.telemetry import init_telemetry, reset_telemetry, user_telemetry_dir
 from shared.identity.user_context import user_config_dir, user_context, user_data_dir

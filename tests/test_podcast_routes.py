@@ -11,7 +11,7 @@ import shared.api  # noqa: F401  # the application first: it mounts the route mo
 import shared.main.routes.podcasts as podcasts
 from shared.main import podcast_episodes
 from shared.main import podcast_subscriptions as subscriptions
-from shared.models import LibraryMetadata
+from shared.collection.models import LibraryMetadata
 from shared.main.podcast_rss import FeedCheck, FeedPage
 
 FEED = b"""<?xml version="1.0" encoding="UTF-8"?>
@@ -96,7 +96,7 @@ def _following(api, check):
     from contextlib import ExitStack
 
     stack = ExitStack()
-    stack.enter_context(patch("shared.user_cores.ensure_library_metadata", api["ensure_library_metadata"]))
+    stack.enter_context(patch("shared.collection.user_cores.ensure_library_metadata", api["ensure_library_metadata"]))
     stack.enter_context(patch("shared.presence.realtime.emit_to_user", api["emit_to_user"]))
     stack.enter_context(patch("shared.identity.hardening.get_request_auth_context", return_value={"kind": "owner"}))
     stack.enter_context(patch("shared.main.podcast_subscriptions.check_feed", return_value=check))

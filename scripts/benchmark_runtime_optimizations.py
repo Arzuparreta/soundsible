@@ -47,15 +47,15 @@ def old_methods(reference, module_name, class_name, names):
 
 
 def controls(reference):
-    from shared import library_fingerprint, library_changes, library_search
+    from shared.collection import library_fingerprint, library_changes, library_search
     from shared.downloader import service
-    groups = {'fields': old_methods(reference, 'shared.models', 'Track', ['to_public_dict', 'from_dict']),
-              'pool': old_methods(reference, 'shared.models', 'LibraryMetadata', ['iter_json']),
+    groups = {'fields': old_methods(reference, 'shared.collection.models', 'Track', ['to_public_dict', 'from_dict']),
+              'pool': old_methods(reference, 'shared.collection.models', 'LibraryMetadata', ['iter_json']),
               'edit': old_methods(reference, 'player.library', 'LibraryManager', ['patch_track_metadata'])
                       + old_methods(reference, 'shared.database', 'DatabaseManager', ['patch_track_metadata']),
               'artwork': old_methods(reference, 'shared.media.artwork_variants', 'VariantCache', ['open', 'hit', 'index'])}
     scope = dict(vars(library_search))
-    exec(compile(source(reference, 'shared/library_search.py'), '<reference search>', 'exec'), scope)
+    exec(compile(source(reference, 'shared/collection/library_search.py'), '<reference search>', 'exec'), scope)
     groups['search'] = [(library_search._Digest, '__init__', scope['_Digest'].__init__),
                         (library_search, 'VERSION', scope['VERSION'])]
     for module, name in ((library_fingerprint, 'fingerprint'), (library_changes, 'sync_source')):
@@ -81,7 +81,7 @@ def variant(groups, label):
         # Routes that import the function at module scope must use the same
         # implementation as the canonical writer and late-importing callers.
         from shared.main import library_revision, library_incremental
-        from shared import library_fingerprint
+        from shared.collection import library_fingerprint
         stack.enter_context(patch.object(library_revision, 'fingerprint', library_fingerprint.fingerprint))
         if hasattr(library_incremental, 'fingerprint'):
             stack.enter_context(patch.object(library_incremental, 'fingerprint', library_fingerprint.fingerprint))
@@ -129,12 +129,12 @@ def run(args, groups, output):
     from shared.main.routes import library as route
     from shared.main.library_revision import validators
     from shared.media.loudness.store import reset_connections
-    from shared.models import LibraryMetadata
+    from shared.collection.models import LibraryMetadata
     from shared.runtime import configure_runtime
     from shared.app_config import set_output_dir
-    paths = ['shared/models.py', 'shared/library_json.py', 'shared/library_fingerprint.py', 'shared/library_search.py',
+    paths = ['shared/collection/models.py', 'shared/collection/library_json.py', 'shared/collection/library_fingerprint.py', 'shared/collection/library_search.py',
              'shared/media/artwork_variants.py', 'scripts/benchmark_runtime_optimizations.py',
-             'shared/library_changes.py', 'shared/downloader/service.py', 'shared/downloader/library_podcasts.py']
+             'shared/collection/library_changes.py', 'shared/downloader/service.py', 'shared/downloader/library_podcasts.py']
     output.write(json.dumps({'reference': args.reference, 'python': sys.version, 'platform': platform.platform(),
                              'load_average_at_start': os.getloadavg(), 'repeats': args.repeats,
                              'source_sha256': {path: hashlib.sha256((ROOT / path).read_bytes()).hexdigest() for path in paths},

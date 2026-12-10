@@ -75,7 +75,7 @@ def _catalog(card: dict, row: Mapping[str, Any], **facts: object) -> dict:
 
 def with_account(body: dict) -> dict:
     """The account's collection items over a copy of a catalog body, shared by every account."""
-    from shared.collection import Collection
+    from shared.collection.items import Collection
     from shared.identity.user_context import current_user_id
 
     if not current_user_id():

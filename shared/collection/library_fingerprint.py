@@ -5,7 +5,7 @@ from pickle import Pickler
 from io import BytesIO
 from operator import attrgetter, itemgetter
 
-from shared.models import PUBLIC_HEADER_FIELDS as HEADER_FIELDS, LibraryMetadata, Track
+from shared.collection.models import PUBLIC_HEADER_FIELDS as HEADER_FIELDS, LibraryMetadata, Track
 
 TRACK_FIELDS = tuple(f.name for f in fields(Track) if f.name not in {"local_path", "local_mtime_ns"})
 track_values = attrgetter(*TRACK_FIELDS)

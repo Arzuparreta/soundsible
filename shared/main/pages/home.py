@@ -12,14 +12,14 @@ from __future__ import annotations
 
 from shared import pages
 from shared.main.pages import cards
-from shared.models import PLAYLIST_IDS
+from shared.collection.models import PLAYLIST_IDS
 
 RECENT = 20
 
 
 def build(params: pages.Params) -> dict:
-    from shared.collection import Collection
-    from shared.user_cores import get_library
+    from shared.collection.items import Collection
+    from shared.collection.user_cores import get_library
 
     lib = get_library()
     lib.refresh_if_stale()

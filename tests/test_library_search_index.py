@@ -13,9 +13,11 @@ from types import FunctionType, SimpleNamespace
 from flask import Flask
 import pytest
 
-from shared import database, library_search, text_utils
+from shared import database
+from shared.collection import library_search
+from shared import text_utils
 from shared.database import DatabaseManager
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.text_utils import fold_text, match_tokens
 
 

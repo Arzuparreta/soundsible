@@ -101,7 +101,7 @@ def _sanitize_config(config) -> dict:
 @require_scope(SCOPE_ADMIN_CONFIG, allow_trusted_network=True)
 @rate_limit("launcher_setup_config_get", limit=30, window_sec=60)
 def get_setup_config():
-    from shared.models import PlayerConfig
+    from shared.collection.models import PlayerConfig
     path = _config_path()
     if not path.exists():
         return jsonify({"configured": False}), 200
@@ -116,7 +116,7 @@ def get_setup_config():
 
 def _validate_config_body(data: dict, for_save: bool) -> tuple[dict | None, str | None]:
     """Validate body for POST config. Returns (data_for_PlayerConfig, error_message)."""
-    from shared.models import StorageProvider
+    from shared.collection.models import StorageProvider
     provider_val = (data.get("provider") or "").strip().lower()
     if not provider_val:
         return None, "provider is required"
@@ -164,7 +164,7 @@ def _validate_config_body(data: dict, for_save: bool) -> tuple[dict | None, str 
 @require_scope(SCOPE_ADMIN_CONFIG, allow_trusted_network=True)
 @rate_limit("launcher_setup_config_post", limit=20, window_sec=60)
 def post_setup_config():
-    from shared.models import PlayerConfig, StorageProvider
+    from shared.collection.models import PlayerConfig, StorageProvider
     from shared.constants import BACKBLAZE_B2_ENDPOINT_TEMPLATE
     raw = request.get_json(silent=True) or {}
     validated, err = _validate_config_body(raw, for_save=True)
@@ -208,7 +208,7 @@ def post_setup_config():
 
 
 def _credentials_for_provider(provider_val: str, data: dict) -> dict:
-    from shared.models import StorageProvider
+    from shared.collection.models import StorageProvider
     provider = StorageProvider(provider_val)
     if provider == StorageProvider.CLOUDFLARE_R2:
         return {
@@ -230,7 +230,7 @@ def _credentials_for_provider(provider_val: str, data: dict) -> dict:
 @require_scope(SCOPE_ADMIN_CONFIG, allow_trusted_network=True)
 @rate_limit("launcher_setup_test_connection", limit=20, window_sec=60)
 def setup_test_connection():
-    from shared.models import StorageProvider
+    from shared.collection.models import StorageProvider
     from setup_tool.provider_factory import StorageProviderFactory
     raw = request.get_json(silent=True) or {}
     provider_val = (raw.get("provider") or "").strip().lower()

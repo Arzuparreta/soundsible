@@ -18,10 +18,10 @@ from shared.main.migration.models import MigrationManifest, SourcePlaylist, Sour
 from shared.main.migration.parsers import ParseError, parse_upload
 from shared.main.migration.service import MigrationRunner
 from shared.main.migration.store import MigrationStore
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.identity.user_context import user_context
 from tests.conftest import TEST_USER_ID
-from shared import user_cores
+from shared.collection import user_cores
 
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "migration"

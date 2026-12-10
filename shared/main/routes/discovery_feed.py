@@ -17,7 +17,7 @@ import time
 from flask import jsonify, request
 
 from shared import related_work
-from shared.collection import Collection
+from shared.collection.items import Collection
 from shared.database import instance_db, user_db
 from shared.artist_aliases import primary_deezer_artist
 from shared.deezer_catalog import annotate_recording_variants, literal_artist_key, track_to_catalog_item

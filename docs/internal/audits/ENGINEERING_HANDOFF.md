@@ -86,7 +86,7 @@ RSS, energy savings, playback quality or acoustic acceptance.
   transaction. A successful call increments the revision even without changes. It only
   writes rows that differ; `expected_revision` is validated inside the transaction.
 - Journals and source hashes live in SQLite, not in resident metadata maps.
-  `shared/library_changes.py`, `shared/sqlite_changes.py` and
+  `shared/collection/library_changes.py`, `shared/sqlite_changes.py` and
   `shared/main/library_incremental.py` implement source proofs and selection.
 - The flat library endpoint answers from committed SQLite state. Conditional
   requests need the revision and annotation cursors, deltas read only affected
@@ -127,7 +127,7 @@ RSS, energy savings, playback quality or acoustic acceptance.
 
 ### Local search
 
-- `shared/library_search.py`: `library_search` table (per account, in `library.db`)
+- `shared/collection/library_search.py`: `library_search` table (per account, in `library.db`)
   with position and title/artist/album already folded the way the ranker compares them, and
   `library_search_state` (valid, `VERSION`, fingerprint and the `syncing` flag of `sync`).
 - `_local_catalog()` uses the index **only** if, in a single read

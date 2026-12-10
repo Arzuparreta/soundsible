@@ -9,10 +9,10 @@ from contextlib import nullcontext
 from dataclasses import replace
 from typing import Any, Dict, List, Optional
 
-from shared.library_lifecycle import coordinated
+from shared.collection.library_lifecycle import coordinated
 from shared.main import podcast_subscriptions as subscriptions_service
 from shared.main.podcast_rss import assert_safe_http_url, check_feed, fetch_feed_body, parse_feed
-from shared.models import LibraryMetadata
+from shared.collection.models import LibraryMetadata
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ _fetch_lock = threading.Lock()
 
 
 def _get_api():
-    from shared.user_cores import ensure_library_metadata
+    from shared.collection.user_cores import ensure_library_metadata
     from shared.presence.realtime import emit_to_user
 
     return {

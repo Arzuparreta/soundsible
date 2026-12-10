@@ -9,11 +9,11 @@ from shared.api import app as api_app
 from shared.database import DatabaseManager
 from shared.db.schema import _SCHEMA_READY
 from shared.identity.hardening import _rate_limiter
-from shared.models import PLAYLIST_IDS, LibraryMetadata, Track, assign_playlist_ids
+from shared.collection.models import PLAYLIST_IDS, LibraryMetadata, Track, assign_playlist_ids
 from shared.identity.multiuser_migration import ensure_multiuser_layout
 from shared.refs import Ref
 from shared.identity.user_context import user_context
-from shared.user_cores import get_user_core, reset_user_cores
+from shared.collection.user_cores import get_user_core, reset_user_cores
 
 
 @pytest.fixture

@@ -28,7 +28,7 @@ from typing import Any, Optional
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from shared.library_lifecycle import serialized
+from shared.collection.library_lifecycle import serialized
 from shared.database import instance_db
 from shared.identity.hardening import SCOPE_ADMIN_CONFIG, SCOPE_ADMIN_DANGEROUS, SCOPE_ADMIN_INSTANCE, SCOPE_DOWNLOAD_ADD, SCOPE_LIBRARY_READ, SCOPE_LIBRARY_WRITE, SCOPE_PLAYBACK_CONTROL
 
@@ -264,7 +264,7 @@ def delete_user(user_id: str, *, purge_files: bool = True) -> bool:
         if library_db.exists():
             # Files only this account used would otherwise stay in the pool forever.
             try:
-                from shared.library_lifecycle import retire_library
+                from shared.collection.library_lifecycle import retire_library
 
                 retire_library(library_db)
             except Exception as e:

@@ -15,9 +15,9 @@ import pytest
 
 from player.library import LibraryManager
 from shared.api import app as api_app
-from shared.user_cores import get_user_core, reset_user_cores
+from shared.collection.user_cores import get_user_core, reset_user_cores
 from shared.identity.hardening import _rate_limiter
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.identity.multiuser_migration import ensure_multiuser_layout
 from shared.identity.user_context import user_context
 
@@ -154,13 +154,13 @@ def test_playlist_admission_rolls_back_its_saved_properties_on_persistence_failu
     _seed_library(user_id)
     with user_context(user_id):
         db = get_user_core(user_id).library.db
-    from shared import library_changes
+    from shared.collection import library_changes
     monkeypatch.setattr(library_changes, 'sync_source', lambda *args: (_ for _ in ()).throw(RuntimeError('disk failed')))
     response = client.post("/api/library/playlists/Arma%20Reforger/tracks", json={"entry": {
         "keys": ["yt:7N3rFdE3u3Y"], "title": "Autorretrato",
     }})
     assert response.status_code == 503
-    from shared.collection import Collection
+    from shared.collection.items import Collection
     snapshot = Collection(db).snapshot()
     assert snapshot['saved'] == []
     assert snapshot['playlists'] == {'Arma Reforger': ['tunnel']}

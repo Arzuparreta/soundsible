@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from flask import Flask
 import pytest
 
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 
 
 def metadata():

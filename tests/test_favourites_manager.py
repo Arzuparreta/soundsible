@@ -9,7 +9,7 @@ import pytest
 
 from player.favourites_manager import FavouritesManager
 from shared.database import DatabaseManager
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 
 
 def _hold(tmp_path, *ids):

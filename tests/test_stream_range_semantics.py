@@ -30,8 +30,8 @@ def client():
 
 @pytest.fixture
 def track(tmp_path, monkeypatch):
-    from shared.user_cores import get_user_core
-    from shared.models import Track
+    from shared.collection.user_cores import get_user_core
+    from shared.collection.models import Track
     from shared.identity.user_context import user_context
 
     payload = random.Random(20260820).randbytes(FILE_BYTES)

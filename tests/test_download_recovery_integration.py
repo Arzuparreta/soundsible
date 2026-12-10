@@ -3,11 +3,11 @@ from types import SimpleNamespace
 import pytest
 
 from shared.acquisition.download_queue import DownloadQueueManager
-from shared.models import Track
+from shared.collection.models import Track
 from shared.identity.multiuser_migration import ensure_multiuser_layout
 from shared.identity.user_context import user_context
 from shared.acquisition import download_pump, library_intake
-from shared import user_cores
+from shared.collection import user_cores
 
 
 def prepared(runtime):

@@ -20,8 +20,8 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Iterable, Mapping, Optional
 
-from shared.library_catalog import album_identity, artist_id as catalog_artist_id, track_artists
-from shared.models import Track
+from shared.collection.library_catalog import album_identity, artist_id as catalog_artist_id, track_artists
+from shared.collection.models import Track
 
 ARTIST_PREFIX = "ar-"
 ALBUM_PREFIX = "al-"

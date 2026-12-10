@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 def set_saved(entries: Iterable[dict], saved: bool) -> list[dict]:
     """Save or unsave entries without flipping any (`FavouritesManager.set_saved`); the entries that changed."""
     from shared.presence.realtime import emit_to_user
-    from shared.user_cores import get_favourites_manager
+    from shared.collection.user_cores import get_favourites_manager
 
     enriched: list = []
     changed = get_favourites_manager().set_saved(list(entries), saved, enriched)
@@ -39,7 +39,7 @@ def set_saved(entries: Iterable[dict], saved: bool) -> list[dict]:
 def toggle_saved(entry: dict) -> bool:
     """Flip one entry in or out of the library; True when it is now saved. ValueError without identity."""
     from shared.presence.realtime import emit_to_user
-    from shared.user_cores import get_favourites_manager
+    from shared.collection.user_cores import get_favourites_manager
 
     is_saved = get_favourites_manager().toggle_saved(entry)
     if is_saved:
@@ -51,7 +51,7 @@ def toggle_saved(entry: dict) -> bool:
 def set_favourite(entry: dict, favourite: Optional[bool] = None, *, save_if_missing: bool = True) -> bool:
     """Mark, unmark or (with None) toggle a song, saving it first when asked; the resulting mark."""
     from shared.presence.realtime import emit_to_user
-    from shared.user_cores import get_favourites_manager
+    from shared.collection.user_cores import get_favourites_manager
 
     marked = get_favourites_manager().set_favourite(entry, favourite=favourite, save_if_missing=save_if_missing)
     if marked and not any(isinstance(key, str) and key.startswith("lib:") for key in entry.get("keys", [])):
@@ -81,7 +81,7 @@ def schedule_resolve(entry: dict[str, Any]) -> None:
 
     def _resolve():
         from shared.presence.realtime import emit_to_user
-        from shared.user_cores import get_favourites_manager
+        from shared.collection.user_cores import get_favourites_manager
         from shared.identity.user_context import user_context
 
         try:

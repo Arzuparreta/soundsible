@@ -12,7 +12,7 @@ from player.library import LibraryManager
 from setup_tool.local_provider import LocalStorageProvider
 from setup_tool.storage_provider import S3StorageProvider
 from shared import atomic_file
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 
 _WORDS = ["Rosalía", "東京", "Straße", "😀", "quote\"d", "back\\slash", "tab\tand\nnewline", "\x00", "", "Live"]
 
@@ -46,7 +46,7 @@ def _library(count, seed=0):
 @pytest.mark.parametrize("chunk", [1, 2, 128, 512])
 @pytest.mark.parametrize('flat', [False, True])
 def test_streamed_json_is_byte_identical_to_to_json(count, chunk, flat, monkeypatch):
-    monkeypatch.setattr('shared.library_json._FLAT_JSON', flat)
+    monkeypatch.setattr('shared.collection.library_json._FLAT_JSON', flat)
     library = _library(count, seed=count)
     assert "".join(library.iter_json(chunk)) == library.to_json()
 
@@ -60,7 +60,7 @@ def test_streamed_json_matches_empty_headers():
                                   'quote"\n\\\x00東京😀', 12345678901234567890])
 @pytest.mark.parametrize('flat', [False, True])
 def test_track_export_preserves_general_json_values(value, flat, monkeypatch):
-    monkeypatch.setattr('shared.library_json._FLAT_JSON', flat)
+    monkeypatch.setattr('shared.collection.library_json._FLAT_JSON', flat)
     library = _library(1)
     library.tracks[0].title = value
     assert ''.join(library.iter_json()) == library.to_json()

@@ -8,7 +8,7 @@ import pytest
 
 from shared.database import DatabaseManager, reset_database_managers
 from shared.instance_backup import create_backup, restore_backup, verify_backup
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.runtime import configure_runtime
 from shared.identity.users import create_user, get_user
 

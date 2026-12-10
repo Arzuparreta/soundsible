@@ -395,7 +395,7 @@ def test_acquisition_cancel_probe_stops_silent_child_promptly():
 
 
 def test_repair_processes_share_cancellation_and_the_earliest_budget():
-    from shared.library_repair import _run
+    from shared.collection.library_repair import _run
     from shared.process_runner import acquisition_scope, AcquisitionCancelled, media_budget
     start = time.monotonic()
     with acquisition_scope(lambda: time.monotonic() - start > .1):

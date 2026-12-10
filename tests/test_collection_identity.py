@@ -4,9 +4,9 @@ from dataclasses import replace
 
 import pytest
 
-from shared.collection import Collection
+from shared.collection.items import Collection
 from shared.database import DatabaseManager
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 
 
 VIDEO = '7N3rFdE3u3Y'

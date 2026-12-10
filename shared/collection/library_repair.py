@@ -555,7 +555,7 @@ def repair_library(
                 updated.append(track)
                 continue
             if refreshed.id != track.id:
-                from shared.library_lifecycle import retire
+                from shared.collection.library_lifecycle import retire
                 retire(track)
                 id_map[track.id] = refreshed.id
             updated.append(refreshed)
@@ -616,7 +616,7 @@ def repair_library(
         )
         if refreshed.id != track.id:
             if source.is_relative_to(pool.resolve()):
-                from shared.library_lifecycle import retire
+                from shared.collection.library_lifecycle import retire
                 retire(track)
             id_map[track.id] = refreshed.id
         updated.append(refreshed)

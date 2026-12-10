@@ -148,7 +148,7 @@ def test_halo_seed_ignores_hal_macron_homonym_and_keeps_memo_keys_distinct(monke
 
     # Home New Releases surfaces HALŌ's single strictly when HALŌ is in the taste profile.
     from shared.main.routes import discovery_feed as route
-    from shared.models import LibraryMetadata, Track
+    from shared.collection.models import LibraryMetadata, Track
 
     lib = SimpleNamespace(
         metadata=LibraryMetadata(
@@ -467,7 +467,7 @@ def test_release_radar_excludes_only_home_top35_profile_not_tail_artists(tmp_pat
     from shared.main.routes import discovery_feed as route
     from shared.database import instance_db
     from shared.main.discovery_intelligence import emit_discovery_event
-    from shared.models import LibraryMetadata, Track
+    from shared.collection.models import LibraryMetadata, Track
     from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
     reset_runtime()
@@ -602,7 +602,7 @@ def test_home_new_releases_180d_taste_profile_ignores_pins_credits_contributors_
     from flask import Flask
     from shared.main.saved_entities import set_saved
     from shared.main.routes import discovery_feed as route
-    from shared.models import LibraryMetadata, Track
+    from shared.collection.models import LibraryMetadata, Track
 
     ref_today = datetime.date(2026, 11, 22)
     album_detail_calls = []
@@ -724,7 +724,7 @@ def test_home_new_releases_cooldown_preserves_undecorated_ids_and_avoids_sync_fa
     from shared.main.routes import discovery_feed as route
     from shared.database import instance_db
     from shared.main.discovery_profile import build_artist_taste_profile
-    from shared.models import LibraryMetadata, Track
+    from shared.collection.models import LibraryMetadata, Track
 
     common._NEW_RELEASES_SYNCED_AT.clear()
     common._UNRESOLVED_ARTIST_UNTIL.clear()
@@ -945,7 +945,7 @@ def test_less_from_artist_demotes_browse_sections_and_related_rows(tmp_path, mon
 def test_background_feed_refresh_builds_signal_index_once_per_refresh(tmp_path, monkeypatch):
     from shared.main import discovery_intelligence as di
     from shared.main.routes import discovery_feed as route
-    from shared.models import LibraryMetadata, Track
+    from shared.collection.models import LibraryMetadata, Track
     from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
     reset_runtime()

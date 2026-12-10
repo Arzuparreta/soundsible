@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from shared.constants import DEFAULT_CONFIG_DIR
-from shared.models import Track
+from shared.collection.models import Track
 from shared.media.stream_resolution import ResolvedStream
 from shared.process_runner import media_budget
 

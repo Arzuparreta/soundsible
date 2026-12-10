@@ -182,7 +182,7 @@ def test_creating_a_playlist_writes_it_to_the_manifest(tmp_path, monkeypatch):
 
 
 def test_create_playlist_builds_response_after_releasing_write_lock(tmp_path, monkeypatch):
-    from shared import library_lifecycle
+    from shared.collection import library_lifecycle
     from shared.main.routes import subsonic
 
     harness = build(tmp_path, monkeypatch, _library())
@@ -203,7 +203,7 @@ def test_create_playlist_builds_response_after_releasing_write_lock(tmp_path, mo
     ('deletePlaylist.view', {'id': 'Drive'}),
 ])
 def test_playlist_notifications_run_after_releasing_write_lock(tmp_path, monkeypatch, method, params):
-    from shared import library_lifecycle
+    from shared.collection import library_lifecycle
 
     harness = build(tmp_path, monkeypatch, _library(), playlists={'Drive': ['t1']})
     notifications = []

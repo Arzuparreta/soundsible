@@ -19,8 +19,8 @@ import uuid
 from dataclasses import replace
 from typing import Any, Dict, List, Optional
 
-from shared.library_lifecycle import coordinated
-from shared.models import LibraryMetadata, PodcastSubscription
+from shared.collection.library_lifecycle import coordinated
+from shared.collection.models import LibraryMetadata, PodcastSubscription
 from shared.main.podcast_rss import FeedCheck, assert_safe_http_url, check_feed, parse_feed
 
 logger = logging.getLogger(__name__)
@@ -92,7 +92,7 @@ def subscribe(rss_url: str, *, title: str = "", author: str = "", image_url: str
     library.
     """
     from shared.presence.realtime import emit_to_user
-    from shared.user_cores import ensure_library_metadata
+    from shared.collection.user_cores import ensure_library_metadata
 
     rss_url = (rss_url or "").strip()
     if not rss_url:
@@ -138,7 +138,7 @@ def subscribe(rss_url: str, *, title: str = "", author: str = "", image_url: str
 def unsubscribe(feed_id: str) -> None:
     """Stop following a show and drop what it kept of its feed. SubscriptionError(404) when not followed."""
     from shared.presence.realtime import emit_to_user
-    from shared.user_cores import ensure_library_metadata
+    from shared.collection.user_cores import ensure_library_metadata
 
     with coordinated():
         lib, metadata = ensure_library_metadata()

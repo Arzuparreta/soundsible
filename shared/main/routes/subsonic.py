@@ -30,7 +30,7 @@ from typing import Any, Callable, Optional
 from flask import Blueprint, Response, request, send_file, stream_with_context
 
 from shared.identity.hardening import rate_limit_allows
-from shared.library_lifecycle import after_release, coordinated, serialized
+from shared.collection.library_lifecycle import after_release, coordinated, serialized
 from shared.path_resolver import is_scanned_track_path, resolve_local_track_path
 from shared.identity.security import is_safe_path, request_client_address
 from shared.main.subsonic import serialize, transcode
@@ -46,7 +46,7 @@ from shared.main.subsonic.envelope import (
     respond,
 )
 from shared.identity.user_context import user_context
-from shared.user_cores import refreshed_library as _library
+from shared.collection.user_cores import refreshed_library as _library
 
 logger = logging.getLogger(__name__)
 
@@ -188,7 +188,7 @@ def _db():
 
 
 def _favourites():
-    from shared.user_cores import get_favourites_manager
+    from shared.collection.user_cores import get_favourites_manager
 
     return get_favourites_manager()
 
@@ -260,7 +260,7 @@ def _songs(tracks: list, *, starred: Optional[dict[str, str]] = None) -> list[di
 
 
 def _track_or_404(raw_id: str):
-    from shared.user_cores import get_track_by_id
+    from shared.collection.user_cores import get_track_by_id
 
     kind, identifier = serialize.parse_id(raw_id)
     if kind not in (None, "track"):
@@ -700,7 +700,7 @@ def get_cover_art():
         tracks = db.get_tracks_by_artist_id(identifier)
         track = tracks[0] if tracks else None
     else:
-        from shared.user_cores import get_track_by_id
+        from shared.collection.user_cores import get_track_by_id
 
         track = get_track_by_id(_library(), identifier)
 

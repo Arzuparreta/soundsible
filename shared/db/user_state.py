@@ -17,7 +17,7 @@ class TrackUserState:
     def get_track_user_state(self, track_id: str) -> Optional[Dict[str, Any]]:
         with self._get_connection() as conn:
             conn.row_factory = sqlite3.Row
-            from shared.collection import item_for_keys
+            from shared.collection.items import item_for_keys
             item_id = item_for_keys(conn, [f'item:{track_id}', f'lib:{track_id}'])
             if item_id:
                 row = conn.execute('SELECT play_count,rating,last_played_at FROM collection_user_state WHERE item_id=?', (item_id,)).fetchone()
@@ -70,7 +70,7 @@ class TrackUserState:
         if rating is not None and (not isinstance(rating, int) or isinstance(rating, bool) or not 1 <= rating <= 5):
             raise ValueError("rating must be null or an integer from 1 to 5")
         with self._get_connection() as conn:
-            from shared.collection import item_for_keys, project_user_state
+            from shared.collection.items import item_for_keys, project_user_state
             item_id = item_for_keys(conn, [f'item:{track_id}', f'lib:{track_id}'])
             if item_id:
                 conn.execute('INSERT INTO collection_user_state(item_id,rating) VALUES (?,?) '
@@ -92,7 +92,7 @@ class TrackUserState:
         if not isinstance(played_at, int) or isinstance(played_at, bool) or played_at < 0:
             raise ValueError("played_at must be a non-negative Unix timestamp")
         with self._get_connection() as conn:
-            from shared.collection import item_for_keys, project_user_state
+            from shared.collection.items import item_for_keys, project_user_state
             item_id = item_for_keys(conn, [f'item:{track_id}', f'lib:{track_id}', f'yt:{track_id}'])
             if item_id:
                 conn.execute('''INSERT INTO collection_user_state(item_id,play_count,last_played_at) VALUES (?,1,?)

@@ -63,8 +63,8 @@ def main() -> None:
     from shared.identity.users import create_user, set_password, revoke_user_sessions
     from shared.api import app
     from shared.presence.realtime import socketio, emit_to_user
-    from shared.user_cores import get_user_core
-    from shared.models import Track
+    from shared.collection.user_cores import get_user_core
+    from shared.collection.models import Track
     from shared.identity.user_context import user_context
 
     owner = ensure_multiuser_layout()["user_id"]

@@ -470,7 +470,7 @@ class LoudnessService:
 
     @staticmethod
     def _default_inventory() -> Iterable[tuple[Any, str]]:
-        from shared.user_cores import get_user_core
+        from shared.collection.user_cores import get_user_core
         from shared.identity.user_context import user_context
         from shared.identity.users import list_users
 
@@ -490,7 +490,7 @@ class LoudnessService:
 
     @staticmethod
     def _favourite_ids() -> list[str]:
-        from shared.user_cores import favourite_library_ids
+        from shared.collection.user_cores import favourite_library_ids
         from shared.identity.user_context import user_context
         from shared.identity.users import list_users
 

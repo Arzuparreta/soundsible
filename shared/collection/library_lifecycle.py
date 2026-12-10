@@ -188,7 +188,7 @@ def _has_table(conn, name):
 
 def _described(conn):
     """The account ran the migration that reads leftover files as evidence."""
-    from shared.collection_repair import MIGRATION
+    from shared.collection.repair import MIGRATION
     return _has_table(conn, 'collection_migrations') and conn.execute(
         'SELECT 1 FROM collection_migrations WHERE name=?', (MIGRATION,)).fetchone() is not None
 
@@ -316,7 +316,7 @@ def _referenced(payload):
 def _forget_pool_entry(payload):
     """Reconcile the portable pool catalog and any live downloader snapshot."""
     import sys
-    from shared.models import LibraryMetadata
+    from shared.collection.models import LibraryMetadata
     from shared.atomic_file import publish, text_pieces
     if not payload['music_dir']:
         return

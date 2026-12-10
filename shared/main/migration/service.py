@@ -7,7 +7,7 @@ from copy import deepcopy
 from dataclasses import replace
 from typing import Any
 
-from shared.library_lifecycle import after_release, serialized
+from shared.collection.library_lifecycle import after_release, serialized
 from shared.main.migration.match import AUTO_ACCEPT_THRESHOLD, LibraryMatcher
 from shared.main.migration.models import SourceTrack
 from shared.main.migration.store import MigrationStore
@@ -138,7 +138,7 @@ class MigrationRunner:
         self._sync_playlists()
 
     def _library(self):
-        from shared.user_cores import get_user_core
+        from shared.collection.user_cores import get_user_core
 
         core = get_user_core(self.user_id)
         lib = core.library
@@ -312,7 +312,7 @@ class MigrationRunner:
         item, error = parse_intake_item(raw)
         if error or not item:
             return None, error or "Invalid download candidate"
-        from shared.library_lifecycle import coordinated
+        from shared.collection.library_lifecycle import coordinated
         with coordinated():
             item = download_pump.queue_manager_dl.add(item, user_id=self.user_id)
             item = download_pump.queue_manager_dl.claim(item['id'])
@@ -345,14 +345,14 @@ class MigrationRunner:
             # the album around it, say the song is here.
             try:
                 from player.favourites_manager import library_key
-                from shared.user_cores import get_favourites_manager
+                from shared.collection.user_cores import get_favourites_manager
 
                 get_favourites_manager(self.user_id).update_keys(source.identity_keys, [library_key(track_id)])
             except Exception as exc:
                 logger.warning("Could not link saved song to track %s: %s", track_id, exc)
         if source_key in set(self.manifest.favourite_keys):
             try:
-                from shared.user_cores import get_favourites_manager
+                from shared.collection.user_cores import get_favourites_manager
 
                 get_favourites_manager(self.user_id).add(track_id)
             except Exception as exc:

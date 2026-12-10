@@ -1,7 +1,7 @@
 from flask import Flask
 
 from shared.main.routes import car as car_routes
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
 

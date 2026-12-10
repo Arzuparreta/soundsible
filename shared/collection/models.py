@@ -290,7 +290,7 @@ class LibraryMetadata:
         `chunk` at a time and moved one indentation level deeper; JSON escapes
         newlines inside strings, so every newline in an encoded block is layout.
         """
-        from shared.library_json import encode_track_block
+        from shared.collection.library_json import encode_track_block
         tracks = list(self.tracks)
         for index, (key, value) in enumerate(self._public_fields(None).items()):
             yield ("{" if index == 0 else ",") + "\n  " + json.dumps(key) + ": "
@@ -475,7 +475,7 @@ class LibraryMetadata:
         """Add a track to the library, dating it if the caller has not.
 
         An account's library is dated before it gets here: every acquisition
-        into one goes through :meth:`shared.library_dates.Holdings.claim`, which
+        into one goes through :meth:`shared.collection.library_dates.Holdings.claim`, which
         knows whether the account already held the song (a download of a song
         saved weeks ago keeps that day). What still arrives undated — the shared
         pool's own catalog — joined just now.

@@ -1,6 +1,6 @@
 """A song's library date is claimed once and then left alone.
 
-The rule lives in `shared/library_dates.py`: a song's `added_at` is the moment
+The rule lives in `shared/collection/library_dates.py`: a song's `added_at` is the moment
 this account first took hold of it, and every other form the same song later
 takes — a file for a saved song, an entry for a downloaded one — adopts that
 date instead of minting a new one. These tests pin the rule itself and every
@@ -13,11 +13,11 @@ from types import SimpleNamespace
 import pytest
 
 from player.favourites_manager import FavouritesManager, library_key
-from shared import library_dates
-from shared.models import Track
+from shared.collection import library_dates
+from shared.collection.models import Track
 from tests.conftest import TEST_USER_ID
 from shared.acquisition import download_pump, library_intake
-from shared import user_cores
+from shared.collection import user_cores
 
 SAVED_ON = "2026-07-02T10:00:00"
 POOL_STAMP = "2026-09-28T11:00:00"
@@ -328,7 +328,7 @@ def test_a_scanned_file_of_a_saved_song_keeps_the_save(tmp_path):
     from setup_tool.scanner import ScanResult, ScannedFile
     from shared.api.library_scan import LibraryScanService
     from shared.database import DatabaseManager
-    from shared.models import LibraryMetadata
+    from shared.collection.models import LibraryMetadata
 
     song = tmp_path / "rivers.m4a"
     song.write_bytes(b"bytes")

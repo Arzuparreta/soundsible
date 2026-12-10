@@ -12,11 +12,11 @@ import re
 from copy import deepcopy
 from typing import Optional
 
-from shared import library_dates
+from shared.collection import library_dates
 from shared.presence import realtime
-from shared import user_cores
-from shared.library_lifecycle import serialized
-from shared.models import Track
+from shared.collection import user_cores
+from shared.collection.library_lifecycle import serialized
+from shared.collection.models import Track
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ def add_tracks_to_user_library(
     this entry. Only the tracks you asked for are added — merging the whole
     download pool would hand you everybody else's downloads.
 
-    Each track is dated by :meth:`shared.library_dates.Holdings.claim`: a song
+    Each track is dated by :meth:`shared.collection.library_dates.Holdings.claim`: a song
     this account already holds — saved without a file, say — keeps the day it
     was first held; the file is a new form of it, not a new song. The pool's own
     `added_at` says when *the pool* got the file, which is nobody's library date,
@@ -77,7 +77,7 @@ def add_tracks_to_user_library(
         track_dict.pop("local_path", None)
         track_dict.pop("item_id", None)
         stored = Track.from_dict(track_dict)
-        from shared.collection import Collection
+        from shared.collection.items import Collection
         stored.item_id = Collection(lib.db).identify(song_keys)
         stored.added_at = holdings.claim(
             library_dates.track_keys(stored) + song_keys,

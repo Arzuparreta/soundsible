@@ -14,7 +14,7 @@ from shared.api.routes.playback import playback_bp
 from shared.api.routes.downloader import downloader_bp
 from shared.database import DatabaseManager, instance_db
 from shared.identity.hardening import ALL_SCOPES
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from tests.conftest import TEST_USER_ID
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
@@ -185,7 +185,7 @@ def _favourites_client(monkeypatch, metadata, fav, library_ids=None):
         "is_trusted_network": lambda: True,
     })
     # Saving goes through `shared.main.saved_songs`, which reads the same two.
-    monkeypatch.setattr("shared.user_cores.get_favourites_manager", lambda *args, **kwargs: fav)
+    monkeypatch.setattr("shared.collection.user_cores.get_favourites_manager", lambda *args, **kwargs: fav)
     monkeypatch.setattr("shared.presence.realtime.emit_to_user", emit)
 
     app = Flask(__name__)

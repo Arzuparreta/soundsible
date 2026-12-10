@@ -26,7 +26,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from shared.downloader import service as module
-from shared.models import LibraryMetadata
+from shared.collection.models import LibraryMetadata
 from scripts.benchmark_library_export import library
 
 

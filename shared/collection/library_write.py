@@ -5,8 +5,8 @@ from hashlib import sha256
 import json
 from operator import attrgetter, itemgetter
 
-from shared.library_fingerprint import HEADER_FIELDS, TRACK_FIELDS, encoded_values
-from shared.models import Track
+from shared.collection.library_fingerprint import HEADER_FIELDS, TRACK_FIELDS, encoded_values
+from shared.collection.models import Track
 
 
 @contextmanager

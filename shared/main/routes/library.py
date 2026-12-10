@@ -1,4 +1,4 @@
-from shared.library_lifecycle import serialized
+from shared.collection.library_lifecycle import serialized
 from hashlib import sha256
 """
 Library, metadata, playlists, favourites, and cover routes.
@@ -93,7 +93,7 @@ def _commit_playlists(api, lib, metadata):
     again. Say it did not happen, so the client can say so too and retry.
     """
     if not lib._save_metadata(metadata=metadata):
-        from shared.library_lifecycle import LibraryPersistenceError
+        from shared.collection.library_lifecycle import LibraryPersistenceError
         raise LibraryPersistenceError(getattr(lib, "last_save_error", "library_conflict"))
     api["emit_to_user"]("library_updated")
     return _playlist_mutation_response(metadata)
@@ -113,11 +113,17 @@ def _playlist_precondition(metadata, name, data):
 def _get_api():
     """Lazy import from shared.api to avoid circular imports; returns a dict of core helpers and singletons."""
     from shared.api import is_trusted_network
-    from shared.user_cores import get_library, get_track_by_id, ensure_library_metadata, get_favourites_manager, favourite_library_ids
-    from shared.library_tasks import mark_track_metadata_updated
+    from shared.collection.user_cores import (
+        get_library,
+        get_track_by_id,
+        ensure_library_metadata,
+        get_favourites_manager,
+        favourite_library_ids,
+    )
+    from shared.collection.library_tasks import mark_track_metadata_updated
     from shared.presence.realtime import socketio, emit_to_user
     from shared.acquisition.download_pump import get_downloader
-    from shared.models import LibraryMetadata
+    from shared.collection.models import LibraryMetadata
     return {
         "get_library": get_library,
         "get_track_by_id": get_track_by_id,
@@ -390,7 +396,7 @@ def delete_track_from_library(track_id):
         # an object still owned by another account; cleanup reconciles it later.
         api["emit_to_user"]("library_updated")
         return jsonify({"status": "success"})
-    from shared.library_lifecycle import LibraryPersistenceError
+    from shared.collection.library_lifecycle import LibraryPersistenceError
     raise LibraryPersistenceError(getattr(lib, "last_save_error", None))
 
 
@@ -1089,7 +1095,7 @@ def repair_library_files():
     and both of those are worth reading a report about first. Progress goes to
     the downloader log, which is where the other maintenance passes report.
     """
-    from shared.library_tasks import run_library_repair_task
+    from shared.collection.library_tasks import run_library_repair_task
 
     data = request.json or {}
     dry_run = data.get("dry_run", True)

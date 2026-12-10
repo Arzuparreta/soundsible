@@ -19,13 +19,13 @@ import requests
 
 from shared.acquisition import library_intake
 from shared.presence import realtime
-from shared import user_cores
+from shared.collection import user_cores
 from shared.constants import DEFAULT_OUTPUT_DIR_FALLBACK, SourceType
 from shared.acquisition.download_queue import DownloadQueueManager
 from shared.downloader.service import Downloader
 from shared.downloader.settings import read_settings, setting
-from shared.library_lifecycle import drain as drain_audio_cleanup, reconcile as reconcile_audio_cleanup
-from shared.models import Track
+from shared.collection.library_lifecycle import drain as drain_audio_cleanup, reconcile as reconcile_audio_cleanup
+from shared.collection.models import Track
 from shared.acquisition.orchestrator import orchestrator
 from shared.path_resolver import resolve_local_track_path
 from shared.runtime import get_cache_dir
@@ -303,7 +303,7 @@ def _process_single_queue_item_bound(item):
                     ) == eg:
                         td = t.to_dict()
                         td.pop("local_path", None)
-                        from shared.library_lifecycle import coordinated
+                        from shared.collection.library_lifecycle import coordinated
                         with coordinated():
                             if not queue_manager_dl.active(item_id, attempt):
                                 return
@@ -408,7 +408,7 @@ def _process_single_queue_item_bound(item):
             # Persist the reusable result before any personal-library work.
             if not queue_manager_dl.checkpoint(item_id, attempt, track.to_dict()):
                 return
-            from shared.library_lifecycle import coordinated
+            from shared.collection.library_lifecycle import coordinated
             with coordinated():
                 if not queue_manager_dl.active(item_id, attempt):
                     return

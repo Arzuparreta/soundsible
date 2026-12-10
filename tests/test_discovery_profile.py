@@ -17,7 +17,7 @@ from shared.main.discovery_intelligence import (
 )
 from shared.main.discovery_profile import build_artist_taste_profile, select_release_profile_artists
 from shared.main.discovery_seeds import select_release_seed_artists, select_taste_artists
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.identity.user_context import user_context
 
 

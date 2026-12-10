@@ -63,7 +63,7 @@ from shared.acquisition.download_pump import queue_manager_dl, start_downloader_
 from shared.acquisition.orchestrator import orchestrator
 from shared.presence.realtime import emit_device_updated, server_now_ms, socketio, user_room, watch_room
 from shared.station_addresses import active_endpoints
-from shared.user_cores import get_user_core
+from shared.collection.user_cores import get_user_core
 
 
 app = Flask(__name__)

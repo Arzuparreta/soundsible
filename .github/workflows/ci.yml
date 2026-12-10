@@ -173,7 +173,7 @@ jobs:
               - 'shared/cooperative.py'
               - 'shared/engine_start.py'
               - 'shared/desktop_*.py'
-              - 'shared/library_repair.py'
+              - 'shared/collection/library_repair.py'
               - 'shared/main/dj/worker.py'
               - 'shared/downloader/settings.py'
               - 'shared/identity/user_context.py'

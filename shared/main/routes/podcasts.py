@@ -23,7 +23,7 @@ _ITUNES_SEARCH = "https://itunes.apple.com/search"
 @podcasts_bp.route("/api/podcasts/subscriptions", methods=["GET"])
 @rate_limit("podcasts_list", limit=60, window_sec=60)
 def list_subscriptions():
-    from shared.user_cores import ensure_library_metadata
+    from shared.collection.user_cores import ensure_library_metadata
 
     _, metadata = ensure_library_metadata()
     if not metadata:

@@ -10,7 +10,7 @@ from shared.refs import Ref
 
 
 def _subscription(feed_id: str | None, feed_url: str):
-    from shared.user_cores import ensure_library_metadata
+    from shared.collection.user_cores import ensure_library_metadata
 
     _, metadata = ensure_library_metadata()
     if not metadata:

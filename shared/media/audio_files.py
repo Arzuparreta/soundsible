@@ -309,7 +309,7 @@ class AudioProcessor:
         the artwork the file had is bound to the new hash before this returns.
         """
         from shared.media.artwork import artwork_store, download_image
-        from shared.library_repair import shrink_cover
+        from shared.collection.library_repair import shrink_cover
 
         store = artwork_store()
         before_hash = AudioProcessor.calculate_hash(file_path)

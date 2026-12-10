@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from shared.library_lifecycle import LibraryPersistenceError, serialized
+from shared.collection.library_lifecycle import LibraryPersistenceError, serialized
 
 
 class PlaylistError(Exception):
@@ -28,10 +28,10 @@ def add_to_playlist(name: str, *, item_id: Optional[str] = None, entry: Optional
     entry was (that write publishes the collection instead). PlaylistError
     when there is no library, no such playlist, or no identity to add.
     """
-    from shared.collection import Collection
-    from shared.collection_entries import _normalise_entry
+    from shared.collection.items import Collection
+    from shared.collection.entries import _normalise_entry
     from shared.presence.realtime import emit_to_user
-    from shared.user_cores import ensure_library_metadata
+    from shared.collection.user_cores import ensure_library_metadata
 
     lib, metadata = ensure_library_metadata()
     if not metadata:

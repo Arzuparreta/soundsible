@@ -3,10 +3,11 @@ import sqlite3
 
 import pytest
 
-from shared import database, library_catalog
+from shared import database
+from shared.collection import library_catalog
 from shared.database import DatabaseManager
-from shared.library_catalog import build_catalog_snapshot
-from shared.models import LibraryMetadata, Track
+from shared.collection.library_catalog import build_catalog_snapshot
+from shared.collection.models import LibraryMetadata, Track
 
 
 def _track(

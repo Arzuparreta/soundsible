@@ -58,7 +58,7 @@ def _song_entry(ref: Ref) -> dict[str, Any]:
             raise CommandError("Unknown song", 404, "unknown_ref")
         keys = [f"yt:{source['video_id']}"]
     else:
-        from shared.collection import recording_collection_keys
+        from shared.collection.items import recording_collection_keys
 
         keys = recording_collection_keys({"external_ids": source["evidence"]})
         if not keys:
@@ -74,7 +74,7 @@ def _entry_keys(entry: dict) -> list[str]:
 
 
 def _item_of(entry: dict) -> Optional[str]:
-    from shared.collection import Collection
+    from shared.collection.items import Collection
 
     return Collection().identify(_entry_keys(entry))
 
@@ -94,7 +94,7 @@ def _set_favourite(marked: bool) -> commands.Handler:
     def handler(ref: Ref, args: commands.Args) -> dict:
         from shared.main import saved_songs
 
-        from shared.user_cores import get_favourites_manager
+        from shared.collection.user_cores import get_favourites_manager
 
         entry = _song_entry(ref)
         before = get_favourites_manager().is_favourite_keys(_entry_keys(entry))
@@ -117,8 +117,8 @@ def _download_song(ref: Ref, args: commands.Args) -> dict:
     from shared.identity.user_context import current_user_id
 
     if ref.kind == "item":
-        from shared.collection import Collection
-        from shared.user_cores import get_item_track, get_library
+        from shared.collection.items import Collection
+        from shared.collection.user_cores import get_item_track, get_library
 
         if get_item_track(get_library(), ref.id) is not None:
             return result("unchanged")
@@ -154,7 +154,7 @@ def _download_song(ref: Ref, args: commands.Args) -> dict:
 
 def _add_to_playlist(ref: Ref, args: commands.Args) -> dict:
     from shared.main import playlists
-    from shared.user_cores import get_library
+    from shared.collection.user_cores import get_library
 
     target = args.get("playlist")
     if not isinstance(target, Ref) or target.kind != "playlist":
@@ -180,8 +180,8 @@ def _add_to_playlist(ref: Ref, args: commands.Args) -> dict:
 def _seed(ref: Ref) -> tuple[dict, list[str]]:
     """The plan seed a song Ref names, and the identities that exclude it."""
     if ref.kind == "item":
-        from shared.collection import Collection
-        from shared.user_cores import get_item_track, get_library
+        from shared.collection.items import Collection
+        from shared.collection.user_cores import get_item_track, get_library
 
         identities = _item_identities(ref.id)
         track = get_item_track(get_library(), ref.id)
@@ -215,7 +215,7 @@ _KEY_FIELDS = {"deezer": "deezer_id", "isrc": "isrc", "mb": "musicbrainz_id"}
 
 def _item_identities(item_id: str) -> list[str]:
     """Everything the planner could know a collection item by: its files, its video, its recording."""
-    from shared.collection import Collection
+    from shared.collection.items import Collection
 
     collection = Collection()
     keys = collection.keys_of(item_id)
@@ -353,7 +353,7 @@ def _feed_of(ref: Ref) -> str:
 
 def _subscribe(ref: Ref, args: commands.Args) -> dict:
     from shared.main import podcast_subscriptions as subscriptions
-    from shared.user_cores import ensure_library_metadata
+    from shared.collection.user_cores import ensure_library_metadata
 
     feed = _feed_of(ref)
     _, metadata = ensure_library_metadata()
@@ -368,7 +368,7 @@ def _subscribe(ref: Ref, args: commands.Args) -> dict:
 
 def _unsubscribe(ref: Ref, args: commands.Args) -> dict:
     from shared.main import podcast_subscriptions as subscriptions
-    from shared.user_cores import ensure_library_metadata
+    from shared.collection.user_cores import ensure_library_metadata
 
     feed = _feed_of(ref)
     _, metadata = ensure_library_metadata()
@@ -386,7 +386,7 @@ def _episode_record(enclosure: str, feed: Optional[str]) -> tuple[dict, dict, Op
     """``(episode, show, subscription)`` as the feed describes them: what a followed show kept, else the feed's first page."""
     from shared.main import podcast_subscriptions as subscriptions
     from shared.main.podcast_rss import fetch_feed_body, parse_feed
-    from shared.user_cores import ensure_library_metadata
+    from shared.collection.user_cores import ensure_library_metadata
 
     _, metadata = ensure_library_metadata()
     sub = subscriptions.subscription_for_feed(metadata, feed) if metadata and feed else None

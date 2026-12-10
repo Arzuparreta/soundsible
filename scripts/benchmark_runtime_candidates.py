@@ -80,7 +80,7 @@ def shell(args):
 
 def search(args):
     from scripts.benchmark_runtime_optimizations import account_fixture
-    from shared import library_search
+    from shared.collection import library_search
     from shared.identity.user_context import user_context
     from shared.main import catalog_search as catalog
     from shared.database import reset_database_managers
@@ -200,7 +200,7 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     with args.output.open('w') as output:
-        paths = ['shared/ensure_ui_dist.py', 'shared/library_search.py', 'shared/media/artwork_variants.py',
+        paths = ['shared/ensure_ui_dist.py', 'shared/collection/library_search.py', 'shared/media/artwork_variants.py',
                  'scripts/benchmark_runtime_candidates.py']
         output.write(json.dumps({'reference': args.reference, 'python': sys.version,
                                  'source_sha256': {path: sha256((ROOT / path).read_bytes()).hexdigest() for path in paths}}) + '\n')

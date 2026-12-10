@@ -15,7 +15,7 @@ from shared.main.podcast_regions import valid_podcast_country
 from shared import request_scope
 from shared.atomic_file import publish, text_pieces
 from shared.file_revision import publication_lock
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.database import instance_db, user_db
 from shared.deezer_catalog import literal_artist_key
 from shared.music_identity import RECORDING_ID_PRIORITY, recording_ids, track_external_ids

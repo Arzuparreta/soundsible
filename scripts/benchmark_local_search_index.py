@@ -30,10 +30,10 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import shared.database as database
-from shared import library_search
+from shared.collection import library_search
 from shared.database import DatabaseManager
 from shared.db import library as library_store, schema as schema_store
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.text_utils import fold_text, match_tokens
 
 QUERIES = {

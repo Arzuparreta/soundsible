@@ -10,9 +10,9 @@ from typing import Optional
 
 from shared.acquisition import download_pump, library_intake
 from shared.presence import realtime
-from shared import user_cores
-from shared.library_lifecycle import coordinated, drain as drain_audio_cleanup
-from shared.models import LibraryMetadata
+from shared.collection import user_cores
+from shared.collection.library_lifecycle import coordinated, drain as drain_audio_cleanup
+from shared.collection.models import LibraryMetadata
 from shared.acquisition.orchestrator import orchestrator
 
 logger = logging.getLogger(__name__)
@@ -49,7 +49,7 @@ def run_library_repair_task(dry_run: bool = True, limit: int = 0):
     def _task():
         with user_context(requester_id):
             try:
-                from shared.library_repair import repair_library
+                from shared.collection.library_repair import repair_library
 
                 core = user_cores.get_user_core(requester_id)
                 library = core.library
@@ -85,7 +85,7 @@ def run_library_repair_task(dry_run: bool = True, limit: int = 0):
                         # nothing will reference. Cleanup deletes only what no
                         # library points at, so a shared hash is safe.
                         try:
-                            from shared.library_lifecycle import retire
+                            from shared.collection.library_lifecycle import retire
                             new_ids = set(summary["id_map"].values())
                             for track in summary["tracks"]:
                                 if track.id in new_ids:
@@ -181,7 +181,7 @@ def mark_track_metadata_updated(lib, track_id: str, cover_source: Optional[str] 
     if cover_source is not None:
         changes["cover_source"] = cover_source
     if not lib.patch_track_metadata(track_id, changes):
-        from shared.library_lifecycle import LibraryPersistenceError
+        from shared.collection.library_lifecycle import LibraryPersistenceError
         raise LibraryPersistenceError("library_conflict")
     if cover_source == "none":
         from shared.media.artwork import artwork_store

@@ -2,7 +2,7 @@
 from hashlib import sha256
 
 from shared.memo import Memo
-from shared.library_fingerprint import fingerprint  # noqa: F401
+from shared.collection.library_fingerprint import fingerprint  # noqa: F401
 
 validators: Memo[str] = Memo(ttl_sec=600, maxsize=128)
 

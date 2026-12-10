@@ -31,7 +31,7 @@ from shared.acquisition.download_pump import get_downloader, queue_manager_dl, s
 from shared.acquisition.download_queue import parse_intake_item
 from shared.presence.realtime import emit_to_user
 from shared.identity.user_context import current_user_id
-from shared.user_cores import favourite_library_ids, get_library
+from shared.collection.user_cores import favourite_library_ids, get_library
 
 logger = logging.getLogger(__name__)
 
@@ -165,7 +165,7 @@ def reconcile_library_sources(metadata, items: list[dict]) -> list[dict]:
 
 
 def collection_item_id(video_id, supplied=None, file_id=None, *, recording=None):
-    from shared.collection import Collection, recording_collection_keys
+    from shared.collection.items import Collection, recording_collection_keys
 
     keys = [f"item:{supplied}"] if supplied else []
     if file_id:
