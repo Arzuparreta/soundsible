@@ -32,7 +32,7 @@ def check_operation(deadline, stop=None):
 
 
 def transform(source, target, size, square):
-    from shared.artwork import open_image
+    from shared.media.artwork import open_image
     from PIL import Image
     with open_image(Path(source).read_bytes()) as original:
         image = original
@@ -49,7 +49,7 @@ def transform(source, target, size, square):
 
 
 def inspect_image(source):
-    from shared.artwork import open_image
+    from shared.media.artwork import open_image
     from PIL import Image
     with open_image(Path(source).read_bytes()) as image:
         width, height = image.size
@@ -91,7 +91,7 @@ class ImageProcess:
             self.slots.release()
 
     def _render(self, source, output, size, square, deadline, staging_dir, operation, stop, video_id):
-        from shared.artwork_staging import staging
+        from shared.media.artwork_staging import staging
         root = Path(staging_dir) if staging_dir else Path(source).parent / '.image-workers'
         with staging(root) as target:
             return self._exchange(source, output, size, square, deadline, target, operation, stop, video_id)
@@ -101,7 +101,7 @@ class ImageProcess:
             if self.broken or self.process is None or self.process.poll() is not None:
                 self._stop()
                 command = self.command or ([sys.executable, FROZEN_FLAG] if getattr(sys, 'frozen', False)
-                                           else [sys.executable, '-m', 'shared.artwork_worker'])
+                                           else [sys.executable, '-m', 'shared.media.artwork_worker'])
                 env = {**os.environ, 'PYTHONPATH': str(Path(__file__).resolve().parents[1]),
                        'OPENBLAS_NUM_THREADS': '1'}
                 self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -151,7 +151,7 @@ class ImageProcess:
             if operation == 'inspect':
                 return result['image']
             if operation == 'fetch':
-                from shared.artwork import MAX_BYTES
+                from shared.media.artwork import MAX_BYTES
                 data = b''
                 if result['http']['status'] == 200:
                     with open(target, 'rb') as image:
@@ -217,9 +217,9 @@ def generate(source, output, size, square, *, deadline=None, staging_dir=None):
 
 def image_info(data, cache):
     from gevent import monkey
-    from shared.artwork_staging import staging
+    from shared.media.artwork_staging import staging
     # The byte limit is checked before any staging or decode, including CLI.
-    from shared.artwork import MAX_BYTES
+    from shared.media.artwork import MAX_BYTES
     if len(data) > MAX_BYTES:
         raise ValueError('Artwork exceeds byte limit')
     with staging(Path(cache) / '.image-workers') as source:
@@ -232,7 +232,7 @@ def image_info(data, cache):
 def main():
     import faulthandler
     from contextlib import ExitStack
-    from shared.artwork_staging import protect
+    from shared.media.artwork_staging import protect
     target = None
     try:
         for line in sys.stdin.buffer:
@@ -248,7 +248,7 @@ def main():
                     if request.get('operation') == 'inspect':
                         reply = {'ok': True, 'image': inspect_image(request['source'])}
                     elif request.get('operation') == 'fetch':
-                        from shared.artwork_http import fetch
+                        from shared.media.artwork_http import fetch
                         reply = {'ok': True, 'http': fetch(request['source'], target, request.get('video_id'))}
                     else:
                         transform(request['source'], target, request['size'], request['square'])

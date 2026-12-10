@@ -8,9 +8,9 @@ import time
 
 import pytest
 
-from shared.loudness import annotate_tracks
-from shared.loudness.measure import LoudnessMeasurement
-from shared.loudness.store import (
+from shared.media.loudness import annotate_tracks
+from shared.media.loudness.measure import LoudnessMeasurement
+from shared.media.loudness.store import (
     MAX_ATTEMPTS,
     STATUS_FAILED,
     STATUS_OK,
@@ -62,7 +62,7 @@ def test_a_bumped_version_invalidates_everything(audio_file, monkeypatch):
     store.put("abc", source_stamp(audio_file), MEASUREMENT)
     assert store.measured()
 
-    monkeypatch.setattr("shared.loudness.store.LOUDNESS_VERSION", 2)
+    monkeypatch.setattr("shared.media.loudness.store.LOUDNESS_VERSION", 2)
     assert store.measured() == {}
 
 
@@ -100,7 +100,7 @@ def test_a_due_retry_is_pending_again(audio_file):
     store = LoudnessStore()
     stamp = source_stamp(audio_file)
     store.mark_failed("abc", stamp)
-    from shared.loudness.store import _connect
+    from shared.media.loudness.store import _connect
 
     _connect().execute("UPDATE track_loudness SET next_attempt_at = 0 WHERE identity = 'abc'")
     _connect().commit()

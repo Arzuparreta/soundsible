@@ -14,16 +14,16 @@ import subprocess
 
 import pytest
 
-import shared.ffmpeg_runtime as ffmpeg_runtime
-from shared.ffmpeg_runtime import ffmpeg_executable
-from shared.loudness.measure import MeasurementError, measure_loudness
+import shared.media.ffmpeg_runtime as ffmpeg_runtime
+from shared.media.ffmpeg_runtime import ffmpeg_executable
+from shared.media.loudness.measure import MeasurementError, measure_loudness
 
 
 @pytest.fixture(autouse=True)
 def real_ffmpeg():
     """Resolve ffmpeg fresh, and only run against a real one.
 
-    `shared.ffmpeg_runtime` memoises the resolved binary in a module global,
+    `shared.media.ffmpeg_runtime` memoises the resolved binary in a module global,
     which is right in production and sticky in a test session: whoever pointed
     it at a stub earlier leaves that stub behind for everyone after them. These
     tests exist to exercise the actual meter, so they clear the memo first and

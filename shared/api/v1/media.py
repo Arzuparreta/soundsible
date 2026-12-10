@@ -16,7 +16,8 @@ from __future__ import annotations
 
 from flask import Blueprint, jsonify, make_response
 
-from shared import media_paths, product_hooks
+from shared.media import media_paths
+from shared import product_hooks
 from shared.refs import Ref
 
 media_bp = Blueprint("media_v1", __name__)

@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional
 
 import yt_dlp
 
-from shared.stream_resolution import ResolvedStream, resolved_stream
+from shared.media.stream_resolution import ResolvedStream, resolved_stream
 
 from .ids import watch_url
 from .web import reject_visitor_data, visitor_data
@@ -71,7 +71,7 @@ def _extract(
     # Optional references survive the signed URL's shorter cache lifetime.
     try:
         from .artwork import candidates
-        from shared.artwork_sources import observe
+        from shared.media.artwork_sources import observe
         observe(video_id, candidates(info))
     except Exception:
         logger.debug("Cannot retain optional artwork references", exc_info=True)
@@ -122,7 +122,7 @@ def get_resolved_stream(
     caller actually fetches bytes — so re-resolving without this flag
     would just ask the same client again and fail the same way.
     """
-    from shared.ffmpeg_runtime import apply_ytdlp_ffmpeg_options
+    from shared.media.ffmpeg_runtime import apply_ytdlp_ffmpeg_options
 
     if not video_id or not str(video_id).strip():
         return None

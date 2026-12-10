@@ -8,7 +8,7 @@ from shared.app_config import get_output_dir
 from shared.collection import Collection
 from shared.collection_repair import MIGRATION
 from shared.database import DatabaseManager
-from shared.ffmpeg_runtime import ffmpeg_executable
+from shared.media.ffmpeg_runtime import ffmpeg_executable
 from shared.models import LibraryMetadata, Track
 
 

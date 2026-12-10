@@ -17,8 +17,8 @@ import shutil
 
 import pytest
 
-import shared.ffmpeg_runtime as ffmpeg_runtime
-from shared.ffmpeg_runtime import ffmpeg_executable
+import shared.media.ffmpeg_runtime as ffmpeg_runtime
+from shared.media.ffmpeg_runtime import ffmpeg_executable
 from shared.library_repair import (
     DEFAULT_COVER_MAX_BYTES,
     extract_cover,
@@ -161,8 +161,8 @@ def test_repairing_moves_the_audio_without_touching_it(tmp_path):
 
     assert result is not None
     assert result.dropped_video
-    from shared.artwork import artwork_store
-    from shared.audio_files import AudioProcessor
+    from shared.media.artwork import artwork_store
+    from shared.media.audio_files import AudioProcessor
     from pathlib import Path
     assert Path(artwork_store().path(AudioProcessor.calculate_hash(result.path))).read_bytes() == original_cover
     assert _decoded_audio_md5(result.path) == before

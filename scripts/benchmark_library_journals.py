@@ -24,11 +24,11 @@ sys.path.insert(0, str(ROOT))
 from flask import Flask
 import shared.database as database
 from shared.database import DatabaseManager
-from shared.artwork import ArtworkStore
+from shared.media.artwork import ArtworkStore
 from shared.main import library_deltas as history
 from shared.main.library_revision import validators
-from shared.loudness import LoudnessStore, LoudnessMeasurement
-from shared.loudness.store import reset_connections
+from shared.media.loudness import LoudnessStore, LoudnessMeasurement
+from shared.media.loudness.store import reset_connections
 from shared.models import LibraryMetadata, Track
 from shared.identity.user_context import user_context
 from scripts.benchmark_library_deltas import timed, apply
@@ -74,8 +74,8 @@ def main():
                 validators.clear()
                 art = ArtworkStore(root / 'art', root / 'art-cache')
                 with (patch.object(history, 'get_cache_dir', return_value=root / 'history'),
-                      patch('shared.artwork.artwork_store', return_value=art),
-                      patch('shared.loudness.store.loudness_db_path', return_value=root / 'loudness.db'),
+                      patch('shared.media.artwork.artwork_store', return_value=art),
+                      patch('shared.media.loudness.store.loudness_db_path', return_value=root / 'loudness.db'),
                       user_context('benchmark')):
                     route = route_module(reference)
                     db = (reference_writer(reference) if reference else DatabaseManager)(str(root / 'library.db'))

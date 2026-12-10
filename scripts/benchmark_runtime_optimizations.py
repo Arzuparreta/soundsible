@@ -53,7 +53,7 @@ def controls(reference):
               'pool': old_methods(reference, 'shared.models', 'LibraryMetadata', ['iter_json']),
               'edit': old_methods(reference, 'player.library', 'LibraryManager', ['patch_track_metadata'])
                       + old_methods(reference, 'shared.database', 'DatabaseManager', ['patch_track_metadata']),
-              'artwork': old_methods(reference, 'shared.artwork_variants', 'VariantCache', ['open', 'hit', 'index'])}
+              'artwork': old_methods(reference, 'shared.media.artwork_variants', 'VariantCache', ['open', 'hit', 'index'])}
     scope = dict(vars(library_search))
     exec(compile(source(reference, 'shared/library_search.py'), '<reference search>', 'exec'), scope)
     groups['search'] = [(library_search._Digest, '__init__', scope['_Digest'].__init__),
@@ -128,12 +128,12 @@ def run(args, groups, output):
     from shared.database import reset_database_managers
     from shared.main.routes import library as route
     from shared.main.library_revision import validators
-    from shared.loudness.store import reset_connections
+    from shared.media.loudness.store import reset_connections
     from shared.models import LibraryMetadata
     from shared.runtime import configure_runtime
     from shared.app_config import set_output_dir
     paths = ['shared/models.py', 'shared/library_json.py', 'shared/library_fingerprint.py', 'shared/library_search.py',
-             'shared/artwork_variants.py', 'scripts/benchmark_runtime_optimizations.py',
+             'shared/media/artwork_variants.py', 'scripts/benchmark_runtime_optimizations.py',
              'shared/library_changes.py', 'shared/downloader/service.py', 'shared/downloader/library_podcasts.py']
     output.write(json.dumps({'reference': args.reference, 'python': sys.version, 'platform': platform.platform(),
                              'load_average_at_start': os.getloadavg(), 'repeats': args.repeats,

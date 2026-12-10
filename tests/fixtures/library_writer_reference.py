@@ -105,7 +105,7 @@ def replace_library(
             if current != expected_revision:
                 raise StaleLibraryWrite(expected_revision, current)
         if id_replacements:
-            from shared.artwork import artwork_store
+            from shared.media.artwork import artwork_store
             artwork_store().remap(id_replacements)
         with self._get_connection() as conn:
             conn.execute("BEGIN IMMEDIATE")

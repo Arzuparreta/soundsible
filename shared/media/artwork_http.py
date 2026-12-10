@@ -8,8 +8,8 @@ MAX_REMOTE_PIXELS = 4_000_000
 
 
 def fetch(url, target, video_id=None):
-    from shared.artwork_sources import safe_image_url
-    from shared.artwork import MAX_BYTES
+    from shared.media.artwork_sources import safe_image_url
+    from shared.media.artwork import MAX_BYTES
     from PIL import Image
     global _session
     if not safe_image_url(url, video_id=video_id):

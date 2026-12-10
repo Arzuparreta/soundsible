@@ -308,7 +308,7 @@ class AudioProcessor:
         mutagen cannot write Matroska tags. Writing changes the file's hash, so
         the artwork the file had is bound to the new hash before this returns.
         """
-        from shared.artwork import artwork_store, download_image
+        from shared.media.artwork import artwork_store, download_image
         from shared.library_repair import shrink_cover
 
         store = artwork_store()

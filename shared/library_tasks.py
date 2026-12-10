@@ -184,7 +184,7 @@ def mark_track_metadata_updated(lib, track_id: str, cover_source: Optional[str] 
         from shared.library_lifecycle import LibraryPersistenceError
         raise LibraryPersistenceError("library_conflict")
     if cover_source == "none":
-        from shared.artwork import artwork_store
+        from shared.media.artwork import artwork_store
         artwork_store().bind_override(track_id, None, "none")
     download_pump.mirror_track_into_pool(user_cores.get_track_by_id(lib, track_id))
     realtime.emit_to_user('library_updated', payload={'cover_changed': cover_source is not None})

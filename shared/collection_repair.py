@@ -154,7 +154,7 @@ class Evidence:
         paths = sorted(Path(self._tracks_dir).glob(f'{track_id}.*'))
         if not paths:
             return None
-        from shared.audio_files import AudioProcessor
+        from shared.media.audio_files import AudioProcessor
         tags = AudioProcessor.read_tags(str(paths[0]))
         if not tags.get('title'):
             return None

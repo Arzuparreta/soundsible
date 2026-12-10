@@ -86,7 +86,7 @@ def podcast_artwork():
 def draw_remote_artwork(url: str):
     """A remote picture fetched, sized (`?size=`, `?fit=`) and cached by the engine."""
     from shared.main import podcast_artwork as artwork
-    from shared.artwork import SIZES
+    from shared.media.artwork import SIZES
 
     size = request.args.get("size")
     fit = request.args.get("fit", "original")

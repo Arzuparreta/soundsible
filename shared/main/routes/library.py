@@ -12,7 +12,7 @@ from shared.main import saved_songs, sync
 from shared.identity.hardening import SCOPE_ADMIN_DANGEROUS, SCOPE_LIBRARY_WRITE, rate_limit, require_scope
 from shared.identity.user_context import require_user_id
 
-from shared.loudness import annotate_tracks
+from shared.media.loudness import annotate_tracks
 
 logger = logging.getLogger(__name__)
 
@@ -236,7 +236,7 @@ def get_library():
     from flask import Response
     from shared.main import library_incremental
     from shared.main.library_revision import fingerprint
-    from shared.artwork import artwork_store
+    from shared.media.artwork import artwork_store
     from shared.database import DatabaseManager
     from shared.identity.user_context import current_user_id
 
@@ -720,7 +720,7 @@ def update_track_labels(track_id):
 @serialized
 def upload_track_label_cover(track_id):
     """Persist a validated sidecar; never download/rewrite/re-key the audio."""
-    from shared.artwork import artwork_store, MAX_BYTES
+    from shared.media.artwork import artwork_store, MAX_BYTES
     from PIL import Image, UnidentifiedImageError
     api = _get_api()
     lib = api["get_library"]()

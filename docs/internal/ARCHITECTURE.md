@@ -20,7 +20,7 @@ The **Station** UI is a responsive SolidJS application under `ui_web/`, served b
 |------|------|
 | `run.py` | Universal entry: venv bootstrap, then the **TUI** menu, the server **`--daemon`** (also what systemd runs), or desktop **`--desktop-engine`**. |
 | `soundsible_engine.py` | Standalone desktop engine entrypoint that wraps `run.py --desktop-engine`. |
-| `shared/` | Cross-cutting code: Flask API app (`shared/api/`), models, config paths, security helpers, SQLite access, job orchestration, audio files (`shared/audio_files.py`) and the download pipeline (`shared/downloader/`: yt-dlp, FFmpeg, the download pool and cloud sync). |
+| `shared/` | Cross-cutting code: Flask API app (`shared/api/`), models, config paths, security helpers, SQLite access, job orchestration, audio files (`shared/media/audio_files.py`) and the download pipeline (`shared/downloader/`: yt-dlp, FFmpeg, the download pool and cloud sync). |
 | `shared/main/` | **Soundsible** product package: its routes (`shared/main/routes/`), Auto DJ (`shared/main/dj/`), discovery, podcasts, lyrics, OpenSubsonic, migration and the relay. Registers itself with `shared.components` (`shared/main/__init__.py`); the base reaches it only through `shared.components.register_products` and the handlers it installs in `shared/product_hooks.py`. |
 | `shared/classic/` | **Soundsible Classic** product package, registered the same way. `tests/test_package_boundaries.py` checks that the base imports neither product (two recorded exceptions) and that the products do not import each other. |
 | `player/` | Library manager, queue, favourites, cache — **core playback and library** logic used by the API. |

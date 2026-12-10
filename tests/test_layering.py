@@ -158,9 +158,9 @@ def test_blueprints_do_not_borrow_each_others_private_helpers():
 
 
 @pytest.mark.parametrize("rel, source", [
-    ("shared/loudness/service.py", "from shared.api import socketio"),
-    ("shared/loudness/service.py", "def f():\n    import shared.api as api"),
-    ("shared/loudness/service.py", "from shared import api"),
+    ("shared/media/loudness/service.py", "from shared.api import socketio"),
+    ("shared/media/loudness/service.py", "def f():\n    import shared.api as api"),
+    ("shared/media/loudness/service.py", "from shared import api"),
     ("shared/library_scan.py", "from .api import app"),
     ("shared/library_scan.py", "from . import api"),
     ("shared/dj_session.py", "from .api.routes.playback import x"),

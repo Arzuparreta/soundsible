@@ -48,7 +48,7 @@ def main():
         for path in paths:
             download_seconds = None
             if args.download:
-                from shared import preview_cache
+                from shared.media import preview_cache
                 from shared.downloader.youtube import streams
                 from shared.downloader.youtube.ytdlp import Cookies
                 started = time.perf_counter()

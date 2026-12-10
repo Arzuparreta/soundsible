@@ -22,7 +22,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from shared.ffmpeg_runtime import ffmpeg_executable
+from shared.media.ffmpeg_runtime import ffmpeg_executable
 
 logger = logging.getLogger(__name__)
 

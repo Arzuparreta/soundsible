@@ -813,7 +813,7 @@ def health_check():
     describes the machine — or hints that more than one person uses it — needs
     ``admin:instance``.
     """
-    from shared.ffmpeg_runtime import ffmpeg_status
+    from shared.media.ffmpeg_runtime import ffmpeg_status
     from shared.build_info import source_revision
     from shared.identity.hardening import request_is_admin_user
 
@@ -940,9 +940,9 @@ def stop_api() -> None:
     from shared.cooperative import stop_loop_watchdog
     stop_loop_watchdog()
     queue_manager_dl.accepting = False
-    from shared.artwork_recovery import recovery
+    from shared.media.artwork_recovery import recovery
     recovery.stop()
-    from shared.artwork_worker import worker as artwork_worker, http_worker
+    from shared.media.artwork_worker import worker as artwork_worker, http_worker
     artwork_worker.close()
     http_worker.close()
 
@@ -962,7 +962,7 @@ def stop_api() -> None:
             logger.exception("API: Error stopping music folder watcher")
 
     try:
-        from shared.loudness import stop_loudness_service_if_started
+        from shared.media.loudness import stop_loudness_service_if_started
 
         stop_loudness_service_if_started()
     except Exception:
@@ -1135,7 +1135,7 @@ def start_api(
         # for loading a manifest. Everyone else's is built on demand.
         _initialize_admin_core()
         logger.info("API: Core services initialized successfully.")
-        from shared.artwork_recovery import recovery
+        from shared.media.artwork_recovery import recovery
         recovery.start()
 
         # Note: Auto-start the downloader pump so queued items begin processing
@@ -1155,7 +1155,7 @@ def start_api(
         # Loudness measurement is background work: it waits for a quiet
         # instance, and it reads each file exactly once, ever.
         try:
-            from shared.loudness import get_loudness_service
+            from shared.media.loudness import get_loudness_service
 
             get_loudness_service().start()
             logger.info("API: Loudness idle worker scheduled.")

@@ -104,7 +104,7 @@ def isolated_request_budgets():
 def no_speculative_network(monkeypatch):
     # Route tests isolate providers. Acquisition itself has integration coverage
     # in test_dj_pool; no daemon may outlive this test's disposable runtime.
-    monkeypatch.setattr("shared.preview_cache.request_prefetch", lambda *a, **kw: [])
+    monkeypatch.setattr("shared.media.preview_cache.request_prefetch", lambda *a, **kw: [])
 
 
 # ─── Fixtures ────────────────────────────────────────────────────────────────
@@ -2064,7 +2064,7 @@ def test_measured_audio_sections_reach_route_and_refinement_without_client_repla
     outro, long, phase = case == "outro", case == "long", case == "phase"
     import subprocess
     from shared.main import dj_engine
-    from shared.ffmpeg_runtime import ffmpeg_executable
+    from shared.media.ffmpeg_runtime import ffmpeg_executable
     from test_dj_sections import section_song
 
     _make_runtime(tmp_path)
@@ -2644,9 +2644,9 @@ def test_committed_preview_is_analysed_before_refinement_and_serving_ranges_keep
     """Real AAC -> cache commit -> analyser -> SQLite -> HTTP measured plan."""
     import os
     import subprocess
-    from shared import preview_cache
+    from shared.media import preview_cache
     from shared.main import dj_engine
-    from shared.ffmpeg_runtime import ffmpeg_executable
+    from shared.media.ffmpeg_runtime import ffmpeg_executable
 
     runtime = _make_runtime(tmp_path)
     api = _mock_api()
@@ -2682,7 +2682,7 @@ def test_committed_preview_is_analysed_before_refinement_and_serving_ranges_keep
 
 
 def test_dj_preparation_queues_only_the_frozen_previews_and_keeps_refresh_contract(tmp_path):
-    from shared import preview_cache
+    from shared.media import preview_cache
     from shared.api.routes import playback
     _make_runtime(tmp_path)
     api = _mock_api()
@@ -2731,7 +2731,7 @@ def test_measured_aac_echo_period_survives_route_and_refinement(tmp_path, bpm):
     """Known pulse -> AAC -> SQLite -> the common plan for web and Android."""
     import subprocess
     from shared.main import dj_engine
-    from shared.ffmpeg_runtime import ffmpeg_executable
+    from shared.media.ffmpeg_runtime import ffmpeg_executable
     from test_dj_beat_grid import song
 
     _make_runtime(tmp_path)
@@ -2785,7 +2785,7 @@ def test_metric_aac_cache_upgrade_cold_warm_and_all_http_entry_points(tmp_path, 
     from shared.main.dj.contracts import ANALYSER_VERSION
     from shared.main.dj.timing import BEATMATCH_TECHNIQUES
     from shared.main import dj_engine
-    from shared.ffmpeg_runtime import ffmpeg_executable
+    from shared.media.ffmpeg_runtime import ffmpeg_executable
     from test_dj_metre import metric_signal
 
     rate = 22050

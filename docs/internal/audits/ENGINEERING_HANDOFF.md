@@ -113,7 +113,7 @@ RSS, energy savings, playback quality or acoustic acceptance.
   `0` disables retention. Configuration documented in `docs/CONFIGURATION.md`.
 - Only generated JPEG variants count toward the quota; never originals or refs.
   `variants.sqlite3` index in the cache, separate from the durable artwork index.
-- `shared/artwork_variants.py`: byte counter, approximate LRU with usage update
+- `shared/media/artwork_variants.py`: byte counter, approximate LRU with usage update
   at most once per minute, paginated cleanup, reconciliation at startup or
   after interruptions, file locks between processes. No scan per hit.
 - `ArtworkStore.open_variant()` returns an open descriptor and metadata. HTTP

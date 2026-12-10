@@ -180,7 +180,7 @@ Bytes and artwork for a Ref, resolved when the URL is opened
 
 The path for a Ref never changes and never expires; what it resolves to is
 decided when it is opened. The engine writes these paths into its answers
-without any credential (`shared/media_paths.py`). The base resolves its kinds;
+without any credential (`shared/media/media_paths.py`). The base resolves its kinds;
 a product registers the kinds it adds with `product_hooks.register_media`.
 
 ### The media key

@@ -64,7 +64,7 @@ def safe_image_url(url, *, video_id=None):
 
 def observe(video_id, candidates):
     """Persist only useful bounded metadata already paid for by resolution."""
-    from shared.artwork import artwork_store
+    from shared.media.artwork import artwork_store
     values = [c for c in candidates[:8] if safe_image_url(c.get('url'), video_id=video_id)]
     if not values:
         return
@@ -81,7 +81,7 @@ def observe(video_id, candidates):
 
 
 def observed(video_id):
-    from shared.artwork import artwork_store
+    from shared.media.artwork import artwork_store
     with artwork_store().connect() as db:
         exists = db.execute("SELECT 1 FROM sqlite_master WHERE name='source_images'").fetchone()
         row = db.execute('SELECT candidates FROM source_images WHERE video_id=?', (video_id,)).fetchone() if exists else None
@@ -116,7 +116,7 @@ def selection(video_id, catalog_id, url):
     """Called only with server-validated provider data at the intake boundary."""
     if not safe_image_url(url):
         return None
-    from shared.artwork import artwork_store
+    from shared.media.artwork import artwork_store
     with artwork_store().connect() as db:
         db.execute('CREATE TABLE IF NOT EXISTS selection_sequence (singleton INTEGER PRIMARY KEY,seq INTEGER)')
         db.execute('INSERT OR IGNORE INTO selection_sequence VALUES (1,0)')
@@ -145,8 +145,8 @@ def verify(token, video_id):
 
 def fetch_image(url, *, video_id=None, stop=None):
     """One pooled public-CDN lane, absolute budget and persisted provider pause."""
-    from shared.artwork import artwork_store
-    from shared.artwork_worker import http_worker, ImageBusy
+    from shared.media.artwork import artwork_store
+    from shared.media.artwork_worker import http_worker, ImageBusy
     if not safe_image_url(url, video_id=video_id):
         raise ValueError('Untrusted artwork reference')
     deadline = time.monotonic() + IMAGE_DEADLINE_SEC
@@ -186,7 +186,7 @@ def fetch_image(url, *, video_id=None, stop=None):
 
 def schedule_selection(track_id, video_id, token):
     """Persist intent without doing I/O. Replay cannot supersede newer intent."""
-    from shared.artwork import artwork_store
+    from shared.media.artwork import artwork_store
     if not verify(token, video_id):
         return False
     account = require_user_id()
@@ -203,7 +203,7 @@ def schedule_selection(track_id, video_id, token):
 
 def adopt(track_id, video_id, token, *, stop=None):
     """One leased attempt; publish the override and complete it atomically."""
-    from shared.artwork import artwork_store
+    from shared.media.artwork import artwork_store
     url = verify(token, video_id)
     if not url:
         return False
@@ -248,7 +248,7 @@ def adopt(track_id, video_id, token, *, stop=None):
 
 def pending_selections(valid_ids=None, *, video_ids=None):
     """Keyset-paged cleanup ensures orphaned selections cannot starve a batch."""
-    from shared.artwork import artwork_store
+    from shared.media.artwork import artwork_store
     account, found, cursor = require_user_id(), {}, ''
     with artwork_store().connect() as db:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='selections'").fetchone():

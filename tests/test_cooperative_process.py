@@ -205,7 +205,7 @@ def test_slow_cover_extraction_does_not_stall_the_loop(tmp_path):
         from types import SimpleNamespace
         import gevent
         from gevent import monkey
-        from shared.audio_files import AudioProcessor
+        from shared.media.audio_files import AudioProcessor
         from player.cover_manager import CoverFetchManager
         blocking_sleep = monkey.get_original("time", "sleep")
         def slow_read(path):

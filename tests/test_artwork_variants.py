@@ -9,8 +9,8 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from shared.artwork import ArtworkStore
-from shared.artwork_variants import VariantCache, DEFAULT_LIMIT
+from shared.media.artwork import ArtworkStore
+from shared.media.artwork_variants import VariantCache, DEFAULT_LIMIT
 
 
 def name(index):
@@ -198,7 +198,7 @@ def test_processes_share_admission_lock_and_quota(tmp_path):
     code = '''
 import sys
 from pathlib import Path
-from shared.artwork_variants import VariantCache
+from shared.media.artwork_variants import VariantCache
 c=VariantCache(Path(sys.argv[1])/'cache',Path(sys.argv[1])/'originals')
 c.limit=100
 for i in range(int(sys.argv[2]),int(sys.argv[2])+12):
@@ -221,7 +221,7 @@ for i in range(int(sys.argv[2]),int(sys.argv[2])+12):
 def endpoint(tmp_path, monkeypatch):
     from flask import Flask
     from shared.api.routes import playback
-    import shared.artwork
+    import shared.media.artwork
     store = ArtworkStore(tmp_path / 'originals', tmp_path / 'cache')
     output = io.BytesIO()
     Image.new('RGB', (640, 500), 'blue').save(output, 'PNG')
@@ -230,7 +230,7 @@ def endpoint(tmp_path, monkeypatch):
     api = dict(get_library=lambda: SimpleNamespace(get_cover_url=lambda _: store.path('song')),
                get_track_by_id=lambda *_: SimpleNamespace(id='song', cover_source='manual'),
                is_safe_path=lambda *a, **k: True, is_trusted_network=lambda _: True, WEB_UI_PATH=str(tmp_path))
-    monkeypatch.setattr(shared.artwork, 'artwork_store', lambda: store)
+    monkeypatch.setattr(shared.media.artwork, 'artwork_store', lambda: store)
     monkeypatch.setattr(playback, '_get_api', lambda: api)
     app = Flask(__name__)
     app.register_blueprint(playback.playback_bp)

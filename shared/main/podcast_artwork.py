@@ -12,7 +12,7 @@ either, so the engine goes by the bytes and ignores the header.
 The publisher's image is fetched once and redrawn as a JPEG of at most
 `MASTER` pixels on a side. Every smaller size the UI asks for is drawn from
 that master, never fetched again. Masters and sizes are variants in the
-library's artwork cache (`shared.artwork_variants`): one disk quota, one LRU,
+library's artwork cache (`shared.media.artwork_variants`): one disk quota, one LRU,
 and decoding in the isolated image worker, as for library covers. A variant
 older than `FRESH_SEC` is drawn again, so artwork a publisher replaces at the
 same URL comes through.
@@ -31,7 +31,7 @@ from typing import Dict, List
 
 import requests
 
-from shared.artwork import MAX_BYTES, SIZES
+from shared.media.artwork import MAX_BYTES, SIZES
 from shared.main.podcast_rss import assert_safe_http_url
 
 log = logging.getLogger(__name__)
@@ -135,13 +135,13 @@ def _single_flight(key: str, deadline: float):
 
 
 def _cache():
-    from shared.artwork import artwork_store
+    from shared.media.artwork import artwork_store
 
     return artwork_store().variants
 
 
 def _render(source: Path, output, size: int, square: bool, staging: Path, deadline: float) -> None:
-    from shared.artwork_worker import ImageBusy, generate
+    from shared.media.artwork_worker import ImageBusy, generate
 
     try:
         generate(source, output, size, square, deadline=deadline, staging_dir=staging)
@@ -155,7 +155,7 @@ def _open(cache, digest: str, url: str, size: int, square: bool, deadline: float
     master = size == MASTER and not square
 
     def draw(output) -> None:
-        from shared.artwork_staging import staging
+        from shared.media.artwork_staging import staging
 
         if master:
             with _slot(_FETCHES, deadline), staging(staging_root) as source:

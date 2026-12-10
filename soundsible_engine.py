@@ -15,7 +15,7 @@ if __name__ == "__main__":
     # importing entrypoint dependencies, and retain it until this child exits.
     with runtime_tool_session(on_wait=notify_tool_wait):
         if sys.argv[1:] == ["--artwork-worker"]:
-            from shared.artwork_worker import main
+            from shared.media.artwork_worker import main
 
             raise SystemExit(main())
         from shared.main.dj.worker import FROZEN_FLAG

@@ -6,7 +6,7 @@ it never supplies audio. Two independent clients had grown for it, in
 different User-Agents, and only one of them caching. A cache-missing artist page
 fired five uncached calls, and every call opened a new TCP+TLS connection
 because nothing in `shared/api/` used a session — the same cost
-`shared/preview_cache.py` documents as ~330 ms versus ~90 ms pooled.
+`shared/media/preview_cache.py` documents as ~330 ms versus ~90 ms pooled.
 
 This module is that client: one pooled session, one bounded cache with
 single-flight, one timeout policy.

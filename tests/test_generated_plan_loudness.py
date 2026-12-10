@@ -12,7 +12,7 @@ def test_plan_facts_use_recording_hash_and_preserve_selection():
         {"source": "preview", "id": "video", "loudness_lufs": -12},
         {"source": "library", "track_id": "another-account", "loudness_lufs": -12},
     ]
-    with patch("shared.loudness.LoudnessStore") as store:
+    with patch("shared.media.loudness.LoudnessStore") as store:
         store.return_value.measured_for.return_value = {"recording-hash": (-20.254, -3.456)}
         result = _annotate_plan_loudness(metadata, items)
         assert list(store.return_value.measured_for.call_args.args[0]) == ["recording-hash"]
@@ -25,6 +25,6 @@ def test_plan_facts_use_recording_hash_and_preserve_selection():
 
 def test_unavailable_meter_keeps_selected_tracks_unmeasured():
     metadata = SimpleNamespace(tracks=[SimpleNamespace(id="owned", file_hash="new-recording", duration=120)])
-    with patch("shared.loudness.LoudnessStore", side_effect=RuntimeError("cache unavailable")):
+    with patch("shared.media.loudness.LoudnessStore", side_effect=RuntimeError("cache unavailable")):
         result = _annotate_plan_loudness(metadata, [{"source": "library", "track_id": "owned", "loudness_lufs": -12}])
     assert result == [{"source": "library", "track_id": "owned", "duration": 120}]

@@ -13,14 +13,14 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from .measure import (
+from shared.media.loudness.measure import (
     LOUDNESS_VERSION,
     LoudnessMeasurement,
     MeasurementError,
     measure_loudness,
     parse_ebur128_summary,
 )
-from .store import LoudnessStore, identity_for, source_stamp
+from shared.media.loudness.store import LoudnessStore, identity_for, source_stamp
 
 logger = logging.getLogger(__name__)
 
@@ -72,12 +72,12 @@ def annotate_tracks(tracks: list[dict[str, Any]], *, selected: bool = False) -> 
 
 
 def get_loudness_service():
-    from .service import get_loudness_service as _get
+    from shared.media.loudness.service import get_loudness_service as _get
 
     return _get()
 
 
 def stop_loudness_service_if_started() -> None:
-    from .service import stop_loudness_service_if_started as _stop
+    from shared.media.loudness.service import stop_loudness_service_if_started as _stop
 
     _stop()

@@ -154,10 +154,10 @@ def artwork(args):
     import io
     from PIL import Image
     from flask import Flask
-    import shared.artwork as art
+    import shared.media.artwork as art
     from shared.api.routes import playback
     from scripts.benchmark_runtime_optimizations import old_methods, variant
-    groups = {'artwork': old_methods(args.reference, 'shared.artwork_variants', 'VariantCache', ['open', 'hit', 'index'])}
+    groups = {'artwork': old_methods(args.reference, 'shared.media.artwork_variants', 'VariantCache', ['open', 'hit', 'index'])}
     with tempfile.TemporaryDirectory(prefix='soundsible-covers-', dir=ROOT.parent) as directory:
         root = Path(directory)
         store = art.ArtworkStore(root / 'originals', root / 'variants')
@@ -200,7 +200,7 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     with args.output.open('w') as output:
-        paths = ['shared/ensure_ui_dist.py', 'shared/library_search.py', 'shared/artwork_variants.py',
+        paths = ['shared/ensure_ui_dist.py', 'shared/library_search.py', 'shared/media/artwork_variants.py',
                  'scripts/benchmark_runtime_candidates.py']
         output.write(json.dumps({'reference': args.reference, 'python': sys.version,
                                  'source_sha256': {path: sha256((ROOT / path).read_bytes()).hexdigest() for path in paths}}) + '\n')

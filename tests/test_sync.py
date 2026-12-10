@@ -11,7 +11,8 @@ import uuid
 
 import pytest
 
-from shared import media_paths, product_hooks
+from shared.media import media_paths
+from shared import product_hooks
 from shared.api import app as api_app
 from shared.database import instance_db
 from shared.identity.hardening import _rate_limiter

@@ -14,7 +14,7 @@ As of **2026-05-19** (see also [DESKTOP_BETA.md](../DESKTOP_BETA.md) for validat
 - **Design:** `DESIGN.md` + shell-ui (DT1–DT5); dismissible webview beta banner (DT4).
 - **CI:** `.github/workflows/desktop-shell.yml` — sidecar + Tauri build on Linux and Windows.
 - **Telemetry:** setup funnel + `scripts/setup_gate_rollup.py` for Premium Contract setup gate.
-- **FFmpeg:** `shared/ffmpeg_runtime.py`; optional bundle via `BUNDLE_FFMPEG=1` + `fetch-ffmpeg.sh`.
+- **FFmpeg:** `shared/media/ffmpeg_runtime.py`; optional bundle via `BUNDLE_FFMPEG=1` + `fetch-ffmpeg.sh`.
 
 ### In progress (beta gates, not yet signed off)
 

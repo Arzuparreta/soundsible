@@ -12,7 +12,8 @@ import uuid
 
 import pytest
 
-from shared import commands, media_paths
+from shared import commands
+from shared.media import media_paths
 from shared.api import app as api_app
 from shared.commands import receipts
 from shared.database import instance_db

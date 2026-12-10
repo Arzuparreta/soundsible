@@ -123,7 +123,7 @@ def isolated_runtime(tmp_path_factory, monkeypatch):
     # tests' runtimes. Recovery itself is exercised with an explicit worker.
     from shared import work
     monkeypatch.setattr(work, "start_reaper", lambda: None)
-    from shared.artwork_recovery import recovery
+    from shared.media.artwork_recovery import recovery
     monkeypatch.setattr(recovery, "start", lambda: None)
     # Nor look for Classic recordings' audio in the background.
     from shared.classic import audio
@@ -154,7 +154,7 @@ def isolated_runtime(tmp_path_factory, monkeypatch):
         except Exception:
             pass
         try:
-            from shared.loudness import stop_loudness_service_if_started
+            from shared.media.loudness import stop_loudness_service_if_started
 
             stop_loudness_service_if_started()
         except Exception:

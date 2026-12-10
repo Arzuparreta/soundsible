@@ -19,7 +19,7 @@ from shared.database import BUSY_TIMEOUT_MS
 from shared.runtime import get_config_dir
 from shared.sqlite_revision import install_revision, read_revision
 
-from .measure import LOUDNESS_VERSION, LoudnessMeasurement
+from shared.media.loudness.measure import LOUDNESS_VERSION, LoudnessMeasurement
 
 logger = logging.getLogger(__name__)
 

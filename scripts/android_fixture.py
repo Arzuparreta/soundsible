@@ -77,7 +77,7 @@ def main() -> None:
     import wave
 
     from PIL import Image
-    from shared.artwork import artwork_store
+    from shared.media.artwork import artwork_store
 
     for name, uid in accounts.items():
         cover = root / f"{name}-cover.png"
@@ -99,7 +99,7 @@ def main() -> None:
                             "-metadata", "title=" + name + " private song", str(encoded)], check=True)
             audio.unlink()
             audio = encoded
-            from shared.audio_files import AudioProcessor
+            from shared.media.audio_files import AudioProcessor
             if not AudioProcessor.embed_artwork(str(audio), str(cover)):
                 raise RuntimeError("Could not embed synthetic FLAC cover")
         with user_context(uid):
@@ -373,8 +373,8 @@ def main() -> None:
         elif action == "loudness-facts":
             # Measure only synthetic fixture audio with the production R128 meter
             # and store. Native acceptance receives facts through real /api/library.
-            from shared.loudness.measure import measure_loudness
-            from shared.loudness.store import LoudnessStore, loudness_db_path, source_stamp
+            from shared.media.loudness.measure import measure_loudness
+            from shared.media.loudness.store import LoudnessStore, loudness_db_path, source_stamp
             import sqlite3
             data = request.get_json() or {}
             audio = root / "music/tracks" / f"{name}-track.{args.audio_format}"

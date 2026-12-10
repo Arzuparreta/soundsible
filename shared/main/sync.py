@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 def annotation_revisions(artwork) -> tuple:
     """What the annotations added to every song depend on: the artwork and loudness stores."""
-    from shared.loudness import LoudnessStore
+    from shared.media.loudness import LoudnessStore
 
     return artwork.public_revision(), LoudnessStore().public_revision()
 
@@ -48,7 +48,7 @@ def cursor(lib) -> str:
     Only reads, and takes no lock, so the events that announce a change can
     carry it (`shared/presence/realtime.py`).
     """
-    from shared.artwork import artwork_store
+    from shared.media.artwork import artwork_store
     from shared.collection import Collection
     from shared.identity.user_context import require_user_id
 
@@ -59,9 +59,9 @@ def cursor(lib) -> str:
 
 def collection_payload(lib) -> dict[str, Any]:
     """The collection snapshot, its songs annotated (contract v0's shape)."""
-    from shared.artwork import artwork_store
+    from shared.media.artwork import artwork_store
     from shared.collection import Collection
-    from shared.loudness import annotate_tracks
+    from shared.media.loudness import annotate_tracks
 
     payload = Collection(lib.db).snapshot()
     rows = [*payload["files"], *(row for row in payload["items"] if row.get("source") == "preview")]

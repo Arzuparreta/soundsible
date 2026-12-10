@@ -397,7 +397,7 @@ def _image_response(status=200, kind="image/jpeg", body=SMALL_JPEG, headers=None
 @pytest.fixture()
 def artwork_cache(tmp_path):
     from shared.main import podcast_artwork
-    from shared.artwork_variants import VariantCache
+    from shared.media.artwork_variants import VariantCache
 
     cache = VariantCache(tmp_path / "cache", tmp_path / "data")
     podcast_artwork._failures.clear()

@@ -10,7 +10,7 @@ import subprocess
 
 import pytest
 
-from shared.loudness.measure import (
+from shared.media.loudness.measure import (
     LOUDNESS_VERSION,
     LoudnessMeasurement,
     MeasurementError,

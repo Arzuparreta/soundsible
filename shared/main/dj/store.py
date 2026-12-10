@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from shared.ffmpeg_runtime import ffmpeg_executable
+from shared.media.ffmpeg_runtime import ffmpeg_executable
 from shared.runtime import get_cache_dir
 from shared import work
 
@@ -313,7 +313,7 @@ def _decode_measured(path: Path, sample_rate: int, *, start: float = 0.0, length
         import numpy as np
     except ImportError:
         return None, None
-    from shared.loudness.measure import parse_integrated_loudness
+    from shared.media.loudness.measure import parse_integrated_loudness
 
     command = [ffmpeg_executable(), "-nostdin", "-hide_banner", "-nostats", "-v", "info"]
     if start > 0:

@@ -73,7 +73,7 @@ def probe(root):
                           patch.object(auto, '_dj_source_path', side_effect=lambda _, item: paths[item['id']]),
                           patch.object(auto, 'request_analysis'),
                           patch.object(auto, '_planner_context_related', return_value=auto._GraphWalk([], False, False)),
-                          patch('shared.preview_cache.request_prefetch', return_value=[])):
+                          patch('shared.media.preview_cache.request_prefetch', return_value=[])):
                         client = fixture._make_app().test_client()
                         pair = {'from': refs['outgoing'], 'to': refs['incoming']}
                         cold = client.post('/api/discovery/music/dj-transition', json=pair)

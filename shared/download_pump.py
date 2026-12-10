@@ -259,7 +259,7 @@ def _process_single_queue_item_bound(item):
         # job replayable until the optional intent is durable too; no image I/O.
         token = metadata_evidence.get('artwork_selection')
         if token:
-            from shared.artwork_sources import schedule_selection
+            from shared.media.artwork_sources import schedule_selection
             schedule_selection(track.id, track.youtube_id, token)
 
     queue_manager_dl.add_log(f"Preparing: {song_str or item_id}...")
@@ -426,7 +426,7 @@ def _process_single_queue_item_bound(item):
             cover_path = os.path.join(covers_dir, f"{shared_track.id}.jpg")
             if not os.path.exists(cover_path):
                 try:
-                    from shared.audio_files import AudioProcessor
+                    from shared.media.audio_files import AudioProcessor
                     cover_data = AudioProcessor.extract_cover_art(local_track_path) if local_track_path else None
                     if cover_data:
                         with open(cover_path, 'wb') as f:
@@ -457,7 +457,7 @@ def _process_single_queue_item_bound(item):
             # somebody just asked for is the one they are about to play, and one
             # file costs well under a second.
             try:
-                from shared.loudness import get_loudness_service
+                from shared.media.loudness import get_loudness_service
 
                 get_loudness_service().measure_now(shared_track.id)
             except Exception:

@@ -4,14 +4,14 @@ Ids are opaque (`shared.refs.opaque`) and start with a layout version. A
 catalog entity is named by what the catalog adapter needs to find it again:
 its provider id when there is one, and its name. A show or an episode names a
 feed or an enclosure the engine will fetch, so its id is signed
-(`shared.media_paths.signed_id`).
+(`shared.media.media_paths.signed_id`).
 """
 
 from __future__ import annotations
 
 from typing import Optional
 
-from shared.media_paths import signed_id, signed_value
+from shared.media.media_paths import signed_id, signed_value
 from shared.refs import Ref, opaque, unpack
 
 _LAYOUT = 1

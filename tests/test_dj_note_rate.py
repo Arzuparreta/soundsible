@@ -275,7 +275,7 @@ def test_the_meter_does_not_change_the_decoded_samples(tmp_path):
     _write_stereo(tmp_path / "chirp.wav", 0.3 * np.sin(2 * np.pi * (200 * t + 300 * t * t)), rate=44100)
     import subprocess
 
-    from shared.ffmpeg_runtime import ffmpeg_executable
+    from shared.media.ffmpeg_runtime import ffmpeg_executable
 
     plain = subprocess.run(
         [ffmpeg_executable(), "-v", "error", "-i", str(tmp_path / "chirp.wav"), "-vn", "-ac", "1", "-ar", str(RATE),

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-import shared.audio_files as audio_files
+import shared.media.audio_files as audio_files
 from shared.musicbrainz import (
     MUSICBRAINZ_MP4_RECORDING_TAG,
     MUSICBRAINZ_UFID_OWNER,

@@ -1,4 +1,4 @@
-"""Unit coverage for shared.preview_cache: the tee-through disk cache and the
+"""Unit coverage for shared.media.preview_cache: the tee-through disk cache and the
 background prefetch worker that make preview playback start fast.
 
 The contract that matters for playback UX:
@@ -19,9 +19,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from shared import preview_cache
+from shared.media import preview_cache
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
-from shared.ffmpeg_runtime import ffmpeg_executable
+from shared.media.ffmpeg_runtime import ffmpeg_executable
 
 VID = "dQw4w9WgXcQ"
 

@@ -659,7 +659,7 @@ class LibraryManager:
         from player.cover_manager import CoverFetchManager
         manager = CoverFetchManager.get_instance()
         
-        from shared.artwork import artwork_store
+        from shared.media.artwork import artwork_store
         store = artwork_store()
         ref = store.effective_ref(track.id)
         if getattr(track, "cover_source", None) == "none" or (ref and ref["source"] == "none"):

@@ -10,7 +10,7 @@ from flask.json.provider import DefaultJSONProvider
 
 from shared.main import library_deltas as history
 from shared.library_fingerprint import TRACK_FIELDS
-from shared.loudness import LoudnessStore, annotate_tracks
+from shared.media.loudness import LoudnessStore, annotate_tracks
 
 logger = logging.getLogger(__name__)
 

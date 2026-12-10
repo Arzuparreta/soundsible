@@ -9,8 +9,8 @@ import numpy as np
 from PIL import Image
 import pytest
 
-from shared.artwork import ArtworkStore, artwork_store, open_image
-from shared.artwork_recovery import ArtworkRecovery, same_better_image
+from shared.media.artwork import ArtworkStore, artwork_store, open_image
+from shared.media.artwork_recovery import ArtworkRecovery, same_better_image
 
 
 def picture(size=(1280, 720), seed=1):
@@ -59,7 +59,7 @@ def test_crop_before_resize_no_upscale_and_cached_single_generation(tmp_path, mo
     assert Image.open(paths[0]).size == (338, 338)
     assert Image.open(store.variant(digest, 160, True)).size == (160, 160)
     stamp = paths[0].stat().st_mtime_ns
-    monkeypatch.setattr('shared.artwork.open_image', lambda _: pytest.fail('warm request decoded original'))
+    monkeypatch.setattr('shared.media.artwork.open_image', lambda _: pytest.fail('warm request decoded original'))
     assert store.variant(digest, 960, True).stat().st_mtime_ns == stamp
 
 
@@ -76,7 +76,7 @@ def test_reject_bad_image_and_variant(tmp_path):
 @pytest.mark.parametrize('asynchronous', [False, True])
 def test_embedded_cover_keeps_original_and_serves_current_variant_without_old_thumbnail(tmp_path, monkeypatch, asynchronous):
     from player.cover_manager import CoverFetchManager
-    from shared.audio_files import AudioProcessor
+    from shared.media.audio_files import AudioProcessor
 
     monkeypatch.setattr('player.cover_manager.DEFAULT_CACHE_DIR', str(tmp_path / 'covers-cache'))
     manager = CoverFetchManager()
@@ -205,13 +205,13 @@ def test_endpoint_variants_mime_revision_and_conditional_cache(tmp_path):
 
 
 def test_metadata_rewrite_keeps_original_and_final_hash_reference(tmp_path):
-    from shared.audio_files import AudioProcessor
+    from shared.media.audio_files import AudioProcessor
     from mutagen.id3 import ID3, APIC
     store = artwork_store()
     path = tmp_path / 'song.mp3'
     original = picture()
     import subprocess
-    from shared.ffmpeg_runtime import ffmpeg_executable
+    from shared.media.ffmpeg_runtime import ffmpeg_executable
     subprocess.run([ffmpeg_executable(), '-y', '-v', 'error', '-f', 'lavfi',
                     '-i', 'sine=frequency=440:duration=0.2', str(path)], check=True)
     tags = ID3(path)
@@ -220,7 +220,7 @@ def test_metadata_rewrite_keeps_original_and_final_hash_reference(tmp_path):
     before = AudioProcessor.calculate_hash(str(path))
     digest = store.put(original)
     store.bind(before, digest, 'embedded')
-    with patch('shared.artwork.download_image', side_effect=AssertionError('metadata must not fetch mqdefault')):
+    with patch('shared.media.artwork.download_image', side_effect=AssertionError('metadata must not fetch mqdefault')):
         AudioProcessor.embed_metadata(str(path), {'title': 'New title', 'artist': 'Artist'})
     after = AudioProcessor.calculate_hash(str(path))
     assert before != after
@@ -231,7 +231,7 @@ def test_metadata_rewrite_keeps_original_and_final_hash_reference(tmp_path):
 def test_annotation_only_reads_requested_references_in_bounded_batches(tmp_path, monkeypatch):
     from contextlib import contextmanager
     import sqlite3
-    from shared.artwork import _REF_BATCH_SIZE
+    from shared.media.artwork import _REF_BATCH_SIZE
 
     store = ArtworkStore(tmp_path / "data", tmp_path / "cache")
     with store.connect() as db:

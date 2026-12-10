@@ -157,7 +157,7 @@ def test_admission_rejects_deck_speeds_or_ramps_the_players_cannot_execute(chang
 def test_measured_aac_pair_is_split_only_for_clients_that_ask(tmp_path):
     """Synthetic AAC at 120 and 132 BPM -> real analysis -> HTTP refinement."""
     from shared.main import dj_engine
-    from shared.ffmpeg_runtime import ffmpeg_executable
+    from shared.media.ffmpeg_runtime import ffmpeg_executable
     from test_dj_beat_grid import song
     from test_discovery_save_route import _FakeLibrary, _auto_mode, _make_app, _make_runtime, _mock_api
 

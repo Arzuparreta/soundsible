@@ -26,7 +26,7 @@ from urllib.parse import quote, urlencode
 
 from shared import commands, pages
 from shared.commands import CommandError, result
-from shared.media_paths import catalog_recording_ref, catalog_track_ref, catalog_track_source
+from shared.media.media_paths import catalog_recording_ref, catalog_track_ref, catalog_track_source
 from shared.music_identity import recording_ids
 from shared.refs import Ref
 from shared.url_utils import validate_youtube_video_id

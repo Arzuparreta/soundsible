@@ -11,7 +11,8 @@ import time
 from flask import Blueprint, request, jsonify, send_file, Response, redirect
 from werkzeug.exceptions import HTTPException
 
-from shared import preview_cache, preview_streams, request_scope
+from shared.media import preview_cache, preview_streams
+from shared import request_scope
 from shared.api.streaming import iter_audio_chunks
 from shared.identity.hardening import SCOPE_PLAYBACK_CONTROL, _rate_limiter, rate_limit, require_scope
 from shared.path_resolver import is_scanned_track_path, resolve_local_track_path
@@ -19,7 +20,7 @@ from shared.presence.realtime import emit_device_state, emit_device_updated, ser
 from shared.remote.dispatcher import send_command, transfer_playback
 from shared.remote.validator import bound_track
 from shared.identity.security import request_client_address, request_rate_limit_key
-from shared.stream_resolution import ResolvedStream
+from shared.media.stream_resolution import ResolvedStream
 from shared.url_utils import validate_youtube_video_id
 
 logger = logging.getLogger(__name__)
@@ -701,7 +702,7 @@ def preview_status():
 def _preparation_with_artwork(video_id):
     result = preview_cache.preparation_status(video_id).as_dict()
     try:
-        from shared.artwork_sources import observed
+        from shared.media.artwork_sources import observed
         values = observed(video_id)
         if values:
             result['artwork'] = values[0]
@@ -766,7 +767,7 @@ def get_track_cover(track_id):
     from player.cover_manager import CoverFetchManager
 
     manager = CoverFetchManager.get_instance()
-    from shared.artwork import SIZES, artwork_store
+    from shared.media.artwork import SIZES, artwork_store
     from PIL import Image
     store = artwork_store()
     size = request.args.get("size")

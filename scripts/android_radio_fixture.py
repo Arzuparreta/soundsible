@@ -81,7 +81,7 @@ def install(app, root, accounts):
                 original = next(row for row in library.metadata.tracks if row.id == f"{name}-track")
                 measurement = None
                 if data.get("measured"):
-                    from shared.loudness.measure import measure_loudness
+                    from shared.media.loudness.measure import measure_loudness
                     measurement = measure_loudness(Path(root) / "music/tracks" / f"{name}-track.{original.format}", duration_hint=original.duration)
                     if measurement is None:
                         raise RuntimeError("Synthetic radio source must be measurable")
@@ -93,7 +93,7 @@ def install(app, root, accounts):
                         replace(original, id=identity, item_id=None, title=f"{name} radio song {index}", file_hash=identity)
                     )
                     if measurement is not None:
-                        from shared.loudness.store import LoudnessStore, source_stamp
+                        from shared.media.loudness.store import LoudnessStore, source_stamp
                         LoudnessStore().put(identity, source_stamp(target), measurement)
                 library._save_metadata()
         return jsonify(ok=True)

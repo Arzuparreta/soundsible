@@ -81,8 +81,8 @@ def main():
     for count in args.sizes:
         with (tempfile.TemporaryDirectory(prefix='soundsible-delta-bench-', dir=ROOT.parent) as directory,
               patch.object(history, 'get_cache_dir', return_value=Path(directory)),
-              patch('shared.artwork.artwork_store', return_value=SimpleNamespace(annotate=lambda tracks: None, public_revision=lambda: 'art')),
-              patch('shared.loudness.LoudnessStore.public_revision', return_value='loudness'), user_context('benchmark')):
+              patch('shared.media.artwork.artwork_store', return_value=SimpleNamespace(annotate=lambda tracks: None, public_revision=lambda: 'art')),
+              patch('shared.media.loudness.LoudnessStore.public_revision', return_value='loudness'), user_context('benchmark')):
             lib.metadata = LibraryMetadata(1, [Track(
                 id=str(i), title='Title', artist='Artist', album='Album', duration=240,
                 file_hash=str(i), original_filename=f'{i}.mp3',

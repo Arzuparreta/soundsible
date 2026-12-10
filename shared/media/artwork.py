@@ -55,7 +55,7 @@ class ArtworkStore:
     def __init__(self, root: Path, cache: Path):
         self.root, self.cache = Path(root), Path(cache)
         self.root.mkdir(parents=True, exist_ok=True)
-        from shared.artwork_variants import VariantCache
+        from shared.media.artwork_variants import VariantCache
         self._variants = VariantCache(self.cache, self.root)
         self._generation = threading.BoundedSemaphore(16)
         self._dimensions = OrderedDict()
@@ -147,7 +147,7 @@ class ArtworkStore:
         if known and path.is_file():
             self._remember_dimensions(digest, *known)
             return digest
-        from shared.artwork_worker import image_info
+        from shared.media.artwork_worker import image_info
         info = image_info(data, self.cache)
         if not path.exists():
             atomic_write(path, data)
@@ -278,7 +278,7 @@ class ArtworkStore:
         name = f"{digest}-{size}-{'square' if square else 'original'}-{TRANSFORM}.jpg"
 
         def generate(output):
-            from shared.artwork_worker import generate as render
+            from shared.media.artwork_worker import generate as render
             render(self.root / 'objects' / digest, output, size, square,
                    deadline=deadline, staging_dir=self.cache / '.image-workers')
 

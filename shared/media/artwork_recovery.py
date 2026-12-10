@@ -14,7 +14,7 @@ import numpy as np
 import requests
 from PIL import Image
 
-from shared.artwork import artwork_store, open_image
+from shared.media.artwork import artwork_store, open_image
 from shared.runtime import get_cache_dir
 
 logger = logging.getLogger(__name__)
@@ -68,7 +68,7 @@ class ArtworkRecovery:
         if self.stop_event.wait(max(0, remaining)):
             raise RetryLater(60, contacted=False)
         self.last_request = time.monotonic()
-        from shared.artwork_sources import fetch_image, ArtworkDeferred
+        from shared.media.artwork_sources import fetch_image, ArtworkDeferred
         try:
             return fetch_image(self.candidate_url or f'https://i.ytimg.com/vi/{video_id}/maxresdefault.jpg',
                                video_id=video_id, stop=self.stop_event)
@@ -76,10 +76,10 @@ class ArtworkRecovery:
             raise RetryLater(exc.seconds, contacted=exc.contacted) from exc
 
     def recover(self, track) -> bool:
-        from shared.audio_files import AudioProcessor
+        from shared.media.audio_files import AudioProcessor
         from shared.path_resolver import resolve_local_track_path
         store = artwork_store()
-        from shared.artwork_sources import observed
+        from shared.media.artwork_sources import observed
         personal = store.effective_ref(track.id)
         if personal and personal.get('account') and personal['source'] in ('manual', 'none'):
             return False
@@ -142,7 +142,7 @@ class ArtworkRecovery:
         if not video_id:
             self.finish(track.id, 'skipped', 'missing source identity')
             return False
-        from shared.artwork_sources import safe_image_url
+        from shared.media.artwork_sources import safe_image_url
         self.candidate_url = next((c['url'] for c in larger
                                    if safe_image_url(c['url'], video_id=video_id)), None)
         attempts = (status['attempts'] if status and status['state'] == 'pending' else 0) + 1
@@ -192,7 +192,7 @@ class ArtworkRecovery:
                     changed = False
                     last_notify = time.monotonic()
                     with user_context(uid):
-                        from shared.artwork_sources import pending_selections, adopt
+                        from shared.media.artwork_sources import pending_selections, adopt
                         identities = {track.id: getattr(track, 'youtube_id', None)
                                       for track in getattr(core.library.metadata, 'tracks', ())}
                         selections = pending_selections(identities, video_ids=identities)

@@ -855,7 +855,7 @@ known response:
 | Quantity | Unit | Synthetic check |
 | --- | --- | --- |
 | Note density (real attacks) | notes/s | Tracks with known N notes/s, legato and staccato, with and without reverberation and vibrato |
-| Integrated loudness | LUFS | `shared/loudness/measure.py` (EBU R128) already exists; the plans already carry `loudness_lufs` (`_annotate_plan_loudness`). Decide whether that measurement is reused or computed in the DJ analysis |
+| Integrated loudness | LUFS | `shared/media/loudness/measure.py` (EBU R128) already exists; the plans already carry `loudness_lufs` (`_annotate_plan_loudness`). Decide whether that measurement is reused or computed in the DJ analysis |
 | Timbre: spectral flatness | 0–1 | Pure tone against noise; the block computation of #384 in `_spectral_features` can be reused, without the 0–1 scale |
 | Tempo | BPM | Already exists (P1) |
 

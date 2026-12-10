@@ -35,7 +35,7 @@ storage or Flask; a test checks this in another process.
 | `session` | HTTP demand of the session: epochs, cancellable requests and actually accepted route | `shared/work`, `store`; adaptation towards `auto_mode` |
 | `shared/work.py` | Bounded jobs shared per resource, interests, cancellation and expiry | Runtime and account context |
 | `shared/related_work.py` | One extraction and cache write of related tracks per seed for DJ and Discover | `shared/work`, database |
-| `shared/preview_cache.py` | Shared complete bytes, acquisition with demand; on completion, it notifies only the DJs that still need them | `session` → `store`, `shared/work` |
+| `shared/media/preview_cache.py` | Shared complete bytes, acquisition with demand; on completion, it notifies only the DJs that still need them | `session` → `store`, `shared/work` |
 | `shared/main/routes/auto_mode.py` | Sources, references, session, acquisition, calls to pure policies and HTTP adaptation | Facade, `routes`, `contracts`, `dj_pool` |
 
 There are no storage imports from the pure modules and no dependencies going

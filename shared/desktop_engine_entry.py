@@ -80,7 +80,7 @@ def run_desktop_engine(args: argparse.Namespace) -> None:
 
 
 def _run_desktop_engine(args: argparse.Namespace) -> None:
-    from shared.ffmpeg_runtime import configure_ffmpeg
+    from shared.media.ffmpeg_runtime import configure_ffmpeg
 
     configure_ffmpeg()
     runtime = build_runtime_config(args)

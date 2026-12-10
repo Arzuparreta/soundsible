@@ -13,7 +13,9 @@ from unittest.mock import Mock
 import pytest
 from flask import Flask
 
-from shared import work, preview_cache, work_scope
+from shared import work
+from shared.media import preview_cache
+from shared import work_scope
 from shared.main.dj import session as dj_session
 from shared.identity.user_context import user_context
 

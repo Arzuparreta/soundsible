@@ -215,7 +215,7 @@ def test_stable_label_routes_never_rewrite_audio_or_membership(manager, tmp_path
     from PIL import Image
     import shared.api as api
     from shared.main.routes import library as routes
-    from shared.artwork import ArtworkStore
+    from shared.media.artwork import ArtworkStore
 
     track = manager.metadata.tracks[0]
     track.format = format_name
@@ -224,7 +224,7 @@ def test_stable_label_routes_never_rewrite_audio_or_membership(manager, tmp_path
     ids = [row.id for row in manager.metadata.tracks]
     membership = deepcopy(manager.metadata.playlists)
     artwork = ArtworkStore(tmp_path / 'artwork', tmp_path / 'variants')
-    monkeypatch.setattr('shared.artwork.artwork_store', lambda: artwork)
+    monkeypatch.setattr('shared.media.artwork.artwork_store', lambda: artwork)
     monkeypatch.setattr("shared.download_pump.mirror_track_into_pool", lambda *a, **k: None)
     monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
     monkeypatch.setattr(routes, '_get_api', lambda: {
@@ -277,14 +277,14 @@ def test_stable_cover_rejects_bad_image_or_failed_commit_before_publication(mana
     from flask import Flask
     from PIL import Image
     from shared.main.routes import library as routes
-    from shared.artwork import ArtworkStore
+    from shared.media.artwork import ArtworkStore
     artwork = ArtworkStore(tmp_path / 'artwork', tmp_path / 'variants')
     image = io.BytesIO()
     Image.new('RGB', (16, 16), 'red').save(image, 'PNG')
     track = manager.metadata.tracks[0]
     artwork.bind(track.id, artwork.put(image.getvalue()), 'manual')
     before = artwork.ref(track.id)
-    monkeypatch.setattr('shared.artwork.artwork_store', lambda: artwork)
+    monkeypatch.setattr('shared.media.artwork.artwork_store', lambda: artwork)
     def reject(*args, **kwargs):
         raise LibraryPersistenceError('library_storage_unavailable')
     monkeypatch.setattr(routes, '_get_api', lambda: {

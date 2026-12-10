@@ -14,7 +14,7 @@ import random
 import time
 import uuid
 
-from shared import preview_streams
+from shared.media import preview_streams
 from shared.main.dj.timing import fixed_tempo
 from shared.main.dj_engine import (
     analyse_audio,
@@ -49,7 +49,7 @@ def source_path(metadata, item: dict) -> str | None:
         return resolve_local_track_path(track) if track else None
     if not validate_youtube_video_id(video_id):
         return None
-    from shared import preview_cache
+    from shared.media import preview_cache
 
     cached = preview_cache.get_cached(video_id)
     if cached:
@@ -104,7 +104,7 @@ def transition_analysis(metadata, item: dict, *, schedule: bool) -> tuple[dict, 
 
 def prepare_cohort(metadata, items: list[dict]) -> None:
     """Queue a bounded, already chosen cohort; never rank by cache state."""
-    from shared import preview_cache
+    from shared.media import preview_cache
 
     video_ids = []
     demand = work.current()

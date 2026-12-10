@@ -12,7 +12,7 @@ from shared.main.dj import features as dj_features
 from shared.main.dj import store as dj_store
 from shared.main.dj import transitions as dj_transitions
 from shared.main import dj_engine as dj
-from shared.ffmpeg_runtime import ffmpeg_executable
+from shared.media.ffmpeg_runtime import ffmpeg_executable
 
 
 # Independent notation table, in wheel order, from the official Camelot chart.

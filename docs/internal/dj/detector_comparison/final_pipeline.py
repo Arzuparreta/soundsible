@@ -69,7 +69,7 @@ def run(lab):
                       patch.object(planning, 'source_path', side_effect=lambda _, item: paths[item['id']]),
                       patch.object(planning, 'request_analysis'),
                       patch.object(music_candidates, 'context_related', return_value=music_candidates.GraphWalk([], False, False)),
-                      patch('shared.preview_cache.request_prefetch', return_value=[])):
+                      patch('shared.media.preview_cache.request_prefetch', return_value=[])):
                     client = fixture._make_app().test_client()
                     # Matching content stamps must not promote the previous version.
                     with store._connect() as connection:

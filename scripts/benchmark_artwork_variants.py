@@ -16,7 +16,7 @@ import tracemalloc
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from PIL import Image
-from shared.artwork import ArtworkStore
+from shared.media.artwork import ArtworkStore
 
 
 def timed(call, memory=False):

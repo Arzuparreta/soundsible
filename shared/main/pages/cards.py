@@ -22,7 +22,7 @@ import copy
 from typing import Any, Mapping, Optional
 
 from shared import pages
-from shared.media_paths import artwork_path, catalog_recording_ref, catalog_track_ref, image_path
+from shared.media.media_paths import artwork_path, catalog_recording_ref, catalog_track_ref, image_path
 from shared.main.refs import catalog_album_ref, catalog_artist_ref, episode_ref, show_ref
 from shared.refs import Ref
 from shared.url_utils import validate_youtube_video_id

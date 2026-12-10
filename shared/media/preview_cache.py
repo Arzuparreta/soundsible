@@ -41,7 +41,7 @@ from urllib.parse import parse_qs, urlparse
 import requests
 
 from shared.runtime import get_cache_dir
-from shared.stream_resolution import ResolvedStream, resolved_stream
+from shared.media.stream_resolution import ResolvedStream, resolved_stream
 from shared.identity.user_context import current_user_id, user_context
 
 logger = logging.getLogger(__name__)
@@ -407,7 +407,7 @@ def _normalizer_for(video_id: str) -> threading.Lock:
 
 def _remux_flat_mp4(source: Path, video_id: str) -> Optional[Path]:
     """Copy MP4 packets into one fast-start file without re-encoding audio."""
-    from shared.ffmpeg_runtime import ffmpeg_executable
+    from shared.media.ffmpeg_runtime import ffmpeg_executable
 
     output = source.with_name(
         f".{video_id}.{os.getpid()}.{threading.get_ident()}.flat-mp4.tmp"
@@ -838,7 +838,7 @@ def _coerce_resolution(value: ResolutionValue) -> Optional[ResolvedStream]:
 
 def _preview_is_decodable(path: Path) -> bool:
     """Prove that a completed preview contains audio the bundled decoder reads."""
-    from shared.ffmpeg_runtime import ffmpeg_executable
+    from shared.media.ffmpeg_runtime import ffmpeg_executable
 
     try:
         result = subprocess.run(

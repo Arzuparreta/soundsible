@@ -858,7 +858,7 @@ def test_resolve_candidates_warms_preview_stream_cache_for_best_id(monkeypatch, 
         prefetched.append((list(video_ids), download))
         return list(video_ids)
 
-    monkeypatch.setattr("shared.preview_cache.request_prefetch", fake_request_prefetch)
+    monkeypatch.setattr("shared.media.preview_cache.request_prefetch", fake_request_prefetch)
 
     best, ranked = catalog_routes.catalog_resolution.resolve_candidates(
         fake_api["get_downloader"], "Queen", "Bohemian Rhapsody", 354

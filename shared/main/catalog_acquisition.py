@@ -141,7 +141,7 @@ def save_recording(data: dict[str, Any]) -> tuple[dict[str, Any], int]:
             if (fold_text(record.get('title') or '') == fold_text(title)
                     and fold_text((record.get('artist') or {}).get('name') or '') == fold_text(artist)
                     and fold_text(album.get('title') or '') == fold_text(data['album'])):
-                from shared.artwork_sources import selection
+                from shared.media.artwork_sources import selection
                 receipt = selection(video_id, data['catalog_item_id'], deezer.image(album, 'cover'))
                 if receipt:
                     metadata_evidence['artwork_selection'] = receipt

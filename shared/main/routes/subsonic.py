@@ -232,7 +232,7 @@ def _starred_track_ids() -> dict[str, str]:
 def _measurements() -> dict[str, tuple[float, float]]:
     """Loudness readings for ReplayGain, or nothing if they cannot be read."""
     try:
-        from shared.loudness import LoudnessStore
+        from shared.media.loudness import LoudnessStore
 
         return LoudnessStore().measured()
     except Exception:

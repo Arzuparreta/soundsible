@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 
 from shared.main.discovery_intelligence import load_discovery_settings, save_discovery_settings
-from shared.loudness.store import reset_connections
+from shared.media.loudness.store import reset_connections
 
 
 @pytest.fixture(autouse=True)
@@ -79,7 +79,7 @@ def test_a_priority_request_never_reads_the_library(client, monkeypatch):
     Reading the library here is a few thousand un-yielding `stat` calls, and the
     listener hears them as a second of silence before the track begins.
     """
-    from shared.loudness.service import LoudnessService
+    from shared.media.loudness.service import LoudnessService
 
     def explode(self):
         raise AssertionError("the request handler read the library")
@@ -107,7 +107,7 @@ def test_a_priority_request_is_capped(client):
 
 
 def test_annotation_never_breaks_the_library(monkeypatch):
-    from shared.loudness import LoudnessStore
+    from shared.media.loudness import LoudnessStore
 
     def explode(self):
         raise RuntimeError("cache is gone")

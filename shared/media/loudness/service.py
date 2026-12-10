@@ -24,8 +24,8 @@ from typing import Any, Callable
 
 from shared.path_resolver import resolve_local_track_path
 
-from .measure import measure_loudness
-from .store import LoudnessStore, identity_for, source_stamp
+from shared.media.loudness.measure import measure_loudness
+from shared.media.loudness.store import LoudnessStore, identity_for, source_stamp
 
 logger = logging.getLogger(__name__)
 

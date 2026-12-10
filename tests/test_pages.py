@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from shared import media_paths, pages, product_hooks
+from shared.media import media_paths
+from shared import pages, product_hooks
 from shared.api import app as api_app
 from shared.identity.hardening import _rate_limiter
 from shared.main import refs as main_refs

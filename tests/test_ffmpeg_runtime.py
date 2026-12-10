@@ -1,4 +1,4 @@
-"""Tests for shared.ffmpeg_runtime resolution."""
+"""Tests for shared.media.ffmpeg_runtime resolution."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-import shared.ffmpeg_runtime as ff
+import shared.media.ffmpeg_runtime as ff
 
 
 def _reset_module() -> None:

@@ -8,12 +8,12 @@ import pytest
 from shared.main import library_incremental as incremental
 from shared.main import library_revision as revisions
 from shared.main.library_revision import validators
-from shared.artwork import artwork_store
+from shared.media.artwork import artwork_store
 from shared.database import DatabaseManager
 from shared.db import library as library_store
 from shared.library_fingerprint import fingerprint
-from shared.loudness import LoudnessStore, LoudnessMeasurement
-from shared.loudness.store import reset_connections, _connect
+from shared.media.loudness import LoudnessStore, LoudnessMeasurement
+from shared.media.loudness.store import reset_connections, _connect
 from shared.models import LibraryMetadata, Track
 from shared.sqlite_changes import cursor, install_changes, changes_since
 from shared.identity.user_context import user_context
@@ -480,7 +480,7 @@ def test_partial_delta_survives_a_fresh_process(endpoint):
     import subprocess
     import sys
     from shared.identity.user_context import current_user_id
-    from shared.loudness.store import loudness_db_path
+    from shared.media.loudness.store import loudness_db_path
 
     client, lib, _ = endpoint
     first = client.get('/api/library?delta=1')
@@ -498,9 +498,9 @@ from shared.database import DatabaseManager
 from shared.models import LibraryMetadata
 from shared.main.routes import library
 from shared.main import library_deltas
-from shared.artwork import ArtworkStore
-import shared.artwork as artwork
-import shared.loudness.store as loudness
+from shared.media.artwork import ArtworkStore
+import shared.media.artwork as artwork
+import shared.media.loudness.store as loudness
 from shared.identity.user_context import user_context
 library_deltas.get_cache_dir=lambda:Path(sys.argv[1])
 artwork.artwork_store=lambda:ArtworkStore(Path(sys.argv[2]),Path(sys.argv[3]))

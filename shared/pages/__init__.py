@@ -18,7 +18,7 @@ import re
 import time
 from typing import Callable, Iterable, Mapping, Optional
 
-from shared.media_paths import audio_path
+from shared.media.media_paths import audio_path
 from shared.refs import Ref
 
 Params = Mapping[str, str]

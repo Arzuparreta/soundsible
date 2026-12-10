@@ -12,9 +12,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from shared.loudness.measure import LoudnessMeasurement, MeasurementError
-from shared.loudness.service import LoudnessService, loudness_analysis_enabled, playback_live
-from shared.loudness.store import MAX_ATTEMPTS, LoudnessStore, reset_connections
+from shared.media.loudness.measure import LoudnessMeasurement, MeasurementError
+from shared.media.loudness.service import LoudnessService, loudness_analysis_enabled, playback_live
+from shared.media.loudness.store import MAX_ATTEMPTS, LoudnessStore, reset_connections
 
 MEASUREMENT = LoudnessMeasurement(lufs=-9.4, peak_dbtp=-0.8, lra=4.2)
 
@@ -174,7 +174,7 @@ def test_a_priority_batch_stays_small_and_serial_while_something_is_playing(libr
     service._worker_count = lambda: 3  # an SSD, as far as the sweep can tell
     service.request(["alpha", "beta", "gamma"])
 
-    from shared.loudness import service as service_module
+    from shared.media.loudness import service as service_module
 
     original = service_module.PRIORITY_BATCH
     try:
@@ -231,7 +231,7 @@ def test_it_gives_up_on_a_permanently_broken_file(library):
     for _ in range(MAX_ATTEMPTS + 2):
         service._last_inventory_at = None
         # Make the backoff due so the next sweep really does retry.
-        from shared.loudness.store import _connect
+        from shared.media.loudness.store import _connect
 
         _connect().execute("UPDATE track_loudness SET next_attempt_at = 0")
         _connect().commit()

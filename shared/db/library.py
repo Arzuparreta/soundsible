@@ -225,7 +225,7 @@ class LibraryStore:
             if current != expected_revision:
                 raise StaleLibraryWrite(expected_revision, current)
         if id_replacements:
-            from shared.artwork import artwork_store
+            from shared.media.artwork import artwork_store
             artwork_store().remap(id_replacements)
         # The transaction runs on a native thread (#492): a whole-library
         # replace on slow storage can take longer than the loop watchdog

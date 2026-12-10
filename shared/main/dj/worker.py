@@ -69,7 +69,7 @@ def _command() -> list[str]:
 
 def _environment() -> dict[str, str]:
     """The engine's environment plus what it resolved in-process."""
-    from shared.ffmpeg_runtime import resolve_ffmpeg
+    from shared.media.ffmpeg_runtime import resolve_ffmpeg
     from shared.runtime import get_cache_dir
 
     env = dict(os.environ)

@@ -43,8 +43,8 @@ def test_worker_recovers_checkpoint_without_acquisition(isolated_runtime, monkey
         downloader=SimpleNamespace(process_video=lambda *a, **k: pytest.fail('download repeated')),
     )
     monkeypatch.setattr("shared.download_pump.get_downloader", lambda *a, **k: fake)
-    monkeypatch.setattr('shared.loudness.get_loudness_service', lambda: SimpleNamespace(measure_now=lambda _: None))
-    monkeypatch.setattr('shared.audio_files.AudioProcessor.extract_cover_art', lambda _: None)
+    monkeypatch.setattr('shared.media.loudness.get_loudness_service', lambda: SimpleNamespace(measure_now=lambda _: None))
+    monkeypatch.setattr('shared.media.audio_files.AudioProcessor.extract_cover_art', lambda _: None)
     download_pump.process_queue_item(queue.get_pending()[0])
     assert queue.queue == []
     actual = user_cores.get_user_core(uid).library.db.get_track(track.id)
@@ -73,7 +73,7 @@ def test_cancel_during_acquisition_prevents_library_commit(isolated_runtime, mon
 def test_artwork_intent_replays_after_membership_commit_without_redownload(isolated_runtime, monkeypatch, interruption, rekey):
     import sqlite3
     import shared.api as api
-    from shared import artwork_sources
+    from shared.media import artwork_sources
     uid = ensure_multiuser_layout()['user_id']
     track = prepared(isolated_runtime)
     track.youtube_id = 'abcdefghijk'
@@ -90,8 +90,8 @@ def test_artwork_intent_replays_after_membership_commit_without_redownload(isola
     monkeypatch.setattr("shared.download_pump.queue_manager_dl", queue)
     monkeypatch.setattr("shared.download_pump.get_downloader", lambda *a, **k: fake)
     monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
-    monkeypatch.setattr('shared.audio_files.AudioProcessor.extract_cover_art', lambda _: None)
-    monkeypatch.setattr('shared.loudness.get_loudness_service', lambda: SimpleNamespace(measure_now=lambda _: None))
+    monkeypatch.setattr('shared.media.audio_files.AudioProcessor.extract_cover_art', lambda _: None)
+    monkeypatch.setattr('shared.media.loudness.get_loudness_service', lambda: SimpleNamespace(measure_now=lambda _: None))
     schedule = artwork_sources.schedule_selection
     class Crash(BaseException):
         pass

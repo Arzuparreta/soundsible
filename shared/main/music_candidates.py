@@ -704,8 +704,8 @@ def annotate_plan_loudness(metadata, items: list[dict]) -> list[dict]:
     Selection and ordering are already complete. A failed measurement lookup
     leaves the selected music playable under the client's unmeasured policy.
     """
-    from shared.loudness import LoudnessStore
-    from shared.loudness.store import identity_for
+    from shared.media.loudness import LoudnessStore
+    from shared.media.loudness.store import identity_for
 
     rows = [dict(item) for item in items]
     owned = {}

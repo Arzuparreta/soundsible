@@ -14,7 +14,7 @@ import os
 from typing import Any, Callable
 
 from shared.memo import Memo
-from shared.stream_resolution import ResolvedStream
+from shared.media.stream_resolution import ResolvedStream
 
 logger = logging.getLogger(__name__)
 
