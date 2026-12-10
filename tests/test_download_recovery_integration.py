@@ -28,7 +28,7 @@ def test_worker_recovers_checkpoint_without_acquisition(isolated_runtime, monkey
     item = queue.add({'song_str': 'https://youtube.com/watch?v=abcdefghijk'}, user_id=uid)
     claim = queue.claim(item['id'])
     queue.checkpoint(item['id'], claim['attempt'], track.to_dict())
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
     if committed:
         with user_context(uid):
             library_intake.add_tracks_to_user_library([track], operation_id=item['id'])
@@ -89,7 +89,7 @@ def test_artwork_intent_replays_after_membership_commit_without_redownload(isola
                            downloader=SimpleNamespace(process_video=lambda *a, **k: pytest.fail('download repeated')))
     monkeypatch.setattr("shared.download_pump.queue_manager_dl", queue)
     monkeypatch.setattr("shared.download_pump.get_downloader", lambda *a, **k: fake)
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
     monkeypatch.setattr('shared.audio_files.AudioProcessor.extract_cover_art', lambda _: None)
     monkeypatch.setattr('shared.loudness.get_loudness_service', lambda: SimpleNamespace(measure_now=lambda _: None))
     schedule = artwork_sources.schedule_selection

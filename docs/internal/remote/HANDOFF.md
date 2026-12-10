@@ -44,7 +44,7 @@ the whole session. Faults found in the old pipeline:
 
 | Item | Status |
 | --- | --- |
-| Engine: registry, instances, dispatcher, live state events, transfer, wrappers, agent API | done — `shared/remote/` (registry, validator, dispatcher), instances, `rev`/`seq`/`live` in `shared/playback_state.py`, `watch_device`/`device_updated`/`device_state`, `/api/devices/<id>/commands`, `/api/devices/transfer`, wrappers and agent API on the dispatcher |
+| Engine: registry, instances, dispatcher, live state events, transfer, wrappers, agent API | done — `shared/remote/` (registry, validator, dispatcher), instances, `rev`/`seq`/`live` in `shared/presence/playback_state.py`, `watch_device`/`device_updated`/`device_state`, `/api/devices/<id>/commands`, `/api/devices/transfer`, wrappers and agent API on the dispatcher |
 | Web target: executor, instances, names and form factor, `live`, prompt session publishing | done — `ui_web/src/stores/remoteCommands.ts`, `lib/deviceIdentity.ts`, publishing in `stores/session.ts` |
 | Android target: executor, transfer, existing callers on the new endpoints | done — `RemoteCommandLogic.kt` (also the per-command guards), executor in `PlaybackService.kt`, transfer in `NativeDeviceSession.kt`; not declared: `transport.set_volume` (system volume), `dj.promote`, `dj.avoid` (no native handler). The TLS emulator fixture's device websocket resets were a fixture artefact (engine-terminated TLS); the fixture now sits behind a TLS proxy as in production (`docs/internal/android/CI_DIAGNOSTICS.md`) |
 | Web player read through one accessor (no visible change) | done — `ui_web/src/stores/player.ts`; `stores/identity.ts` still reads local playback (import cycle), fixed with connected mode |

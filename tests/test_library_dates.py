@@ -44,7 +44,7 @@ def _track(track_id: str, video_id: str | None = None, **overrides) -> Track:
 def api(monkeypatch):
     import shared.api as api_mod
 
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
     return api_mod
 
 
@@ -179,7 +179,7 @@ def test_a_download_through_the_queue_keeps_the_day_the_song_was_saved(isolated_
     queue = DownloadQueueManager(isolated_runtime.config_dir / "dates.json")
     monkeypatch.setattr("shared.download_pump.queue_manager_dl", queue)
     monkeypatch.setattr("shared.download_pump.get_downloader", lambda *a, **k: fake)
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
     monkeypatch.setattr("shared.loudness.get_loudness_service", lambda: SimpleNamespace(measure_now=lambda _: None))
     monkeypatch.setattr("shared.audio_files.AudioProcessor.extract_cover_art", lambda _: None)
 

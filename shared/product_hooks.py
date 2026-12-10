@@ -99,7 +99,7 @@ def media_image() -> Optional[Callable[[str], Any]]:
 # document. The product that owns the collection registers how it is named
 # (``cursor()``) and built (``document(cursor)``); without one there is no
 # document to send. ``cursor()`` only reads: the events that announce a change
-# to the collection carry it (`shared/realtime.py`).
+# to the collection carry it (`shared/presence/realtime.py`).
 SyncCursor = Callable[[], str]
 SyncDocument = Callable[[str], dict[str, Any]]
 _sync: Optional[tuple[SyncCursor, SyncDocument]] = None

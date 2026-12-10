@@ -30,7 +30,7 @@ def add_to_playlist(name: str, *, item_id: Optional[str] = None, entry: Optional
     """
     from shared.collection import Collection
     from shared.collection_entries import _normalise_entry
-    from shared.realtime import emit_to_user
+    from shared.presence.realtime import emit_to_user
     from shared.user_cores import ensure_library_metadata
 
     lib, metadata = ensure_library_metadata()

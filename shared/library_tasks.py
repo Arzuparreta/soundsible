@@ -8,7 +8,9 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Optional
 
-from shared import download_pump, library_intake, realtime, user_cores
+from shared import download_pump, library_intake
+from shared.presence import realtime
+from shared import user_cores
 from shared.library_lifecycle import coordinated, drain as drain_audio_cleanup
 from shared.models import LibraryMetadata
 from shared.orchestrator import orchestrator

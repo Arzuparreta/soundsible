@@ -212,7 +212,7 @@ def test_playlist_notifications_run_after_releasing_write_lock(tmp_path, monkeyp
         assert not getattr(library_lifecycle._local, 'depth', 0)
         notifications.append(event)
 
-    monkeypatch.setattr('shared.realtime.emit_to_user', emit)
+    monkeypatch.setattr('shared.presence.realtime.emit_to_user', emit)
     harness.ok(method, **params)
     assert notifications == ['library_updated']
 

@@ -15,7 +15,8 @@ from pathlib import Path
 import pytest
 
 from scripts.contract.schema import ContractError, registry, validate_event
-from shared import media_paths, product_hooks, realtime
+from shared import media_paths, product_hooks
+from shared.presence import realtime
 from shared.api import app as api_app
 from shared.identity.hardening import _rate_limiter
 from shared.identity.multiuser_migration import ensure_multiuser_layout

@@ -154,7 +154,7 @@ def test_publishing_playback_state_scrobbles_and_never_breaks_the_publication(cl
 
 def test_a_handoff_written_by_the_server_is_not_listening(client, remote, monkeypatch):
     """The state a handoff stores for the target device is an instruction, not a publication."""
-    from shared.playback_state import put_state
+    from shared.presence.playback_state import put_state
 
     client.put("/api/scrobble/listenbrainz", json={"token": "lb-token"})
     put_state(TEST_USER_ID, {"device_id": "desktop", "track_id": "yt-1", "position_sec": 0, "is_playing": True})

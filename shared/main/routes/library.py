@@ -115,7 +115,7 @@ def _get_api():
     from shared.api import is_trusted_network
     from shared.user_cores import get_library, get_track_by_id, ensure_library_metadata, get_favourites_manager, favourite_library_ids
     from shared.library_tasks import mark_track_metadata_updated
-    from shared.realtime import socketio, emit_to_user
+    from shared.presence.realtime import socketio, emit_to_user
     from shared.download_pump import get_downloader
     from shared.models import LibraryMetadata
     return {
@@ -1112,7 +1112,7 @@ def get_saved_entities():
 @rate_limit('library_saved_entities', limit=120, window_sec=60)
 def update_saved_entity():
     from shared.main.saved_entities import set_saved
-    from shared.realtime import emit_to_user
+    from shared.presence.realtime import emit_to_user
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({'error': 'Expected an object'}), 400

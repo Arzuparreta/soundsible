@@ -186,7 +186,7 @@ def _favourites_client(monkeypatch, metadata, fav, library_ids=None):
     })
     # Saving goes through `shared.main.saved_songs`, which reads the same two.
     monkeypatch.setattr("shared.user_cores.get_favourites_manager", lambda *args, **kwargs: fav)
-    monkeypatch.setattr("shared.realtime.emit_to_user", emit)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", emit)
 
     app = Flask(__name__)
     app.register_blueprint(library_bp)

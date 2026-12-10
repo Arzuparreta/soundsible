@@ -219,7 +219,7 @@ def events_contract(monkeypatch):
     instead of being raised inside them.
     """
     from scripts.contract.schema import ContractError, validate_event
-    from shared import realtime
+    from shared.presence import realtime
 
     broken: list[str] = []
     server = realtime.socketio

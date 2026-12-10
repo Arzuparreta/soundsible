@@ -407,7 +407,7 @@ change, and the client reads the change from the sync channel. Its `cursor` is
 the sync cursor of the collection after the change: a client whose store
 already holds that cursor (it made the change itself, or pulled since) skips
 the pull. `null` means the engine could not name it, and the client pulls.
-`shared/realtime.py` adds the cursor to every collection event, so no emit site
+`shared/presence/realtime.py` adds the cursor to every collection event, so no emit site
 can leave it out; the cursor only reads, takes no lock, and an event is never
 held back for want of one.
 
@@ -417,7 +417,7 @@ the device's player published; [the remote contract](../remote/CONTRACT.md)
 describes them.
 
 **Checks.** `tests/conftest.py` validates every payload the engine emits
-through `shared.realtime.socketio` in every test, and fails the test at
+through `shared.presence.realtime.socketio` in every test, and fails the test at
 teardown (emit sites swallow transport errors, so a raise there would be
 lost). `tests/test_events.py` holds the catalog and the code to the same
 names: every literal event the engine emits or listens for is catalogued, and

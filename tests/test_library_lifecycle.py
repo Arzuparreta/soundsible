@@ -167,7 +167,7 @@ def test_unreadable_other_library_blocks_cleanup(tmp_path):
 
 def test_download_commits_each_account_before_returning(monkeypatch):
     import shared.api as api
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
     for uid in ('alice', 'bob'):
         user_cores.get_user_core(uid)
     for uid in ('alice', 'bob'):
@@ -179,7 +179,7 @@ def test_download_commits_each_account_before_returning(monkeypatch):
 
 def test_replayed_download_receipt_does_not_resurrect_deleted_song(monkeypatch):
     import shared.api as api
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
     library_intake.add_tracks_to_user_library([track()], user_id='alice', operation_id='job')
     lib = user_cores.get_user_core('alice').library
     lib.metadata.remove_track('song')
@@ -197,7 +197,7 @@ def test_failed_download_commit_never_emits_success(monkeypatch):
     def fail(*args, **kwargs):
         raise OSError('disk full')
     monkeypatch.setattr(lib.db, 'replace_library', fail)
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: emitted.append(a))
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: emitted.append(a))
     with pytest.raises(LibraryPersistenceError):
         library_intake.add_tracks_to_user_library([track()], user_id='alice')
     assert not emitted

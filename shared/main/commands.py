@@ -298,7 +298,7 @@ def _segment(name: str) -> str:
 def _set_bookmark(saved: bool) -> commands.Handler:
     def handler(ref: Ref, args: commands.Args) -> dict:
         from shared.main import saved_entities
-        from shared.realtime import emit_to_user
+        from shared.presence.realtime import emit_to_user
 
         record = _bookmark(ref)
         try:

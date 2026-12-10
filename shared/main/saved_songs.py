@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 def set_saved(entries: Iterable[dict], saved: bool) -> list[dict]:
     """Save or unsave entries without flipping any (`FavouritesManager.set_saved`); the entries that changed."""
-    from shared.realtime import emit_to_user
+    from shared.presence.realtime import emit_to_user
     from shared.user_cores import get_favourites_manager
 
     enriched: list = []
@@ -38,7 +38,7 @@ def set_saved(entries: Iterable[dict], saved: bool) -> list[dict]:
 
 def toggle_saved(entry: dict) -> bool:
     """Flip one entry in or out of the library; True when it is now saved. ValueError without identity."""
-    from shared.realtime import emit_to_user
+    from shared.presence.realtime import emit_to_user
     from shared.user_cores import get_favourites_manager
 
     is_saved = get_favourites_manager().toggle_saved(entry)
@@ -50,7 +50,7 @@ def toggle_saved(entry: dict) -> bool:
 
 def set_favourite(entry: dict, favourite: Optional[bool] = None, *, save_if_missing: bool = True) -> bool:
     """Mark, unmark or (with None) toggle a song, saving it first when asked; the resulting mark."""
-    from shared.realtime import emit_to_user
+    from shared.presence.realtime import emit_to_user
     from shared.user_cores import get_favourites_manager
 
     marked = get_favourites_manager().set_favourite(entry, favourite=favourite, save_if_missing=save_if_missing)
@@ -80,7 +80,7 @@ def schedule_resolve(entry: dict[str, Any]) -> None:
     ambiguous = entry.get("recording_ambiguous") is True
 
     def _resolve():
-        from shared.realtime import emit_to_user
+        from shared.presence.realtime import emit_to_user
         from shared.user_cores import get_favourites_manager
         from shared.identity.user_context import user_context
 

@@ -97,7 +97,7 @@ def _following(api, check):
 
     stack = ExitStack()
     stack.enter_context(patch("shared.user_cores.ensure_library_metadata", api["ensure_library_metadata"]))
-    stack.enter_context(patch("shared.realtime.emit_to_user", api["emit_to_user"]))
+    stack.enter_context(patch("shared.presence.realtime.emit_to_user", api["emit_to_user"]))
     stack.enter_context(patch("shared.identity.hardening.get_request_auth_context", return_value={"kind": "owner"}))
     stack.enter_context(patch("shared.main.podcast_subscriptions.check_feed", return_value=check))
     return stack

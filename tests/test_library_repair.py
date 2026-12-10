@@ -282,7 +282,7 @@ def test_cross_user_remap_saves_an_account_with_only_playlist_references(tmp_pat
             favourites=SimpleNamespace(remap_library_id=lambda *_args: False),
         ),
     )
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *_args, **_kwargs: None)
 
     assert remap_track_ids_for_all_users({"old": "new"}) == {"user": 1}
     assert metadata.playlists == {"Mix": ["old"]}
@@ -346,7 +346,7 @@ def test_a_failed_repair_commit_discards_its_unreferenced_copies(tmp_path, pool_
     monkeypatch.setattr("shared.app_config.get_output_dir", lambda: pool.parent)
     monkeypatch.setattr("shared.library_tasks.get_output_dir_for_repair", lambda: pool)
     monkeypatch.setattr(api.orchestrator, "submit_task", lambda _name, task: task())
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *_args, **_kwargs: None)
     library = user_cores.get_user_core("alice").library
     library.metadata = LibraryMetadata(1, [_track("hash-1", path)], {}, {})
     assert library._save_metadata()

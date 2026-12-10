@@ -326,7 +326,7 @@ def migration_import_playlist():
         metadata.create_playlist(name, track_ids=list(dict.fromkeys(cleaned)))
         lib.require_saved(metadata=metadata)
 
-    from shared.realtime import emit_to_user
+    from shared.presence.realtime import emit_to_user
 
     emit_to_user("library_updated")
 

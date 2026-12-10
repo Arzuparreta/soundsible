@@ -17,7 +17,7 @@ import pytest
 
 import shared.api as api
 from shared.api import app as api_app
-from shared import realtime
+from shared.presence import realtime
 
 
 @pytest.fixture

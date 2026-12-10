@@ -15,7 +15,7 @@ from shared import preview_cache, preview_streams, request_scope
 from shared.api.streaming import iter_audio_chunks
 from shared.identity.hardening import SCOPE_PLAYBACK_CONTROL, _rate_limiter, rate_limit, require_scope
 from shared.path_resolver import is_scanned_track_path, resolve_local_track_path
-from shared.realtime import emit_device_state, emit_device_updated, server_now_ms
+from shared.presence.realtime import emit_device_state, emit_device_updated, server_now_ms
 from shared.remote.dispatcher import send_command, transfer_playback
 from shared.remote.validator import bound_track
 from shared.identity.security import request_client_address, request_rate_limit_key
@@ -58,7 +58,7 @@ def _get_api():
     from shared.api import is_trusted_network, is_safe_path, WEB_UI_PATH, get_playback_state, put_playback_state, get_scope_from_request
     from shared.user_cores import get_library, get_track_by_id
     from shared.download_pump import get_downloader
-    from shared.playback_state import register_device, get_registered_device, list_registered_devices
+    from shared.presence.playback_state import register_device, get_registered_device, list_registered_devices
     return {
         "get_library": get_library,
         "get_track_by_id": get_track_by_id,
@@ -860,7 +860,7 @@ def playback_get_state():
 def playback_trace():
     import json
 
-    from shared.playback_trace import MAX_BODY, save_batch, validate_batch
+    from shared.presence.playback_trace import MAX_BODY, save_batch, validate_batch
     from shared.telemetry import is_telemetry_enabled, user_telemetry_dir
     from shared.identity.user_context import current_user_id
 

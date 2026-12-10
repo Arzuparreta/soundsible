@@ -19,7 +19,7 @@ from shared import library_intake, user_cores
 def api(monkeypatch):
     import shared.api as api_mod
 
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
     return api_mod
 
 

@@ -169,7 +169,7 @@ the up-next list belongs to the player. `get_core()` returned
 ### 5. Layers (closed)
 
 Shared services now own their collaborators outside the application package:
-`shared/realtime.py` (Socket.IO and user rooms), `user_cores.py`,
+`shared/presence/realtime.py` (Socket.IO and user rooms), `user_cores.py`,
 `library_intake.py`, `download_pump.py`, `library_tasks.py`,
 `station_addresses.py`, `memo.py`, `orchestrator.py` and `download_queue.py`.
 Candidate resolution, preview streams and the Deezer catalog no longer belong
@@ -192,7 +192,7 @@ tests cover both behaviour fixes.
 
 ### 6. Non-atomic JSON writes (closed)
 
-`player/queue_manager.py` (`queue_state.json`), `shared/playback_state.py`
+`player/queue_manager.py` (`queue_state.json`), `shared/presence/playback_state.py`
 (on each `PUT /api/playback/state`) and `shared/main/discovery_intelligence.py`
 (`discovery_settings.json`) used `write_text`. A power loss during the write
 left the file truncated. The queue is gone (item 4). The other two publish

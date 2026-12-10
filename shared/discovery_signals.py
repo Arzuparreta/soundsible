@@ -3,7 +3,7 @@
 ``shared.api`` binds the Flask application at import time, so modules outside
 ``shared/api/`` (library intake, migration workers) cannot import
 ``shared.main.routes.discovery_feed`` without breaking the layering boundary.
-Like :mod:`shared.realtime`, this module has no web-framework dependencies:
+Like :mod:`shared.presence.realtime`, this module has no web-framework dependencies:
 callers notify through here, and ``discovery_feed`` registers its handler when
 loaded.
 """

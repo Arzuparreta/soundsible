@@ -91,7 +91,7 @@ def subscribe(rss_url: str, *, title: str = "", author: str = "", image_url: str
     URL is not a public http(s) URL, the feed cannot be read, or there is no
     library.
     """
-    from shared.realtime import emit_to_user
+    from shared.presence.realtime import emit_to_user
     from shared.user_cores import ensure_library_metadata
 
     rss_url = (rss_url or "").strip()
@@ -137,7 +137,7 @@ def subscribe(rss_url: str, *, title: str = "", author: str = "", image_url: str
 
 def unsubscribe(feed_id: str) -> None:
     """Stop following a show and drop what it kept of its feed. SubscriptionError(404) when not followed."""
-    from shared.realtime import emit_to_user
+    from shared.presence.realtime import emit_to_user
     from shared.user_cores import ensure_library_metadata
 
     with coordinated():

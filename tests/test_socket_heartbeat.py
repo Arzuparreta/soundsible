@@ -9,7 +9,7 @@ Verifies:
 
 The values are read when `shared.api` is imported, so each check imports it in
 a fresh interpreter. Re-importing it inside the suite used to leave the
-Socket.IO server (`shared.realtime`, which is not reloaded) holding handlers
+Socket.IO server (`shared.presence.realtime`, which is not reloaded) holding handlers
 from the discarded module, and every later socket test talked to the wrong one.
 """
 

@@ -17,7 +17,7 @@ from shared.main.discovery_intelligence import load_listening_event_rollups
 import shared.discovery_signals as discovery_signals_mod
 from shared.identity.hardening import _reset_rate_limits_for_tests
 import shared.identity.hardening as hardening_mod
-import shared.realtime as realtime_mod
+import shared.presence.realtime as realtime_mod
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 from shared.scrobble import service as scrobble_service_mod
 from shared.scrobble.clients import Outcome, Reply

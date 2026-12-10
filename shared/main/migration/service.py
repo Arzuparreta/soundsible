@@ -388,7 +388,7 @@ class MigrationRunner:
 
     def _emit_library_updated(self) -> None:
         try:
-            from shared.realtime import emit_to_user
+            from shared.presence.realtime import emit_to_user
 
             emit_to_user("library_updated", user_id=self.user_id)
         except Exception:

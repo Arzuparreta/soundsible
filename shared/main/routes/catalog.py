@@ -203,7 +203,7 @@ def catalog_album_reconcile():
     from shared.main.catalog_reconciliation import annotate_owned_recordings, reconcile_album
     from shared.library_lifecycle import LibraryPersistenceError
     from shared.main.migration.collections import valid_deezer_id
-    from shared.realtime import emit_to_user
+    from shared.presence.realtime import emit_to_user
 
     data = request.get_json(silent=True) or {}
     deezer_id = valid_deezer_id(data.get('deezer_id'))

@@ -1,7 +1,7 @@
 from flask import Flask
 import pytest
 
-from shared import playback_state
+from shared.presence import playback_state
 from shared.api.routes import playback as playback_routes
 from shared.remote.dispatcher import send_command
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime

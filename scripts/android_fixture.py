@@ -62,7 +62,7 @@ def main() -> None:
     from shared.identity.multiuser_migration import ensure_multiuser_layout
     from shared.identity.users import create_user, set_password, revoke_user_sessions
     from shared.api import app
-    from shared.realtime import socketio, emit_to_user
+    from shared.presence.realtime import socketio, emit_to_user
     from shared.user_cores import get_user_core
     from shared.models import Track
     from shared.identity.user_context import user_context
@@ -326,7 +326,7 @@ def main() -> None:
             # after its last state, Core offers that session to every other
             # device of the account ("Resume playback?"), so it would appear in
             # whichever test runs next on this engine.
-            from shared import playback_state
+            from shared.presence import playback_state
             device_id = str((request.get_json() or {}).get("device_id", ""))
             with playback_state._lock:
                 for table in (playback_state._active_devices, playback_state._registered_devices):

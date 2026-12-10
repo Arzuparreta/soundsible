@@ -183,7 +183,7 @@ def test_album_route_read_then_authenticated_repair(lib, cached, monkeypatch):
     monkeypatch.setattr(_catalog_search, 'engine_api', lambda: {'get_library': lambda: lib})
     monkeypatch.setattr(catalog_profiles, '_deezer_album_profile', lambda *args: profile())
     emit = Mock()
-    monkeypatch.setattr("shared.realtime.emit_to_user", emit)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", emit)
     _catalog_search.album_memo.clear()
     app = Flask(__name__)
     app.register_blueprint(catalog.catalog_bp)

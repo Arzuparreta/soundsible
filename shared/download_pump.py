@@ -17,7 +17,9 @@ from typing import Any, Optional
 
 import requests
 
-from shared import library_intake, realtime, user_cores
+from shared import library_intake
+from shared.presence import realtime
+from shared import user_cores
 from shared.constants import DEFAULT_OUTPUT_DIR_FALLBACK, SourceType
 from shared.download_queue import DownloadQueueManager
 from shared.downloader.service import Downloader

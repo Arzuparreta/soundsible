@@ -25,7 +25,7 @@ _fetch_lock = threading.Lock()
 
 def _get_api():
     from shared.user_cores import ensure_library_metadata
-    from shared.realtime import emit_to_user
+    from shared.presence.realtime import emit_to_user
 
     return {
         "ensure_library_metadata": ensure_library_metadata,

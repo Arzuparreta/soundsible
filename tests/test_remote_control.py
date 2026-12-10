@@ -9,7 +9,7 @@ import pytest
 from flask import Flask
 from socketio.exceptions import DisconnectedError, TimeoutError as SocketIOTimeoutError
 
-from shared import playback_state
+from shared.presence import playback_state
 from shared.api import app as main_app
 from shared.api import on_playback_register, on_socket_disconnect, on_unwatch_device, on_watch_device
 from shared.api.routes import agent as agent_routes
@@ -443,7 +443,7 @@ def test_socket_events_device_updated_device_state_and_watch_scoping(tmp_path, m
     joined = []
     left = []
 
-    monkeypatch.setattr("shared.realtime.socketio.emit", lambda ev, payload=None, room=None: emitted.append((ev, payload, room)))
+    monkeypatch.setattr("shared.presence.realtime.socketio.emit", lambda ev, payload=None, room=None: emitted.append((ev, payload, room)))
     monkeypatch.setattr("shared.api.join_room", lambda room, sid=None: joined.append((room, sid)))
     monkeypatch.setattr("shared.api.leave_room", lambda room, sid=None: left.append((room, sid)))
 

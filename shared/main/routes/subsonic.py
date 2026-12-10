@@ -837,7 +837,7 @@ def _annotated_track_ids() -> list[str]:
 
 def _set_starred(starred: bool):
     """A star is the same mark the player calls a favourite — not a second list."""
-    from shared.realtime import emit_to_user
+    from shared.presence.realtime import emit_to_user
 
     track_ids = _annotated_track_ids()
     if not track_ids:
@@ -986,7 +986,7 @@ def get_playlist():
 
 
 def _save_playlists(lib, metadata):
-    from shared.realtime import emit_to_user
+    from shared.presence.realtime import emit_to_user
 
     if not lib._save_metadata(metadata=metadata):
         raise SubsonicError(ERR_GENERIC, "Could not save playlist")

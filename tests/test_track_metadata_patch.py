@@ -8,7 +8,8 @@ from player.library import LibraryManager
 from shared.library_fingerprint import fingerprint
 from shared.library_lifecycle import LibraryPersistenceError
 from scripts.benchmark_library_export import library
-from shared import download_pump, library_tasks, realtime
+from shared import download_pump, library_tasks
+from shared.presence import realtime
 
 
 @pytest.fixture
@@ -225,7 +226,7 @@ def test_stable_label_routes_never_rewrite_audio_or_membership(manager, tmp_path
     artwork = ArtworkStore(tmp_path / 'artwork', tmp_path / 'variants')
     monkeypatch.setattr('shared.artwork.artwork_store', lambda: artwork)
     monkeypatch.setattr("shared.download_pump.mirror_track_into_pool", lambda *a, **k: None)
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
     monkeypatch.setattr(routes, '_get_api', lambda: {
         'get_library': lambda: manager,
         'get_track_by_id': lambda lib, key: lib.metadata.get_track_by_id(key),

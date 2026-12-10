@@ -124,7 +124,7 @@ class LibraryScanService:
         self._update(user_id, scan_id, state="scanning", started_at=_now())
         try:
             with user_context(user_id):
-                from shared.realtime import emit_to_user
+                from shared.presence.realtime import emit_to_user
                 from shared.user_cores import get_user_core
 
                 core = get_user_core(user_id)

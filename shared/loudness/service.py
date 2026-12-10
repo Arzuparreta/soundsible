@@ -502,7 +502,7 @@ class LoudnessService:
 
     @staticmethod
     def _default_notify() -> None:
-        from shared.realtime import socketio
+        from shared.presence.realtime import socketio
 
         socketio.emit("loudness_updated")
 

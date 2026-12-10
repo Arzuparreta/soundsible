@@ -12,7 +12,9 @@ import re
 from copy import deepcopy
 from typing import Optional
 
-from shared import library_dates, realtime, user_cores
+from shared import library_dates
+from shared.presence import realtime
+from shared import user_cores
 from shared.library_lifecycle import serialized
 from shared.models import Track
 
