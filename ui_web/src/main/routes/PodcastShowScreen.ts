@@ -1,3 +1,4 @@
+import { podcastPage, type ShowFeed } from '../lib/contentPages';
 import { createCollectionSearch } from '../components/CollectionSearch';
 import { openContextMenu } from '../../lib/contextMenu';
 import { openPlayOnDevice } from '../../shell/DeviceSheet';
@@ -10,21 +11,12 @@ import { state, actions } from '../../stores';
 import { episodeStatus } from '../lib/songStatus';
 import { player } from '../../stores/player';
 import { t } from '../../lib/i18n';
-import type { PodcastEpisode,PodcastShowInfo,PodcastSubscription } from '../../types/podcast';
+import type { PodcastEpisode, PodcastShowInfo } from '../../types/podcast';
 import type { MenuEvent } from '../../lib/menuEvent';
 import { navigateBackOr } from '../../lib/scrollHistory';
 import { followPodcast, shownPodcast } from '../lib/podcasts';
 import { toast } from '../../lib/toast';
 import { type PullFrame } from '../lib/pullToRefresh';
-
-interface ShowFeed {
-  subscription?: PodcastSubscription;
-  /** What the feed says about a show that is not followed yet. */
-  feed?: { title?: string; author?: string; image_url?: string };
-  episodes?: PodcastEpisode[];
-  /** Where the rest of a feed too long to read at once picks up. */
-  next?: number | null;
-}
 
 export function createPodcastShowScreen() {
   const params = useParams();
@@ -47,26 +39,21 @@ export function createPodcastShowScreen() {
     const b = source();
     return !!b && ('id' in a ? 'id' in b && b.id === a.id : 'url' in b && b.url === a.url);
   };
-  /** A show nobody follows is read from its feed every time it is opened. */
-  const readFeed = async (url: string): Promise<ShowFeed> => {
-    const feed = await api.browsePodcastFeed(url);
-    return { episodes: feed.episodes, feed: feed.show, next: feed.next };
-  };
   const [data, { refetch, mutate }] = createResource(source, async (from): Promise<ShowFeed | null> => {
     setFailed(false);
     try {
-      if (!('id' in from)) return await readFeed(from.url);
+      if (!('id' in from)) return await podcastPage(from);
       // A followed show opens on what the engine kept of it, and then asks
       // the feed for anything published since: a new episode joins the list a
       // moment later instead of the whole page waiting on the feed.
-      const kept = await api.getPodcastEpisodes(from.id, 'cached');
+      const kept = await podcastPage(from, 'cached');
       void lookForNew(from.id);
       return kept;
     } catch { setFailed(true); return null; }
   });
   const lookForNew = async (id: string) => {
     try {
-      const fresh = await api.getPodcastEpisodes(id);
+      const fresh = await podcastPage({ id });
       if (fresh.changed && sameSource({ id }) && !refreshing()) mutate(fresh);
     } catch { /* What was kept is already on screen. */ }
   };
@@ -79,7 +66,7 @@ export function createPodcastShowScreen() {
     if (!from || refreshing()) return;
     setRefreshing(true);
     try {
-      const fresh = 'id' in from ? await api.getPodcastEpisodes(from.id, 'refresh') : await readFeed(from.url);
+      const fresh = await podcastPage(from, 'refresh');
       if (!sameSource(from)) return;
       setFailed(false);
       mutate(fresh);
@@ -145,7 +132,7 @@ export function createPodcastShowScreen() {
     const base = data();
     setLoadingMore(true);
     try {
-      const page = await api.browsePodcastFeed(url, after);
+      const page = await podcastPage({ url }, undefined, after);
       if (data() !== base) return;
       // A followed show's cached list can end before the entry the next page
       // starts from, so the two may overlap.

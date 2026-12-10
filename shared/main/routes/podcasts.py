@@ -5,64 +5,27 @@ Podcast subscriptions, RSS episodes, and enclosure preview streaming.
 from __future__ import annotations
 
 import logging
-import threading
-import time
-from contextlib import nullcontext
-from dataclasses import replace
-from typing import Any, Dict, List, Optional
 
 import requests
 from flask import Blueprint, Response, jsonify, request, send_file, stream_with_context
 
 from shared.api.streaming import iter_audio_chunks
 from shared.hardening import SCOPE_LIBRARY_WRITE, rate_limit, require_scope
-from shared.library_lifecycle import coordinated
-from shared.models import LibraryMetadata
 from shared.main.podcast_preview_token import decode_enclosure_stream_token, mint_enclosure_stream_token
-from shared.main import podcast_subscriptions as subscriptions_service
-from shared.main.podcast_rss import assert_safe_http_url, check_feed, fetch_feed_body, parse_feed
+from shared.main import podcast_episodes, podcast_subscriptions as subscriptions_service
+from shared.main.podcast_rss import assert_safe_http_url
 
 logger = logging.getLogger(__name__)
 
 podcasts_bp = Blueprint("podcasts", __name__, url_prefix="")
 
 _ITUNES_SEARCH = "https://itunes.apple.com/search"
-# How long a followed show's feed is taken as read. Opening a show looks at its
-# feed again past this, so a new episode is there the next time it is opened;
-# within it, going back and forth between a show and its episodes costs nothing.
-_RECHECK_SEC = 60
-_fetch_lock = threading.Lock()
-
-
-def _get_api():
-    from shared.user_cores import ensure_library_metadata
-    from shared.realtime import emit_to_user, socketio
-
-    return {
-        "ensure_library_metadata": ensure_library_metadata,
-        "socketio": socketio,
-        "emit_to_user": emit_to_user,
-    }
-
-
-def _adopt_show_image(sub: Dict[str, Any], show: Dict[str, str]) -> bool:
-    """Gives a followed show the artwork its feed carries. That is the image
-    its episodes inherit, and usually the largest there is: a directory row
-    may only offer Apple's 100x100 thumbnail. True when it changed."""
-    image = show.get("image_url") or ""
-    if not image or sub.get("image_url") == image:
-        return False
-    sub["image_url"] = image
-    return True
-
-
-
-
 @podcasts_bp.route("/api/podcasts/subscriptions", methods=["GET"])
 @rate_limit("podcasts_list", limit=60, window_sec=60)
 def list_subscriptions():
-    api = _get_api()
-    lib, metadata = api["ensure_library_metadata"]()
+    from shared.user_cores import ensure_library_metadata
+
+    _, metadata = ensure_library_metadata()
     if not metadata:
         return jsonify({"subscriptions": []})
     return jsonify({"subscriptions": list(metadata.podcast_subscriptions)})
@@ -96,137 +59,20 @@ def unsubscribe(feed_id: str):
 @podcasts_bp.route("/api/podcasts/feeds/<feed_id>/episodes", methods=["GET"])
 @rate_limit("podcasts_episodes", limit=120, window_sec=60)
 def feed_episodes(feed_id: str):
-    api = _get_api()
-    _, metadata = api["ensure_library_metadata"]()
-    if not metadata:
-        return jsonify({"error": "Library not loaded"}), 404
-    sub = subscriptions_service.subscription_by_id(metadata, feed_id)
-    if not sub:
-        return jsonify({"error": "Unknown feed"}), 404
-    rss_url = (sub.get("rss_url") or "").strip()
-    if not rss_url:
-        return jsonify({"error": "Invalid subscription"}), 400
-
-    # `cached` answers from what was kept without going to the feed, for the
-    # page to show at once; the read that follows it looks at the feed for
-    # anything new. `refresh` reads the feed whole, whenever it was last read.
-    refresh = _flag("refresh")
-    cache = _kept(metadata, feed_id)
-    if cache is not None and not refresh and (_flag("cached") or not _due(feed_id)):
-        return _episodes_answer(feed_id, sub, cache["episodes"], cache.get("next"), changed=False)
-
-    with _fetch_lock:
-        # Another request for the same show may have looked while this one
-        # waited; what it found is in the cache now.
-        _, metadata = api["ensure_library_metadata"]()
-        sub = subscriptions_service.subscription_by_id(metadata, feed_id) if metadata else None
-        if not sub or (sub.get("rss_url") or "").strip() != rss_url:
-            return jsonify({"error": "Unknown feed"}), 404
-        cache = _kept(metadata, feed_id)
-        if cache is not None and not refresh and not _due(feed_id):
-            return _episodes_answer(feed_id, sub, cache["episodes"], cache.get("next"), changed=False)
-        # Kept before the cache held the show's artwork: read in full once, so
-        # the subscription takes the feed's artwork even if nothing changed.
-        stale = cache is not None and "show_image" not in cache
-        try:
-            looked = check_feed(rss_url, None if refresh or stale or cache is None else cache.get("validators"))
-        except Exception as e:
-            # What was kept stands untouched: a failed read used to be saved
-            # as a fresh one, which hid new episodes for another half hour.
-            logger.warning("RSS refresh failed for %s: %s", feed_id, e)
-            if cache is None or refresh:
-                return jsonify({"error": str(e)}), 502
-            subscriptions_service.checked[feed_id] = time.monotonic()
-            return _episodes_answer(feed_id, sub, cache["episodes"], cache.get("next"), changed=False)
-        unchanged = looked.page is None or (cache is not None and not stale and subscriptions_service.digest(looked.page.xml) == cache.get("digest"))
-        if unchanged:
-            if cache is None:
-                return jsonify({"error": "Feed has no cached episodes"}), 502
-            episodes, next_after = cache["episodes"], cache.get("next")
-            updated_cache = {**cache, "validators": looked.validators}
-        else:
-            show, episodes = parse_feed(looked.page.xml, rss_url)
-            next_after = looked.page.next
-            updated_cache = subscriptions_service.cached_episodes(episodes, next_after, looked, show["image_url"])
-
-        artwork_changed = False
-        needs_save = updated_cache != cache
-        with coordinated() if needs_save else nullcontext():
-            lib, metadata = api["ensure_library_metadata"]()
-            sub = subscriptions_service.subscription_by_id(metadata, feed_id) if metadata else None
-            if not sub or (sub.get("rss_url") or "").strip() != rss_url:
-                return jsonify({"error": "Unknown feed"}), 404
-            current = _kept(metadata, feed_id)
-            if current is not None and current != cache:
-                return _episodes_answer(feed_id, sub, current["episodes"], current.get("next"), changed=True)
-            if needs_save:
-                subscriptions = metadata.podcast_subscriptions
-                if not unchanged:
-                    old_sub, sub = sub, sub.copy()
-                    artwork_changed = _adopt_show_image(sub, show)
-                    if artwork_changed:
-                        subscriptions = [sub if value is old_sub else value for value in subscriptions]
-                lib.require_saved(metadata=replace(metadata, podcast_subscriptions=subscriptions,
-                                                   podcast_episode_cache={**metadata.podcast_episode_cache, feed_id: updated_cache}))
-        subscriptions_service.checked[feed_id] = time.monotonic()
-    if artwork_changed:
-        api["emit_to_user"]("library_updated")
-    return _episodes_answer(feed_id, sub, episodes, next_after, changed=not unchanged)
-
-
-def _kept(metadata: LibraryMetadata, feed_id: str) -> Optional[Dict[str, Any]]:
-    cache = metadata.podcast_episode_cache.get(feed_id) if isinstance(metadata.podcast_episode_cache, dict) else None
-    return cache if isinstance(cache, dict) and isinstance(cache.get("episodes"), list) else None
-
-
-def _flag(name: str) -> bool:
-    return request.args.get(name) in ("1", "true", "yes")
-
-
-def _due(feed_id: str) -> bool:
-    last = subscriptions_service.checked.get(feed_id)
-    return last is None or time.monotonic() - last >= _RECHECK_SEC
-
-
-def _episodes_answer(feed_id: str, sub: Dict[str, Any], episodes: List[Dict[str, Any]], next_after: Any, changed: bool):
-    """`changed` says the list is not the one the page was last given, so a
-    page already showing the show has something to replace."""
-    return jsonify({
-        "feed_id": feed_id,
-        "subscription": sub,
-        "episodes": episodes,
-        "next": next_after if isinstance(next_after, int) else None,
-        "changed": changed,
-    })
+    flags = ("1", "true", "yes")
+    body, status = podcast_episodes.subscription_episodes(
+        feed_id, cached=request.args.get("cached") in flags, refresh=request.args.get("refresh") in flags
+    )
+    return jsonify(body), status
 
 
 @podcasts_bp.route("/api/podcasts/episodes-by-url", methods=["GET"])
 @rate_limit("podcasts_episodes_browse", limit=120, window_sec=60)
 def episodes_by_feed_url():
-    """
-    A show and its episodes from an RSS URL without a subscription, so a show
-    found in the directory can be opened before it is followed. Same SSRF rules
-    as subscribe; does not write library metadata.
-
-    A feed too long to read at once comes a page at a time: `next` in the
-    answer, handed back as `after`, asks for the page that follows. Followed
-    shows read their further pages here too (#250).
-    """
     rss_url = (request.args.get("rss_url") or "").strip()
-    if not rss_url:
-        return jsonify({"error": "rss_url required"}), 400
-    try:
-        assert_safe_http_url(rss_url)
-    except ValueError as e:
-        return jsonify({"error": str(e)}), 400
     after = max(0, request.args.get("after", 0, type=int))
-    try:
-        page = fetch_feed_body(rss_url, after)
-        show, episodes = parse_feed(page.xml, rss_url)
-    except Exception as e:
-        logger.warning("RSS browse fetch failed: %s", e)
-        return jsonify({"error": str(e)}), 502
-    return jsonify({"rss_url": rss_url, "show": show, "episodes": episodes, "next": page.next})
+    body, status = podcast_episodes.feed_by_url(rss_url, after)
+    return jsonify(body), status
 
 
 @podcasts_bp.route("/api/podcasts/artwork", methods=["GET"])

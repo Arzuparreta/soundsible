@@ -176,6 +176,12 @@
           "items": {
             "$ref": "#/$defs/Action"
           }
+        },
+        "catalog": {
+          "$ref": "#/$defs/CatalogCardDetails"
+        },
+        "episode": {
+          "$ref": "#/$defs/EpisodeDetails"
         }
       }
     },
@@ -341,6 +347,158 @@
         },
         "generated_at": {
           "type": "integer"
+        },
+        "catalog": {
+          "$ref": "#/$defs/CatalogPageDetails"
+        },
+        "show": {
+          "$ref": "#/$defs/ShowDetails"
+        }
+      }
+    },
+    "CatalogCardDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Identifiers and recording or release facts used by catalog actions and links. Display order, title and artwork belong to the Card.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "artist": {
+          "type": "string"
+        },
+        "album": {
+          "type": "string"
+        },
+        "track_id": {
+          "type": "string"
+        },
+        "item_id": {
+          "type": "string"
+        },
+        "provider_id": {
+          "type": "string"
+        },
+        "record_type": {
+          "type": "string"
+        },
+        "attribution_url": {
+          "type": "string"
+        },
+        "popularity": {
+          "type": "number"
+        },
+        "fans": {
+          "type": "number"
+        },
+        "external_ids": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "recording": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "recording_ambiguous": {
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": [
+            "track",
+            "library_track",
+            "album",
+            "artist"
+          ]
+        }
+      }
+    },
+    "CatalogPageDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Resolution and attribution facts for the entity. Candidate identities may be offered when the name alone was ambiguous.",
+      "properties": {
+        "provider_id": {
+          "type": "string"
+        },
+        "artist_provider_id": {
+          "type": "string"
+        },
+        "record_type": {
+          "type": "string"
+        },
+        "interpreted_as": {
+          "type": "string"
+        },
+        "genre": {
+          "type": "string"
+        },
+        "resolved": {
+          "type": "boolean"
+        },
+        "in_library": {
+          "type": "boolean"
+        },
+        "reconciliation_needed": {
+          "type": "boolean"
+        },
+        "cached": {
+          "type": "boolean"
+        },
+        "duration": {
+          "type": "number"
+        },
+        "fans": {
+          "type": "number"
+        },
+        "artists": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Card"
+          }
+        }
+      }
+    },
+    "EpisodeDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Feed identity for matching offline copies. The enclosure is retained for clients whose podcast runtime requires it.",
+      "properties": {
+        "guid": {
+          "type": "string"
+        },
+        "enclosure": {
+          "type": "string"
+        },
+        "published": {
+          "type": "string"
+        }
+      }
+    },
+    "ShowDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Feed and subscription identity. changed describes the followed show refresh.",
+      "properties": {
+        "feed": {
+          "type": "string"
+        },
+        "subscription_id": {
+          "type": "string"
+        },
+        "directory_id": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "boolean"
         }
       }
     }

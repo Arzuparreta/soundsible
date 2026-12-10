@@ -55,6 +55,24 @@ def _owned_item(row: Mapping[str, Any]) -> Optional[str]:
     return str(item_id) if item_id else None
 
 
+def _catalog(card: dict, row: Mapping[str, Any], **facts: object) -> dict:
+    details = {}
+    for key in ("id", "source", "artist", "album", "track_id", "item_id", "attribution_url"):
+        if value := row.get(key):
+            details[key] = str(value)
+    if row.get("type") in {"track", "library_track", "album", "artist"}:
+        details["kind"] = row["type"]
+    if isinstance(row.get("popularity"), (int, float)):
+        details["popularity"] = row["popularity"]
+    if row.get("recording_ambiguous"):
+        details["recording_ambiguous"] = True
+    for key, wire in (("external_ids", "external_ids"), ("raw", "recording")):
+        if isinstance(row.get(key), dict):
+            details[wire] = row[key]
+    details.update({key: value for key, value in facts.items() if value is not None})
+    return {**card, "catalog": details}
+
+
 def with_account(body: dict) -> dict:
     """The account's collection items over a copy of a catalog body, shared by every account."""
     from shared.collection import Collection
@@ -75,9 +93,9 @@ def song(row: Mapping[str, Any], *, index: Optional[int] = None) -> Optional[dic
     badges = ["in_library"] if (row.get("action_state") or {}).get("in_library") or owned else []
     if owned:
         ref = Ref("item", owned)
-        return pages.card(ref, title, subtitle=row.get("artist") or row.get("subtitle"),
-                          artwork=artwork_path(ref), index=index, badges=badges,
-                          playable=pages.playable(ref, duration), actions=OWNED_SONG)
+        return _catalog(pages.card(ref, title, subtitle=row.get("artist") or row.get("subtitle"),
+                                   artwork=artwork_path(ref), index=index, badges=badges,
+                                   playable=pages.playable(ref, duration), actions=OWNED_SONG), row)
     video = (row.get("external_ids") or {}).get("youtube_id")
     if row.get("source") == "youtube" and isinstance(video, str) and validate_youtube_video_id(video):
         ref = catalog_track_ref(video, title, str(row.get("artist") or ""), duration)
@@ -86,29 +104,35 @@ def song(row: Mapping[str, Any], *, index: Optional[int] = None) -> Optional[dic
         if not artist:
             return None
         ref = catalog_recording_ref(title, artist, duration, _evidence(row))
-    return pages.card(ref, title, subtitle=row.get("artist") or row.get("subtitle"),
-                      artwork=remote_artwork(row.get("cover")), index=index, badges=badges,
-                      playable=pages.playable(ref, duration), actions=CATALOG_SONG)
+    return _catalog(pages.card(ref, title, subtitle=row.get("artist") or row.get("subtitle"),
+                               artwork=remote_artwork(row.get("cover")), index=index, badges=badges,
+                               playable=pages.playable(ref, duration), actions=CATALOG_SONG), row)
 
 
 def artist(name: str, *, provider_id: Optional[str] = None, picture: object = None,
-           in_library: bool = False) -> Optional[dict]:
+           in_library: bool = False, facts: Optional[Mapping[str, Any]] = None) -> Optional[dict]:
     name = (name or "").strip()
     if not name:
         return None
-    return pages.card(catalog_artist_ref(name, provider_id), name, artwork=remote_artwork(picture),
+    card = pages.card(catalog_artist_ref(name, provider_id), name, artwork=remote_artwork(picture),
                       badges=["in_library"] if in_library else [], actions=ARTIST)
+    facts = facts or {}
+    return _catalog(card, facts, provider_id=str(provider_id) if provider_id else None,
+                    fans=facts.get("nb_fans") if isinstance(facts.get("nb_fans"), (int, float)) else None)
 
 
 def album(title: str, *, artist_name: str = "", provider_id: Optional[str] = None,
           artist_provider_id: Optional[str] = None, cover: object = None, date: object = None,
-          in_library: bool = False) -> Optional[dict]:
+          in_library: bool = False, facts: Optional[Mapping[str, Any]] = None) -> Optional[dict]:
     title = (title or "").strip()
     if not title:
         return None
     ref = catalog_album_ref(title, artist_name, provider_id, artist_provider_id)
-    return pages.card(ref, title, subtitle=artist_name or None, artwork=remote_artwork(cover), date=date,
+    card = pages.card(ref, title, subtitle=artist_name or None, artwork=remote_artwork(cover), date=date,
                       badges=["in_library"] if in_library else [], actions=ALBUM)
+    facts = facts or {}
+    return _catalog(card, facts, provider_id=str(provider_id) if provider_id else None,
+                    record_type=str(facts["record_type"]) if facts.get("record_type") else None)
 
 
 def search_row(row: Mapping[str, Any]) -> Optional[dict]:
@@ -121,12 +145,12 @@ def search_row(row: Mapping[str, Any]) -> Optional[dict]:
         return song(row)
     if kind == "artist":
         return artist(str(row.get("title") or ""), provider_id=external.get("deezer_artist_id"),
-                      picture=row.get("cover"), in_library=in_library)
+                      picture=row.get("cover"), in_library=in_library, facts=row)
     if kind == "album":
         return album(str(row.get("title") or ""), artist_name=str(row.get("artist") or ""),
                      provider_id=external.get("deezer_album_id"),
                      artist_provider_id=raw.get("deezer_artist_id"), cover=row.get("cover"),
-                     in_library=in_library)
+                     in_library=in_library, facts=row)
     return None
 
 
@@ -134,7 +158,7 @@ def release(entry: Mapping[str, Any], artist_name: str, artist_provider_id: Opti
     """One of an artist's releases, as the discography lists it."""
     return album(str(entry.get("title") or ""), artist_name=artist_name,
                  provider_id=str(entry.get("deezer_id") or "") or None, artist_provider_id=artist_provider_id,
-                 cover=entry.get("cover"), date=entry.get("release_date") or entry.get("year"))
+                 cover=entry.get("cover"), date=entry.get("release_date") or entry.get("year"), facts=entry)
 
 
 def collection_song(item: Mapping[str, Any]) -> Optional[dict]:
@@ -168,5 +192,9 @@ def episode(row: Mapping[str, Any], rss_url: Optional[str] = None) -> Optional[d
         return None
     ref = episode_ref(enclosure, rss_url)
     duration = row.get("duration_sec") or None
-    return pages.card(ref, str(row.get("title") or "").strip() or enclosure, artwork=remote_artwork(row.get("image")),
+    card = pages.card(ref, str(row.get("title") or "").strip() or enclosure, artwork=remote_artwork(row.get("image")),
                       date=row.get("published"), playable=pages.playable(ref, duration), actions=EPISODE)
+    card["episode"] = {"guid": str(row.get("guid") or ref), "enclosure": enclosure}
+    if isinstance(row.get("published"), str):
+        card["episode"]["published"] = row["published"]
+    return card

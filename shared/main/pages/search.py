@@ -12,7 +12,7 @@ from shared.main import catalog_search
 from shared.main.pages import cards
 
 MIN_QUERY = 2
-_LIMIT = 30
+_LIMIT = 36
 
 # The search service's section ids, and the Messages that title them.
 _TITLES = {
@@ -42,5 +42,8 @@ def build(params: pages.Params) -> dict:
             title=pages.message("main", _TITLES[spec["id"]]),
             total=(spec.get("total") or 0) - dropped,
         ))
-    return pages.page("search", query, sections, partial=bool(body.get("partial_failures")))
+    result = pages.page("search", query, sections, partial=bool(body.get("partial_failures")))
+    if interpreted := body.get("interpreted_as"):
+        result["catalog"] = {"interpreted_as": str(interpreted)}
+    return result
 

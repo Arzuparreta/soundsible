@@ -43,6 +43,8 @@ export interface Card {
   badges?: Badge[];
   playable?: Playable | null;
   actions: Action[];
+  catalog?: CatalogCardDetails;
+  episode?: EpisodeDetails;
 }
 
 export interface PageSection {
@@ -79,4 +81,57 @@ export interface Page {
   /** A source did not answer; the page shows what the others gave. */
   partial: boolean;
   generated_at: number;
+  catalog?: CatalogPageDetails;
+  show?: ShowDetails;
+}
+
+/** Identifiers and recording or release facts used by catalog actions and links. Display order, title and artwork belong to the Card. */
+export interface CatalogCardDetails {
+  id?: string;
+  source?: string;
+  artist?: string;
+  album?: string;
+  track_id?: string;
+  item_id?: string;
+  provider_id?: string;
+  record_type?: string;
+  attribution_url?: string;
+  popularity?: number;
+  fans?: number;
+  external_ids?: Record<string, unknown | undefined>;
+  recording?: Record<string, unknown | undefined>;
+  recording_ambiguous?: boolean;
+  kind?: "track" | "library_track" | "album" | "artist";
+}
+
+/** Resolution and attribution facts for the entity. Candidate identities may be offered when the name alone was ambiguous. */
+export interface CatalogPageDetails {
+  provider_id?: string;
+  artist_provider_id?: string;
+  record_type?: string;
+  interpreted_as?: string;
+  genre?: string;
+  resolved?: boolean;
+  in_library?: boolean;
+  reconciliation_needed?: boolean;
+  cached?: boolean;
+  duration?: number;
+  fans?: number;
+  artists?: string[];
+  candidates?: Card[];
+}
+
+/** Feed identity for matching offline copies. The enclosure is retained for clients whose podcast runtime requires it. */
+export interface EpisodeDetails {
+  guid?: string;
+  enclosure?: string;
+  published?: string;
+}
+
+/** Feed and subscription identity. changed describes the followed show refresh. */
+export interface ShowDetails {
+  feed?: string;
+  subscription_id?: string;
+  directory_id?: string;
+  changed?: boolean;
 }

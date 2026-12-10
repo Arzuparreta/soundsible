@@ -1,3 +1,4 @@
+import { albumPage } from '../lib/contentPages';
 import { createCollectionSearch } from '../components/CollectionSearch';
 import { createEffect, createMemo, createResource, createSignal, on, onCleanup } from 'solid-js';
 import { useParams, useNavigate, useSearchParams } from '@solidjs/router';
@@ -40,7 +41,7 @@ export function createAlbumScreen() {
     aborter?.abort();
     aborter = new AbortController();
     try {
-      return await api.getAlbumProfile(albumTitle, albumArtist, deezerId, aborter.signal);
+      return await albumPage(albumTitle, albumArtist, deezerId, aborter.signal);
     } catch (e) {
       if (e instanceof Error && e.name === 'AbortError') return null;
       throw e;

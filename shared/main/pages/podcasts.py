@@ -1,51 +1,76 @@
-"""The podcast show Page: a feed's show and its episodes (`podcast_rss`).
-
-A `show` Ref names a feed the engine signed (`shared/main/refs.py`), so only a
-feed the engine itself listed is ever fetched. A long feed comes a page at a
-time: `cursor` is the feed position `podcast_rss.fetch_feed_body` returns as
-`next`, handed back as `?cursor=`.
-"""
+"""Compose show Pages from the same feed reads the existing clients use."""
 
 from __future__ import annotations
 
 from shared import pages
+from shared.main import podcast_episodes, podcast_subscriptions
 from shared.main.pages import cards
-from shared.main.podcast_rss import assert_safe_http_url, fetch_feed_body, parse_feed
-from shared.main.refs import show_feed
+from shared.main.refs import show_feed, show_ref
 from shared.refs import Ref
 
 
-def subscribed_feeds() -> set[str]:
-    """The feeds this account follows."""
-    from shared.user_cores import get_library
+def _subscription(feed_id: str | None, feed_url: str):
+    from shared.user_cores import ensure_library_metadata
 
-    lib = get_library()
-    lib.refresh_if_stale()
-    subscriptions = getattr(lib.metadata, "podcast_subscriptions", None) or []
-    return {sub["rss_url"] for sub in subscriptions if isinstance(sub, dict) and sub.get("rss_url")}
+    _, metadata = ensure_library_metadata()
+    if not metadata:
+        return None
+    if feed_id:
+        return podcast_subscriptions.subscription_by_id(metadata, feed_id)
+    return podcast_subscriptions.subscription_for_feed(metadata, feed_url)
 
 
-def show_page(ref: Ref, params: pages.Params) -> dict:
-    rss_url = show_feed(ref.id)
-    if rss_url is None:
-        raise pages.PageUnavailable("Unknown show")
+def _cursor(params: pages.Params) -> int:
     try:
         after = int(params.get("cursor") or 0)
     except ValueError:
         raise pages.PageUnavailable("Invalid cursor", 400) from None
     if after < 0:
         raise pages.PageUnavailable("Invalid cursor", 400)
-    try:
-        assert_safe_http_url(rss_url)
-        feed = fetch_feed_body(rss_url, after)
-        show, episodes = parse_feed(feed.xml, rss_url)
-    except Exception as exc:
-        raise pages.PageUnavailable(f"The feed could not be read: {exc}", 502) from exc
+    return after
+
+
+def _build(rss_url: str, subscription, params: pages.Params) -> dict:
+    after = _cursor(params)
+    if subscription and not after:
+        flags = ("1", "true", "yes")
+        body, status = podcast_episodes.subscription_episodes(
+            subscription["id"], cached=params.get("cached") in flags, refresh=params.get("refresh") in flags
+        )
+        show = body.get("subscription") or subscription
+    else:
+        body, status = podcast_episodes.feed_by_url(rss_url, after)
+        show = body.get("show") or {}
+    if status != 200:
+        raise pages.PageUnavailable(body["error"], status)
     title = show.get("title") or rss_url
-    subscribed = rss_url in subscribed_feeds()
-    found = [cards.episode(row, rss_url) for row in episodes]
     head = pages.header(title, subtitle=show.get("author") or None,
                         artwork=cards.remote_artwork(show.get("image_url")),
-                        actions=("unsubscribe" if subscribed else "subscribe",))
-    return pages.page("show", title, [pages.section("episodes", "rows", [card for card in found if card])],
-                      ref=ref, header=head, cursor=str(feed.next) if feed.next else None)
+                        actions=("unsubscribe" if subscription else "subscribe",))
+    rows = [cards.episode(row, rss_url) for row in body.get("episodes") or []]
+    result = pages.page("show", title, [pages.section("episodes", "rows", [card for card in rows if card])],
+                        ref=show_ref(rss_url), header=head, cursor=str(body["next"]) if body.get("next") else None)
+    details = {"feed": rss_url}
+    if subscription:
+        details["subscription_id"] = str(subscription["id"])
+        if directory := subscription.get("itunes_collection_id"):
+            details["directory_id"] = str(directory)
+    if "changed" in body:
+        details["changed"] = body["changed"]
+    return {**result, "show": details}
+
+
+def show_page(ref: Ref, params: pages.Params) -> dict:
+    rss_url = show_feed(ref.id)
+    if rss_url is None:
+        raise pages.PageUnavailable("Unknown show")
+    return _build(rss_url, _subscription(None, rss_url), params)
+
+
+def named_show(params: pages.Params) -> dict:
+    feed_id = (params.get("subscription") or "").strip()
+    rss_url = (params.get("feed") or "").strip()
+    sub = _subscription(feed_id or None, rss_url)
+    if feed_id and not sub:
+        raise pages.PageUnavailable("Unknown feed")
+    return _build((sub.get("rss_url") or "").strip() if sub else rss_url, sub, params)

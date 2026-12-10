@@ -21,6 +21,7 @@ const storeMock = vi.hoisted(() => ({
 }));
 
 vi.mock('../../lib/api', () => ({ api: apiMock }));
+vi.mock('../../lib/contract', () => ({ servesContract: () => false }));
 const menuMock = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('../../design/ActionMenu', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../design/ActionMenu')>()),

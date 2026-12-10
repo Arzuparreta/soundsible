@@ -15,6 +15,9 @@ def register() -> None:
 
     pages.register_named("home", home.build)
     pages.register_named("search", search.build)
+    pages.register_named("catalog_artist", catalog.named_artist)
+    pages.register_named("catalog_album", catalog.named_album)
+    pages.register_named("show", podcasts.named_show)
     pages.register_kind("catalog_artist", catalog.artist_page)
     pages.register_kind("catalog_album", catalog.album_page)
     pages.register_kind("show", podcasts.show_page)

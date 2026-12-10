@@ -12,17 +12,46 @@ from __future__ import annotations
 from shared import pages
 from shared.main import catalog_profiles, catalog_search
 from shared.main.pages import cards
-from shared.main.refs import catalog_album, catalog_artist
+from shared.main.refs import catalog_album, catalog_album_ref, catalog_artist, catalog_artist_ref
 from shared.refs import Ref
 
-_TOP_TRACKS = 10
+def named_artist(params: pages.Params) -> dict:
+    name = catalog_search.clean(params.get("name", ""), 200)
+    if not name:
+        raise pages.PageUnavailable("name is required", 400)
+    provider_id = catalog_search.clean(params.get("provider_id", ""), 32)
+    return artist_page(catalog_artist_ref(name, provider_id or None), params)
+
+
+def named_album(params: pages.Params) -> dict:
+    name = catalog_search.clean(params.get("name", ""), 200)
+    if not name:
+        raise pages.PageUnavailable("name is required", 400)
+    artist = catalog_search.clean(params.get("artist", ""), 200)
+    provider_id = catalog_search.clean(params.get("provider_id", ""), 32)
+    return album_page(catalog_album_ref(name, artist, provider_id or None), params)
+
+
+def _profile_facts(profile: dict, cached: bool) -> dict:
+    facts = {"resolved": bool(profile.get("resolved")), "in_library": bool(profile.get("in_library")), "cached": cached}
+    for key, stored in (("provider_id", "deezer_id"), ("artist_provider_id", "artist_deezer_id"),
+                        ("record_type", "record_type"), ("genre", "genre")):
+        if value := profile.get(stored):
+            facts[key] = str(value)
+    if isinstance(profile.get("duration"), (int, float)):
+        facts["duration"] = profile["duration"]
+    if isinstance(profile.get("artists"), list):
+        facts["artists"] = [artist for artist in profile["artists"] if isinstance(artist, str)]
+    if profile.get("reconciliation_needed"):
+        facts["reconciliation_needed"] = True
+    return facts
 
 
 def artist_page(ref: Ref, params: pages.Params) -> dict:
     named = catalog_artist(ref.id)
     if named is None:
         raise pages.PageUnavailable("Unknown artist")
-    profile, _ = catalog_profiles.artist_profile(named["name"], named["provider_id"])
+    profile, cached = catalog_profiles.artist_profile(named["name"], named["provider_id"])
     profile = cards.with_account(profile)
     name = (profile.get("metadata") or {}).get("name") or named["name"]
     artist_id = profile.get("deezer_id") or named["provider_id"]
@@ -33,24 +62,26 @@ def artist_page(ref: Ref, params: pages.Params) -> dict:
         found = [cards.release(entry, name, artist_id) for entry in profile.get(key) or []]
         return [card for card in found if card]
 
-    related = [cards.artist(row.get("name") or "", provider_id=row.get("deezer_id"), picture=row.get("picture"))
-               for row in profile.get("related_artists") or []]
+    def artists(key: str) -> list[dict]:
+        found = [cards.artist(row.get("name") or "", provider_id=row.get("deezer_id"), picture=row.get("picture"), facts=row)
+                 for row in profile.get(key) or []]
+        return [card for card in found if card]
     latest = profile.get("latest_release")
     sections = [
         pages.section("latest", "hero", [card for card in [cards.release(latest, name, artist_id)] if card]
                       if latest else [], title=pages.message("main", "artist.latestRelease")),
-        pages.section("top_tracks", "rows", top[:_TOP_TRACKS], title=pages.message("main", "artist.topTracks"),
-                      total=len(top)),
+        pages.section("top_tracks", "rows", top, title=pages.message("main", "artist.topTracks")),
         pages.section("albums", "grid", releases("albums"), title=pages.message("main", "artist.albums")),
         pages.section("singles_eps", "grid", releases("singles_eps"),
                       title=pages.message("main", "artist.singlesEps")),
-        pages.section("related", "grid_round", [card for card in related if card],
+        pages.section("related", "grid_round", artists("related_artists"),
                       title=pages.message("main", "artist.related")),
     ]
     head = pages.header(name, artwork=cards.remote_artwork((profile.get("metadata") or {}).get("picture")),
                         actions=cards.ARTIST[1:])
-    return pages.page("catalog_artist", name, sections, ref=ref, header=head,
-                      partial=bool(profile.get("partial_failures")))
+    return {**pages.page("catalog_artist", name, sections, ref=ref, header=head,
+                         partial=bool(profile.get("partial_failures"))),
+            "catalog": {**_profile_facts(profile, cached), "candidates": artists("candidates")}}
 
 
 def album_page(ref: Ref, params: pages.Params) -> dict:
@@ -60,7 +91,7 @@ def album_page(ref: Ref, params: pages.Params) -> dict:
     named = catalog_album(ref.id)
     if named is None:
         raise pages.PageUnavailable("Unknown album")
-    profile, _ = catalog_profiles.album_profile(named["title"], named["artist"], named["provider_id"],
+    profile, cached = catalog_profiles.album_profile(named["title"], named["artist"], named["provider_id"],
                                                 named["artist_provider_id"])
     profile = cards.with_account(
         annotate_owned_recordings(profile, catalog_search.library_tracks(), instance_db()))
@@ -80,5 +111,6 @@ def album_page(ref: Ref, params: pages.Params) -> dict:
     head = pages.header(title, subtitle=artist_name or None, description=profile.get("label") or None,
                         artwork=cards.remote_artwork(profile.get("cover")),
                         date=profile.get("release_date") or profile.get("year"), actions=cards.ALBUM[1:])
-    return pages.page("catalog_album", title, sections, ref=ref, header=head,
-                      partial=bool(profile.get("partial_failures")))
+    return {**pages.page("catalog_album", title, sections, ref=ref, header=head,
+                         partial=bool(profile.get("partial_failures"))),
+            "catalog": _profile_facts(profile, cached)}

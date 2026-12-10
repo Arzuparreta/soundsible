@@ -9,6 +9,7 @@ from flask import Flask
 
 import shared.api  # noqa: F401  # the application first: it mounts the route module imported below
 import shared.main.routes.podcasts as podcasts
+from shared.main import podcast_episodes
 from shared.main import podcast_subscriptions as subscriptions
 from shared.models import LibraryMetadata
 from shared.main.podcast_rss import FeedCheck, FeedPage
@@ -44,7 +45,7 @@ def client():
 
 
 def test_browse_returns_the_show_with_its_episodes(client):
-    with patch.object(podcasts, "fetch_feed_body", return_value=FeedPage(FEED, None)) as fetch:
+    with patch.object(podcast_episodes, "fetch_feed_body", return_value=FeedPage(FEED, None)) as fetch:
         resp = client.get("/api/podcasts/episodes-by-url?rss_url=https://example.com/rss")
     assert resp.status_code == 200
     body = resp.get_json()
@@ -58,7 +59,7 @@ def test_browse_returns_the_show_with_its_episodes(client):
 def test_browse_reads_a_long_feed_a_page_at_a_time(client):
     # #250: the page offers the rest of a feed too long to read at once, and
     # hands back where it left off to get it.
-    with patch.object(podcasts, "fetch_feed_body", return_value=FeedPage(FEED, 1292)) as fetch:
+    with patch.object(podcast_episodes, "fetch_feed_body", return_value=FeedPage(FEED, 1292)) as fetch:
         first = client.get("/api/podcasts/episodes-by-url?rss_url=https://example.com/rss").get_json()
         client.get(f"/api/podcasts/episodes-by-url?rss_url=https://example.com/rss&after={first['next']}")
         client.get("/api/podcasts/episodes-by-url?rss_url=https://example.com/rss&after=-3")
@@ -71,14 +72,14 @@ def test_browse_reads_a_long_feed_a_page_at_a_time(client):
 
 
 def test_browse_refuses_a_private_feed_url_without_fetching_it(client):
-    with patch.object(podcasts, "fetch_feed_body") as fetch:
+    with patch.object(podcast_episodes, "fetch_feed_body") as fetch:
         resp = client.get("/api/podcasts/episodes-by-url?rss_url=http://127.0.0.1/feed")
     assert resp.status_code == 400
     fetch.assert_not_called()
 
 
 def test_browse_reports_an_unreachable_feed(client):
-    with patch.object(podcasts, "fetch_feed_body", side_effect=OSError("timed out")):
+    with patch.object(podcast_episodes, "fetch_feed_body", side_effect=OSError("timed out")):
         resp = client.get("/api/podcasts/episodes-by-url?rss_url=https://example.com/rss")
     assert resp.status_code == 502
 
@@ -145,8 +146,8 @@ def test_a_followed_show_remembers_where_its_feed_goes_on(client):
     # rest the fresh one did.
     metadata = LibraryMetadata(version=1, tracks=[], playlists={}, settings={})
     api, lib = _followed(metadata)
-    with patch.object(podcasts, "_get_api", return_value=api), \
-            patch.object(podcasts, "check_feed", return_value=FeedCheck(FeedPage(FEED, 1292), {})) as fetch:
+    with patch.object(podcast_episodes, "_get_api", return_value=api), \
+            patch.object(podcast_episodes, "check_feed", return_value=FeedCheck(FeedPage(FEED, 1292), {})) as fetch:
         fresh = client.get("/api/podcasts/feeds/feed/episodes").get_json()
         cached = client.get("/api/podcasts/feeds/feed/episodes?cached=1").get_json()
     fetch.assert_called_once_with("https://example.com/rss", None)
@@ -167,8 +168,8 @@ def test_a_followed_show_offers_what_its_cache_leaves_out(client):
     feed = FEED.replace(b"</channel>", items.encode() + b"</channel>")
     metadata = LibraryMetadata(version=1, tracks=[], playlists={}, settings={})
     api, _ = _followed(metadata)
-    with patch.object(podcasts, "_get_api", return_value=api), \
-            patch.object(podcasts, "check_feed", return_value=FeedCheck(FeedPage(feed, None), {})):
+    with patch.object(podcast_episodes, "_get_api", return_value=api), \
+            patch.object(podcast_episodes, "check_feed", return_value=FeedCheck(FeedPage(feed, None), {})):
         fresh = client.get("/api/podcasts/feeds/feed/episodes").get_json()
         cached = client.get("/api/podcasts/feeds/feed/episodes?cached=1").get_json()
     assert (len(fresh["episodes"]), fresh["next"]) == (503, None)
@@ -187,14 +188,14 @@ def _kept_show(metadata, feed=FEED, validators=None):
     """A followed show whose feed was read before the engine started, so the
     next open is the first look at it since."""
     looked = FeedCheck(FeedPage(feed, None), validators or {})
-    show, episodes = podcasts.parse_feed(feed, "https://example.com/rss")
+    show, episodes = podcast_episodes.parse_feed(feed, "https://example.com/rss")
     metadata.podcast_episode_cache["feed"] = subscriptions.cached_episodes(episodes, None, looked, show["image_url"])
     return _followed(metadata)
 
 
 def _open(client, api, looked=None, query="", error=None):
-    with patch.object(podcasts, "_get_api", return_value=api), \
-            patch.object(podcasts, "check_feed", return_value=looked, side_effect=error) as check:
+    with patch.object(podcast_episodes, "_get_api", return_value=api), \
+            patch.object(podcast_episodes, "check_feed", return_value=looked, side_effect=error) as check:
         resp = client.get(f"/api/podcasts/feeds/feed/episodes{query}")
     return resp, check
 
@@ -242,7 +243,7 @@ def test_a_feed_that_has_not_changed_costs_no_parse_and_no_write(client):
     metadata = LibraryMetadata(version=1, tracks=[], playlists={}, settings={})
     api, lib = _kept_show(metadata, validators={"etag": '"v1"'})
     kept = dict(metadata.podcast_episode_cache["feed"])
-    with patch.object(podcasts, "parse_feed") as parse:
+    with patch.object(podcast_episodes, "parse_feed") as parse:
         resp, _ = _open(client, api, FeedCheck(None, {"etag": '"v1"'}))
     parse.assert_not_called()
     lib.require_saved.assert_not_called()
@@ -254,7 +255,7 @@ def test_a_feed_that_has_not_changed_costs_no_parse_and_no_write(client):
 def test_a_feed_without_validators_that_sends_the_same_page_is_not_parsed_again(client):
     metadata = LibraryMetadata(version=1, tracks=[], playlists={}, settings={})
     api, lib = _kept_show(metadata)
-    with patch.object(podcasts, "parse_feed") as parse:
+    with patch.object(podcast_episodes, "parse_feed") as parse:
         resp, _ = _open(client, api, FeedCheck(FeedPage(FEED, None), {}))
     parse.assert_not_called()
     lib.require_saved.assert_not_called()
@@ -267,7 +268,7 @@ def test_a_show_reopened_within_the_minute_is_not_looked_at_again(client):
     _open(client, api, FeedCheck(None, {}))
     _, again = _open(client, api, FeedCheck(None, {}))
     again.assert_not_called()
-    subscriptions.checked["feed"] -= podcasts._RECHECK_SEC
+    subscriptions.checked["feed"] -= podcast_episodes._RECHECK_SEC
     _, later = _open(client, api, FeedCheck(None, {}))
     later.assert_called_once()
 

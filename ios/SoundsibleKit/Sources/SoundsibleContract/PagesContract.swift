@@ -258,8 +258,10 @@ public struct Card: Codable, Equatable, Sendable {
     public var badges: [Badge]?
     public var playable: Playable?
     public var actions: [Action]
+    public var catalog: CatalogCardDetails?
+    public var episode: EpisodeDetails?
 
-    public init(ref: Ref, title: String, subtitle: String? = nil, artwork: MediaPath? = nil, date: String? = nil, index: Int? = nil, badges: [Badge]? = nil, playable: Playable? = nil, actions: [Action]) {
+    public init(ref: Ref, title: String, subtitle: String? = nil, artwork: MediaPath? = nil, date: String? = nil, index: Int? = nil, badges: [Badge]? = nil, playable: Playable? = nil, actions: [Action], catalog: CatalogCardDetails? = nil, episode: EpisodeDetails? = nil) {
         self.ref = ref
         self.title = title
         self.subtitle = subtitle
@@ -269,6 +271,8 @@ public struct Card: Codable, Equatable, Sendable {
         self.badges = badges
         self.playable = playable
         self.actions = actions
+        self.catalog = catalog
+        self.episode = episode
     }
 
     enum CodingKeys: String, CodingKey {
@@ -281,6 +285,8 @@ public struct Card: Codable, Equatable, Sendable {
         case badges
         case playable
         case actions
+        case catalog
+        case episode
     }
 }
 
@@ -354,8 +360,10 @@ public struct Page: Codable, Equatable, Sendable {
     /// A source did not answer; the page shows what the others gave.
     public var partial: Bool
     public var generatedAt: Int
+    public var catalog: CatalogPageDetails?
+    public var show: ShowDetails?
 
-    public init(kind: PageKind, ref: Ref? = nil, title: String? = nil, header: PageHeader? = nil, sections: [PageSection], cursor: String? = nil, partial: Bool, generatedAt: Int) {
+    public init(kind: PageKind, ref: Ref? = nil, title: String? = nil, header: PageHeader? = nil, sections: [PageSection], cursor: String? = nil, partial: Bool, generatedAt: Int, catalog: CatalogPageDetails? = nil, show: ShowDetails? = nil) {
         self.kind = kind
         self.ref = ref
         self.title = title
@@ -364,6 +372,8 @@ public struct Page: Codable, Equatable, Sendable {
         self.cursor = cursor
         self.partial = partial
         self.generatedAt = generatedAt
+        self.catalog = catalog
+        self.show = show
     }
 
     enum CodingKeys: String, CodingKey {
@@ -375,5 +385,190 @@ public struct Page: Codable, Equatable, Sendable {
         case cursor
         case partial
         case generatedAt = "generated_at"
+        case catalog
+        case show
+    }
+}
+
+/// Identifiers and recording or release facts used by catalog actions and links. Display order, title and artwork belong to the Card.
+public struct CatalogCardDetails: Codable, Equatable, Sendable {
+    public var id: String?
+    public var source: String?
+    public var artist: String?
+    public var album: String?
+    public var trackId: String?
+    public var itemId: String?
+    public var providerId: String?
+    public var recordType: String?
+    public var attributionUrl: String?
+    public var popularity: Double?
+    public var fans: Double?
+    public var externalIds: [String: JSONValue]?
+    public var recording: [String: JSONValue]?
+    public var recordingAmbiguous: Bool?
+    public var kind: Kind?
+
+    public init(id: String? = nil, source: String? = nil, artist: String? = nil, album: String? = nil, trackId: String? = nil, itemId: String? = nil, providerId: String? = nil, recordType: String? = nil, attributionUrl: String? = nil, popularity: Double? = nil, fans: Double? = nil, externalIds: [String: JSONValue]? = nil, recording: [String: JSONValue]? = nil, recordingAmbiguous: Bool? = nil, kind: Kind? = nil) {
+        self.id = id
+        self.source = source
+        self.artist = artist
+        self.album = album
+        self.trackId = trackId
+        self.itemId = itemId
+        self.providerId = providerId
+        self.recordType = recordType
+        self.attributionUrl = attributionUrl
+        self.popularity = popularity
+        self.fans = fans
+        self.externalIds = externalIds
+        self.recording = recording
+        self.recordingAmbiguous = recordingAmbiguous
+        self.kind = kind
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case source
+        case artist
+        case album
+        case trackId = "track_id"
+        case itemId = "item_id"
+        case providerId = "provider_id"
+        case recordType = "record_type"
+        case attributionUrl = "attribution_url"
+        case popularity
+        case fans
+        case externalIds = "external_ids"
+        case recording
+        case recordingAmbiguous = "recording_ambiguous"
+        case kind
+    }
+
+    public enum Kind: Codable, Equatable, Hashable, Sendable {
+        case track
+        case libraryTrack
+        case album
+        case artist
+        /// A value a newer engine sent that this build does not know.
+        case unknown(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "track": self = .track
+            case "library_track": self = .libraryTrack
+            case "album": self = .album
+            case "artist": self = .artist
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .track: "track"
+            case .libraryTrack: "library_track"
+            case .album: "album"
+            case .artist: "artist"
+            case let .unknown(value): value
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+}
+
+/// Resolution and attribution facts for the entity. Candidate identities may be offered when the name alone was ambiguous.
+public struct CatalogPageDetails: Codable, Equatable, Sendable {
+    public var providerId: String?
+    public var artistProviderId: String?
+    public var recordType: String?
+    public var interpretedAs: String?
+    public var genre: String?
+    public var resolved: Bool?
+    public var inLibrary: Bool?
+    public var reconciliationNeeded: Bool?
+    public var cached: Bool?
+    public var duration: Double?
+    public var fans: Double?
+    public var artists: [String]?
+    public var candidates: [Card]?
+
+    public init(providerId: String? = nil, artistProviderId: String? = nil, recordType: String? = nil, interpretedAs: String? = nil, genre: String? = nil, resolved: Bool? = nil, inLibrary: Bool? = nil, reconciliationNeeded: Bool? = nil, cached: Bool? = nil, duration: Double? = nil, fans: Double? = nil, artists: [String]? = nil, candidates: [Card]? = nil) {
+        self.providerId = providerId
+        self.artistProviderId = artistProviderId
+        self.recordType = recordType
+        self.interpretedAs = interpretedAs
+        self.genre = genre
+        self.resolved = resolved
+        self.inLibrary = inLibrary
+        self.reconciliationNeeded = reconciliationNeeded
+        self.cached = cached
+        self.duration = duration
+        self.fans = fans
+        self.artists = artists
+        self.candidates = candidates
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case providerId = "provider_id"
+        case artistProviderId = "artist_provider_id"
+        case recordType = "record_type"
+        case interpretedAs = "interpreted_as"
+        case genre
+        case resolved
+        case inLibrary = "in_library"
+        case reconciliationNeeded = "reconciliation_needed"
+        case cached
+        case duration
+        case fans
+        case artists
+        case candidates
+    }
+}
+
+/// Feed identity for matching offline copies. The enclosure is retained for clients whose podcast runtime requires it.
+public struct EpisodeDetails: Codable, Equatable, Sendable {
+    public var guid: String?
+    public var enclosure: String?
+    public var published: String?
+
+    public init(guid: String? = nil, enclosure: String? = nil, published: String? = nil) {
+        self.guid = guid
+        self.enclosure = enclosure
+        self.published = published
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case guid
+        case enclosure
+        case published
+    }
+}
+
+/// Feed and subscription identity. changed describes the followed show refresh.
+public struct ShowDetails: Codable, Equatable, Sendable {
+    public var feed: String?
+    public var subscriptionId: String?
+    public var directoryId: String?
+    public var changed: Bool?
+
+    public init(feed: String? = nil, subscriptionId: String? = nil, directoryId: String? = nil, changed: Bool? = nil) {
+        self.feed = feed
+        self.subscriptionId = subscriptionId
+        self.directoryId = directoryId
+        self.changed = changed
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case feed
+        case subscriptionId = "subscription_id"
+        case directoryId = "directory_id"
+        case changed
     }
 }

@@ -47,6 +47,8 @@ def search():
 @require_scope(SCOPE_LIBRARY_READ, allow_trusted_network=True)
 @rate_limit("pages_ref", limit=60, window_sec=60)
 def about(ref: str):
+    if ref in {"catalog_artist", "catalog_album", "show"}:
+        return _answer(lambda: pages.build_named(ref, request.args))
     try:
         parsed = Ref.parse(ref)
     except ValueError:

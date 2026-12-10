@@ -1234,9 +1234,7 @@ export const api = {
     );
     if (!profile.reconciliation_needed || !profile.deezer_id) return profile;
     try {
-      return await request<AlbumProfile>('/api/catalog/album/reconcile', {
-        method: 'POST', body: { deezer_id: profile.deezer_id }, signal, timeoutMs: 15000,
-      });
+      return await api.reconcileAlbum(profile.deezer_id, signal);
     } catch (error) {
       // Read-only clients can browse the same album without acquiring write
       // permission. Failed commits remain visible and can be retried.
@@ -1244,6 +1242,10 @@ export const api = {
       throw error;
     }
   },
+  reconcileAlbum: (id: string, signal?: AbortSignal): Promise<AlbumProfile> =>
+    request<AlbumProfile>('/api/catalog/album/reconcile', {
+      method: 'POST', body: { deezer_id: id }, signal, timeoutMs: 15000,
+    }),
 
   // ── Podcasts ──
   /** `next` when the show's feed goes on past `episodes`: hand it to

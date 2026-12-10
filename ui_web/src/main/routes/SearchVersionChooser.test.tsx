@@ -20,6 +20,7 @@ vi.mock('@solidjs/router', () => ({
   useSearchParams: () => [{}, vi.fn()],
 }));
 vi.mock('../../lib/api', () => ({ api: apiMock }));
+vi.mock('../../lib/contract', () => ({ servesContract: () => false }));
 vi.mock('../../lib/toast', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 // The row's own menus are not under test: one button stands for its save.
 vi.mock('../components/CatalogResultRow', () => ({

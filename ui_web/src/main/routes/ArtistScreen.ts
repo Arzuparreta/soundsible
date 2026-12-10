@@ -1,3 +1,4 @@
+import { artistPage } from '../lib/contentPages';
 import { createCollectionSearch } from '../components/CollectionSearch';
 import { blockedByPodcast, firstPlayable, startDjFromCatalog, startDjFromTracks } from '../lib/djStart';
 import { createEffect, createMemo, createResource, createSignal, on, onCleanup } from 'solid-js';
@@ -40,7 +41,7 @@ export function createArtistScreen() {
     aborter?.abort();
     aborter = new AbortController();
     try {
-      return await api.getArtistProfile(artistName, deezerId, aborter.signal);
+      return await artistPage(artistName, deezerId, aborter.signal);
     } catch (e) {
       if (e instanceof Error && e.name === 'AbortError') return null;
       throw e;

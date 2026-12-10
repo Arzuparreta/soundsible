@@ -1,3 +1,4 @@
+import { searchPage } from '../lib/contentPages';
 import { syncSavedEntities } from '../../lib/savedEntities';
 import { focusRequestedSearch } from '../../lib/searchFocus';
 import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type JSX } from 'solid-js';
@@ -270,8 +271,7 @@ export function createSearchScreen() {
     }
     aborter = new AbortController();
     setLoading(true);
-    api
-      .searchCatalog(query, aborter.signal)
+    searchPage(query, aborter.signal)
       .then((res) => {
         if (current !== requestId) return;
         const items = res.items ?? [];

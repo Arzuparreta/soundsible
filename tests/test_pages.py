@@ -202,7 +202,7 @@ def test_the_artist_page_comes_from_the_catalog_profile(client, monkeypatch):
     assert page["kind"] == "catalog_artist" and page["ref"] == str(ref) and page["title"] == "Queen"
     assert [section["id"] for section in page["sections"]] == ["top_tracks", "albums", "related"]
     top = next(section for section in page["sections"] if section["id"] == "top_tracks")
-    assert len(top["cards"]) == 10 and top["total"] == 12 and top["cards"][0]["index"] == 1
+    assert len(top["cards"]) == 12 and top["cards"][0]["index"] == 1
     assert _cards(page, "albums")[0]["date"] == "1975-11-21"
     assert main_refs.catalog_album(Ref.parse(_cards(page, "albums")[0]["ref"]).id)["artist_provider_id"] == "1"
     assert main_refs.catalog_artist(Ref.parse(_cards(page, "related")[0]["ref"]).id)["name"] == "Bowie"
@@ -257,10 +257,10 @@ def _feed(monkeypatch, next_after=None):
     from shared.main.podcast_rss import FeedPage
 
     read = []
-    monkeypatch.setattr("shared.main.pages.podcasts.assert_safe_http_url", lambda url: None)
-    monkeypatch.setattr("shared.main.pages.podcasts.fetch_feed_body",
+    monkeypatch.setattr("shared.main.podcast_episodes.assert_safe_http_url", lambda url: None)
+    monkeypatch.setattr("shared.main.podcast_episodes.fetch_feed_body",
                         lambda url, after=0: read.append((url, after)) or FeedPage(b"<rss/>", next_after))
-    monkeypatch.setattr("shared.main.pages.podcasts.parse_feed", lambda xml, url: (
+    monkeypatch.setattr("shared.main.podcast_episodes.parse_feed", lambda xml, url: (
         {"title": "The Show", "author": "Host", "image_url": "https://img.example/show.jpg"},
         [{"guid": "g1", "title": "Episode 1", "published": "2026-12-01T10:00:00+00:00",
           "enclosure_url": "https://cdn.example/e1.mp3", "duration_sec": 1800, "image": ""}]))
