@@ -1,0 +1,73 @@
+#!/usr/bin/env node
+import { readFile, writeFile } from 'node:fs/promises';
+
+// Keys used by native controls or emitted by the station's content pages.
+const catalogues = {
+  shell: {
+    directory: '../ui_web/src/lib/i18n/shell/',
+    keys: ['common.loadFailed', 'common.retry', 'nav.home', 'nav.library'],
+  },
+  main: {
+    directory: '../ui_web/src/main/i18n/',
+    keys: [
+      'album.moreBy',
+      'artist.albums',
+      'artist.latestRelease',
+      'artist.related',
+      'artist.singlesEps',
+      'artist.topTracks',
+      'library.albumSort.newest',
+      'library.playlists',
+      'podcasts.yourShows',
+      'search.tabAlbums',
+      'search.tabArtists',
+      'search.tabSongs',
+      'search.topResultSection',
+    ],
+  },
+};
+
+const locales = { en: 'en', es: 'es', fr: 'fr', zh: 'zh-Hans' };
+const strings = {};
+const placeholder = /\{([a-zA-Z][a-zA-Z0-9_]*)\}/g;
+const names = (value) => [...new Set([...value.matchAll(placeholder)].map((match) => match[1]))].sort();
+
+for (const [catalogue, { directory, keys }] of Object.entries(catalogues)) {
+  const dictionaries = await Promise.all(Object.keys(locales).map(async (code) => {
+    const module = await import(new URL(`${directory}${code}.ts`, import.meta.url));
+    return [code, module[code]];
+  }));
+  for (const key of keys) {
+    let parameters;
+    const localizations = {};
+    for (const [code, dictionary] of dictionaries) {
+      const value = key.split('.').reduce((entry, component) => entry?.[component], dictionary);
+      if (typeof value !== 'string') throw new Error(`${code}: missing ${catalogue}.${key}`);
+      parameters ??= names(value);
+      if (names(value).join(',') !== parameters.join(',')) {
+        throw new Error(`${code}: different placeholders for ${catalogue}.${key}`);
+      }
+      localizations[locales[code]] = {
+        stringUnit: {
+          state: 'translated',
+          value: value.replace(placeholder, (_, name) => `%${parameters.indexOf(name) + 1}$@`),
+        },
+      };
+    }
+    strings[`${catalogue}.${key}`] = { extractionState: 'manual', localizations };
+  }
+}
+
+const path = new URL('../ios/App/Resources/Station.xcstrings', import.meta.url);
+const expected = JSON.stringify({ sourceLanguage: 'en', strings, version: '1.0' }, null, 2) + '\n';
+if (process.argv[2] === '--write') {
+  await writeFile(path, expected);
+} else if (process.argv[2] === '--check') {
+  if (await readFile(path, 'utf8') !== expected) {
+    console.error('Station.xcstrings is stale. Run node scripts/ios_strings.mjs --write.');
+    process.exitCode = 1;
+  }
+} else {
+  console.error('Usage: node scripts/ios_strings.mjs --check|--write');
+  process.exitCode = 2;
+}

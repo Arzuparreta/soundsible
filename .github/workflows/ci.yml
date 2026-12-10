@@ -190,7 +190,11 @@ jobs:
               - 'ui_web/src/boot/**'
             ios:
               - *ci
+              - '.nvmrc'
               - 'ios/**'
+              - 'scripts/ios_strings.mjs'
+              - 'ui_web/src/lib/i18n/shell/**'
+              - 'ui_web/src/main/i18n/**'
               - '.github/workflows/ios-build.yml'
       - id: scope
         env:

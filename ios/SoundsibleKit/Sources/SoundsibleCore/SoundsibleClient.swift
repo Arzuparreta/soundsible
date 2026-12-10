@@ -15,6 +15,7 @@ public actor SoundsibleClient {
     private let tokenStore: TokenStore
     private let decoder: JSONDecoder
     private let encoder: JSONEncoder
+    private var mediaCredential: (ServerConnection, Task<MediaAccess, Error>)?
 
     public init(transport: HTTPTransport, tokenStore: TokenStore) {
         self.transport = transport
@@ -46,6 +47,74 @@ public actor SoundsibleClient {
         default:
             throw SoundsibleError.decoding("Unrecognized contract compatibility response.")
         }
+    }
+
+    public func mediaAccess() async throws -> MediaAccess {
+        guard let connection else { throw SoundsibleError.notConfigured }
+        if let (station, task) = mediaCredential, station == connection {
+            return try await task.value
+        }
+        let task = Task {
+            let (data, _) = try await perform("POST", "/api/v1/session/media-key", body: nil, using: connection)
+            let response = try decode(MediaKeyResponse.self, from: data)
+            return MediaAccess(baseURL: connection.baseURL, key: response.key)
+        }
+        mediaCredential = (connection, task)
+        do {
+            return try await task.value
+        } catch {
+            if mediaCredential?.0 == connection { mediaCredential = nil }
+            throw error
+        }
+    }
+
+    public func homePage() async throws -> Page {
+        try await get("/api/v1/pages/home")
+    }
+
+    public func searchPage(_ query: String) async throws -> Page {
+        try await page(path: "/api/v1/pages/search", query: URLQueryItem(name: "q", value: query))
+    }
+
+    public func page(ref: Ref, cursor: String? = nil) async throws -> Page {
+        guard let encoded = ref.addingPercentEncoding(withAllowedCharacters: .soundsibleRefSegment) else {
+            throw SoundsibleError.transport("Could not encode the content reference.")
+        }
+        return try await page(
+            path: "/api/v1/pages/\(encoded)",
+            query: cursor.map { URLQueryItem(name: "cursor", value: $0) }
+        )
+    }
+
+    private func page(path: String, query: URLQueryItem?) async throws -> Page {
+        var target = URLComponents()
+        target.percentEncodedPath = path
+        if let query {
+            target.queryItems = [query]
+            // Flask parses query parameters as form data, where a bare plus is a space.
+            target.percentEncodedQuery = target.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        }
+        guard let targetPath = target.string else {
+            throw SoundsibleError.transport("Could not build the page URL.")
+        }
+        return try await get(targetPath)
+    }
+
+    public func sendCommand(
+        _ verb: CommandVerb,
+        _ body: CommandRequest,
+        idempotencyKey: UUID = UUID()
+    ) async throws -> CommandResult {
+        if case .unknown = verb {
+            throw SoundsibleError.transport("This command is unavailable in this app.")
+        }
+        let (data, _) = try await perform(
+            "POST",
+            "/api/v1/commands/\(verb.rawValue)",
+            body: try encoder.encode(body),
+            idempotencyKey: idempotencyKey
+        )
+        return try decode(CommandResult.self, from: data)
     }
 
     // MARK: - Browse
@@ -185,9 +254,11 @@ public actor SoundsibleClient {
     private func perform(
         _ method: String,
         _ path: String,
-        body: Data?
+        body: Data?,
+        idempotencyKey: UUID? = nil,
+        using station: ServerConnection? = nil
     ) async throws -> (Data, HTTPURLResponse) {
-        guard let connection = tokenStore.load() else {
+        guard let connection = station ?? tokenStore.load() else {
             throw SoundsibleError.notConfigured
         }
         guard let url = connection.resolve(path) else {
@@ -202,6 +273,9 @@ public actor SoundsibleClient {
         request.setValue("Bearer \(connection.token)", forHTTPHeaderField: "Authorization")
         if path == "/api/session" || path.hasPrefix("/api/v1/") {
             request.setValue(String(Self.contractMajor), forHTTPHeaderField: "X-Soundsible-Contract")
+        }
+        if let idempotencyKey {
+            request.setValue(idempotencyKey.uuidString, forHTTPHeaderField: "Idempotency-Key")
         }
 
         let (data, response) = try await transport.send(request)
@@ -232,6 +306,10 @@ public actor SoundsibleClient {
 }
 
 extension CharacterSet {
+    static let soundsibleRefSegment = CharacterSet(
+        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:"
+    )
+
     /// Path characters the engine's `<path:item_id>` converter accepts, minus the
     /// ones that would change which route matches.
     static let soundsiblePathSegment: CharacterSet = {

@@ -59,6 +59,13 @@ struct BrowseView: View {
         .navigationBarTitleDisplayMode(itemID == nil ? .large : .inline)
         .toolbar {
             if itemID == nil {
+                if model.stationSession?.capabilities(implemented: [.search]).contains(.search) == true {
+                    ToolbarItem(placement: .topBarLeading) {
+                        NavigationLink(value: ContentPageScreen.Destination.search) {
+                            Label("Search", systemImage: "magnifyingglass")
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
                         SettingsView()

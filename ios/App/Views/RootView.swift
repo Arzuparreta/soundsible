@@ -18,6 +18,9 @@ struct RootView: View {
             ZStack(alignment: .bottom) {
                 NavigationStack {
                     BrowseView(itemID: nil, title: connection.label)
+                        .navigationDestination(for: ContentPageScreen.Destination.self) {
+                            ContentPageScreen(destination: $0)
+                        }
                 }
                 if player.current != nil {
                     MiniPlayerBar { showNowPlaying = true }

@@ -1,8 +1,10 @@
 import AVFoundation
 import Foundation
 import os
+import SoundsibleContract
 import SoundsibleCore
 import SwiftUI
+import UIKit
 
 /// Everything that has an opinion about what is sounding, in one place.
 ///
@@ -43,6 +45,8 @@ final class PlayerModel {
     private var connection: ServerConnection?
     private var client: SoundsibleClient?
     private var streamLoader: StreamAssetLoader?
+    private var mediaAccess: MediaAccess?
+    private var pendingPagePlayback: UUID?
     private var artwork: ArtworkLoader?
     private let loaderQueue = DispatchQueue(label: "com.soundsible.player.stream-loader")
     /// Set when an interruption paused us, so we only auto-resume something we
@@ -65,6 +69,7 @@ final class PlayerModel {
     func attach(connection: ServerConnection, client: SoundsibleClient) {
         self.connection = connection
         self.client = client
+        mediaAccess = nil
         self.streamLoader = StreamAssetLoader(token: connection.token)
         self.artwork = ArtworkLoader(token: connection.token)
         announceDevice()
@@ -87,6 +92,7 @@ final class PlayerModel {
         connection = nil
         client = nil
         streamLoader = nil
+        mediaAccess = nil
         artwork = nil
     }
 
@@ -95,12 +101,35 @@ final class PlayerModel {
     /// Play a list from a given position in it, the first track from
     /// `positionSec`.
     func play(items: [CarItem], startingAt index: Int, from positionSec: Double = 0) {
+        pendingPagePlayback = nil
         guard items.indices.contains(index), items[index].isPlayable else { return }
         // Resolve the selected occurrence by position, even when a playlist
         // contains the same musical item more than once.
         let playableIndex = items.prefix(index).filter(\.isPlayable).count
         queue = PlayQueue(items: items, startIndex: playableIndex, repeatMode: queue.repeatMode)
         startCurrent(fade: false, from: positionSec)
+    }
+
+    func play(cards: [Card], startingAt index: Int) async throws {
+        guard cards.indices.contains(index), cards[index].playbackItem != nil, let client else { return }
+        let intent = UUID()
+        pendingPagePlayback = intent
+        defer { if pendingPagePlayback == intent { pendingPagePlayback = nil } }
+        let items = cards.compactMap(\.playbackItem)
+        let occurrence = cards[..<index].count { $0.playable != nil }
+        if items[occurrence...].contains(where: { !offline.isAvailableOffline($0) }) {
+            let access = try await client.mediaAccess()
+            guard !Task.isCancelled, pendingPagePlayback == intent else { return }
+            mediaAccess = access
+        }
+        play(items: items, startingAt: occurrence)
+    }
+
+    func contentArtwork(_ path: MediaPath?) async -> UIImage? {
+        guard let path, let connection,
+              let url = MediaAccess.stationURL(for: path, baseURL: connection.baseURL)
+        else { return nil }
+        return await artwork?.image(at: url)
     }
 
     func toggle() {
@@ -134,6 +163,7 @@ final class PlayerModel {
     }
 
     func stop() {
+        pendingPagePlayback = nil
         decks.stop()
         pendingCrossfade = nil
         isCrossfading = false
@@ -224,8 +254,12 @@ final class PlayerModel {
             log.info("\(item.id, privacy: .public) plays from its download")
             return AVURLAsset(url: local)
         }
-        guard let path = item.streamURL,
-              let connection,
+        guard let path = item.streamURL else { return nil }
+        if path.hasPrefix(MediaAccess.prefix) {
+            guard let url = mediaAccess?.url(for: path) else { return nil }
+            return AVURLAsset(url: url)
+        }
+        guard let connection,
               let url = connection.resolve(path),
               let streamLoader
         else { return nil }
@@ -346,7 +380,7 @@ final class PlayerModel {
         }
         decks.onCrossfadeFailed = { [weak self] error in
             guard let self else { return }
-            let detail = error?.localizedDescription ?? "incoming deck did not become playable"
+            let detail = error.map { Self.playbackFailureCode($0) } ?? "incoming deck did not become playable"
             self.log.error("Crossfade preparation failed: \(detail, privacy: .public)")
             self.pendingCrossfade = nil
             self.isCrossfading = false
@@ -363,14 +397,19 @@ final class PlayerModel {
         }
         decks.onPlaybackFailed = { [weak self] error in
             guard let self else { return }
-            let detail = error?.localizedDescription ?? "no reason given"
+            let detail = error.map { Self.playbackFailureCode($0) } ?? "no reason given"
             self.log.error("Playback of \(self.current?.id ?? "?", privacy: .public) failed: \(detail, privacy: .public)")
-            self.playbackError = error?.localizedDescription ?? "This track could not be played."
+            self.playbackError = "This track could not be played."
             self.pause()
         }
     }
 
     private var isCrossfading = false
+
+    private static func playbackFailureCode(_ error: Error) -> String {
+        let error = error as NSError
+        return "\(error.domain) (\(error.code))"
+    }
 
     private func beginCrossfadeToNext() {
         guard !isCrossfading, let upNext = queue.upNext, let asset = asset(for: upNext) else {
