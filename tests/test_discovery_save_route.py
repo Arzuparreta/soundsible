@@ -458,7 +458,7 @@ def test_music_plan_returns_server_ordered_playable_radio_items(tmp_path):
     with (
         patch.object(_music_candidates, "engine_api", return_value=mock_api),
         patch.object(
-            _auto_mode,
+            _disc_feed,
             "_build_discovery_feed_body",
             side_effect=RuntimeError("discovery unavailable"),
         ),
@@ -1752,7 +1752,7 @@ def test_generated_plan_keeps_resolution_provenance_on_the_wire(tmp_path):
     with (
         patch.object(_music_candidates, "engine_api", return_value=api),
         patch("shared.catalog_resolution.resolve_candidates", return_value=(best, [best])),
-        patch.object(_auto_mode, "_build_discovery_feed_body", return_value={"items": []}),
+        patch.object(_disc_feed, "_build_discovery_feed_body", return_value={"items": []}),
     ):
         response = _make_app().test_client().post("/api/discovery/music/plan", json={
             "intent": "autoplay", "seed": {"youtube_id": seed, "title": "Seed", "artist": "Listener"},
