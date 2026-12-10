@@ -46,7 +46,7 @@ All measurements below were taken on `main` at `1dbe024d`.
 | I7 | iOS strings generated from the shell dictionaries | done 2026-12-10 — `scripts/ios_strings.mjs` exports the shell labels and station Page messages used by iOS to `Station.xcstrings`; iOS CI checks the generated file and placeholder signatures. |
 | I8 | iOS design tokens generated; primitives named as on the web | implemented 2026-12-10 — shared palettes and density in Swift, shared PageView, MediaRow and MediaCard roles, accent vectors, artwork downsampling. Apple SDK build and device validation are pending. |
 | I9 | iOS native surfaces backlog, each mapped to a channel | done 2026-12-10 — [native surfaces backlog](#native-ios-surfaces-backlog) records ownership, channel and remaining evidence. |
-| W1 | Web routes split into a screen model and a view | proposed |
+| W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | proposed |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
 | W4 | Design tokens from one JSON source; `tokens.css` base layer generated | done 2026-12-09 — `shared/contracts/design/tokens.json` (100 tokens), `scripts/design_tokens.py` (`--write` / `--check`, cycle detection, `resolve`), `ui_web/src/styles/generated/baseTokens.css`, `shared/contracts/design/accent_vectors.json`, `tests/test_design_tokens.py`; see [contract](CONTRACT.md#design-tokens) |
@@ -817,6 +817,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-10 | I6 | Keep Socket.IO in the app target so Linux Core tests have no Apple SDK or socket dependency. Register only commands the native player can apply and publish with the sequence of the registered instance. | The target can report a revision for an applied transport command. Session import, DJ and system volume remain outside the iOS registration. |
 | 2026-12-10 | E7, I1 | Read iOS collections from a persisted Sync document. Retain the old browse cache only as an offline migration source and normalize playback through Media. | Previously downloaded files remain reachable during upgrade. A playlist opened from Home uses its stable Ref. The custom AVAsset resource loader is retired. |
 | 2026-12-10 | I8 | Emit theme palettes, density and shared metrics into the Swift design module. System text size selects density and SwiftUI owns system chrome. Quantized sRGB ramp derivation uses the same vectors as web. | The platform uses the shared accent contrast envelope while artwork decoding and sampling stay with the native loader. |
+| 2026-12-10 | W1 | Introduce a non-JSX screen model beside each of the four routes. Return live accessors, resources and intents. Keep menu presentation and DOM references owned by the view, exposing attachment through an intent where an existing model effect needs the search field. | Existing components retain their controls and reactive owner. The next slice can change the models' data sources without replacing their markup. |
 
 ## Findings outside the plan
 
@@ -846,6 +847,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-10 | I4 added native Radio over Commands and Media, with occurrence-based queue lanes. The Swift suite passed 79 tests. |
 | 2026-12-10 | I5 and A2 exercised shared queue cases in Swift, Vitest and Kotlin/JUnit. |
 | 2026-12-10 | I6 added remote transport and state acknowledgements. iOS collection navigation moved to Sync and playback uses the Media channel. I8 added generated native tokens and accent vectors. I9 and X2 captured native backlog and device evidence. |
+| 2026-12-10 | W1 separated the four web views from their screen models. The web typecheck and full Vitest suite passed. |
 
 ## Sources
 
