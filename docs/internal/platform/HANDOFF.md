@@ -39,11 +39,11 @@ All measurements below were taken on `main` at `1dbe024d`.
 | E10 | Base modules moved into context packages, move-only pull requests (Q9) | proposed — after E1 |
 | I1 | iOS package split: contract (generated), core (runtime), design (primitives), app | done 2026-12-10 — `SoundsibleContract`, `SoundsibleCore` and `SoundsibleDesign` are SwiftPM products; the app reads the station handshake and shows the update required by its verdict. Swift 6.3 on Linux passes 73 tests with warnings treated as errors; the Apple SDK build remains part of final verification. |
 | I2 | iOS search on Pages + Media | implemented 2026-12-10 — debounced native search renders station sections and opens the same catalog artist and album Pages. The player opens stable Media URLs with the device media key. Apple SDK build and runtime acceptance are pending. |
-| I3 | iOS podcasts on Pages + Media | proposed |
+| I3 | iOS podcasts on Pages + Media | implemented 2026-12-10 — Home opens followed shows, the show loads episode pages with their cursor, and the episode plays through Media. Follow, unfollow and station downloads use typed Commands. Apple SDK build and runtime acceptance are pending. |
 | I4 | iOS Radio on Commands (`POST /api/discovery/music/plan`) + a generated lane in the iOS program | proposed |
 | I5 | Program conformance vectors; Swift implementation passes them | proposed |
 | I6 | iOS as a remote-control target ([contract](../remote/CONTRACT.md)) | proposed |
-| I7 | iOS strings generated from the shell dictionaries | in progress — the checked string catalogue exports shared shell labels and the message keys used by station Pages from the web dictionaries. |
+| I7 | iOS strings generated from the shell dictionaries | done 2026-12-10 — `scripts/ios_strings.mjs` exports the shell labels and station Page messages used by iOS to `Station.xcstrings`; iOS CI checks the generated file and placeholder signatures. |
 | I8 | iOS design tokens generated; primitives named as on the web | proposed |
 | I9 | iOS native surfaces backlog, each mapped to a channel | proposed |
 | W1 | Web routes split into a screen model and a view | proposed |
@@ -795,6 +795,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-09 | W3 | Every `pages.SectionLayout` (with unknown layouts falling back to `rows`) and all 16 `pages.Action` verbs are mapped once in `DESIGN_SYSTEM.md` across primary taps, `ActionBar`, `HoldingButton`, overflow/context menus, swipe actions, capability gates and device vs `POST /api/v1/commands/<verb>`. | Gives I1–I9 and W2 one concrete rendering contract before building `SoundsibleDesign` or migrating web routes. |
 | 2026-12-10 | I1 | Keep `ios/SoundsibleKit` as the package directory and name its three products for their roles. Read the handshake on connect and retry; keep the cached collection reachable if the station is offline or needs an update. | Existing SwiftPM CI and XcodeGen package paths still apply. The app can show a compatibility verdict without making offline playback depend on a network call. |
 | 2026-12-10 | I2, I7 | Look up a Page Message by its catalogue and key. Export those product keys alongside the shared shell keys in the Apple string catalogue. Obtain the media key only for playback, coalescing concurrent requests for the paired station. | Search results, entity Pages and playback use the same engine composition and references. The string check covers all four web locales and checks placeholders across them. |
+| 2026-12-10 | I3 | Put Home and Search on their own native tabs alongside Library. Followed shows come from Home; podcast episode pagination and controls belong to the show Page. Put the mini player in the system tab accessory. | The existing library remains reachable offline. The show controls use the station's declared actions, scopes and capabilities. |
 
 ## Findings outside the plan
 
@@ -820,6 +821,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-09 | Engine contract slices E1–E9 and X1 landed on `platform/contract-rework`. W4 (design tokens base layer + accent vectors) and W3 (platform-neutral primitive catalog + Web ↔ SwiftUI mapping) completed. |
 | 2026-12-10 | I1 split the iOS package products and connected the station handshake to the app. |
 | 2026-12-10 | I2 added native search and catalog Pages over Media. Added the string catalogue generator and verified 76 Swift tests, including the Page and Media client. |
+| 2026-12-10 | I3 connected Home, show Pages and podcast Commands to the native tab shell. The Swift suite passed 77 tests. |
 
 ## Sources
 

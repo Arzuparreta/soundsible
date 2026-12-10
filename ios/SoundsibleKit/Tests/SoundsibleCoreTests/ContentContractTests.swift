@@ -73,4 +73,20 @@ final class ContentContractTests: XCTestCase {
         XCTAssertEqual(page.sections.first?.cards.map(\.ref), ["episode:first", "episode:second"])
         XCTAssertNil(page.cursor)
     }
+
+    func testPodcastCommandNamesTheShowAndKeepsTheIdempotencyKey() async throws {
+        let transport = StubTransport(json: #"{"verb":"subscribe","ref":"show:feed","status":"done"}"#)
+        let key = UUID()
+
+        let result = try await client(transport).sendCommand(
+            .subscribe, CommandRequest(ref: "show:feed"), idempotencyKey: key
+        )
+
+        XCTAssertEqual(result.status, .done)
+        XCTAssertEqual(transport.requests.first?.url?.path, "/api/v1/commands/subscribe")
+        XCTAssertEqual(transport.requests.first?.httpMethod, "POST")
+        XCTAssertEqual(transport.requests.first?.value(forHTTPHeaderField: "Idempotency-Key"), key.uuidString)
+        let data = try XCTUnwrap(transport.requests.first?.httpBody)
+        XCTAssertEqual(try JSONDecoder().decode(CommandRequest.self, from: data).ref, "show:feed")
+    }
 }

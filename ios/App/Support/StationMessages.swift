@@ -10,4 +10,8 @@ nonisolated enum StationMessages {
             result.replacingOccurrences(of: "%\(param.offset + 1)$@", with: param.element.value)
         }
     }
+
+    static func shell(_ key: String) -> String {
+        Bundle.main.localizedString(forKey: "shell.\(key)", value: nil, table: "Station")
+    }
 }

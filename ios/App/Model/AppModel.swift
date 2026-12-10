@@ -1,4 +1,5 @@
 import Foundation
+import SoundsibleContract
 import SoundsibleCore
 import SwiftUI
 
@@ -20,6 +21,15 @@ final class AppModel {
     let client: SoundsibleClient
     let offline: OfflineStore
     let player: PlayerModel
+
+    var capabilities: Set<Capability> {
+        stationSession?.capabilities(implemented: [.search, .podcasts, .downloads]) ?? []
+    }
+
+    var canWriteLibrary: Bool {
+        guard case let .compatible(session) = stationSession else { return false }
+        return session.account?.scopes.contains("library:write") == true
+    }
     /// The last browse tree the engine sent, for when it cannot be reached.
     let browseCache = BrowseCache(
         directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
