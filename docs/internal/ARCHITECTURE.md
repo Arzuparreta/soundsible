@@ -21,12 +21,16 @@ The **Station** UI is a responsive SolidJS application under `ui_web/`, served b
 | `run.py` | Universal entry: venv bootstrap, then the **TUI** menu, the server **`--daemon`** (also what systemd runs), or desktop **`--desktop-engine`**. |
 | `soundsible_engine.py` | Standalone desktop engine entrypoint that wraps `run.py --desktop-engine`. |
 | `shared/` | Cross-cutting code: Flask API app (`shared/api/`), models, config paths, security helpers, SQLite access, job orchestration, audio files (`shared/media/audio_files.py`) and the download pipeline (`shared/downloader/`: yt-dlp, FFmpeg, the download pool and cloud sync). |
-| `shared/main/` | **Soundsible** product package: its routes (`shared/main/routes/`), Auto DJ (`shared/main/dj/`), discovery, podcasts, lyrics, OpenSubsonic, migration and the relay. Registers itself with `shared.components` (`shared/main/__init__.py`); the base reaches it only through `shared.components.register_products` and the handlers it installs in `shared/product_hooks.py`. |
+| `shared/identity/`, `shared/presence/`, `shared/media/`, `shared/acquisition/`, `shared/collection/` | Engine contexts for account access, device and playback state, audio and artwork, intake, and collection identity. HTTP and Socket.IO adapters call the context services. `tests/test_layering.py` checks the import boundaries. |
+| `shared/main/` | **Soundsible** product package. `catalog`, `listening`, `podcasts`, `live` and `collection` hold its services. `pages` composes content and `commands.py` handles actions through those services. The product also owns Auto DJ (`dj`), lyrics, OpenSubsonic, migration and the relay. The base reaches the product through registration and the handlers it installs in `shared/product_hooks.py`. |
 | `shared/classic/` | **Soundsible Classic** product package, registered the same way. `tests/test_package_boundaries.py` checks that the base imports neither product (two recorded exceptions) and that the products do not import each other. |
 | `player/` | Library manager, queue, favourites, cache — **core playback and library** logic used by the API. |
 | `ui_web/` | SolidJS + TypeScript Station frontend and Vite build. `ui_web/public/web-apps.json` lists the web apps (`/player/`, `/classic/`, `/tv/`). `src/main/` is Soundsible (including **Discover**), `src/classic/` Classic, `src/tv/` TV; `shell/`, `design/`, `stores/`, `lib/`, `types/`, `styles/` and `boot/` are shared, checked by `src/architecture.test.ts`. |
 | `launcher_web/` | Small Flask app for the launcher pages and “launch/stop ecosystem” API. |
 | `setup_tool/` | Storage providers (local folder, Cloudflare R2, Backblaze B2), scanning and uploads used by library and sync paths. |
+
+See the [engine contract](platform/CONTRACT.md) for the routes, generated types
+and the compatibility window shared by the clients.
 
 ### 3. Process and network view
 

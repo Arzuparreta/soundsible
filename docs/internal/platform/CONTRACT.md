@@ -32,8 +32,8 @@ documents and assets) and `subsonic` (the OpenSubsonic protocol under `/rest`).
 ## Contract majors
 
 - **v0** is every `public` route outside a versioned prefix: the routes the
-  APKs released before the handshake reach. A request with no contract major is
-  a v0 request.
+  APKs released before the handshake reach. An unversioned path without a
+  contract header uses major 0.
 - **v1** and later live under `/api/v<major>/`.
 - Within a major only additive changes are allowed: new optional fields, page
   kinds, section layouts, commands, capabilities. Clients ignore what they do
@@ -41,8 +41,9 @@ documents and assets) and `subsonic` (the OpenSubsonic protocol under `/rest`).
 - The engine serves the current and the previous major. A new major is cut only
   when the owner decides; it groups every incompatible change pending at that
   moment. The release that stops serving a major carries `impact:major`.
-- Compatibility code lives only in the engine: one adapter from the previous
-  major to the current services. Apps carry none, and each app speaks one major.
+- The engine adapts previous-major routes to its services. During the v0
+  transition, the packaged Android bundle and Auto keep their existing v0
+  transport for stations that predate the v1 channels.
 - Agents never start a new major on their own: they make the change additive or
   propose the major to the owner.
 
@@ -63,7 +64,9 @@ client reads it when it connects.
   failing screen by screen.
 - Any other route that receives a major the engine does not serve answers
   `400 {code: "contract_unsupported", verdict, served}`; an unreadable header
-  answers `400 {code: "contract_invalid"}`.
+  answers `400 {code: "contract_invalid"}`. Without a header, a versioned
+  path supplies its own major, including Media URLs opened by native players.
+  When both are present and disagree, the route answers `400 contract_mismatch`.
 - `account` (with its `scopes`), `products` and `capabilities` describe the
   caller. Before sign-in on an engine that requires it they are `null`, `[]`
   and `[]`.
@@ -122,6 +125,7 @@ definition with `{"$ref": "<namespace>.schema.json#/$defs/<Definition>"}`.
 | Loading, cross-file references, the validator | `scripts/contract/schema.py` |
 | TypeScript emitter (`ui_web/src/lib/generated/<namespace>Contract.ts`) | `scripts/contract/typescript.py` |
 | Swift emitter (`ios/SoundsibleKit/Sources/SoundsibleContract/<Namespace>Contract.swift`) | `scripts/contract/swift.py` |
+| Kotlin readers (`android/app/src/main/java/com/soundsible/android/contract/<Namespace>Contract.kt`) | `scripts/contract/kotlin.py` |
 | Which namespaces reach which language | `TARGETS` in `scripts/api_contract.py` |
 
 `python scripts/api_contract.py --write` regenerates everything; `--check`
@@ -145,7 +149,7 @@ wiring a new schema into the engine's tests.
 Every channel names a thing by its Ref, `"<kind>:<id>"` (`shared/refs.py`).
 Clients store, compare and send Refs back; they never take one apart.
 
-- **Kinds.** The base declares `item`, `album`, `artist`, `playlist`, `show`,
+- **Kinds.** The base declares `item`, `file`, `album`, `artist`, `playlist`, `show`,
   `episode`, `catalog_track`, `catalog_album`, `catalog_artist`, `station`
   (`catalog_track` is a recording outside the collection, such as a Radio
   preview). A product adds its
@@ -160,6 +164,10 @@ Clients store, compare and send Refs back; they never take one apart.
   podcast enclosure, a remote picture) is also signed with the station's key
   (`shared/identity/signing.py`, `media_paths.signed_id`), so a client cannot make the
   engine fetch a URL of its choosing.
+- **Storage identities.** An `item` identifies a recording in an account's
+  collection. A `file` identifies exact bytes and is used for file-specific
+  search results and playback history. `shared/collection/refs.py` escapes
+  historical IDs at the boundary, leaving saved IDs and v0 responses intact.
 - **Playlists.** A playlist's id is stored in the library settings,
   `settings.playlist_ids` (name → id), beside `playlist_order` and
   `playlist_covers`. It is assigned when the playlist is created, moves with a
@@ -174,8 +182,8 @@ Bytes and artwork for a Ref, resolved when the URL is opened
 
 | Path | Answers |
 | --- | --- |
-| `GET /api/v1/media/<ref>` | audio, with `Range`: `item` (the downloaded file, or the saved song's preview when it is not downloaded), `catalog_track` (a preview, or a described recording matched to one when opened), `episode` (the enclosure, streamed through the engine) |
-| `GET /api/v1/media/<ref>/artwork` | the picture the engine holds for `item`, `album`, `playlist`, `catalog_track` |
+| `GET /api/v1/media/<ref>` | audio, with `Range`: `item` (the account's file or saved preview), `file` (the exact file), `catalog_track` (a preview or described recording), `episode` (the enclosure, streamed through the engine) |
+| `GET /api/v1/media/<ref>/artwork` | the picture the engine holds for `item`, `file`, `album`, `playlist`, `catalog_track` |
 | `GET /api/v1/media/image/<id>` | a remote picture the engine signed (`media_paths.image_path`), fetched, sized (`?size=`, `?fit=`) and cached |
 
 The path for a Ref never changes and never expires; what it resolves to is
@@ -234,6 +242,7 @@ are native.
 | `GET /api/v1/pages/home` | `home`: the songs added last, the playlists, the shows followed |
 | `GET /api/v1/pages/search?q=` | `search`: the catalog search's top result and sections; under two characters, no sections |
 | `GET /api/v1/pages/<ref>` | the page about a Ref: `catalog_artist`, `catalog_album`, `show` (`?cursor=` for the next part of a long feed) |
+| `GET /api/v1/pages/catalog_artist`, `catalog_album`, `show` | compatibility reads for links that already carry a name, provider ID, feed URL or subscription ID |
 
 A Page is a title, an optional header and Sections of Cards:
 
@@ -244,7 +253,9 @@ A Page is a title, an optional header and Sections of Cards:
 - **Card**: a Ref, a title and subtitle (data, such as a song and its
   artist), `artwork` and `playable.media` as media paths, a `date` for the
   client to format, an `index` (a track number), `badges`, and the `actions`
-  that apply to its Ref.
+  that apply to its Ref. Collection playables include `item_id` for locating an
+  existing local copy. Catalog details preserve source attribution and evidence
+  used by the existing search and acquisition controls.
 - **Messages, not text.** A section's `title` and `note` are Messages:
   `{catalogue, key, params}`, a key in the client's own dictionary (`shell`
   for the base, `main` for Soundsible) with `{name}` placeholders. The engine
@@ -257,12 +268,17 @@ A Page is a title, an optional header and Sections of Cards:
   what the others gave.
 
 Which Ref a card carries: a song the account holds is its collection item
-(`item:<item_id>`); a song the catalog lists is a `catalog_track`, either a
+(`item`); a song the catalog lists is a `catalog_track`, either a
 preview's video id or the recording's description (title, artist, duration,
 identifiers), matched to audio when its media path is opened; artists and
 albums are `catalog_artist` and `catalog_album`, packing the name and the
 provider id when there is one (`shared/main/refs.py`); a show and an episode
 are signed feed and enclosure URLs.
+
+A Page skips a card whose identity exceeds the path budget. Podcast episode
+rows beyond that budget still carry feed metadata for existing players, with
+no Media URL or action on the v1 Card. Remote pictures beyond the budget use
+the client's artwork placeholder.
 
 Builders live in `shared/pages/` (the model and the registry) and each
 product's `pages/` package (Soundsible: `shared/main/pages/`). They call
@@ -285,10 +301,10 @@ GET /api/v1/sync?cursor=<cursor> (or If-None-Match: W/"<cursor>")
 
 | Field | Holds |
 | --- | --- |
-| `items` | every item the account holds, saves or keeps in a playlist, newest first; each with its `ref` (`item:<item_id>`), the Ref the media channel plays |
-| `files` | the library's files, in library order |
+| `items` | every item the account holds, saves or keeps in a playlist, newest first, with its item Ref |
+| `files` | the library's files, in library order, with an item Ref and an exact `file_ref` |
 | `saved` | the saved songs, their identity keys and the favourite mark |
-| `playlists` | `{ref, name, items}` in the account's order; `items` are `item:` Refs |
+| `playlists` | `{ref, name, items}` in the account's order; `items` are item Refs. `item_ids` carries the full legacy membership when an import's ID exceeds the path budget. |
 | `shows` | the followed shows, each with its `show:` Ref |
 | `saved_entities` | the artist and album bookmarks, each with the Ref of what it opens |
 | `settings` | the library settings the web keeps (playlist order and covers, …) |
@@ -300,6 +316,9 @@ before the document is built, so a change that lands meanwhile makes the next
 request answer in full, never 304 for a state the client has not seen. The
 answer is always the whole document; it is gzipped for a client that accepts
 it (5.6 MB for 3,000 songs, 0.36 MB gzipped) and only sent when it changed.
+The web acknowledges the cursor after applying the collection and bookmarks.
+If a local bookmark edit supersedes an in-flight response, a refresh follows
+the edit so the newer station snapshot can be applied.
 
 `/api/library/collection` (v0) answers the same snapshot in the v0 shape;
 both are built by `shared/main/collection/sync.py`, which the product registers with

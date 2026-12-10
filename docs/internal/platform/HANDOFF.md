@@ -36,7 +36,7 @@ All measurements below were taken on `main` at `1dbe024d`.
 | E7 | Sync channel: one collection document with a cursor | done 2026-12-09 — `GET /api/v1/sync`, `sync.schema.json`, `shared/main/collection/sync.py` (also behind `/api/library/collection`); the web library store and bookmarks read it when the handshake serves major 1 (`ui_web/src/lib/contract.ts`), and the v0 reads otherwise; see [contract](CONTRACT.md#sync) |
 | E8 | Commands catalog for what native clients send first | done 2026-12-09 — `POST /api/v1/commands/<verb>`, `commands.schema.json`, `shared/commands/` (vocabulary, registry, idempotency receipts), `shared/main/commands.py` (Soundsible's handlers); the v0 mutation routes and the commands call the same services (`saved_songs`, `playlists`, `catalog_acquisition`, `podcast_subscriptions`, `download_pump.enqueue`); see [contract](CONTRACT.md#commands) |
 | E9 | Events catalog: Socket.IO events with a schema | done 2026-12-09 — `shared/contracts/events/events.schema.json` (`ServerEvents`, `ClientEvents`, `EventAcks`); every emitted payload validated in every test (`tests/conftest.py`), names held to the code (`tests/test_events.py`); collection events carry the sync cursor, and the web and Android bundle skip a pull for a cursor they hold; see [contract](CONTRACT.md#events) |
-| E10 | Base modules moved into context packages, move-only pull requests (Q9) | proposed — after E1 |
+| E10 | Base modules moved into context packages (Q9) | done 2026-12-10 — context moves are separate commits. `tests/test_layering.py` checks the base and product boundaries. |
 | I1 | iOS package split: contract (generated), core (runtime), design (primitives), app | done 2026-12-10 — `SoundsibleContract`, `SoundsibleCore` and `SoundsibleDesign` are SwiftPM products; the app reads the station handshake and shows the update required by its verdict. Swift 6.3 on Linux passes 73 tests with warnings treated as errors; the Apple SDK build remains part of final verification. |
 | I2 | iOS search on Pages + Media | implemented 2026-12-10 — debounced native search renders station sections and opens the same catalog artist and album Pages. The player opens stable Media URLs with the device media key. Apple SDK build and runtime acceptance are pending. |
 | I3 | iOS podcasts on Pages + Media | implemented 2026-12-10 — Home opens followed shows, the show loads episode pages with their cursor, and the episode plays through Media. Follow, unfollow and station downloads use typed Commands. Apple SDK build and runtime acceptance are pending. |
@@ -585,10 +585,10 @@ screen before anything is migrated in bulk.
 | --- | --- | --- |
 | E1 | Every route classified: channel, audience, consumers (web, Android, iOS, Auto, interop), fate (keep, move to v1, merge, delete). A test fails for an unclassified route. Every route the Android entry reaches is `public`, contract v0 (Q8). X1 routes deleted. | 244 routes classified; deletion and merge list reviewed with the owner; a CI check built on the reachability of `scripts/android_parity_inventory.py` fails when Android-reachable web code calls a route that is not `public` |
 | E2 | `api_contract.py` reads every schema under `shared/contracts/api/`, emits TS and Swift; `--check` in CI | the DJ schema's TS output is byte-identical to today's; the Swift output builds with `swift build` on Linux |
-| E3 | `GET` session handshake: engine version, contract majors served, products, capabilities, scopes; the client sends the major it was built for, a request without one is v0 | iOS and Android read it at connect; an app outside the window shows "update the app" or "update Soundsible on the server"; a test pins the shape |
+| E3 | `GET` session handshake: engine version, contract majors served, products, capabilities and scopes | Native clients read it at connect. The versioned path supplies the major for a media player that cannot send a header. |
 | E4 | Media: one URL per Playable, resolved at open, `Range`, credential = the device's media key (Q6) | an iOS podcast episode listed more than 15 minutes earlier plays; a preview plays from a Radio plan; the key reads only media and artwork, dies with the device, and appears in no log, diagnostic or error report; the pull request includes a security review |
 | E5 | Pages schema and `shared/pages/` with `search`, `podcast_show`, `artist`, `album`, `home` | responses validated against the schema in pytest; the car home is expressible as a Page |
-| E6 | Ref encoding; `playlists.id` with a migration; name routes kept one release | renaming a playlist keeps its Ref |
+| E6 | Ref encoding and stable playlist IDs with a migration | renaming a playlist keeps its Ref. Name routes remain within the Q5 compatibility window. |
 | E7 | One Sync document with a cursor | the web and Android read it instead of the six collection reads |
 | E8 | Commands schema for what I2–I4 send | validated in pytest |
 | E9 | Events schema; `library.changed` carries the revision to pull | Socket.IO payloads validated in tests |
@@ -604,8 +604,8 @@ catalog; W4 generated token layer (no visual change: design screenshots
 unchanged).
 
 **Phase 4 — Android alignment.** A1 Android Auto from Pages and Sync on
-generated Kotlin types, then `/api/car/*` deleted after one release with both
-apps migrated; A2 vectors in the JVM tests; the Q8 transition ends when every
+generated Kotlin types, with `/api/car/*` served while v0 is in the Q5 window.
+A2 vectors run in the JVM tests. The Q8 transition ends when every
 Android-reachable call is v1.
 
 Every implementation item follows the repository rules: its own branch and
@@ -748,7 +748,7 @@ The order follows the dependencies, not the item numbers.
 | 10 | W4, W3 | Tokens from JSON (the CSS base layer is generated, no visual change) and the primitive catalog, before iOS draws anything. |
 | 11 | I1–I9, I5/A2 vectors | The iOS packages, its first slices (search, podcasts, Radio), the conformance vectors in all three runtimes, the remote target, strings, tokens, the native-surface backlog. |
 | 12 | W1, W2 | The web's Search, Album, Artist and PodcastShow split into screen model and view, drawing Pages. |
-| 13 | A1 | Android Auto on Pages and Sync with generated Kotlin types; `/api/car/*` becomes a v0 wrapper. |
+| 13 | A1 | Android Auto on Pages and Sync with generated Kotlin types. `/api/car/*` remains callable by v0 clients. |
 | 14 | E10 | The context packages, last, as move-only commits, so no earlier slice is reviewed through a rename. |
 | 15 | — | Full local verification, two review agents, then the pull request. |
 
@@ -820,6 +820,11 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-10 | W1 | Introduce a non-JSX screen model beside each of the four routes. Return live accessors, resources and intents. Keep menu presentation and DOM references owned by the view, exposing attachment through an intent where an existing model effect needs the search field. | Existing components retain their controls and reactive owner. The next slice can change the models' data sources without replacing their markup. |
 | 2026-12-10 | W2 | Put the metadata the existing web components use for attribution, local copy matching and catalog actions on their Page or Card. Named reads resolve existing links that carry a name or feed URL instead of a Ref. Share the followed-feed cache between Pages and the previous routes. | The server owns section composition. Browser and Android keep search, release selection, album reconciliation, episode pagination and the immediate cached view of a followed show. |
 | 2026-12-10 | A1 | Generate Kotlin readers for Session, Pages and Sync with the existing Android JSON dependency. Android Auto uses Pages for Home, Sync for account-owned browse and voice search, and the station Media URL for online playback. | The previous browse limits, selection validation and local-copy path still apply. The v0 route names remain callable within Q5's compatibility window. |
+| 2026-12-10 | E10 | Move the base into `identity`, `presence`, `media`, `acquisition` and `collection`. Group the product services in `catalog`, `listening`, `podcasts`, `live` and `collection`. Discovery feed and seed expansion live in `listening`, where both contract majors use them for planning. | The layering tests check imports into each context. Keep the historical runtime benchmark at the revision documented in its module header, where it can splice the old library implementation. |
+| 2026-12-10 | E3–E7, W2 | The identity gate's sole passwordless account gets the same library-read access in the handshake, Pages and Sync. Persist collection Refs independently of imported IDs and serve file-specific rows through `file` Refs. | Remote passwordless stations can still browse. Playlists preserve imported IDs and an exact file selection plays the same file online and offline. |
+| 2026-12-10 | E4, E8 | Keep known recording ambiguity in the opaque Ref and pass it to Media and acquisition. Retain all aliases of the accepted exclusion Refs in Radio plans. | An expired provider memo cannot pick a different recording. Large acquired playlists do not crowd recent generated tracks out of the exclusion set. |
+| 2026-12-10 | E7, I1, I3, I6 | Scope persisted iOS snapshots to the pairing, migrate escaped playlist pin names and serialize transport publications. Time-sensitive playback work belongs to its queue occurrence. | The phone can reopen its own collection offline, cancel a pending stream, and acknowledge a command with the revision the station accepted. |
+| 2026-12-10 | A1, Q8 | Use stable Media paths for podcast episodes listed in Pages. The v0 path remains the compatibility reader for older stations and legacy entry points. | The Android app keeps its packaged player. Migration of the remaining v0 tools and transport routes follows the Q8 sequence. |
 
 ## Findings outside the plan
 
@@ -852,6 +857,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-10 | W1 separated the four web views from their screen models. The web typecheck and full Vitest suite passed. |
 | 2026-12-10 | W2 connected the four web content models to Pages. The 108 focused engine checks and the 2,121 web unit tests passed. |
 | 2026-12-10 | A1 switched Android Auto's station browse reader to typed Pages and Sync and moved online selections to Media. |
+| 2026-12-10 | E10 regrouped the base and product services. Two independent reviews covered engine/web and native clients, then rechecked compatibility and state fixes. The native backlog retains physical-device acceptance, including head-unit and cross-device scenarios. |
 
 ## Sources
 

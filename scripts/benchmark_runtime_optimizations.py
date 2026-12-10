@@ -31,16 +31,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-def source(reference, path, *, legacy_path=None):
-    if legacy_path and subprocess.run(['git', 'cat-file', '-e', f'{reference}:{path}'], cwd=ROOT,
-                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
-        path = legacy_path
+def source(reference, path):
     return subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=ROOT, text=True)
 
 
-def old_methods(reference, module_name, class_name, names, *, legacy_path=None):
+def old_methods(reference, module_name, class_name, names):
     module = importlib.import_module(module_name)
-    tree = ast.parse(source(reference, module_name.replace('.', '/') + '.py', legacy_path=legacy_path))
+    tree = ast.parse(source(reference, module_name.replace('.', '/') + '.py'))
     cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == class_name)
     scope = dict(vars(module))
     definitions = {}
@@ -50,26 +47,20 @@ def old_methods(reference, module_name, class_name, names, *, legacy_path=None):
 
 
 def controls(reference):
-    from shared.collection import library_fingerprint, library_changes, library_search
+    from shared import library_fingerprint, library_changes, library_search
     from shared.downloader import service
-    groups = {'fields': old_methods(reference, 'shared.collection.models', 'Track', ['to_public_dict', 'from_dict'],
-                                    legacy_path='shared/models.py'),
-              'pool': old_methods(reference, 'shared.collection.models', 'LibraryMetadata', ['iter_json'],
-                                  legacy_path='shared/models.py'),
+    groups = {'fields': old_methods(reference, 'shared.models', 'Track', ['to_public_dict', 'from_dict']),
+              'pool': old_methods(reference, 'shared.models', 'LibraryMetadata', ['iter_json']),
               'edit': old_methods(reference, 'player.library', 'LibraryManager', ['patch_track_metadata'])
                       + old_methods(reference, 'shared.database', 'DatabaseManager', ['patch_track_metadata']),
-              'artwork': old_methods(reference, 'shared.media.artwork_variants', 'VariantCache', ['open', 'hit', 'index'],
-                                     legacy_path='shared/artwork_variants.py')}
+              'artwork': old_methods(reference, 'shared.artwork_variants', 'VariantCache', ['open', 'hit', 'index'])}
     scope = dict(vars(library_search))
-    exec(compile(source(reference, 'shared/collection/library_search.py', legacy_path='shared/library_search.py'),
-                 '<reference search>', 'exec'), scope)
+    exec(compile(source(reference, 'shared/library_search.py'), '<reference search>', 'exec'), scope)
     groups['search'] = [(library_search._Digest, '__init__', scope['_Digest'].__init__),
                         (library_search, 'VERSION', scope['VERSION'])]
     for module, name in ((library_fingerprint, 'fingerprint'), (library_changes, 'sync_source')):
         scope = dict(vars(module))
-        filename = module.__name__.rsplit('.', 1)[1] + '.py'
-        exec(compile(source(reference, f'shared/collection/{filename}', legacy_path=f'shared/{filename}'),
-                     '<reference module>', 'exec'), scope)
+        exec(compile(source(reference, module.__name__.replace('.', '/') + '.py'), '<reference module>', 'exec'), scope)
         groups['fields'].append((module, name, scope[name]))
     # Each baseline method retains its original module globals/imports.
     scope = dict(vars(service))
@@ -89,8 +80,8 @@ def variant(groups, label):
                     stack.enter_context(patch.object(target, name, previous))
         # Routes that import the function at module scope must use the same
         # implementation as the canonical writer and late-importing callers.
-        from shared.main.collection import library_revision, library_incremental
-        from shared.collection import library_fingerprint
+        from shared.main import library_revision, library_incremental
+        from shared import library_fingerprint
         stack.enter_context(patch.object(library_revision, 'fingerprint', library_fingerprint.fingerprint))
         if hasattr(library_incremental, 'fingerprint'):
             stack.enter_context(patch.object(library_incremental, 'fingerprint', library_fingerprint.fingerprint))
@@ -133,17 +124,17 @@ def fixture(root, count):
 
 
 def run(args, groups, output):
-    from shared.identity.user_context import user_context
+    from shared.user_context import user_context
     from shared.database import reset_database_managers
     from shared.main.routes import library as route
-    from shared.main.collection.library_revision import validators
-    from shared.media.loudness.store import reset_connections
-    from shared.collection.models import LibraryMetadata
+    from shared.main.library_revision import validators
+    from shared.loudness.store import reset_connections
+    from shared.models import LibraryMetadata
     from shared.runtime import configure_runtime
     from shared.app_config import set_output_dir
-    paths = ['shared/collection/models.py', 'shared/collection/library_json.py', 'shared/collection/library_fingerprint.py', 'shared/collection/library_search.py',
-             'shared/media/artwork_variants.py', 'scripts/benchmark_runtime_optimizations.py',
-             'shared/collection/library_changes.py', 'shared/downloader/service.py', 'shared/downloader/library_podcasts.py']
+    paths = ['shared/models.py', 'shared/library_json.py', 'shared/library_fingerprint.py', 'shared/library_search.py',
+             'shared/artwork_variants.py', 'scripts/benchmark_runtime_optimizations.py',
+             'shared/library_changes.py', 'shared/downloader/service.py', 'shared/downloader/library_podcasts.py']
     output.write(json.dumps({'reference': args.reference, 'python': sys.version, 'platform': platform.platform(),
                              'load_average_at_start': os.getloadavg(), 'repeats': args.repeats,
                              'source_sha256': {path: hashlib.sha256((ROOT / path).read_bytes()).hexdigest() for path in paths},
