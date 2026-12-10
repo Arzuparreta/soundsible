@@ -18,7 +18,7 @@ PRODUCTS = {"shared.main": "main", "shared.classic": "classic"}
 REMAINING_BASE_TO_MAIN = {
     # `python run.py relay ...` installs Soundsible's relay; the command-line
     # entry point dispatches to it.
-    ("run.py", "shared.main.relay_cli"),
+    ("run.py", "shared.main.live.relay_cli"),
 }
 
 

@@ -3,7 +3,7 @@ import io
 import json
 from unittest.mock import patch
 
-from shared.main.community_identity import signed_request
+from shared.main.live.community_identity import signed_request
 from tests.conftest import TEST_USER_ID
 
 

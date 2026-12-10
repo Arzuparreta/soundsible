@@ -17,7 +17,7 @@ import sys
 import time
 from urllib.request import urlopen
 
-from shared.main.relay_server import is_tailscale_ipv4, serve, wait_for_tailscale_ipv4
+from shared.main.live.relay_server import is_tailscale_ipv4, serve, wait_for_tailscale_ipv4
 
 RELAY_UNIT = "soundsible-relay.service"
 RELAY_UNIT_PATH = Path("/etc/systemd/system") / RELAY_UNIT
@@ -65,7 +65,7 @@ def _parser() -> argparse.ArgumentParser:
 def _unit_text(*, repo_root: Path, user: str, stations: list[str], port: int) -> str:
     station_args = " ".join(f"--station {station}" for station in stations)
     command = (
-        f"/usr/bin/python3 -m shared.main.relay_cli serve {station_args} "
+        f"/usr/bin/python3 -m shared.main.live.relay_cli serve {station_args} "
         f"--bind auto --port {port} --wait-seconds 120"
     )
     return f"""[Unit]

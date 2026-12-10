@@ -36,7 +36,7 @@ Especially relevant, because they cross a trust boundary:
 - the pairing flow, agent tokens, and the owner token used by the desktop shell
 - signed podcast stream tokens and the Deezer proxy allowlist
 - the Live relay: session signing, artwork upload, and the MediaMTX auth hook
-- the residential egress relay in `shared/main/relay_server.py`
+- the residential egress relay in `shared/main/live/relay_server.py`
 - path handling anywhere audio, covers or configuration are read or written
 
 ## What is not a vulnerability
