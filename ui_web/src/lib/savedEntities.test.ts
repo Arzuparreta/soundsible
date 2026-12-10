@@ -108,4 +108,3 @@ describe('bookmarks in the Sync document', () => {
     expect(savedEntities()).toEqual([album('1'), album('2')]);
   });
 });
-

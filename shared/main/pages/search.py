@@ -46,4 +46,3 @@ def build(params: pages.Params) -> dict:
     if interpreted := body.get("interpreted_as"):
         result["catalog"] = {"interpreted_as": str(interpreted)}
     return result
-

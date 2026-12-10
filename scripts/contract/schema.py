@@ -209,4 +209,3 @@ def validate_event(event: str, args: tuple, catalog: str = "ServerEvents", contr
     if len(args) > 1:
         raise ContractError(f"{event}: {len(args)} arguments; an event carries one payload or none")
     validate(args[0] if args else None, events[event], owner, f"events.{event}")
-

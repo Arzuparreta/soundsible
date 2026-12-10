@@ -264,4 +264,3 @@ def catalog_album_download_status():
     if not deezer_id:
         return jsonify({"error": "deezer_id is required"}), 400
     return jsonify({"job": collection_job(album_provider(deezer_id))})
-
