@@ -24,11 +24,10 @@ object ProgramQueue {
         ?.let { runCatching { org.json.JSONObject(it).optString("requestGroup") }.getOrNull() }?.takeIf { it.isNotBlank() }
     fun lane(player: Player, index: Int): String? = player.getMediaItemAt(index).mediaMetadata.extras?.getString(LANE)
     /** After the current song and the requests already queued behind it: the web's `manualInsertIndex(…, 'last')`. */
-    fun afterRequests(player: Player): Int {
-        var at = player.currentMediaItemIndex + 1
-        while (at < player.mediaItemCount && lane(player, at) == "manual") at++
-        return at
-    }
+    fun afterRequests(player: Player): Int =
+        ProgramLaneOrder.afterRequests(player.currentMediaItemIndex, player.mediaItemCount) {
+            lane(player, it) == "manual"
+        }
     const val PODCAST = "soundsible_podcast"
     const val ENCLOSURE = "soundsible_enclosure"
     const val EPISODE = "soundsible_episode"
@@ -136,7 +135,8 @@ object ProgramQueue {
                 else {
                     require(anchor == player.currentMediaItemIndex && anchor in 0 until player.mediaItemCount)
                     require(args.getString("key") == key(player, anchor) && key(player, anchor).isNotBlank())
-                    maxOf(anchor + 1, (protectedThrough ?: anchor) + 1).also { require(it <= player.mediaItemCount) }
+                    ProgramLaneOrder.playNext(maxOf(anchor, protectedThrough ?: anchor))
+                        .also { require(it <= player.mediaItemCount) }
                 }
             }
             val rows = JSONArray(args.getString("tracks") ?: error("NO_TRACKS"))

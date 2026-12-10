@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "requests stay ahead of context and recommendations",
+      "context": ["seed", "album"],
+      "generated": ["radio"],
+      "queued": ["request", "request"],
+      "next": ["urgent"],
+      "advance": 0,
+      "beforeStop": ["seed", "urgent", "request", "request", "album", "radio"],
+      "afterStop": ["seed", "urgent", "request", "request", "album"]
+    },
+    {
+      "name": "stopping Radio preserves the recommendation already playing",
+      "context": ["seed"],
+      "generated": ["radio-first", "radio-next"],
+      "queued": [],
+      "next": [],
+      "advance": 1,
+      "beforeStop": ["seed", "radio-first", "radio-next"],
+      "afterStop": ["seed", "radio-first"]
+    },
+    {
+      "name": "a request after the final context item precedes Radio",
+      "context": ["seed"],
+      "generated": ["radio-first", "radio-next"],
+      "queued": ["request"],
+      "next": [],
+      "advance": 1,
+      "beforeStop": ["seed", "request", "radio-first", "radio-next"],
+      "afterStop": ["seed", "request"]
+    }
+  ]
+}
