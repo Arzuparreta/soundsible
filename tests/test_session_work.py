@@ -1,7 +1,7 @@
 """Demand lifetime through queues, shared consumers, HTTP and real worker death."""
 
 import shared.main.dj.planning as _dj_planning
-import shared.main.music_candidates as _music_candidates
+import shared.main.listening.music_candidates as _music_candidates
 from concurrent.futures import CancelledError
 import json
 from pathlib import Path

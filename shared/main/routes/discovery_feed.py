@@ -21,7 +21,7 @@ from shared.collection.items import Collection
 from shared.database import instance_db, user_db
 from shared.artist_aliases import primary_deezer_artist
 from shared.deezer_catalog import annotate_recording_variants, literal_artist_key, track_to_catalog_item
-from shared.main.discovery_graph_store import (
+from shared.main.listening.discovery_graph_store import (
     build_release_rail,
     impression_fatigue_multiplier,
     related_artist_rows,
@@ -31,19 +31,19 @@ from shared.main.discovery_graph_store import (
     sync_artist_releases,
     sync_related_artists,
 )
-from shared.main.discovery_intelligence import (
+from shared.main.listening.discovery_intelligence import (
     artist_recommendation_multiplier,
     compose_discovery_feed,
     load_listening_event_rollups,
     load_discovery_settings,
     rank_recommendation_rows,
 )
-from shared.main.discovery_profile import (
+from shared.main.listening.discovery_profile import (
     ArtistProfileEntry,
     build_artist_taste_profile,
     select_release_profile_artists,
 )
-from shared.main.discovery_seeds import (
+from shared.main.listening.discovery_seeds import (
     record_recent_graph_seeds,
     record_recent_taste_seeds,
     select_graph_seed_tracks,
@@ -601,7 +601,7 @@ def _build_discovery_feed_body(
     browse_result: dict | None = None
     consensus_scores: dict[str, float] = {}
     if include_external:
-        from shared.main.discovery_browse import build_browse_sections
+        from shared.main.listening.discovery_browse import build_browse_sections
 
         learning_on = bool(load_discovery_settings().get("learning_enabled", True))
         impressions: dict[str, dict] | None = None
@@ -617,7 +617,7 @@ def _build_discovery_feed_body(
         federated_boosts: dict[str, tuple[float, str, str]] | None = None
         if learning_on and profile_entries:
             try:
-                from shared.main.discovery_federation import sync_federated_signals
+                from shared.main.listening.discovery_federation import sync_federated_signals
 
                 federated_boosts = sync_federated_signals(
                     user_id,

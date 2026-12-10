@@ -32,7 +32,7 @@ from shared.deezer_catalog import (
     extract_year,
 )
 from shared.memo import Memo
-from shared.main.discovery_graph_store import load_artist_discography
+from shared.main.listening.discovery_graph_store import load_artist_discography
 from shared.providers import deezer
 from shared.text_utils import (
     fold_text,

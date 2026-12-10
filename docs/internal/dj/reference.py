@@ -22,10 +22,10 @@ def load_reference(revision: str):
     def read(path):
         return subprocess.check_output(['git', 'show', f'{revision}:{path}'], cwd=ROOT, text=True)
 
-    source = read('shared/main/dj_engine.py')
+    source = read('shared/main/listening/dj_engine.py')
     if 'def _compose(' in source:
         module = types.ModuleType('reference_dj_engine')
-        exec(compile(source, f'{revision}:shared/main/dj_engine.py', 'exec'), module.__dict__)
+        exec(compile(source, f'{revision}:shared/main/listening/dj_engine.py', 'exec'), module.__dict__)
         return module
 
     # Use a separate package namespace: executing the facade would import the

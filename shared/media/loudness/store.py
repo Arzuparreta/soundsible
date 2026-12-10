@@ -74,7 +74,7 @@ def identity_for(track) -> str:
 def _connect() -> sqlite3.Connection:
     """This thread's connection.
 
-    Thread-local and reused, following `shared/main/dj_engine.py`: the sweep, the
+    Thread-local and reused, following `shared/main/listening/dj_engine.py`: the sweep, the
     request path and the download hook all reach this store, and opening a
     connection costs a file open plus three PRAGMA round trips. `busy_timeout`
     is set first because it is per-connection and always succeeds, whereas the

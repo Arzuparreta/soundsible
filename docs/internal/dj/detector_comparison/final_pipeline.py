@@ -46,7 +46,7 @@ def run(lab):
         with patch.dict(os.environ, env):
             sys.path.insert(0, str(ROOT / 'tests'))
             import test_discovery_save_route as fixture
-            from shared.main import dj_engine, music_candidates
+            from shared.main.listening import dj_engine, music_candidates
             from shared.main.dj import contracts, planning, store, timing, weights
             from shared.identity.hardening import _reset_rate_limits_for_tests
             from shared.runtime import reset_runtime

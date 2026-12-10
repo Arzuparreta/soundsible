@@ -349,7 +349,7 @@ the same as graph.ts: EQ/filter→level→dry and echo→master/limiter. Log
 /tmp/soundsible-s3b-complete-spike-native.log, normal APK/test APK/JVM41/lint passes.
 The S3a78 principal run has not been repeated with the spike; do not integrate DJ or alpha yet.
 
-Difference found with Core: shared/main/dj_engine.py allows overlap 48s; the spike
+Difference found with Core: shared/main/listening/dj_engine.py allows overlap 48s; the spike
 accepted so far limits it to 30s. Extend to a 60s range and test a full LongBlend48s
 with a 90s outgoing source, plus a conservative/fromKey policy before the Player facade.
 

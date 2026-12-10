@@ -29,7 +29,7 @@ def probe(root):
         sys.path[:0] = [str(snapshot), str(snapshot/'tests')]
         import test_discovery_save_route as fixture
         from shared.main.dj import contracts, store
-        from shared.main import dj_engine
+        from shared.main.listening import dj_engine
         from shared.identity.hardening import _reset_rate_limits_for_tests
         from shared.identity.user_context import bind_user, unbind_user
         from shared.runtime import reset_runtime

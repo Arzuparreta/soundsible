@@ -10,8 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from shared.main.dj import analysis, contracts, features, rhythm, routes, store, structure, timing, transitions
-from shared.main import dj_engine
-from shared.main.dj_pool import _beatmatched, add_measured_bridges
+from shared.main.listening import dj_engine
+from shared.main.listening.dj_pool import _beatmatched, add_measured_bridges
 from test_dj_sections import measured
 
 

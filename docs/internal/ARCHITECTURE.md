@@ -153,7 +153,7 @@ An account without a canonical marker is migrated once using the previous manife
 - Agent control targets a supplied `device_id` or the most recently registered non-agent device in the current scope. Commands emit to `playback:{scope}:{device_id}` rooms and reuse playback state for `play`/handoff-style starts.
 
 **Search discovery feed and providers** (`shared/main/routes/discovery.py`,
-`shared/main/discovery_intelligence.py`):
+`shared/main/listening/discovery_intelligence.py`):
 
 - The browser cannot call `api.deezer.com` (CORS). The Station exposes **`GET /api/discovery/deezer/<path>`**, which forwards **allowlisted** Deezer paths only (e.g. `chart`, `search`, `playlist/<id>`, `track/<id>`, `artist/<id>/top`) and returns Deezer’s JSON unchanged.
 - Requests are **rate-limited** per IP (`discovery_deezer`). The engine needs **outbound HTTPS** to Deezer.
@@ -200,7 +200,7 @@ An account without a canonical marker is migrated once using the previous manife
   global taste profile.
   The map of DJ responsibilities, their contracts and the differences between
   route policies are in [DJ architecture](dj/ARCHITECTURE.md). The facade
-  `shared/main/dj_engine.py` keeps the public imports; `shared/main/dj/store.py`
+  `shared/main/listening/dj_engine.py` keeps the public imports; `shared/main/dj/store.py`
   owns the only cache and the jobs, and the musical modules are pure.
   Search does not use the queue planner and its UI is unchanged.
 - **Playback and downloads** resolve a catalog recording through the shared
@@ -264,7 +264,7 @@ An account without a canonical marker is migrated once using the previous manife
   onto one fan-out instead of each running their own. Keys are account-scoped
   because the bodies carry `in_library` state.
 
-**Local recommendation profile** (`shared/main/discovery_intelligence.py`,
+**Local recommendation profile** (`shared/main/listening/discovery_intelligence.py`,
 `shared/database.py`):
 
 - Each account has transactional `discovery_events` and

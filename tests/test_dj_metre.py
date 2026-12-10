@@ -228,7 +228,7 @@ def metric_analysis(*, size=4, period=.5, subdivision=2, duration=240, offset=.2
     (metric_analysis(confirmed=False), metric_analysis(confirmed=False), 'beats'),
 ])
 def test_pair_promises_only_the_alignment_it_can_execute(left, right, alignment):
-    from shared.main.dj_engine import plan_transition
+    from shared.main.listening.dj_engine import plan_transition
     from shared.main.dj.timing import BEATMATCH_TECHNIQUES, rate_fits
     plan = plan_transition(left, right)
     assert plan['technique'] in BEATMATCH_TECHNIQUES
@@ -248,7 +248,7 @@ def test_pair_promises_only_the_alignment_it_can_execute(left, right, alignment)
 @pytest.mark.parametrize('side', [0, 1])
 @pytest.mark.parametrize('change', ['unknown', 'end', 'drift', 'gap', 'local-period', 'unsteady'])
 def test_full_overlap_must_have_consistent_evidence(side, change):
-    from shared.main.dj_engine import plan_transition
+    from shared.main.listening.dj_engine import plan_transition
     from shared.main.dj.timing import BEATMATCH_TECHNIQUES
     pair = [metric_analysis(), metric_analysis()]
     analysis = pair[side]
@@ -272,7 +272,7 @@ def test_full_overlap_must_have_consistent_evidence(side, change):
 
 
 def test_metric_pair_cannot_be_promoted_by_key_or_composite_confidence():
-    from shared.main.dj_engine import plan_transition
+    from shared.main.listening.dj_engine import plan_transition
     left = metric_analysis(size=3)
     right = metric_analysis()
     left.update(key='C', mode='major', confidence=1., tempo_confidence=1.)
@@ -284,7 +284,7 @@ def test_metric_pair_cannot_be_promoted_by_key_or_composite_confidence():
 
 def test_metric_fallback_claims_no_alignment():
     from shared.main.dj.contracts import fallback_analysis
-    from shared.main.dj_engine import plan_transition
+    from shared.main.listening.dj_engine import plan_transition
     cold = plan_transition(fallback_analysis(), metric_analysis())
     assert cold['sync']['alignment'] == 'none'
     assert cold['sync']['out_bar_seconds'] is None
@@ -292,9 +292,9 @@ def test_metric_fallback_claims_no_alignment():
 
 
 def test_routes_requests_placement_repair_and_pool_share_metric_admission():
-    from shared.main.dj_engine import order_continuous_route, order_route, route_to_request
+    from shared.main.listening.dj_engine import order_continuous_route, order_route, route_to_request
     from shared.main.dj.routes import choose_placement, choose_request_segment, repair_route
-    from shared.main.dj_pool import add_measured_bridges
+    from shared.main.listening.dj_pool import add_measured_bridges
     from shared.main.dj.timing import beatmatch_fits
     seed = metric_analysis()
     matching = ({'id': 'matching'}, metric_analysis())
@@ -317,7 +317,7 @@ def test_routes_requests_placement_repair_and_pool_share_metric_admission():
 
 
 def test_a_metric_bridge_is_admitted_when_both_executed_legs_fit():
-    from shared.main.dj_engine import route_to_request
+    from shared.main.listening.dj_engine import route_to_request
     from shared.main.dj.timing import beatmatch_fits
     seed = metric_analysis(period=.6)
     bridge = ({'id': 'bridge'}, metric_analysis(period=60 / 105))
@@ -331,7 +331,7 @@ def test_a_metric_bridge_is_admitted_when_both_executed_legs_fit():
 def test_shared_metric_vectors_are_the_actual_server_plans():
     import json
     from pathlib import Path
-    from shared.main.dj_engine import plan_transition
+    from shared.main.listening.dj_engine import plan_transition
     from shared.main.dj.timing import rate_mode
     cases = json.loads((Path(__file__).resolve().parents[1] / 'shared/contracts/dj_metric_plans.json').read_text())
     assert {case['transition']['sync']['alignment'] for case in cases} == {'bars', 'beats'}
@@ -343,7 +343,7 @@ def test_shared_metric_vectors_are_the_actual_server_plans():
 
 
 def test_missing_head_or_middle_cannot_borrow_a_remote_downbeat_or_echo_pulse():
-    from shared.main.dj_engine import plan_transition
+    from shared.main.listening.dj_engine import plan_transition
     tail_only = metric_analysis(duration=600, coverage_start=528)
     tail_only['beat_grid'] = [t for t in tail_only['beat_grid'] if t >= 528]
     tail_only['downbeats'] = [t for t in tail_only['downbeats'] if t >= 528]
@@ -371,7 +371,7 @@ def test_missing_head_or_middle_cannot_borrow_a_remote_downbeat_or_echo_pulse():
 ])
 def test_binary_and_ternary_readings_mix_on_their_common_cycle(out_options, in_options, alignment, cycle):
     import math
-    from shared.main.dj_engine import plan_transition
+    from shared.main.listening.dj_engine import plan_transition
     from shared.main.dj.timing import BEATMATCH_TECHNIQUES, beatmatch_fits, rate_fits
     outgoing, incoming = metric_analysis(**out_options), metric_analysis(**in_options)
     plan = plan_transition(outgoing, incoming)
@@ -392,7 +392,7 @@ def test_binary_and_ternary_readings_mix_on_their_common_cycle(out_options, in_o
 
 
 def test_no_common_cycle_within_the_speed_limit_is_not_beatmatched():
-    from shared.main.dj_engine import plan_transition
+    from shared.main.listening.dj_engine import plan_transition
     from shared.main.dj.timing import BEATMATCH_TECHNIQUES
     plan = plan_transition(metric_analysis(), metric_analysis(period=60 / 100))  # 120 -> 100 BPM.
     assert plan['technique'] not in BEATMATCH_TECHNIQUES
@@ -404,7 +404,7 @@ def test_relocation_keeps_whole_bars_when_a_later_block_has_no_bar():
     # User's session, 2026-10-26: a block without a regular model bar inside
     # the overlap shrank the relocation step to one beat; the player moved a
     # measured one to a beat 4 and the incoming one landed on it.
-    from shared.main.dj_engine import plan_transition
+    from shared.main.listening.dj_engine import plan_transition
     outgoing = metric_analysis(confirmed=False)
     region = outgoing['metric_regions'][0]
     bars = region['downbeats']
@@ -420,7 +420,7 @@ def test_relocation_keeps_whole_bars_when_a_later_block_has_no_bar():
 
 
 def test_overlap_within_the_phase_tolerance_of_coverage_is_admitted():
-    from shared.main.dj_engine import plan_transition
+    from shared.main.listening.dj_engine import plan_transition
     from shared.main.dj.timing import rate_fits
     outgoing = metric_analysis(confirmed=False)
     outgoing['metric_regions'][0]['end'] = 206.25 + 32 - 0.0009  # As measured: 0.9 ms short.
@@ -433,7 +433,7 @@ def test_an_unbarred_intro_counts_its_one_back_from_the_bar_the_beat_reveals():
     # "Teardrops (Rules Remix)", user's session: 12 s of counterpoint without a
     # measured one, then the beat enters one beat later than whole bars from
     # the grid's start. The cue on beat 2 put that one on the outgoing 2.
-    from shared.main.dj_engine import plan_transition
+    from shared.main.listening.dj_engine import plan_transition
     incoming = metric_analysis(head=12., one=3)
     incoming['intro_cue'] = 1.25
     plan = plan_transition(metric_analysis(), incoming)
@@ -460,7 +460,7 @@ def test_a_one_is_never_counted_across_a_broken_pulse(change):
 
 
 def test_an_unbarred_tail_keeps_whole_bars_counted_from_the_last_measured_one():
-    from shared.main.dj_engine import plan_transition
+    from shared.main.listening.dj_engine import plan_transition
     outgoing = metric_analysis(size=3, tail=200.)
     plan = plan_transition(outgoing, metric_analysis())
     assert plan['out_cue'] > 200

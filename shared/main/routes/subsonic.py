@@ -910,7 +910,7 @@ def scrobble():
         track = found[0] if found else None
         if track is not None and getattr(track, "media_kind", None) != "podcast_episode":
             try:
-                from shared.main.discovery_intelligence import emit_discovery_event
+                from shared.main.listening.discovery_intelligence import emit_discovery_event
                 from shared.discovery_signals import notify_discovery_signal
 
                 artist_name = (getattr(track, "album_artist", None) or getattr(track, "artist", None) or "").strip()

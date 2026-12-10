@@ -13,7 +13,7 @@ from shared.main.routes import discovery_common
 from shared.main.routes import discovery_feed
 from shared.main.routes.library import library_bp
 from shared.api.routes.scrobble import scrobble_bp
-from shared.main.discovery_intelligence import load_listening_event_rollups
+from shared.main.listening.discovery_intelligence import load_listening_event_rollups
 import shared.discovery_signals as discovery_signals_mod
 from shared.identity.hardening import _reset_rate_limits_for_tests
 import shared.identity.hardening as hardening_mod

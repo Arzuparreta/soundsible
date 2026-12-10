@@ -15,9 +15,7 @@ from typing import NamedTuple
 
 
 from shared import catalog_resolution, deezer_catalog, related_work, request_scope
-from shared.main.discovery_intelligence import (
-    rank_recommendation_rows,
-)
+from shared.main.listening.discovery_intelligence import rank_recommendation_rows
 from shared.music_identity import (
     canonical_music_identity, clean_artist, recording_ids, recordings_conflict, track_external_ids,
     youtube_music_metadata,

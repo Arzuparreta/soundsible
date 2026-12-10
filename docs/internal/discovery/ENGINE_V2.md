@@ -1,6 +1,6 @@
 # Discovery Engine v2 Architecture
 
-Architectural specification for Soundsible's 4-layer recommendation and discovery engine (`shared/main/discovery_profile.py`, `shared/main/discovery_graph_store.py`, `shared/main/discovery_federation.py`, `shared/main/discovery_browse.py`, `shared/main/routes/discovery_feed.py`).
+Architectural specification for Soundsible's 4-layer recommendation and discovery engine (`shared/main/listening/discovery_profile.py`, `shared/main/listening/discovery_graph_store.py`, `shared/main/listening/discovery_federation.py`, `shared/main/listening/discovery_browse.py`, `shared/main/routes/discovery_feed.py`).
 
 ---
 

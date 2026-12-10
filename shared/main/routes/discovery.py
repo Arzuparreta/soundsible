@@ -19,7 +19,7 @@ from flask import Response, jsonify, request
 from shared.main.podcast_regions import valid_podcast_country
 from shared.identity.hardening import rate_limit
 from shared.providers import deezer
-from shared.main.discovery_intelligence import (
+from shared.main.listening.discovery_intelligence import (
     POSITIVE_LISTENING_EVENTS,
     artist_identity,
     build_music_recommendations,
@@ -48,7 +48,7 @@ from .discovery_feed import (  # noqa: F401  # imported by tests
 )
 
 # DJ engine symbols that used to be in discovery.py's namespace.
-from shared.main.dj_engine import cached_analysis, request_analysis  # noqa: F401  # imported by tests
+from shared.main.listening.dj_engine import cached_analysis, request_analysis  # noqa: F401  # imported by tests
 
 # Imported for their side effect: each attaches its routes to `discovery_bp`.
 from . import discovery_graph as _discovery_graph  # noqa: F401,E402

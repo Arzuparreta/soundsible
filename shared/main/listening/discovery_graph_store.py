@@ -18,10 +18,7 @@ from shared.deezer_catalog import (
     related_artist_evidence,
     select_artist_matches,
 )
-from shared.main.discovery_intelligence import (
-    artist_recommendation_multiplier,
-    is_artist_demoted,
-)
+from shared.main.listening.discovery_intelligence import artist_recommendation_multiplier, is_artist_demoted
 from shared.providers import deezer
 from shared.text_utils import fold_text, identity_key
 

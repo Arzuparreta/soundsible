@@ -5,7 +5,7 @@ Run from the repository root:
     python -I docs/internal/dj/bpm_probe.py
 
 It writes click tracks at known tempos to a temporary directory, runs them
-through `shared.main.dj_engine.analyse_audio` with a throwaway cache, and prints the
+through `shared.main.listening.dj_engine.analyse_audio` with a throwaway cache, and prints the
 tempo the analyser reports next to the real one, the period it would use to
 stretch a mix, and how far the grid sits from the clicks. Needs NumPy and
 FFmpeg. `tests/test_dj_beat_grid.py` holds the same measurements as asserts.
@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, os.getcwd())
-from shared.main import dj_engine  # noqa: E402
+from shared.main.listening import dj_engine  # noqa: E402
 from shared.main.dj import store as dj_store, timing as dj_timing
 
 SAMPLE_RATE = 44100

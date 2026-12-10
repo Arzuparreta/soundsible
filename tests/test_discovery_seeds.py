@@ -1,12 +1,12 @@
 from types import SimpleNamespace
 
-from shared.main.discovery_intelligence import (
+from shared.main.listening.discovery_intelligence import (
     emit_discovery_event,
     record_less_from_artist,
     reset_discovery_profile,
     undo_discovery_feedback,
 )
-from shared.main.discovery_seeds import (
+from shared.main.listening.discovery_seeds import (
     clear_recent_seeds,
     load_saved_entity_artists,
     record_recent_graph_seeds,

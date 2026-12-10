@@ -66,7 +66,7 @@ def _preview_ready(video_id, path) -> None:
 
 
 def _rank(rows, *, source):
-    from shared.main.discovery_intelligence import rank_recommendation_rows
+    from shared.main.listening.discovery_intelligence import rank_recommendation_rows
 
     return rank_recommendation_rows(rows, source=source)
 

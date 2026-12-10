@@ -10,9 +10,9 @@ import requests
 
 from shared.main.routes import discovery_feed as route
 from shared.database import instance_db
-from shared.main.discovery_federation import clear_federation_cache, sync_federated_signals
-from shared.main.discovery_intelligence import save_discovery_settings
-from shared.main.discovery_profile import ArtistProfileEntry
+from shared.main.listening.discovery_federation import clear_federation_cache, sync_federated_signals
+from shared.main.listening.discovery_intelligence import save_discovery_settings
+from shared.main.listening.discovery_profile import ArtistProfileEntry
 from shared.collection.models import LibraryMetadata, Track
 from shared.providers import deezer
 from shared.scrobble.clients import LastFmClient, ListenBrainzClient
@@ -259,7 +259,7 @@ def test_listenbrainz_cf_and_fresh_releases_boost_consensus_feed_with_memo_and_i
 
 
 def test_federation_separates_budgets_avoids_truncated_ttl_poison_and_omits_false_seed_attribution(monkeypatch):
-    from shared.main.discovery_browse import build_browse_sections
+    from shared.main.listening.discovery_browse import build_browse_sections
 
     clear_federation_cache()
     db = instance_db()
@@ -341,7 +341,7 @@ def test_federation_separates_budgets_avoids_truncated_ttl_poison_and_omits_fals
             ),
         })(),
     )
-    from shared.main import discovery_federation as fed
+    from shared.main.listening import discovery_federation as fed
 
     monkeypatch.setattr(
         fed,

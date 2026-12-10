@@ -7,10 +7,7 @@ import threading
 from typing import Any
 
 from shared.deezer_catalog import literal_artist_key
-from shared.main.discovery_intelligence import (
-    is_artist_demoted,
-    load_listening_event_rollups,
-)
+from shared.main.listening.discovery_intelligence import is_artist_demoted, load_listening_event_rollups
 from shared.text_utils import fold_text
 from shared.identity.user_context import current_user_id, user_context
 
@@ -158,7 +155,7 @@ def select_taste_artists(
     penalty: float = _DEFAULT_ROTATION_PENALTY,
 ) -> list[str]:
     """Rank taste seed artists using the multi-horizon taste profile (zero pins)."""
-    from shared.main.discovery_profile import build_artist_taste_profile
+    from shared.main.listening.discovery_profile import build_artist_taste_profile
 
     del rotate, penalty  # Core taste anchors stay stable; rotation happens via impression fatigue.
     entries = build_artist_taste_profile(metadata, fav_ids, user_id=user_id, persist=True)
@@ -185,10 +182,7 @@ def select_release_seed_artists(
     user_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Return unrotated taste-profile artist seeds for New Releases (zero pins)."""
-    from shared.main.discovery_profile import (
-        build_artist_taste_profile,
-        select_release_profile_artists,
-    )
+    from shared.main.listening.discovery_profile import build_artist_taste_profile, select_release_profile_artists
 
     profile = build_artist_taste_profile(metadata, fav_ids, user_id=user_id, persist=True)
     selected = select_release_profile_artists(profile, limit=limit)

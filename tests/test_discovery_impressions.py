@@ -10,9 +10,9 @@ from flask import Flask
 
 from shared.main.routes import discovery_feed as route
 from shared.database import instance_db, user_db
-from shared.main.discovery_browse import build_browse_sections
-from shared.main.discovery_graph_store import impression_fatigue_multiplier
-from shared.main.discovery_intelligence import save_discovery_settings
+from shared.main.listening.discovery_browse import build_browse_sections
+from shared.main.listening.discovery_graph_store import impression_fatigue_multiplier
+from shared.main.listening.discovery_intelligence import save_discovery_settings
 from shared.collection.models import LibraryMetadata, Track
 from shared.providers import deezer
 
@@ -217,7 +217,7 @@ def test_feed_refresh_rotates_recommended_artists_and_tracks_via_impressions_whi
     assert any(item["title"] == "Alpha Song 3" for item in after_body["items"])
 
     # Positive listening interaction clears impression fatigue on both track and artist rows.
-    from shared.main.discovery_intelligence import emit_discovery_event
+    from shared.main.listening.discovery_intelligence import emit_discovery_event
 
     emit_discovery_event(
         "music_played_30s",

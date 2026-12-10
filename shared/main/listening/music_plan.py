@@ -12,11 +12,8 @@ import uuid
 
 
 from shared import catalog_resolution, related_work
-from shared.main.discovery_intelligence import (
-    build_music_recommendations,
-    rank_recommendation_rows,
-)
-from shared.main.listening_planner import (
+from shared.main.listening.discovery_intelligence import build_music_recommendations, rank_recommendation_rows
+from shared.main.listening.listening_planner import (
     AUTO_PROFILES,
     LISTENING_INTENTS,
     auto_source_sequence,
@@ -24,7 +21,7 @@ from shared.main.listening_planner import (
 )
 from shared.url_utils import validate_youtube_video_id
 
-from shared.main import music_candidates
+from shared.main.listening import music_candidates
 
 logger = logging.getLogger(__name__)
 

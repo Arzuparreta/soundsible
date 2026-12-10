@@ -2,7 +2,7 @@ from collections import Counter
 import datetime
 from types import SimpleNamespace
 
-from shared.main.discovery_browse import build_browse_sections
+from shared.main.listening.discovery_browse import build_browse_sections
 from shared.providers import deezer
 
 
@@ -285,7 +285,7 @@ def test_release_radar_sorted_newest_first_45d_window_badge_and_dedup(monkeypatc
 
 
 def test_release_radar_hydrates_past_first_batch_when_catalogues_are_cold(monkeypatch):
-    from shared.main import discovery_browse
+    from shared.main.listening import discovery_browse
     from shared.database import instance_db
 
     db = instance_db()
@@ -466,7 +466,7 @@ def test_release_radar_widens_window_from_sqlite_when_45d_is_sparse(monkeypatch)
 def test_release_radar_excludes_only_home_top35_profile_not_tail_artists(tmp_path, monkeypatch):
     from shared.main.routes import discovery_feed as route
     from shared.database import instance_db
-    from shared.main.discovery_intelligence import emit_discovery_event
+    from shared.main.listening.discovery_intelligence import emit_discovery_event
     from shared.collection.models import LibraryMetadata, Track
     from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
@@ -723,7 +723,7 @@ def test_home_new_releases_cooldown_preserves_undecorated_ids_and_avoids_sync_fa
     from shared.main.routes import discovery_common as common
     from shared.main.routes import discovery_feed as route
     from shared.database import instance_db
-    from shared.main.discovery_profile import build_artist_taste_profile
+    from shared.main.listening.discovery_profile import build_artist_taste_profile
     from shared.collection.models import LibraryMetadata, Track
 
     common._NEW_RELEASES_SYNCED_AT.clear()
@@ -844,7 +844,7 @@ def test_does_not_attribute_approximate_artist_match_to_listener(monkeypatch):
 
 def test_seed_selection_uses_listening_without_library_and_respects_disabled_learning(monkeypatch):
     from shared.main.routes import discovery_feed as route
-    from shared.main.discovery_intelligence import emit_discovery_event, save_discovery_settings
+    from shared.main.listening.discovery_intelligence import emit_discovery_event, save_discovery_settings
     metadata = SimpleNamespace(tracks=[], playlists={})
     emit_discovery_event('music_played_30s', {'title': 'Song', 'artist': 'Listened Artist'})
     assert route._top_taste_artists(metadata, []) == ['Listened Artist']
@@ -886,7 +886,7 @@ def test_failed_enrichment_preserves_cached_entities(monkeypatch):
 
 def test_less_from_artist_demotes_browse_sections_and_related_rows(tmp_path, monkeypatch):
     from shared.main.routes import discovery_feed as route
-    from shared.main.discovery_intelligence import record_less_from_artist
+    from shared.main.listening.discovery_intelligence import record_less_from_artist
     from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
     reset_runtime()
@@ -943,7 +943,7 @@ def test_less_from_artist_demotes_browse_sections_and_related_rows(tmp_path, mon
 
 
 def test_background_feed_refresh_builds_signal_index_once_per_refresh(tmp_path, monkeypatch):
-    from shared.main import discovery_intelligence as di
+    from shared.main.listening import discovery_intelligence as di
     from shared.main.routes import discovery_feed as route
     from shared.collection.models import LibraryMetadata, Track
     from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime

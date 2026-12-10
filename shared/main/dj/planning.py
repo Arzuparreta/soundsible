@@ -16,7 +16,7 @@ import uuid
 
 from shared.media import preview_streams
 from shared.main.dj.timing import fixed_tempo
-from shared.main.dj_engine import (
+from shared.main.listening.dj_engine import (
     analyse_audio,
     analysis_identity,
     cached_analysis,
@@ -25,14 +25,14 @@ from shared.main.dj_engine import (
 )
 from shared.main.dj.routes import REPAIR_ROUTE_CAP, choose_placement, choose_request_segment, order_route, repair_route
 from shared.main.dj.contracts import analysis_summary
-from shared.main.dj_pool import ANALYSIS_COHORT_SIZE, add_measured_bridges
-from shared.main.listening_planner import auto_source_sequence
+from shared.main.listening.dj_pool import ANALYSIS_COHORT_SIZE, add_measured_bridges
+from shared.main.listening.listening_planner import auto_source_sequence
 from shared.music_identity import candidate_keys, canonical_music_identity
 from shared.path_resolver import resolve_local_track_path
 from shared.url_utils import validate_youtube_video_id
 
 from shared import work
-from shared.main import music_candidates
+from shared.main.listening import music_candidates
 
 logger = logging.getLogger(__name__)
 

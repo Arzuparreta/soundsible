@@ -16,10 +16,7 @@ from flask import jsonify, request
 from shared.main.podcast_regions import PODCAST_COUNTRIES
 from shared.memo import Memo
 from shared.identity.hardening import rate_limit
-from shared.main.discovery_intelligence import (
-    build_podcast_recommendations,
-    load_discovery_settings,
-)
+from shared.main.listening.discovery_intelligence import build_podcast_recommendations, load_discovery_settings
 
 from .discovery_bp import discovery_bp
 from .discovery_common import (

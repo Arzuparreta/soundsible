@@ -56,7 +56,7 @@ def workload(args):
         from shared.acquisition.orchestrator import JobOrchestrator
         from shared.api.routes import playback
         from shared import atomic_file
-        from shared.main import dj_engine
+        from shared.main.listening import dj_engine
         if args.blocking_fsync:
             atomic_file.sync_file = os.fsync
         from flask import Flask

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from shared.main.discovery_intelligence import load_discovery_settings, save_discovery_settings
+from shared.main.listening.discovery_intelligence import load_discovery_settings, save_discovery_settings
 from shared.media.loudness.store import reset_connections
 
 

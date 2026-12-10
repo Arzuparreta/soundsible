@@ -105,7 +105,7 @@ def main() -> None:
         with user_context(uid):
             # Deterministic playback tests explicitly opt out. Product default
             # remains on; autoplay acceptance enables the real preference.
-            from shared.main.discovery_intelligence import save_discovery_settings
+            from shared.main.listening.discovery_intelligence import save_discovery_settings
             save_discovery_settings({"autoplay_enabled": False})
             library = get_user_core(uid).library
             library.metadata.add_track(
@@ -469,14 +469,14 @@ def main() -> None:
             return jsonify({"ok": True, "measured": bool(data.get("measured", True))})
         elif action == "discovery-state":
             from shared.database import user_db
-            from shared.main.discovery_intelligence import load_discovery_settings
+            from shared.main.listening.discovery_intelligence import load_discovery_settings
             with user_context(uid):
                 return jsonify({"settings": load_discovery_settings(),
                                 "signals": len(user_db().get_discovery_signals()),
                                 "events": len(user_db().get_discovery_events()),
                                 "requests": discovery_requests})
         elif action == "discovery-seed":
-            from shared.main.discovery_intelligence import record_not_interested
+            from shared.main.listening.discovery_intelligence import record_not_interested
             with user_context(uid):
                 return jsonify({"recorded": bool(record_not_interested({"id": "fixture-learning-song", "type": "track",
                     "source": "youtube", "title": "fixture learning song", "artist": "fixture learning artist",

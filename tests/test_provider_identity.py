@@ -1,6 +1,6 @@
 """Provider boundaries must retain musical metadata without extra lookups."""
 import shared.main.catalog.search as _catalog_search
-import shared.main.music_candidates as _music_candidates
+import shared.main.listening.music_candidates as _music_candidates
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 

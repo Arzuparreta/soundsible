@@ -6,15 +6,15 @@ import datetime
 from dataclasses import replace
 
 from shared.database import DatabaseManager, instance_db
-from shared.main.discovery_browse import build_browse_sections
-from shared.main.discovery_graph_store import (
+from shared.main.listening.discovery_browse import build_browse_sections
+from shared.main.listening.discovery_graph_store import (
     resolve_artist_node,
     score_consensus_candidates,
     select_diverse_track_anchors,
     select_mmr_diverse,
     youtube_mix_edges,
 )
-from shared.main.discovery_profile import ArtistProfileEntry
+from shared.main.listening.discovery_profile import ArtistProfileEntry
 from shared.collection.models import LibraryMetadata, Track
 from shared.providers import deezer
 from shared.identity.user_context import user_context
@@ -192,8 +192,8 @@ def test_upgrade_discards_historical_private_edges_without_discarding_public_mix
 
 
 def test_anchor2_prefers_active_short_term_and_get_related_mixes_batches_large_libraries():
-    from shared.main.discovery_graph_store import select_diverse_track_anchors
-    from shared.main.discovery_profile import ArtistProfileEntry
+    from shared.main.listening.discovery_graph_store import select_diverse_track_anchors
+    from shared.main.listening.discovery_profile import ArtistProfileEntry
 
     now_ts = 1_700_000_000
 

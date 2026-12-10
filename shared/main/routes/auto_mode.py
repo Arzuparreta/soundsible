@@ -13,15 +13,12 @@ from concurrent.futures import wait
 
 from flask import jsonify, request
 
-from shared.main.dj_engine import (
-    analysis_identity,
-    plan_transition,
-)
+from shared.main.listening.dj_engine import analysis_identity, plan_transition
 from shared.identity.hardening import rate_limit
 from shared.providers import deezer
 from shared.deezer_catalog import annotate_recording_variants, top_tracks_for_name
 
-from shared.main import music_candidates, music_plan
+from shared.main.listening import music_candidates, music_plan
 from shared.main.dj import planning as dj_planning
 from .discovery_bp import discovery_bp
 from .discovery_feed import _build_discovery_feed_body

@@ -7,7 +7,7 @@ from unittest.mock import Mock
 from shared import catalog_resolution, deezer_catalog, related_work
 
 from shared.main.catalog import profiles as catalog_profiles, search as catalog_search
-from shared.main import discovery_graph_store, music_candidates
+from shared.main.listening import discovery_graph_store, music_candidates
 from shared.main.routes import catalog
 from shared.database import DatabaseManager
 from shared.deezer_catalog import catalog_item

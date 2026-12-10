@@ -9,7 +9,7 @@ from typing import Any
 
 from shared.database import instance_db
 from shared.deezer_catalog import literal_artist_key
-from shared.main.discovery_graph_store import (
+from shared.main.listening.discovery_graph_store import (
     build_release_rail,
     resolve_artist_node,
     score_consensus_candidates,
@@ -19,7 +19,7 @@ from shared.main.discovery_graph_store import (
     sync_related_artists,
     youtube_mix_edges,
 )
-from shared.main.discovery_intelligence import artist_recommendation_multiplier
+from shared.main.listening.discovery_intelligence import artist_recommendation_multiplier
 from shared.providers import deezer
 from shared.text_utils import fold_text, identity_key
 

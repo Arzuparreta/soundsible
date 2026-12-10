@@ -802,7 +802,7 @@ def reset_discovery_profile() -> None:
     request_scope.invalidate("discovery_signal_index:")
     request_scope.invalidate("discovery_artist_profile:")
     try:
-        from shared.main.discovery_seeds import clear_recent_seeds
+        from shared.main.listening.discovery_seeds import clear_recent_seeds
 
         clear_recent_seeds()
     except Exception:

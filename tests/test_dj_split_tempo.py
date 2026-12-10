@@ -1,6 +1,6 @@
 """Both decks share a tempo change, for clients that say they can play it."""
 
-import shared.main.music_candidates as _music_candidates
+import shared.main.listening.music_candidates as _music_candidates
 import shared.main.dj.planning as _dj_planning
 import copy
 import math
@@ -12,7 +12,7 @@ import pytest
 from shared.main.dj import timing
 from shared.main.dj.timing import (MAX_STRETCH, RATE_RAMP_END_LEAD, RATE_RAMP_SECONDS, RATE_STEP,
                               deck_rates, rate_fits, rate_mode)
-from shared.main.dj_engine import plan_transition
+from shared.main.listening.dj_engine import plan_transition
 from test_dj_sections import measured
 
 
@@ -156,7 +156,7 @@ def test_admission_rejects_deck_speeds_or_ramps_the_players_cannot_execute(chang
 
 def test_measured_aac_pair_is_split_only_for_clients_that_ask(tmp_path):
     """Synthetic AAC at 120 and 132 BPM -> real analysis -> HTTP refinement."""
-    from shared.main import dj_engine
+    from shared.main.listening import dj_engine
     from shared.media.ffmpeg_runtime import ffmpeg_executable
     from test_dj_beat_grid import song
     from test_discovery_save_route import _FakeLibrary, _auto_mode, _make_app, _make_runtime, _mock_api

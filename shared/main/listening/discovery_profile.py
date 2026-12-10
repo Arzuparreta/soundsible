@@ -12,10 +12,7 @@ from typing import Any, Iterable
 from shared import request_scope
 from shared.database import instance_db, user_db
 from shared.deezer_catalog import literal_artist_key
-from shared.main.discovery_intelligence import (
-    is_artist_demoted,
-    load_discovery_settings,
-)
+from shared.main.listening.discovery_intelligence import is_artist_demoted, load_discovery_settings
 from shared.text_utils import fold_text
 from shared.identity.user_context import current_user_id, user_config_dir, user_context
 

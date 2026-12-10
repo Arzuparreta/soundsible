@@ -10,8 +10,8 @@ from typing import Any
 
 from shared.database import instance_db
 from shared.deezer_catalog import literal_artist_key
-from shared.main.discovery_graph_store import resolve_artist_node
-from shared.main.discovery_intelligence import load_discovery_settings
+from shared.main.listening.discovery_graph_store import resolve_artist_node
+from shared.main.listening.discovery_intelligence import load_discovery_settings
 from shared.memo import Memo
 from shared.musicbrainz import normalize_recording_mbid
 from shared.providers import musicbrainz
