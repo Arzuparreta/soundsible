@@ -10,8 +10,8 @@ from dataclasses import replace
 from typing import Any, Dict, List, Optional
 
 from shared.collection.library_lifecycle import coordinated
-from shared.main import podcast_subscriptions as subscriptions_service
-from shared.main.podcast_rss import assert_safe_http_url, check_feed, fetch_feed_body, parse_feed
+from shared.main.podcasts import subscriptions as subscriptions_service
+from shared.main.podcasts.rss import assert_safe_http_url, check_feed, fetch_feed_body, parse_feed
 from shared.collection.models import LibraryMetadata
 
 logger = logging.getLogger(__name__)

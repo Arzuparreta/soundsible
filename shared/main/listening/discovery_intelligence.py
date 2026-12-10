@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
-from shared.main.podcast_regions import valid_podcast_country
+from shared.main.podcasts.regions import valid_podcast_country
 from shared import request_scope
 from shared.atomic_file import publish, text_pieces
 from shared.file_revision import publication_lock

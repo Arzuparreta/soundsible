@@ -32,7 +32,7 @@ from typing import Dict, List
 import requests
 
 from shared.media.artwork import MAX_BYTES, SIZES
-from shared.main.podcast_rss import assert_safe_http_url
+from shared.main.podcasts.rss import assert_safe_http_url
 
 log = logging.getLogger(__name__)
 

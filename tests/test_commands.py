@@ -419,7 +419,7 @@ def test_an_album_download_reads_the_album_the_ref_names(client, monkeypatch):
 
 
 def test_a_show_is_followed_once(client, monkeypatch):
-    from shared.main import podcast_subscriptions
+    from shared.main.podcasts import subscriptions as podcast_subscriptions
 
     followed = []
 
@@ -448,7 +448,7 @@ def test_a_show_or_episode_the_engine_did_not_sign_is_unknown(client):
 
 
 def test_an_episode_download_is_described_by_its_feed(client, monkeypatch):
-    from shared.main import podcast_rss
+    from shared.main.podcasts import rss as podcast_rss
 
     queued = []
     monkeypatch.setattr("shared.acquisition.download_pump.enqueue",

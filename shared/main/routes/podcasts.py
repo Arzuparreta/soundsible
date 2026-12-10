@@ -11,9 +11,9 @@ from flask import Blueprint, Response, jsonify, request, send_file, stream_with_
 
 from shared.api.streaming import iter_audio_chunks
 from shared.identity.hardening import SCOPE_LIBRARY_WRITE, rate_limit, require_scope
-from shared.main.podcast_preview_token import decode_enclosure_stream_token, mint_enclosure_stream_token
-from shared.main import podcast_episodes, podcast_subscriptions as subscriptions_service
-from shared.main.podcast_rss import assert_safe_http_url
+from shared.main.podcasts.preview_token import decode_enclosure_stream_token, mint_enclosure_stream_token
+from shared.main.podcasts import episodes as podcast_episodes, subscriptions as subscriptions_service
+from shared.main.podcasts.rss import assert_safe_http_url
 
 logger = logging.getLogger(__name__)
 
@@ -79,13 +79,13 @@ def episodes_by_feed_url():
 @rate_limit("podcasts_artwork", limit=600, window_sec=60)
 def podcast_artwork():
     """Show or episode artwork, fetched by the engine (see
-    `shared.main.podcast_artwork`) and served as a JPEG of at most `size` pixels."""
+    `shared.main.podcasts.artwork`) and served as a JPEG of at most `size` pixels."""
     return draw_remote_artwork((request.args.get("url") or "").strip())
 
 
 def draw_remote_artwork(url: str):
     """A remote picture fetched, sized (`?size=`, `?fit=`) and cached by the engine."""
-    from shared.main import podcast_artwork as artwork
+    from shared.main.podcasts import artwork
     from shared.media.artwork import SIZES
 
     size = request.args.get("size")

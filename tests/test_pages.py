@@ -255,13 +255,13 @@ FEED = "https://feeds.example/show.xml"
 
 
 def _feed(monkeypatch, next_after=None):
-    from shared.main.podcast_rss import FeedPage
+    from shared.main.podcasts.rss import FeedPage
 
     read = []
-    monkeypatch.setattr("shared.main.podcast_episodes.assert_safe_http_url", lambda url: None)
-    monkeypatch.setattr("shared.main.podcast_episodes.fetch_feed_body",
+    monkeypatch.setattr("shared.main.podcasts.episodes.assert_safe_http_url", lambda url: None)
+    monkeypatch.setattr("shared.main.podcasts.episodes.fetch_feed_body",
                         lambda url, after=0: read.append((url, after)) or FeedPage(b"<rss/>", next_after))
-    monkeypatch.setattr("shared.main.podcast_episodes.parse_feed", lambda xml, url: (
+    monkeypatch.setattr("shared.main.podcasts.episodes.parse_feed", lambda xml, url: (
         {"title": "The Show", "author": "Host", "image_url": "https://img.example/show.jpg"},
         [{"guid": "g1", "title": "Episode 1", "published": "2026-12-01T10:00:00+00:00",
           "enclosure_url": "https://cdn.example/e1.mp3", "duration_sec": 1800, "image": ""}]))

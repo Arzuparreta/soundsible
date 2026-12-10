@@ -9,10 +9,10 @@ from flask import Flask
 
 import shared.api  # noqa: F401  # the application first: it mounts the route module imported below
 import shared.main.routes.podcasts as podcasts
-from shared.main import podcast_episodes
-from shared.main import podcast_subscriptions as subscriptions
+from shared.main.podcasts import episodes as podcast_episodes
+from shared.main.podcasts import subscriptions
 from shared.collection.models import LibraryMetadata
-from shared.main.podcast_rss import FeedCheck, FeedPage
+from shared.main.podcasts.rss import FeedCheck, FeedPage
 
 FEED = b"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
@@ -92,14 +92,14 @@ def _podcast_library(metadata):
 
 
 def _following(api, check):
-    """Subscribing goes through `shared.main.podcast_subscriptions`, against this library and feed."""
+    """Subscribing goes through `shared.main.podcasts.subscriptions`, against this library and feed."""
     from contextlib import ExitStack
 
     stack = ExitStack()
     stack.enter_context(patch("shared.collection.user_cores.ensure_library_metadata", api["ensure_library_metadata"]))
     stack.enter_context(patch("shared.presence.realtime.emit_to_user", api["emit_to_user"]))
     stack.enter_context(patch("shared.identity.hardening.get_request_auth_context", return_value={"kind": "owner"}))
-    stack.enter_context(patch("shared.main.podcast_subscriptions.check_feed", return_value=check))
+    stack.enter_context(patch("shared.main.podcasts.subscriptions.check_feed", return_value=check))
     return stack
 
 
@@ -396,7 +396,7 @@ def _image_response(status=200, kind="image/jpeg", body=SMALL_JPEG, headers=None
 
 @pytest.fixture()
 def artwork_cache(tmp_path):
-    from shared.main import podcast_artwork
+    from shared.main.podcasts import artwork as podcast_artwork
     from shared.media.artwork_variants import VariantCache
 
     cache = VariantCache(tmp_path / "cache", tmp_path / "data")
@@ -407,7 +407,7 @@ def artwork_cache(tmp_path):
 
 
 def _publisher(*responses):
-    from shared.main import podcast_artwork
+    from shared.main.podcasts import artwork as podcast_artwork
 
     return patch.object(podcast_artwork.requests, "get", side_effect=list(responses))
 
@@ -503,7 +503,7 @@ def test_artwork_that_could_not_be_reached_is_tried_again(client, artwork_cache)
 def test_artwork_is_drawn_again_once_it_is_old(client, artwork_cache):
     import os
 
-    from shared.main import podcast_artwork
+    from shared.main.podcasts import artwork as podcast_artwork
 
     with _publisher(_image_response(body=_jpeg(40, 40))):
         client.get("/api/podcasts/artwork?url=https://cdn.example.com/a.jpg&size=160")

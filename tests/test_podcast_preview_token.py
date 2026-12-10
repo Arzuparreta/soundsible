@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
-import shared.main.podcast_preview_token as token
+import shared.main.podcasts.preview_token as token
 
 URL = "https://dts.podtrac.com/redirect.mp3/cdn.example.com/episode.mp3"
 

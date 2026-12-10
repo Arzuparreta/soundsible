@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 
 from shared.collection.library_lifecycle import coordinated
 from shared.collection.models import LibraryMetadata, PodcastSubscription
-from shared.main.podcast_rss import FeedCheck, assert_safe_http_url, check_feed, parse_feed
+from shared.main.podcasts.rss import FeedCheck, assert_safe_http_url, check_feed, parse_feed
 
 logger = logging.getLogger(__name__)
 

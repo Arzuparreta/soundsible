@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from shared import pages
-from shared.main import podcast_episodes, podcast_subscriptions
+from shared.main.podcasts import episodes as podcast_episodes, subscriptions as podcast_subscriptions
 from shared.main.pages import cards
 from shared.main.refs import show_feed, show_ref
 from shared.refs import Ref

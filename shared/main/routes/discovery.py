@@ -16,7 +16,7 @@ import re
 import requests
 from flask import Response, jsonify, request
 
-from shared.main.podcast_regions import valid_podcast_country
+from shared.main.podcasts.regions import valid_podcast_country
 from shared.identity.hardening import rate_limit
 from shared.providers import deezer
 from shared.main.listening.discovery_intelligence import (

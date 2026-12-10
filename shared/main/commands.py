@@ -352,7 +352,7 @@ def _feed_of(ref: Ref) -> str:
 
 
 def _subscribe(ref: Ref, args: commands.Args) -> dict:
-    from shared.main import podcast_subscriptions as subscriptions
+    from shared.main.podcasts import subscriptions
     from shared.collection.user_cores import ensure_library_metadata
 
     feed = _feed_of(ref)
@@ -367,7 +367,7 @@ def _subscribe(ref: Ref, args: commands.Args) -> dict:
 
 
 def _unsubscribe(ref: Ref, args: commands.Args) -> dict:
-    from shared.main import podcast_subscriptions as subscriptions
+    from shared.main.podcasts import subscriptions
     from shared.collection.user_cores import ensure_library_metadata
 
     feed = _feed_of(ref)
@@ -384,8 +384,8 @@ def _unsubscribe(ref: Ref, args: commands.Args) -> dict:
 
 def _episode_record(enclosure: str, feed: Optional[str]) -> tuple[dict, dict, Optional[dict]]:
     """``(episode, show, subscription)`` as the feed describes them: what a followed show kept, else the feed's first page."""
-    from shared.main import podcast_subscriptions as subscriptions
-    from shared.main.podcast_rss import fetch_feed_body, parse_feed
+    from shared.main.podcasts import subscriptions
+    from shared.main.podcasts.rss import fetch_feed_body, parse_feed
     from shared.collection.user_cores import ensure_library_metadata
 
     _, metadata = ensure_library_metadata()

@@ -156,7 +156,7 @@ Nobody on the project owns a Mac (`ios/project.yml`); the IPA is built on a
 - **Four byte endpoints with three credential schemes**:
   `/api/static/stream/<track_id>` (the account's session or token),
   `/api/preview/stream/<video_id>`, `/api/podcasts/stream/<token>` (an HMAC
-  token valid 900 s, `shared/main/podcast_preview_token.py`), and `/rest/stream`
+  token valid 900 s, `shared/main/podcasts/preview_token.py`), and `/rest/stream`
   (Subsonic credentials). Three artwork endpoints in the same pattern.
 - **Six reads of one account's collection**: `/api/library` (snapshot or
   delta), `/api/library/collection`, `/api/library/saved`,
