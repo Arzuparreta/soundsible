@@ -230,18 +230,22 @@ public enum Badge: Codable, Equatable, Hashable, Sendable {
 public struct Playable: Codable, Equatable, Sendable {
     public var ref: Ref
     public var media: MediaPath
+    /// Collection identity used to find an existing local copy. Refs remain opaque.
+    public var itemId: String?
     /// Seconds.
     public var duration: Double?
 
-    public init(ref: Ref, media: MediaPath, duration: Double? = nil) {
+    public init(ref: Ref, media: MediaPath, itemId: String? = nil, duration: Double? = nil) {
         self.ref = ref
         self.media = media
+        self.itemId = itemId
         self.duration = duration
     }
 
     enum CodingKeys: String, CodingKey {
         case ref
         case media
+        case itemId = "item_id"
         case duration
     }
 }

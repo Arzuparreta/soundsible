@@ -5,8 +5,10 @@ import Foundation
 
 /// A song as the collection holds it: a file's metadata, or a saved song's snapshot when it has no file.
 public struct CollectionSong: Codable, Equatable, Sendable {
-    /// `item:<item_id>`, what the media channel plays (`/api/v1/media/<ref>`, `…/<ref>/artwork`). Null when the item id cannot be a Ref (an id from an old import); set on items only.
+    /// The collection item Ref used by Media. Null if an imported ID exceeds the Ref path budget.
     public var ref: Ref?
+    /// The exact file's Media Ref, present on file rows.
+    public var fileRef: Ref?
     /// The playback source: a file's id, or a preview's video id.
     public var id: String
     /// The collection item: stable through downloads and file replacements.
@@ -67,8 +69,9 @@ public struct CollectionSong: Codable, Equatable, Sendable {
     /// Present (false) on an item held only by a playlist.
     public var inLibrary: Bool?
 
-    public init(ref: Ref? = nil, id: String, itemId: String? = nil, title: String, artist: String, artists: [String]? = nil, album: String? = nil, albumArtist: String? = nil, year: Int? = nil, genre: String? = nil, trackNumber: Int? = nil, discNumber: Int? = nil, discTotal: Int? = nil, isCompilation: Bool? = nil, duration: Double? = nil, addedAt: String? = nil, fileHash: String? = nil, originalFilename: String? = nil, fileSize: Double? = nil, bitrate: Double? = nil, format: String? = nil, audioQuality: AudioQuality? = nil, isLocal: Bool? = nil, coverArtKey: String? = nil, coverSource: String? = nil, metadataModifiedByUser: Bool? = nil, musicbrainzId: String? = nil, isrc: String? = nil, youtubeId: String? = nil, mediaKind: String? = nil, podcastFeedId: String? = nil, podcastEpisodeGuid: String? = nil, podcastRssUrl: String? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, artworkScope: String? = nil, artworkRevision: String? = nil, artworkWidth: Double? = nil, artworkHeight: Double? = nil, canRemoveDownload: Bool? = nil, source: Source? = nil, cover: String? = nil, originKeys: [String]? = nil, unavailable: Bool? = nil, inLibrary: Bool? = nil) {
+    public init(ref: Ref? = nil, fileRef: Ref? = nil, id: String, itemId: String? = nil, title: String, artist: String, artists: [String]? = nil, album: String? = nil, albumArtist: String? = nil, year: Int? = nil, genre: String? = nil, trackNumber: Int? = nil, discNumber: Int? = nil, discTotal: Int? = nil, isCompilation: Bool? = nil, duration: Double? = nil, addedAt: String? = nil, fileHash: String? = nil, originalFilename: String? = nil, fileSize: Double? = nil, bitrate: Double? = nil, format: String? = nil, audioQuality: AudioQuality? = nil, isLocal: Bool? = nil, coverArtKey: String? = nil, coverSource: String? = nil, metadataModifiedByUser: Bool? = nil, musicbrainzId: String? = nil, isrc: String? = nil, youtubeId: String? = nil, mediaKind: String? = nil, podcastFeedId: String? = nil, podcastEpisodeGuid: String? = nil, podcastRssUrl: String? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, artworkScope: String? = nil, artworkRevision: String? = nil, artworkWidth: Double? = nil, artworkHeight: Double? = nil, canRemoveDownload: Bool? = nil, source: Source? = nil, cover: String? = nil, originKeys: [String]? = nil, unavailable: Bool? = nil, inLibrary: Bool? = nil) {
         self.ref = ref
+        self.fileRef = fileRef
         self.id = id
         self.itemId = itemId
         self.title = title
@@ -117,6 +120,7 @@ public struct CollectionSong: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case ref
+        case fileRef = "file_ref"
         case id
         case itemId = "item_id"
         case title
@@ -288,25 +292,29 @@ public struct SyncPlaylist: Codable, Equatable, Sendable {
     /// `playlist:<id>`: kept through a rename.
     public var ref: Ref
     public var name: String
-    /// `item:<item_id>` Refs, in order.
+    /// Item Refs, in order.
     public var items: [Ref]
+    /// Full membership for a legacy playlist containing an ID too long to represent as a Ref.
+    public var itemIds: [String]?
 
-    public init(ref: Ref, name: String, items: [Ref]) {
+    public init(ref: Ref, name: String, items: [Ref], itemIds: [String]? = nil) {
         self.ref = ref
         self.name = name
         self.items = items
+        self.itemIds = itemIds
     }
 
     enum CodingKeys: String, CodingKey {
         case ref
         case name
         case items
+        case itemIds = "item_ids"
     }
 }
 
 public struct FollowedShow: Codable, Equatable, Sendable {
-    /// `show:…`: the show's Page and its follow state.
-    public var ref: Ref
+    /// The show's Page Ref, or null when the historical URL exceeds the Ref path budget.
+    public var ref: Ref?
     /// The subscription.
     public var id: String
     public var title: String
@@ -315,7 +323,7 @@ public struct FollowedShow: Codable, Equatable, Sendable {
     public var imageUrl: String?
     public var itunesCollectionId: String?
 
-    public init(ref: Ref, id: String, title: String, author: String? = nil, rssUrl: String, imageUrl: String? = nil, itunesCollectionId: String? = nil) {
+    public init(ref: Ref? = nil, id: String, title: String, author: String? = nil, rssUrl: String, imageUrl: String? = nil, itunesCollectionId: String? = nil) {
         self.ref = ref
         self.id = id
         self.title = title

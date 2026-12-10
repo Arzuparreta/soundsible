@@ -5,8 +5,10 @@ import type { Ref } from './pagesContract';
 
 /** A song as the collection holds it: a file's metadata, or a saved song's snapshot when it has no file. */
 export interface CollectionSong {
-  /** `item:<item_id>`, what the media channel plays (`/api/v1/media/<ref>`, `…/<ref>/artwork`). Null when the item id cannot be a Ref (an id from an old import); set on items only. */
+  /** The collection item Ref used by Media. Null if an imported ID exceeds the Ref path budget. */
   ref?: Ref | null;
+  /** The exact file's Media Ref, present on file rows. */
+  file_ref?: Ref;
   /** The playback source: a file's id, or a preview's video id. */
   id: string;
   /** The collection item: stable through downloads and file replacements. */
@@ -91,13 +93,15 @@ export interface SyncPlaylist {
   /** `playlist:<id>`: kept through a rename. */
   ref: Ref;
   name: string;
-  /** `item:<item_id>` Refs, in order. */
+  /** Item Refs, in order. */
   items: Ref[];
+  /** Full membership for a legacy playlist containing an ID too long to represent as a Ref. */
+  item_ids?: string[];
 }
 
 export interface FollowedShow {
-  /** `show:…`: the show's Page and its follow state. */
-  ref: Ref;
+  /** The show's Page Ref, or null when the historical URL exceeds the Ref path budget. */
+  ref: Ref | null;
   /** The subscription. */
   id: string;
   title: string;

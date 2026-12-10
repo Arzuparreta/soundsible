@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from flask import Blueprint, jsonify, make_response
 
+from shared.collection.refs import storage_id_from_ref
 from shared.media import media_paths
 from shared import product_hooks
 from shared.refs import Ref
@@ -48,14 +49,22 @@ def _parse(text: str) -> Ref | None:
 def audio(ref: str):
     parsed = _parse(ref)
     resolver = product_hooks.media_audio(parsed.kind) if parsed else None
-    return _finish(resolver(parsed.id) if resolver else _not_found())
+    ident = _resolver_id(parsed)
+    return _finish(resolver(ident) if resolver and ident else _not_found())
 
 
 @media_bp.route("/api/v1/media/<ref>/artwork", methods=["GET"])
 def artwork(ref: str):
     parsed = _parse(ref)
     resolver = product_hooks.media_artwork(parsed.kind) if parsed else None
-    return _finish(resolver(parsed.id) if resolver else _not_found())
+    ident = _resolver_id(parsed)
+    return _finish(resolver(ident) if resolver and ident else _not_found())
+
+
+def _resolver_id(ref: Ref | None) -> str | None:
+    if ref is None:
+        return None
+    return storage_id_from_ref(ref.kind, ref.id) if ref.kind in {"item", "file"} else ref.id
 
 
 @media_bp.route("/api/v1/media/image/<ident>", methods=["GET"])
@@ -147,7 +156,8 @@ def _catalog_video(ident: str) -> str | None:
             return owned[1]
     duration = int(source["duration"]) if source["duration"] else None
     best, _ = catalog_resolution.resolve_candidates(
-        get_downloader, source["artist"], source["title"], duration, external_ids=evidence)
+        get_downloader, source["artist"], source["title"], duration, external_ids=evidence,
+        recording_ambiguous=source.get("ambiguous", False))
     # A match that might be another version is not played on anyone's behalf.
     if not best or best.get("confidence_reason") in {"ambiguous_recording", "other_version"}:
         return None
@@ -169,7 +179,20 @@ def _catalog_track_artwork(ident: str):
     return preview_cover_redirect(video_id) if video_id else _not_found()
 
 
+def _file_audio(file_id: str):
+    from shared.api.routes.playback import stream_local_track
+
+    return stream_local_track(file_id)
+
+
+def _file_artwork(file_id: str):
+    from shared.api.routes.playback import get_track_cover
+
+    return get_track_cover(file_id)
+
+
 product_hooks.register_media("item", audio=_item_audio, artwork=_item_artwork)
+product_hooks.register_media("file", audio=_file_audio, artwork=_file_artwork)
 product_hooks.register_media("album", artwork=_album_artwork)
 product_hooks.register_media("playlist", artwork=_playlist_artwork)
 product_hooks.register_media("catalog_track", audio=_catalog_track_audio, artwork=_catalog_track_artwork)

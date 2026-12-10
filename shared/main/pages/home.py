@@ -39,5 +39,5 @@ def build(params: pages.Params) -> dict:
         pages.section("recently_added", "rail", [card for card in recent if card],
                       title=pages.message("main", "library.albumSort.newest"), total=len(music)),
         pages.section("playlists", "rail", playlists, title=pages.message("main", "library.playlists")),
-        pages.section("shows", "rail", shows, title=pages.message("main", "podcasts.yourShows")),
+        pages.section("shows", "rail", [card for card in shows if card], title=pages.message("main", "podcasts.yourShows")),
     ])

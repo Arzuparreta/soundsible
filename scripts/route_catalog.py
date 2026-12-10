@@ -195,7 +195,9 @@ def client_paths() -> dict[str, set[str]]:
     native = ROOT / "android/app/src/main"
     clients["android-native"], clients["auto"] = set(), set()
     for path in sorted(native.rglob("*.kt")):
-        client = "auto" if path.name.startswith("ProgramCar") else "android-native"
+        if "contract" in path.relative_to(native).parts:
+            continue
+        client = "auto" if path.name.startswith(("ProgramCar", "CarStation", "CarCollection")) else "android-native"
         clients[client] |= paths_in(path.read_text(encoding="utf-8"))
     clients["ios"] = set()
     for path in sorted((ROOT / "ios").rglob("*.swift")):

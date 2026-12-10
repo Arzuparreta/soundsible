@@ -7,6 +7,7 @@ import org.json.JSONObject
 
 internal data class CollectionSong(
     val ref: Ref?,
+    val fileRef: Ref?,
     val id: String,
     val itemId: String?,
     val title: String,
@@ -55,6 +56,7 @@ internal data class CollectionSong(
     companion object {
         fun decode(json: JSONObject): CollectionSong = CollectionSong(
             ref = json.optional("ref")?.let { value -> value as String },
+            fileRef = json.optional("file_ref")?.let { value -> value as String },
             id = json.get("id") as String,
             itemId = json.optional("item_id")?.let { value -> value as String },
             title = json.get("title") as String,
@@ -145,18 +147,20 @@ internal data class SyncPlaylist(
     val ref: Ref,
     val name: String,
     val items: List<Ref>,
+    val itemIds: List<String>?,
 ) {
     companion object {
         fun decode(json: JSONObject): SyncPlaylist = SyncPlaylist(
             ref = json.get("ref") as String,
             name = json.get("name") as String,
             items = decodeArray(json.get("items") as JSONArray) { entry -> entry as String },
+            itemIds = json.optional("item_ids")?.let { value -> decodeArray(value as JSONArray) { entry -> entry as String } },
         )
     }
 }
 
 internal data class FollowedShow(
-    val ref: Ref,
+    val ref: Ref?,
     val id: String,
     val title: String,
     val author: String?,
@@ -166,7 +170,7 @@ internal data class FollowedShow(
 ) {
     companion object {
         fun decode(json: JSONObject): FollowedShow = FollowedShow(
-            ref = json.get("ref") as String,
+            ref = json.get("ref").takeUnless { it === JSONObject.NULL }?.let { value -> value as String },
             id = json.get("id") as String,
             title = json.get("title") as String,
             author = json.optional("author")?.let { value -> value as String },

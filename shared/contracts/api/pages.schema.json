@@ -100,6 +100,10 @@
         "media": {
           "$ref": "#/$defs/MediaPath"
         },
+        "item_id": {
+          "type": "string",
+          "description": "Collection identity used to find an existing local copy. Refs remain opaque."
+        },
         "duration": {
           "type": [
             "number",

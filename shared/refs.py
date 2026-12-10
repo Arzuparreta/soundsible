@@ -37,6 +37,7 @@ from typing import Any
 #: to the catalog (a Radio preview is a ``catalog_track``).
 BASE_KINDS = (
     "item",
+    "file",
     "album",
     "artist",
     "playlist",

@@ -44,12 +44,16 @@ def _build(rss_url: str, subscription, params: pages.Params) -> dict:
     if status != 200:
         raise pages.PageUnavailable(body["error"], status)
     title = show.get("title") or rss_url
+    try:
+        ref = show_ref(rss_url)
+    except ValueError:
+        ref = None
     head = pages.header(title, subtitle=show.get("author") or None,
                         artwork=cards.remote_artwork(show.get("image_url")),
-                        actions=("unsubscribe" if subscription else "subscribe",))
+                        actions=("unsubscribe" if subscription else "subscribe",) if ref else ())
     rows = [cards.episode(row, rss_url) for row in body.get("episodes") or []]
     result = pages.page("show", title, [pages.section("episodes", "rows", [card for card in rows if card])],
-                        ref=show_ref(rss_url), header=head, cursor=str(body["next"]) if body.get("next") else None)
+                        ref=ref, header=head, cursor=str(body["next"]) if body.get("next") else None)
     details = {"feed": rss_url}
     if subscription:
         details["subscription_id"] = str(subscription["id"])

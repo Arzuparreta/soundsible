@@ -62,21 +62,24 @@ def test_a_signed_in_account_gets_its_scopes_products_and_capabilities(client):
 
 def test_scopes_remove_the_capabilities_they_do_not_allow(client):
     user = _login_required()
-    body = client.get("/api/session", headers=_bearer(user["id"], [SCOPE_PLAYBACK_CONTROL])).get_json()
+    headers = _bearer(user["id"], [SCOPE_PLAYBACK_CONTROL])
+    body = client.get("/api/session", headers=headers).get_json()
     assert body["account"]["scopes"] == [SCOPE_PLAYBACK_CONTROL]
     assert body["capabilities"] == ["remote"]
+    assert client.get("/api/v1/sync", headers=headers).status_code == 403
+    assert client.get("/api/v1/pages/home", headers=headers).status_code == 403
 
 
-def test_a_single_passwordless_account_reads_without_a_credential(client, monkeypatch):
-    """Off the trusted network and with no credential, the unscoped read routes still answer it."""
-    from shared.api.routes import session
-
+def test_a_single_passwordless_account_reads_without_a_credential(client):
+    """Off the trusted network, the station still answers its sole account's reads."""
     ensure_multiuser_layout()
-    monkeypatch.setattr(session, "get_request_auth_context", lambda **_: None)
-    body = client.get("/api/session").get_json()
+    remote = {"REMOTE_ADDR": "8.8.8.8"}
+    body = client.get("/api/session", environ_overrides=remote).get_json()
     assert body["requires_login"] is False
     assert body["account"]["scopes"] == [SCOPE_LIBRARY_READ]
     assert "downloads" not in body["capabilities"] and "search" in body["capabilities"]
+    assert client.get("/api/v1/sync", environ_overrides=remote).status_code == 200
+    assert client.get("/api/v1/pages/home", environ_overrides=remote).status_code == 200
 
 
 @pytest.mark.parametrize(("major", "verdict"), [(0, "ok"), (1, "ok"), (2, "update_engine")])
@@ -112,6 +115,17 @@ def test_any_route_refuses_a_major_it_does_not_serve_but_the_handshake_answers(c
     assert client.get("/api/health", headers={HEADER: "1"}).status_code == 200
     answered = client.get("/api/session", headers={HEADER: "9"})
     assert answered.status_code == 200 and answered.get_json()["contract"]["verdict"] == "update_engine"
+
+
+def test_versioned_paths_keep_working_without_a_header_when_v0_retires(client, monkeypatch):
+    ensure_multiuser_layout()
+    monkeypatch.setattr(contract_versions, "CURRENT_MAJOR", 2)
+    monkeypatch.setattr(contract_versions, "SERVED_MAJORS", (1, 2))
+    assert client.get("/api/v1/sync").status_code == 200
+    assert client.get("/api/v1/media/item:does-not-exist").status_code == 404
+    mismatch = client.get("/api/v1/sync", headers={HEADER: "2"})
+    assert mismatch.status_code == 400 and mismatch.get_json()["code"] == "contract_mismatch"
+    assert client.get("/api/car/home").get_json()["verdict"] == "update_app"
 
 
 def test_every_declared_capability_is_in_the_vocabulary_and_every_word_is_declared():

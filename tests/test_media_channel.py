@@ -68,6 +68,8 @@ def test_a_player_without_cookies_streams_with_the_key_alone(client, ana):
     part = stranger.get(f"/api/v1/media/item:song?key={key}", headers={"Range": "bytes=3-6"})
     assert part.status_code == 206 and part.data == bytes(range(4))
     assert stranger.get("/api/v1/media/item:song").status_code == 401
+    exact = stranger.get(f"/api/v1/media/file:song?key={key}", headers={"Range": "bytes=3-6"})
+    assert exact.status_code == 206 and exact.data == bytes(range(4))
 
 
 def test_the_key_opens_nothing_but_media(client, ana):

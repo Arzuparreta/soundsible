@@ -21,6 +21,7 @@ PREFIX = "/api/v1/media/"
 _SIGNED = 1
 _PREVIEW = 1
 _RECORDING = 2
+_AMBIGUOUS_RECORDING = 3
 
 
 def audio_path(ref: Ref | str) -> str:
@@ -58,14 +59,15 @@ def catalog_track_ref(video_id: str, title: str = "", artist: str = "", duration
 
 
 def catalog_recording_ref(title: str, artist: str, duration: Optional[float],
-                          evidence: Optional[dict] = None) -> Ref:
+                          evidence: Optional[dict] = None, *, ambiguous: bool = False) -> Ref:
     """A recording the catalog knows only by its description and identifiers.
 
     Which audio plays it is decided when the media path is opened
     (`catalog_resolution`), exactly as `/api/catalog/resolve` decides it.
     """
     clean = {key: str(value) for key, value in sorted((evidence or {}).items()) if value}
-    return Ref("catalog_track", opaque(_RECORDING, title, artist, duration, clean))
+    layout = _AMBIGUOUS_RECORDING if ambiguous else _RECORDING
+    return Ref("catalog_track", opaque(layout, title, artist, duration, clean))
 
 
 def _seconds(value: object) -> bool:
@@ -89,9 +91,9 @@ def catalog_track_source(ident: str) -> Optional[dict]:
         _, video_id, title, artist, duration = parts
         if all(isinstance(text, str) for text in (video_id, title, artist)) and _seconds(duration):
             return {"video_id": video_id, "title": title, "artist": artist, "duration": duration}
-    elif parts[0] == _RECORDING:
-        _, title, artist, duration, evidence = parts
+    elif parts[0] in (_RECORDING, _AMBIGUOUS_RECORDING):
+        layout, title, artist, duration, evidence = parts
         if isinstance(title, str) and isinstance(artist, str) and _seconds(duration) and isinstance(evidence, dict):
-            return {"title": title, "artist": artist, "duration": duration,
+            return {"title": title, "artist": artist, "duration": duration, "ambiguous": layout == _AMBIGUOUS_RECORDING,
                     "evidence": {str(k): str(v) for k, v in evidence.items()}}
     return None

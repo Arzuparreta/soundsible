@@ -18,6 +18,7 @@ import logging
 from hashlib import sha256
 from typing import Any, Optional
 
+from shared.collection.refs import file_ref, item_ref
 from shared.refs import Ref
 
 logger = logging.getLogger(__name__)
@@ -94,7 +95,15 @@ def _bookmark_ref(entry: dict) -> Optional[str]:
 def _bookmarks() -> list[dict]:
     from shared.main.collection import saved_entities
 
-    return [{**entry, "ref": _bookmark_ref(entry)} for entry in saved_entities.get_entries()]
+    entries = []
+    for entry in saved_entities.get_entries():
+        try:
+            ref = _bookmark_ref(entry)
+        except ValueError:
+            # Bookmarked names accepted by earlier engines can exceed the path budget.
+            ref = None
+        entries.append({**entry, "ref": ref})
+    return entries
 
 
 def _shows(subscriptions: list) -> list[dict]:
@@ -104,7 +113,11 @@ def _shows(subscriptions: list) -> list[dict]:
     for sub in subscriptions:
         if not isinstance(sub, dict) or not sub.get("rss_url") or not sub.get("id"):
             continue
-        shows.append({"ref": str(show_ref(sub["rss_url"])), "id": sub["id"], "title": sub.get("title") or "",
+        try:
+            ref = str(show_ref(sub["rss_url"]))
+        except ValueError:
+            ref = None
+        shows.append({"ref": ref, "id": sub["id"], "title": sub.get("title") or "",
                       "author": sub.get("author"), "rss_url": sub["rss_url"], "image_url": sub.get("image_url"),
                       "itunes_collection_id": sub.get("itunes_collection_id")})
     return shows
@@ -116,6 +129,7 @@ def document(lib, cursor_value: str) -> dict[str, Any]:
 
     payload = collection_payload(lib)
     playlist_ids = (payload["settings"] or {}).get(PLAYLIST_IDS) or {}
+    refs = {row["item_id"]: item_ref(row["item_id"]) for row in payload["items"]}
     playlists = []
     for name, items in payload["playlists"].items():
         ref = _ref("playlist", playlist_ids.get(name, ""))
@@ -124,15 +138,29 @@ def document(lib, cursor_value: str) -> dict[str, Any]:
             # one without is a library this engine has not upgraded yet.
             logger.warning("Sync: playlist %r has no id", name)
             continue
-        members = [_ref("item", item_id) for item_id in items]
-        playlists.append({"ref": ref, "name": name, "items": [member for member in members if member]})
+        members = [refs.get(item_id) for item_id in items]
+        playlist = {"ref": ref, "name": name, "items": [str(member) for member in members if member]}
+        if None in members:
+            playlist["item_ids"] = items
+        playlists.append(playlist)
+
+    def row_with_ref(row):
+        ref = refs.get(row.get("item_id"))
+        return {**row, "ref": str(ref) if ref else None}
+
+    def file_with_ref(row):
+        value = row_with_ref(row)
+        if ref := file_ref(row["id"]):
+            value["file_ref"] = str(ref)
+        return value
+
     return {
         "v": 1,
         "cursor": cursor_value,
         "revision": payload["revision"],
         "library_revision": payload["library_revision"],
-        "items": [{**row, "ref": _ref("item", row.get("item_id"))} for row in payload["items"]],
-        "files": payload["files"],
+        "items": [row_with_ref(row) for row in payload["items"]],
+        "files": [file_with_ref(row) for row in payload["files"]],
         "saved": payload["saved"],
         "playlists": playlists,
         "shows": _shows(payload["podcast_subscriptions"]),

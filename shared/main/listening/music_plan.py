@@ -25,7 +25,7 @@ from shared.main.listening import music_candidates
 
 logger = logging.getLogger(__name__)
 
-def build_music_plan(data: dict, *, feed_body, resolve_seed_youtube_id) -> tuple[dict, int]:
+def build_music_plan(data: dict, *, feed_body, resolve_seed_youtube_id, resolved_exclusions: bool = False) -> tuple[dict, int]:
     """Build one generated queue payload without binding it to a Flask route."""
     from shared.identity.user_context import current_user_id
 
@@ -33,6 +33,11 @@ def build_music_plan(data: dict, *, feed_body, resolve_seed_youtube_id) -> tuple
     profile = str(data.get("profile") or "balanced").strip()
     seed = data.get("seed") if isinstance(data.get("seed"), dict) else {}
     exclude = data.get("exclude") if isinstance(data.get("exclude"), list) else []
+    # Commands already bound the number of input Refs. Keep every alias of
+    # those Refs, including the latest recommendations at the end of the list.
+    if not resolved_exclusions:
+        exclude = exclude[:200]
+    exclude = list(dict.fromkeys(str(value) for value in exclude if str(value).strip()))
     if intent not in LISTENING_INTENTS:
         return {"error": "intent must be autoplay, radio, or auto_mode"}, 400
     if profile not in AUTO_PROFILES:
@@ -111,7 +116,7 @@ def build_music_plan(data: dict, *, feed_body, resolve_seed_youtube_id) -> tuple
             intent=intent,
             profile=profile,
             limit=limit,
-            exclude=[str(value) for value in exclude[:200] if str(value).strip()],
+            exclude=exclude,
             entropy=entropy,
             context_artists=[
                 str(item.get("artist") or "")
@@ -188,7 +193,7 @@ def build_music_plan(data: dict, *, feed_body, resolve_seed_youtube_id) -> tuple
         intent=intent,
         profile=profile,
         limit=limit,
-        exclude=[str(value) for value in exclude[:200] if str(value).strip()],
+        exclude=exclude,
     )
     items = music_candidates.annotate_plan_loudness(metadata, music_candidates.canonicalize_generated_items(items, current_user_id()))
     return {

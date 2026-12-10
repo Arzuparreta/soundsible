@@ -356,6 +356,26 @@ def request_has_scopes(*required_scopes: str, allow_trusted_network: bool = Fals
     return required.issubset(_normalize_scope_list(context.get("scopes")))
 
 
+def request_account_scopes() -> set[str]:
+    """Scopes for the account bound by the identity gate on contract reads."""
+    context = get_request_auth_context(allow_trusted_network=True)
+    if context:
+        return set(ALL_SCOPES) if context.get("kind") == "owner" else _normalize_scope_list(context.get("scopes"))
+    # The identity gate only binds this account without credentials when it
+    # is the sole passwordless one. Leave privileged routes on require_scope.
+    return {SCOPE_LIBRARY_READ} if g.get("request_user_id") else set()
+
+
+def require_library_read(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        if SCOPE_LIBRARY_READ in request_account_scopes():
+            return fn(*args, **kwargs)
+        return jsonify(error="Library read scope required", required_scopes=[SCOPE_LIBRARY_READ]), 403
+
+    return wrapped
+
+
 def has_valid_admin_token() -> bool:
     configured = _read_admin_token()
     if not configured:

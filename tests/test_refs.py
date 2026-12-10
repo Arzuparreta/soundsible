@@ -3,6 +3,7 @@
 import pytest
 
 from shared import refs
+from shared.collection.refs import file_ref, item_id_from_ref, item_ref, storage_id_from_ref
 from shared.refs import Ref, opaque, unpack
 
 
@@ -25,6 +26,12 @@ def test_anything_else_is_not_a_ref(text):
 def test_every_base_kind_is_known():
     for kind in refs.BASE_KINDS:
         assert str(Ref(kind, "x")) == f"{kind}:x"
+
+
+@pytest.mark.parametrize("ident", ["ordinary-recording", "Old : cinéma", "~reserved"])
+def test_storage_refs_preserve_legacy_ids(ident):
+    assert item_id_from_ref(item_ref(ident).id) == ident
+    assert storage_id_from_ref("file", file_ref(ident).id) == ident
 
 
 def test_a_product_adds_its_own_kinds_once(monkeypatch):

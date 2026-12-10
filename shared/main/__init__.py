@@ -88,7 +88,7 @@ def _music_plan(data):
     # route modules (docs/internal/platform/HANDOFF.md, implementation decisions).
     from shared.main.routes.auto_mode import _build_music_plan
 
-    return _build_music_plan(data)
+    return _build_music_plan(data, resolved_exclusions=True)
 
 
 def _sync_cursor():

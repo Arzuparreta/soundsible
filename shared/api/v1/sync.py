@@ -15,7 +15,7 @@ import gzip
 from flask import Blueprint, jsonify, request
 
 from shared import product_hooks
-from shared.identity.hardening import SCOPE_LIBRARY_READ, rate_limit, require_scope
+from shared.identity.hardening import rate_limit, require_library_read
 
 sync_bp = Blueprint("sync_v1", __name__)
 
@@ -29,7 +29,7 @@ def _private(response, cursor: str):
 
 
 @sync_bp.route("/api/v1/sync", methods=["GET"])
-@require_scope(SCOPE_LIBRARY_READ, allow_trusted_network=True)
+@require_library_read
 @rate_limit("sync", limit=120, window_sec=60)
 def sync():
     source = product_hooks.sync_source()

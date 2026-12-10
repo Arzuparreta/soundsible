@@ -21,7 +21,11 @@
               "type": "null"
             }
           ],
-          "description": "`item:<item_id>`, what the media channel plays (`/api/v1/media/<ref>`, `…/<ref>/artwork`). Null when the item id cannot be a Ref (an id from an old import); set on items only."
+          "description": "The collection item Ref used by Media. Null if an imported ID exceeds the Ref path budget."
+        },
+        "file_ref": {
+          "$ref": "pages.schema.json#/$defs/Ref",
+          "description": "The exact file's Media Ref, present on file rows."
         },
         "id": {
           "type": "string",
@@ -343,7 +347,12 @@
           "items": {
             "$ref": "pages.schema.json#/$defs/Ref"
           },
-          "description": "`item:<item_id>` Refs, in order."
+          "description": "Item Refs, in order."
+        },
+        "item_ids": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Full membership for a legacy playlist containing an ID too long to represent as a Ref."
         }
       }
     },
@@ -358,8 +367,8 @@
       ],
       "properties": {
         "ref": {
-          "$ref": "pages.schema.json#/$defs/Ref",
-          "description": "`show:…`: the show's Page and its follow state."
+          "anyOf": [{"$ref": "pages.schema.json#/$defs/Ref"}, {"type": "null"}],
+          "description": "The show's Page Ref, or null when the historical URL exceeds the Ref path budget."
         },
         "id": {
           "type": "string",

@@ -34,12 +34,14 @@ internal typealias Badge = String
 internal data class Playable(
     val ref: Ref,
     val media: MediaPath,
+    val itemId: String?,
     val duration: Double?,
 ) {
     companion object {
         fun decode(json: JSONObject): Playable = Playable(
             ref = json.get("ref") as String,
             media = json.get("media") as String,
+            itemId = json.optional("item_id")?.let { value -> value as String },
             duration = json.optional("duration")?.let { value -> (value as Number).toDouble() },
         )
     }

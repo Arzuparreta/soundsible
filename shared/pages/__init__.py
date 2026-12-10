@@ -62,8 +62,11 @@ def build(ref: Ref, params: Params) -> dict:
 # --- The model -------------------------------------------------------------
 
 
-def playable(ref: Ref | str, duration: Optional[float] = None) -> dict:
-    return {"ref": str(ref), "media": audio_path(ref), "duration": duration}
+def playable(ref: Ref | str, duration: Optional[float] = None, *, item_id: Optional[str] = None) -> dict:
+    value = {"ref": str(ref), "media": audio_path(ref), "duration": duration}
+    if item_id is not None:
+        value["item_id"] = item_id
+    return value
 
 
 def card(ref: Ref | str, title: str, *, subtitle: Optional[str] = None, artwork: Optional[str] = None,

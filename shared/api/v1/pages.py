@@ -11,7 +11,7 @@ from __future__ import annotations
 from flask import Blueprint, jsonify, request
 
 from shared import pages
-from shared.identity.hardening import SCOPE_LIBRARY_READ, rate_limit, require_scope
+from shared.identity.hardening import rate_limit, require_library_read
 from shared.refs import Ref
 
 pages_bp = Blueprint("pages_v1", __name__)
@@ -30,21 +30,21 @@ def _answer(build):
 
 
 @pages_bp.route("/api/v1/pages/home", methods=["GET"])
-@require_scope(SCOPE_LIBRARY_READ, allow_trusted_network=True)
+@require_library_read
 @rate_limit("pages_home", limit=120, window_sec=60)
 def home():
     return _answer(lambda: pages.build_named("home", request.args))
 
 
 @pages_bp.route("/api/v1/pages/search", methods=["GET"])
-@require_scope(SCOPE_LIBRARY_READ, allow_trusted_network=True)
+@require_library_read
 @rate_limit("pages_search", limit=120, window_sec=60)
 def search():
     return _answer(lambda: pages.build_named("search", request.args))
 
 
 @pages_bp.route("/api/v1/pages/<ref>", methods=["GET"])
-@require_scope(SCOPE_LIBRARY_READ, allow_trusted_network=True)
+@require_library_read
 @rate_limit("pages_ref", limit=60, window_sec=60)
 def about(ref: str):
     if ref in {"catalog_artist", "catalog_album", "show"}:

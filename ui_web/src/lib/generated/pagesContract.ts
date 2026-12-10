@@ -27,6 +27,8 @@ export type Badge = "in_library" | "downloaded" | "explicit" | "lossless" | "new
 export interface Playable {
   ref: Ref;
   media: MediaPath;
+  /** Collection identity used to find an existing local copy. Refs remain opaque. */
+  item_id?: string;
   /** Seconds. */
   duration?: number | null;
 }

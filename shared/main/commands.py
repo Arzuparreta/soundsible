@@ -25,6 +25,7 @@ from typing import Any, Callable, Optional
 from urllib.parse import quote, urlencode
 
 from shared import commands, pages
+from shared.collection.refs import item_id_from_ref, item_ref
 from shared.commands import CommandError, result
 from shared.media.media_paths import catalog_recording_ref, catalog_track_ref, catalog_track_source
 from shared.music_identity import recording_ids
@@ -48,10 +49,17 @@ def _song_source(ref: Ref) -> dict:
     return source
 
 
+def _collection_id(ref: Ref) -> str:
+    ident = item_id_from_ref(ref.id)
+    if ident is None:
+        raise CommandError("Unknown song", 404, "unknown_ref")
+    return ident
+
+
 def _song_entry(ref: Ref) -> dict[str, Any]:
     """The saved-song entry (`saved_songs`) a song Ref names."""
     if ref.kind == "item":
-        return {"item_id": ref.id}
+        return {"item_id": _collection_id(ref)}
     source = _song_source(ref)
     if "video_id" in source:
         if not validate_youtube_video_id(source["video_id"]):
@@ -109,7 +117,8 @@ def _set_favourite(marked: bool) -> commands.Handler:
 
 
 def _item_ref(item_id: Optional[str], ref: Ref) -> Optional[str]:
-    return None if not item_id or (ref.kind == "item" and ref.id == item_id) else str(Ref("item", item_id))
+    converted = item_ref(item_id) if item_id else None
+    return str(converted) if converted and converted != ref else None
 
 
 def _download_song(ref: Ref, args: commands.Args) -> dict:
@@ -120,14 +129,15 @@ def _download_song(ref: Ref, args: commands.Args) -> dict:
         from shared.collection.items import Collection
         from shared.collection.user_cores import get_item_track, get_library
 
-        if get_item_track(get_library(), ref.id) is not None:
+        item_id = _collection_id(ref)
+        if get_item_track(get_library(), item_id) is not None:
             return result("unchanged")
-        keys = Collection().keys_of(ref.id)
+        keys = Collection().keys_of(item_id)
         video = _video_of(keys)
         if video is None:
             raise CommandError("This song has no audio to download yet", 409, "no_audio_source")
         accepted, rejected = enqueue([{"source_type": "youtube_url", "video_id": video,
-                                       "identity_keys": [f"item:{ref.id}", *keys]}], current_user_id())
+                                       "identity_keys": [f"item:{item_id}", *keys]}], current_user_id())
         if not accepted:
             raise CommandError(rejected[0]["reason"] if rejected else "Not queued", 422, "download_rejected")
         return result("queued")
@@ -141,6 +151,8 @@ def _download_song(ref: Ref, args: commands.Args) -> dict:
         request["identity_keys"] = [f"yt:{source['video_id']}"]
     else:
         request["external_ids"] = source["evidence"]
+        if source.get("ambiguous"):
+            request["recording_ambiguous"] = True
     answer, status = catalog_acquisition.save_recording(request)
     if answer.get("status") == "queued":
         return result("queued")
@@ -166,7 +178,7 @@ def _add_to_playlist(ref: Ref, args: commands.Args) -> dict:
         raise CommandError("Unknown playlist", 404, "unknown_ref")
     try:
         if ref.kind == "item":
-            _, item_id, _ = playlists.add_to_playlist(name, item_id=ref.id)
+            _, item_id, _ = playlists.add_to_playlist(name, item_id=_collection_id(ref))
         else:
             _, item_id, _ = playlists.add_to_playlist(name, entry=_song_entry(ref))
     except playlists.PlaylistError as exc:
@@ -183,11 +195,12 @@ def _seed(ref: Ref) -> tuple[dict, list[str]]:
         from shared.collection.items import Collection
         from shared.collection.user_cores import get_item_track, get_library
 
-        identities = _item_identities(ref.id)
-        track = get_item_track(get_library(), ref.id)
+        item_id = _collection_id(ref)
+        identities = _item_identities(item_id)
+        track = get_item_track(get_library(), item_id)
         if track is not None:
             return {"track_id": track.id, "title": track.title, "artist": track.artist}, [track.id, *identities]
-        video = _video_of(Collection().keys_of(ref.id))
+        video = _video_of(Collection().keys_of(item_id))
         if video is None:
             raise CommandError("Unknown song", 404, "unknown_ref")
         return {"youtube_id": video, "source": "preview", "id": video}, identities
@@ -229,7 +242,8 @@ def _exclusions(refs: list) -> list[str]:
     identities: list[str] = []
     for ref in refs:
         if ref.kind == "item":
-            identities += _item_identities(ref.id)
+            if item_id := item_id_from_ref(ref.id):
+                identities += _item_identities(item_id)
         elif ref.kind == "catalog_track" and (source := catalog_track_source(ref.id)):
             identities += [source["video_id"]] if "video_id" in source else _evidence_identities(source["evidence"])
     return identities
@@ -239,14 +253,17 @@ def plan_playable(item: dict) -> Optional[dict]:
     """The playable of one plan item: the collection item it is, its preview, or its description."""
     duration = item.get("duration") if isinstance(item.get("duration"), (int, float)) else None
     if item.get("item_id") or item.get("track_id"):
-        ref = Ref("item", str(item.get("item_id") or item.get("track_id")))
+        item_id = str(item.get("item_id") or item.get("track_id"))
+        ref = item_ref(item_id)
+        return pages.playable(ref, duration, item_id=item_id) if ref else None
     elif validate_youtube_video_id(str(item.get("youtube_id") or "")):
         ref = catalog_track_ref(item["youtube_id"], str(item.get("title") or ""), str(item.get("artist") or ""),
                                 duration)
     elif item.get("title") and item.get("artist"):
         evidence = {field: value for field, value in (item.get("external_ids") or {}).items()
                     if field in ("deezer_id", "isrc", "musicbrainz_id") and isinstance(value, str)}
-        ref = catalog_recording_ref(str(item["title"]), str(item["artist"]), duration, evidence)
+        ref = catalog_recording_ref(str(item["title"]), str(item["artist"]), duration, evidence,
+                                    ambiguous=item.get("recording_ambiguous") is True)
     else:
         return None
     return pages.playable(ref, duration)

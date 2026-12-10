@@ -10,21 +10,11 @@ from __future__ import annotations
 from flask import Blueprint, g, jsonify, request
 
 from shared import capabilities, components, contract_versions
-from shared.identity.hardening import ALL_SCOPES, SCOPE_LIBRARY_READ, get_request_auth_context, rate_limit
+from shared.identity.hardening import rate_limit, request_account_scopes
 from shared.identity.users import get_user, instance_requires_login
 from shared.version import resolve_version
 
 session_bp = Blueprint("session", __name__)
-
-
-def _scopes(user_id: str | None) -> set[str]:
-    """What this request may do, by the same rules the routes apply."""
-    context = get_request_auth_context(allow_trusted_network=True)
-    if context:
-        return set(ALL_SCOPES) if context.get("kind") == "owner" else set(context.get("scopes") or ())
-    # No credential, yet the identity gate bound an account (a single account
-    # without a password): the routes without a scope answer it, and only those.
-    return {SCOPE_LIBRARY_READ} if user_id else set()
 
 
 @session_bp.route("/api/session", methods=["GET"])
@@ -34,7 +24,7 @@ def session():
     major = contract_versions.requested_major(request.headers.get(contract_versions.HEADER))
     user_id = g.get("request_user_id")
     user = get_user(user_id) if user_id else None
-    scopes = _scopes(user_id) if user else set()
+    scopes = request_account_scopes() if user else set()
     account = None
     if user:
         account = {
@@ -70,11 +60,16 @@ def check_contract_header():
     """
     if not request.path.startswith("/api/"):
         return None
-    major = contract_versions.requested_major(request.headers.get(contract_versions.HEADER))
+    major = contract_versions.requested_major(request.headers.get(contract_versions.HEADER), request.path)
     if major is None:
         return jsonify(error=f"{contract_versions.HEADER} must be a contract major",
                        code="contract_invalid"), 400
-    if request.path.rstrip("/") == "/api/session" or major in contract_versions.SERVED_MAJORS:
+    if request.path.rstrip("/") == "/api/session":
+        return None
+    path_major = contract_versions.path_major(request.path)
+    if major in contract_versions.SERVED_MAJORS and path_major is not None and major != path_major:
+        return jsonify(error="The contract header and path disagree", code="contract_mismatch"), 400
+    if major in contract_versions.SERVED_MAJORS:
         return None
     return jsonify(error="This engine does not serve the contract this app was built for",
                    code="contract_unsupported", verdict=contract_versions.verdict(major),

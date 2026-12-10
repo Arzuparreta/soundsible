@@ -65,6 +65,7 @@ def test_the_document_holds_the_collection_with_a_ref_on_everything_a_client_ope
 
     files = {row["id"]: row for row in doc["files"]}
     assert set(files) == {"a", "b"}
+    assert files["a"]["file_ref"] == "file:a"
     items = {row["title"]: row for row in doc["items"]}
     assert items["First"]["ref"] == f"item:{files['a']['item_id']}"
     preview = items["Saved"]
