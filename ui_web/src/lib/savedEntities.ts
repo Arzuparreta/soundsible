@@ -32,10 +32,15 @@ let reader: Reader = ownRoute;
 export function readSavedEntitiesFrom(read: Reader | undefined): void { reader = read ?? ownRoute; }
 export const savedEntitiesMark = (): number => edits;
 /** Bookmarks that came with the collection document, unless an edit was made after it was asked for. */
-export function applySyncedEntities(entries: SavedEntity[], mark: number): void {
-  if (mark !== edits || entitiesBusy()) return;
+export function applySyncedEntities(entries: SavedEntity[], mark: number): boolean {
+  if (mark !== edits || entitiesBusy()) {
+    refreshQueued = true;
+    flushQueuedRefresh();
+    return false;
+  }
   setSavedEntities(entries);
   setEntitiesError(false);
+  return true;
 }
 
 export function resetSavedEntities(): void {

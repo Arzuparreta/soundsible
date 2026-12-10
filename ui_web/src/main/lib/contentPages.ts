@@ -42,7 +42,7 @@ function catalogItem(card: Card): CatalogItem {
     artist: facts?.artist ?? card.subtitle ?? undefined,
     album: facts?.album,
     track_id: facts?.track_id,
-    item_id: facts?.item_id ?? (type === 'library_track' ? card.ref.split(':', 2)[1] : undefined),
+    item_id: facts?.item_id ?? card.playable?.item_id,
     duration: card.playable?.duration ?? undefined,
     cover: card.artwork ?? undefined,
     attribution_url: facts?.attribution_url,

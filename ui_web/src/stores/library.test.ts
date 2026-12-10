@@ -39,6 +39,7 @@ beforeEach(() => {
   // An engine without contract v1: what every test below reads, unless it says otherwise.
   mocks.servesContract.mockReturnValue(false);
   mocks.savedEntitiesMark.mockReturnValue(0);
+  mocks.applySyncedEntities.mockReturnValue(true);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -397,4 +398,17 @@ it('holds the collection a Sync cursor names until the account changes', async (
   expect(holdsCollection(undefined)).toBe(false);
   invalidateLibrarySync();
   expect(holdsCollection('c1')).toBe(false);
+});
+
+it('does not acknowledge a collection whose bookmark projection was superseded by an edit', async () => {
+  const { holdsCollection, syncLibrary } = await import('./library');
+  mocks.servesContract.mockReturnValue(true);
+  mocks.applySyncedEntities.mockReturnValueOnce(false);
+  mocks.getSync.mockResolvedValue(syncDocument('new'));
+
+  await syncLibrary();
+  expect(holdsCollection('new')).toBe(false);
+  await syncLibrary();
+  expect(mocks.getSync.mock.calls).toEqual([[undefined], [undefined]]);
+  expect(holdsCollection('new')).toBe(true);
 });

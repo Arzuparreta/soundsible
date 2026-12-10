@@ -160,20 +160,23 @@ function installSync(doc: SyncDocument, mark: number): void {
   if (doc?.v !== 1 || !Array.isArray(doc.playlists) || !Array.isArray(doc.shows) || !Array.isArray(doc.saved_entities)) {
     throw new Error('Invalid sync document');
   }
+  const idsByRef = new Map(doc.items.flatMap(row => row.ref ? [[row.ref, row.item_id ?? row.id] as const] : []));
   installCollection({
     // `sync.CollectionSong` and `sync.SavedSong` are the JSON the store's
     // `Track` and `SavedEntry` describe; the generated types spell null out.
     files: doc.files as unknown as Track[],
     items: doc.items as unknown as Track[],
     saved: doc.saved as unknown as SavedEntry[],
-    playlists: Object.fromEntries(doc.playlists.map(list => [list.name, list.items.map(ref => ref.slice('item:'.length))])),
+    playlists: Object.fromEntries(doc.playlists.map(list => [list.name, list.item_ids ?? list.items.flatMap(ref => {
+      const id = idsByRef.get(ref);
+      return id ? [id] : [];
+    })])),
     settings: doc.settings,
     podcast_subscriptions: doc.shows as unknown as PodcastSubscription[],
     revision: doc.revision,
     library_revision: doc.library_revision,
   });
-  syncCursor = doc.cursor;
-  applySyncedEntities(doc.saved_entities, mark);
+  if (applySyncedEntities(doc.saved_entities, mark)) syncCursor = doc.cursor;
 }
 
 function refreshCatalog(): void {
