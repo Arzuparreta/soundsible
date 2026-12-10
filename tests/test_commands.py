@@ -290,7 +290,7 @@ def test_a_song_is_added_to_a_playlist_named_by_its_ref(client):
 ])
 def test_a_catalog_song_download_asks_for_the_audio_it_names(client, monkeypatch, answer, status, expected):
     asked = []
-    monkeypatch.setattr("shared.main.catalog_acquisition.save_recording",
+    monkeypatch.setattr("shared.main.catalog.acquisition.save_recording",
                         lambda data: asked.append(data) or (answer, status))
     _seed()
     sent = _send(client, "download", {"ref": _preview("Song", "Artist", 200)})
@@ -303,7 +303,7 @@ def test_a_catalog_song_download_asks_for_the_audio_it_names(client, monkeypatch
 
 def test_a_described_song_download_carries_only_its_identifiers(client, monkeypatch):
     asked = []
-    monkeypatch.setattr("shared.main.catalog_acquisition.save_recording",
+    monkeypatch.setattr("shared.main.catalog.acquisition.save_recording",
                         lambda data: asked.append(data) or ({"status": "queued"}, 200))
     _seed()
     ref = str(media_paths.catalog_recording_ref("Song", "Artist", None, {"isrc": "GBX1"}))
@@ -406,9 +406,9 @@ def test_artists_and_albums_are_bookmarked_where_the_web_would_open_them(client)
 
 def test_an_album_download_reads_the_album_the_ref_names(client, monkeypatch):
     asked = []
-    monkeypatch.setattr("shared.main.catalog_acquisition.download_album",
+    monkeypatch.setattr("shared.main.catalog.acquisition.download_album",
                         lambda deezer_id, user_id: asked.append(deezer_id) or {"id": "job"})
-    monkeypatch.setattr("shared.main.catalog_profiles.album_profile",
+    monkeypatch.setattr("shared.main.catalog.profiles.album_profile",
                         lambda *args: ({"deezer_id": "999"}, False))
     _seed()
     named = str(main_refs.catalog_album_ref("Album", "Artist", "456"))

@@ -125,7 +125,7 @@ def _search_body():
 
 def test_search_draws_the_search_services_sections_as_cards(client, monkeypatch):
     body = _search_body()
-    monkeypatch.setattr("shared.main.catalog_search.cached_search", lambda q, types, limit: (body, True))
+    monkeypatch.setattr("shared.main.catalog.search.cached_search", lambda q, types, limit: (body, True))
 
     page = client.get("/api/v1/pages/search?q=queen").get_json()
 
@@ -151,7 +151,7 @@ def test_search_draws_the_search_services_sections_as_cards(client, monkeypatch)
 
 
 def test_a_short_query_is_an_empty_search_page(client, monkeypatch):
-    monkeypatch.setattr("shared.main.catalog_search.cached_search", pytest.fail)
+    monkeypatch.setattr("shared.main.catalog.search.cached_search", pytest.fail)
     page = client.get("/api/v1/pages/search?q=q").get_json()
     assert page["sections"] == [] and page["title"] == "q"
 
@@ -160,7 +160,7 @@ def test_a_signed_in_account_sees_its_own_songs_as_collection_items(client, monk
     from shared.collection.items import Collection
 
     body = _search_body()
-    monkeypatch.setattr("shared.main.catalog_search.cached_search", lambda q, types, limit: (body, True))
+    monkeypatch.setattr("shared.main.catalog.search.cached_search", lambda q, types, limit: (body, True))
     monkeypatch.setattr("shared.identity.user_context.current_user_id", lambda: "ana")
 
     def annotate(self, value):
@@ -194,7 +194,7 @@ def test_the_artist_page_comes_from_the_catalog_profile(client, monkeypatch):
             "partial_failures": [],
         }, False
 
-    monkeypatch.setattr("shared.main.catalog_profiles.artist_profile", profile)
+    monkeypatch.setattr("shared.main.catalog.profiles.artist_profile", profile)
     ref = main_refs.catalog_artist_ref("queen", "1")
 
     page = client.get(f"/api/v1/pages/{ref}").get_json()
@@ -228,9 +228,9 @@ def test_the_album_page_numbers_its_tracks_and_marks_what_the_library_holds(clie
         body["tracklist"][1].update(track_id="t12", action_state={"in_library": True})
         return body
 
-    monkeypatch.setattr("shared.main.catalog_profiles.album_profile", profile)
-    monkeypatch.setattr("shared.main.catalog_reconciliation.annotate_owned_recordings", owned)
-    monkeypatch.setattr("shared.main.catalog_search.library_tracks", lambda: [])
+    monkeypatch.setattr("shared.main.catalog.profiles.album_profile", profile)
+    monkeypatch.setattr("shared.main.catalog.reconciliation.annotate_owned_recordings", owned)
+    monkeypatch.setattr("shared.main.catalog.search.library_tracks", lambda: [])
     ref = main_refs.catalog_album_ref("Opera", "Queen", "5", "1")
 
     page = client.get(f"/api/v1/pages/{ref}").get_json()
@@ -344,7 +344,7 @@ def _lookup(dictionary, key):
 def test_every_section_title_is_a_message_the_clients_have(client, monkeypatch):
     body = _search_body()
     body["sections"].append({"id": "artists", "layout": "grid_round", "item_ids": ["deezer:artist:1"], "total": 1})
-    monkeypatch.setattr("shared.main.catalog_search.cached_search", lambda q, types, limit: (body, True))
+    monkeypatch.setattr("shared.main.catalog.search.cached_search", lambda q, types, limit: (body, True))
     _seed(tracks=[_track("a", "First")], playlists={"Road": ["a"]},
           podcast_subscriptions=[{"id": "p1", "title": "The Show", "author": "Host", "rss_url": FEED}])
     drawn = [client.get("/api/v1/pages/search?q=queen").get_json(), client.get("/api/v1/pages/home").get_json()]

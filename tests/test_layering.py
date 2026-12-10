@@ -238,7 +238,7 @@ def test_pages_import_services_and_only_transport_imports_pages():
     ("shared/main/pages/search.py", "from shared.main.routes.catalog import catalog_search"),
     ("shared/main/pages/search.py", "from shared.main.routes import catalog"),
     ("shared/pages/__init__.py", "from shared.api.v1 import pages"),
-    ("shared/main/catalog_profiles.py", "from shared.main.pages import cards"),
+    ("shared/main/catalog/profiles.py", "from shared.main.pages import cards"),
     ("shared/collection/items.py", "from shared import pages"),
     ("shared/main/commands.py", "from flask import request"),
     ("shared/main/commands.py", "from shared.main.pages import cards"),

@@ -37,7 +37,7 @@ def test_digest_migration_rehashes_without_refolding(library, monkeypatch):
 _ROOT = Path(__file__).resolve().parents[1]
 # The search service is imported as itself; only the route module is loaded by
 # path, because importing anything under `shared.api` starts the application.
-import shared.main.catalog_search as catalog
+import shared.main.catalog.search as catalog
 _SPEC = importlib.util.spec_from_file_location("catalog_search_index_under_test", _ROOT / "shared/main/routes/catalog.py")
 catalog_routes = importlib.util.module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = catalog_routes
@@ -515,7 +515,7 @@ def test_catalog_search_route_serves_the_same_library_rows(library, monkeypatch)
 
 
 # Update only together with INDEX_FORMAT, after re-checking the proof below.
-# Re-pinned when `_score_folded` moved to shared/main/catalog_search.py as `score_folded`;
+# Re-pinned when `_score_folded` moved to shared/main/catalog/search.py as `score_folded`;
 # only its name and the names it calls changed, so INDEX_FORMAT stays.
 _PINNED = (1, "cf58b6bfed2ea9f65a9e619b5ce61d1c19774e34c31a9b2f2103b4394542cef2")
 

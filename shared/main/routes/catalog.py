@@ -13,8 +13,8 @@ from shared.deezer_catalog import (
 from shared.database import instance_db
 from shared.identity.hardening import SCOPE_LIBRARY_WRITE, rate_limit, require_scope
 from shared.resolution_confidence import classify_confidence
-from shared.main import catalog_acquisition, catalog_profiles
-from shared.main import catalog_search as catalog_service
+from shared.main.catalog import acquisition as catalog_acquisition, profiles as catalog_profiles
+from shared.main.catalog import search as catalog_service
 
 
 logger = logging.getLogger(__name__)
@@ -182,7 +182,7 @@ def catalog_artist():
 @catalog_bp.route("/api/catalog/album", methods=["GET"])
 @rate_limit("catalog_album", limit=60, window_sec=60)
 def catalog_album():
-    from shared.main.catalog_reconciliation import annotate_owned_recordings
+    from shared.main.catalog.reconciliation import annotate_owned_recordings
     name = catalog_service.clean(request.args.get("name", ""), 200)
     if len(name) < 1:
         return jsonify({"error": "name is required"}), 400
@@ -200,7 +200,7 @@ def catalog_album():
 @rate_limit("catalog_album_reconcile", limit=30, window_sec=60)
 def catalog_album_reconcile():
     """Repair verified orphan recordings from an authoritative album listing."""
-    from shared.main.catalog_reconciliation import annotate_owned_recordings, reconcile_album
+    from shared.main.catalog.reconciliation import annotate_owned_recordings, reconcile_album
     from shared.collection.library_lifecycle import LibraryPersistenceError
     from shared.main.migration.collections import valid_deezer_id
     from shared.presence.realtime import emit_to_user

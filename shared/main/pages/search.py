@@ -8,7 +8,7 @@ as collection items (`Collection.annotate_catalog`).
 from __future__ import annotations
 
 from shared import pages
-from shared.main import catalog_search
+from shared.main.catalog import search as catalog_search
 from shared.main.pages import cards
 
 MIN_QUERY = 2

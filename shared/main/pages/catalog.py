@@ -10,7 +10,7 @@ headed by the name it was opened with.
 from __future__ import annotations
 
 from shared import pages
-from shared.main import catalog_profiles, catalog_search
+from shared.main.catalog import profiles as catalog_profiles, search as catalog_search
 from shared.main.pages import cards
 from shared.main.refs import catalog_album, catalog_album_ref, catalog_artist, catalog_artist_ref
 from shared.refs import Ref
@@ -86,7 +86,7 @@ def artist_page(ref: Ref, params: pages.Params) -> dict:
 
 def album_page(ref: Ref, params: pages.Params) -> dict:
     from shared.database import instance_db
-    from shared.main.catalog_reconciliation import annotate_owned_recordings
+    from shared.main.catalog.reconciliation import annotate_owned_recordings
 
     named = catalog_album(ref.id)
     if named is None:

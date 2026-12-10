@@ -132,7 +132,7 @@ def _download_song(ref: Ref, args: commands.Args) -> dict:
             raise CommandError(rejected[0]["reason"] if rejected else "Not queued", 422, "download_rejected")
         return result("queued")
 
-    from shared.main import catalog_acquisition
+    from shared.main.catalog import acquisition as catalog_acquisition
 
     source = _song_source(ref)
     request = {"title": source["title"], "artist": source["artist"], "duration": source["duration"]}
@@ -318,7 +318,7 @@ def _set_bookmark(saved: bool) -> commands.Handler:
 
 
 def _download_album(ref: Ref, args: commands.Args) -> dict:
-    from shared.main import catalog_acquisition, catalog_profiles
+    from shared.main.catalog import acquisition as catalog_acquisition, profiles as catalog_profiles
     from shared.main.refs import catalog_album
     from shared.identity.user_context import require_user_id
 

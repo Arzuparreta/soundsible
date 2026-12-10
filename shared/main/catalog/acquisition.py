@@ -20,7 +20,7 @@ from shared.musicbrainz import normalize_recording_mbid
 from shared.providers import deezer
 from shared.resolution_confidence import classify_confidence
 from shared.text_utils import fold_text
-from shared.main import catalog_search as catalog_service
+from shared.main.catalog import search as catalog_service
 
 logger = logging.getLogger(__name__)
 
@@ -188,7 +188,7 @@ def download_album(deezer_id: str, user_id: str) -> dict[str, Any]:
     The tracklist is read here rather than taken from a page, so what is
     downloaded is the record itself, whole, and nothing a client made up.
     """
-    from shared.main import catalog_profiles
+    from shared.main.catalog import profiles as catalog_profiles
     from shared.main.migration.collections import album_manifest, start_collection_download
 
     try:

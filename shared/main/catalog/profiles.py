@@ -38,7 +38,7 @@ from shared.text_utils import (
     fold_text,
     sanitize_cli_message,
 )
-from shared.main import catalog_search as catalog_service
+from shared.main.catalog import search as catalog_service
 
 logger = logging.getLogger(__name__)
 

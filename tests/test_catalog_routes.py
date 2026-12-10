@@ -13,8 +13,8 @@ from shared.memo import Memo
 from shared.collection.models import LibraryMetadata, Track
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 from shared.text_utils import fold_text
-import shared.main.catalog_profiles as catalog_profiles
-import shared.main.catalog_search as catalog_search
+import shared.main.catalog.profiles as catalog_profiles
+import shared.main.catalog.search as catalog_search
 
 _ROOT = Path(__file__).resolve().parents[1]
 _SPEC = importlib.util.spec_from_file_location("catalog_routes_under_test", _ROOT / "shared/main/routes/catalog.py")

@@ -1,4 +1,4 @@
-import shared.main.catalog_search as _catalog_search
+import shared.main.catalog.search as _catalog_search
 from copy import deepcopy
 from dataclasses import replace
 from unittest.mock import Mock
@@ -8,9 +8,9 @@ from flask import Flask
 
 from player.library import LibraryManager
 from shared import deezer_catalog
-from shared.main import catalog_profiles
+from shared.main.catalog import profiles as catalog_profiles
 from shared.main.routes import catalog
-from shared.main.catalog_reconciliation import annotate_owned_recordings, reconcile_album, recording_match
+from shared.main.catalog.reconciliation import annotate_owned_recordings, reconcile_album, recording_match
 from shared.database import StaleLibraryWrite, instance_db
 from shared.collection.library_lifecycle import LibraryPersistenceError
 from shared.collection.models import LibraryMetadata, Track

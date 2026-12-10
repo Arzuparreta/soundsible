@@ -6,7 +6,7 @@ from __future__ import annotations
 def install(app):
     from flask import jsonify, request
     from gevent import sleep
-    from shared.main import catalog_search as catalog
+    from shared.main.catalog import search as catalog
     from shared.providers import deezer
     from shared.downloader.youtube_downloader import YouTubeDownloader
 

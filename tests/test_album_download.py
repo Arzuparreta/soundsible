@@ -3,7 +3,7 @@ runs through the import machinery, and what arrives is filed on the record."""
 
 from __future__ import annotations
 
-import shared.main.catalog_search as _catalog_search
+import shared.main.catalog.search as _catalog_search
 from unittest.mock import MagicMock
 
 import pytest
@@ -197,7 +197,7 @@ def test_the_runner_files_the_download_on_the_record_and_joins_the_saved_song(tm
 
 def test_the_album_routes_download_from_the_catalog_and_report_progress(monkeypatch):
     from shared.api import app
-    from shared.main import catalog_profiles
+    from shared.main.catalog import profiles as catalog_profiles
 
     monkeypatch.setattr(catalog_profiles, "_deezer_album_profile", lambda deezer_id: PROFILE)
     monkeypatch.setattr(_catalog_search, "library_tracks", lambda: [])

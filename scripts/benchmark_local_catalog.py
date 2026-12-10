@@ -41,7 +41,7 @@ def main():
     parser.add_argument("--sizes", nargs="+", type=int, default=[1000, 10000, 50000])
     parser.add_argument("--repeats", type=int, default=3)
     args = parser.parse_args()
-    spec = importlib.util.spec_from_file_location("benchmark_catalog", ROOT / "shared/main/catalog_search.py")
+    spec = importlib.util.spec_from_file_location("benchmark_catalog", ROOT / "shared/main/catalog/search.py")
     catalog = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(catalog)
     frozen = runpy.run_path(str(ROOT / "tests/fixtures/local_catalog_reference.py"))["_local_catalog"]
