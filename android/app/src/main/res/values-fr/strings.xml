@@ -1,4 +1,6 @@
 <resources>
     <string name="offline_title">Disponible hors connexion</string>
     <string name="offline_preparing">Préparation des morceaux</string>
+    <string name="station_contract_update_engine">Mettez à jour Soundsible sur le serveur pour vous connecter.</string>
+    <string name="station_contract_update_app">Mettez à jour l’application Soundsible pour vous connecter à cette station.</string>
 </resources>
