@@ -1,0 +1,128 @@
+"""Kotlin response types for the station channels consumed by native Android."""
+
+from __future__ import annotations
+
+import json
+
+from .schema import ContractError, Schema
+from .typescript import HEADER
+
+PACKAGE = "com.soundsible.android.contract"
+
+_TYPES = {
+    "string": "String", "integer": "Long", "number": "Double", "boolean": "Boolean",
+}
+
+
+def _nullable(schema: dict) -> tuple[dict, bool]:
+    if "anyOf" in schema:
+        choices = [value for value in schema["anyOf"] if value.get("type") != "null"]
+        if len(choices) != 1 or len(choices) == len(schema["anyOf"]):
+            raise ContractError("Kotlin generation supports null unions in these channels")
+        return choices[0], True
+    if isinstance(kinds := schema.get("type"), list):
+        non_null = [kind for kind in kinds if kind != "null"]
+        if len(non_null) != 1 or "null" not in kinds:
+            raise ContractError(f"Kotlin generation cannot represent {kinds}")
+        return {**schema, "type": non_null[0]}, True
+    return schema, False
+
+
+def _property(name: str) -> str:
+    first, *rest = name.split("_")
+    result = first + "".join(part.capitalize() for part in rest)
+    return f"`{result}`" if result in {"as", "class", "in", "is", "object", "when"} else result
+
+
+def _kind(schema: dict) -> str | None:
+    if "const" in schema:
+        return {str: "string", bool: "boolean", int: "integer", float: "number"}.get(type(schema["const"]))
+    if "enum" in schema:
+        if all(isinstance(value, str) for value in schema["enum"]):
+            # Additive enum values remain readable by clients inside the major.
+            return "string"
+        raise ContractError("Kotlin generation supports string enums in these channels")
+    return schema.get("type")
+
+
+def _type(schema: dict, owner: Schema, optional=False) -> str:
+    schema, nullable = _nullable(schema)
+    kind = _kind(schema)
+    if "$ref" in schema:
+        _, text, _ = owner.resolve(schema["$ref"])
+    elif kind in _TYPES:
+        text = _TYPES[kind]
+    elif kind == "array":
+        text = f"List<{_type(schema['items'], owner)}>"
+    elif kind == "object":
+        extra = schema.get("additionalProperties")
+        text = f"Map<String, {_type(extra, owner)}>" if extra and not schema.get("properties") else "JSONObject"
+    else:
+        text = "Any"
+    return text + ("?" if optional or nullable else "")
+
+
+def _read(schema: dict, owner: Schema, expression: str, optional=False) -> str:
+    schema, nullable = _nullable(schema)
+    if optional or nullable:
+        return f"{expression}?.let {{ value -> {_read(schema, owner, 'value')} }}"
+    if "$ref" in schema:
+        other, name, target = owner.resolve(schema["$ref"])
+        if target.get("properties"):
+            return f"{name}.decode({expression} as JSONObject)"
+        return _read(target, other, expression)
+    kind = _kind(schema)
+    if kind in {"integer", "number"}:
+        method = "toLong" if kind == "integer" else "toDouble"
+        return f"({expression} as Number).{method}()"
+    if kind in _TYPES:
+        return f"{expression} as {_TYPES[kind]}"
+    if kind == "array":
+        return f"decodeArray({expression} as JSONArray) {{ entry -> {_read(schema['items'], owner, 'entry')} }}"
+    if kind == "object":
+        if extra := schema.get("additionalProperties"):
+            return f"decodeMap({expression} as JSONObject) {{ entry -> {_read(extra, owner, 'entry')} }}"
+        return f"{expression} as JSONObject"
+    return expression
+
+
+def render(owner: Schema) -> str:
+    out = [HEADER.format(path=owner.relative_path).rstrip(), f"package {PACKAGE}",
+           "", "import org.json.JSONArray", "import org.json.JSONObject"]
+    for name, schema in owner.defs.items():
+        expanded = owner.expand(schema)
+        if not (properties := expanded.get("properties")):
+            out += ["", f"internal typealias {name} = {_type(expanded, owner)}"]
+            continue
+        out += ["", f"internal data class {name}("]
+        required = set(expanded.get("required", []))
+        for field, definition in properties.items():
+            out.append(f"    val {_property(field)}: {_type(definition, owner, field not in required)},")
+        out += [") {", "    companion object {", f"        fun decode(json: JSONObject): {name} = {name}("]
+        for field, definition in properties.items():
+            nullable = _nullable(definition)[1]
+            optional = field not in required
+            reader = "optional" if optional else "get"
+            source = f"json.{reader}({json.dumps(field)})"
+            if nullable and not optional:
+                source += ".takeUnless { it === JSONObject.NULL }"
+            value = _read(definition, owner, source, optional)
+            out.append(f"            {_property(field)} = {value},")
+        out += ["        )", "    }", "}"]
+    return "\n".join(out) + "\n"
+
+
+SUPPORT = f"""// Generated by scripts/api_contract.py. Do not edit.
+package {PACKAGE}
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal fun JSONObject.optional(key: String): Any? = opt(key)?.takeUnless {{ it === JSONObject.NULL }}
+
+internal fun <T> decodeArray(json: JSONArray, decode: (Any) -> T): List<T> =
+    List(json.length()) {{ index -> decode(json.get(index)) }}
+
+internal fun <T> decodeMap(json: JSONObject, decode: (Any) -> T): Map<String, T> =
+    json.keys().asSequence().associateWith {{ key -> decode(json.get(key)) }}
+"""

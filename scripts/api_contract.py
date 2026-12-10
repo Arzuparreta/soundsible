@@ -20,11 +20,12 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.contract import swift, typescript  # noqa: E402
+from scripts.contract import kotlin, swift, typescript  # noqa: E402
 from scripts.contract.schema import ContractError, Registry, registry, validate_definition  # noqa: E402,F401
 
 TYPESCRIPT_DIR = ROOT / "ui_web/src/lib/generated"
 SWIFT_DIR = ROOT / "ios/SoundsibleKit/Sources/SoundsibleContract"
+KOTLIN_DIR = ROOT / "android/app/src/main/java/com/soundsible/android/contract"
 
 #: Which clients each namespace is generated for. The web's types are free (type
 #: imports vanish from the bundle); Swift reaches the iOS app's contract module.
@@ -32,9 +33,9 @@ TARGETS = {
     "commands": ("typescript", "swift"),
     "dj": ("typescript", "swift"),
     "events": ("typescript", "swift"),
-    "pages": ("typescript", "swift"),
-    "session": ("typescript", "swift"),
-    "sync": ("typescript", "swift"),
+    "pages": ("typescript", "swift", "kotlin"),
+    "session": ("typescript", "swift", "kotlin"),
+    "sync": ("typescript", "swift", "kotlin"),
 }
 
 
@@ -51,6 +52,9 @@ def outputs(contracts: Registry | None = None) -> dict[Path, str]:
         if "swift" in languages:
             swift_any = True
             files[SWIFT_DIR / f"{swift.pascal(namespace)}Contract.swift"] = swift.render(owner, partials)
+        if "kotlin" in languages:
+            files[KOTLIN_DIR / f"{swift.pascal(namespace)}Contract.kt"] = kotlin.render(owner)
+            files[KOTLIN_DIR / "WireJSON.kt"] = kotlin.SUPPORT
     if swift_any:
         files[SWIFT_DIR / "JSONValue.swift"] = swift.SUPPORT
     return files

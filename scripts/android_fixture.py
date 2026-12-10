@@ -364,7 +364,10 @@ def main() -> None:
                 if enabled:
                     for index in range(405):
                         library.metadata.playlists[f"{prefix}{index}"] = []
-                        library.metadata.podcast_subscriptions.append({"id": f"{prefix}{index}", "title": f"Fixture show {index}"})
+                        library.metadata.podcast_subscriptions.append({
+                            "id": f"{prefix}{index}", "title": f"Fixture show {index}",
+                            "rss_url": f"https://example.test/fixture/{index}.xml",
+                        })
                 library._save_metadata()
             return jsonify(ok=True)
         elif action == "loudness-facts":

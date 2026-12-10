@@ -327,7 +327,12 @@ class PlaybackService : MediaLibraryService() {
             }).addInterceptor { chain ->
                 if (epoch != connection.generation || selected != connection.origin || chain.request().url.queryParameter("android_generation") != epoch.toString()) throw java.io.IOException("STALE_SESSION")
                 val cookie = connection.cookieHeader(epoch) ?: throw java.io.IOException("NO_SESSION")
-                val request = chain.request().newBuilder().url(chain.request().url.newBuilder().removeAllQueryParameters("android_generation").removeAllQueryParameters("android_occurrence").build()).header("Cookie", cookie).build()
+                val endpoint = chain.request().url.newBuilder()
+                    .removeAllQueryParameters("android_generation")
+                    .removeAllQueryParameters("android_occurrence")
+                    .removeAllQueryParameters("android_file_source")
+                    .build()
+                val request = chain.request().newBuilder().url(endpoint).header("Cookie", cookie).build()
                 val response = try { chain.proceed(request) } catch (failure: java.io.IOException) {
                     // Never replay a body or an HTTP error. OkHttp has retired this
                     // failed pooled socket; the idle ones are likely as stale, so the
