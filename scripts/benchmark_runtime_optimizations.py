@@ -31,13 +31,16 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-def source(reference, path):
+def source(reference, path, *, legacy_path=None):
+    if legacy_path and subprocess.run(['git', 'cat-file', '-e', f'{reference}:{path}'], cwd=ROOT,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+        path = legacy_path
     return subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=ROOT, text=True)
 
 
-def old_methods(reference, module_name, class_name, names):
+def old_methods(reference, module_name, class_name, names, *, legacy_path=None):
     module = importlib.import_module(module_name)
-    tree = ast.parse(source(reference, module_name.replace('.', '/') + '.py'))
+    tree = ast.parse(source(reference, module_name.replace('.', '/') + '.py', legacy_path=legacy_path))
     cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == class_name)
     scope = dict(vars(module))
     definitions = {}
@@ -49,18 +52,24 @@ def old_methods(reference, module_name, class_name, names):
 def controls(reference):
     from shared.collection import library_fingerprint, library_changes, library_search
     from shared.downloader import service
-    groups = {'fields': old_methods(reference, 'shared.collection.models', 'Track', ['to_public_dict', 'from_dict']),
-              'pool': old_methods(reference, 'shared.collection.models', 'LibraryMetadata', ['iter_json']),
+    groups = {'fields': old_methods(reference, 'shared.collection.models', 'Track', ['to_public_dict', 'from_dict'],
+                                    legacy_path='shared/models.py'),
+              'pool': old_methods(reference, 'shared.collection.models', 'LibraryMetadata', ['iter_json'],
+                                  legacy_path='shared/models.py'),
               'edit': old_methods(reference, 'player.library', 'LibraryManager', ['patch_track_metadata'])
                       + old_methods(reference, 'shared.database', 'DatabaseManager', ['patch_track_metadata']),
-              'artwork': old_methods(reference, 'shared.media.artwork_variants', 'VariantCache', ['open', 'hit', 'index'])}
+              'artwork': old_methods(reference, 'shared.media.artwork_variants', 'VariantCache', ['open', 'hit', 'index'],
+                                     legacy_path='shared/artwork_variants.py')}
     scope = dict(vars(library_search))
-    exec(compile(source(reference, 'shared/collection/library_search.py'), '<reference search>', 'exec'), scope)
+    exec(compile(source(reference, 'shared/collection/library_search.py', legacy_path='shared/library_search.py'),
+                 '<reference search>', 'exec'), scope)
     groups['search'] = [(library_search._Digest, '__init__', scope['_Digest'].__init__),
                         (library_search, 'VERSION', scope['VERSION'])]
     for module, name in ((library_fingerprint, 'fingerprint'), (library_changes, 'sync_source')):
         scope = dict(vars(module))
-        exec(compile(source(reference, module.__name__.replace('.', '/') + '.py'), '<reference module>', 'exec'), scope)
+        filename = module.__name__.rsplit('.', 1)[1] + '.py'
+        exec(compile(source(reference, f'shared/collection/{filename}', legacy_path=f'shared/{filename}'),
+                     '<reference module>', 'exec'), scope)
         groups['fields'].append((module, name, scope[name]))
     # Each baseline method retains its original module globals/imports.
     scope = dict(vars(service))
