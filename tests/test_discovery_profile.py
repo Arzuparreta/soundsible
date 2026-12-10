@@ -38,7 +38,7 @@ def _track(tid: str, artist: str, *, title: str | None = None, youtube_id: str |
 
 
 def test_bookmarks_pins_carry_zero_weight_in_taste_and_releases():
-    from shared.main import saved_entities
+    from shared.main.collection import saved_entities
 
     saved_entities.set_saved(
         {

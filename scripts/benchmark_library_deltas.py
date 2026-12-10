@@ -22,7 +22,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from flask import Flask
-from shared.main import library_deltas as history
+from shared.main.collection import library_deltas as history
 from shared.collection.models import LibraryMetadata, Track
 from shared.identity.user_context import user_context
 

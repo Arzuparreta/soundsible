@@ -2,7 +2,7 @@
 
 A playlist holds collection items. A song is added either as an item the
 collection already holds (its item id, or a file or video id that names one)
-or as a saved-song entry (`shared/main/saved_songs.py`), which the same write
+or as a saved-song entry (`shared/main/collection/saved_songs.py`), which the same write
 admits to the collection first. The library route and the `add_to_playlist`
 command (`shared/main/commands.py`) both add through here.
 """

@@ -184,7 +184,7 @@ def _favourites_client(monkeypatch, metadata, fav, library_ids=None):
         "emit_to_user": emit,
         "is_trusted_network": lambda: True,
     })
-    # Saving goes through `shared.main.saved_songs`, which reads the same two.
+    # Saving goes through `shared.main.collection.saved_songs`, which reads the same two.
     monkeypatch.setattr("shared.collection.user_cores.get_favourites_manager", lambda *args, **kwargs: fav)
     monkeypatch.setattr("shared.presence.realtime.emit_to_user", emit)
 

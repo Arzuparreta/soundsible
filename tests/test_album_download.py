@@ -86,7 +86,7 @@ def test_taking_many_out_keeps_hearts_and_files(manager):
 
 def test_the_batch_route_saves_and_never_flips(monkeypatch):
     from shared.api import app
-    from shared.main import saved_songs
+    from shared.main.collection import saved_songs
 
     resolved = []
     monkeypatch.setattr(saved_songs, "schedule_resolve", lambda entry: resolved.append(entry["keys"][0]))

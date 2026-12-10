@@ -8,7 +8,7 @@ import time
 from flask import current_app
 from flask.json.provider import DefaultJSONProvider
 
-from shared.main import library_deltas as history
+from shared.main.collection import library_deltas as history
 from shared.collection.library_fingerprint import TRACK_FIELDS
 from shared.media.loudness import LoudnessStore, annotate_tracks
 

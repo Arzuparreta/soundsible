@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from shared.main import saved_entities as store
+from shared.main.collection import saved_entities as store
 from shared.collection.library_lifecycle import LibraryPersistenceError
 from shared.identity.user_context import user_context, user_config_dir
 

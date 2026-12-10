@@ -302,7 +302,7 @@ answer is always the whole document; it is gzipped for a client that accepts
 it (5.6 MB for 3,000 songs, 0.36 MB gzipped) and only sent when it changed.
 
 `/api/library/collection` (v0) answers the same snapshot in the v0 shape;
-both are built by `shared/main/sync.py`, which the product registers with
+both are built by `shared/main/collection/sync.py`, which the product registers with
 `shared.product_hooks.register_sync`.
 
 The web reads the document when the handshake says the engine serves major 1

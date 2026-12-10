@@ -246,7 +246,7 @@ def test_a_catalog_song_is_saved_once_and_unsaved_once(client):
 
 def test_a_described_song_is_saved_by_its_identifiers_and_favourited(client, monkeypatch):
     resolving = []
-    monkeypatch.setattr("shared.main.saved_songs.schedule_resolve", resolving.append)
+    monkeypatch.setattr("shared.main.collection.saved_songs.schedule_resolve", resolving.append)
     user = _seed()
     ref = str(media_paths.catalog_recording_ref("Song", "Artist", 200, {"isrc": "gbx1", "deezer_id": "12"}))
 
@@ -384,7 +384,7 @@ def test_a_plan_that_fails_says_why(client, monkeypatch):
 
 
 def test_artists_and_albums_are_bookmarked_where_the_web_would_open_them(client):
-    from shared.main import saved_entities
+    from shared.main.collection import saved_entities
 
     user = _seed()
     artist = str(main_refs.catalog_artist_ref("Sigur Rós", "123"))

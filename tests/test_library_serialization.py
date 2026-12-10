@@ -5,7 +5,7 @@ from flask import Flask
 from flask.json.provider import DefaultJSONProvider
 import pytest
 
-from shared.main.library_serialization import compact_signature, TRACK_BATCH_SIZE
+from shared.main.collection.library_serialization import compact_signature, TRACK_BATCH_SIZE
 
 
 @pytest.mark.parametrize('count', [0, 1, 499, 500, 501, 1001])

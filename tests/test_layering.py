@@ -243,8 +243,8 @@ def test_pages_import_services_and_only_transport_imports_pages():
     ("shared/main/commands.py", "from flask import request"),
     ("shared/main/commands.py", "from shared.main.pages import cards"),
     ("shared/commands/__init__.py", "from shared.api.v1 import commands"),
-    ("shared/main/saved_songs.py", "from shared import commands"),
-    ("shared/main/playlists.py", "from shared.main.commands import register"),
+    ("shared/main/collection/saved_songs.py", "from shared import commands"),
+    ("shared/main/collection/playlists.py", "from shared.main.commands import register"),
 ])
 def test_the_page_guard_sees_every_spelling(rel, source):
     assert _page_layer_imports(rel, source)

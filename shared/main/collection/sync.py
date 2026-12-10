@@ -92,7 +92,7 @@ def _bookmark_ref(entry: dict) -> Optional[str]:
 
 
 def _bookmarks() -> list[dict]:
-    from shared.main import saved_entities
+    from shared.main.collection import saved_entities
 
     return [{**entry, "ref": _bookmark_ref(entry)} for entry in saved_entities.get_entries()]
 

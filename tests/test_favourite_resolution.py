@@ -1,6 +1,6 @@
 """A saved catalog row is given a playable identity in the background."""
 
-from shared.main import saved_songs
+from shared.main.collection import saved_songs
 import threading
 
 from shared.identity.user_context import current_user_id

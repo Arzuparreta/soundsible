@@ -118,7 +118,7 @@ def test_contract_v0_reads_the_same_snapshot(client, account):
 
 
 def test_a_bookmark_of_a_library_album_opens_the_librarys_album(client, account):
-    from shared.main import saved_entities
+    from shared.main.collection import saved_entities
 
     with user_context(account):
         saved_entities.set_saved({"kind": "album", "name": "Album", "artist": "Artist",

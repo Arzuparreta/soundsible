@@ -80,7 +80,7 @@ def variant(groups, label):
                     stack.enter_context(patch.object(target, name, previous))
         # Routes that import the function at module scope must use the same
         # implementation as the canonical writer and late-importing callers.
-        from shared.main import library_revision, library_incremental
+        from shared.main.collection import library_revision, library_incremental
         from shared.collection import library_fingerprint
         stack.enter_context(patch.object(library_revision, 'fingerprint', library_fingerprint.fingerprint))
         if hasattr(library_incremental, 'fingerprint'):
@@ -127,7 +127,7 @@ def run(args, groups, output):
     from shared.identity.user_context import user_context
     from shared.database import reset_database_managers
     from shared.main.routes import library as route
-    from shared.main.library_revision import validators
+    from shared.main.collection.library_revision import validators
     from shared.media.loudness.store import reset_connections
     from shared.collection.models import LibraryMetadata
     from shared.runtime import configure_runtime

@@ -8,7 +8,7 @@ import logging
 from urllib.parse import unquote
 
 from flask import Blueprint, request, jsonify
-from shared.main import saved_songs, sync
+from shared.main.collection import saved_songs, sync
 from shared.identity.hardening import SCOPE_ADMIN_DANGEROUS, SCOPE_LIBRARY_WRITE, rate_limit, require_scope
 from shared.identity.user_context import require_user_id
 
@@ -150,7 +150,7 @@ def _library_response(response, revision):
 
 
 def _held_revision(user_id, fingerprint, dependencies):
-    from shared.main.library_revision import validator_key, validators
+    from shared.main.collection.library_revision import validator_key, validators
 
     cached = validators.get(validator_key(user_id, fingerprint, dependencies))
     return cached if cached and request.if_none_match.contains_weak(cached) else None
@@ -159,7 +159,7 @@ def _held_revision(user_id, fingerprint, dependencies):
 def _try_fast_library_response(db, artwork, user_id, base):
     """Answer conditional 304s or verified journal deltas without loading all tracks."""
     from flask import Response
-    from shared.main import library_incremental
+    from shared.main.collection import library_incremental
 
     try:
         source, read_stamp, has_tracks = db.public_read_state()
@@ -184,7 +184,7 @@ def _try_fast_library_response(db, artwork, user_id, base):
 
 
 def _prepare_incremental_state(source, artwork, previous=None):
-    from shared.main import library_incremental
+    from shared.main.collection import library_incremental
 
     if previous is not None and previous["source"] == source:
         return previous
@@ -198,13 +198,13 @@ def _finalize_content_library_response(
     payload, user_id, artwork, base, wants_delta, dependencies, snapshot_fingerprint, loudness_ok
 ):
     """Serve content-hashed ETag validation and legacy row-hash deltas when journal proofs cannot."""
-    from shared.main.library_revision import validator_key, validators
+    from shared.main.collection.library_revision import validator_key, validators
 
     tracks = payload.get("tracks") or []
     response = None
     signature = None
     if base:
-        from shared.main.library_serialization import compact_signature
+        from shared.main.collection.library_serialization import compact_signature
         signature = compact_signature(payload, user_id)
     if signature is None:
         response = jsonify(payload)
@@ -223,7 +223,7 @@ def _finalize_content_library_response(
             pass
     if wants_delta:
         try:
-            from shared.main.library_deltas import exchange
+            from shared.main.collection.library_deltas import exchange
             delta = exchange(user_id, revision, payload, base)
             if delta is not None:
                 candidate = jsonify(delta)
@@ -240,8 +240,8 @@ def _finalize_content_library_response(
 @library_bp.route("/api/library", methods=["GET"])
 def get_library():
     from flask import Response
-    from shared.main import library_incremental
-    from shared.main.library_revision import fingerprint
+    from shared.main.collection import library_incremental
+    from shared.main.collection.library_revision import fingerprint
     from shared.media.artwork import artwork_store
     from shared.database import DatabaseManager
     from shared.identity.user_context import current_user_id
@@ -802,7 +802,7 @@ def get_saved_entries():
 
 @library_bp.route("/api/library/collection", methods=["GET"])
 def get_collection():
-    """One account snapshot: musical items, sources, marks and memberships (`shared/main/sync.py`)."""
+    """One account snapshot: musical items, sources, marks and memberships (`shared/main/collection/sync.py`)."""
     lib = _get_api()["get_library"]()
     lib.refresh_if_stale()
     token = sync.cursor(lib)
@@ -974,7 +974,7 @@ def reorder_playlists():
 @require_scope(SCOPE_LIBRARY_WRITE, allow_trusted_network=True)
 @rate_limit("playlist_add_track", limit=120, window_sec=60)
 def add_track_to_playlist(name):
-    from shared.main import playlists
+    from shared.main.collection import playlists
 
     data = request.json or {}
     if not isinstance(data, dict):
@@ -1109,7 +1109,7 @@ def repair_library_files():
 
 @library_bp.route('/api/library/saved-entities', methods=['GET'])
 def get_saved_entities():
-    from shared.main.saved_entities import get_entries
+    from shared.main.collection.saved_entities import get_entries
     return jsonify({'entities': get_entries()})
 
 
@@ -1117,7 +1117,7 @@ def get_saved_entities():
 @require_scope(SCOPE_LIBRARY_WRITE, allow_trusted_network=True)
 @rate_limit('library_saved_entities', limit=120, window_sec=60)
 def update_saved_entity():
-    from shared.main.saved_entities import set_saved
+    from shared.main.collection.saved_entities import set_saved
     from shared.presence.realtime import emit_to_user
     data = request.get_json(silent=True)
     if not isinstance(data, dict):

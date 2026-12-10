@@ -600,7 +600,7 @@ def test_release_radar_excludes_only_home_top35_profile_not_tail_artists(tmp_pat
 
 def test_home_new_releases_180d_taste_profile_ignores_pins_credits_contributors_and_route(monkeypatch):
     from flask import Flask
-    from shared.main.saved_entities import set_saved
+    from shared.main.collection.saved_entities import set_saved
     from shared.main.routes import discovery_feed as route
     from shared.collection.models import LibraryMetadata, Track
 

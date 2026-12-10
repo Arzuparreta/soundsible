@@ -81,7 +81,7 @@ def _item_of(entry: dict) -> Optional[str]:
 
 def _set_saved(saved: bool) -> commands.Handler:
     def handler(ref: Ref, args: commands.Args) -> dict:
-        from shared.main import saved_songs
+        from shared.main.collection import saved_songs
 
         entry = _song_entry(ref)
         changed = saved_songs.set_saved([entry], saved)
@@ -92,7 +92,7 @@ def _set_saved(saved: bool) -> commands.Handler:
 
 def _set_favourite(marked: bool) -> commands.Handler:
     def handler(ref: Ref, args: commands.Args) -> dict:
-        from shared.main import saved_songs
+        from shared.main.collection import saved_songs
 
         from shared.collection.user_cores import get_favourites_manager
 
@@ -153,7 +153,7 @@ def _download_song(ref: Ref, args: commands.Args) -> dict:
 
 
 def _add_to_playlist(ref: Ref, args: commands.Args) -> dict:
-    from shared.main import playlists
+    from shared.main.collection import playlists
     from shared.collection.user_cores import get_library
 
     target = args.get("playlist")
@@ -297,7 +297,7 @@ def _segment(name: str) -> str:
 
 def _set_bookmark(saved: bool) -> commands.Handler:
     def handler(ref: Ref, args: commands.Args) -> dict:
-        from shared.main import saved_entities
+        from shared.main.collection import saved_entities
         from shared.presence.realtime import emit_to_user
 
         record = _bookmark(ref)

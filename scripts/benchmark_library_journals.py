@@ -25,8 +25,8 @@ from flask import Flask
 import shared.database as database
 from shared.database import DatabaseManager
 from shared.media.artwork import ArtworkStore
-from shared.main import library_deltas as history
-from shared.main.library_revision import validators
+from shared.main.collection import library_deltas as history
+from shared.main.collection.library_revision import validators
 from shared.media.loudness import LoudnessStore, LoudnessMeasurement
 from shared.media.loudness.store import reset_connections
 from shared.collection.models import LibraryMetadata, Track

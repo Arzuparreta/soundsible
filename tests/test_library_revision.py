@@ -6,7 +6,7 @@ import sqlite3
 from flask import Flask
 import pytest
 
-from shared.main.library_revision import fingerprint, validators
+from shared.main.collection.library_revision import fingerprint, validators
 from shared.media.artwork import ArtworkStore, artwork_store
 from shared.media.loudness import LoudnessMeasurement, LoudnessStore
 from shared.media.loudness.store import loudness_db_path, reset_connections
