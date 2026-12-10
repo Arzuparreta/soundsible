@@ -116,7 +116,7 @@ def _get_api():
     from shared.user_cores import get_library, get_track_by_id, ensure_library_metadata, get_favourites_manager, favourite_library_ids
     from shared.library_tasks import mark_track_metadata_updated
     from shared.presence.realtime import socketio, emit_to_user
-    from shared.download_pump import get_downloader
+    from shared.acquisition.download_pump import get_downloader
     from shared.models import LibraryMetadata
     return {
         "get_library": get_library,

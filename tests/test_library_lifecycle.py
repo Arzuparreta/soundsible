@@ -9,7 +9,8 @@ from shared.collection import Collection
 from shared.library_lifecycle import LibraryPersistenceError, drain
 from shared.models import Track, LibraryMetadata
 from shared.identity.user_context import user_context
-from shared import library_intake, user_cores
+from shared.acquisition import library_intake
+from shared import user_cores
 
 
 def track():

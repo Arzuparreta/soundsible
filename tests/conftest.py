@@ -148,7 +148,7 @@ def isolated_runtime(tmp_path_factory, monkeypatch):
         # a backup test read its SQLite journal mid-write and failed the
         # v0.16.0 tag — and, between tests, the real one under $HOME.
         try:
-            from shared.orchestrator import orchestrator
+            from shared.acquisition.orchestrator import orchestrator
 
             orchestrator.stop_downloader_pump(wait=True)
         except Exception:

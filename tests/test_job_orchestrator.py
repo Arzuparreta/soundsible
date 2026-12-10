@@ -7,9 +7,9 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 import sys
-import shared.orchestrator  # noqa: F401  (ensure module registered)
-orch_mod = sys.modules["shared.orchestrator"]
-from shared.orchestrator import (
+import shared.acquisition.orchestrator  # noqa: F401  (ensure module registered)
+orch_mod = sys.modules["shared.acquisition.orchestrator"]
+from shared.acquisition.orchestrator import (
     JobOrchestrator,
     PROFILE_HDD,
     PROFILE_SSD,

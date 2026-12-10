@@ -8,7 +8,8 @@ from player.library import LibraryManager
 from shared.library_fingerprint import fingerprint
 from shared.library_lifecycle import LibraryPersistenceError
 from scripts.benchmark_library_export import library
-from shared import download_pump, library_tasks
+from shared.acquisition import download_pump
+from shared import library_tasks
 from shared.presence import realtime
 
 
@@ -225,7 +226,7 @@ def test_stable_label_routes_never_rewrite_audio_or_membership(manager, tmp_path
     membership = deepcopy(manager.metadata.playlists)
     artwork = ArtworkStore(tmp_path / 'artwork', tmp_path / 'variants')
     monkeypatch.setattr('shared.media.artwork.artwork_store', lambda: artwork)
-    monkeypatch.setattr("shared.download_pump.mirror_track_into_pool", lambda *a, **k: None)
+    monkeypatch.setattr("shared.acquisition.download_pump.mirror_track_into_pool", lambda *a, **k: None)
     monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
     monkeypatch.setattr(routes, '_get_api', lambda: {
         'get_library': lambda: manager,
@@ -318,7 +319,7 @@ def test_labels_reach_the_pool_catalog_only_while_one_account_owns_it(monkeypatc
     edited = deepcopy(pool.tracks[0])
     edited.title = 'A member label'
     monkeypatch.setattr('shared.identity.users.instance_has_multiple_users', lambda: shared_pool)
-    monkeypatch.setattr("shared.download_pump.get_downloader", lambda **_: SimpleNamespace(library=LibraryMetadata(1, pool.tracks, {}, {})))
+    monkeypatch.setattr("shared.acquisition.download_pump.get_downloader", lambda **_: SimpleNamespace(library=LibraryMetadata(1, pool.tracks, {}, {})))
 
     download_pump.mirror_track_into_pool(edited)
 

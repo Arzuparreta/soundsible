@@ -415,7 +415,7 @@ class LoudnessService:
         into a seek storm, which is the one thing that would be felt.
         """
         try:
-            from shared.orchestrator import orchestrator
+            from shared.acquisition.orchestrator import orchestrator
 
             if orchestrator.background_workers <= 1:
                 return 1
@@ -445,8 +445,8 @@ class LoudnessService:
     @staticmethod
     def _default_foreground_busy() -> bool:
         try:
-            from shared.orchestrator import orchestrator
-            from shared.download_pump import queue_manager_dl
+            from shared.acquisition.orchestrator import orchestrator
+            from shared.acquisition.download_pump import queue_manager_dl
 
             active = [
                 task_id for task_id in orchestrator.active_jobs

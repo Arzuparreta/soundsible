@@ -23,7 +23,7 @@ def test_the_background_resolution_runs_as_the_account_that_saved_it(monkeypatch
     monkeypatch.setattr(saved_songs.catalog_resolution, "resolve_candidates", resolve)
     monkeypatch.setattr("shared.user_cores.get_favourites_manager", lambda *a, **k: Manager())
     monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
-    monkeypatch.setattr("shared.orchestrator.orchestrator.submit_background", lambda name, fn: jobs.append(fn))
+    monkeypatch.setattr("shared.acquisition.orchestrator.orchestrator.submit_background", lambda name, fn: jobs.append(fn))
     owner = current_user_id()
 
     saved_songs.schedule_resolve({"keys": ["deezer:1"], "artist": "Artist", "title": "Song", "duration": 200})

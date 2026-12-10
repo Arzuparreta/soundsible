@@ -40,7 +40,7 @@ def test_run_sync_task_persists_synced_library():
     fake_orchestrator = MagicMock()
     fake_orchestrator.submit_task.side_effect = lambda _name, fn: fn()
 
-    with patch("shared.download_pump.get_downloader", return_value=fake_dl):
+    with patch("shared.acquisition.download_pump.get_downloader", return_value=fake_dl):
         with patch("shared.library_tasks._sync_pool_to_main_core") as sync_core:
             with patch("shared.library_tasks.orchestrator", fake_orchestrator):
                 run_sync_task()

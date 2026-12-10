@@ -30,7 +30,7 @@ _COMMAND_MAP = {
 
 def _get_api():
     from shared.user_cores import get_library, get_track_by_id
-    from shared.download_pump import get_downloader
+    from shared.acquisition.download_pump import get_downloader
     from shared.presence.realtime import socketio
     from shared.presence.playback_state import list_registered_devices, resolve_registered_device
 

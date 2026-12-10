@@ -318,7 +318,7 @@ def test_a_downloaded_item_is_not_downloaded_again(client):
 
 def test_a_saved_song_downloads_from_its_video_as_itself(client, monkeypatch):
     queued = []
-    monkeypatch.setattr("shared.download_pump.enqueue",
+    monkeypatch.setattr("shared.acquisition.download_pump.enqueue",
                         lambda items, user_id: queued.extend(items) or ([{"index": 0}], []))
     _seed()
     item = Ref.parse(_send(client, "save", {"ref": _preview()}).get_json()["item"])
@@ -451,7 +451,7 @@ def test_an_episode_download_is_described_by_its_feed(client, monkeypatch):
     from shared.main import podcast_rss
 
     queued = []
-    monkeypatch.setattr("shared.download_pump.enqueue",
+    monkeypatch.setattr("shared.acquisition.download_pump.enqueue",
                         lambda items, user_id: queued.extend(items) or ([{"index": 0}], []))
     monkeypatch.setattr(podcast_rss, "fetch_feed_body", lambda url: podcast_rss.FeedPage(b"<rss/>", None))
     monkeypatch.setattr(podcast_rss, "parse_feed", lambda xml, url: (

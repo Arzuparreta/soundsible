@@ -14,7 +14,7 @@ from typing import Any, Optional
 from setup_tool.scanner import LibraryScanner, ScanResult
 from shared import library_dates
 from shared.library_lifecycle import after_release, coordinated
-from shared.orchestrator import orchestrator
+from shared.acquisition.orchestrator import orchestrator
 from shared.models import LibraryMetadata, Track
 from shared.path_resolver import configured_scan_roots, path_within_roots, register_scan_roots
 from shared.identity.user_context import user_context

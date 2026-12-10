@@ -16,7 +16,8 @@ from player.favourites_manager import FavouritesManager, library_key
 from shared import library_dates
 from shared.models import Track
 from tests.conftest import TEST_USER_ID
-from shared import download_pump, library_intake, user_cores
+from shared.acquisition import download_pump, library_intake
+from shared import user_cores
 
 SAVED_ON = "2026-07-02T10:00:00"
 POOL_STAMP = "2026-09-28T11:00:00"
@@ -152,7 +153,7 @@ def test_a_download_through_the_queue_keeps_the_day_the_song_was_saved(isolated_
     sends its identity, the pool stamps the new file, and the file joins the
     account's library as the song it already had."""
     import shared.api as api
-    from shared.download_queue import DownloadQueueManager, parse_intake_item
+    from shared.acquisition.download_queue import DownloadQueueManager, parse_intake_item
     from shared.identity.multiuser_migration import ensure_multiuser_layout
     from shared.identity.user_context import user_context
 
@@ -177,8 +178,8 @@ def test_a_download_through_the_queue_keeps_the_day_the_song_was_saved(isolated_
         downloader=SimpleNamespace(process_video=lambda *a, **k: downloaded),
     )
     queue = DownloadQueueManager(isolated_runtime.config_dir / "dates.json")
-    monkeypatch.setattr("shared.download_pump.queue_manager_dl", queue)
-    monkeypatch.setattr("shared.download_pump.get_downloader", lambda *a, **k: fake)
+    monkeypatch.setattr("shared.acquisition.download_pump.queue_manager_dl", queue)
+    monkeypatch.setattr("shared.acquisition.download_pump.get_downloader", lambda *a, **k: fake)
     monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
     monkeypatch.setattr("shared.media.loudness.get_loudness_service", lambda: SimpleNamespace(measure_now=lambda _: None))
     monkeypatch.setattr("shared.media.audio_files.AudioProcessor.extract_cover_art", lambda _: None)
@@ -200,7 +201,7 @@ def test_a_download_through_the_queue_keeps_the_day_the_song_was_saved(isolated_
 
 
 def test_intake_keeps_only_what_can_be_an_identity():
-    from shared.download_queue import parse_intake_item
+    from shared.acquisition.download_queue import parse_intake_item
 
     parsed, _ = parse_intake_item({
         "source_type": "youtube_url",

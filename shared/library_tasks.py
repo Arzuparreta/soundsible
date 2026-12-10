@@ -8,12 +8,12 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Optional
 
-from shared import download_pump, library_intake
+from shared.acquisition import download_pump, library_intake
 from shared.presence import realtime
 from shared import user_cores
 from shared.library_lifecycle import coordinated, drain as drain_audio_cleanup
 from shared.models import LibraryMetadata
-from shared.orchestrator import orchestrator
+from shared.acquisition.orchestrator import orchestrator
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +22,7 @@ def _sync_pool_to_main_core():
     """Merge the whole download pool into the bound user's library.
 
     Only correct for whole-catalog operations the admin runs, never for a single
-    download — see :func:`shared.library_intake.add_tracks_to_user_library`.
+    download — see :func:`shared.acquisition.library_intake.add_tracks_to_user_library`.
     """
     dl = download_pump.get_downloader()
     user_cores.loaded_library()

@@ -137,7 +137,7 @@ def _catalog_video(ident: str) -> str | None:
         return source["video_id"]
     from shared import catalog_resolution
     from shared.collection import Collection
-    from shared.download_pump import get_downloader
+    from shared.acquisition.download_pump import get_downloader
     from shared.identity.user_context import current_user_id
 
     evidence = source["evidence"]

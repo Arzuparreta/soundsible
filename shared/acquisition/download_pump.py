@@ -17,16 +17,16 @@ from typing import Any, Optional
 
 import requests
 
-from shared import library_intake
+from shared.acquisition import library_intake
 from shared.presence import realtime
 from shared import user_cores
 from shared.constants import DEFAULT_OUTPUT_DIR_FALLBACK, SourceType
-from shared.download_queue import DownloadQueueManager
+from shared.acquisition.download_queue import DownloadQueueManager
 from shared.downloader.service import Downloader
 from shared.downloader.settings import read_settings, setting
 from shared.library_lifecycle import drain as drain_audio_cleanup, reconcile as reconcile_audio_cleanup
 from shared.models import Track
-from shared.orchestrator import orchestrator
+from shared.acquisition.orchestrator import orchestrator
 from shared.path_resolver import resolve_local_track_path
 from shared.runtime import get_cache_dir
 from shared.url_utils import normalize_youtube_url
@@ -574,7 +574,7 @@ def enqueue(raw_items: list, user_id: Optional[str]) -> tuple[list[dict], list[d
     import hashlib
     import json
 
-    from shared.download_queue import parse_intake_item
+    from shared.acquisition.download_queue import parse_intake_item
 
     validated, rejected = [], []
     for index, item in enumerate(raw_items):

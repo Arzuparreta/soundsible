@@ -113,7 +113,7 @@ def _item_ref(item_id: Optional[str], ref: Ref) -> Optional[str]:
 
 
 def _download_song(ref: Ref, args: commands.Args) -> dict:
-    from shared.download_pump import enqueue
+    from shared.acquisition.download_pump import enqueue
     from shared.identity.user_context import current_user_id
 
     if ref.kind == "item":
@@ -403,7 +403,7 @@ def _episode_record(enclosure: str, feed: Optional[str]) -> tuple[dict, dict, Op
 
 
 def _download_episode(ref: Ref, args: commands.Args) -> dict:
-    from shared.download_pump import enqueue
+    from shared.acquisition.download_pump import enqueue
     from shared.main.refs import episode_source
     from shared.identity.user_context import current_user_id
 

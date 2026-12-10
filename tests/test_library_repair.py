@@ -239,7 +239,7 @@ def test_cross_user_remap_saves_an_account_with_only_playlist_references(tmp_pat
     from contextlib import contextmanager
     from types import SimpleNamespace
 
-    from shared.library_intake import remap_track_ids_for_all_users
+    from shared.acquisition.library_intake import remap_track_ids_for_all_users
 
     path = tmp_path / "new.flac"
     path.write_bytes(b"audio")

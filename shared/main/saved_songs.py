@@ -70,7 +70,7 @@ def schedule_resolve(entry: dict[str, Any]) -> None:
     if not artist or not title:
         return
 
-    from shared.download_pump import get_downloader
+    from shared.acquisition.download_pump import get_downloader
     from shared.identity.user_context import current_user_id
 
     user_id = current_user_id()
@@ -99,7 +99,7 @@ def schedule_resolve(entry: dict[str, Any]) -> None:
             logger.debug("Saved song resolve failed for %s — %s: %s", artist, title, exc)
 
     try:
-        from shared.orchestrator import orchestrator
+        from shared.acquisition.orchestrator import orchestrator
 
         orchestrator.submit_background(f"fav_resolve_{keys[0]}", _resolve)
     except Exception as exc:  # pragma: no cover — never block the save

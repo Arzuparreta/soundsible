@@ -12,7 +12,8 @@ import pytest
 from player.favourites_manager import library_key
 from shared.models import Track
 from tests.conftest import TEST_USER_ID
-from shared import library_intake, user_cores
+from shared.acquisition import library_intake
+from shared import user_cores
 
 
 @pytest.fixture

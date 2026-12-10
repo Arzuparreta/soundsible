@@ -429,7 +429,7 @@ def test_legacy_preview_addition_uses_the_same_item_after_its_file_is_removed(cl
 
 
 def test_acquisition_publishes_only_after_source_and_item_identity_commit(client, monkeypatch):
-    from shared.library_intake import add_tracks_to_user_library
+    from shared.acquisition.library_intake import add_tracks_to_user_library
     user_id = ensure_multiuser_layout()['user_id']
     _seed_library(user_id)
     with user_context(user_id):

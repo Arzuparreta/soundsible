@@ -200,7 +200,7 @@ class MigrationRunner:
         else:
             shared_track = self._match_shared_pool(source)
             if shared_track is not None:
-                from shared.library_intake import add_tracks_to_user_library
+                from shared.acquisition.library_intake import add_tracks_to_user_library
 
                 add_tracks_to_user_library(
                     [shared_track], user_id=self.user_id, song_keys=source.identity_keys,
@@ -256,7 +256,7 @@ class MigrationRunner:
 
     def _match_shared_pool(self, source: SourceTrack):
         try:
-            from shared.download_pump import get_downloader
+            from shared.acquisition.download_pump import get_downloader
 
             pool = get_downloader(open_browser=False).library.tracks
             result = LibraryMatcher(pool).match(source)
@@ -268,7 +268,8 @@ class MigrationRunner:
 
     @staticmethod
     def _resolve(source: SourceTrack) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
-        from shared import catalog_resolution, download_pump
+        from shared import catalog_resolution
+        from shared.acquisition import download_pump
 
         ids = catalog_resolution.recording_ids_from_keys(source.identity_keys)
         if source.isrc:
@@ -284,8 +285,8 @@ class MigrationRunner:
         return candidate, alternatives[:5]
 
     def _download(self, candidate: dict[str, Any], source: SourceTrack) -> tuple[str | None, str | None]:
-        from shared import download_pump
-        from shared.download_queue import parse_intake_item
+        from shared.acquisition import download_pump
+        from shared.acquisition.download_queue import parse_intake_item
 
         video_id = str(candidate.get("video_id") or "").strip()
         raw = {

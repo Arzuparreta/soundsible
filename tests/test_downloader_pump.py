@@ -16,7 +16,7 @@ import time
 
 import pytest
 
-from shared.orchestrator import JobOrchestrator, PROFILE_SSD
+from shared.acquisition.orchestrator import JobOrchestrator, PROFILE_SSD
 
 
 @pytest.fixture

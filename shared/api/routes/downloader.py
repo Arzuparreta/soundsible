@@ -32,8 +32,14 @@ _peek_memo: Memo[dict] = Memo(ttl_sec=_PEEK_CACHE_TTL_SEC, maxsize=256)
 def _get_api():
     from shared.api import is_trusted_network
     from shared.user_cores import get_library
-    from shared.download_pump import enqueue, get_downloader, queue_manager_dl, start_downloader_pump, downloader_service
-    from shared.download_queue import parse_intake_item
+    from shared.acquisition.download_pump import (
+        enqueue,
+        get_downloader,
+        queue_manager_dl,
+        start_downloader_pump,
+        downloader_service,
+    )
+    from shared.acquisition.download_queue import parse_intake_item
     from shared.identity.user_context import current_user_id
 
     return {
@@ -354,6 +360,6 @@ def update_downloader_config():
                     (cfg / "output_dir").write_text(str(val).strip())
                 except Exception:
                     pass
-    from shared import download_pump
+    from shared.acquisition import download_pump
     download_pump.downloader_service = None
     return jsonify({"status": "updated"})

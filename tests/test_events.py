@@ -170,7 +170,7 @@ def test_other_events_go_out_as_they_were_given(account, emitted):
 
 
 def test_download_progress_and_retries_follow_the_catalog(tmp_path, emitted):
-    from shared.download_queue import DownloadQueueManager
+    from shared.acquisition.download_queue import DownloadQueueManager
 
     queue = DownloadQueueManager(storage_path=str(tmp_path / "queue.json"), socketio=realtime.socketio)
     job = queue.add({"song_str": "https://www.youtube.com/watch?v=" + VIDEO})

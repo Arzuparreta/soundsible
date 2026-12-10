@@ -59,8 +59,8 @@ from shared.telemetry import init_telemetry
 
 from .errors import register_error_handlers
 from .origins import make_socket_origin_check, rest_origins, socket_origins
-from shared.download_pump import queue_manager_dl, start_downloader_pump
-from shared.orchestrator import orchestrator
+from shared.acquisition.download_pump import queue_manager_dl, start_downloader_pump
+from shared.acquisition.orchestrator import orchestrator
 from shared.presence.realtime import emit_device_updated, server_now_ms, socketio, user_room, watch_room
 from shared.station_addresses import active_endpoints
 from shared.user_cores import get_user_core

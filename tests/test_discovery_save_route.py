@@ -27,7 +27,7 @@ def _load_module(name: str, rel_path: str):
     spec.loader.exec_module(mod)
     return mod
 
-_dq = _load_module("download_queue_under_test", "shared/download_queue.py")
+_dq = _load_module("download_queue_under_test", "shared/acquisition/download_queue.py")
 parse_intake_item = _dq.parse_intake_item
 
 # Imported normally: the route modules no longer drag `shared.api` in at import

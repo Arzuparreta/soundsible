@@ -182,7 +182,7 @@ def test_the_runner_files_the_download_on_the_record_and_joins_the_saved_song(tm
     runner = MigrationRunner(store, job["id"], TEST_USER_ID)
 
     captured = {}
-    monkeypatch.setattr("shared.download_queue.parse_intake_item", lambda raw: (captured.update(raw), (None, "stop here"))[1])
+    monkeypatch.setattr("shared.acquisition.download_queue.parse_intake_item", lambda raw: (captured.update(raw), (None, "stop here"))[1])
     runner._download({"video_id": "abcdefghijk"}, source)
     assert captured["identity_keys"] == ["cat:deezer:track:3", "deezer:3"]
     assert {key: captured["metadata_evidence"][key] for key in ("album", "album_artist", "track_number", "disc_number", "year")} == {

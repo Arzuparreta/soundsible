@@ -58,7 +58,7 @@ def _preview_stream_rate_limit(ip: str) -> bool:
 def _get_api():
     from shared.api import is_trusted_network, is_safe_path, WEB_UI_PATH, get_playback_state, put_playback_state, get_scope_from_request
     from shared.user_cores import get_library, get_track_by_id
-    from shared.download_pump import get_downloader
+    from shared.acquisition.download_pump import get_downloader
     from shared.presence.playback_state import register_device, get_registered_device, list_registered_devices
     return {
         "get_library": get_library,

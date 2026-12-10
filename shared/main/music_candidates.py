@@ -27,8 +27,8 @@ from shared.url_utils import validate_youtube_video_id
 from shared import work
 from concurrent.futures import ThreadPoolExecutor
 
-from shared.download_pump import get_downloader, queue_manager_dl, start_downloader_pump
-from shared.download_queue import parse_intake_item
+from shared.acquisition.download_pump import get_downloader, queue_manager_dl, start_downloader_pump
+from shared.acquisition.download_queue import parse_intake_item
 from shared.presence.realtime import emit_to_user
 from shared.identity.user_context import current_user_id
 from shared.user_cores import favourite_library_ids, get_library
