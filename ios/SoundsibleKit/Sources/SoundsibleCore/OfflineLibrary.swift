@@ -117,6 +117,19 @@ public struct OfflineLibrary: Equatable, Sendable {
         )
     }
 
+    /// Move an existing playlist's pin to its stable identifier.
+    public mutating func migratePin(from legacy: String, to collection: String) -> Bool {
+        guard legacy != collection else { return false }
+        var changed = false
+        for (trackID, var track) in tracks where track.pinnedBy.contains(legacy) {
+            track.pinnedBy.remove(legacy)
+            track.pinnedBy.insert(collection)
+            tracks[trackID] = track
+            changed = true
+        }
+        return changed
+    }
+
     /// Release a collection and report the tracks nothing wants any more.
     @discardableResult
     public mutating func unpin(collectionID: String) -> [OfflineTrack] {

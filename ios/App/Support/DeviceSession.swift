@@ -10,6 +10,7 @@ final class DeviceSession {
     private let manager: SocketManager
     private let instanceID: String
     private weak var player: PlayerModel?
+    private var commandTail: Task<Void, Never>?
 
     init(connection: ServerConnection, instanceID: String, player: PlayerModel) {
         self.instanceID = instanceID
@@ -37,7 +38,13 @@ final class DeviceSession {
                     ack.with(["status": "rejected", "reason": "invalid"])
                     return
                 }
-                Task {
+                let previous = self.commandTail
+                self.commandTail = Task {
+                    await previous?.value
+                    guard !Task.isCancelled, self.player != nil else {
+                        ack.with(["status": "rejected", "reason": "invalid_state"])
+                        return
+                    }
                     switch await player.executeRemote(event, instanceID: self.instanceID) {
                     case let .applied(revision):
                         ack.with(["status": "applied", "rev": revision])
@@ -65,6 +72,8 @@ final class DeviceSession {
     }
 
     func disconnect() {
+        commandTail?.cancel()
+        commandTail = nil
         manager.defaultSocket.removeAllHandlers()
         manager.disconnect()
         player = nil

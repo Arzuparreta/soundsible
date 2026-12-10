@@ -18,6 +18,7 @@ final class SyncCollectionTests: XCTestCase {
         XCTAssertEqual(playlist.id, document.playlists.first?.ref)
         XCTAssertEqual(rows.map(\.streamURL), document.playlists.first?.items.map { MediaAccess.prefix + $0 })
         XCTAssertEqual(projected.items(for: "playlist:\(playlist.title)").items, rows)
+        XCTAssertEqual(SyncCollection.legacyPlaylistID(name: "Road Mix / É"), "playlist:Road%20Mix%20%2F%20%C3%89")
     }
 
     func testCacheKeepsItsSnapshotWhenTheStationReturns304() async throws {
@@ -31,12 +32,15 @@ final class SyncCollectionTests: XCTestCase {
         let client = SoundsibleClient(transport: transport, tokenStore: store)
         let cache = CollectionCache(directory: directory, client: client)
 
-        let first = try await cache.refresh(using: station).items(for: "all-tracks")
-        let second = try await cache.refresh(using: station).items(for: "all-tracks")
-        let freshProcess = await CollectionCache(directory: directory, client: client).cached()?.items(for: "all-tracks")
+        let first = try await cache.refresh(using: station, owner: "first-pairing").items(for: "all-tracks")
+        let second = try await cache.refresh(using: station, owner: "first-pairing").items(for: "all-tracks")
+        let reopened = CollectionCache(directory: directory, client: client)
+        let freshProcess = await reopened.cached(owner: "first-pairing")?.items(for: "all-tracks")
+        let otherPairing = await reopened.cached(owner: "other-pairing")
 
         XCTAssertEqual(second.items, first.items)
         XCTAssertEqual(freshProcess?.items, first.items)
+        XCTAssertNil(otherPairing)
         XCTAssertEqual(transport.requests.last?.url?.query(), "cursor=\(document.cursor)")
     }
 }

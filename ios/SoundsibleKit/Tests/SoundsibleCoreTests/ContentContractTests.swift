@@ -28,6 +28,15 @@ final class ContentContractTests: XCTestCase {
         XCTAssertEqual(page.sections.first?.cards.first?.playbackItem?.itemID, "recording")
     }
 
+    func testPodcastCardsKeepPodcastControlsAndDoNotSeedRadio() throws {
+        let ref = "episode:token"
+        let card = Card(ref: ref, title: "Episode", playable: Playable(ref: ref, media: MediaAccess.prefix + ref),
+                        actions: [.play])
+        let item = try XCTUnwrap(card.playbackItem)
+        XCTAssertEqual(item.kind, "podcast_episode")
+        XCTAssertNil(item.radioRef)
+    }
+
     func testMediaKeyIsReusedAndStaysInsideTheMediaChannel() async throws {
         let transport = StubTransport(json: #"{"key":"media"}"#)
         let client = client(transport)

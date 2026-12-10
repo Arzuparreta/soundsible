@@ -46,11 +46,14 @@ final class PlayerModel {
     private var connection: ServerConnection?
     private var client: SoundsibleClient?
     private var mediaAccess: MediaAccess?
+    private var mediaTransition: Task<Void, Never>?
+    private var retryMediaAccess = false
     private var pendingPagePlayback: UUID?
     private var artwork: ArtworkLoader?
     private var deviceSession: DeviceSession?
     private var instanceID = UUID().uuidString
     private var publicationSeq = 0
+    private var publicationTail: Task<Int?, Error>?
     /// Set when an interruption paused us, so we only auto-resume something we
     /// actually stopped.
     private var pausedByInterruption = false
@@ -76,7 +79,9 @@ final class PlayerModel {
         self.client = client
         instanceID = UUID().uuidString
         publicationSeq = 0
+        publicationTail = nil
         mediaAccess = nil
+        retryMediaAccess = false
         self.artwork = ArtworkLoader(token: connection.token)
         announceDevice()
     }
@@ -152,14 +157,6 @@ final class PlayerModel {
             mediaAccess = access
         }
         play(items: items, startingAt: index, from: positionSec)
-        if mediaAccess == nil, items[index...].contains(where: { $0.isPlayable && !offline.isAvailableOffline($0) }) {
-            let station = connection
-            Task {
-                guard let access = try? await client.mediaAccess(), connection == station else { return }
-                mediaAccess = access
-                preloadUpNext()
-            }
-        }
     }
 
     func contentArtwork(_ path: MediaPath?) async -> UIImage? {
@@ -180,10 +177,11 @@ final class PlayerModel {
 
     func resume() {
         guard current != nil else { return }
+        guard mediaTransition == nil else { return }
         // A track that failed to load has no item left to resume; play means
         // "try it again".
-        guard decks.hasPlayableItem else {
-            startCurrent(fade: false)
+        guard decks.hasPlayableItem, !retryMediaAccess else {
+            startCurrent(fade: false, from: positionSec)
             return
         }
         session.activate()
@@ -198,6 +196,8 @@ final class PlayerModel {
     }
 
     func pause() {
+        mediaTransition?.cancel()
+        mediaTransition = nil
         decks.pause()
         pendingCrossfade = nil
         isCrossfading = false
@@ -210,6 +210,9 @@ final class PlayerModel {
 
     func stop() {
         pendingPagePlayback = nil
+        mediaTransition?.cancel()
+        mediaTransition = nil
+        retryMediaAccess = false
         clearRadio()
         decks.stop()
         pendingCrossfade = nil
@@ -348,15 +351,55 @@ final class PlayerModel {
     // MARK: - The actual track change
 
     private func startCurrent(fade: Bool, from startSec: Double = 0) {
-        guard let item = queue.current, let asset = asset(for: item) else {
-            log.error("Nothing to play for \(self.queue.current?.id ?? "an empty queue", privacy: .public): no download and no server")
-            stop()
-            return
-        }
+        mediaTransition?.cancel()
+        mediaTransition = nil
+        guard let occurrence = queue.currentOccurrence else { stop(); return }
+        let item = occurrence.item
+        let renew = retryMediaAccess && current?.id == item.id && !offline.isAvailableOffline(item)
+        retryMediaAccess = false
         current = item
         durationSec = item.durationSec.map(Double.init)
         positionSec = startSec
         playbackError = nil
+        guard !renew, let asset = asset(for: item) else {
+            decks.stop()
+            isPlaying = false
+            pendingCrossfade = nil
+            isCrossfading = false
+            crossfadeOutgoingEnded = false
+            publishNowPlaying(for: item)
+            refreshCommandAvailability()
+            guard let client, let station = connection, mediaPath(for: item) != nil else {
+                playbackError = "This track is unavailable."
+                publishStateToServer()
+                return
+            }
+            mediaTransition = Task { [weak self] in
+                if renew { await client.forgetMediaAccess(using: station) }
+                let access = try? await client.mediaAccess()
+                guard let self, !Task.isCancelled, self.connection == station,
+                      self.queue.currentOccurrence?.id == occurrence.id else { return }
+                self.mediaTransition = nil
+                guard let access else {
+                    self.playbackError = "Could not reach the station to play this track."
+                    self.retryMediaAccess = renew
+                    self.publishStateToServer()
+                    return
+                }
+                self.mediaAccess = access
+                guard let asset = self.asset(for: item) else {
+                    self.playbackError = "This track is unavailable."
+                    self.publishStateToServer()
+                    return
+                }
+                self.playCurrent(item, asset: asset, fade: false, from: startSec)
+            }
+            return
+        }
+        playCurrent(item, asset: asset, fade: fade, from: startSec)
+    }
+
+    private func playCurrent(_ item: CarItem, asset: AVAsset, fade: Bool, from startSec: Double) {
         // Set before Now Playing is published: the lock screen reads the rate
         // from it, and a rate of 0 drew a paused player for a track that was
         // starting.
@@ -392,10 +435,13 @@ final class PlayerModel {
         }
         // Old cached rows are still playable from a copy, or through their
         // collection reference once the station can be reached.
-        let path = item.streamURL.flatMap { $0.hasPrefix(MediaAccess.prefix) ? $0 : nil }
-            ?? item.radioRef.map { MediaAccess.prefix + $0 }
-        guard let path, let url = mediaAccess?.url(for: path) else { return nil }
+        guard let path = mediaPath(for: item), let url = mediaAccess?.url(for: path) else { return nil }
         return AVURLAsset(url: url)
+    }
+
+    private func mediaPath(for item: CarItem) -> MediaPath? {
+        item.streamURL.flatMap { $0.hasPrefix(MediaAccess.prefix) ? $0 : nil }
+            ?? item.radioRef.map { MediaAccess.prefix + $0 }
     }
 
     private func preloadUpNext() {
@@ -455,10 +501,14 @@ final class PlayerModel {
         guard let client, let connection else { return nil }
         publicationSeq += 1
         let trackID = current.map { $0.trackID ?? $0.itemID ?? $0.id }
-        let track: [String: JSONValue]? = current.map { item in [
-            "id": .string(item.trackID ?? item.itemID ?? item.id),
-            "title": .string(item.title), "artist": .string(item.artist), "album": .string(item.album),
-        ] }
+        let track: [String: JSONValue]? = current.map { item in
+            var value: [String: JSONValue] = [
+                "id": .string(item.trackID ?? item.itemID ?? item.id),
+                "title": .string(item.title), "artist": .string(item.artist), "album": .string(item.album),
+            ]
+            if let itemID = item.itemID { value["item_id"] = .string(itemID) }
+            return value
+        }
         var live: [String: JSONValue] = [
             "phase": .string(current == nil ? "idle" : isPlaying ? "playing" : "paused"),
         ]
@@ -467,7 +517,15 @@ final class PlayerModel {
             trackID: trackID, positionSec: positionSec, isPlaying: isPlaying, deviceID: DeviceIdentity.id,
             instanceID: instanceID, sequence: publicationSeq, track: track, live: live
         )
-        return try await client.publishPlaybackState(state, using: connection).rev
+        let previous = publicationTail
+        let instanceID = self.instanceID
+        let publication = Task { [weak self] () throws -> Int? in
+            _ = await previous?.result
+            guard let self, self.connection == connection, self.instanceID == instanceID else { return nil }
+            return try await client.publishPlaybackState(state, using: connection).rev
+        }
+        publicationTail = publication
+        return try await publication.value
     }
 
     enum RemoteResult {
@@ -496,6 +554,7 @@ final class PlayerModel {
         case let .repeatMode(mode): repeatMode = mode
         case .stopRadio: stopRadio()
         }
+        await mediaTransition?.value
         statePublishTask?.cancel()
         do {
             if let revision = try await publishNow(), self.instanceID == instanceID {
@@ -591,6 +650,7 @@ final class PlayerModel {
             let detail = error.map { Self.playbackFailureCode($0) } ?? "no reason given"
             self.log.error("Playback of \(self.current?.id ?? "?", privacy: .public) failed: \(detail, privacy: .public)")
             self.playbackError = "This track could not be played."
+            self.retryMediaAccess = self.current.map { !self.offline.isAvailableOffline($0) } ?? false
             self.pause()
         }
     }

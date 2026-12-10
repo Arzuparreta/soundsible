@@ -15,7 +15,7 @@ public actor SoundsibleClient {
     private let tokenStore: TokenStore
     private let decoder: JSONDecoder
     private let encoder: JSONEncoder
-    private var mediaCredential: (ServerConnection, Task<MediaAccess, Error>)?
+    private var mediaCredential: (station: ServerConnection, id: UUID, task: Task<MediaAccess, Error>)?
 
     public init(transport: HTTPTransport, tokenStore: TokenStore) {
         self.transport = transport
@@ -51,21 +51,26 @@ public actor SoundsibleClient {
 
     public func mediaAccess() async throws -> MediaAccess {
         guard let connection else { throw SoundsibleError.notConfigured }
-        if let (station, task) = mediaCredential, station == connection {
-            return try await task.value
+        if let credential = mediaCredential, credential.station == connection {
+            return try await credential.task.value
         }
         let task = Task {
             let (data, _) = try await perform("POST", "/api/v1/session/media-key", body: nil, using: connection)
             let response = try decode(MediaKeyResponse.self, from: data)
             return MediaAccess(baseURL: connection.baseURL, key: response.key)
         }
-        mediaCredential = (connection, task)
+        let id = UUID()
+        mediaCredential = (connection, id, task)
         do {
             return try await task.value
         } catch {
-            if mediaCredential?.0 == connection { mediaCredential = nil }
+            if mediaCredential?.id == id { mediaCredential = nil }
             throw error
         }
+    }
+
+    public func forgetMediaAccess(using station: ServerConnection) {
+        if mediaCredential?.station == station { mediaCredential = nil }
     }
 
     public func homePage() async throws -> Page {
@@ -247,9 +252,7 @@ public actor SoundsibleClient {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         request.setValue("Bearer \(connection.token)", forHTTPHeaderField: "Authorization")
-        if path == "/api/session" || path.hasPrefix("/api/v1/") {
-            request.setValue(String(Self.contractMajor), forHTTPHeaderField: "X-Soundsible-Contract")
-        }
+        request.setValue(String(Self.contractMajor), forHTTPHeaderField: "X-Soundsible-Contract")
         if let idempotencyKey {
             request.setValue(idempotencyKey.uuidString, forHTTPHeaderField: "Idempotency-Key")
         }

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import SoundsibleContract
 import SoundsibleCore
@@ -24,6 +25,11 @@ final class AppModel {
     let player: PlayerModel
     let collectionCache: CollectionCache
 
+    func cacheOwner(for connection: ServerConnection) -> String {
+        let credential = Data("\(connection.baseURL.absoluteString)\n\(connection.token)".utf8)
+        return SHA256.hash(data: credential).map { String(format: "%02x", $0) }.joined()
+    }
+
     var capabilities: Set<Capability> {
         stationSession?.capabilities(implemented: [.search, .podcasts, .downloads, .radio, .remote]) ?? []
     }
@@ -37,6 +43,12 @@ final class AppModel {
         directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Browse", isDirectory: true)
     )
+    private(set) var useLegacyBrowseCache = false
+
+    func recentBrowseCache(for owner: String) -> BrowseCache {
+        BrowseCache(directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Collection/\(owner)", isDirectory: true))
+    }
 
     // Not `lazy`: `@Observable` turns stored properties into computed ones
     // with init accessors, which `lazy` cannot coexist with. Rebuilding a
@@ -72,6 +84,11 @@ final class AppModel {
         }
         // Optimistic: a phone in a garage with no signal should still reach its
         // downloaded music instead of being thrown back to the pairing screen.
+        useLegacyBrowseCache = UserDefaults.standard.string(forKey: "browse-cache-owner") == nil
+            || UserDefaults.standard.string(forKey: "browse-cache-owner") == cacheOwner(for: connection)
+        if useLegacyBrowseCache {
+            UserDefaults.standard.set(cacheOwner(for: connection), forKey: "browse-cache-owner")
+        }
         adopt(connection)
 
         await refreshSession()
@@ -121,6 +138,8 @@ final class AppModel {
         stationSession = nil
         stationFailure = nil
         // The saved tree belongs to that server; another one must not show it.
+        if case let .paired(connection) = phase { recentBrowseCache(for: cacheOwner(for: connection)).removeAll() }
+        useLegacyBrowseCache = false
         browseCache.removeAll()
         try? tokenStore.clear()
         await collectionCache.remove()
@@ -132,6 +151,9 @@ final class AppModel {
         do {
             switch try await work() {
             case let .paired(connection):
+                useLegacyBrowseCache = false
+                browseCache.removeAll()
+                UserDefaults.standard.set("retired", forKey: "browse-cache-owner")
                 adopt(connection)
                 await refreshSession()
                 return phase == .paired(connection)

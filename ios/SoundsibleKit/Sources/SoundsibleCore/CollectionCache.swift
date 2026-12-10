@@ -7,31 +7,36 @@ public actor CollectionCache {
     private var snapshot: SyncDocument?
     private var projection: SyncCollection?
     private var revision = 0
-    private var loaded = false
+    private var owner: String?
+
+    private struct Stored: Codable {
+        var owner: String
+        var document: SyncDocument
+    }
 
     public init(directory: URL, client: SoundsibleClient) {
         url = directory.appendingPathComponent("collection.json")
         self.client = client
     }
 
-    public func cached() -> SyncCollection? {
-        loadFromDisk()
+    public func cached(owner: String) -> SyncCollection? {
+        loadFromDisk(owner: owner)
         return projection
     }
 
-    public func refresh(using connection: ServerConnection) async throws -> SyncCollection {
-        loadFromDisk()
+    public func refresh(using connection: ServerConnection, owner: String) async throws -> SyncCollection {
+        loadFromDisk(owner: owner)
         let revision = self.revision
         let requestedCursor = snapshot?.cursor
         let fetched = try await client.syncCollection(cursor: requestedCursor, using: connection)
         let current = await client.connection
-        guard !Task.isCancelled, self.revision == revision, current == connection
+        guard !Task.isCancelled, self.revision == revision, self.owner == owner, current == connection
         else { throw CancellationError() }
         if let fetched, snapshot?.cursor == requestedCursor {
             snapshot = fetched
             projection = SyncCollection(fetched)
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if let data = try? JSONEncoder().encode(fetched) {
+            if let data = try? JSONEncoder().encode(Stored(owner: owner, document: fetched)) {
                 try? data.write(to: url, options: .atomic)
             }
         }
@@ -41,17 +46,22 @@ public actor CollectionCache {
 
     public func remove() {
         revision += 1
-        loaded = true
+        owner = nil
         snapshot = nil
         projection = nil
         try? FileManager.default.removeItem(at: url)
     }
 
-    private func loadFromDisk() {
-        guard !loaded else { return }
-        loaded = true
-        guard let data = try? Data(contentsOf: url) else { return }
-        snapshot = try? JSONDecoder().decode(SyncDocument.self, from: data)
+    private func loadFromDisk(owner: String) {
+        guard self.owner != owner else { return }
+        self.owner = owner
+        revision += 1
+        snapshot = nil
+        projection = nil
+        guard let data = try? Data(contentsOf: url),
+              let stored = try? JSONDecoder().decode(Stored.self, from: data), stored.owner == owner
+        else { return }
+        snapshot = stored.document
         projection = snapshot.map(SyncCollection.init)
     }
 }

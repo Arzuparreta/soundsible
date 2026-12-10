@@ -92,6 +92,14 @@ final class OfflineStore {
         applyBudget()
     }
 
+    func migratePins(_ aliases: [(legacy: String, current: String)]) {
+        var changed = false
+        for (legacy, current) in aliases {
+            if library.migratePin(from: legacy, to: current) { changed = true }
+        }
+        if changed { persist() }
+    }
+
     func unpin(collectionID: String) {
         let orphaned = library.unpin(collectionID: collectionID)
         for track in orphaned {

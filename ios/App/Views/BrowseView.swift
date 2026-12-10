@@ -80,8 +80,8 @@ struct BrowseView: View {
                         }
                         Button(role: .destructive) {
                             offline.unpin(collectionID: itemID ?? "")
-                            if itemID?.hasPrefix("playlist:") == true, itemID != "playlist:\(title)" {
-                                offline.unpin(collectionID: "playlist:\(title)")
+                            if model.useLegacyBrowseCache, itemID?.hasPrefix("playlist:") == true {
+                                offline.unpin(collectionID: SyncCollection.legacyPlaylistID(name: title))
                             }
                         } label: {
                             Label("Remove downloads", systemImage: "trash")
@@ -163,6 +163,9 @@ struct BrowseView: View {
     }
 
     private func load() async {
+        guard case let .paired(connection) = model.phase else { return }
+        let owner = model.cacheOwner(for: connection)
+        let recentCache = model.recentBrowseCache(for: owner)
         failure = nil
         isLoading = true
         defer { isLoading = false }
@@ -170,22 +173,26 @@ struct BrowseView: View {
         // engine answers — and when it never does, which is the only way to
         // reach downloaded music without a connection.
         if items.isEmpty {
-            if let cached = await model.collectionCache.cached(), itemID != "recently-played" {
+            if itemID != "recently-played", let cached = await model.collectionCache.cached(owner: owner) {
+                guard !Task.isCancelled, model.phase == .paired(connection) else { return }
+                if model.useLegacyBrowseCache { offline.migratePins(cached.playlistPinAliases) }
                 items = cached.items(for: itemID).items
-            } else if let saved = model.browseCache.load(itemID) {
+            } else if let saved = recentCache.load(itemID) ?? (model.useLegacyBrowseCache ? model.browseCache.load(itemID) : nil) {
+                guard !Task.isCancelled, model.phase == .paired(connection) else { return }
                 items = saved.items
                 resumeState = saved.playbackState
             }
         }
-        guard case .compatible = model.stationSession, case let .paired(connection) = model.phase else { return }
+        guard case .compatible = model.stationSession, model.phase == .paired(connection) else { return }
         do {
-            let collection = try await model.collectionCache.refresh(using: connection)
+            let collection = try await model.collectionCache.refresh(using: connection, owner: owner)
             let resume = itemID == "recently-played" ? try await model.client.recentPlayback(using: connection) : nil
             let response = collection.items(for: itemID, resume: resume)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, model.phase == .paired(connection) else { return }
+            if model.useLegacyBrowseCache { offline.migratePins(collection.playlistPinAliases) }
             items = response.items
             resumeState = response.playbackState
-            if itemID == "recently-played" { model.browseCache.save(response, for: itemID) }
+            if itemID == "recently-played" { recentCache.save(response, for: itemID) }
         } catch {
             guard !Task.isCancelled else { return }
             failure = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

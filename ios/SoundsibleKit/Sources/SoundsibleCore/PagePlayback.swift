@@ -2,7 +2,11 @@ import SoundsibleContract
 
 public extension CarItem {
     var radioRef: Ref? {
+        guard kind != "podcast_episode" else { return nil }
         if id.hasPrefix("catalog_track:") { return id }
+        if let streamURL, streamURL.hasPrefix(MediaAccess.prefix + "item:") {
+            return String(streamURL.dropFirst(MediaAccess.prefix.count))
+        }
         if let itemID { return "item:\(itemID)" }
         if let trackID, kind == "track" { return "item:\(trackID)" }
         return nil
@@ -13,13 +17,15 @@ public extension Card {
     /// Convert a Page card to the native player's input, preserving collection identity.
     var playbackItem: CarItem? {
         guard let playable else { return nil }
-        let parts = playable.ref.split(separator: ":", maxSplits: 1)
-        let itemID = parts.count == 2 && parts[0] == "item" ? String(parts[1]) : nil
+        let isPodcast = episode != nil || playable.ref.hasPrefix("episode:")
+        // Early Pages used a bare collection ID for addressable items.
+        let legacyItemID = playable.ref.hasPrefix("item:") && !playable.ref.hasPrefix("item:~")
+            ? String(playable.ref.dropFirst("item:".count)) : nil
         let duration = playable.duration.flatMap { Int(exactly: $0.rounded(.towardZero)) }
         return CarItem(
             id: playable.ref,
-            kind: "playable",
-            itemID: itemID,
+            kind: isPodcast ? "podcast_episode" : "playable",
+            itemID: playable.itemId ?? catalog?.itemId ?? legacyItemID,
             title: title,
             subtitle: subtitle ?? "",
             artist: subtitle ?? "",
