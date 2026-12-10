@@ -462,7 +462,7 @@ class LoudnessService:
             return True
 
         try:
-            from shared.user_context import users_config_root
+            from shared.identity.user_context import users_config_root
 
             return playback_live(users_config_root())
         except Exception:
@@ -471,8 +471,8 @@ class LoudnessService:
     @staticmethod
     def _default_inventory() -> Iterable[tuple[Any, str]]:
         from shared.user_cores import get_user_core
-        from shared.user_context import user_context
-        from shared.users import list_users
+        from shared.identity.user_context import user_context
+        from shared.identity.users import list_users
 
         seen: set[str] = set()
         for account in list_users():
@@ -491,8 +491,8 @@ class LoudnessService:
     @staticmethod
     def _favourite_ids() -> list[str]:
         from shared.user_cores import favourite_library_ids
-        from shared.user_context import user_context
-        from shared.users import list_users
+        from shared.identity.user_context import user_context
+        from shared.identity.users import list_users
 
         ordered: list[str] = []
         for account in list_users():

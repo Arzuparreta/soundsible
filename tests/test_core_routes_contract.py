@@ -13,7 +13,7 @@ from shared.main.routes.library import library_bp
 from shared.api.routes.playback import playback_bp
 from shared.api.routes.downloader import downloader_bp
 from shared.database import DatabaseManager, instance_db
-from shared.hardening import ALL_SCOPES
+from shared.identity.hardening import ALL_SCOPES
 from shared.models import LibraryMetadata, Track
 from tests.conftest import TEST_USER_ID
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime

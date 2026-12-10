@@ -16,7 +16,7 @@ from flask import g, jsonify, request
 
 from shared.database import instance_db
 from shared.runtime import get_runtime_config
-from shared.security import is_trusted_request, request_rate_limit_key
+from shared.identity.security import is_trusted_request, request_rate_limit_key
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +57,7 @@ def _hash_token(token: str) -> str:
 
 
 def _request_session_token() -> str:
-    from shared.users import SESSION_COOKIE_NAME
+    from shared.identity.users import SESSION_COOKIE_NAME
 
     return (request.cookies.get(SESSION_COOKIE_NAME) or "").strip()
 
@@ -68,7 +68,7 @@ def _read_admin_token() -> str:
 
 def set_session_cookie(response, token: str):
     """Give the browser its session, for as long as the session itself lasts."""
-    from shared.users import SESSION_COOKIE_NAME, SESSION_TTL_DAYS
+    from shared.identity.users import SESSION_COOKIE_NAME, SESSION_TTL_DAYS
 
     response.set_cookie(
         SESSION_COOKIE_NAME,
@@ -119,7 +119,7 @@ def _legacy_trusted_network_allowed() -> bool:
     As soon as a second person exists, a LAN address proves nothing about who
     is calling, so the compatibility path shuts off.
     """
-    from shared.users import instance_requires_login
+    from shared.identity.users import instance_requires_login
 
     if instance_requires_login():
         return False
@@ -129,7 +129,7 @@ def _legacy_trusted_network_allowed() -> bool:
 
 def _resolve_owner_user_id() -> Optional[str]:
     """Identity behind credentials that predate accounts (desktop owner token)."""
-    from shared.users import get_admin_user
+    from shared.identity.users import get_admin_user
 
     admin = get_admin_user()
     return admin["id"] if admin else None
@@ -288,7 +288,7 @@ def _credential_context() -> Optional[dict]:
                 # name nobody. They stay usable while the instance still has a
                 # single account; once several people share it, an unattributed
                 # credential must not pick one of them.
-                from shared.users import instance_requires_login
+                from shared.identity.users import instance_requires_login
 
                 if instance_requires_login():
                     logger.warning(
@@ -311,7 +311,7 @@ def _media_key_context() -> Optional[dict]:
     It grants no scope: the media routes need only an identity, and every
     scoped route refuses it.
     """
-    from shared import media_keys
+    from shared.identity import media_keys
 
     if not request.path.startswith(media_keys.MEDIA_PATH):
         return None
@@ -335,7 +335,7 @@ def current_user_id_from_request() -> Optional[str]:
 
 def current_user() -> Optional[dict]:
     """Public account record for the requesting user, or ``None``."""
-    from shared.users import get_user
+    from shared.identity.users import get_user
 
     user_id = current_user_id_from_request()
     return get_user(user_id) if user_id else None

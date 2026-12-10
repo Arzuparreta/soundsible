@@ -17,7 +17,7 @@ from shared.library_lifecycle import after_release, coordinated
 from shared.orchestrator import orchestrator
 from shared.models import LibraryMetadata, Track
 from shared.path_resolver import configured_scan_roots, path_within_roots, register_scan_roots
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 logger = logging.getLogger(__name__)
 

@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from flask import Blueprint, jsonify
 
-from shared.hardening import current_user_id_from_request, rate_limit
+from shared.identity.hardening import current_user_id_from_request, rate_limit
 from shared.main.subsonic.credentials import create_credential, credential_status, revoke_credential
-from shared.users import get_user
+from shared.identity.users import get_user
 
 subsonic_access_bp = Blueprint("subsonic_access", __name__)
 

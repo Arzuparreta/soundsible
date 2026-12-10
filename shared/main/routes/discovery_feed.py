@@ -50,11 +50,11 @@ from shared.main.discovery_seeds import (
     select_taste_artists,
 )
 from shared.discovery_signals import register_discovery_signal_handler
-from shared.hardening import rate_limit
+from shared.identity.hardening import rate_limit
 from shared.music_identity import recording_ids, youtube_music_metadata
 from shared.providers import deezer
 from shared.text_utils import fold_text, identity_key
-from shared.user_context import current_user_id
+from shared.identity.user_context import current_user_id
 
 from .discovery_bp import discovery_bp
 from .discovery_common import (
@@ -733,7 +733,7 @@ def _refresh_discovery_feed_cache(
     rerun = False
     try:
         from shared import request_scope
-        from shared.user_context import user_context
+        from shared.identity.user_context import user_context
 
         with request_scope.request_scope(), user_context(user_id):
             body = _build_discovery_feed_body(limit, include_external=True, rotate=rotate)
@@ -818,7 +818,7 @@ def _schedule_discovery_feed_refresh(
 
 def notify_discovery_signal(user_id: str | None = None, *, always_refresh: bool = False) -> bool:
     """Invalidate cached Discover feeds for ``user_id`` and wake cold (or forced) ones."""
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     uid = user_id if user_id is not None else current_user_id()
     scheduled = False
@@ -871,7 +871,7 @@ def _sync_home_new_releases_bg(
 ) -> None:
     try:
         from shared import request_scope
-        from shared.user_context import user_context
+        from shared.identity.user_context import user_context
 
         deadline = time.monotonic() + 20.0
         changed = False
@@ -1009,7 +1009,7 @@ def build_home_new_releases(
     sync_inline: bool = False,
 ) -> dict:
     """Serve Home New Releases (100% listener Taste Profile, 0 pins) from SQLite with async refresh."""
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     api = _get_api()
     lib = api["get_library"]()
@@ -1201,7 +1201,7 @@ def _record_feed_impressions(
 @rate_limit("discovery_music_feed", limit=120, window_sec=60)
 def discovery_music_feed():
     """Ranked zero-query discovery with stale-while-revalidate delivery."""
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     limit = min(16, max(4, request.args.get("limit", type=int) or 10))
     user_id = current_user_id()

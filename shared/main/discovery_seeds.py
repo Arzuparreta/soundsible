@@ -12,7 +12,7 @@ from shared.main.discovery_intelligence import (
     load_listening_event_rollups,
 )
 from shared.text_utils import fold_text
-from shared.user_context import current_user_id, user_context
+from shared.identity.user_context import current_user_id, user_context
 
 _MAX_TRACKED_USERS = 128
 _MAX_RECENT_TASTE_SEEDS = 10

@@ -67,7 +67,7 @@ def test_switching_it_keeps_the_personalized_feed(client, monkeypatch):
 def test_two_saves_at_once_keep_both_changes(monkeypatch):
     import threading
     from shared.main import discovery_intelligence
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
     from tests.conftest import TEST_USER_ID
 
     def save(patch):

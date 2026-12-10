@@ -40,7 +40,7 @@ def run_library_repair_task(dry_run: bool = True, limit: int = 0):
     Songs from YouTube stored as FLAC are downloaded again as the stream they
     were decoded from, which re-keys them the same way.
     """
-    from shared.user_context import current_user_id, user_context
+    from shared.identity.user_context import current_user_id, user_context
 
     requester_id = current_user_id()
 
@@ -127,7 +127,7 @@ def run_sync_task():
     # Cloud sync is an instance-level action and runs on a background thread, so
     # capture who asked for it while we still have a request context. The tracks
     # it pulls back land in that person's library.
-    from shared.user_context import current_user_id, user_context
+    from shared.identity.user_context import current_user_id, user_context
 
     requester_id = current_user_id()
 

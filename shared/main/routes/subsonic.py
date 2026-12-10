@@ -29,10 +29,10 @@ from typing import Any, Callable, Optional
 
 from flask import Blueprint, Response, request, send_file, stream_with_context
 
-from shared.hardening import rate_limit_allows
+from shared.identity.hardening import rate_limit_allows
 from shared.library_lifecycle import after_release, coordinated, serialized
 from shared.path_resolver import is_scanned_track_path, resolve_local_track_path
-from shared.security import is_safe_path, request_client_address
+from shared.identity.security import is_safe_path, request_client_address
 from shared.main.subsonic import serialize, transcode
 from shared.main.subsonic.credentials import authenticate as authenticate_credential
 from shared.main.subsonic.envelope import (
@@ -45,7 +45,7 @@ from shared.main.subsonic.envelope import (
     SubsonicError,
     respond,
 )
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 from shared.user_cores import refreshed_library as _library
 
 logger = logging.getLogger(__name__)
@@ -323,8 +323,8 @@ def get_open_subsonic_extensions():
 
 @_endpoint("getUser")
 def get_user():
-    from shared.user_context import require_user_id
-    from shared.users import get_user as load_user
+    from shared.identity.user_context import require_user_id
+    from shared.identity.users import get_user as load_user
 
     requested = (_param("username") or "").strip()
     me = load_user(require_user_id()) or {}
@@ -356,7 +356,7 @@ def get_user():
 @_endpoint("getScanStatus")
 def get_scan_status():
     from shared.api.library_scan import library_scan_service
-    from shared.user_context import require_user_id
+    from shared.identity.user_context import require_user_id
 
     status = library_scan_service.status(require_user_id())
     active = status["state"] in {"queued", "scanning"}
@@ -367,7 +367,7 @@ def get_scan_status():
 @_endpoint("startScan")
 def start_scan():
     from shared.api.library_scan import library_scan_service
-    from shared.user_context import require_user_id
+    from shared.identity.user_context import require_user_id
 
     lib = _library()
     try:
@@ -883,7 +883,7 @@ def scrobble():
     that has just started.
     """
     from shared.scrobble import get_scrobble_service, listen_from_track
-    from shared.user_context import require_user_id
+    from shared.identity.user_context import require_user_id
 
     identifiers = [serialize.parse_id(raw)[1] for raw in request.values.getlist("id") or []]
     user_id, service = require_user_id(), get_scrobble_service()
@@ -947,8 +947,8 @@ def scrobble():
 
 
 def _playlist_payload(name: str, track_ids: list[str], *, with_songs: bool = False) -> dict[str, Any]:
-    from shared.user_context import require_user_id
-    from shared.users import get_user as load_user
+    from shared.identity.user_context import require_user_id
+    from shared.identity.users import get_user as load_user
 
     tracks = _db().get_tracks_by_ids(track_ids)
     owner = load_user(require_user_id()) or {}

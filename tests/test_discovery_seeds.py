@@ -17,7 +17,7 @@ from shared.main.discovery_seeds import (
 )
 from shared.models import LibraryMetadata, Track
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 
 def _setup_runtime(tmp_path):

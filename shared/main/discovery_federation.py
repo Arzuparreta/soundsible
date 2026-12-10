@@ -18,7 +18,7 @@ from shared.providers import musicbrainz
 from shared.scrobble.clients import LastFmClient, ListenBrainzClient
 from shared.scrobble.service import LASTFM, LISTENBRAINZ, lastfm_app
 from shared.scrobble.store import ScrobbleStore, decrypt_secret
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 logger = logging.getLogger(__name__)
 

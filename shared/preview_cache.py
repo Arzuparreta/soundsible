@@ -42,7 +42,7 @@ import requests
 
 from shared.runtime import get_cache_dir
 from shared.stream_resolution import ResolvedStream, resolved_stream
-from shared.user_context import current_user_id, user_context
+from shared.identity.user_context import current_user_id, user_context
 
 logger = logging.getLogger(__name__)
 

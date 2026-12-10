@@ -50,7 +50,7 @@ def workload(args):
         runtime.music_dir.mkdir()
         from shared.app_config import set_output_dir
         set_output_dir(runtime.music_dir)
-        from shared.user_context import user_context
+        from shared.identity.user_context import user_context
         from player.library import LibraryManager
         from scripts.benchmark_library_export import library
         from shared.orchestrator import JobOrchestrator

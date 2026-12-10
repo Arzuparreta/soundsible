@@ -289,7 +289,7 @@ from shared.daemon_launcher import (
 def _owner_user_id() -> str | None:
     """The account the menu speaks for: this instance's first admin."""
     try:
-        from shared.users import get_admin_user
+        from shared.identity.users import get_admin_user
 
         admin = get_admin_user()
     except Exception:
@@ -449,7 +449,7 @@ class SoundsibleLauncher:
             self.sync_status = "Syncing..."
             try:
                 from player.library import LibraryManager
-                from shared.user_context import user_context
+                from shared.identity.user_context import user_context
 
                 # A thread starts with an empty context, so the account the
                 # library manager works on is bound here.
@@ -664,7 +664,7 @@ if __name__ == "__main__":
     if args.users is not None:
         # Account admin runs against the database directly — no engine, no
         # browser, no account needed to get the first one created.
-        from shared.users_cli import main as users_cli_main
+        from shared.identity.users_cli import main as users_cli_main
 
         raise SystemExit(users_cli_main(args.users))
     if args.desktop_engine:

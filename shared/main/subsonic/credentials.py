@@ -145,7 +145,7 @@ def authenticate(
     and whether the account exists at all, is not something an unauthenticated
     caller gets to learn.
     """
-    from shared.users import get_user_by_username
+    from shared.identity.users import get_user_by_username
 
     supplied = [name for name, value in (("p", password), ("t", token), ("apiKey", api_key)) if value]
     if not supplied:

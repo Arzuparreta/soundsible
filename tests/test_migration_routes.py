@@ -9,7 +9,7 @@ from flask import Flask
 from shared.main.routes.migration import migration_bp
 from shared.api.routes.playback import playback_bp
 from shared.database import DatabaseManager, instance_db
-from shared.hardening import SCOPE_LIBRARY_READ, SCOPE_LIBRARY_WRITE, SCOPE_PLAYBACK_CONTROL
+from shared.identity.hardening import SCOPE_LIBRARY_READ, SCOPE_LIBRARY_WRITE, SCOPE_PLAYBACK_CONTROL
 from shared.models import LibraryMetadata, Track
 from tests.conftest import TEST_USER_ID
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime

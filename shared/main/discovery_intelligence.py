@@ -21,7 +21,7 @@ from shared.deezer_catalog import literal_artist_key
 from shared.music_identity import RECORDING_ID_PRIORITY, recording_ids, track_external_ids
 from shared.telemetry import emit, user_telemetry_dir
 from shared.text_utils import fold_text
-from shared.user_context import user_config_dir
+from shared.identity.user_context import user_config_dir
 
 SETTINGS_VERSION = 1
 DISCOVERY_PROFILE_POLICY_VERSION = "4"

@@ -460,7 +460,7 @@ class SchemaMixin:
             CREATE INDEX IF NOT EXISTS idx_auth_tokens_user
             ON auth_tokens (user_id)
         """)
-        # A device's media key (`shared/media_keys.py`): read-only access to its
+        # A device's media key (`shared/identity/media_keys.py`): read-only access to its
         # account's audio and artwork, bound to the credential that minted it,
         # so it stops working the moment that credential is revoked.
         conn.execute("""

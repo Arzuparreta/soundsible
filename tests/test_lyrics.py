@@ -10,7 +10,7 @@ from flask import Flask
 
 import shared.main.lyrics as lyrics_module
 from shared.database import instance_db
-from shared.hardening import _reset_rate_limits_for_tests
+from shared.identity.hardening import _reset_rate_limits_for_tests
 from shared.models import Track
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
@@ -669,7 +669,7 @@ def test_library_lyrics_timed_for_another_cut_are_flagged(monkeypatch):
 
 
 def _as_owner(monkeypatch):
-    import shared.hardening as hardening
+    import shared.identity.hardening as hardening
 
     monkeypatch.setattr(hardening, "get_request_auth_context", lambda **_: {"kind": "owner"})
 

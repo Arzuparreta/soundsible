@@ -26,12 +26,12 @@ def _token(user_id, *, kind="agent", scopes=("playback:control", "library:read")
 @pytest.fixture
 def station(isolated_runtime):
     import shared.api as api
-    from shared.multiuser_migration import ensure_multiuser_layout
-    from shared.users import create_user, get_admin_user
+    from shared.identity.multiuser_migration import ensure_multiuser_layout
+    from shared.identity.users import create_user, get_admin_user
 
     ensure_multiuser_layout()
     admin = get_admin_user()
-    from shared.users import set_password
+    from shared.identity.users import set_password
 
     set_password(admin["id"], "admin-password-1")
     member = create_user("member", password="member-password-1")
@@ -48,7 +48,7 @@ def _connect(api, token):
 
 def test_a_disabled_accounts_agent_token_is_refused(station):
     api, member = station
-    from shared.users import set_disabled
+    from shared.identity.users import set_disabled
 
     token = _token(member["id"])
     client = api.app.test_client()
@@ -74,7 +74,7 @@ def test_an_open_socket_is_dropped_once_its_credential_is_revoked(station):
 
 def test_an_open_socket_is_dropped_once_its_account_is_disabled(station):
     api, member = station
-    from shared.users import set_disabled
+    from shared.identity.users import set_disabled
 
     socket = _connect(api, _token(member["id"]))
     set_disabled(member["id"], True)

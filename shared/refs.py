@@ -12,7 +12,7 @@ Two rules keep a Ref stable and safe to put in a path:
   catalog entity known by a provider's id and a name) is packed with
   :func:`opaque`. An id the engine must be able to trust when it comes back
   (one that names a URL the engine will fetch) is also signed
-  (``shared/signing.py``).
+  (``shared/identity/signing.py``).
 - No provider name appears in a Ref, not even inside an opaque payload. The
   adapter that mints one knows which provider its payload means, and a new
   payload layout gets a new leading version number.

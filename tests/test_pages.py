@@ -16,14 +16,14 @@ import pytest
 
 from shared import media_paths, pages, product_hooks
 from shared.api import app as api_app
-from shared.hardening import _rate_limiter
+from shared.identity.hardening import _rate_limiter
 from shared.main import refs as main_refs
 from shared.main.pages import cards
 from shared.main.pages import search as search_page
 from shared.models import PLAYLIST_IDS, LibraryMetadata, Track
-from shared.multiuser_migration import ensure_multiuser_layout
+from shared.identity.multiuser_migration import ensure_multiuser_layout
 from shared.refs import Ref
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 from shared.user_cores import get_user_core, reset_user_cores
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -160,7 +160,7 @@ def test_a_signed_in_account_sees_its_own_songs_as_collection_items(client, monk
 
     body = _search_body()
     monkeypatch.setattr("shared.main.catalog_search.cached_search", lambda q, types, limit: (body, True))
-    monkeypatch.setattr("shared.user_context.current_user_id", lambda: "ana")
+    monkeypatch.setattr("shared.identity.user_context.current_user_id", lambda: "ana")
 
     def annotate(self, value):
         value["items"][2]["item_id"] = "it-9"

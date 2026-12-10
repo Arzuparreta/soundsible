@@ -18,7 +18,7 @@ from shared.main.discovery_intelligence import (
 from shared.main.discovery_profile import build_artist_taste_profile, select_release_profile_artists
 from shared.main.discovery_seeds import select_release_seed_artists, select_taste_artists
 from shared.models import LibraryMetadata, Track
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 
 def _track(tid: str, artist: str, *, title: str | None = None, youtube_id: str | None = None) -> Track:

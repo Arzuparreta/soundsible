@@ -16,7 +16,7 @@ from flask import Blueprint, Response, request
 from shared import commands
 from shared.commands import receipts
 from shared.database import instance_db
-from shared.hardening import rate_limit, require_scope
+from shared.identity.hardening import rate_limit, require_scope
 from shared.refs import Ref
 
 commands_bp = Blueprint("commands_v1", __name__)
@@ -77,7 +77,7 @@ def command(verb: str):
 
 
 def _run(verb: str) -> Response:
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     key = request.headers.get(receipts.HEADER)
     if not receipts.valid_key(key):

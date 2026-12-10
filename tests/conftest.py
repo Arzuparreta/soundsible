@@ -17,7 +17,7 @@ import pytest
 
 from shared.app_config import set_output_dir
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
-from shared.user_context import bind_user, unbind_user
+from shared.identity.user_context import bind_user, unbind_user
 
 TEST_USER_ID = "testuser"
 

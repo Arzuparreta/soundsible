@@ -273,8 +273,8 @@ def test_cross_user_remap_saves_an_account_with_only_playlist_references(tmp_pat
     def bound_user(_user_id):
         yield
 
-    monkeypatch.setattr("shared.users.list_users", lambda: [{"id": "user"}])
-    monkeypatch.setattr("shared.user_context.user_context", bound_user)
+    monkeypatch.setattr("shared.identity.users.list_users", lambda: [{"id": "user"}])
+    monkeypatch.setattr("shared.identity.user_context.user_context", bound_user)
     monkeypatch.setattr(
         "shared.user_cores.get_user_core",
         lambda _user_id: SimpleNamespace(
@@ -338,7 +338,7 @@ def test_a_repair_that_saves_nothing_publishes_nothing(tmp_path, pool_paths, mon
 
 def test_a_failed_repair_commit_discards_its_unreferenced_copies(tmp_path, pool_paths, monkeypatch):
     import shared.api as api
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     pool = tmp_path / "music" / "tracks"
     pool.mkdir(parents=True)

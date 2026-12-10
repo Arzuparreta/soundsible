@@ -7,7 +7,7 @@ to (a downloaded file, a preview, a podcast enclosure) is decided at the moment
 it is opened, so a URL listed an hour ago still plays.
 
 A caller is identified like everywhere else (session cookie, bearer token) or
-by its device's media key in `?key=` (`shared/media_keys.py`), which nothing
+by its device's media key in `?key=` (`shared/identity/media_keys.py`), which nothing
 outside this channel accepts. The base resolves `item`, `album`, `playlist`
 and `catalog_track`; products register their kinds in `shared.product_hooks`.
 """
@@ -137,7 +137,7 @@ def _catalog_video(ident: str) -> str | None:
     from shared import catalog_resolution
     from shared.collection import Collection
     from shared.download_pump import get_downloader
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     evidence = source["evidence"]
     if evidence.get("deezer_id") and current_user_id():

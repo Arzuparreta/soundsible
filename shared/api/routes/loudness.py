@@ -12,7 +12,7 @@ import logging
 
 from flask import Blueprint, jsonify, request
 
-from shared.hardening import rate_limit
+from shared.identity.hardening import rate_limit
 
 logger = logging.getLogger(__name__)
 

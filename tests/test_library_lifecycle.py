@@ -8,7 +8,7 @@ from setup_tool.local_provider import LocalStorageProvider
 from shared.collection import Collection
 from shared.library_lifecycle import LibraryPersistenceError, drain
 from shared.models import Track, LibraryMetadata
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 from shared import library_intake, user_cores
 
 
@@ -83,7 +83,7 @@ def test_removal_contract_keeps_similar_uploads_and_playlist_occurrences(tmp_pat
     api = {'get_library': lambda: lib, 'emit_to_user': lambda event: None}
     monkeypatch.setattr(routes, '_get_api', lambda: api)
     monkeypatch.setattr(car, '_get_api', lambda: api)
-    monkeypatch.setattr('shared.hardening.get_request_auth_context', lambda **kwargs: {'kind': 'owner'})
+    monkeypatch.setattr('shared.identity.hardening.get_request_auth_context', lambda **kwargs: {'kind': 'owner'})
     app = Flask(__name__)
     app.register_blueprint(routes.library_bp)
     app.register_blueprint(car.car_bp)
@@ -357,7 +357,7 @@ def test_reconciliation_leaves_files_that_may_still_be_committing():
 def test_an_undescribed_account_keeps_only_the_files_its_own_keys_name():
     from shared.collection_repair import MIGRATION
     from shared.library_lifecycle import reconcile
-    from shared.users import create_user
+    from shared.identity.users import create_user
     provider = music_dir_provider()
     for uid in ('alice', 'bob'):
         create_user(uid, user_id=uid, password='account-password')
@@ -415,8 +415,8 @@ def test_a_library_before_the_collection_keeps_its_saved_and_playlist_files():
 def test_reconciliation_waits_for_unreadable_accounts_and_running_downloads():
     import json
     from shared.library_lifecycle import operation_db, reconcile
-    from shared.users import create_user
-    from shared.user_context import user_config_dir
+    from shared.identity.users import create_user
+    from shared.identity.user_context import user_config_dir
     provider = music_dir_provider()
     create_user('alice', user_id='alice', password='account-password')
     library('alice', provider)
@@ -439,7 +439,7 @@ def test_reconciliation_waits_for_unreadable_accounts_and_running_downloads():
 
 
 def test_deleting_an_account_retires_only_audio_nobody_else_uses():
-    from shared.users import create_user, delete_user
+    from shared.identity.users import create_user, delete_user
     provider = music_dir_provider()
     shared_audio = pool_file('song.flac')
     own = pool_file('own.flac')

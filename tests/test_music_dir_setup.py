@@ -5,7 +5,7 @@ from flask import Flask
 
 from shared.api.routes.setup import setup_bp
 from shared.database import DatabaseManager, instance_db
-from shared.hardening import ALL_SCOPES
+from shared.identity.hardening import ALL_SCOPES
 from shared.runtime import RuntimeConfig, configure_runtime, get_runtime_config, reset_runtime
 
 

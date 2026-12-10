@@ -15,7 +15,7 @@ import gzip
 from flask import Blueprint, jsonify, request
 
 from shared import product_hooks
-from shared.hardening import SCOPE_LIBRARY_READ, rate_limit, require_scope
+from shared.identity.hardening import SCOPE_LIBRARY_READ, rate_limit, require_scope
 
 sync_bp = Blueprint("sync_v1", __name__)
 

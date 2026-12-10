@@ -17,23 +17,8 @@ import getpass
 import sys
 from typing import Optional, Sequence
 
-from shared.multiuser_migration import ensure_multiuser_layout
-from shared.users import (
-    ROLE_ADMIN,
-    ROLE_MEMBER,
-    UserError,
-    create_invite,
-    create_user,
-    delete_user,
-    get_user_by_username,
-    instance_requires_login,
-    list_invites,
-    list_users,
-    revoke_user_sessions,
-    set_disabled,
-    set_password,
-    update_user,
-)
+from shared.identity.multiuser_migration import ensure_multiuser_layout
+from shared.identity.users import ROLE_ADMIN, ROLE_MEMBER, UserError, create_invite, create_user, delete_user, get_user_by_username, instance_requires_login, list_invites, list_users, revoke_user_sessions, set_disabled, set_password, update_user
 
 
 def build_parser() -> argparse.ArgumentParser:

@@ -14,16 +14,7 @@ from flask import Blueprint, g, jsonify, make_response, request
 
 from shared import station_addresses
 from shared.database import DatabaseManager, instance_db
-from shared.hardening import (
-    SCOPE_ADMIN_CONFIG,
-    SCOPE_DOWNLOAD_ADD,
-    SCOPE_LIBRARY_READ,
-    SCOPE_PLAYBACK_CONTROL,
-    get_request_auth_context,
-    rate_limit,
-    require_scope,
-    set_session_cookie,
-)
+from shared.identity.hardening import SCOPE_ADMIN_CONFIG, SCOPE_DOWNLOAD_ADD, SCOPE_LIBRARY_READ, SCOPE_PLAYBACK_CONTROL, get_request_auth_context, rate_limit, require_scope, set_session_cookie
 
 
 pairing_bp = Blueprint("pairing", __name__, url_prefix="")
@@ -134,7 +125,7 @@ def _pairing_connect_payload(record: dict) -> dict:
 
 def _caller_user_id():
     """Account behind this request. Pairing is per person, never instance-wide."""
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     return current_user_id()
 
@@ -261,7 +252,7 @@ def _claim_signed_in_session(session: dict, *, device_name: str, device_type: st
     confirms later, and it is an ordinary session of that account, revocable from
     its paired devices.
     """
-    from shared.users import UserError, create_session, get_user
+    from shared.identity.users import UserError, create_session, get_user
 
     if not (session.get("auto_confirm") and session.get("display_active")):
         return jsonify({

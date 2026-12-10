@@ -855,7 +855,7 @@ def test_seed_selection_uses_listening_without_library_and_respects_disabled_lea
 def test_feed_cache_reports_inflight_and_keeps_accounts_separate(monkeypatch):
     from flask import Flask
     from shared.main.routes import discovery_feed as route
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
     import time
 
     monkeypatch.setattr(route, '_DISCOVERY_FEED_CACHE', {

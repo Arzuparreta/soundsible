@@ -11,7 +11,7 @@ from shared.artwork import ArtworkStore, artwork_store
 from shared.loudness import LoudnessMeasurement, LoudnessStore
 from shared.loudness.store import loudness_db_path, reset_connections
 from shared.models import LibraryMetadata, Track
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 
 def model():

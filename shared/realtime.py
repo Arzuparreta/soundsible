@@ -70,7 +70,7 @@ def collection_cursor(user_id: str) -> Optional[str]:
     want of a cursor.
     """
     from shared import product_hooks
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     source = product_hooks.sync_source()
     if source is None:
@@ -93,7 +93,7 @@ def emit_to_user(event: str, payload: Any = None, *, user_id: Optional[str] = No
     A collection event (`COLLECTION_EVENTS`) gets the collection's sync cursor
     added here, so no call site can forget it.
     """
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     uid = user_id or current_user_id()
     if not uid:

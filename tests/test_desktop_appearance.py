@@ -18,7 +18,7 @@ import pytest
 from shared.api import app as api_app
 from shared.user_cores import reset_user_cores
 from shared.api.routes.config import APPEARANCE_FILENAME
-from shared.hardening import _rate_limiter
+from shared.identity.hardening import _rate_limiter
 from shared.runtime import get_config_dir
 
 COLORS = {

@@ -223,7 +223,7 @@ def process_queue_item(item, stop_event=None):
     Runs bound to whoever queued the item: the pump is a background thread, so
     without that binding the finished track would have no library to land in.
     """
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     claimed = item if item.get('attempt') else queue_manager_dl.claim(item['id'])
     if not claimed:
@@ -437,7 +437,7 @@ def _process_single_queue_item_bound(item):
             with coordinated():
                 if not queue_manager_dl.active(item_id, attempt):
                     return
-                from shared.users import get_user
+                from shared.identity.users import get_user
                 owner = get_user(item_user_id)
                 if not owner or owner.get('disabled'):
                     raise RuntimeError('The download owner is unavailable')
@@ -606,7 +606,7 @@ def mirror_track_into_pool(track: Track) -> None:
     several, that file is the instance catalog: one person's labels written
     into it would reach whoever later merges the pool.
     """
-    from shared.users import instance_has_multiple_users
+    from shared.identity.users import instance_has_multiple_users
 
     if instance_has_multiple_users():
         return

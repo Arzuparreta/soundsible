@@ -13,8 +13,8 @@ from shared.classic import audio, interpretations, library, resolver
 from shared.classic.catalogue import get_catalogue_store, select_work_title
 from shared.classic.seed_data import GENRES
 from shared.download_pump import get_downloader
-from shared.hardening import rate_limit
-from shared.user_context import current_user_id
+from shared.identity.hardening import rate_limit
+from shared.identity.user_context import current_user_id
 
 logger = logging.getLogger(__name__)
 

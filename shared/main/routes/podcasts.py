@@ -10,7 +10,7 @@ import requests
 from flask import Blueprint, Response, jsonify, request, send_file, stream_with_context
 
 from shared.api.streaming import iter_audio_chunks
-from shared.hardening import SCOPE_LIBRARY_WRITE, rate_limit, require_scope
+from shared.identity.hardening import SCOPE_LIBRARY_WRITE, rate_limit, require_scope
 from shared.main.podcast_preview_token import decode_enclosure_stream_token, mint_enclosure_stream_token
 from shared.main import podcast_episodes, podcast_subscriptions as subscriptions_service
 from shared.main.podcast_rss import assert_safe_http_url

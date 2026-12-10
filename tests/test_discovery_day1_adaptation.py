@@ -15,14 +15,14 @@ from shared.main.routes.library import library_bp
 from shared.api.routes.scrobble import scrobble_bp
 from shared.main.discovery_intelligence import load_listening_event_rollups
 import shared.discovery_signals as discovery_signals_mod
-from shared.hardening import _reset_rate_limits_for_tests
-import shared.hardening as hardening_mod
+from shared.identity.hardening import _reset_rate_limits_for_tests
+import shared.identity.hardening as hardening_mod
 import shared.realtime as realtime_mod
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 from shared.scrobble import service as scrobble_service_mod
 from shared.scrobble.clients import Outcome, Reply
 from shared.telemetry import init_telemetry, reset_telemetry
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 
 def _make_runtime(tmp_path) -> RuntimeConfig:

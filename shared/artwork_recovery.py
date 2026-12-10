@@ -172,14 +172,14 @@ class ArtworkRecovery:
                        (track_id, state, attempts, next_try, detail))
 
     def run(self):
-        from shared.user_context import user_context
+        from shared.identity.user_context import user_context
         # Let startup and the first playback settle; a single worker is below
         # the two-task ceiling and avoids competing disk scans across accounts.
         while not self.stop_event.wait(30):
             try:
                 from shared.user_cores import get_user_core
                 from shared.realtime import emit_to_user
-                from shared.users import list_users
+                from shared.identity.users import list_users
                 cores = []
                 for account in list_users():
                     with user_context(account['id']):

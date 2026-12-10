@@ -15,7 +15,7 @@ from shared.artwork import artwork_store
 from shared.artwork_sources import adopt, observe, observed, safe_image_url, selection, verify
 from shared.artwork_worker import ImageProcess, transform
 from shared.downloader.youtube.artwork import candidates, thumbnail
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 VIDEO = 'abcdefghijk'
 URL = 'https://i.ytimg.com/vi/abcdefghijk/maxresdefault.jpg'

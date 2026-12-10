@@ -115,7 +115,7 @@ def _has_single_user_data(config_dir: Path) -> bool:
 
 def _adopt_files(user_id: str) -> list[str]:
     """Move the flat single-user state into the new owner's directories."""
-    from shared.user_context import user_config_dir, user_data_dir
+    from shared.identity.user_context import user_config_dir, user_data_dir
 
     config_dir = get_config_dir()
     data_dir = get_data_dir()
@@ -171,7 +171,7 @@ def ensure_multiuser_layout() -> Optional[dict]:
     Returns a summary dict when something happened, ``None`` when the instance
     was already in shape.
     """
-    from shared.users import ROLE_ADMIN, create_user
+    from shared.identity.users import ROLE_ADMIN, create_user
 
     config_dir = get_config_dir()
     config_dir.mkdir(parents=True, exist_ok=True)

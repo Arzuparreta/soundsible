@@ -15,7 +15,7 @@ from shared.api import on_playback_register, on_socket_disconnect, on_unwatch_de
 from shared.api.routes import agent as agent_routes
 from shared.api.routes import playback as playback_routes
 from shared.database import instance_db
-from shared.hardening import SCOPE_PLAYBACK_CONTROL
+from shared.identity.hardening import SCOPE_PLAYBACK_CONTROL
 from shared.remote.dispatcher import (
     DEFAULT_COMMAND_TIMEOUT_SEC,
     IMPORT_COMMAND_TIMEOUT_SEC,
@@ -61,7 +61,7 @@ def _make_agent_app():
 
 
 def _mint_agent_token(scopes=(SCOPE_PLAYBACK_CONTROL,)):
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     raw = "remote-test-agent-token"
     instance_db().create_auth_token(

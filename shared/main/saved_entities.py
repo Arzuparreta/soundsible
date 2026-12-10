@@ -7,7 +7,7 @@ from urllib.parse import urlsplit, parse_qs
 from shared.atomic_file import publish, text_pieces
 from shared.library_lifecycle import serialized, LibraryPersistenceError
 from shared.providers.deezer import is_placeholder_image
-from shared.user_context import user_config_dir
+from shared.identity.user_context import user_config_dir
 
 
 def normalise(raw):

@@ -118,7 +118,7 @@ def create_backup(destination, roots):
             except (ValueError, UnicodeError):
                 settings = {}  # Preserve damaged configuration byte-for-byte.
             if isinstance(settings, dict) and settings.get('is_encrypted'):
-                from shared.crypto import CredentialManager
+                from shared.identity.crypto import CredentialManager
                 key = CredentialManager.key_for_config(roots['config'])
                 for field in ('access_key_id', 'secret_access_key'):
                     value = settings.get(field)

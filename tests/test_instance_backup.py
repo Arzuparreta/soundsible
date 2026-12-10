@@ -10,7 +10,7 @@ from shared.database import DatabaseManager, reset_database_managers
 from shared.instance_backup import create_backup, restore_backup, verify_backup
 from shared.models import LibraryMetadata, Track
 from shared.runtime import configure_runtime
-from shared.users import create_user, get_user
+from shared.identity.users import create_user, get_user
 
 
 def test_restore_after_failed_upgrade(isolated_runtime, tmp_path):
@@ -23,7 +23,7 @@ def test_restore_after_failed_upgrade(isolated_runtime, tmp_path):
                   file_size=5, bitrate=100, format='flac')
     db.replace_library(LibraryMetadata(1, [track], {'Mix': ['song']}, {'theme': 'dark'}))
     from player.favourites_manager import FavouritesManager
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
     with user_context('owner'):
         favourites = FavouritesManager()
         favourites.set_favourite({'keys': ['lib:song'], 'title': 'Original'})
@@ -55,7 +55,7 @@ def test_restore_after_failed_upgrade(isolated_runtime, tmp_path):
     with user_context('owner'):
         assert FavouritesManager().get_entries() == saved_entries
         assert FavouritesManager().is_favourite('song')
-    from shared.users import verify_password
+    from shared.identity.users import verify_password
     assert verify_password('owner', 'backup-test-passphrase')
     assert (restored / 'music/song.flac').read_bytes() == b'audio'
     assert (restored / 'data/artwork/cover').read_bytes() == b'cover'
@@ -111,7 +111,7 @@ def test_restore_inside_backup_is_refused(isolated_runtime, tmp_path):
 
 def test_storage_credentials_survive_changed_machine_identity(isolated_runtime, tmp_path, monkeypatch):
     from cryptography.fernet import Fernet
-    from shared.crypto import CredentialManager
+    from shared.identity.crypto import CredentialManager
     runtime = isolated_runtime
     original_key = Fernet.generate_key()
     monkeypatch.setattr(CredentialManager, '_legacy_machine_key', lambda: original_key)
@@ -128,7 +128,7 @@ def test_storage_credentials_survive_changed_machine_identity(isolated_runtime, 
 
 
 def test_upgrade_and_restore_preserves_legacy_layout(isolated_runtime, tmp_path):
-    from shared.multiuser_migration import ensure_multiuser_layout
+    from shared.identity.multiuser_migration import ensure_multiuser_layout
     runtime = isolated_runtime
     # Real pre-account layout; migration creates an account and moves these files.
     original = LibraryMetadata(1, [], {'Legacy mix': []}, {}).to_json()

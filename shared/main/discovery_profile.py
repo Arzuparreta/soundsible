@@ -17,7 +17,7 @@ from shared.main.discovery_intelligence import (
     load_discovery_settings,
 )
 from shared.text_utils import fold_text
-from shared.user_context import current_user_id, user_config_dir, user_context
+from shared.identity.user_context import current_user_id, user_config_dir, user_context
 
 _GENERATED_SOURCES = frozenset({"auto_mode", "autoplay", "radio"})
 _SUBSONIC_SOURCES = frozenset({"subsonic"})

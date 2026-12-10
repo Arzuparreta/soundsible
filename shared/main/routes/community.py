@@ -11,7 +11,7 @@ import requests
 from flask import Blueprint, jsonify, request
 
 from shared.main.community_identity import load_or_create_identity, signed_request
-from shared.hardening import current_user, current_user_id_from_request, rate_limit
+from shared.identity.hardening import current_user, current_user_id_from_request, rate_limit
 
 community_bp = Blueprint("community", __name__, url_prefix="")
 

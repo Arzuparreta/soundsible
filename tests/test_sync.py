@@ -14,12 +14,12 @@ import pytest
 from shared import media_paths, product_hooks
 from shared.api import app as api_app
 from shared.database import instance_db
-from shared.hardening import _rate_limiter
+from shared.identity.hardening import _rate_limiter
 from shared.main import refs as main_refs
 from shared.models import PLAYLIST_IDS, LibraryMetadata, Track
-from shared.multiuser_migration import ensure_multiuser_layout
+from shared.identity.multiuser_migration import ensure_multiuser_layout
 from shared.refs import Ref
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 from shared.user_cores import get_user_core, reset_user_cores
 
 FEED = "https://feeds.example.com/show.xml"

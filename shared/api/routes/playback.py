@@ -13,12 +13,12 @@ from werkzeug.exceptions import HTTPException
 
 from shared import preview_cache, preview_streams, request_scope
 from shared.api.streaming import iter_audio_chunks
-from shared.hardening import SCOPE_PLAYBACK_CONTROL, _rate_limiter, rate_limit, require_scope
+from shared.identity.hardening import SCOPE_PLAYBACK_CONTROL, _rate_limiter, rate_limit, require_scope
 from shared.path_resolver import is_scanned_track_path, resolve_local_track_path
 from shared.realtime import emit_device_state, emit_device_updated, server_now_ms
 from shared.remote.dispatcher import send_command, transfer_playback
 from shared.remote.validator import bound_track
-from shared.security import request_client_address, request_rate_limit_key
+from shared.identity.security import request_client_address, request_rate_limit_key
 from shared.stream_resolution import ResolvedStream
 from shared.url_utils import validate_youtube_video_id
 
@@ -46,7 +46,7 @@ def _preview_stream_rate_limit(ip: str) -> bool:
     """Per-client ceiling on preview stream starts.
 
     This used to be a private sliding window here because the shared limiter in
-    `shared.hardening` grew without bound; now that it prunes elapsed windows,
+    `shared.identity.hardening` grew without bound; now that it prunes elapsed windows,
     there is one implementation.
     """
     return _rate_limiter.allow(
@@ -862,7 +862,7 @@ def playback_trace():
 
     from shared.playback_trace import MAX_BODY, save_batch, validate_batch
     from shared.telemetry import is_telemetry_enabled, user_telemetry_dir
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     # Enforce a bounded body even for chunked/unknown-length requests.
     if request.content_length is not None and request.content_length > MAX_BODY:
@@ -976,7 +976,7 @@ def _observe_for_scrobbling(state: dict) -> None:
     anybody has heard yet. Publishing playback state must not fail because a
     scrobbling service is misconfigured.
     """
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     user_id = current_user_id()
     if not user_id or not isinstance(state, dict):
@@ -1105,6 +1105,6 @@ def playback_link_quality():
     must show as "not measured" rather than as zero.
     """
     from shared.link_quality import snapshot
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     return jsonify(snapshot(current_user_id()))

@@ -713,7 +713,7 @@ def build_legacy_route(data: dict, *, build_plan, artist_candidates, schedule: b
             break
         targets: list[dict]
         if requested["kind"] == "artist":
-            from shared.user_context import current_user_id
+            from shared.identity.user_context import current_user_id
 
             targets = artist_candidates(requested["artist_name"], current_user_id(), 8)
             for target in targets:

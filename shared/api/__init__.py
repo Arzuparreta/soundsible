@@ -52,9 +52,9 @@ from shared.downloader.settings import setting
 from typing import Optional, Any
 
 # Re-exported for the blueprints, which reach back into this module rather than
-# importing `shared.security` directly (see `_get_api` in routes/).
-from shared.security import is_trusted_network, is_safe_path, request_client_address  # noqa: F401
-from shared.hardening import SCOPE_PLAYBACK_CONTROL, apply_security_headers, get_request_auth_context
+# importing `shared.identity.security` directly (see `_get_api` in routes/).
+from shared.identity.security import is_trusted_network, is_safe_path, request_client_address  # noqa: F401
+from shared.identity.hardening import SCOPE_PLAYBACK_CONTROL, apply_security_headers, get_request_auth_context
 from shared.telemetry import init_telemetry
 
 from .errors import register_error_handlers
@@ -210,7 +210,7 @@ PUBLIC_API_SUFFIXES = ("/preview", "/accept")
 
 def _resolve_request_user_id() -> Optional[str]:
     """Identity behind this request, or ``None`` when it is anonymous."""
-    from shared.users import sole_passwordless_user
+    from shared.identity.users import sole_passwordless_user
 
     context = get_request_auth_context(allow_trusted_network=True)
     user_id = (context or {}).get("user_id")
@@ -237,8 +237,8 @@ def _api_request_is_public() -> bool:
 
 @app.before_request
 def _bind_request_user():
-    from shared.user_context import bind_user
-    from shared.users import instance_requires_login
+    from shared.identity.user_context import bind_user
+    from shared.identity.users import instance_requires_login
 
     # Opened before anything reads: resolving the caller is itself one of the
     # repeat readers this scope exists to collapse. Track stacks so nested test
@@ -269,7 +269,7 @@ def _bind_request_user():
 
 @app.teardown_request
 def _unbind_request_user(_exc=None):
-    from shared.user_context import unbind_user
+    from shared.identity.user_context import unbind_user
 
     user_tokens = getattr(g, "_soundsible_user_tokens", None)
     if user_tokens:
@@ -291,7 +291,7 @@ def on_playback_register(data):
         return
     # Socket events bypass Flask's user-binding hooks. Resolve the account for
     # this event instead of registering every socket in the default scope.
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     with request_scope.request_scope():
         user_id = _resolve_request_user_id()
@@ -325,7 +325,7 @@ def on_watch_device(data):
     now_ms = server_now_ms()
     if not device_id:
         return {"device": None, "state": None, "server_now_ms": now_ms, "error": "unknown_device"}
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     with request_scope.request_scope():
         user_id = _resolve_request_user_id()
@@ -348,7 +348,7 @@ def on_unwatch_device(data):
     device_id = str(payload.get("device_id") or "").strip()
     if not device_id:
         return {"ok": False}
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     with request_scope.request_scope():
         user_id = _resolve_request_user_id()
@@ -376,7 +376,7 @@ def _socket_admission() -> tuple[bool, Optional[str]]:
     Run at connect and again by `recheck_sockets` on the environ the socket
     connected with, so both apply the same rule.
     """
-    from shared.users import instance_requires_login
+    from shared.identity.users import instance_requires_login
 
     runtime = get_runtime_config()
     context = get_request_auth_context(allow_trusted_network=True)
@@ -821,7 +821,7 @@ def health_check():
     """
     from shared.ffmpeg_runtime import ffmpeg_status
     from shared.build_info import source_revision
-    from shared.hardening import request_is_admin_user
+    from shared.identity.hardening import request_is_admin_user
 
     runtime = get_runtime_config()
     ffmpeg = ffmpeg_status()
@@ -856,7 +856,7 @@ def health_check():
     # Your own library counts, once we know who you are.
     try:
         from shared.database import user_db
-        from shared.user_context import current_user_id
+        from shared.identity.user_context import current_user_id
 
         if current_user_id():
             payload["library"] = user_db().get_stats()
@@ -873,7 +873,7 @@ def health_check():
     except Exception:
         pass
     try:
-        from shared.users import count_users
+        from shared.identity.users import count_users
 
         accounts = count_users()
     except Exception:
@@ -1037,8 +1037,8 @@ def _initialize_admin_core():
     """Warm the admin library and start its watcher before serving requests."""
     global api_observer
 
-    from shared.user_context import user_context
-    from shared.users import get_admin_user
+    from shared.identity.user_context import user_context
+    from shared.identity.users import get_admin_user
 
     admin = get_admin_user()
     if not admin:
@@ -1101,7 +1101,7 @@ def start_api(
     init_telemetry(runtime)
     # Accounts before anything else: every manager below resolves its paths
     # through the bound user, so the instance needs at least one to exist.
-    from shared.multiuser_migration import ensure_multiuser_layout
+    from shared.identity.multiuser_migration import ensure_multiuser_layout
 
     _migration = ensure_multiuser_layout()
     queue_manager_dl.initialize(recover=True)

@@ -32,7 +32,7 @@ def client():
 def track(tmp_path, monkeypatch):
     from shared.user_cores import get_user_core
     from shared.models import Track
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     payload = random.Random(20260820).randbytes(FILE_BYTES)
     tracks_dir = tmp_path / "tracks"
@@ -40,7 +40,7 @@ def track(tmp_path, monkeypatch):
     path = tracks_dir / "standard-range.flac"
     path.write_bytes(payload)
     monkeypatch.setattr("shared.app_config.get_output_dir", lambda: str(tmp_path))
-    monkeypatch.setattr("shared.security.is_safe_path", lambda *a, **k: True)
+    monkeypatch.setattr("shared.identity.security.is_safe_path", lambda *a, **k: True)
 
     row = Track(
         id="standard-range",

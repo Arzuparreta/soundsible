@@ -9,8 +9,8 @@ from urllib.parse import unquote
 
 from flask import Blueprint, request, jsonify
 from shared.main import saved_songs, sync
-from shared.hardening import SCOPE_ADMIN_DANGEROUS, SCOPE_LIBRARY_WRITE, rate_limit, require_scope
-from shared.user_context import require_user_id
+from shared.identity.hardening import SCOPE_ADMIN_DANGEROUS, SCOPE_LIBRARY_WRITE, rate_limit, require_scope
+from shared.identity.user_context import require_user_id
 
 from shared.loudness import annotate_tracks
 
@@ -238,7 +238,7 @@ def get_library():
     from shared.main.library_revision import fingerprint
     from shared.artwork import artwork_store
     from shared.database import DatabaseManager
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     lib = _get_api()["get_library"]()
     artwork = artwork_store()

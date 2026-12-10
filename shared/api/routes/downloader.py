@@ -12,14 +12,9 @@ from flask import Blueprint, request, jsonify
 from shared.memo import Memo
 from shared.music_identity import adapt_youtube_rows
 from shared.text_utils import sanitize_cli_message
-from shared.hardening import (
-    SCOPE_DOWNLOAD_ADD,
-    rate_limit,
-    require_instance_admin,
-    require_scope,
-)
+from shared.identity.hardening import SCOPE_DOWNLOAD_ADD, rate_limit, require_instance_admin, require_scope
 from shared.url_utils import extract_youtube_video_id, normalize_youtube_url
-from shared.security import request_client_address
+from shared.identity.security import request_client_address
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +34,7 @@ def _get_api():
     from shared.user_cores import get_library
     from shared.download_pump import enqueue, get_downloader, queue_manager_dl, start_downloader_pump, downloader_service
     from shared.download_queue import parse_intake_item
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     return {
         "get_library": get_library,
@@ -299,7 +294,7 @@ def get_downloader_config():
     # A member reading them would learn where the server keeps its files — and
     # over Tailscale `is_trusted_network` is True for everybody, so trust alone
     # is not a gate here.
-    from shared.hardening import request_is_admin_user
+    from shared.identity.hardening import request_is_admin_user
 
     if not request_is_admin_user():
         return jsonify(config)

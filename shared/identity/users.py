@@ -30,15 +30,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from shared.library_lifecycle import serialized
 from shared.database import instance_db
-from shared.hardening import (
-    SCOPE_ADMIN_CONFIG,
-    SCOPE_ADMIN_DANGEROUS,
-    SCOPE_ADMIN_INSTANCE,
-    SCOPE_DOWNLOAD_ADD,
-    SCOPE_LIBRARY_READ,
-    SCOPE_LIBRARY_WRITE,
-    SCOPE_PLAYBACK_CONTROL,
-)
+from shared.identity.hardening import SCOPE_ADMIN_CONFIG, SCOPE_ADMIN_DANGEROUS, SCOPE_ADMIN_INSTANCE, SCOPE_DOWNLOAD_ADD, SCOPE_LIBRARY_READ, SCOPE_LIBRARY_WRITE, SCOPE_PLAYBACK_CONTROL
 
 logger = logging.getLogger(__name__)
 
@@ -266,7 +258,7 @@ def delete_user(user_id: str, *, purge_files: bool = True) -> bool:
         raise UserError("The instance needs at least one admin.")
 
     if purge_files:
-        from shared.user_context import user_config_dir, user_data_dir
+        from shared.identity.user_context import user_config_dir, user_data_dir
 
         library_db = user_config_dir(user_id, create=False) / "library.db"
         if library_db.exists():

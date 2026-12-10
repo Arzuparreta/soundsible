@@ -5,15 +5,16 @@ import logging
 
 import pytest
 
-from shared import media_keys, media_paths, product_hooks
+from shared.identity import media_keys
+from shared import media_paths, product_hooks
 from shared.api import app as api_app
 from shared.database import instance_db
-from shared.hardening import _rate_limiter
+from shared.identity.hardening import _rate_limiter
 from shared.models import Track
-from shared.multiuser_migration import ensure_multiuser_layout
-from shared.user_context import user_context
+from shared.identity.multiuser_migration import ensure_multiuser_layout
+from shared.identity.user_context import user_context
 from shared.user_cores import get_user_core, reset_user_cores
-from shared.users import create_user, set_password
+from shared.identity.users import create_user, set_password
 
 
 @pytest.fixture
@@ -36,7 +37,7 @@ def ana(client, tmp_path, monkeypatch):
     audio.parent.mkdir(parents=True)
     audio.write_bytes(b"ID3" + bytes(range(256)) * 16)
     monkeypatch.setattr("shared.app_config.get_output_dir", lambda: str(tmp_path))
-    monkeypatch.setattr("shared.security.is_safe_path", lambda *a, **k: True)
+    monkeypatch.setattr("shared.identity.security.is_safe_path", lambda *a, **k: True)
     with user_context(user["id"]):
         library = get_user_core(user["id"]).library
         library.metadata.add_track(Track(

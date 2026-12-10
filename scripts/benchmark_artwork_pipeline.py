@@ -65,7 +65,7 @@ def main():
             image.save(output, 'PNG')
             bodies.append(output.getvalue())
         app = Flask('artwork-benchmark')
-        from shared.user_context import bind_user
+        from shared.identity.user_context import bind_user
         @app.before_request
         def account():
             bind_user('benchmark')

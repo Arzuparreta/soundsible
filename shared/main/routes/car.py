@@ -12,7 +12,7 @@ from urllib.parse import quote, unquote
 
 from flask import Blueprint, jsonify, request
 
-from shared.hardening import SCOPE_LIBRARY_READ, require_scope
+from shared.identity.hardening import SCOPE_LIBRARY_READ, require_scope
 
 car_bp = Blueprint("car", __name__, url_prefix="")
 

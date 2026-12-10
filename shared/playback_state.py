@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from shared.atomic_file import publish, text_pieces
-from shared.user_context import current_user_id, user_config_dir
+from shared.identity.user_context import current_user_id, user_config_dir
 
 logger = logging.getLogger(__name__)
 

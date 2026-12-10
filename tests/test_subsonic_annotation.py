@@ -53,7 +53,7 @@ def test_starred_is_when_the_star_went_on_not_when_the_song_was_saved(tmp_path, 
     """A song in the library since spring and starred today was starred today.
     The two dates are kept apart so the star never moves the library date."""
     from shared.main.subsonic import serialize
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     harness = build(tmp_path, monkeypatch, _library())
     with user_context(harness.user["id"]):

@@ -13,7 +13,7 @@ from typing import Mapping, Optional, Sequence, Union
 from urllib.parse import urlsplit
 
 from shared.runtime import get_runtime_config
-from shared.security import is_trusted_network
+from shared.identity.security import is_trusted_network
 
 OriginPattern = Union[str, "re.Pattern[str]"]
 

@@ -218,7 +218,7 @@ def test_unsaving_after_the_last_file_leaves_is_independent_of_historical_file_k
 def test_catalog_references_are_current_account_annotations_not_provider_cache(tmp_path, monkeypatch):
     from flask import Flask, jsonify
     from shared.main.routes.catalog import collection_references
-    from shared.user_context import current_user_id, user_context
+    from shared.identity.user_context import current_user_id, user_context
     from shared import database
 
     databases = {name: DatabaseManager(str(tmp_path / f'{name}.db')) for name in ('alice', 'bob')}

@@ -2,7 +2,7 @@
 import pytest
 from flask import Flask
 
-from shared.security import is_trusted_network, request_client_address
+from shared.identity.security import is_trusted_network, request_client_address
 
 
 @pytest.mark.parametrize("address, trusted", [
@@ -67,8 +67,8 @@ def test_client_address(remote, headers, client):
 @pytest.fixture
 def passwordless_station(isolated_runtime):
     import shared.api as api
-    from shared.multiuser_migration import ensure_multiuser_layout
-    from shared.users import instance_requires_login
+    from shared.identity.multiuser_migration import ensure_multiuser_layout
+    from shared.identity.users import instance_requires_login
 
     ensure_multiuser_layout()
     assert not instance_requires_login()
@@ -92,7 +92,7 @@ def test_passwordless_admin_needs_a_local_caller(passwordless_station, remote, h
 
 
 def _rate_key(remote, headers=None):
-    from shared.security import request_rate_limit_key
+    from shared.identity.security import request_rate_limit_key
 
     with _app.test_request_context("/", environ_base={"REMOTE_ADDR": remote}, headers=headers or {}):
         return request_rate_limit_key()
@@ -120,7 +120,7 @@ def test_rate_limit_key(remote, headers, key):
 
 def test_proxied_clients_do_not_share_one_budget():
     from flask import jsonify
-    from shared.hardening import _reset_rate_limits_for_tests, rate_limit
+    from shared.identity.hardening import _reset_rate_limits_for_tests, rate_limit
 
     app = Flask(__name__)
 

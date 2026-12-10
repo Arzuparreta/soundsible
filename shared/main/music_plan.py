@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 def build_music_plan(data: dict, *, feed_body, resolve_seed_youtube_id) -> tuple[dict, int]:
     """Build one generated queue payload without binding it to a Flask route."""
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     intent = str(data.get("intent") or "").strip()
     profile = str(data.get("profile") or "balanced").strip()

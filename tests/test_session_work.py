@@ -15,7 +15,7 @@ from flask import Flask
 
 from shared import work, preview_cache, work_scope
 from shared.main.dj import session as dj_session
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 
 def test_last_owner_cancels_queued_work_and_reclaims_capacity():

@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from shared.download_pump import get_downloader, queue_manager_dl, start_downloader_pump
 from shared.download_queue import parse_intake_item
 from shared.realtime import emit_to_user
-from shared.user_context import current_user_id
+from shared.identity.user_context import current_user_id
 from shared.user_cores import favourite_library_ids, get_library
 
 logger = logging.getLogger(__name__)
@@ -296,7 +296,7 @@ def video_id_for(metadata, item: dict) -> str:
 def resolve_generated_playback(item: dict, user_id: str | None) -> dict:
     """Prefer a canonical upload while retaining the discovery graph identity."""
     from shared.resolution_confidence import CONFIDENCE_HIGH
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     current = canonical_music_identity(
         item.get("artist"),
@@ -666,7 +666,7 @@ def build_auto_pools(
 
 
 def resolve_artist_candidate(item: dict, user_id: str | None) -> dict | None:
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     with user_context(user_id):
         best, _ = catalog_resolution.resolve_candidates(

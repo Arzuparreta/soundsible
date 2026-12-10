@@ -45,7 +45,7 @@ def add_tracks_to_user_library(
     a saved song carries the entry's keys — so the file joins that song even
     when it shares no id with it yet (a Deezer row, before its video is known).
     """
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     target = user_id or current_user_id()
     if not target:
@@ -162,8 +162,8 @@ def remap_track_ids_for_all_users(id_map: dict, replacements=None) -> dict:
     The initiating account may already hold the new source objects in memory;
     its old SQLite binding still needs the same atomic replacement write.
     """
-    from shared.user_context import user_context
-    from shared.users import list_users
+    from shared.identity.user_context import user_context
+    from shared.identity.users import list_users
 
     if not id_map:
         return {}

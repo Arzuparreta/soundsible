@@ -24,7 +24,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from shared.database import BUSY_TIMEOUT_MS
 from shared.keyfile import fernet_key
 from shared.runtime import get_config_dir
-from shared.user_context import user_config_dir, users_config_root
+from shared.identity.user_context import user_config_dir, users_config_root
 
 from .listen import Listen
 

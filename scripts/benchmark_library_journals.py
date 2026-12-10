@@ -30,7 +30,7 @@ from shared.main.library_revision import validators
 from shared.loudness import LoudnessStore, LoudnessMeasurement
 from shared.loudness.store import reset_connections
 from shared.models import LibraryMetadata, Track
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 from scripts.benchmark_library_deltas import timed, apply
 from scripts.benchmark_library_writes import measure
 

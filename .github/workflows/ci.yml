@@ -176,7 +176,7 @@ jobs:
               - 'shared/library_repair.py'
               - 'shared/main/dj/worker.py'
               - 'shared/downloader/settings.py'
-              - 'shared/user_context.py'
+              - 'shared/identity/user_context.py'
               - 'scripts/fetch_dj_model.py'
               - 'tests/test_desktop_*.py'
               - 'tests/test_runtime_updates.py'

@@ -9,7 +9,7 @@ from shared.desktop_runtime import (
     stop_owned_desktop_engine,
     write_runtime_state,
 )
-from shared.hardening import ALL_SCOPES
+from shared.identity.hardening import ALL_SCOPES
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
 

@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 import requests
 
 from shared.runtime import get_config_dir
-from shared.user_context import require_user_id
+from shared.identity.user_context import require_user_id
 
 _key_lock = threading.Lock()
 IMAGE_DEADLINE_SEC = 15

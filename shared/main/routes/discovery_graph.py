@@ -67,7 +67,7 @@ def _expand_seed(video_id: str, user_id: str | None) -> None:
     of every account that waits on it. Errors are logged and swallowed — a
     failed seed just contributes no recommendations."""
     from shared import request_scope
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     results = None
     try:
@@ -98,7 +98,7 @@ def _expand_seed(video_id: str, user_id: str | None) -> None:
 def _schedule_expand(video_id: str) -> None:
     """Expand a seed unless it is already being expanded, and remember that the
     calling account's feed waits on it."""
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     user_id = current_user_id()
     with _discover_inflight_lock:

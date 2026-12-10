@@ -21,7 +21,7 @@ from typing import Any, Callable, Mapping, Optional, Sequence
 
 from shared.atomic_file import publish, text_pieces
 from shared.runtime import get_config_dir, get_data_dir, get_log_dir
-from shared.user_context import current_user_id, user_config_dir, users_config_root
+from shared.identity.user_context import current_user_id, user_config_dir, users_config_root
 from shared.version import resolve_version
 
 logger = logging.getLogger(__name__)

@@ -75,7 +75,7 @@ permissions to anyone arriving from a trusted IP. A local reverse proxy or
 With the Flask test client, `GET /api/users` returned 200 from `127.0.0.1`
 with a public `X-Forwarded-For` and from `100.1.2.3`.
 
-Fix in `shared/security.py`:
+Fix in `shared/identity/security.py`:
 
 - `is_trusted_network` uses `100.64.0.0/10` and unwraps IPv4-mapped IPv6 addresses.
 - `request_client_address()`: if the peer is trusted and carries proxy

@@ -153,8 +153,8 @@ def test_a_download_through_the_queue_keeps_the_day_the_song_was_saved(isolated_
     account's library as the song it already had."""
     import shared.api as api
     from shared.download_queue import DownloadQueueManager, parse_intake_item
-    from shared.multiuser_migration import ensure_multiuser_layout
-    from shared.user_context import user_context
+    from shared.identity.multiuser_migration import ensure_multiuser_layout
+    from shared.identity.user_context import user_context
 
     uid = ensure_multiuser_layout()["user_id"]
     with user_context(uid):

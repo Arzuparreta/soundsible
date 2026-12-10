@@ -316,7 +316,7 @@ def test_labels_reach_the_pool_catalog_only_while_one_account_owns_it(monkeypatc
     pool = library(2)
     edited = deepcopy(pool.tracks[0])
     edited.title = 'A member label'
-    monkeypatch.setattr('shared.users.instance_has_multiple_users', lambda: shared_pool)
+    monkeypatch.setattr('shared.identity.users.instance_has_multiple_users', lambda: shared_pool)
     monkeypatch.setattr("shared.download_pump.get_downloader", lambda **_: SimpleNamespace(library=LibraryMetadata(1, pool.tracks, {}, {})))
 
     download_pump.mirror_track_into_pool(edited)

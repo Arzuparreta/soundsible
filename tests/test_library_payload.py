@@ -131,7 +131,7 @@ def revision_endpoint(monkeypatch):
 
 
 def test_revision_revalidates_without_body_and_is_account_scoped(revision_endpoint):
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     client, _, _, _ = revision_endpoint
     with user_context("alice"):

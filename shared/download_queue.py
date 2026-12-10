@@ -17,7 +17,7 @@ from shared.time_utils import utc_now_iso_z
 from shared.constants import SourceType
 from shared.text_utils import sanitize_cli_message
 from shared.url_utils import normalize_youtube_url, extract_youtube_video_id
-from shared.user_context import current_user_id as _current_user_id
+from shared.identity.user_context import current_user_id as _current_user_id
 
 logger = logging.getLogger(__name__)
 
@@ -365,7 +365,7 @@ class DownloadQueueManager:
         from shared.library_lifecycle import coordinated, LibraryPersistenceError
         owner_id = None
         if not self._legacy_path:
-            from shared.users import get_admin_user
+            from shared.identity.users import get_admin_user
             owner = get_admin_user()
             owner_id = owner['id'] if owner else None
         with coordinated(), self.lock, self._connection() as conn:
@@ -403,7 +403,7 @@ class DownloadQueueManager:
                     owner = json.loads(row['payload']).get('user_id')
                     if owner:
                         try:
-                            from shared.user_context import user_config_dir
+                            from shared.identity.user_context import user_config_dir
                             library_path = user_config_dir(owner, create=False) / 'library.db'
                             if library_path.exists():
                                 with closing(sqlite3.connect(library_path, timeout=5)) as library_conn, library_conn:
@@ -531,7 +531,7 @@ class DownloadQueueManager:
             return None
         available = True
         if not self._legacy_path:
-            from shared.users import get_user
+            from shared.identity.users import get_user
             user = get_user(candidate.get('user_id')) if candidate.get('user_id') else None
             available = bool(user and not user.get('disabled'))
         def change(item):

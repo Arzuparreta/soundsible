@@ -9,10 +9,10 @@ from shared import capabilities, components, contract_versions
 from shared.api import app as api_app
 from shared.contract_versions import HEADER
 from shared.database import instance_db
-from shared.hardening import SCOPE_LIBRARY_READ, SCOPE_PLAYBACK_CONTROL, _rate_limiter
-from shared.multiuser_migration import ensure_multiuser_layout
+from shared.identity.hardening import SCOPE_LIBRARY_READ, SCOPE_PLAYBACK_CONTROL, _rate_limiter
+from shared.identity.multiuser_migration import ensure_multiuser_layout
 from shared.user_cores import reset_user_cores
-from shared.users import create_user, set_password
+from shared.identity.users import create_user, set_password
 
 
 @pytest.fixture

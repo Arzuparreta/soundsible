@@ -395,7 +395,7 @@ Exact filenames and fields may evolve; treat the code under `shared/` and `playe
 
 ### 5A. Accounts, sessions, and the identity gate
 
-- **Accounts** live in `shared/users.py` (policy) over the `users` table. Roles are
+- **Accounts** live in `shared/identity/users.py` (policy) over the `users` table. Roles are
   `admin` and `member`. Passwords are scrypt hashes (`werkzeug.security`).
 - **Sessions** are opaque 32-byte tokens stored *only as SHA-256 hashes* in
   `auth_tokens` with `kind='session'` and a `user_id`, delivered as an HttpOnly
@@ -410,7 +410,7 @@ Exact filenames and fields may evolve; treat the code under `shared/` and `playe
   allowlist (`/api/auth/state`, `/api/auth/login`, `/api/auth/logout`,
   `/api/health`, `/api/pairing/sessions/claim`), and binds the user for the rest
   of the request. Managers underneath resolve their paths through that binding
-  (`shared/user_context.py`), and asking for a user directory with nobody bound
+  (`shared/identity/user_context.py`), and asking for a user directory with nobody bound
   raises rather than silently falling back.
 - **Scopes**: members hold `library:read`, `library:write`, `playback:control`,
   `download:add`, `admin:config` (their own preferences). Admins additionally hold
@@ -419,7 +419,7 @@ Exact filenames and fields may evolve; treat the code under `shared/` and `playe
 - **Real-time isolation**: each socket joins a `user:{user_id}` room;
   `library_updated` and `downloader_*` are emitted there, never broadcast.
   Playback rooms stay `playback:{scope}:{device_id}` where the scope is the user id.
-- **Migration** (`shared/multiuser_migration.py`) runs on every boot and is
+- **Migration** (`shared/identity/multiuser_migration.py`) runs on every boot and is
   idempotent. On a pre-multiuser install it creates the admin account, moves the
   flat state under `users/<id>/`, copies the instance tables out of the old
   `library.db` (so paired devices and warm caches survive), and leaves the
@@ -427,7 +427,7 @@ Exact filenames and fields may evolve; treat the code under `shared/` and `playe
 
 ### 6. Security notes (brief)
 
-- **Path and network hardening** live in `shared/security.py` and `shared/hardening.py` (e.g. admin actions on the launcher, rate limits, response headers).
+- **Path and network hardening** live in `shared/identity/security.py` and `shared/identity/hardening.py` (e.g. admin actions on the launcher, rate limits, response headers).
 - Playback registration uses scoped Socket.IO rooms so stop/resume semantics stay consistent across tabs/devices where implemented.
 - REST CORS is controlled by `SOUNDSIBLE_ALLOWED_ORIGINS`; include mobile app origins there when they are not covered by the default localhost/LAN/Tailscale patterns. Agent requests may use `Authorization` or `X-Soundsible-Agent-Token`, both allowed by API CORS.
 

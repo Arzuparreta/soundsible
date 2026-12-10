@@ -114,7 +114,7 @@ def _item_ref(item_id: Optional[str], ref: Ref) -> Optional[str]:
 
 def _download_song(ref: Ref, args: commands.Args) -> dict:
     from shared.download_pump import enqueue
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     if ref.kind == "item":
         from shared.collection import Collection
@@ -320,7 +320,7 @@ def _set_bookmark(saved: bool) -> commands.Handler:
 def _download_album(ref: Ref, args: commands.Args) -> dict:
     from shared.main import catalog_acquisition, catalog_profiles
     from shared.main.refs import catalog_album
-    from shared.user_context import require_user_id
+    from shared.identity.user_context import require_user_id
 
     named = catalog_album(ref.id)
     if named is None:
@@ -405,7 +405,7 @@ def _episode_record(enclosure: str, feed: Optional[str]) -> tuple[dict, dict, Op
 def _download_episode(ref: Ref, args: commands.Args) -> dict:
     from shared.download_pump import enqueue
     from shared.main.refs import episode_source
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     source = episode_source(ref.id)
     if source is None:

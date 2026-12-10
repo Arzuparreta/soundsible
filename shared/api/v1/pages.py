@@ -11,7 +11,7 @@ from __future__ import annotations
 from flask import Blueprint, jsonify, request
 
 from shared import pages
-from shared.hardening import SCOPE_LIBRARY_READ, rate_limit, require_scope
+from shared.identity.hardening import SCOPE_LIBRARY_READ, rate_limit, require_scope
 from shared.refs import Ref
 
 pages_bp = Blueprint("pages_v1", __name__)

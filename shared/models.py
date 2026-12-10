@@ -737,7 +737,7 @@ class PlayerConfig:
     
     def to_dict(self, encrypt: bool = True) -> Dict[str, Any]:
         """Convert config to dictionary, optionally encrypting credentials."""
-        from shared.crypto import CredentialManager
+        from shared.identity.crypto import CredentialManager
         
         data = asdict(self)
         data['provider'] = self.provider.value
@@ -752,7 +752,7 @@ class PlayerConfig:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'PlayerConfig':
         """Create PlayerConfig from dictionary, decrypting if necessary."""
-        from shared.crypto import CredentialManager
+        from shared.identity.crypto import CredentialManager
         
         # Note: Filter out keys that are not in the dataclass
         import dataclasses

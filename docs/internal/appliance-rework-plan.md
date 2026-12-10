@@ -55,7 +55,7 @@ Soundsible already has most of the engine pieces, but they are wired for develop
 - `shared/daemon_launcher.py` starts `venv/bin/python run.py --daemon` on fixed port `5005` and stops it with `fuser`/`taskkill` by port ownership.
 - `launcher_web/server.py` is a localhost-first setup/control UI on port `5099`.
 - `shared/constants.py` still hardcodes Linux-style config/cache/data locations.
-- `shared/hardening.py` treats LAN/Tailscale as admin when no admin token is configured.
+- `shared/identity/hardening.py` treats LAN/Tailscale as admin when no admin token is configured.
 - `shared/database.py` has an `agent_tokens` table, but tokens are currently agent-oriented and unscoped.
 - The web UI build already supports a Vite `dist` path through `SOUNDSIBLE_WEB_UI_DIST`.
 

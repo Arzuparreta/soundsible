@@ -188,7 +188,7 @@ class ArtworkStore:
 
     def effective_ref(self, track_id):
         """Account choices shadow a shared source; tombstones are real refs."""
-        from shared.user_context import current_user_id
+        from shared.identity.user_context import current_user_id
         account = current_user_id()
         if not account:
             return self.ref(track_id)
@@ -209,7 +209,7 @@ class ArtworkStore:
         return str(path) if path.is_file() else None
 
     def bind_override(self, track_id, digest, source, *, automatic=False, expected_revision=None, selection_token=None, selection_lease=None):
-        from shared.user_context import require_user_id
+        from shared.identity.user_context import require_user_id
         account = require_user_id()
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
@@ -237,7 +237,7 @@ class ArtworkStore:
     def remap(self, aliases: dict[str, str]) -> None:
         # Copy before the library transaction; retain the old reference so a
         # failed transaction or another account still using it remains valid.
-        from shared.user_context import current_user_id
+        from shared.identity.user_context import current_user_id
         account = current_user_id()
         with self.connect() as db:
             for old, new in aliases.items():
@@ -326,7 +326,7 @@ class ArtworkStore:
                     "SELECT track_id, refs.hash, revision, width, height FROM refs "
                     "LEFT JOIN objects ON refs.hash=objects.hash "
                     f"WHERE refs.track_id IN ({placeholders})", batch))
-            from shared.user_context import current_user_id
+            from shared.identity.user_context import current_user_id
             account = current_user_id()
             if account:
                 for offset in range(0, len(ids), _REF_BATCH_SIZE):
@@ -336,7 +336,7 @@ class ArtworkStore:
                         'SELECT track_id,overrides.hash,revision,width,height FROM overrides '
                         'LEFT JOIN objects ON objects.hash=overrides.hash '
                         f'WHERE account=? AND track_id IN ({placeholders})', [account, *batch]))
-        from shared.user_context import current_user_id
+        from shared.identity.user_context import current_user_id
         scope = hashlib.sha256((current_user_id() or 'shared').encode()).hexdigest()[:16]
         for track in tracks:
             ref = refs.get(track.get('id'))

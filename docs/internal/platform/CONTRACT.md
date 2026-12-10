@@ -158,7 +158,7 @@ Clients store, compare and send Refs back; they never take one apart.
   provider name appears in a Ref, packed or not; a new payload layout gets a
   new leading version. An id that names something the engine will fetch (a
   podcast enclosure, a remote picture) is also signed with the station's key
-  (`shared/signing.py`, `media_paths.signed_id`), so a client cannot make the
+  (`shared/identity/signing.py`, `media_paths.signed_id`), so a client cannot make the
   engine fetch a URL of its choosing.
 - **Playlists.** A playlist's id is stored in the library settings,
   `settings.playlist_ids` (name → id), beside `playlist_order` and

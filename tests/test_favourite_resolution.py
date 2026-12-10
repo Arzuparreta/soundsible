@@ -3,7 +3,7 @@
 from shared.main import saved_songs
 import threading
 
-from shared.user_context import current_user_id
+from shared.identity.user_context import current_user_id
 
 
 def test_the_background_resolution_runs_as_the_account_that_saved_it(monkeypatch):

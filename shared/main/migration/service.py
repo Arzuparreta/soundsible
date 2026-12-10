@@ -12,7 +12,7 @@ from shared.main.migration.match import AUTO_ACCEPT_THRESHOLD, LibraryMatcher
 from shared.main.migration.models import SourceTrack
 from shared.main.migration.store import MigrationStore
 from shared.resolution_confidence import classify_confidence
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 logger = logging.getLogger(__name__)
 

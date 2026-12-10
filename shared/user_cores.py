@@ -58,7 +58,7 @@ def get_user_core(user_id: Optional[str] = None) -> _UserCore:
     it must happen inside their context — hence the explicit rebind below rather
     than trusting whatever is bound at call time.
     """
-    from shared.user_context import require_user_id, user_context
+    from shared.identity.user_context import require_user_id, user_context
 
     uid = user_id or require_user_id()
     with _user_cores_lock:

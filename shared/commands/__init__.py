@@ -30,7 +30,7 @@ ACTION_COMMANDS = {
     "add_to_playlist": "add_to_playlist", "start_radio": "plan",
 }
 
-#: The scope an account needs for each verb (`shared/hardening.py`).
+#: The scope an account needs for each verb (`shared/identity/hardening.py`).
 SCOPES = {verb: "library:write" for verb in VERBS} | {"download": "download:add", "plan": "library:read"}
 
 Args = Mapping[str, Any]

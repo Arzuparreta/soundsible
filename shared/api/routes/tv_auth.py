@@ -23,12 +23,8 @@ from flask import Blueprint, jsonify, make_response, request
 from shared import station_addresses
 from shared.api.origins import _is_same_origin
 from shared.database import DatabaseManager, instance_db
-from shared.hardening import (
-    current_user_id_from_request,
-    rate_limit,
-    set_session_cookie,
-)
-from shared.users import UserError, create_session, get_user
+from shared.identity.hardening import current_user_id_from_request, rate_limit, set_session_cookie
+from shared.identity.users import UserError, create_session, get_user
 
 tv_auth_bp = Blueprint("tv_auth", __name__, url_prefix="")
 

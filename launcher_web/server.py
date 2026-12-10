@@ -12,7 +12,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from flask import Flask, render_template, jsonify, request
-from shared.hardening import SCOPE_ADMIN_CONFIG, apply_security_headers, rate_limit, require_scope
+from shared.identity.hardening import SCOPE_ADMIN_CONFIG, apply_security_headers, rate_limit, require_scope
 from shared.daemon_launcher import (
     start_daemon_process,
     stop_daemon_process,

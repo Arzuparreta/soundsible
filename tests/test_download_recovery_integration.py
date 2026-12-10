@@ -4,8 +4,8 @@ import pytest
 
 from shared.download_queue import DownloadQueueManager
 from shared.models import Track
-from shared.multiuser_migration import ensure_multiuser_layout
-from shared.user_context import user_context
+from shared.identity.multiuser_migration import ensure_multiuser_layout
+from shared.identity.user_context import user_context
 from shared import download_pump, library_intake, user_cores
 
 

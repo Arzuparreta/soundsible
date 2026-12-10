@@ -31,7 +31,7 @@ def annotation_revisions(artwork) -> tuple:
 
 
 def _bookmarks_stamp() -> Optional[tuple[int, int]]:
-    from shared.user_context import user_config_dir
+    from shared.identity.user_context import user_config_dir
 
     try:
         stat = (user_config_dir() / "saved_entities.json").stat()
@@ -50,7 +50,7 @@ def cursor(lib) -> str:
     """
     from shared.artwork import artwork_store
     from shared.collection import Collection
-    from shared.user_context import require_user_id
+    from shared.identity.user_context import require_user_id
 
     state = (require_user_id(), Collection(lib.db).revisions(), annotation_revisions(artwork_store()),
              _bookmarks_stamp())

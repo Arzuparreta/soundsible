@@ -13,7 +13,7 @@ from shared.scrobble.clients import Outcome, Reply
 from shared.scrobble.listen import Listen
 from shared.scrobble.service import ScrobbleService, lastfm_app
 from shared.scrobble.store import STORE_FILENAME, ScrobbleStore, users_with_store
-from shared.user_context import user_config_dir
+from shared.identity.user_context import user_config_dir
 
 from tests.conftest import TEST_USER_ID as USER
 

@@ -17,7 +17,7 @@ from shared.main.dj_engine import (
     analysis_identity,
     plan_transition,
 )
-from shared.hardening import rate_limit
+from shared.identity.hardening import rate_limit
 from shared.providers import deezer
 from shared.deezer_catalog import annotate_recording_variants, top_tracks_for_name
 

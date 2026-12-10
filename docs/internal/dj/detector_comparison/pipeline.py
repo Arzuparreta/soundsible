@@ -30,8 +30,8 @@ def probe(root):
         import test_discovery_save_route as fixture
         from shared.main.dj import contracts, store
         from shared.main import dj_engine
-        from shared.hardening import _reset_rate_limits_for_tests
-        from shared.user_context import bind_user, unbind_user
+        from shared.identity.hardening import _reset_rate_limits_for_tests
+        from shared.identity.user_context import bind_user, unbind_user
         from shared.runtime import reset_runtime
         fixture._make_runtime(temp)
         token = bind_user('detector-experiment')

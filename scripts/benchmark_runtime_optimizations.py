@@ -124,7 +124,7 @@ def fixture(root, count):
 
 
 def run(args, groups, output):
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
     from shared.database import reset_database_managers
     from shared.main.routes import library as route
     from shared.main.library_revision import validators

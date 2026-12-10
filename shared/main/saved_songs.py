@@ -71,7 +71,7 @@ def schedule_resolve(entry: dict[str, Any]) -> None:
         return
 
     from shared.download_pump import get_downloader
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     user_id = current_user_id()
     duration = entry.get("duration")
@@ -82,7 +82,7 @@ def schedule_resolve(entry: dict[str, Any]) -> None:
     def _resolve():
         from shared.realtime import emit_to_user
         from shared.user_cores import get_favourites_manager
-        from shared.user_context import user_context
+        from shared.identity.user_context import user_context
 
         try:
             # The whole resolution runs as the account: a downloader built on

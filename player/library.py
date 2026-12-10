@@ -56,13 +56,13 @@ def _music_dir_manifest_is_shared() -> bool:
     account tables.
     """
     try:
-        from shared.users import instance_has_multiple_users
+        from shared.identity.users import instance_has_multiple_users
 
         return instance_has_multiple_users()
     except Exception:
         return False
 from shared.database import USER_DB_FILENAME, DatabaseManager, StaleLibraryWrite
-from shared.user_context import user_config_dir
+from shared.identity.user_context import user_config_dir
 import shutil
 
 

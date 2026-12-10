@@ -16,10 +16,10 @@ import pytest
 from player.library import LibraryManager
 from shared.api import app as api_app
 from shared.user_cores import get_user_core, reset_user_cores
-from shared.hardening import _rate_limiter
+from shared.identity.hardening import _rate_limiter
 from shared.models import LibraryMetadata, Track
-from shared.multiuser_migration import ensure_multiuser_layout
-from shared.user_context import user_context
+from shared.identity.multiuser_migration import ensure_multiuser_layout
+from shared.identity.user_context import user_context
 
 
 @pytest.fixture(autouse=True)

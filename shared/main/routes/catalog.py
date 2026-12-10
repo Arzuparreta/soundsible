@@ -11,7 +11,7 @@ from shared.deezer_catalog import (
     duration_seconds,
 )
 from shared.database import instance_db
-from shared.hardening import SCOPE_LIBRARY_WRITE, rate_limit, require_scope
+from shared.identity.hardening import SCOPE_LIBRARY_WRITE, rate_limit, require_scope
 from shared.resolution_confidence import classify_confidence
 from shared.main import catalog_acquisition, catalog_profiles
 from shared.main import catalog_search as catalog_service
@@ -24,7 +24,7 @@ catalog_bp = Blueprint("catalog", __name__, url_prefix="")
 
 @catalog_bp.after_request
 def collection_references(response):
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
     if response.status_code == 200 and response.is_json and current_user_id() and (
         request.method == 'GET' or request.path == '/api/catalog/resolve'
     ):
@@ -55,7 +55,7 @@ def catalog_search():
 @rate_limit("catalog_resolve", limit=80, window_sec=60)
 def catalog_resolve():
     from shared.collection import Collection
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     data = request.get_json(silent=True) or {}
     artist = catalog_service.clean(data.get("artist"))
@@ -136,7 +136,7 @@ def catalog_artist_discography():
 def catalog_artist_download():
     """Download an artist's albums, singles and EPs: every song the library lacks."""
     from shared.main.migration.collections import artist_manifest, start_collection_download, valid_deezer_id
-    from shared.user_context import require_user_id
+    from shared.identity.user_context import require_user_id
 
     data = request.get_json(silent=True) or {}
     deezer_id = primary_deezer_artist(valid_deezer_id(data.get("deezer_id")) or "")
@@ -241,7 +241,7 @@ def catalog_album_download():
     downloaded is the record itself, whole, and nothing a client made up.
     """
     from shared.main.migration.collections import valid_deezer_id
-    from shared.user_context import require_user_id
+    from shared.identity.user_context import require_user_id
 
     data = request.get_json(silent=True) or {}
     deezer_id = valid_deezer_id(data.get("deezer_id"))

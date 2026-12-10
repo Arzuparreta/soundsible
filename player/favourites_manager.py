@@ -13,7 +13,7 @@ import logging
 import threading
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set
 
-from shared.user_context import user_config_dir
+from shared.identity.user_context import user_config_dir
 
 logger = logging.getLogger(__name__)
 

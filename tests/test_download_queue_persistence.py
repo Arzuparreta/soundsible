@@ -261,7 +261,7 @@ os._exit(23)
 
 def test_one_unreadable_account_does_not_abort_recovery(tmp_path):
     import sqlite3
-    from shared.user_context import user_config_dir
+    from shared.identity.user_context import user_config_dir
     path = tmp_path / 'queue.json'
     manager = DownloadQueueManager(path)
     alice = manager.add({'song_str': 'a'}, user_id='alice')
@@ -297,7 +297,7 @@ def test_emit_failure_does_not_fail_a_committed_retry(tmp_path):
 def test_ownerless_rows_go_to_the_admin_once_one_exists(monkeypatch):
     from shared.runtime import get_config_dir
     admin = {}
-    monkeypatch.setattr('shared.users.get_admin_user', lambda: admin or None)
+    monkeypatch.setattr('shared.identity.users.get_admin_user', lambda: admin or None)
     (get_config_dir() / 'download_queue.json').write_text(json.dumps([{'id': 'old', 'status': 'pending', 'song_str': 'x'}]))
     manager = DownloadQueueManager()
     manager.initialize()

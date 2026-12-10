@@ -29,7 +29,7 @@ from shared.deezer_catalog import (
 from shared.memo import Memo
 from shared.download_pump import get_downloader, queue_manager_dl, start_downloader_pump
 from shared.download_queue import parse_intake_item
-from shared.user_context import current_user_id
+from shared.identity.user_context import current_user_id
 from shared.user_cores import get_library
 from shared.artist_aliases import primary_deezer_artist
 from shared.database import DatabaseManager
@@ -108,7 +108,7 @@ def _scoped(key: str) -> str:
     is playable for you — so one person's cached response must never be served
     to another.
     """
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     return f"{current_user_id() or '-'}|{key}"
 

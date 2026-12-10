@@ -8,7 +8,7 @@ import re
 from flask import Blueprint, request, jsonify
 
 from shared.models import PlayerConfig
-from shared.hardening import rate_limit, require_instance_admin
+from shared.identity.hardening import rate_limit, require_instance_admin
 from shared.runtime import get_config_dir
 
 config_bp = Blueprint("config", __name__, url_prefix="")

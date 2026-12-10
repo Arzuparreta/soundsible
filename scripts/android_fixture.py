@@ -59,13 +59,13 @@ def main() -> None:
     from shared.runtime import RuntimeConfig, configure_runtime
 
     configure_runtime(RuntimeConfig.default())
-    from shared.multiuser_migration import ensure_multiuser_layout
-    from shared.users import create_user, set_password, revoke_user_sessions
+    from shared.identity.multiuser_migration import ensure_multiuser_layout
+    from shared.identity.users import create_user, set_password, revoke_user_sessions
     from shared.api import app
     from shared.realtime import socketio, emit_to_user
     from shared.user_cores import get_user_core
     from shared.models import Track
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     owner = ensure_multiuser_layout()["user_id"]
     accounts = {"owner": owner}
@@ -268,7 +268,7 @@ def main() -> None:
 
     @app.route("/api/android-fixture/slow")
     def slow():
-        from shared.hardening import current_user
+        from shared.identity.hardening import current_user
 
         account = current_user()
         sleep(2)
@@ -298,7 +298,7 @@ def main() -> None:
         if request.remote_addr != "127.0.0.1" or request.headers.get("X-Android-Fixture") != "isolated":
             return jsonify({"error": "fixture only"}), 403
         if action == "reset-auth-limit":
-            from shared.hardening import _rate_limiter
+            from shared.identity.hardening import _rate_limiter
             with _rate_limiter._lock:
                 _rate_limiter._events.pop(f"auth_login:{request.remote_addr}", None)
             return jsonify({"ok": True})

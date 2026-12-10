@@ -13,32 +13,12 @@ import pytest
 from shared.api import app as api_app
 from shared.user_cores import get_user_core, reset_user_cores
 from shared.database import instance_db
-from shared.hardening import _rate_limiter
-from shared.multiuser_migration import BACKUP_SUFFIX, ensure_multiuser_layout
+from shared.identity.hardening import _rate_limiter
+from shared.identity.multiuser_migration import BACKUP_SUFFIX, ensure_multiuser_layout
 from shared.runtime import get_config_dir
 from shared.database import DatabaseManager, user_db
-from shared.user_context import (
-    NoUserBound,
-    bind_user,
-    unbind_user,
-    user_config_dir,
-    user_context,
-)
-from shared.users import (
-    ROLE_ADMIN,
-    ROLE_MEMBER,
-    SESSION_COOKIE_NAME,
-    UserError,
-    authenticate,
-    create_user,
-    delete_user,
-    get_admin_user,
-    get_user,
-    instance_requires_login,
-    list_users,
-    set_password,
-    sole_passwordless_user,
-)
+from shared.identity.user_context import NoUserBound, bind_user, unbind_user, user_config_dir, user_context
+from shared.identity.users import ROLE_ADMIN, ROLE_MEMBER, SESSION_COOKIE_NAME, UserError, authenticate, create_user, delete_user, get_admin_user, get_user, instance_requires_login, list_users, set_password, sole_passwordless_user
 
 
 @pytest.fixture(autouse=True)
@@ -358,7 +338,7 @@ def test_sessions_are_revoked_when_an_account_is_disabled(client):
     _login(client, "ana", "secret123")
     assert client.get("/api/auth/me").status_code == 200
 
-    from shared.users import set_disabled
+    from shared.identity.users import set_disabled
 
     set_disabled(ana["id"], True)
 
@@ -376,7 +356,7 @@ def test_a_credential_with_no_account_is_rejected_not_promoted_to_admin():
     Resolving it to the admin would let any member mint a credential that reads
     the admin's library.
     """
-    from shared.hardening import _context_from_stored_token
+    from shared.identity.hardening import _context_from_stored_token
 
     ensure_multiuser_layout()
     create_user("ana", password="secret123")
@@ -583,7 +563,7 @@ def test_a_revoked_invitation_stops_working(client):
 
 
 def test_users_cli_bootstraps_renames_and_invites(capsys):
-    from shared.users_cli import main as users_cli
+    from shared.identity.users_cli import main as users_cli
 
     # Runs against an instance that has never been started.
     assert users_cli(["list"]) == 0
@@ -605,7 +585,7 @@ def test_users_cli_bootstraps_renames_and_invites(capsys):
 
 
 def test_users_cli_reports_a_missing_account_instead_of_crashing(capsys):
-    from shared.users_cli import main as users_cli
+    from shared.identity.users_cli import main as users_cli
 
     assert users_cli(["passwd", "nadie", "--password", "x" * 8]) == 1
     assert "No account named" in capsys.readouterr().err
@@ -617,7 +597,7 @@ def test_owner_can_rename_itself_over_http_without_login(client):
     A single passwordless account is bound automatically, so this works without
     a login step — exactly the single-user case on the local machine.
     """
-    from shared.users import get_user_by_username
+    from shared.identity.users import get_user_by_username
 
     ensure_multiuser_layout()
 
@@ -649,7 +629,7 @@ def test_session_tokens_are_stored_hashed_only():
     summary = ensure_multiuser_layout()
     set_password(summary["user_id"], "hunter22")
 
-    from shared.users import create_session
+    from shared.identity.users import create_session
 
     token, record = create_session(summary["user_id"])
 

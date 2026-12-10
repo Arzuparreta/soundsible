@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from flask import Blueprint, jsonify
 
-from shared import media_keys
-from shared.hardening import get_request_auth_context, rate_limit
+from shared.identity import media_keys
+from shared.identity.hardening import get_request_auth_context, rate_limit
 
 session_v1_bp = Blueprint("session_v1", __name__)
 

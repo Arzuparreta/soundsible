@@ -10,13 +10,7 @@ from pathlib import Path
 
 from flask import Blueprint, jsonify, request
 
-from shared.hardening import (
-    SCOPE_ADMIN_CONFIG,
-    SCOPE_PLAYBACK_CONTROL,
-    rate_limit,
-    require_any_scope,
-    require_instance_admin,
-)
+from shared.identity.hardening import SCOPE_ADMIN_CONFIG, SCOPE_PLAYBACK_CONTROL, rate_limit, require_any_scope, require_instance_admin
 from shared.runtime import (
     configure_runtime,
     get_config_dir,
@@ -25,8 +19,8 @@ from shared.runtime import (
     runtime_with_overrides,
     save_persisted_music_dir,
 )
-from shared.security import is_safe_path
-from shared.setup_session import ensure_session, normalize_setup_session_id
+from shared.identity.security import is_safe_path
+from shared.identity.setup_session import ensure_session, normalize_setup_session_id
 from shared.version import resolve_version
 
 setup_bp = Blueprint("setup", __name__, url_prefix="")
@@ -61,7 +55,7 @@ def post_setup_session():
 @rate_limit("setup_first_play_post", limit=60, window_sec=60)
 def post_setup_first_play():
     """Beacon for first confirmed playback (web/audio path; idempotent per session)."""
-    from shared.setup_session import try_emit_setup_first_play
+    from shared.identity.setup_session import try_emit_setup_first_play
 
     data = request.get_json(silent=True) or {}
     sid = normalize_setup_session_id(data.get("setup_session_id"))

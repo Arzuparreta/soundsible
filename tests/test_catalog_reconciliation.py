@@ -14,7 +14,7 @@ from shared.main.catalog_reconciliation import annotate_owned_recordings, reconc
 from shared.database import StaleLibraryWrite, instance_db
 from shared.library_lifecycle import LibraryPersistenceError
 from shared.models import LibraryMetadata, Track
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 
 def song(**changes):
@@ -201,7 +201,7 @@ def test_album_route_read_then_authenticated_repair(lib, cached, monkeypatch):
 
 
 def test_read_only_client_cannot_repair(lib, cached, monkeypatch):
-    from shared import hardening
+    from shared.identity import hardening
     monkeypatch.setattr(hardening, 'get_request_auth_context', lambda **kw: {
         'kind': 'agent', 'scopes': {'library:read'},
     })

@@ -19,7 +19,7 @@ from typing import Any
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from shared.user_context import user_config_dir
+from shared.identity.user_context import user_config_dir
 
 IDENTITY_FILENAME = "community_identity.json"
 

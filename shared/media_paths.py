@@ -3,14 +3,14 @@
 The engine writes these paths into what it answers (Pages, Sync, plans)
 without any credential: a client that needs one (a player that cannot send a
 cookie or a header) appends its own media key as ``?key=``
-(`shared/media_keys.py`). Paths are relative to the engine's origin.
+(`shared/identity/media_keys.py`). Paths are relative to the engine's origin.
 """
 
 from __future__ import annotations
 
 from typing import Optional
 
-from shared import signing
+from shared.identity import signing
 from shared.refs import Ref, opaque, unpack
 
 PREFIX = "/api/v1/media/"

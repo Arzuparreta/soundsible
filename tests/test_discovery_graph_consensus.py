@@ -17,7 +17,7 @@ from shared.main.discovery_graph_store import (
 from shared.main.discovery_profile import ArtistProfileEntry
 from shared.models import LibraryMetadata, Track
 from shared.providers import deezer
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 
 def test_consensus_beats_single_seed_and_hub_penalty_damps_megahubs():

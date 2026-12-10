@@ -10,8 +10,8 @@ from __future__ import annotations
 from flask import Blueprint, g, jsonify, request
 
 from shared import capabilities, components, contract_versions
-from shared.hardening import ALL_SCOPES, SCOPE_LIBRARY_READ, get_request_auth_context, rate_limit
-from shared.users import get_user, instance_requires_login
+from shared.identity.hardening import ALL_SCOPES, SCOPE_LIBRARY_READ, get_request_auth_context, rate_limit
+from shared.identity.users import get_user, instance_requires_login
 from shared.version import resolve_version
 
 session_bp = Blueprint("session", __name__)

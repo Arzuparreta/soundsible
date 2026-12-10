@@ -17,9 +17,9 @@ import pytest
 from scripts.contract.schema import ContractError, registry, validate_event
 from shared import media_paths, product_hooks, realtime
 from shared.api import app as api_app
-from shared.hardening import _rate_limiter
-from shared.multiuser_migration import ensure_multiuser_layout
-from shared.user_context import user_context
+from shared.identity.hardening import _rate_limiter
+from shared.identity.multiuser_migration import ensure_multiuser_layout
+from shared.identity.user_context import user_context
 from shared.user_cores import get_user_core, reset_user_cores
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from shared.download_pump import get_downloader, queue_manager_dl, start_downloader_pump
 from shared.download_queue import parse_intake_item
 from shared.realtime import emit_to_user
-from shared.user_context import current_user_id
+from shared.identity.user_context import current_user_id
 from shared.user_cores import favourite_library_ids, get_library
 
 logger = logging.getLogger(__name__)
@@ -116,7 +116,7 @@ def _invalidate_personalized_cache_for_user(user_id: str | None) -> list[tuple[s
 
 
 def _invalidate_personalized_cache() -> None:
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     _invalidate_personalized_cache_for_user(current_user_id())
 
