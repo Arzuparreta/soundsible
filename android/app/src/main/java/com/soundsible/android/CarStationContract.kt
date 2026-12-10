@@ -10,7 +10,7 @@ import org.json.JSONObject
 /** The browse worker owns these values. A station change discards them as a unit. */
 @UnstableApi
 internal class CarStationContract(private val connection: EngineConnection) {
-    data class Answer(val code: Int, val json: JSONObject? = null)
+    data class Answer(val code: Int, val json: JSONObject? = null, val compatibility: String? = null)
 
     private var epoch = -1L
     private var account: String? = null
@@ -37,7 +37,14 @@ internal class CarStationContract(private val connection: EngineConnection) {
             val answer = read("/api/session", requestID)
             accepted = when (answer.code) {
                 404 -> false
-                200 -> 1L in SessionResponse.decode(checkNotNull(answer.json)).contract.served
+                200 -> {
+                    val contract = SessionResponse.decode(checkNotNull(answer.json)).contract
+                    when {
+                        contract.verdict == "ok" && 1L in contract.served -> true
+                        contract.verdict == "update_engine" && 0L in contract.served -> false
+                        else -> return Answer(400, compatibility = contract.verdict)
+                    }
+                }
                 else -> return answer
             }
         }
@@ -64,8 +71,7 @@ internal class CarStationContract(private val connection: EngineConnection) {
             parent == "recently-played" -> {
                 val answer = read("/api/playback/state", requestID)
                 if (answer.code !in listOf(200, 204)) return answer
-                library.resume(answer.json?.optString("track_id").orEmpty(),
-                    answer.json?.optJSONObject("track")?.optString("item_id"))
+                library.resume(answer.json?.optString("track_id").orEmpty(), answer.json?.optJSONObject("track"))
             }
             parent.startsWith(ProgramCarLibrary.SEARCH) -> library.search(parent.removePrefix(ProgramCarLibrary.SEARCH))
             else -> library.children(parent) ?: return Answer(404)

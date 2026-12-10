@@ -31,9 +31,19 @@ internal class CarCollection(private val document: SyncDocument) {
         .firstOrNull { it.id == "recently_added" }?.cards.orEmpty()
         .mapNotNull { byRef[it.ref]?.let(::row) }
 
-    fun resume(trackID: String, itemID: String?): List<JSONObject> = listOfNotNull(
-        byFile[trackID]?.let(::fileRow) ?: (byItem[itemID] ?: byItem[trackID] ?: bySource[trackID])?.let(::row)
+    fun resume(trackID: String, track: JSONObject?): List<JSONObject> = listOfNotNull(
+        byFile[trackID]?.let(::fileRow) ?: (byItem[track?.optString("item_id")] ?: byItem[trackID] ?: bySource[trackID])?.let(::row)
+        ?: track?.let(::previewRow)
     )
+
+    private fun previewRow(track: JSONObject): JSONObject? {
+        val ref = track.optString("media_ref")
+        val video = track.optString("youtube_id").ifBlank { track.optString("id") }
+        if (!Regex("catalog_track:[A-Za-z0-9._~-]{1,2048}").matches(ref) || !Regex("[A-Za-z0-9_-]{11}").matches(video)) return null
+        return JSONObject().put("id", video).put("track_id", video).put("source", "preview")
+            .put("title", track.optString("title")).put("artist", track.optString("artist")).put("album", track.optString("album"))
+            .put("media_ref", ref).put("is_playable", true)
+    }
 
     fun search(query: String): List<JSONObject> {
         val terms = query.lowercase(Locale.ROOT).split(Regex("\\s+"))
@@ -83,7 +93,10 @@ internal class CarCollection(private val document: SyncDocument) {
         .put("is_playable", song.unavailable != true)
         .put("media_ref", song.ref)
 
-    private fun fileRow(song: CollectionSong): JSONObject = row(song).put("media_ref", song.fileRef)
+    private fun fileRow(song: CollectionSong): JSONObject = row(song)
+        .put("id", song.id)
+        .put("exact_file", true)
+        .put("media_ref", song.fileRef)
 
     private fun folder(id: String, title: String): JSONObject = JSONObject()
         .put("id", id).put("title", title).put("is_browsable", true).put("is_playable", false)

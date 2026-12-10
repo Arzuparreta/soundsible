@@ -106,13 +106,13 @@ def _item_audio(item_id: str):
 
 
 def _item_artwork(item_id: str):
-    from shared.api.routes.playback import get_track_cover, preview_cover_redirect
+    from shared.api.routes.playback import get_track_cover
 
     lib, track = _library_track(item_id)
     if track is not None:
         return get_track_cover(track.id)
     video_id = _preview_source(lib, item_id)
-    return preview_cover_redirect(video_id) if video_id else _not_found()
+    return _preview_artwork(video_id)
 
 
 def _album_artwork(album_id: str):
@@ -172,11 +172,18 @@ def _catalog_track_audio(ident: str):
 
 
 def _catalog_track_artwork(ident: str):
-    from shared.api.routes.playback import preview_cover_redirect
-
     source = media_paths.catalog_track_source(ident)
     video_id = source.get("video_id") if source else None
-    return preview_cover_redirect(video_id) if video_id else _not_found()
+    return _preview_artwork(video_id)
+
+
+def _preview_artwork(video_id: str | None):
+    from shared.url_utils import validate_youtube_video_id
+
+    handler = product_hooks.media_image()
+    if not handler or not video_id or not validate_youtube_video_id(video_id):
+        return _not_found()
+    return handler(f"https://img.youtube.com/vi/{video_id}/mqdefault.jpg")
 
 
 def _file_audio(file_id: str):

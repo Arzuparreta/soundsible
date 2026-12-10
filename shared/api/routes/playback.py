@@ -852,6 +852,25 @@ def playback_get_state():
     state = api["get_playback_state"](scope, exclude_device_id=exclude_device)
     if not state:
         return "", 204
+    from shared.contract_versions import HEADER, requested_major
+    from shared.media.media_paths import catalog_track_ref
+
+    track = state.get("track")
+    if requested_major(request.headers.get(HEADER)) != 1 or not isinstance(track, dict):
+        return jsonify(state)
+    if track.get("media_kind") == "podcast_episode" or track.get("podcast_episode_guid"):
+        return jsonify(state)
+    video_id = track.get("youtube_id") or track.get("id")
+    if track.get("source") == "preview" and isinstance(video_id, str) and validate_youtube_video_id(video_id):
+        # A preview can have playback history before the account saves it.
+        duration = track.get("duration")
+        try:
+            ref = catalog_track_ref(video_id, str(track.get("title") or ""), str(track.get("artist") or ""),
+                                    duration if isinstance(duration, (int, float)) else None)
+        except ValueError:
+            pass
+        else:
+            state = {**state, "track": {**track, "media_ref": str(ref)}}
     return jsonify(state)
 
 

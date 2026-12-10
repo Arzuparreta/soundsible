@@ -398,7 +398,8 @@ class PlaybackService : MediaLibraryService() {
                         }).createMediaSource(item)
                 }
                 if (extras?.getString(ProgramQueue.SOURCE) == "podcast") {
-                    val podcastFactory = androidx.media3.datasource.DataSource.Factory { run { val key = extras.getString(ProgramQueue.KEY) ?: ""; lateinit var source: PodcastDataSource
+                    val podcastFactory = if (item.localConfiguration?.uri?.path?.startsWith("/api/v1/media/episode:") == true) factory
+                    else androidx.media3.datasource.DataSource.Factory { run { val key = extras.getString(ProgramQueue.KEY) ?: ""; lateinit var source: PodcastDataSource
                         source = PodcastDataSource(connection, factory, extras.getString(ProgramQueue.ENCLOSURE) ?: error("NO_ENCLOSURE"), item.localConfiguration?.uri?.getQueryParameter("android_generation")?.toLongOrNull() ?: -1, key, { podcastSources[it] = key }) { podcastSources.remove(source) }
                         source } }
                     return DefaultMediaSourceFactory(podcastFactory).setLoadErrorHandlingPolicy(object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(0) { override fun getRetryDelayMsFor(loadErrorInfo: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long = C.TIME_UNSET }).createMediaSource(item)
@@ -538,7 +539,9 @@ class PlaybackService : MediaLibraryService() {
         })
         if (connection.station) openStation()
         carArt = ProgramCarArtwork(this, connection)
-        carLibrary = ProgramCarLibrary(connection, main, getString(R.string.offline_title))
+        carLibrary = ProgramCarLibrary(connection, main, getString(R.string.offline_title)) { verdict ->
+            getString(if (verdict == "update_engine") R.string.station_contract_update_engine else R.string.station_contract_update_app)
+        }
         carSubscriptions = ProgramCarSubscriptions(connection, carLibrary, main) { browser, parent, count, params ->
             session?.notifyChildrenChanged(browser, parent, count, params)
         }

@@ -1,5 +1,6 @@
 package com.soundsible.android
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -65,6 +66,9 @@ object ProgramQueue {
             val podcast = source == "podcast" || row.optString("mediaKind") == "podcast_episode"
             require(id.isNotBlank() && id.length <= if (podcast) 8192 else 512)
             val enclosure = if (podcast) row.optString("enclosure", "") else ""
+            val mediaPath = row.optString("mediaPath", "").takeIf {
+                source == "podcast" && Regex("/api/v1/media/episode:[A-Za-z0-9._~-]{1,2048}").matches(it)
+            }
             val episode = row.optString("episodeGuid", ""); val feed = row.optString("feedId", "")
             require(episode.length <= 8192 && feed.length <= 8192)
             if (podcast) {
@@ -86,9 +90,14 @@ object ProgramQueue {
             val key = java.util.UUID.randomUUID().toString()
             val offline = source == "local" && connection.offline.canUse(connection.generation) && connection.offline.local(id,connection.generation) != null
             require(connection.cookieHeader(connection.generation) != null || offline)
-            val path = if (source == "pending") "/api/native-pending/" else if (source == "preview") "/api/preview/stream/" else if (source == "podcast") "/api/android-podcast/" else "/api/static/stream/"
+            val path = when (source) {
+                "pending" -> "/api/native-pending/" + Uri.encode(id)
+                "preview" -> "/api/preview/stream/" + Uri.encode(id)
+                "podcast" -> mediaPath ?: "/api/android-podcast/" + Uri.encode(id)
+                else -> "/api/static/stream/" + Uri.encode(id)
+            }
             MediaItem.Builder().setMediaId(id)
-                .setUri(connection.origin + path + android.net.Uri.encode(id) + "?android_generation=" + connection.generation + "&android_occurrence=" + key)
+                .setUri(connection.origin + path + "?android_generation=" + connection.generation + "&android_occurrence=" + key)
                 .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album)
                     .setAlbumArtist(release.albumArtist).setTrackNumber(release.trackNumber).setDiscNumber(release.discNumber).setReleaseYear(release.year).setArtworkUri(if (source == "local" && !offline) ProgramArtwork.uri(connection.generation, id) else null)
                     .setExtras(Bundle().apply {

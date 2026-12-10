@@ -172,7 +172,7 @@ final class PlayerModel {
     }
 
     func toggle() {
-        isPlaying ? pause() : resume()
+        isPlaying || mediaTransition != nil ? pause() : resume()
     }
 
     func resume() {
@@ -392,7 +392,7 @@ final class PlayerModel {
                     self.publishStateToServer()
                     return
                 }
-                self.playCurrent(item, asset: asset, fade: false, from: startSec)
+                self.playCurrent(item, asset: asset, fade: false, from: self.positionSec)
             }
             return
         }
@@ -542,7 +542,7 @@ final class PlayerModel {
         case .play:
             if !isPlaying { resume() }
         case .pause:
-            if isPlaying { pause() }
+            if isPlaying || mediaTransition != nil { pause() }
         case .next:
             guard queue.upNext != nil else { return .rejected("invalid_state") }
             next()
@@ -554,7 +554,6 @@ final class PlayerModel {
         case let .repeatMode(mode): repeatMode = mode
         case .stopRadio: stopRadio()
         }
-        await mediaTransition?.value
         statePublishTask?.cancel()
         do {
             if let revision = try await publishNow(), self.instanceID == instanceID {

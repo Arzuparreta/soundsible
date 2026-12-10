@@ -51,7 +51,7 @@ public struct SyncCollection: Sendable {
             var item: CollectionSong?
             if case let .string(id)? = resume?.track?["item_id"] { item = byItem[id] }
             let song = file ?? item ?? source.flatMap { byItem[$0] ?? byRef[$0] ?? bySource[$0] }
-            items = song.map { [playable($0, exactFile: file != nil)] } ?? []
+            items = song.map { [playable($0, exactFile: file != nil)] } ?? previewResume(resume)
         case let id? where id.hasPrefix("playlist:"):
             let name = String(id.dropFirst("playlist:".count))
             let playlist = document.playlists.first { $0.ref == id }
@@ -74,6 +74,17 @@ public struct SyncCollection: Sendable {
 
     private func folder(_ id: String, _ title: String) -> CarItem {
         CarItem(id: id, kind: "collection", title: title, isBrowsable: true)
+    }
+
+    private func previewResume(_ state: RemotePlaybackState?) -> [CarItem] {
+        guard let state, let track = state.track,
+              case let .string(ref)? = track["media_ref"], ref.hasPrefix("catalog_track:"),
+              case let .string(title)? = track["title"] else { return [] }
+        var artist = ""
+        if case let .string(name)? = track["artist"] { artist = name }
+        return [CarItem(id: ref, kind: "playable", trackID: state.trackID, title: title, subtitle: artist, artist: artist,
+                        artworkURL: MediaAccess.prefix + ref + "/artwork", streamURL: MediaAccess.prefix + ref,
+                        isPlayable: true)]
     }
 
     private func playable(_ song: CollectionSong) -> CarItem { playable(song, exactFile: false) }

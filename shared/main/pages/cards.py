@@ -21,6 +21,7 @@ from __future__ import annotations
 import copy
 from hashlib import sha256
 from typing import Any, Mapping, Optional
+from urllib.parse import unquote
 
 from shared import pages
 from shared.collection.refs import file_ref, item_ref
@@ -50,7 +51,7 @@ def remote_artwork(url: object) -> Optional[str]:
 def _catalog_artwork(url: object) -> Optional[str]:
     if isinstance(url, str) and url.startswith("/api/static/cover/"):
         suffix = url.removeprefix("/api/static/cover/")
-        ref = file_ref(suffix) if "/" not in suffix and "?" not in suffix and "#" not in suffix else None
+        ref = file_ref(unquote(suffix)) if "/" not in suffix and "?" not in suffix and "#" not in suffix else None
         return artwork_path(ref) if ref else None
     return remote_artwork(url)
 
@@ -112,14 +113,17 @@ def song(row: Mapping[str, Any], *, index: Optional[int] = None) -> Optional[dic
                                    artwork=artwork_path(ref), index=index, badges=badges,
                                    playable=pages.playable(ref, duration, item_id=owned), actions=OWNED_SONG), row)
     video = (row.get("external_ids") or {}).get("youtube_id")
-    if row.get("source") == "youtube" and isinstance(video, str) and validate_youtube_video_id(video):
-        ref = catalog_track_ref(video, title, str(row.get("artist") or ""), duration)
-    else:
-        artist = str(row.get("artist") or "").strip()
-        if not artist:
-            return None
-        ref = catalog_recording_ref(title, artist, duration, _evidence(row),
-                                    ambiguous=row.get("recording_ambiguous") is True)
+    try:
+        if row.get("source") == "youtube" and isinstance(video, str) and validate_youtube_video_id(video):
+            ref = catalog_track_ref(video, title, str(row.get("artist") or ""), duration)
+        else:
+            artist = str(row.get("artist") or "").strip()
+            if not artist:
+                return None
+            ref = catalog_recording_ref(title, artist, duration, _evidence(row),
+                                        ambiguous=row.get("recording_ambiguous") is True)
+    except ValueError:
+        return None
     return _catalog(pages.card(ref, title, subtitle=row.get("artist") or row.get("subtitle"),
                                artwork=remote_artwork(row.get("cover")), index=index, badges=badges,
                                playable=pages.playable(ref, duration), actions=CATALOG_SONG), row)
@@ -130,7 +134,11 @@ def artist(name: str, *, provider_id: Optional[str] = None, picture: object = No
     name = (name or "").strip()
     if not name:
         return None
-    card = pages.card(catalog_artist_ref(name, provider_id), name, artwork=_catalog_artwork(picture),
+    try:
+        ref = catalog_artist_ref(name, provider_id)
+    except ValueError:
+        return None
+    card = pages.card(ref, name, artwork=_catalog_artwork(picture),
                       badges=["in_library"] if in_library else [], actions=ARTIST)
     facts = facts or {}
     return _catalog(card, facts, provider_id=str(provider_id) if provider_id else None,
@@ -143,7 +151,10 @@ def album(title: str, *, artist_name: str = "", provider_id: Optional[str] = Non
     title = (title or "").strip()
     if not title:
         return None
-    ref = catalog_album_ref(title, artist_name, provider_id, artist_provider_id)
+    try:
+        ref = catalog_album_ref(title, artist_name, provider_id, artist_provider_id)
+    except ValueError:
+        return None
     card = pages.card(ref, title, subtitle=artist_name or None, artwork=_catalog_artwork(cover), date=date,
                       badges=["in_library"] if in_library else [], actions=ALBUM)
     facts = facts or {}

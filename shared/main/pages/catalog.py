@@ -20,7 +20,11 @@ def named_artist(params: pages.Params) -> dict:
     if not name:
         raise pages.PageUnavailable("name is required", 400)
     provider_id = catalog_search.clean(params.get("provider_id", ""), 32)
-    return artist_page(catalog_artist_ref(name, provider_id or None), params)
+    try:
+        ref = catalog_artist_ref(name, provider_id or None)
+    except ValueError:
+        raise pages.PageUnavailable("The artist reference exceeds the path limit", 400) from None
+    return artist_page(ref, params)
 
 
 def named_album(params: pages.Params) -> dict:
@@ -29,7 +33,11 @@ def named_album(params: pages.Params) -> dict:
         raise pages.PageUnavailable("name is required", 400)
     artist = catalog_search.clean(params.get("artist", ""), 200)
     provider_id = catalog_search.clean(params.get("provider_id", ""), 32)
-    return album_page(catalog_album_ref(name, artist, provider_id or None), params)
+    try:
+        ref = catalog_album_ref(name, artist, provider_id or None)
+    except ValueError:
+        raise pages.PageUnavailable("The album reference exceeds the path limit", 400) from None
+    return album_page(ref, params)
 
 
 def _profile_facts(profile: dict, cached: bool) -> dict:

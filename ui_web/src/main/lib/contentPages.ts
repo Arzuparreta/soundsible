@@ -181,6 +181,7 @@ export async function podcastPage(source: ShowSource, mode?: 'cached' | 'refresh
     } : undefined,
     episodes: members(page, 'episodes').flatMap(card => card.episode?.guid && card.episode.enclosure ? [{
       guid: card.episode.guid, title: card.title, enclosure_url: card.episode.enclosure,
+      media_path: card.playable?.media,
       duration_sec: card.playable?.duration ?? undefined, image: card.artwork ?? undefined,
       published: card.episode.published ?? undefined,
     }] : []),

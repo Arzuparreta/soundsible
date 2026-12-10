@@ -26,7 +26,7 @@ export function programTrack(track: Track): ProgramTrack | null {
     const enclosure = track.podcast_enclosure_url;
     if ((enclosure && (enclosure.length > 8192 || !/^https?:\/\//i.test(enclosure))) || !track.id || track.id.length > 8192) return null;
     if (!enclosure && (track.source === 'preview' || !track.podcast_episode_guid || !track.podcast_feed_id)) return null;
-    return { item_id: track.item_id, source: track.source === 'preview' ? 'podcast' : 'local', mediaKind: 'podcast_episode', enclosure: enclosure ?? undefined, episodeGuid: track.podcast_episode_guid ?? undefined, feedId: track.podcast_feed_id ?? undefined, id: track.id, title: track.title, artist: track.artist, album: track.album, duration: track.duration, loudness_lufs: track.loudness_lufs, loudness_peak_dbtp: track.loudness_peak_dbtp };
+    return { item_id: track.item_id, source: track.source === 'preview' ? 'podcast' : 'local', mediaKind: 'podcast_episode', enclosure: enclosure ?? undefined, mediaPath: track.podcast_media_path, episodeGuid: track.podcast_episode_guid ?? undefined, feedId: track.podcast_feed_id ?? undefined, id: track.id, title: track.title, artist: track.artist, album: track.album, duration: track.duration, loudness_lufs: track.loudness_lufs, loudness_peak_dbtp: track.loudness_peak_dbtp };
   }
   if (!isMusicTrack(track) || typeof track.id !== 'string' || !track.id.trim() || track.id.length > 512 || (track.source !== undefined && track.source !== 'preview')) return null;
   const source = track.source === 'preview' ? 'preview' : 'local';
@@ -57,6 +57,6 @@ export function queueTrack(entry: ProgramTrack, held?: Track): Track {
     source: entry.source === 'preview' || entry.source === 'podcast' || entry.source === 'pending' ? 'preview' : undefined,
     ...(entry.pendingResolve ? { pendingResolve: entry.pendingResolve } : {}),
     ...(entry.mediaKind === 'podcast_episode' ? { media_kind: 'podcast_episode' as const, podcast_feed_id: entry.feedId,
-      podcast_episode_guid: entry.episodeGuid, podcast_enclosure_url: entry.enclosure } : {}),
+      podcast_episode_guid: entry.episodeGuid, podcast_enclosure_url: entry.enclosure, podcast_media_path: entry.mediaPath } : {}),
   } as Track;
 }

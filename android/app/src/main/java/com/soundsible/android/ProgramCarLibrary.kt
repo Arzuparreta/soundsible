@@ -19,7 +19,12 @@ import java.util.concurrent.TimeUnit
 
 /** Scoped Core tree; head units never supply stream addresses or credentials. */
 @UnstableApi
-internal class ProgramCarLibrary(private val connection: EngineConnection, private val main: Handler, private val offlineTitle: String) : AutoCloseable {
+internal class ProgramCarLibrary(
+    private val connection: EngineConnection,
+    private val main: Handler,
+    private val offlineTitle: String,
+    private val compatibilityMessage: (String) -> String,
+) : AutoCloseable {
     companion object { const val ROOT = "soundsible:car"; const val OFFLINE = "soundsible:offline"; const val SEARCH = "soundsible:search:" }
     private val worker = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue<Runnable>(16))
     private val station = CarStationContract(connection)
@@ -74,6 +79,7 @@ internal class ProgramCarLibrary(private val connection: EngineConnection, priva
         try {
             worker.execute {
                 var answer: JSONObject? = null; var code = 0
+                var incompatible: String? = null
                 var copies = org.json.JSONArray()
                 try {
                     // Initial integrity checks can hash large files; keep them
@@ -97,6 +103,7 @@ internal class ProgramCarLibrary(private val connection: EngineConnection, priva
                     if (contract != null) {
                         code = contract.code
                         answer = contract.json
+                        incompatible = contract.compatibility
                     } else {
                         val path = when {
                             parent == ROOT -> "/api/car/home"
@@ -136,6 +143,11 @@ internal class ProgramCarLibrary(private val connection: EngineConnection, priva
                     requests.remove(id); pending.remove(id)
                     if (closed || epoch != connection.generation || identity(epoch) != identity) {
                         future.set(LibraryResult.ofError(SessionError.ERROR_SESSION_DISCONNECTED)); return@post
+                    }
+                    val verdict = incompatible
+                    if (verdict != null && (parent != ROOT || copies.length() == 0)) {
+                        future.set(LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED, compatibilityMessage(verdict))))
+                        return@post
                     }
                     if (code == 401 || code == 403) {
                         future.set(LibraryResult.ofError(if (code == 401) SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED else SessionError.ERROR_PERMISSION_DENIED))
@@ -199,7 +211,12 @@ internal class ProgramCarLibrary(private val connection: EngineConnection, priva
     private fun mediaItem(row: JSONObject): MediaItem {
         val id = row.getString("id")
         val playable = row.optBoolean("is_playable")
-        val key = if (!playable) id else (if (row.optString("kind") == "radio_seed") "soundsible:radio:" else "soundsible:track:") + Uri.encode(id)
+        val key = when {
+            !playable -> id
+            row.optBoolean("exact_file") -> "soundsible:track:file:" + Uri.encode(id)
+            row.optString("kind") == "radio_seed" -> "soundsible:radio:" + Uri.encode(id)
+            else -> "soundsible:track:" + Uri.encode(id)
+        }
         return MediaItem.Builder().setMediaId(key).setMediaMetadata(MediaMetadata.Builder()
             .setTitle(row.optString("title")).setSubtitle(row.optString("subtitle"))
             .setArtist(row.optString("artist")).setAlbumTitle(row.optString("album"))
@@ -253,7 +270,7 @@ internal class ProgramCarLibrary(private val connection: EngineConnection, priva
         }
         val items = ProgramQueue.items(connection, decoded).zip(selected) { item, row ->
             val ref = row.optString("media_ref")
-            if (!Regex("(?:item|file):[A-Za-z0-9._~-]{1,2048}").matches(ref)) return@zip item
+            if (!Regex("(?:item|file|catalog_track):[A-Za-z0-9._~-]{1,2048}").matches(ref)) return@zip item
             val current = checkNotNull(item.localConfiguration).uri
             val url = Uri.parse(connection.origin + "/api/v1/media/" + ref).buildUpon()
             for (name in current.queryParameterNames) url.appendQueryParameter(name, current.getQueryParameter(name))

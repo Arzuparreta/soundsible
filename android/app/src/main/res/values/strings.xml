@@ -6,4 +6,6 @@
     <string name="custom_url_scheme" translatable="false">com.soundsible.android</string>
     <string name="offline_title">Available offline</string>
     <string name="offline_preparing">Preparing songs</string>
+    <string name="station_contract_update_engine">Update Soundsible on the server to connect.</string>
+    <string name="station_contract_update_app">Update the Soundsible app to connect to this station.</string>
 </resources>

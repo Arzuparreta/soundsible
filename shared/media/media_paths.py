@@ -94,6 +94,9 @@ def catalog_track_source(ident: str) -> Optional[dict]:
     elif parts[0] in (_RECORDING, _AMBIGUOUS_RECORDING):
         layout, title, artist, duration, evidence = parts
         if isinstance(title, str) and isinstance(artist, str) and _seconds(duration) and isinstance(evidence, dict):
-            return {"title": title, "artist": artist, "duration": duration, "ambiguous": layout == _AMBIGUOUS_RECORDING,
-                    "evidence": {str(k): str(v) for k, v in evidence.items()}}
+            source = {"title": title, "artist": artist, "duration": duration,
+                      "evidence": {str(k): str(v) for k, v in evidence.items()}}
+            if layout == _AMBIGUOUS_RECORDING:
+                source["ambiguous"] = True
+            return source
     return None
