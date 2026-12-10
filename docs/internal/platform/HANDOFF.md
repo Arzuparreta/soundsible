@@ -40,7 +40,7 @@ All measurements below were taken on `main` at `1dbe024d`.
 | I1 | iOS package split: contract (generated), core (runtime), design (primitives), app | done 2026-12-10 — `SoundsibleContract`, `SoundsibleCore` and `SoundsibleDesign` are SwiftPM products; the app reads the station handshake and shows the update required by its verdict. Swift 6.3 on Linux passes 73 tests with warnings treated as errors; the Apple SDK build remains part of final verification. |
 | I2 | iOS search on Pages + Media | implemented 2026-12-10 — debounced native search renders station sections and opens the same catalog artist and album Pages. The player opens stable Media URLs with the device media key. Apple SDK build and runtime acceptance are pending. |
 | I3 | iOS podcasts on Pages + Media | implemented 2026-12-10 — Home opens followed shows, the show loads episode pages with their cursor, and the episode plays through Media. Follow, unfollow and station downloads use typed Commands. Apple SDK build and runtime acceptance are pending. |
-| I4 | iOS Radio on Commands (`POST /api/discovery/music/plan`) + a generated lane in the iOS program | proposed |
+| I4 | iOS Radio on Commands + a generated lane in the iOS program | implemented 2026-12-10 — native Radio uses `POST /api/v1/commands/plan`. Upcoming recommendations occupy a generated lane behind requests and context; Stop removes that lane's future occurrences. Apple SDK build and runtime acceptance are pending. |
 | I5 | Program conformance vectors; Swift implementation passes them | proposed |
 | I6 | iOS as a remote-control target ([contract](../remote/CONTRACT.md)) | proposed |
 | I7 | iOS strings generated from the shell dictionaries | done 2026-12-10 — `scripts/ios_strings.mjs` exports the shell labels and station Page messages used by iOS to `Station.xcstrings`; iOS CI checks the generated file and placeholder signatures. |
@@ -796,6 +796,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-10 | I1 | Keep `ios/SoundsibleKit` as the package directory and name its three products for their roles. Read the handshake on connect and retry; keep the cached collection reachable if the station is offline or needs an update. | Existing SwiftPM CI and XcodeGen package paths still apply. The app can show a compatibility verdict without making offline playback depend on a network call. |
 | 2026-12-10 | I2, I7 | Look up a Page Message by its catalogue and key. Export those product keys alongside the shared shell keys in the Apple string catalogue. Obtain the media key only for playback, coalescing concurrent requests for the paired station. | Search results, entity Pages and playback use the same engine composition and references. The string check covers all four web locales and checks placeholders across them. |
 | 2026-12-10 | I3 | Put Home and Search on their own native tabs alongside Library. Followed shows come from Home; podcast episode pagination and controls belong to the show Page. Put the mini player in the system tab accessory. | The existing library remains reachable offline. The show controls use the station's declared actions, scopes and capabilities. |
+| 2026-12-10 | I4 | Identify queue entries and deck transitions by occurrence, with the three lanes used by the web and Android. Refill Radio with engine-provided recommendations and exclude recently queued Refs. | Repeating one recording as two requests stays possible. Removing upcoming recommendations leaves the sounding occurrence and explicit requests in place. |
 
 ## Findings outside the plan
 
@@ -822,6 +823,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-10 | I1 split the iOS package products and connected the station handshake to the app. |
 | 2026-12-10 | I2 added native search and catalog Pages over Media. Added the string catalogue generator and verified 76 Swift tests, including the Page and Media client. |
 | 2026-12-10 | I3 connected Home, show Pages and podcast Commands to the native tab shell. The Swift suite passed 77 tests. |
+| 2026-12-10 | I4 added native Radio over Commands and Media, with occurrence-based queue lanes. The Swift suite passed 79 tests. |
 
 ## Sources
 

@@ -1,5 +1,6 @@
 import AVKit
 import MediaPlayer
+import SoundsibleContract
 import SoundsibleCore
 import SwiftUI
 
@@ -32,9 +33,11 @@ private struct SystemVolumeSlider: UIViewRepresentable {
 
 struct NowPlayingView: View {
     @Environment(PlayerModel.self) private var player
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
     @State private var scrubbing: Double?
+    @State private var radioError: String?
 
     var body: some View {
         VStack(spacing: 24) {
@@ -94,6 +97,22 @@ struct NowPlayingView: View {
                 // The symbol's own label read "Repeat 1" with repeat off.
                 .accessibilityLabel("Repeat")
                 .accessibilityValue(player.repeatMode == .off ? "Off" : player.repeatMode == .all ? "All" : "One")
+                if model.capabilities.contains(.radio), let seed = player.current, seed.radioRef != nil {
+                    Button {
+                        if player.radioSeed != nil {
+                            player.stopRadio()
+                        } else {
+                            Task {
+                                do { try await player.startRadio(from: seed) }
+                                catch { radioError = error.localizedDescription }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "dot.radiowaves.left.and.right")
+                            .foregroundStyle(player.radioSeed != nil ? Color.accentColor : .secondary)
+                    }
+                    .accessibilityLabel(player.radioSeed == nil ? "Start Radio" : "Stop Radio")
+                }
                 RoutePickerButton()
                     .frame(width: 28, height: 28)
                     .accessibilityLabel("Choose where to play")
@@ -109,6 +128,14 @@ struct NowPlayingView: View {
         }
         .padding(.bottom, 32)
         .presentationDragIndicator(.hidden)
+        .alert("Could not start Radio", isPresented: Binding(
+            get: { radioError != nil },
+            set: { if !$0 { radioError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(radioError ?? "")
+        }
     }
 
     private var scrubber: some View {

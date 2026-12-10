@@ -140,6 +140,32 @@ final class PlayQueueTests: XCTestCase {
         XCTAssertEqual(queue.current?.id, "a")
     }
 
+    func testReplacingRadioKeepsRequestsContextAndTheCurrentOccurrence() {
+        var queue = PlayQueue(items: [track("seed"), track("album")])
+        let currentID = queue.currentOccurrence?.id
+        queue.appendGenerated([track("first-radio")])
+        queue.addRequests([track("same"), track("same")])
+        queue.playNext([track("next")])
+        queue.replaceGenerated(with: [track("new-radio")])
+
+        XCTAssertEqual(queue.currentOccurrence?.id, currentID)
+        XCTAssertEqual(queue.upcoming.map(\.lane), [.manual, .manual, .manual, .context, .generated])
+        XCTAssertEqual(queue.upcoming.map(\.item.id), ["next", "same", "same", "album", "new-radio"])
+        XCTAssertEqual(Set(queue.entries.map(\.id)).count, 6)
+    }
+
+    func testStoppingRadioWhilePlayingARecommendationKeepsThatOccurrence() {
+        var queue = PlayQueue(items: [track("seed")])
+        queue.appendGenerated([track("one"), track("two")])
+        _ = queue.skipForward()
+        let playing = queue.currentOccurrence
+
+        queue.replaceGenerated(with: [])
+
+        XCTAssertEqual(queue.currentOccurrence, playing)
+        XCTAssertNil(queue.upNext)
+    }
+
     // MARK: - Shuffle
 
     func testShuffleKeepsTheVisibleOrderAndTheCurrentTrack() {

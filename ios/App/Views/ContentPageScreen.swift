@@ -122,7 +122,18 @@ struct ContentPageScreen: View {
                 cardLabel(value, large: large, round: section.layout == .gridRound)
             }
             .buttonStyle(.plain)
-            .contextMenu { commandButtons(value.actions, ref: value.ref) }
+            .contextMenu {
+                if model.capabilities.contains(.radio), value.actions.contains(.startRadio),
+                   let seed = value.playbackItem, seed.radioRef != nil {
+                    Button("Start Radio", systemImage: "dot.radiowaves.left.and.right") {
+                        Task {
+                            do { try await player.startRadio(from: seed) }
+                            catch { actionFailure = error.localizedDescription }
+                        }
+                    }
+                }
+                commandButtons(value.actions, ref: value.ref)
+            }
         } else {
             cardLabel(value, large: large, round: section.layout == .gridRound)
         }

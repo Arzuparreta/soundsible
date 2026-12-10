@@ -1,73 +1,63 @@
 import Foundation
 
 public enum RepeatMode: String, Codable, Sendable, CaseIterable {
-    case off
-    /// Wrap around at the end of the queue.
-    case all
-    /// Replay the current track forever.
-    case one
+    case off, all, one
 }
 
-/// The order things will sound in, and where we are in it.
-///
-/// Pure value semantics on purpose: it is the piece most likely to be wrong in a
-/// way nobody notices until a car is halfway through a tunnel, and it is the
-/// piece that costs nothing to test exhaustively on Linux.
+public enum QueueLane: String, Codable, Sendable {
+    case manual, context, generated
+}
+
+/// A request can name the same recording twice. Editing and deck transitions
+/// address the occurrence so each request keeps its own place in the program.
+public struct QueueOccurrence: Equatable, Identifiable, Sendable {
+    public let id = UUID()
+    public let item: CarItem
+    public let lane: QueueLane
+}
+
 public struct PlayQueue: Equatable, Sendable {
-    /// Every playable item, in the order they were handed to us.
-    public private(set) var items: [CarItem]
-    /// Index into `items` of what is sounding, or `nil` when the queue is empty.
+    public private(set) var entries: [QueueOccurrence]
     public private(set) var currentIndex: Int?
     public var repeatMode: RepeatMode
-    public private(set) var isShuffled: Bool
+    public private(set) var isShuffled = false
 
-    /// The shuffled walk over `items`, as indices. Empty when not shuffled.
-    ///
-    /// Shuffle reorders *playback*, never the queue itself: the list a person
-    /// sees must not rearrange under them because they pressed shuffle.
-    private var shuffleOrder: [Int]
+    /// A shuffled walk through occurrence IDs keeps edits independent of the order displayed.
+    private var shuffleOrder: [UUID] = []
 
-    public init(
-        items: [CarItem] = [],
-        startIndex: Int? = nil,
-        repeatMode: RepeatMode = .off
-    ) {
-        let playable = items.filter(\.isPlayable)
-        self.items = playable
-        self.repeatMode = repeatMode
-        self.isShuffled = false
-        self.shuffleOrder = []
-        if let startIndex, playable.indices.contains(startIndex) {
-            self.currentIndex = startIndex
+    public init(items: [CarItem] = [], startIndex: Int? = nil, repeatMode: RepeatMode = .off) {
+        entries = Self.occurrences(items, in: .context)
+        currentIndex = if let startIndex, entries.indices.contains(startIndex) {
+            startIndex
         } else {
-            self.currentIndex = playable.isEmpty ? nil : 0
+            entries.isEmpty ? nil : 0
         }
+        self.repeatMode = repeatMode
     }
 
-    public var current: CarItem? {
-        guard let currentIndex, items.indices.contains(currentIndex) else { return nil }
-        return items[currentIndex]
+    public var items: [CarItem] { entries.map(\.item) }
+    public var isEmpty: Bool { entries.isEmpty }
+    public var count: Int { entries.count }
+    public var current: CarItem? { currentOccurrence?.item }
+    public var upNext: CarItem? { nextOccurrence?.item }
+
+    public var currentOccurrence: QueueOccurrence? {
+        currentIndex.map { entries[$0] }
     }
 
-    public var isEmpty: Bool { items.isEmpty }
-    public var count: Int { items.count }
-
-    /// What follows the current item without moving to it.
-    ///
-    /// The audio layer needs this to preload the next file *before* the current
-    /// one ends — a gap between tracks is the one artefact a car makes obvious.
-    public var upNext: CarItem? {
-        guard let index = indexAfterCurrent(advancing: false) else { return nil }
-        return items[index]
+    public var nextOccurrence: QueueOccurrence? {
+        indexAfterCurrent().map { entries[$0] }
     }
 
-    // MARK: - Moving
+    public var upcoming: [QueueOccurrence] {
+        guard let current = currentOccurrence, let currentIndex else { return [] }
+        if !isShuffled { return Array(entries[(currentIndex + 1)...]) }
+        guard let position = shuffleOrder.firstIndex(of: current.id) else { return [] }
+        let ids = shuffleOrder[(position + 1)...]
+        let byID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+        return ids.compactMap { byID[$0] }
+    }
 
-    /// Advance as if the current track ran out.
-    ///
-    /// `.one` repeats in this path because that is what "repeat one" means when
-    /// a track *ends*; pressing next explicitly is `skipForward()`, which
-    /// deliberately ignores it.
     @discardableResult
     public mutating func advanceAfterPlaybackEnded() -> CarItem? {
         if repeatMode == .one { return current }
@@ -76,119 +66,126 @@ public struct PlayQueue: Equatable, Sendable {
 
     @discardableResult
     public mutating func skipForward() -> CarItem? {
-        guard let next = indexAfterCurrent(advancing: true) else {
-            // Falling off a non-repeating queue stops on the last track rather
-            // than clearing it, so the player still shows what just played.
-            return nil
-        }
+        guard let next = indexAfterCurrent() else { return nil }
         currentIndex = next
         return current
     }
 
-    /// Go back, or restart the current track.
-    ///
-    /// `positionSec` is what a person expects from a previous button: past a few
-    /// seconds into a track it restarts that track instead of leaving it.
     @discardableResult
     public mutating func skipBackward(positionSec: Double = 0) -> CarItem? {
-        if positionSec > 3 { return current }
-        guard let currentIndex else { return nil }
-        if currentIndex > 0 {
+        guard positionSec <= 3, let currentIndex else { return current }
+        if isShuffled, let occurrence = currentOccurrence,
+           let position = shuffleOrder.firstIndex(of: occurrence.id) {
+            if position > 0 {
+                self.currentIndex = index(of: shuffleOrder[position - 1])
+            } else if repeatMode == .all, let last = shuffleOrder.last {
+                self.currentIndex = index(of: last)
+            }
+        } else if currentIndex > 0 {
             self.currentIndex = currentIndex - 1
-        } else if repeatMode == .all, !items.isEmpty {
-            self.currentIndex = items.count - 1
+        } else if repeatMode == .all {
+            self.currentIndex = entries.indices.last
         }
         return current
     }
 
     public mutating func jump(to index: Int) {
-        guard items.indices.contains(index) else { return }
+        guard entries.indices.contains(index) else { return }
         currentIndex = index
     }
 
-    // MARK: - Editing
-
     public mutating func append(contentsOf newItems: [CarItem]) {
-        let playable = newItems.filter(\.isPlayable)
-        guard !playable.isEmpty else { return }
-        let firstNew = items.count
-        items.append(contentsOf: playable)
-        if isShuffled {
-            shuffleOrder.append(contentsOf: (firstNew..<items.count).shuffled())
-        }
-        if currentIndex == nil { currentIndex = 0 }
+        let added = Self.occurrences(newItems, in: .context)
+        entries.append(contentsOf: added)
+        if currentIndex == nil, !entries.isEmpty { currentIndex = 0 }
+        if isShuffled { shuffleOrder.append(contentsOf: added.map(\.id).shuffled()) }
     }
 
-    /// Put items directly after the current one, keeping their relative order.
     public mutating func playNext(_ newItems: [CarItem]) {
-        let playable = newItems.filter(\.isPlayable)
-        guard !playable.isEmpty else { return }
-        guard let currentIndex else {
-            append(contentsOf: playable)
+        insertRequests(newItems, afterQueuedRequests: false)
+    }
+
+    public mutating func addRequests(_ newItems: [CarItem]) {
+        insertRequests(newItems, afterQueuedRequests: true)
+    }
+
+    private mutating func insertRequests(_ newItems: [CarItem], afterQueuedRequests: Bool) {
+        let added = Self.occurrences(newItems, in: .manual)
+        guard !added.isEmpty else { return }
+        guard let current = currentOccurrence else {
+            entries = added
+            self.currentIndex = 0
+            if isShuffled { shuffleOrder = added.map(\.id) }
             return
         }
-        items.insert(contentsOf: playable, at: currentIndex + 1)
-        if isShuffled { rebuildShuffleOrder() }
+        let requests = afterQueuedRequests ? upcoming.prefix { $0.lane == .manual } : []
+        let anchor = requests.last?.id ?? current.id
+        guard let position = index(of: anchor) else { return }
+        entries.insert(contentsOf: added, at: position + 1)
+        currentIndex = index(of: current.id)
+        if isShuffled, let position = shuffleOrder.firstIndex(of: anchor) {
+            shuffleOrder.insert(contentsOf: added.map(\.id), at: position + 1)
+        }
+    }
+
+    /// Keep the current occurrence and any listener requests or chosen context.
+    public mutating func replaceGenerated(with newItems: [CarItem]) {
+        let discarded = Set(upcoming.lazy.filter { $0.lane == .generated }.map(\.id))
+        let currentID = currentOccurrence?.id
+        entries.removeAll { discarded.contains($0.id) }
+        shuffleOrder.removeAll { discarded.contains($0) }
+        currentIndex = currentID.flatMap { index(of: $0) }
+        appendGenerated(newItems)
+    }
+
+    public mutating func appendGenerated(_ newItems: [CarItem]) {
+        let added = Self.occurrences(newItems, in: .generated)
+        entries.append(contentsOf: added)
+        if isShuffled { shuffleOrder.append(contentsOf: added.map(\.id)) }
+        if currentIndex == nil { currentIndex = entries.indices.first }
     }
 
     public mutating func remove(at index: Int) {
-        guard items.indices.contains(index) else { return }
-        items.remove(at: index)
-        if items.isEmpty {
-            currentIndex = nil
-            shuffleOrder = []
-            return
-        }
-        if let current = currentIndex {
-            if index < current {
-                currentIndex = current - 1
-            } else if index == current {
-                currentIndex = min(current, items.count - 1)
-            }
-        }
-        if isShuffled { rebuildShuffleOrder() }
+        guard entries.indices.contains(index) else { return }
+        let currentID = currentOccurrence?.id
+        let removed = entries.remove(at: index)
+        shuffleOrder.removeAll { $0 == removed.id }
+        currentIndex = currentID.flatMap { self.index(of: $0) }
+            ?? (entries.isEmpty ? nil : min(index, entries.count - 1))
     }
 
-    // MARK: - Shuffle
-
-    /// Turn shuffle on, keeping the current track where it is.
-    ///
-    /// Reshuffling from the current position rather than from the top is what
-    /// stops the track you are listening to from restarting when you press it.
     public mutating func setShuffled(_ shuffled: Bool) {
         guard shuffled != isShuffled else { return }
         isShuffled = shuffled
-        if shuffled {
-            rebuildShuffleOrder()
-        } else {
+        guard shuffled else {
             shuffleOrder = []
+            return
         }
+        let currentID = currentOccurrence?.id
+        let rest = entries.filter { $0.id != currentID }
+        shuffleOrder = (currentID.map { [$0] } ?? [])
+            + rest.filter { $0.lane == .manual }.map(\.id)
+            + rest.filter { $0.lane == .context }.map(\.id).shuffled()
+            + rest.filter { $0.lane == .generated }.map(\.id)
     }
 
-    private mutating func rebuildShuffleOrder() {
-        guard isShuffled else { return }
-        var remaining = Array(items.indices)
-        if let currentIndex, let position = remaining.firstIndex(of: currentIndex) {
-            remaining.remove(at: position)
-            shuffleOrder = [currentIndex] + remaining.shuffled()
-        } else {
-            shuffleOrder = remaining.shuffled()
-        }
+    private static func occurrences(_ items: [CarItem], in lane: QueueLane) -> [QueueOccurrence] {
+        items.filter(\.isPlayable).map { QueueOccurrence(item: $0, lane: lane) }
     }
 
-    /// Next index in play order, or `nil` when there is nowhere to go.
-    private func indexAfterCurrent(advancing: Bool) -> Int? {
-        guard !items.isEmpty, let currentIndex else { return nil }
+    private func index(of id: UUID) -> Int? {
+        entries.firstIndex { $0.id == id }
+    }
 
-        if isShuffled {
-            guard let position = shuffleOrder.firstIndex(of: currentIndex) else { return nil }
-            let nextPosition = position + 1
-            if nextPosition < shuffleOrder.count { return shuffleOrder[nextPosition] }
-            return repeatMode == .all ? shuffleOrder.first : nil
+    private func indexAfterCurrent() -> Int? {
+        guard let currentIndex, let current = currentOccurrence else { return nil }
+        if isShuffled, let position = shuffleOrder.firstIndex(of: current.id) {
+            let next = position + 1
+            if shuffleOrder.indices.contains(next) { return index(of: shuffleOrder[next]) }
+            return repeatMode == .all ? shuffleOrder.first.flatMap { index(of: $0) } : nil
         }
-
         let next = currentIndex + 1
-        if next < items.count { return next }
-        return repeatMode == .all ? 0 : nil
+        if entries.indices.contains(next) { return next }
+        return repeatMode == .all ? entries.indices.first : nil
     }
 }

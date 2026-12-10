@@ -23,7 +23,7 @@ final class AppModel {
     let player: PlayerModel
 
     var capabilities: Set<Capability> {
-        stationSession?.capabilities(implemented: [.search, .podcasts, .downloads]) ?? []
+        stationSession?.capabilities(implemented: [.search, .podcasts, .downloads, .radio]) ?? []
     }
 
     var canWriteLibrary: Bool {

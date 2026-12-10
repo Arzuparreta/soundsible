@@ -1,5 +1,14 @@
 import SoundsibleContract
 
+public extension CarItem {
+    var radioRef: Ref? {
+        if id.hasPrefix("catalog_track:") { return id }
+        if let itemID { return "item:\(itemID)" }
+        if let trackID, kind == "track" { return "item:\(trackID)" }
+        return nil
+    }
+}
+
 public extension Card {
     /// Convert a Page card to the native player's input, preserving collection identity.
     var playbackItem: CarItem? {
@@ -19,6 +28,18 @@ public extension Card {
             streamURL: playable.media,
             isPlayable: true
         )
+    }
+}
+
+public extension ListeningPlanItem {
+    var playbackItem: CarItem? {
+        guard let playable else { return nil }
+        let card = Card(
+            ref: playable.ref, title: title, subtitle: artist,
+            artwork: "\(MediaAccess.prefix)\(playable.ref)/artwork",
+            playable: playable, actions: [.play]
+        )
+        return card.playbackItem
     }
 }
 

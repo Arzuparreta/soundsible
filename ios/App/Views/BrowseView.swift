@@ -139,7 +139,14 @@ struct BrowseView: View {
             }
         } else {
             Button {
-                player.play(items: items, startingAt: index, from: resumePosition(for: item))
+                if itemID == "radio" {
+                    Task {
+                        do { try await player.startRadio(from: item) }
+                        catch { failure = error.localizedDescription }
+                    }
+                } else {
+                    player.play(items: items, startingAt: index, from: resumePosition(for: item))
+                }
             } label: {
                 MediaRow(
                     title: item.title,
@@ -149,7 +156,7 @@ struct BrowseView: View {
                 )
             }
             .buttonStyle(.plain)
-            .disabled(!item.isPlayable)
+            .disabled(!item.isPlayable || (itemID == "radio" && !model.capabilities.contains(.radio)))
         }
     }
 
