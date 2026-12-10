@@ -1,4 +1,5 @@
 import Foundation
+import SoundsibleContract
 
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -24,6 +25,27 @@ public actor SoundsibleClient {
 
     public var connection: ServerConnection? {
         tokenStore.load()
+    }
+
+    public static let contractMajor = 1
+
+    public func stationSession() async throws -> StationSession {
+        let session: SessionResponse
+        do {
+            session = try await get("/api/session")
+        } catch SoundsibleError.http(status: 404, message: _) {
+            return .updateEngine
+        }
+        switch session.contract.verdict {
+        case .ok where session.contract.served.contains(Self.contractMajor):
+            return .compatible(session)
+        case .updateApp:
+            return .updateApp
+        case .updateEngine:
+            return .updateEngine
+        default:
+            throw SoundsibleError.decoding("Unrecognized contract compatibility response.")
+        }
     }
 
     // MARK: - Browse
@@ -178,6 +200,9 @@ public actor SoundsibleClient {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         request.setValue("Bearer \(connection.token)", forHTTPHeaderField: "Authorization")
+        if path == "/api/session" || path.hasPrefix("/api/v1/") {
+            request.setValue(String(Self.contractMajor), forHTTPHeaderField: "X-Soundsible-Contract")
+        }
 
         let (data, response) = try await transport.send(request)
         try Self.throwIfFailed(data: data, response: response, decoder: decoder)

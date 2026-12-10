@@ -1,5 +1,5 @@
 import XCTest
-@testable import SoundsibleKit
+@testable import SoundsibleCore
 
 #if canImport(FoundationNetworking)
 import FoundationNetworking

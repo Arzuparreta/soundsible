@@ -1,6 +1,6 @@
 import Foundation
 import os
-import SoundsibleKit
+import SoundsibleCore
 
 /// Holds downloaded audio on the phone and the bookkeeping that goes with it.
 ///

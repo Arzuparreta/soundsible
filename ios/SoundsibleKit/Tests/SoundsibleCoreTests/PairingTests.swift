@@ -1,5 +1,5 @@
 import XCTest
-@testable import SoundsibleKit
+@testable import SoundsibleCore
 
 final class PairingPayloadTests: XCTestCase {
     private let qr = """

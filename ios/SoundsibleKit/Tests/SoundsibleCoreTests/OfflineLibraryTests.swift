@@ -1,5 +1,5 @@
 import XCTest
-@testable import SoundsibleKit
+@testable import SoundsibleCore
 
 private func track(_ id: String) -> CarItem {
     CarItem(id: id, kind: "track", trackID: id, title: id, isPlayable: true)

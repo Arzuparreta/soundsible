@@ -1,5 +1,5 @@
 import Foundation
-import SoundsibleKit
+import SoundsibleCore
 import SwiftUI
 
 /// Whether we have a Soundsible to talk to, and what it says.
@@ -13,6 +13,7 @@ final class AppModel {
     }
 
     private(set) var phase: Phase = .checking
+    private(set) var stationSession: StationSession?
     var lastError: String?
 
     let tokenStore: TokenStore
@@ -56,17 +57,25 @@ final class AppModel {
         // downloaded music instead of being thrown back to the pairing screen.
         adopt(connection)
 
+        await refreshSession()
+    }
+
+    func refreshSession() async {
+        guard let connection = tokenStore.load() else { return }
         do {
-            if try await client.verifyPairing() == false {
-                await unpair()
-                lastError = "This device is no longer paired with your Soundsible."
+            let session = try await client.stationSession()
+            guard !Task.isCancelled, tokenStore.load() == connection else { return }
+            if !session.requiresUpdate {
+                guard try await client.verifyPairing() else { throw SoundsibleError.unauthorized }
             }
+            guard !Task.isCancelled, tokenStore.load() == connection else { return }
+            stationSession = session
         } catch SoundsibleError.unauthorized {
+            guard !Task.isCancelled, tokenStore.load() == connection else { return }
             await unpair()
             lastError = "This device is no longer paired with your Soundsible."
         } catch {
-            // Anything else is the network, not the credential.
-            Log.lifecycle.error("Pairing check at launch failed: \(error.localizedDescription, privacy: .public)")
+            Log.lifecycle.error("Station handshake failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -88,6 +97,7 @@ final class AppModel {
 
     func unpair() async {
         player.detach()
+        stationSession = nil
         // The saved tree belongs to that server; another one must not show it.
         browseCache.removeAll()
         try? tokenStore.clear()
@@ -100,7 +110,8 @@ final class AppModel {
             switch try await work() {
             case let .paired(connection):
                 adopt(connection)
-                return true
+                await refreshSession()
+                return phase == .paired(connection)
             case .awaitingOwnerConfirmation:
                 lastError = """
                     Your Soundsible accepted the code but is waiting for you to \

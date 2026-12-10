@@ -1,5 +1,6 @@
 import XCTest
-@testable import SoundsibleKit
+import SoundsibleContract
+@testable import SoundsibleCore
 
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -53,6 +54,43 @@ private func makeStore(
 }
 
 final class SoundsibleClientTests: XCTestCase {
+    func testHandshakeDeclaresTheContractAndIntersectsCapabilities() async throws {
+        let transport = StubTransport(json: """
+        {"engine_version":"test","contract":{"current":1,"served":[0,1],"client":1,"verdict":"ok"},
+         "requires_login":true,"account":null,"products":[],"capabilities":["search","podcasts","future"]}
+        """)
+        let client = SoundsibleClient(transport: transport, tokenStore: makeStore())
+
+        let session = try await client.stationSession()
+
+        XCTAssertEqual(session.capabilities(implemented: [.search, .radio]), [.search])
+        XCTAssertEqual(transport.requests[0].url?.path, "/api/session")
+        XCTAssertEqual(transport.requests[0].value(forHTTPHeaderField: "X-Soundsible-Contract"), "1")
+    }
+
+    func testHandshakeRecognizesAnAppOutsideTheCompatibilityWindow() async throws {
+        let transport = StubTransport(json: """
+        {"engine_version":"test","contract":{"current":3,"served":[2,3],"client":1,"verdict":"update_app"},
+         "requires_login":true,"account":null,"products":[],"capabilities":[]}
+        """)
+        let client = SoundsibleClient(transport: transport, tokenStore: makeStore())
+
+        let session = try await client.stationSession()
+
+        XCTAssertEqual(session, .updateApp)
+    }
+
+    func testMissingHandshakeRequiresAnEngineUpdate() async throws {
+        let client = SoundsibleClient(
+            transport: StubTransport(status: 404, json: "{}"),
+            tokenStore: makeStore()
+        )
+
+        let session = try await client.stationSession()
+
+        XCTAssertEqual(session, .updateEngine)
+    }
+
     func testHomeDecodesTheCarContract() async throws {
         let transport = StubTransport(json: """
         {"items":[

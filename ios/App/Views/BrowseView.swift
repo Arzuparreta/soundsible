@@ -1,4 +1,5 @@
-import SoundsibleKit
+import SoundsibleCore
+import SoundsibleDesign
 import SwiftUI
 
 /// One screen for every node of the car tree.
@@ -22,7 +23,18 @@ struct BrowseView: View {
 
     var body: some View {
         List {
-            if let failure, items.isEmpty {
+            if model.stationSession?.requiresUpdate == true {
+                Label {
+                    switch model.stationSession {
+                    case .updateApp:
+                        Text("Update the Soundsible app to connect to this station.")
+                    default:
+                        Text("Update Soundsible on the server to connect from this app.")
+                    }
+                } icon: {
+                    Image(systemName: "arrow.trianglehead.clockwise")
+                }
+            } else if let failure, items.isEmpty {
                 ContentUnavailableView(
                     "Could not reach your Soundsible",
                     systemImage: "wifi.exclamationmark",
@@ -81,14 +93,19 @@ struct BrowseView: View {
             }
         }
         .overlay {
-            if isLoading, items.isEmpty, failure == nil {
+            if model.stationSession?.requiresUpdate == true {
+                EmptyView()
+            } else if isLoading, items.isEmpty, failure == nil {
                 ProgressView()
             } else if !isLoading, items.isEmpty, failure == nil {
                 emptyState
             }
         }
-        .refreshable { await load() }
-        .task(id: itemID) { await load() }
+        .refreshable {
+            await model.refreshSession()
+            await load()
+        }
+        .task(id: model.stationSession) { await load() }
         .reservesMiniPlayerSpace()
     }
 
@@ -119,14 +136,16 @@ struct BrowseView: View {
             NavigationLink {
                 BrowseView(itemID: item.id, title: item.title)
             } label: {
-                CarItemRow(item: item, isDownloaded: false)
+                MediaRow(title: item.title, subtitle: item.subtitle, duration: item.durationSec)
             }
         } else {
             Button {
                 player.play(items: items, startingAt: index, from: resumePosition(for: item))
             } label: {
-                CarItemRow(
-                    item: item,
+                MediaRow(
+                    title: item.title,
+                    subtitle: item.subtitle,
+                    duration: item.durationSec,
                     isDownloaded: offline.isAvailableOffline(item)
                 )
             }
@@ -146,6 +165,7 @@ struct BrowseView: View {
             items = saved.items
             resumeState = saved.playbackState
         }
+        guard model.stationSession?.requiresUpdate != true else { return }
         do {
             // `Optional.map` cannot carry an `await`, so the branch is explicit.
             let response: CarItemsResponse
@@ -154,10 +174,12 @@ struct BrowseView: View {
             } else {
                 response = try await model.client.home()
             }
+            guard !Task.isCancelled else { return }
             items = response.items
             resumeState = response.playbackState
             model.browseCache.save(response, for: itemID)
         } catch {
+            guard !Task.isCancelled else { return }
             failure = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             Log.network.error("Browsing \(itemID ?? "home", privacy: .public) failed: \(failure ?? "", privacy: .public)")
         }
@@ -183,47 +205,5 @@ struct BrowseView: View {
             items: playableItems,
             connection: connection
         )
-    }
-}
-
-struct CarItemRow: View {
-    let item: CarItem
-    let isDownloaded: Bool
-
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.title)
-                    .lineLimit(1)
-                if !item.subtitle.isEmpty {
-                    Text(item.subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: 0)
-            if isDownloaded {
-                Image(systemName: "arrow.down.circle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Available offline")
-            }
-            if let duration = item.durationSec {
-                Text(Self.clock(duration))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 2)
-        // A plain-style button only answers taps on what it draws; without a
-        // shape the gap between the title and the duration was dead.
-        .contentShape(Rectangle())
-    }
-
-    static func clock(_ seconds: Int) -> String {
-        let minutes = seconds / 60
-        let remainder = seconds % 60
-        return String(format: "%d:%02d", minutes, remainder)
     }
 }

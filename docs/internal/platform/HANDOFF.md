@@ -37,7 +37,7 @@ All measurements below were taken on `main` at `1dbe024d`.
 | E8 | Commands catalog for what native clients send first | done 2026-12-09 — `POST /api/v1/commands/<verb>`, `commands.schema.json`, `shared/commands/` (vocabulary, registry, idempotency receipts), `shared/main/commands.py` (Soundsible's handlers); the v0 mutation routes and the commands call the same services (`saved_songs`, `playlists`, `catalog_acquisition`, `podcast_subscriptions`, `download_pump.enqueue`); see [contract](CONTRACT.md#commands) |
 | E9 | Events catalog: Socket.IO events with a schema | done 2026-12-09 — `shared/contracts/events/events.schema.json` (`ServerEvents`, `ClientEvents`, `EventAcks`); every emitted payload validated in every test (`tests/conftest.py`), names held to the code (`tests/test_events.py`); collection events carry the sync cursor, and the web and Android bundle skip a pull for a cursor they hold; see [contract](CONTRACT.md#events) |
 | E10 | Base modules moved into context packages, move-only pull requests (Q9) | proposed — after E1 |
-| I1 | iOS package split: contract (generated), core (runtime), design (primitives), app | proposed |
+| I1 | iOS package split: contract (generated), core (runtime), design (primitives), app | done 2026-12-10 — `SoundsibleContract`, `SoundsibleCore` and `SoundsibleDesign` are SwiftPM products; the app reads the station handshake and shows the update required by its verdict. Swift 6.3 on Linux passes 73 tests with warnings treated as errors; the Apple SDK build remains part of final verification. |
 | I2 | iOS search on Pages + Media | proposed |
 | I3 | iOS podcasts on Pages + Media | proposed |
 | I4 | iOS Radio on Commands (`POST /api/discovery/music/plan`) + a generated lane in the iOS program | proposed |
@@ -793,6 +793,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-09 | W4 | `shared/contracts/design/accent_vectors.json` pins 14 sRGB `artworkAccent` / `accentRamp` cases across dark/light themes, default/custom canvases and extreme seeds, verified in `ui_web/src/lib/artworkPalette.test.ts`. | Locks the contrast-envelope ramp derivation before Swift implements it in I8. |
 | 2026-12-09 | W3 | The SwiftUI catalog keeps `SoundsibleDesign` primitives at content level (`PageView`, `SectionView`, `MediaRow`, `MediaCard`, `Rail`, `EntityHero`, `ActionBar`/`ActionButton`/`IconAction`/`BookmarkButton`, `Chip`/`ChipGroup`, `HoldingButton`, `ProgressRing`, `ArtworkView`, `StatusTag`, `NoticeBanner`) while mapping chrome and overlays (`TabView` + `.tabViewBottomAccessory`, `NavigationStack`, `.searchable`, `.contextMenu`, `.swipeActions`, `.sheet`, `.confirmationDialog`, `ContentUnavailableView`) to native iOS 26 controls; `SectionView` avoids `SwiftUI.Section`. | Follows Q2 (native Liquid Glass chrome with shared tokens and content anatomy) without re-implementing web CSS overlays in SwiftUI. |
 | 2026-12-09 | W3 | Every `pages.SectionLayout` (with unknown layouts falling back to `rows`) and all 16 `pages.Action` verbs are mapped once in `DESIGN_SYSTEM.md` across primary taps, `ActionBar`, `HoldingButton`, overflow/context menus, swipe actions, capability gates and device vs `POST /api/v1/commands/<verb>`. | Gives I1–I9 and W2 one concrete rendering contract before building `SoundsibleDesign` or migrating web routes. |
+| 2026-12-10 | I1 | Keep `ios/SoundsibleKit` as the package directory and name its three products for their roles. Read the handshake on connect and retry; keep the cached collection reachable if the station is offline or needs an update. | Existing SwiftPM CI and XcodeGen package paths still apply. The app can show a compatibility verdict without making offline playback depend on a network call. |
 
 ## Findings outside the plan
 
@@ -816,6 +817,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-09 | Owner decided Q1 (iOS gaps on the new contract) and Q2 (SwiftUI); consequences recorded. Q8 narrowed to (b) or (c) and analysed: recommendation (c) with (a) as the transition rule, (b) rejected in both forms. |
 | 2026-12-09 | Remaining decisions closed with the owner: Q3–Q11 and X1. Compatibility window chosen by the owner: the engine serves the current and the previous contract major, counted in majors, not in time; apps speak one major. Today's Android-reachable routes become contract v0. New item E10 (Q9); E1, E3, E4 and A1 updated with their consequences. P0 done. |
 | 2026-12-09 | Engine contract slices E1–E9 and X1 landed on `platform/contract-rework`. W4 (design tokens base layer + accent vectors) and W3 (platform-neutral primitive catalog + Web ↔ SwiftUI mapping) completed. |
+| 2026-12-10 | I1 split the iOS package products and connected the station handshake to the app. |
 
 ## Sources
 

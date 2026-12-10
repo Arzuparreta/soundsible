@@ -26,7 +26,11 @@ targets:
       - path: App
     dependencies:
       - package: SoundsibleKit
-        product: SoundsibleKit
+        product: SoundsibleContract
+      - package: SoundsibleKit
+        product: SoundsibleCore
+      - package: SoundsibleKit
+        product: SoundsibleDesign
     # Declared so XcodeGen writes a *shared* scheme. `xcodebuild -scheme` on the
     # runner needs one to exist, and an unshared scheme lives in a user data
     # directory that generation never creates.

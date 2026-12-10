@@ -1,4 +1,4 @@
-import SoundsibleKit
+import SoundsibleCore
 import SwiftUI
 
 struct SettingsView: View {

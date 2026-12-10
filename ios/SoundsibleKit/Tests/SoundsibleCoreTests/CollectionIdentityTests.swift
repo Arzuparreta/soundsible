@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SoundsibleKit
+@testable import SoundsibleCore
 
 final class CollectionIdentityTests: XCTestCase {
     func testBrowseIdentityIsSeparateFromTheSelectedAudio() throws {

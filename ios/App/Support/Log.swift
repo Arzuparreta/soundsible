@@ -1,6 +1,6 @@
 import Foundation
 import OSLog
-import SoundsibleKit
+import SoundsibleCore
 
 /// The app's loggers, all under one subsystem so a single filter shows them.
 ///

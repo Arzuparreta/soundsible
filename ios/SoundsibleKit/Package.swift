@@ -1,20 +1,14 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// SoundsibleKit is deliberately dependency-free and free of any Apple-only
-// framework. That is what lets `swift test` run on Linux, where the whole
-// package is developed and verified before a macOS runner ever sees it.
-//
-// The app target defaults to `MainActor` isolation (Xcode 26's default for new
-// projects). This package deliberately does not: it is the part that talks to
-// the network and does work off the main thread, so leaving it `nonisolated`
-// keeps that boundary explicit rather than making every call an actor hop.
+// The contract and runtime also build on Linux. Only the design target uses SwiftUI.
 let package = Package(
     name: "SoundsibleKit",
     platforms: [.iOS(.v26), .macOS(.v26)],
     products: [
-        .library(name: "SoundsibleKit", targets: ["SoundsibleKit"]),
         .library(name: "SoundsibleContract", targets: ["SoundsibleContract"]),
+        .library(name: "SoundsibleCore", targets: ["SoundsibleCore"]),
+        .library(name: "SoundsibleDesign", targets: ["SoundsibleDesign"]),
     ],
     targets: [
         // Generated from shared/contracts by scripts/api_contract.py. Never edited by hand.
@@ -23,7 +17,13 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .target(
-            name: "SoundsibleKit",
+            name: "SoundsibleCore",
+            dependencies: ["SoundsibleContract"],
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        .target(
+            name: "SoundsibleDesign",
+            dependencies: ["SoundsibleContract"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
@@ -32,8 +32,8 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
-            name: "SoundsibleKitTests",
-            dependencies: ["SoundsibleKit"],
+            name: "SoundsibleCoreTests",
+            dependencies: ["SoundsibleCore", "SoundsibleContract"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
     ]

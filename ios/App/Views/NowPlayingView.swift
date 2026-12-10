@@ -1,6 +1,6 @@
 import AVKit
 import MediaPlayer
-import SoundsibleKit
+import SoundsibleCore
 import SwiftUI
 
 /// The system output picker — AirPlay 2 speakers, the car, headphones.

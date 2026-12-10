@@ -1,12 +1,12 @@
 import AVFoundation
 import Foundation
 import os
-import SoundsibleKit
+import SoundsibleCore
 import SwiftUI
 
 /// Everything that has an opinion about what is sounding, in one place.
 ///
-/// The queue lives in `SoundsibleKit` and is tested on Linux; this type is the
+/// The queue lives in `SoundsibleCore` and is tested on Linux; this type is the
 /// wiring between it, the decks, and the surfaces that describe playback to the
 /// outside world.
 @MainActor
