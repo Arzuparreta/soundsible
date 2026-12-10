@@ -3,6 +3,7 @@ import Foundation
 import os
 import SoundsibleContract
 import SoundsibleCore
+import SoundsibleDesign
 import SwiftUI
 import UIKit
 
@@ -44,11 +45,12 @@ final class PlayerModel {
 
     private var connection: ServerConnection?
     private var client: SoundsibleClient?
-    private var streamLoader: StreamAssetLoader?
     private var mediaAccess: MediaAccess?
     private var pendingPagePlayback: UUID?
     private var artwork: ArtworkLoader?
-    private let loaderQueue = DispatchQueue(label: "com.soundsible.player.stream-loader")
+    private var deviceSession: DeviceSession?
+    private var instanceID = UUID().uuidString
+    private var publicationSeq = 0
     /// Set when an interruption paused us, so we only auto-resume something we
     /// actually stopped.
     private var pausedByInterruption = false
@@ -72,8 +74,9 @@ final class PlayerModel {
     func attach(connection: ServerConnection, client: SoundsibleClient) {
         self.connection = connection
         self.client = client
+        instanceID = UUID().uuidString
+        publicationSeq = 0
         mediaAccess = nil
-        self.streamLoader = StreamAssetLoader(token: connection.token)
         self.artwork = ArtworkLoader(token: connection.token)
         announceDevice()
     }
@@ -82,6 +85,10 @@ final class PlayerModel {
     /// attach and again when the name changes in Settings, which otherwise
     /// only reached the engine on the next launch.
     func announceDevice() {
+        if let deviceSession {
+            deviceSession.register()
+            return
+        }
         guard let client else { return }
         let registration = DeviceRegistration(deviceID: DeviceIdentity.id, deviceName: DeviceIdentity.name)
         Task {
@@ -90,13 +97,26 @@ final class PlayerModel {
     }
 
     func detach() {
+        setRemoteEnabled(false)
         stop()
         session.deactivate()
         connection = nil
         client = nil
-        streamLoader = nil
         mediaAccess = nil
         artwork = nil
+    }
+
+    func setRemoteEnabled(_ enabled: Bool) {
+        if enabled, deviceSession == nil, let connection {
+            deviceSession = DeviceSession(connection: connection, instanceID: instanceID, player: self)
+        } else if !enabled {
+            deviceSession?.disconnect()
+            deviceSession = nil
+        }
+    }
+
+    func publishAfterReconnect() {
+        publishStateToServer()
     }
 
     // MARK: - Starting playback
@@ -115,18 +135,31 @@ final class PlayerModel {
     }
 
     func play(cards: [Card], startingAt index: Int) async throws {
-        guard cards.indices.contains(index), cards[index].playbackItem != nil, let client else { return }
+        guard cards.indices.contains(index), cards[index].playbackItem != nil else { return }
+        let items = cards.compactMap(\.playbackItem)
+        let occurrence = cards[..<index].count { $0.playable != nil }
+        try await playCollection(items, startingAt: occurrence)
+    }
+
+    func playCollection(_ items: [CarItem], startingAt index: Int, from positionSec: Double = 0) async throws {
+        guard items.indices.contains(index), let client else { return }
         let intent = UUID()
         pendingPagePlayback = intent
         defer { if pendingPagePlayback == intent { pendingPagePlayback = nil } }
-        let items = cards.compactMap(\.playbackItem)
-        let occurrence = cards[..<index].count { $0.playable != nil }
-        if items[occurrence...].contains(where: { !offline.isAvailableOffline($0) }) {
+        if !offline.isAvailableOffline(items[index]) {
             let access = try await client.mediaAccess()
             guard !Task.isCancelled, pendingPagePlayback == intent else { return }
             mediaAccess = access
         }
-        play(items: items, startingAt: occurrence)
+        play(items: items, startingAt: index, from: positionSec)
+        if mediaAccess == nil, items[index...].contains(where: { $0.isPlayable && !offline.isAvailableOffline($0) }) {
+            let station = connection
+            Task {
+                guard let access = try? await client.mediaAccess(), connection == station else { return }
+                mediaAccess = access
+                preloadUpNext()
+            }
+        }
     }
 
     func contentArtwork(_ path: MediaPath?) async -> UIImage? {
@@ -134,6 +167,11 @@ final class PlayerModel {
               let url = MediaAccess.stationURL(for: path, baseURL: connection.baseURL)
         else { return nil }
         return await artwork?.image(at: url)
+    }
+
+    func currentArtworkSeed() async -> SRGBColor? {
+        guard let path = current?.artworkURL, let connection, let url = connection.resolve(path) else { return nil }
+        return await artwork?.seed(at: url)
     }
 
     func toggle() {
@@ -184,6 +222,7 @@ final class PlayerModel {
         playbackError = nil
         nowPlaying.clear()
         statePublishTask?.cancel()
+        if deviceSession != nil { publishStateToServer() }
     }
 
     func next() {
@@ -351,16 +390,12 @@ final class PlayerModel {
             log.info("\(item.id, privacy: .public) plays from its download")
             return AVURLAsset(url: local)
         }
-        guard let path = item.streamURL else { return nil }
-        if path.hasPrefix(MediaAccess.prefix) {
-            guard let url = mediaAccess?.url(for: path) else { return nil }
-            return AVURLAsset(url: url)
-        }
-        guard let connection,
-              let url = connection.resolve(path),
-              let streamLoader
-        else { return nil }
-        return StreamAssetLoader.asset(for: url, loader: streamLoader, queue: loaderQueue)
+        // Old cached rows are still playable from a copy, or through their
+        // collection reference once the station can be reached.
+        let path = item.streamURL.flatMap { $0.hasPrefix(MediaAccess.prefix) ? $0 : nil }
+            ?? item.radioRef.map { MediaAccess.prefix + $0 }
+        guard let path, let url = mediaAccess?.url(for: path) else { return nil }
+        return AVURLAsset(url: url)
     }
 
     private func preloadUpNext() {
@@ -401,20 +436,75 @@ final class PlayerModel {
     /// Tell the engine what this device is doing, without letting it become a
     /// request per second.
     private func publishStateToServer() {
-        guard let client, let current else { return }
+        guard client != nil, current != nil || deviceSession != nil else { return }
         lastStatePublish = .now
         statePublishTask?.cancel()
-        let state = RemotePlaybackState(
-            trackID: current.trackID ?? current.id,
-            positionSec: positionSec,
-            isPlaying: isPlaying,
-            deviceID: DeviceIdentity.id
-        )
-        statePublishTask = Task {
-            try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled else { return }
-            try? await client.publishPlaybackState(state)
+        statePublishTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(200))
+                _ = try await self?.publishNow()
+            } catch is CancellationError {
+                return
+            } catch {
+                self?.log.debug("Playback state update failed: \(error.localizedDescription, privacy: .public)")
+            }
         }
+    }
+
+    private func publishNow() async throws -> Int? {
+        guard let client, let connection else { return nil }
+        publicationSeq += 1
+        let trackID = current.map { $0.trackID ?? $0.itemID ?? $0.id }
+        let track: [String: JSONValue]? = current.map { item in [
+            "id": .string(item.trackID ?? item.itemID ?? item.id),
+            "title": .string(item.title), "artist": .string(item.artist), "album": .string(item.album),
+        ] }
+        var live: [String: JSONValue] = [
+            "phase": .string(current == nil ? "idle" : isPlaying ? "playing" : "paused"),
+        ]
+        if let durationSec, durationSec.isFinite { live["duration"] = .number(durationSec) }
+        let state = RemotePlaybackState(
+            trackID: trackID, positionSec: positionSec, isPlaying: isPlaying, deviceID: DeviceIdentity.id,
+            instanceID: instanceID, sequence: publicationSeq, track: track, live: live
+        )
+        return try await client.publishPlaybackState(state, using: connection).rev
+    }
+
+    enum RemoteResult {
+        case applied(Int)
+        case rejected(String)
+    }
+
+    func executeRemote(_ event: DeviceCommand, instanceID: String) async -> RemoteResult {
+        guard self.instanceID == instanceID, deviceSession != nil else { return .rejected("invalid_state") }
+        guard RemoteTransportCommand.names.contains(event.name) else { return .rejected("unsupported") }
+        guard let command = RemoteTransportCommand(event) else { return .rejected("invalid") }
+        guard current != nil else { return .rejected("nothing_playing") }
+        switch command {
+        case .play:
+            if !isPlaying { resume() }
+        case .pause:
+            if isPlaying { pause() }
+        case .next:
+            guard queue.upNext != nil else { return .rejected("invalid_state") }
+            next()
+        case .previous: previous()
+        case let .seek(position):
+            guard let durationSec, durationSec.isFinite else { return .rejected("invalid_state") }
+            seek(to: min(position, durationSec))
+        case let .shuffle(enabled): setShuffled(enabled)
+        case let .repeatMode(mode): repeatMode = mode
+        case .stopRadio: stopRadio()
+        }
+        statePublishTask?.cancel()
+        do {
+            if let revision = try await publishNow(), self.instanceID == instanceID {
+                return .applied(revision)
+            }
+        } catch {
+            log.error("Remote command state update failed: \(error.localizedDescription, privacy: .public)")
+        }
+        return .rejected("invalid_state")
     }
 
     // MARK: - Wiring

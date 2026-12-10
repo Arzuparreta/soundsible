@@ -36,5 +36,10 @@ let package = Package(
             dependencies: ["SoundsibleCore", "SoundsibleContract"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
+        .testTarget(
+            name: "SoundsibleDesignTests",
+            dependencies: ["SoundsibleDesign"],
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
     ]
 )

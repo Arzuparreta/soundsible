@@ -15,15 +15,17 @@ final class AppModel {
 
     private(set) var phase: Phase = .checking
     private(set) var stationSession: StationSession?
+    private(set) var stationFailure: String?
     var lastError: String?
 
     let tokenStore: TokenStore
     let client: SoundsibleClient
     let offline: OfflineStore
     let player: PlayerModel
+    let collectionCache: CollectionCache
 
     var capabilities: Set<Capability> {
-        stationSession?.capabilities(implemented: [.search, .podcasts, .downloads, .radio]) ?? []
+        stationSession?.capabilities(implemented: [.search, .podcasts, .downloads, .radio, .remote]) ?? []
     }
 
     var canWriteLibrary: Bool {
@@ -48,6 +50,11 @@ final class AppModel {
         self.client = SoundsibleClient(
             transport: LoggingTransport(base: URLSessionTransport()),
             tokenStore: tokenStore
+        )
+        self.collectionCache = CollectionCache(
+            directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("Collection", isDirectory: true),
+            client: client
         )
         let offline = OfflineStore()
         self.offline = offline
@@ -80,11 +87,15 @@ final class AppModel {
             }
             guard !Task.isCancelled, tokenStore.load() == connection else { return }
             stationSession = session
+            stationFailure = nil
+            player.setRemoteEnabled(capabilities.contains(.remote))
         } catch SoundsibleError.unauthorized {
             guard !Task.isCancelled, tokenStore.load() == connection else { return }
             await unpair()
             lastError = "This device is no longer paired with your Soundsible."
         } catch {
+            guard !Task.isCancelled, tokenStore.load() == connection else { return }
+            stationFailure = error.localizedDescription
             Log.lifecycle.error("Station handshake failed: \(error.localizedDescription, privacy: .public)")
         }
     }
@@ -108,9 +119,11 @@ final class AppModel {
     func unpair() async {
         player.detach()
         stationSession = nil
+        stationFailure = nil
         // The saved tree belongs to that server; another one must not show it.
         browseCache.removeAll()
         try? tokenStore.clear()
+        await collectionCache.remove()
         phase = .unpaired
     }
 

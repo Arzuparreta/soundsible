@@ -1,11 +1,7 @@
 import Foundation
+import SoundsibleContract
 
-/// One row of the car browse tree.
-///
-/// The engine returns exactly this shape for every node — collection or track —
-/// from `/api/car/home` and `/api/car/items/<id>`. See `shared/api/routes/car.py`.
-/// Keeping one shape is what lets the browser be a single generic list view
-/// rather than a screen per collection.
+/// A library or playback row. Its coding keys also read old offline browse caches.
 public struct CarItem: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let kind: String
@@ -86,9 +82,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// Response of `/api/car/home` and `/api/car/items/<id>`.
-///
-/// `playbackState` only arrives on `recently-played`; every other node omits it.
+/// The projected collection rows, also used to read the old offline browse cache.
 public struct CarItemsResponse: Codable, Equatable, Sendable {
     public let id: String?
     public let title: String?
@@ -101,18 +95,6 @@ public struct CarItemsResponse: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, title, items, status, total
         case playbackState = "playback_state"
-    }
-
-    /// The same node with every page's rows in place of the first page's.
-    func replacingItems(_ items: [CarItem]) -> CarItemsResponse {
-        CarItemsResponse(
-            id: id,
-            title: title,
-            items: items,
-            status: status,
-            playbackState: playbackState,
-            total: total
-        )
     }
 
     init(
@@ -141,25 +123,45 @@ public struct RemotePlaybackState: Codable, Equatable, Sendable {
     public var positionSec: Double?
     public var isPlaying: Bool?
     public var deviceID: String?
+    public var instanceID: String?
+    public var sequence: Int?
+    public var track: [String: JSONValue]?
+    public var live: [String: JSONValue]?
 
     enum CodingKeys: String, CodingKey {
         case trackID = "track_id"
         case positionSec = "position_sec"
         case isPlaying = "is_playing"
         case deviceID = "device_id"
+        case instanceID = "instance_id"
+        case sequence = "seq"
+        case track, live
     }
 
     public init(
         trackID: String? = nil,
         positionSec: Double? = nil,
         isPlaying: Bool? = nil,
-        deviceID: String? = nil
+        deviceID: String? = nil,
+        instanceID: String? = nil,
+        sequence: Int? = nil,
+        track: [String: JSONValue]? = nil,
+        live: [String: JSONValue]? = nil
     ) {
         self.trackID = trackID
         self.positionSec = positionSec
         self.isPlaying = isPlaying
         self.deviceID = deviceID
+        self.instanceID = instanceID
+        self.sequence = sequence
+        self.track = track
+        self.live = live
     }
+}
+
+public struct PlaybackStateReceipt: Decodable, Sendable {
+    public let status: String?
+    public let rev: Int?
 }
 
 /// A pairing session as the engine reports it (`shared/api/routes/pairing.py`).

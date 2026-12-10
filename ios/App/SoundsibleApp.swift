@@ -13,7 +13,6 @@ struct SoundsibleApp: App {
                 .environment(model)
                 .environment(model.player)
                 .environment(model.offline)
-                .preferredColorScheme(.dark)
                 .task {
                     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
                     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"

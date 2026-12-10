@@ -91,123 +91,6 @@ final class SoundsibleClientTests: XCTestCase {
         XCTAssertEqual(session, .updateEngine)
     }
 
-    func testHomeDecodesTheCarContract() async throws {
-        let transport = StubTransport(json: """
-        {"items":[
-          {"id":"favourites","kind":"collection","title":"Favourites","subtitle":"Saved tracks",
-           "artist":"","album":"","duration_sec":null,"artwork_url":null,"stream_url":null,
-           "is_browsable":true,"is_playable":false}
-        ],"status":"ok"}
-        """)
-        let client = SoundsibleClient(transport: transport, tokenStore: makeStore())
-
-        let home = try await client.home()
-
-        XCTAssertEqual(home.items.count, 1)
-        XCTAssertEqual(home.items[0].id, "favourites")
-        XCTAssertTrue(home.items[0].isBrowsable)
-        XCTAssertNil(home.items[0].streamURL)
-    }
-
-    func testRequestsCarryTheBearerTokenAndResolveAgainstTheBaseURL() async throws {
-        let transport = StubTransport(json: #"{"items":[],"status":"ok"}"#)
-        let client = SoundsibleClient(transport: transport, tokenStore: makeStore())
-
-        _ = try await client.home()
-
-        let request = transport.requests[0]
-        XCTAssertEqual(
-            request.url?.absoluteString,
-            "http://soundsible.local:5005/api/car/home"
-        )
-        XCTAssertEqual(
-            request.value(forHTTPHeaderField: "Authorization"),
-            "Bearer tok"
-        )
-    }
-
-    func testPlaylistIdentifiersWithSpacesAreEncodedIntoThePath() async throws {
-        let transport = StubTransport(json: #"{"items":[],"status":"ok"}"#)
-        let client = SoundsibleClient(transport: transport, tokenStore: makeStore())
-
-        _ = try await client.items("playlist:Road Trip")
-
-        XCTAssertEqual(
-            transport.requests[0].url?.absoluteString,
-            "http://soundsible.local:5005/api/car/items/playlist:Road%20Trip?page=0&page_size=200"
-        )
-    }
-
-    func testCollectionsAreReadPageByPageUntilEveryRowArrived() async throws {
-        func row(_ id: String) -> String {
-            #"{"id":"\#(id)","kind":"track","track_id":"\#(id)","title":"\#(id)","is_playable":true}"#
-        }
-        let first = (0..<200).map { row("a\($0)") }.joined(separator: ",")
-        let second = (0..<5).map { row("b\($0)") }.joined(separator: ",")
-        let transport = StubTransport([
-            .init(status: 200, body: Data(#"{"id":"all-tracks","items":[\#(first)],"total":205,"status":"ok"}"#.utf8)),
-            .init(status: 200, body: Data(#"{"id":"all-tracks","items":[\#(second)],"total":205,"status":"ok"}"#.utf8)),
-        ])
-        let client = SoundsibleClient(transport: transport, tokenStore: makeStore())
-
-        let response = try await client.items("all-tracks")
-
-        XCTAssertEqual(response.items.count, 205)
-        XCTAssertEqual(response.items.last?.id, "b4")
-        XCTAssertEqual(
-            transport.requests.map { $0.url?.query },
-            ["page=0&page_size=200", "page=1&page_size=200"]
-        )
-    }
-
-    func testAShrinkingCollectionStopsAtTheFirstEmptyPage() async throws {
-        let transport = StubTransport([
-            .init(status: 200, body: Data(#"{"items":[{"id":"a","title":"a"}],"total":300,"status":"ok"}"#.utf8)),
-            .init(status: 200, body: Data(#"{"items":[],"total":1,"status":"ok"}"#.utf8)),
-        ])
-        let client = SoundsibleClient(transport: transport, tokenStore: makeStore())
-
-        let response = try await client.items("favourites")
-
-        XCTAssertEqual(response.items.map(\.id), ["a"])
-        XCTAssertEqual(transport.requests.count, 2)
-    }
-
-    func testTrackItemsDecodeRelativeStreamURLs() async throws {
-        let transport = StubTransport(json: """
-        {"id":"playlist:Road","title":"Road","items":[
-          {"id":"t2","kind":"track","track_id":"t2","title":"Two","subtitle":"Artist - Album",
-           "artist":"Artist","album":"Album","duration_sec":180,
-           "artwork_url":"/api/static/cover/t2","stream_url":"/api/static/stream/t2",
-           "is_browsable":false,"is_playable":true}
-        ],"status":"ok"}
-        """)
-        let client = SoundsibleClient(transport: transport, tokenStore: makeStore())
-
-        let response = try await client.items("playlist:Road")
-        let item = response.items[0]
-
-        XCTAssertEqual(item.trackID, "t2")
-        XCTAssertEqual(item.durationSec, 180)
-        XCTAssertEqual(item.streamURL, "/api/static/stream/t2")
-        XCTAssertEqual(response.title, "Road")
-    }
-
-    func testRecentlyPlayedCarriesPlaybackState() async throws {
-        let transport = StubTransport(json: """
-        {"id":"recently-played","items":[],
-         "playback_state":{"track_id":"t1","position_sec":42,"is_playing":true},
-         "status":"ok"}
-        """)
-        let client = SoundsibleClient(transport: transport, tokenStore: makeStore())
-
-        let response = try await client.items("recently-played")
-
-        XCTAssertEqual(response.playbackState?.trackID, "t1")
-        XCTAssertEqual(response.playbackState?.positionSec, 42)
-        XCTAssertEqual(response.playbackState?.isPlaying, true)
-    }
-
     // MARK: - Failures
 
     func testUnauthorizedIsDistinctFromOtherFailures() async {
@@ -215,7 +98,7 @@ final class SoundsibleClientTests: XCTestCase {
         let client = SoundsibleClient(transport: transport, tokenStore: makeStore())
 
         do {
-            _ = try await client.home()
+            _ = try await client.homePage()
             XCTFail("A 401 must not look like success")
         } catch {
             XCTAssertEqual(error as? SoundsibleError, .unauthorized)
@@ -227,7 +110,7 @@ final class SoundsibleClientTests: XCTestCase {
         let client = SoundsibleClient(transport: transport, tokenStore: makeStore())
 
         do {
-            _ = try await client.items("playlist:Nope")
+            _ = try await client.page(ref: "playlist:missing")
             XCTFail("A 404 must not look like success")
         } catch {
             XCTAssertEqual(
@@ -242,7 +125,7 @@ final class SoundsibleClientTests: XCTestCase {
         let client = SoundsibleClient(transport: transport, tokenStore: InMemoryTokenStore())
 
         do {
-            _ = try await client.home()
+            _ = try await client.homePage()
             XCTFail("An unpaired app must not reach the network")
         } catch {
             XCTAssertEqual(error as? SoundsibleError, .notConfigured)

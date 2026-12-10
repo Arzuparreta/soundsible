@@ -7,6 +7,7 @@ public struct MediaRow: View {
     private let subtitle: String
     private let duration: Int?
     private let isDownloaded: Bool
+    private let design = DesignAppearance()
 
     public init(title: String, subtitle: String = "", duration: Int? = nil, isDownloaded: Bool = false) {
         self.title = title
@@ -16,8 +17,8 @@ public struct MediaRow: View {
     }
 
     public var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: design.density.spaceMd) {
+            VStack(alignment: .leading, spacing: design.density.space2xs) {
                 Text(title)
                     .lineLimit(1)
                 if !subtitle.isEmpty {
@@ -40,7 +41,7 @@ public struct MediaRow: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, design.density.space2xs)
         .contentShape(Rectangle())
     }
 }

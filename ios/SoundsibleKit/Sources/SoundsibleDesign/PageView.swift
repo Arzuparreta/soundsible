@@ -10,6 +10,7 @@ public struct PageView<CardContent: View, HeaderActions: View, ImageContent: Vie
     private let content: (PageSection, Int, Bool) -> CardContent
     private let headerActions: (PageHeader) -> HeaderActions
     private let artwork: (MediaPath?) -> ImageContent
+    private let design = DesignAppearance()
 
     public init(
         page: Page,
@@ -26,13 +27,13 @@ public struct PageView<CardContent: View, HeaderActions: View, ImageContent: Vie
     }
 
     public var body: some View {
-        LazyVStack(alignment: .leading, spacing: 24) {
+        LazyVStack(alignment: .leading, spacing: design.density.spaceXl) {
             if let header = page.header {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: design.density.spaceSm) {
                     if let image = header.artwork {
                         artwork(image)
                             .frame(width: 128, height: 128)
-                            .clipShape(.rect(cornerRadius: 12))
+                            .clipShape(.rect(cornerRadius: DesignTokens.radiusMd))
                     }
                     Text(header.title).font(.title2.bold())
                     if let subtitle = header.subtitle {
@@ -45,7 +46,7 @@ public struct PageView<CardContent: View, HeaderActions: View, ImageContent: Vie
                 }
             }
             ForEach(page.sections.filter { !$0.cards.isEmpty }, id: \.id) { section in
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: design.density.spaceSm) {
                     if let title = section.title.map(message), !title.isEmpty {
                         Text(title).font(.headline).accessibilityAddTraits(.isHeader)
                     }
@@ -64,20 +65,20 @@ public struct PageView<CardContent: View, HeaderActions: View, ImageContent: Vie
         switch section.layout {
         case .rail:
             ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 12) {
+                LazyHStack(alignment: .top, spacing: design.density.spaceMd) {
                     ForEach(section.cards.indices, id: \.self) { index in
                         content(section, index, true).frame(width: 144)
                     }
                 }
             }
         case .grid, .gridRound:
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120))], alignment: .leading, spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120))], alignment: .leading, spacing: design.density.spaceMd) {
                 ForEach(section.cards.indices, id: \.self) { index in
                     content(section, index, true)
                 }
             }
         case .hero, .rows, .unknown:
-            LazyVStack(alignment: .leading, spacing: 12) {
+            LazyVStack(alignment: .leading, spacing: design.density.spaceMd) {
                 ForEach(section.cards.indices, id: \.self) { index in
                     content(section, index, false)
                 }

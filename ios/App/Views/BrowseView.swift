@@ -2,10 +2,7 @@ import SoundsibleCore
 import SoundsibleDesign
 import SwiftUI
 
-/// One screen for every node of the car tree.
-///
-/// The engine returns the same shape for the root, a playlist and a podcast, so
-/// one view renders all of them and navigation is just another item id.
+/// One collection screen, projected locally from the account's Sync document.
 struct BrowseView: View {
     let itemID: String?
     let title: String
@@ -34,13 +31,13 @@ struct BrowseView: View {
                 } icon: {
                     Image(systemName: "arrow.trianglehead.clockwise")
                 }
-            } else if let failure, items.isEmpty {
+            } else if let failure = failure ?? model.stationFailure, items.isEmpty {
                 ContentUnavailableView(
                     "Could not reach your Soundsible",
                     systemImage: "wifi.exclamationmark",
                     description: Text(failure)
                 )
-            } else if let failure {
+            } else if let failure = failure ?? model.stationFailure {
                 // The saved copy is on screen; say it is one, and why.
                 Label {
                     Text("Showing the last saved copy. \(failure)")
@@ -83,6 +80,9 @@ struct BrowseView: View {
                         }
                         Button(role: .destructive) {
                             offline.unpin(collectionID: itemID ?? "")
+                            if itemID?.hasPrefix("playlist:") == true, itemID != "playlist:\(title)" {
+                                offline.unpin(collectionID: "playlist:\(title)")
+                            }
                         } label: {
                             Label("Remove downloads", systemImage: "trash")
                         }
@@ -95,9 +95,9 @@ struct BrowseView: View {
         .overlay {
             if model.stationSession?.requiresUpdate == true {
                 EmptyView()
-            } else if isLoading, items.isEmpty, failure == nil {
+            } else if isLoading, items.isEmpty, failure == nil, model.stationFailure == nil {
                 ProgressView()
-            } else if !isLoading, items.isEmpty, failure == nil {
+            } else if !isLoading, items.isEmpty, failure == nil, model.stationFailure == nil {
                 emptyState
             }
         }
@@ -139,13 +139,15 @@ struct BrowseView: View {
             }
         } else {
             Button {
-                if itemID == "radio" {
-                    Task {
+                Task {
+                    if itemID == "radio" {
                         do { try await player.startRadio(from: item) }
                         catch { failure = error.localizedDescription }
+                    } else {
+                        do {
+                            try await player.playCollection(items, startingAt: index, from: resumePosition(for: item))
+                        } catch { failure = error.localizedDescription }
                     }
-                } else {
-                    player.play(items: items, startingAt: index, from: resumePosition(for: item))
                 }
             } label: {
                 MediaRow(
@@ -167,23 +169,23 @@ struct BrowseView: View {
         // The saved copy goes up at once, so the screen is usable before the
         // engine answers — and when it never does, which is the only way to
         // reach downloaded music without a connection.
-        if items.isEmpty, let saved = model.browseCache.load(itemID) {
-            items = saved.items
-            resumeState = saved.playbackState
-        }
-        guard model.stationSession?.requiresUpdate != true else { return }
-        do {
-            // `Optional.map` cannot carry an `await`, so the branch is explicit.
-            let response: CarItemsResponse
-            if let itemID {
-                response = try await model.client.items(itemID)
-            } else {
-                response = try await model.client.home()
+        if items.isEmpty {
+            if let cached = await model.collectionCache.cached(), itemID != "recently-played" {
+                items = cached.items(for: itemID).items
+            } else if let saved = model.browseCache.load(itemID) {
+                items = saved.items
+                resumeState = saved.playbackState
             }
+        }
+        guard case .compatible = model.stationSession, case let .paired(connection) = model.phase else { return }
+        do {
+            let collection = try await model.collectionCache.refresh(using: connection)
+            let resume = itemID == "recently-played" ? try await model.client.recentPlayback(using: connection) : nil
+            let response = collection.items(for: itemID, resume: resume)
             guard !Task.isCancelled else { return }
             items = response.items
             resumeState = response.playbackState
-            model.browseCache.save(response, for: itemID)
+            if itemID == "recently-played" { model.browseCache.save(response, for: itemID) }
         } catch {
             guard !Task.isCancelled else { return }
             failure = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

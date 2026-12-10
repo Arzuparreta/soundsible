@@ -100,7 +100,7 @@ struct ContentPageScreen: View {
         if value.actions.contains(.open) {
             if value.ref.hasPrefix("playlist:") {
                 NavigationLink {
-                    BrowseView(itemID: "playlist:\(value.title)", title: value.title)
+                    BrowseView(itemID: value.ref, title: value.title)
                 } label: {
                     cardLabel(value, large: large, round: section.layout == .gridRound)
                 }
@@ -142,16 +142,9 @@ struct ContentPageScreen: View {
     @ViewBuilder
     private func cardLabel(_ card: Card, large: Bool, round: Bool) -> some View {
         if large {
-            VStack(alignment: .leading, spacing: 6) {
+            MediaCard(title: card.title, subtitle: card.subtitle, round: round) {
                 PageArtwork(path: card.artwork)
-                    .aspectRatio(1, contentMode: .fit)
-                    .clipShape(.rect(cornerRadius: round ? 500 : 10))
-                Text(card.title).font(.subheadline.weight(.medium)).lineLimit(2)
-                if let subtitle = card.subtitle {
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             let item = card.playbackItem
             HStack(spacing: 12) {
@@ -257,10 +250,11 @@ private struct PageArtwork: View {
     let path: MediaPath?
     @Environment(PlayerModel.self) private var player
     @State private var image: UIImage?
+    private let design = DesignAppearance()
 
     var body: some View {
         Rectangle()
-            .fill(.quaternary)
+            .fill(design.palette.bgRaised.swiftUIColor)
             .overlay {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFill()

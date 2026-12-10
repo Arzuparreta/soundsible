@@ -4,13 +4,8 @@
 
 Native client code for your own Soundsible server.
 
-> **Never installed or run on a device.** Nobody has installed this iOS app
-> anywhere. Its runtime behaviour is entirely theoretical. CI produces an IPA
-> and automated tests cover parts of the code, but neither proves installation,
-> pairing, playback, background audio, offline listening or car integration.
-> The instructions and feature descriptions below describe the intended
-> behaviour of the code, not a verified user experience. First installation and
-> physical-device validation are still required.
+The development build has run on an iPhone 14. The first device run verified
+installation, pairing and playback. Physical CarPlay validation is still pending.
 
 The intended capabilities include background playback, downloading music from
 its server for disconnected listening, and native media metadata and controls.
@@ -219,7 +214,7 @@ has never been given the chance.
 
 | | Status |
 |---|---|
-| `ios-build.yml`, IPA generation | **Build only verified.** Produces a real IPA; installation and runtime have never been tested. |
+| `ios-build.yml`, IPA generation | **Verified.** Produces an IPA that was re-signed and installed during development. |
 | `scripts/altstore_source.py`, sideloading half | **Generation only verified.** Runs on releases and has tests; nobody has installed the app from its source. |
 | `scripts/altstore_source.py`, `--marketplace-id` half | Field names from documentation; has tests for its *shape*, but no client has ever installed from a source it produced. |
 | `scripts/altstore_pal_preflight.py` | **Verified.** Has tests and runs. It is a checklist for something unverified. |

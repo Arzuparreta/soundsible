@@ -2,6 +2,7 @@ import AVKit
 import MediaPlayer
 import SoundsibleContract
 import SoundsibleCore
+import SoundsibleDesign
 import SwiftUI
 
 /// The system output picker — AirPlay 2 speakers, the car, headphones.
@@ -38,6 +39,13 @@ struct NowPlayingView: View {
 
     @State private var scrubbing: Double?
     @State private var radioError: String?
+    @State private var artworkSeed: SRGBColor?
+    private let design = DesignAppearance()
+
+    private var accent: Color {
+        guard let artworkSeed else { return design.palette.accentInk.swiftUIColor }
+        return ArtworkAccent(seed: artworkSeed, canvas: design.palette.bgBase, isDark: design.isDark).accentInk.swiftUIColor
+    }
 
     var body: some View {
         VStack(spacing: 24) {
@@ -72,6 +80,7 @@ struct NowPlayingView: View {
                 Button { player.toggle() } label: {
                     Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                         .font(.system(size: 64))
+                        .foregroundStyle(accent)
                 }
                 Button { player.next() } label: {
                     Image(systemName: "forward.fill").font(.title)
@@ -128,6 +137,11 @@ struct NowPlayingView: View {
         }
         .padding(.bottom, 32)
         .presentationDragIndicator(.hidden)
+        .task(id: player.current?.artworkURL) {
+            artworkSeed = nil
+            let seed = await player.currentArtworkSeed()
+            if !Task.isCancelled { artworkSeed = seed }
+        }
         .alert("Could not start Radio", isPresented: Binding(
             get: { radioError != nil },
             set: { if !$0 { radioError = nil } }

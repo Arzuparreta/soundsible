@@ -72,6 +72,22 @@ public actor SoundsibleClient {
         try await get("/api/v1/pages/home")
     }
 
+    public func syncCollection(cursor: String?, using station: ServerConnection) async throws -> SyncDocument? {
+        var target = URLComponents()
+        target.path = "/api/v1/sync"
+        target.queryItems = cursor.map { [URLQueryItem(name: "cursor", value: $0)] }
+        guard let path = target.string else { throw SoundsibleError.transport("Could not build the sync URL.") }
+        let (data, response) = try await perform("GET", path, body: nil, using: station, acceptsNotModified: true)
+        if response.statusCode == 304 { return nil }
+        return try decode(SyncDocument.self, from: data)
+    }
+
+    public func recentPlayback(using station: ServerConnection) async throws -> RemotePlaybackState? {
+        let (data, response) = try await perform("GET", "/api/playback/state", body: nil, using: station)
+        if response.statusCode == 204 { return nil }
+        return try decode(RemotePlaybackState.self, from: data)
+    }
+
     public func searchPage(_ query: String) async throws -> Page {
         try await page(path: "/api/v1/pages/search", query: URLQueryItem(name: "q", value: query))
     }
@@ -117,47 +133,6 @@ public actor SoundsibleClient {
         return try decode(CommandResult.self, from: data)
     }
 
-    // MARK: - Browse
-
-    public func home() async throws -> CarItemsResponse {
-        try await get("/api/car/home")
-    }
-
-    /// Children of one browse node.
-    ///
-    /// The id can carry a slash (`playlist:Road Trip`), and the engine routes it
-    /// through a `<path:item_id>` converter, so it is percent-encoded here
-    /// against the path-allowed set rather than passed through raw.
-    ///
-    /// Collections are fetched page by page until every row has arrived. An
-    /// unpaged answer stops at 200 rows, so "All Tracks — 391 tracks" used to
-    /// list 200 of them. A node the engine does not page (`recently-played`),
-    /// or an engine too old to page it, answers without `total` and the first
-    /// answer is the whole node.
-    public func items(_ itemID: String) async throws -> CarItemsResponse {
-        let encoded = itemID.addingPercentEncoding(
-            withAllowedCharacters: .soundsiblePathSegment
-        ) ?? itemID
-        let path = "/api/car/items/\(encoded)"
-        let first: CarItemsResponse = try await get("\(path)?page=0&page_size=\(Self.pageSize)")
-        guard let total = first.total else { return first }
-
-        var items = first.items
-        var page = 1
-        while items.count < total {
-            let next: CarItemsResponse = try await get("\(path)?page=\(page)&page_size=\(Self.pageSize)")
-            // A collection that shrank while it was being read ends early
-            // rather than asking for empty pages forever.
-            guard !next.items.isEmpty else { break }
-            items.append(contentsOf: next.items)
-            page += 1
-        }
-        return first.replacingItems(items)
-    }
-
-    /// The engine's largest page (`MAX_CAR_ITEMS`).
-    static let pageSize = 200
-
     // MARK: - Presence and playback state
 
     @discardableResult
@@ -171,9 +146,9 @@ public actor SoundsibleClient {
     }
 
     @discardableResult
-    public func publishPlaybackState(_ state: RemotePlaybackState) async throws -> Bool {
-        _ = try await send("PUT", "/api/playback/state", body: try encoder.encode(state))
-        return true
+    public func publishPlaybackState(_ state: RemotePlaybackState, using station: ServerConnection? = nil) async throws -> PlaybackStateReceipt {
+        let (data, _) = try await perform("PUT", "/api/playback/state", body: try encoder.encode(state), using: station)
+        return try decode(PlaybackStateReceipt.self, from: data)
     }
 
     /// Confirm the stored credential is still good.
@@ -256,7 +231,8 @@ public actor SoundsibleClient {
         _ path: String,
         body: Data?,
         idempotencyKey: UUID? = nil,
-        using station: ServerConnection? = nil
+        using station: ServerConnection? = nil,
+        acceptsNotModified: Bool = false
     ) async throws -> (Data, HTTPURLResponse) {
         guard let connection = station ?? tokenStore.load() else {
             throw SoundsibleError.notConfigured
@@ -279,6 +255,7 @@ public actor SoundsibleClient {
         }
 
         let (data, response) = try await transport.send(request)
+        if acceptsNotModified, response.statusCode == 304 { return (data, response) }
         try Self.throwIfFailed(data: data, response: response, decoder: decoder)
         return (data, response)
     }
@@ -309,12 +286,4 @@ extension CharacterSet {
     static let soundsibleRefSegment = CharacterSet(
         charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:"
     )
-
-    /// Path characters the engine's `<path:item_id>` converter accepts, minus the
-    /// ones that would change which route matches.
-    static let soundsiblePathSegment: CharacterSet = {
-        var set = CharacterSet.urlPathAllowed
-        set.remove(charactersIn: "?#")
-        return set
-    }()
 }

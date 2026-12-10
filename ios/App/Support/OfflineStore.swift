@@ -76,7 +76,10 @@ final class OfflineStore {
         for item in missing {
             guard let trackID = item.trackID ?? (item.kind == "track" ? item.id : nil),
                   let path = item.streamURL,
-                  let url = connection.resolve(path)
+                  let url = MediaAccess.stationURL(
+                    for: path.hasPrefix(MediaAccess.prefix) ? path : MediaAccess.prefix + "item:" + (item.itemID ?? trackID),
+                    baseURL: connection.baseURL
+                  )
             else { continue }
             await download(
                 trackID: trackID,
