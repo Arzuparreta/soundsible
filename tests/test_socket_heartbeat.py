@@ -23,7 +23,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 _PROBE = (
-    "import json, shared.api as api; from shared import realtime; "
+    "import json, shared.api as api; from shared.presence import realtime; "
     "eio = realtime.socketio.server.eio; "
     "print(json.dumps([api.SOCKET_PING_INTERVAL, api.SOCKET_PING_TIMEOUT, eio.ping_interval, eio.ping_timeout]))"
 )

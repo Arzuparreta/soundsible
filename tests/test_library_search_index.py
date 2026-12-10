@@ -515,9 +515,9 @@ def test_catalog_search_route_serves_the_same_library_rows(library, monkeypatch)
 
 
 # Update only together with INDEX_FORMAT, after re-checking the proof below.
-# Re-pinned when `_score_folded` moved to shared/main/catalog/search.py as `score_folded`;
-# only its name and the names it calls changed, so INDEX_FORMAT stays.
-_PINNED = (1, "cf58b6bfed2ea9f65a9e619b5ce61d1c19774e34c31a9b2f2103b4394542cef2")
+# Re-pinned after the context move changed the search module path in a
+# docstring. Matching and stored values are unchanged.
+_PINNED = (1, "1f6b5d109faf3579763c2a3647d64b492fc06cf6836a904c7f9776ce3c3c675b")
 
 
 def test_matching_semantics_are_pinned_to_the_index_format():

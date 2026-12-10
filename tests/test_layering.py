@@ -200,6 +200,17 @@ PAGE_MODEL = "shared.pages"
 #: Who may import either: transport, and the product registration that installs them.
 PAGE_CALLERS = ("shared/api/", "shared/main/routes/", "shared/classic/routes/")
 PAGE_REGISTRARS = {"shared/main/__init__.py", "shared/classic/__init__.py"}
+BASE_CONTEXTS = ("shared.identity", "shared.presence", "shared.media", "shared.acquisition", "shared.collection")
+PRODUCT_CONTEXTS = ("shared.main.catalog", "shared.main.listening", "shared.main.podcasts",
+                    "shared.main.live", "shared.main.collection")
+# These adapters keep transport-specific code at the edge of their context.
+CONTEXT_ADAPTERS = {
+    "shared.identity.hardening": ("flask",),
+    "shared.identity.security": ("flask",),
+    "shared.presence.realtime": ("flask_socketio",),
+    "shared.main.collection.library_serialization": ("flask",),
+    "shared.main.collection.library_incremental": ("flask",),
+}
 
 
 def _in(module, packages):
@@ -230,6 +241,24 @@ def test_pages_import_services_and_only_transport_imports_pages():
     for path in _sources():
         rel = path.relative_to(ROOT).as_posix()
         offenders += _page_layer_imports(rel, path.read_text(encoding="utf-8"))
+    assert offenders == []
+
+
+def test_context_packages_keep_base_services_independent_of_products_and_transport():
+    offenders = []
+    for path in _sources():
+        rel = path.relative_to(ROOT).as_posix()
+        owner = rel[:-3].replace("/", ".")
+        if not _in(owner, BASE_CONTEXTS + PRODUCT_CONTEXTS):
+            continue
+        for line, module, name, _ in _imports(rel, ast.parse(path.read_text(encoding="utf-8"))):
+            full = f"{module}.{name}" if name else module
+            forbidden = ("flask", "flask_socketio", "shared.api", "shared.main.routes", "shared.classic.routes")
+            forbidden = tuple(package for package in forbidden if package not in CONTEXT_ADAPTERS.get(owner, ()))
+            if _in(owner, BASE_CONTEXTS):
+                forbidden += ("shared.main", "shared.classic")
+            if _in(module, forbidden) or _in(full, forbidden):
+                offenders.append(f"{rel}:{line} imports {full}")
     assert offenders == []
 
 

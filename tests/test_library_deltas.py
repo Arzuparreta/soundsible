@@ -181,7 +181,7 @@ def test_history_is_available_in_a_fresh_process():
     code = '''
 import json, sys
 from pathlib import Path
-from shared.main import library_deltas as history
+from shared.main.collection import library_deltas as history
 history.get_cache_dir = lambda: Path(sys.argv[1])
 payload = json.loads(sys.stdin.read())
 payload['tracks'][0]['title'] = 'New process'

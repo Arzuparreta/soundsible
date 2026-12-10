@@ -170,7 +170,7 @@ def test_a_slow_whole_library_save_does_not_stall_the_loop(tmp_path):
         patch_process()
         import gevent
         from gevent import monkey
-        from shared import library_search
+        from shared.collection import library_search
         from shared.database import DatabaseManager
         from shared.collection.models import LibraryMetadata, Track
         blocking_sleep = monkey.get_original("time", "sleep")

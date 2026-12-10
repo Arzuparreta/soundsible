@@ -497,7 +497,7 @@ from flask import Flask
 from shared.database import DatabaseManager
 from shared.collection.models import LibraryMetadata
 from shared.main.routes import library
-from shared.main import library_deltas
+from shared.main.collection import library_deltas
 from shared.media.artwork import ArtworkStore
 import shared.media.artwork as artwork
 import shared.media.loudness.store as loudness

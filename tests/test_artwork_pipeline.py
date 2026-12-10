@@ -488,7 +488,7 @@ def test_http_transport_stops_blocked_dns_and_leaves_no_reader(tmp_path, monkeyp
 time.sleep({startup_delay!r})
 from pathlib import Path
 # Load the HTTP dependencies during warm-up, before the short DNS budget.
-from shared import artwork_http, artwork_sources
+from shared.media import artwork_http, artwork_sources
 from PIL import Image
 def blocked(*a,**k):
  Path({str(marker)!r}).touch();time.sleep(30)
@@ -634,7 +634,7 @@ def test_http_transport_parent_death_preserves_writer_until_watchdog_exit(tmp_pa
     root, marker = tmp_path / 'staging', tmp_path / 'writer-pid'
     child_code = f'''import os,time
 from pathlib import Path
-from shared import artwork_http
+from shared.media import artwork_http
 def blocked(url,target,video_id=None):
  Path(target).write_bytes(b'partial');Path({str(marker)!r}).write_text(str(os.getpid()));time.sleep(20)
 artwork_http.fetch=blocked
@@ -711,7 +711,7 @@ def test_real_http_trickle_respects_absolute_image_budget(tmp_path, monkeypatch,
     # The production allowlist remains strict in both processes. Only this
     # explicit child command substitutes a loopback provider for the test.
     monkeypatch.setattr(http_worker, 'command', [sys.executable, '-c',
-        'from shared import artwork_sources as s;s.safe_image_url=lambda *a,**k: True;'
+        'from shared.media import artwork_sources as s;s.safe_image_url=lambda *a,**k: True;'
         'from shared.media.artwork_worker import main;main()'])
     monkeypatch.setenv('HTTP_PROXY', 'http://127.0.0.1:9')
     try:

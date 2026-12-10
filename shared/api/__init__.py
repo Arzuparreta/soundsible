@@ -37,7 +37,7 @@ from shared.ensure_ui_dist import ensure_ui_dist
 from shared.web_apps import PLAYER_PATH, WebApp, load_web_apps
 from shared.ui_assets import serve_ui_asset
 from shared.version import resolve_version
-from shared.presence.playback_state import (
+from shared.presence.playback_state import (  # noqa: F401  # aliases re-exported to blueprints
     get_state as get_playback_state,
     put_state as put_playback_state,
     get_scope_from_request,
