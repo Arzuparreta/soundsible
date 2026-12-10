@@ -19,7 +19,7 @@ from shared.identity.hardening import rate_limit
 from shared.main.listening.discovery_intelligence import build_podcast_recommendations, load_discovery_settings
 
 from .discovery_bp import discovery_bp
-from .discovery_common import (
+from shared.main.listening.discovery_common import (
     _APPLE_PODCAST_TOP,
     _HTTP_HEADERS_ITUNES,
     _HTTP_HEADERS_RSS,

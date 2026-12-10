@@ -124,7 +124,7 @@ def test_country_only_patch_does_not_invalidate_music_recommendations(client):
 def test_apple_thumbnails_are_asked_for_at_600_pixels():
     # The top charts only carry `artworkUrl100`; a show followed from one used
     # to keep a 100x100 cover.
-    from shared.main.routes.discovery_common import _apple_artwork
+    from shared.main.listening.discovery_common import _apple_artwork
 
     thumb = "https://is1-ssl.mzstatic.com/image/thumb/Podcasts115/v4/a/b.jpg/100x100bb.png"
     assert _apple_artwork({"artworkUrl100": thumb}) == thumb.replace("100x100bb", "600x600bb")

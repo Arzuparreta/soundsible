@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from flask import Flask
 
-from shared.main.routes import discovery_feed as route
+from shared.main.listening import discovery_feed as route
 from shared.database import instance_db, user_db
 from shared.main.listening.discovery_browse import build_browse_sections
 from shared.main.listening.discovery_graph_store import impression_fatigue_multiplier
@@ -170,7 +170,9 @@ def test_feed_refresh_rotates_recommended_artists_and_tracks_via_impressions_whi
     monkeypatch.setattr(route, "_DISCOVERY_FEED_EXECUTOR", _SyncExecutor())
 
     app = Flask(__name__)
-    app.register_blueprint(route.discovery_bp)
+    from shared.main.routes.discovery import discovery_bp
+
+    app.register_blueprint(discovery_bp)
     client = app.test_client()
 
     # Cold popular feeds must never record impressions.

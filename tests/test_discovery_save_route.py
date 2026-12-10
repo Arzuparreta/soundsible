@@ -37,7 +37,7 @@ import shared.main.routes.discovery as _disc_routes
 import shared.main.routes.auto_mode as _auto_mode
 from shared import deezer_catalog
 from shared.main.dj.contracts import analysis_summary
-import shared.main.routes.discovery_feed as _disc_feed
+import shared.main.listening.discovery_feed as _disc_feed
 discovery_bp = _disc_routes.discovery_bp
 
 import json

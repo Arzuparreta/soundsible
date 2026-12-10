@@ -84,11 +84,9 @@ def _remote_image(url):
 
 
 def _music_plan(data):
-    # The plan needs the discovery feed and seed graph, which still live in
-    # route modules (docs/internal/platform/HANDOFF.md, implementation decisions).
-    from shared.main.routes.auto_mode import _build_music_plan
+    from shared.main.listening.music_plan import station_plan
 
-    return _build_music_plan(data, resolved_exclusions=True)
+    return station_plan(data, resolved_exclusions=True)
 
 
 def _sync_cursor():

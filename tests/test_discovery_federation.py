@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from flask import Flask
 import requests
 
-from shared.main.routes import discovery_feed as route
+from shared.main.listening import discovery_feed as route
 from shared.database import instance_db
 from shared.main.listening.discovery_federation import clear_federation_cache, sync_federated_signals
 from shared.main.listening.discovery_intelligence import save_discovery_settings
@@ -235,7 +235,9 @@ def test_listenbrainz_cf_and_fresh_releases_boost_consensus_feed_with_memo_and_i
     monkeypatch.setattr(route, "_DISCOVERY_FEED_EXECUTOR", _SyncExecutor())
 
     app = Flask(__name__)
-    app.register_blueprint(route.discovery_bp)
+    from shared.main.routes.discovery import discovery_bp
+
+    app.register_blueprint(discovery_bp)
     client = app.test_client()
     resp = client.get("/api/discovery/music/feed?limit=6")
     assert resp.status_code == 200

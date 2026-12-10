@@ -9,8 +9,8 @@ from flask import Flask
 import pytest
 
 from shared.main.routes import discovery as discovery_routes
-from shared.main.routes import discovery_common
-from shared.main.routes import discovery_feed
+from shared.main.listening import discovery_common
+from shared.main.listening import discovery_feed
 from shared.main.routes.library import library_bp
 from shared.api.routes.scrobble import scrobble_bp
 from shared.main.listening.discovery_intelligence import load_listening_event_rollups

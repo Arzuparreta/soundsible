@@ -85,8 +85,8 @@ def _expand_seed(video_id: str, user_id: str | None) -> None:
         return
     users = list(dict.fromkeys([*refresh_users, user_id]))
     try:
-        from shared.main.routes.discovery_common import _invalidate_personalized_cache_for_user
-        from shared.main.routes.discovery_feed import _schedule_discovery_feed_refresh
+        from shared.main.listening.discovery_common import _invalidate_personalized_cache_for_user
+        from shared.main.listening.discovery_feed import _schedule_discovery_feed_refresh
 
         for uid in users:
             for cache_key, feed_limit in _invalidate_personalized_cache_for_user(uid):

@@ -25,6 +25,16 @@ from shared.main.listening import music_candidates
 
 logger = logging.getLogger(__name__)
 
+
+def station_plan(data: dict, *, resolved_exclusions: bool = False) -> tuple[dict, int]:
+    """Use the station's discovery and seed services for both API majors."""
+    from shared.main.listening.discovery_feed import _build_discovery_feed_body
+    from shared.main.listening.discovery_graph import _resolve_seed_yt_id
+
+    return build_music_plan(data, feed_body=_build_discovery_feed_body, resolve_seed_youtube_id=_resolve_seed_yt_id,
+                            resolved_exclusions=resolved_exclusions)
+
+
 def build_music_plan(data: dict, *, feed_body, resolve_seed_youtube_id, resolved_exclusions: bool = False) -> tuple[dict, int]:
     """Build one generated queue payload without binding it to a Flask route."""
     from shared.identity.user_context import current_user_id
