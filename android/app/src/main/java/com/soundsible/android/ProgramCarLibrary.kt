@@ -253,7 +253,7 @@ internal class ProgramCarLibrary(private val connection: EngineConnection, priva
         }
         val items = ProgramQueue.items(connection, decoded).zip(selected) { item, row ->
             val ref = row.optString("media_ref")
-            if (!Regex("item:[A-Za-z0-9._~-]+").matches(ref)) return@zip item
+            if (!Regex("(?:item|file):[A-Za-z0-9._~-]{1,2048}").matches(ref)) return@zip item
             val current = checkNotNull(item.localConfiguration).uri
             val url = Uri.parse(connection.origin + "/api/v1/media/" + ref).buildUpon()
             for (name in current.queryParameterNames) url.appendQueryParameter(name, current.getQueryParameter(name))

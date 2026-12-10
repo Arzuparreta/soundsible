@@ -11,6 +11,7 @@ import java.util.Locale
 internal class CarCollection(private val document: SyncDocument) {
     private val byRef = document.items.mapNotNull { song -> song.ref?.let { it to song } }.toMap()
     private val byItem = document.items.associateBy { it.itemId ?: it.id }
+    private val bySource = document.items.associateBy { it.id }
     private val byFile = document.files.associateBy { it.id }
     private val songs = document.items.filter { it.inLibrary != false }
 
@@ -30,14 +31,16 @@ internal class CarCollection(private val document: SyncDocument) {
         .firstOrNull { it.id == "recently_added" }?.cards.orEmpty()
         .mapNotNull { byRef[it.ref]?.let(::row) }
 
-    fun resume(trackID: String): List<JSONObject> = listOfNotNull((byFile[trackID] ?: byItem[trackID])?.let(::row))
+    fun resume(trackID: String, itemID: String?): List<JSONObject> = listOfNotNull(
+        byFile[trackID]?.let(::fileRow) ?: (byItem[itemID] ?: byItem[trackID] ?: bySource[trackID])?.let(::row)
+    )
 
     fun search(query: String): List<JSONObject> {
         val terms = query.lowercase(Locale.ROOT).split(Regex("\\s+"))
         return document.files.sortedByDescending { it.addedAt }.asSequence().filter { song ->
             val text = listOf(song.title, song.artist, song.album.orEmpty()).joinToString(" ").lowercase(Locale.ROOT)
             terms.all { it in text }
-        }.take(200).map(::row).toList()
+        }.take(200).map(::fileRow).toList()
     }
 
     fun children(parent: String): List<JSONObject>? = when {
@@ -52,12 +55,13 @@ internal class CarCollection(private val document: SyncDocument) {
         }
         parent == "radio" -> songs.filter { it.source != "preview" && it.mediaKind != "podcast_episode" }
             .map { row(it).put("kind", "radio_seed") }
-        parent.startsWith("playlist:") -> document.playlists.firstOrNull { it.ref == parent }
-            ?.items?.mapNotNull { byRef[it]?.let(::row) }
+        parent.startsWith("playlist:") -> document.playlists.firstOrNull { it.ref == parent }?.let { list ->
+            list.itemIds?.mapNotNull { byItem[it]?.let(::row) } ?: list.items.mapNotNull { byRef[it]?.let(::row) }
+        }
         parent.startsWith("podcast:") -> {
             val id = parent.removePrefix("podcast:")
             val episodes = document.files.filter { it.mediaKind == "podcast_episode" && it.podcastFeedId == id }
-            if (episodes.isNotEmpty() || document.shows.any { it.id == id }) episodes.map(::row) else null
+            if (episodes.isNotEmpty() || document.shows.any { it.id == id }) episodes.map(::fileRow) else null
         }
         else -> null
     }
@@ -77,7 +81,9 @@ internal class CarCollection(private val document: SyncDocument) {
         .put("podcast_episode_guid", song.podcastEpisodeGuid)
         .put("is_browsable", false)
         .put("is_playable", song.unavailable != true)
-        .put("media_ref", song.ref ?: song.itemId?.let { "item:$it" })
+        .put("media_ref", song.ref)
+
+    private fun fileRow(song: CollectionSong): JSONObject = row(song).put("media_ref", song.fileRef)
 
     private fun folder(id: String, title: String): JSONObject = JSONObject()
         .put("id", id).put("title", title).put("is_browsable", true).put("is_playable", false)

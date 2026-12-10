@@ -420,10 +420,18 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
       if (document.visibilityState !== 'visible') return;
       if (offlineState()?.items.some(item => item.state === 'queued' || item.state === 'downloading')) void refreshOffline();
     }, 1000);
+    // A terminal frame can be missed while a socket reconnects. Reconcile
+    // active server jobs early enough that a failed episode offers Retry again.
+    const downloadsPoll = setInterval(() => {
+      if (user() && document.visibilityState === 'visible' &&
+          sharedState.downloads.queue.some(item => item.status === 'pending' || item.status === 'downloading')) {
+        void sharedActions.loadDownloads();
+      }
+    }, 5000);
     const interval = setInterval(() => {
       if (!user() || document.visibilityState !== 'visible') return;
       void sync();
-      if (!eventsOnline() || sharedState.downloads.queue.some(item => item.status === 'pending' || item.status === 'downloading')) void sharedActions.loadDownloads();
+      if (!eventsOnline()) void sharedActions.loadDownloads();
     }, 30000);
     const resume = () => {
       if (document.visibilityState !== 'visible') return;
@@ -431,7 +439,7 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
       void refreshOffline();
     };
     document.addEventListener('visibilitychange', resume);
-    onCleanup(() => { disposed = true; void offlineListener?.remove(); clearInterval(interval); clearInterval(activePoll); document.removeEventListener('visibilitychange', resume); reset(false); runtime.unbind(); remoteRuntime.unbind(); setUnauthorizedHandler(null); });
+    onCleanup(() => { disposed = true; void offlineListener?.remove(); clearInterval(interval); clearInterval(activePoll); clearInterval(downloadsPoll); document.removeEventListener('visibilitychange', resume); reset(false); runtime.unbind(); remoteRuntime.unbind(); setUnauthorizedHandler(null); });
   });
   function LivePage() {
     const current = epoch;

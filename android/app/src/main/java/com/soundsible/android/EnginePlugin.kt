@@ -165,6 +165,7 @@ class EnginePlugin : Plugin() {
                             for (key in listOf("duration_sec", "progress_percent", "total_bytes")) {
                                 (payload.opt(key) as? Number)?.let { data.put(key, it) }
                             }
+                            payload.optJSONArray("identity_keys")?.let { data.put("identity_keys", it) }
                             if (payload.has("progress_percent") && payload.isNull("progress_percent")) {
                                 data.put("progress_percent", org.json.JSONObject.NULL)
                             }

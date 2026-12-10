@@ -72,10 +72,8 @@ class MainActivity : BridgeActivity() {
                 if (uri.host == "localhost" && uri.path?.startsWith("/__engine/") == true) {
                     return try {
                         val parts = uri.pathSegments
-                        // Library covers, and podcast artwork the engine fetches for the page.
-                        require(parts.size >= 5 && parts[2] == "api" && (
-                            parts.size >= 6 && parts[3] == "static" && parts[4] == "cover" ||
-                            parts.size == 5 && parts[3] == "podcasts" && parts[4] == "artwork"))
+                        require(uri.scheme == "https" && uri.port == -1 && request.method == "GET")
+                        require(StationArtwork.isAllowed(parts.drop(2)))
                         val resourceEpoch = parts[1].toLong()
                         val path = uri.encodedPath!!.substringAfter("/__engine/$resourceEpoch") + (uri.encodedQuery?.let { "?$it" } ?: "")
                         connection.readResource(path, resourceEpoch) {

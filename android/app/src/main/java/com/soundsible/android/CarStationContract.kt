@@ -1,12 +1,14 @@
 package com.soundsible.android
 
 import android.net.Uri
+import androidx.media3.common.util.UnstableApi
 import com.soundsible.android.contract.Page
 import com.soundsible.android.contract.SessionResponse
 import com.soundsible.android.contract.SyncDocument
 import org.json.JSONObject
 
 /** The browse worker owns these values. A station change discards them as a unit. */
+@UnstableApi
 internal class CarStationContract(private val connection: EngineConnection) {
     data class Answer(val code: Int, val json: JSONObject? = null)
 
@@ -62,7 +64,8 @@ internal class CarStationContract(private val connection: EngineConnection) {
             parent == "recently-played" -> {
                 val answer = read("/api/playback/state", requestID)
                 if (answer.code !in listOf(200, 204)) return answer
-                library.resume(answer.json?.optString("track_id").orEmpty())
+                library.resume(answer.json?.optString("track_id").orEmpty(),
+                    answer.json?.optJSONObject("track")?.optString("item_id"))
             }
             parent.startsWith(ProgramCarLibrary.SEARCH) -> library.search(parent.removePrefix(ProgramCarLibrary.SEARCH))
             else -> library.children(parent) ?: return Answer(404)
@@ -73,9 +76,7 @@ internal class CarStationContract(private val connection: EngineConnection) {
     }
 
     private fun read(path: String, requestID: String, maxBytes: Long = 262144): Answer {
-        val headers = if (path == "/api/session" || path.startsWith("/api/v1/")) {
-            mapOf("X-Soundsible-Contract" to "1")
-        } else emptyMap()
+        val headers = mapOf("X-Soundsible-Contract" to "1")
         return connection.execute(path, "GET", null, headers, epoch, requestID, 10000).use { response ->
             if (response.code != 200) return@use Answer(response.code)
             val read = response.peekBody(maxBytes + 1).bytes()
