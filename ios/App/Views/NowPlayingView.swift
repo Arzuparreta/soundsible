@@ -39,22 +39,55 @@ struct NowPlayingView: View {
 
     @State private var scrubbing: Double?
     @State private var radioError: String?
-    @State private var artworkSeed: SRGBColor?
+    @State private var artworkSeed: (path: String, color: SRGBColor)?
     private let design = DesignAppearance()
 
     private var accent: Color {
-        guard let artworkSeed else { return design.palette.accentInk.swiftUIColor }
-        return ArtworkAccent(seed: artworkSeed, canvas: design.palette.bgBase, isDark: design.isDark).accentInk.swiftUIColor
+        guard let artworkSeed, artworkSeed.path == player.current?.artworkURL else { return design.palette.accentInk.swiftUIColor }
+        return ArtworkAccent(seed: artworkSeed.color, canvas: design.palette.bgBase, isDark: design.isDark).accentInk.swiftUIColor
     }
 
     var body: some View {
-        VStack(spacing: 24) {
-            Capsule()
-                .fill(.secondary.opacity(0.4))
-                .frame(width: 40, height: 5)
-                .padding(.top, 8)
+        GeometryReader { geometry in
+            let artworkSize = min(360, max(0, geometry.size.width - 64), max(144, geometry.size.height * 0.43))
+            ScrollView {
+                playerContent(artworkSize: artworkSize)
+                    .frame(maxWidth: 560)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: geometry.size.height)
+            }
+        }
+        .presentationDragIndicator(.visible)
+        .task(id: player.current?.artworkURL) {
+            guard let path = player.current?.artworkURL,
+                  let seed = await player.currentArtworkSeed(), !Task.isCancelled else { return }
+            artworkSeed = (path, seed)
+        }
+        .alert("Could not start Radio", isPresented: Binding(
+            get: { radioError != nil },
+            set: { if !$0 { radioError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(radioError ?? "")
+        }
+    }
 
-            Spacer(minLength: 0)
+    private func playerContent(artworkSize: CGFloat) -> some View {
+        VStack(spacing: 20) {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.down")
+                    .font(.headline)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close Now Playing")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+
+            MediaArtwork(path: player.current?.artworkURL)
+                .frame(width: artworkSize, height: artworkSize)
+                .clipShape(.rect(cornerRadius: DesignTokens.radiusMd))
 
             VStack(spacing: 6) {
                 Text(player.current?.title ?? "Nothing playing")
@@ -77,14 +110,18 @@ struct NowPlayingView: View {
                 Button { player.previous() } label: {
                     Image(systemName: "backward.fill").font(.title)
                 }
+                .accessibilityLabel("Previous Track")
                 Button { player.toggle() } label: {
                     Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                         .font(.system(size: 64))
                         .foregroundStyle(accent)
                 }
+                .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
                 Button { player.next() } label: {
                     Image(systemName: "forward.fill").font(.title)
                 }
+                .accessibilityLabel("Next Track")
+                .disabled(player.queue.upNext == nil)
             }
             .buttonStyle(.plain)
 
@@ -133,23 +170,8 @@ struct NowPlayingView: View {
                 .frame(height: 32)
                 .padding(.horizontal, 32)
 
-            Spacer(minLength: 0)
         }
-        .padding(.bottom, 32)
-        .presentationDragIndicator(.hidden)
-        .task(id: player.current?.artworkURL) {
-            artworkSeed = nil
-            let seed = await player.currentArtworkSeed()
-            if !Task.isCancelled { artworkSeed = seed }
-        }
-        .alert("Could not start Radio", isPresented: Binding(
-            get: { radioError != nil },
-            set: { if !$0 { radioError = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(radioError ?? "")
-        }
+        .padding(.vertical, 16)
     }
 
     private var scrubber: some View {

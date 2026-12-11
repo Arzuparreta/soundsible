@@ -10,7 +10,22 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(PlayerModel.self) private var player
     @State private var showNowPlaying = false
-    @State private var selection = Destination.library
+    @State private var selection: Destination?
+
+    private var hasHome: Bool {
+        if case .compatible = model.stationSession { return true }
+        return false
+    }
+
+    private var selectedTab: Binding<Destination> {
+        Binding {
+            if let selection, (selection != .home || hasHome),
+               (selection != .search || model.capabilities.contains(.search)) {
+                return selection
+            }
+            return hasHome ? .home : .library
+        } set: { selection = $0 }
+    }
 
     var body: some View {
         switch model.phase {
@@ -21,33 +36,47 @@ struct RootView: View {
             PairingView()
 
         case let .paired(connection):
-            TabView(selection: $selection) {
-                if case .compatible = model.stationSession {
-                    Tab(StationMessages.shell("nav.home"), systemImage: "house", value: .home) {
-                        contentTab(.home)
-                    }
+            tabs(connection: connection)
+                .sheet(isPresented: $showNowPlaying) { NowPlayingView() }
+                .onChange(of: player.current == nil) { _, isIdle in
+                    if isIdle { showNowPlaying = false }
                 }
-                Tab(StationMessages.shell("nav.library"), systemImage: "music.note.list", value: .library) {
-                    NavigationStack {
-                        BrowseView(itemID: nil, title: connection.label)
-                    }
+        }
+    }
+
+    @ViewBuilder
+    private func tabs(connection: ServerConnection) -> some View {
+        if #available(iOS 26.1, *) {
+            tabView(connection: connection)
+                .tabViewBottomAccessory(isEnabled: player.current != nil) { miniPlayer }
+        } else {
+            tabView(connection: connection)
+                .tabViewBottomAccessory {
+                    if player.current != nil { miniPlayer }
                 }
-                if model.capabilities.contains(.search) {
-                    Tab("Search", systemImage: "magnifyingglass", value: .search) {
-                        contentTab(.search)
-                    }
+        }
+    }
+
+    private var miniPlayer: some View {
+        MiniPlayerBar { showNowPlaying = true }
+    }
+
+    private func tabView(connection: ServerConnection) -> some View {
+        TabView(selection: selectedTab) {
+            if hasHome {
+                Tab(StationMessages.shell("nav.home"), systemImage: "house", value: .home) {
+                    contentTab(.home)
                 }
             }
-            .tabViewBottomAccessory {
-                if player.current != nil {
-                    MiniPlayerBar { showNowPlaying = true }
+            Tab(StationMessages.shell("nav.library"), systemImage: "music.note.list", value: .library) {
+                NavigationStack {
+                    BrowseView(itemID: nil, title: connection.label)
                 }
             }
-            .sheet(isPresented: $showNowPlaying) {
-                NowPlayingView()
-            }
-            .onChange(of: model.stationSession) { _, session in
-                if session?.requiresUpdate != false { selection = .library }
+            if model.capabilities.contains(.search) {
+                Tab("Search", systemImage: "magnifyingglass", value: .search) {
+                    contentTab(.search)
+                }
             }
         }
     }
@@ -69,23 +98,26 @@ struct MiniPlayerBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(player.current?.title ?? "")
-                    .font(.subheadline.weight(.medium))
-                    .lineLimit(1)
-                if let error = player.playbackError {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .lineLimit(1)
-                } else {
-                    Text(player.current?.artist ?? "")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+            Button(action: onTap) {
+                HStack(spacing: 10) {
+                    MediaArtwork(path: player.current?.artworkURL)
+                        .frame(width: 32, height: 32)
+                        .clipShape(.rect(cornerRadius: 6))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(player.current?.title ?? "")
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                        Text(player.playbackError ?? player.current?.artist ?? "")
+                            .font(.caption)
+                            .foregroundStyle(player.playbackError == nil ? Color.secondary : .red)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
                 }
+                .contentShape(Rectangle())
             }
-            Spacer(minLength: 0)
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens Now Playing")
 
             Button {
                 player.toggle()
@@ -94,6 +126,7 @@ struct MiniPlayerBar: View {
                     .font(.title3)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
 
             Button {
                 player.next()
@@ -101,10 +134,10 @@ struct MiniPlayerBar: View {
                 Image(systemName: "forward.fill").font(.title3)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Next Track")
+            .disabled(player.queue.upNext == nil)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onTap)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
     }
 }

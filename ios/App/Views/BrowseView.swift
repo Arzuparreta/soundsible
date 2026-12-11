@@ -19,33 +19,7 @@ struct BrowseView: View {
 
     var body: some View {
         List {
-            if model.stationSession?.requiresUpdate == true {
-                Label {
-                    switch model.stationSession {
-                    case .updateApp:
-                        Text("Update the Soundsible app to connect to this station.")
-                    default:
-                        Text("Update Soundsible on the server to connect from this app.")
-                    }
-                } icon: {
-                    Image(systemName: "arrow.trianglehead.clockwise")
-                }
-            } else if let failure = failure ?? model.stationFailure, items.isEmpty {
-                ContentUnavailableView(
-                    "Could not reach your Soundsible",
-                    systemImage: "wifi.exclamationmark",
-                    description: Text(failure)
-                )
-            } else if let failure = failure ?? model.stationFailure {
-                // The saved copy is on screen; say it is one, and why.
-                Label {
-                    Text("Showing the last saved copy. \(failure)")
-                } icon: {
-                    Image(systemName: "wifi.exclamationmark")
-                }
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            }
+            collectionStatus
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 row(for: item, at: index)
             }
@@ -53,42 +27,7 @@ struct BrowseView: View {
         .listStyle(.plain)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(itemID == nil ? .large : .inline)
-        .toolbar {
-            if itemID == nil {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        SettingsView()
-                    } label: {
-                        Image(systemName: "gearshape")
-                    }
-                }
-            } else if offline.isDownloading(itemID) {
-                ToolbarItem(placement: .topBarTrailing) {
-                    ProgressView()
-                        .accessibilityLabel("Downloading")
-                }
-            } else if !playableItems.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            pinForOffline()
-                        } label: {
-                            Label("Make available offline", systemImage: "arrow.down.circle")
-                        }
-                        Button(role: .destructive) {
-                            offline.unpin(collectionID: itemID ?? "")
-                            if model.useLegacyBrowseCache, itemID?.hasPrefix("playlist:") == true {
-                                offline.unpin(collectionID: SyncCollection.legacyPlaylistID(name: title))
-                            }
-                        } label: {
-                            Label("Remove downloads", systemImage: "trash")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                }
-            }
-        }
+        .toolbar { collectionToolbar }
         .overlay {
             if model.stationSession?.requiresUpdate == true {
                 EmptyView()
@@ -105,13 +44,90 @@ struct BrowseView: View {
         .task(id: model.stationSession) { await load() }
     }
 
+    @ViewBuilder
+    private var collectionStatus: some View {
+        if model.stationSession?.requiresUpdate == true {
+            Label {
+                switch model.stationSession {
+                case .updateApp:
+                    Text("Update the Soundsible app to connect to this station.")
+                default:
+                    Text("Update Soundsible on the server to connect from this app.")
+                }
+            } icon: {
+                Image(systemName: "arrow.trianglehead.clockwise")
+            }
+        } else if let failure = failure ?? model.stationFailure, items.isEmpty {
+            ContentUnavailableView(
+                "Could not reach your Soundsible",
+                systemImage: "wifi.exclamationmark",
+                description: Text(failure)
+            )
+        } else if let failure = failure ?? model.stationFailure {
+            // The saved copy is on screen; say it is one, and why.
+            Label {
+                Text("Showing the last saved copy. \(failure)")
+            } icon: {
+                Image(systemName: "wifi.exclamationmark")
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private var collectionToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            collectionToolbarControl
+        }
+    }
+
+    @ViewBuilder
+    private var collectionToolbarControl: some View {
+        if itemID == nil {
+            NavigationLink {
+                SettingsView()
+            } label: {
+                Image(systemName: "gearshape")
+            }
+        } else if itemID == "podcasts" {
+            NavigationLink {
+                BrowseView(itemID: "station-podcasts", title: String(localized: "Station downloads"))
+            } label: {
+                Label("Station downloads", systemImage: "arrow.down.circle")
+            }
+        } else if offline.isDownloading(itemID) {
+            ProgressView().accessibilityLabel("Downloading")
+        } else if !playableItems.isEmpty {
+            offlineMenu
+        }
+    }
+
+    private var offlineMenu: some View {
+        Menu {
+            Button(action: pinForOffline) {
+                Label("Make available offline", systemImage: "arrow.down.circle")
+            }
+            Button(role: .destructive, action: removeDownloads) {
+                Label("Remove downloads", systemImage: "trash")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+    }
+
+    private func removeDownloads() {
+        guard let itemID else { return }
+        offline.unpin(collectionID: itemID)
+        if model.useLegacyBrowseCache, itemID.hasPrefix("playlist:") {
+            offline.unpin(collectionID: SyncCollection.legacyPlaylistID(name: title))
+        }
+    }
+
     /// A node with nothing in it says so, instead of a blank screen that reads
     /// as still loading or broken.
     @ViewBuilder
     private var emptyState: some View {
         if itemID?.hasPrefix("podcast:") == true {
-            // The engine's car tree offers only episodes this account has
-            // downloaded; a followed show with none lists nothing.
             ContentUnavailableView(
                 "No downloaded episodes",
                 systemImage: "mic",
@@ -130,7 +146,11 @@ struct BrowseView: View {
     private func row(for item: CarItem, at index: Int) -> some View {
         if item.isBrowsable {
             NavigationLink {
-                BrowseView(itemID: item.id, title: item.title)
+                if item.id.hasPrefix("show:") {
+                    ContentPageScreen(destination: .entity(item.id, title: item.title))
+                } else {
+                    BrowseView(itemID: item.id, title: title(for: item))
+                }
             } label: {
                 MediaRow(title: item.title, subtitle: item.subtitle, duration: item.durationSec)
             }
@@ -147,16 +167,21 @@ struct BrowseView: View {
                     }
                 }
             } label: {
-                MediaRow(
-                    title: item.title,
-                    subtitle: item.subtitle,
-                    duration: item.durationSec,
-                    isDownloaded: offline.isAvailableOffline(item)
+                ArtworkMediaRow(
+                    title: item.title, subtitle: item.subtitle, artwork: item.artworkURL,
+                    duration: item.durationSec, isDownloaded: offline.isAvailableOffline(item)
                 )
             }
             .buttonStyle(.plain)
             .disabled(!item.isPlayable || (itemID == "radio" && !model.capabilities.contains(.radio)))
         }
+    }
+
+    private func title(for item: CarItem) -> String {
+        if item.id.hasPrefix("podcast:") {
+            return String(localized: "\(item.title) · Station downloads")
+        }
+        return item.title
     }
 
     private func load() async {

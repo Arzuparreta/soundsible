@@ -2,7 +2,6 @@ import SoundsibleContract
 import SoundsibleCore
 import SoundsibleDesign
 import SwiftUI
-import UIKit
 
 struct ContentPageScreen: View {
     enum Destination: Hashable {
@@ -61,7 +60,7 @@ struct ContentPageScreen: View {
         ScrollView {
             if let page, page.sections.contains(where: { !$0.cards.isEmpty }) || page.header != nil {
                 PageView(page: page, message: StationMessages.text) { path in
-                    PageArtwork(path: path)
+                    MediaArtwork(path: path)
                 } content: { section, index, large in
                     card(section, index: index, large: large)
                 } headerActions: { header in
@@ -112,11 +111,17 @@ struct ContentPageScreen: View {
                 .buttonStyle(.plain)
                 .contextMenu { commandButtons(value.actions, ref: value.ref) }
             }
-        } else if value.playable != nil, value.actions.contains(.play) {
+        } else if let item = value.playbackItem, value.actions.contains(.play) {
             Button {
                 Task {
-                    do { try await player.play(cards: section.cards, startingAt: index) }
-                    catch { actionFailure = error.localizedDescription }
+                    do {
+                        if (page?.kind == .catalogAlbum && section.id == "tracks")
+                            || (page?.kind == .show && section.id == "episodes") {
+                            try await player.play(cards: section.cards, startingAt: index)
+                        } else {
+                            try await player.playCollection([item], startingAt: 0)
+                        }
+                    } catch { actionFailure = error.localizedDescription }
                 }
             } label: {
                 cardLabel(value, large: large, round: section.layout == .gridRound)
@@ -143,20 +148,14 @@ struct ContentPageScreen: View {
     private func cardLabel(_ card: Card, large: Bool, round: Bool) -> some View {
         if large {
             MediaCard(title: card.title, subtitle: card.subtitle, round: round) {
-                PageArtwork(path: card.artwork)
+                MediaArtwork(path: card.artwork)
             }
         } else {
             let item = card.playbackItem
-            HStack(spacing: 12) {
-                PageArtwork(path: card.artwork)
-                    .frame(width: 40, height: 40)
-                    .clipShape(.rect(cornerRadius: 5))
-                MediaRow(
-                    title: card.title, subtitle: card.subtitle ?? "", duration: item?.durationSec,
-                    isDownloaded: item.map(offline.isAvailableOffline) ?? false
-                )
-            }
-            .contentShape(Rectangle())
+            ArtworkMediaRow(
+                title: card.title, subtitle: card.subtitle ?? "", artwork: card.artwork,
+                duration: item?.durationSec, isDownloaded: item.map(offline.isAvailableOffline) ?? false
+            )
         }
     }
 
@@ -243,32 +242,5 @@ struct ContentPageScreen: View {
         } catch {
             actionFailure = error.localizedDescription
         }
-    }
-}
-
-private struct PageArtwork: View {
-    let path: MediaPath?
-    @Environment(PlayerModel.self) private var player
-    @State private var image: UIImage?
-    private let design = DesignAppearance()
-
-    var body: some View {
-        Rectangle()
-            .fill(design.palette.bgRaised.swiftUIColor)
-            .overlay {
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    Image(systemName: "music.note").foregroundStyle(.secondary)
-                }
-            }
-            .clipped()
-            .accessibilityHidden(true)
-            .task(id: path) {
-                image = nil
-                let result = await player.contentArtwork(path)
-                guard !Task.isCancelled else { return }
-                image = result
-            }
     }
 }

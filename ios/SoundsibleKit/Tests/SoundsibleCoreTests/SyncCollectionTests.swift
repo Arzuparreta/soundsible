@@ -21,6 +21,17 @@ final class SyncCollectionTests: XCTestCase {
         XCTAssertEqual(SyncCollection.legacyPlaylistID(name: "Road Mix / É"), "playlist:Road%20Mix%20%2F%20%C3%89")
     }
 
+    func testFollowedShowUsesItsPageReferenceAndKeepsStationDownloadsSeparate() throws {
+        var document = try JSONDecoder().decode(SyncDocument.self, from: data())
+        document.shows = [
+            FollowedShow(ref: "show:example", id: "subscription", title: "Show", rssUrl: "https://example.test/rss")
+        ]
+        let collection = SyncCollection(document)
+
+        XCTAssertEqual(collection.items(for: "podcasts").items.map(\.id), ["show:example"])
+        XCTAssertEqual(collection.items(for: "station-podcasts").items.map(\.id), ["podcast:subscription"])
+    }
+
     func testCacheKeepsItsSnapshotWhenTheStationReturns304() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
