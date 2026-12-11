@@ -1,4 +1,5 @@
 import Foundation
+import SoundsibleContract
 
 public enum RepeatMode: String, Codable, Sendable, CaseIterable {
     case off, all, one
@@ -14,6 +15,10 @@ public struct QueueOccurrence: Equatable, Identifiable, Sendable {
     public let id = UUID()
     public let item: CarItem
     public let lane: QueueLane
+
+    public var section: QueueSection? {
+        queueSection(lane: lane.rawValue, source: lane == .generated ? "radio" : "")
+    }
 }
 
 public struct PlayQueue: Equatable, Sendable {
@@ -202,7 +207,7 @@ public struct PlayQueue: Equatable, Sendable {
         let future = upcoming
         guard let a = future.firstIndex(where: { $0.id == first }),
               let b = future.firstIndex(where: { $0.id == second }),
-              abs(a - b) == 1, future[a].lane == future[b].lane,
+              abs(a - b) == 1, future[a].section == future[b].section,
               let left = index(of: first), let right = index(of: second)
         else { return false }
 

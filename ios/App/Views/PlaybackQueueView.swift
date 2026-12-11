@@ -8,33 +8,42 @@ struct PlaybackQueueView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let upcoming = Dictionary(grouping: player.queue.upcoming, by: \.lane)
+        let upcoming = Dictionary(grouping: player.queue.upcoming, by: \.section)
+        let sections = queueSections(
+            hasRequests: upcoming[.requests] != nil,
+            hasCollection: upcoming[.collection] != nil || player.queue.repeatsContext,
+            hasRadio: upcoming[.radio] != nil || player.radioSeed != nil,
+            supportsAutoplay: false,
+            isMusic: player.queue.current.map { $0.kind != "podcast_episode" } ?? false,
+            repeatOff: player.queue.repeatMode == .off
+        )
         NavigationStack {
             List {
-                if let requests = upcoming[.manual] {
-                    Section {
-                        rows(requests)
-                    } header: {
-                        sectionHeading("nowPlaying.manualQueue") {
-                            Button(StationMessages.shell("nowPlaying.clearRequestsAction"), role: .destructive) {
-                                player.clearRequests()
+                ForEach(sections, id: \.self) { section in
+                    switch section {
+                    case .requests:
+                        Section {
+                            rows(upcoming[.requests] ?? [])
+                        } header: {
+                            sectionHeading("nowPlaying.manualQueue") {
+                                Button(StationMessages.shell("nowPlaying.clearRequestsAction"), role: .destructive) {
+                                    player.clearRequests()
+                                }
+                                .accessibilityLabel(StationMessages.shell("nowPlaying.clearManualQueue"))
                             }
-                            .accessibilityLabel(StationMessages.shell("nowPlaying.clearManualQueue"))
                         }
+                    case .collection:
+                        contextSection(upcoming[.collection] ?? [])
+                    case .radio:
+                        radioSection(upcoming[.radio] ?? [])
+                    case .autoplay:
+                        EmptyView()
                     }
-                }
-
-                if upcoming[.context] != nil || player.queue.repeatsContext {
-                    contextSection(upcoming[.context] ?? [])
-                }
-
-                if upcoming[.generated] != nil || player.radioSeed != nil {
-                    radioSection(upcoming[.generated] ?? [])
                 }
             }
             .listStyle(.plain)
             .overlay {
-                if upcoming.isEmpty, !player.queue.repeatsContext, player.radioSeed == nil {
+                if sections.isEmpty {
                     ContentUnavailableView(
                         StationMessages.shell("nowPlaying.queueEmpty"), systemImage: "music.note.list"
                     )
