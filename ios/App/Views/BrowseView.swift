@@ -75,49 +75,51 @@ struct BrowseView: View {
         }
     }
 
-    @ToolbarContentBuilder
     private var collectionToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            collectionToolbarControl
+        }
+    }
+
+    @ViewBuilder
+    private var collectionToolbarControl: some View {
         if itemID == nil {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink {
-                    SettingsView()
-                } label: {
-                    Image(systemName: "gearshape")
-                }
+            NavigationLink {
+                SettingsView()
+            } label: {
+                Image(systemName: "gearshape")
             }
         } else if itemID == "podcasts" {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink {
-                    BrowseView(itemID: "station-podcasts", title: String(localized: "Station downloads"))
-                } label: {
-                    Label("Station downloads", systemImage: "arrow.down.circle")
-                }
+            NavigationLink {
+                BrowseView(itemID: "station-podcasts", title: String(localized: "Station downloads"))
+            } label: {
+                Label("Station downloads", systemImage: "arrow.down.circle")
             }
         } else if offline.isDownloading(itemID) {
-            ToolbarItem(placement: .topBarTrailing) {
-                ProgressView()
-                    .accessibilityLabel("Downloading")
-            }
+            ProgressView().accessibilityLabel("Downloading")
         } else if !playableItems.isEmpty {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button {
-                        pinForOffline()
-                    } label: {
-                        Label("Make available offline", systemImage: "arrow.down.circle")
-                    }
-                    Button(role: .destructive) {
-                        offline.unpin(collectionID: itemID ?? "")
-                        if model.useLegacyBrowseCache, itemID?.hasPrefix("playlist:") == true {
-                            offline.unpin(collectionID: SyncCollection.legacyPlaylistID(name: title))
-                        }
-                    } label: {
-                        Label("Remove downloads", systemImage: "trash")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
+            offlineMenu
+        }
+    }
+
+    private var offlineMenu: some View {
+        Menu {
+            Button(action: pinForOffline) {
+                Label("Make available offline", systemImage: "arrow.down.circle")
             }
+            Button(role: .destructive, action: removeDownloads) {
+                Label("Remove downloads", systemImage: "trash")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+    }
+
+    private func removeDownloads() {
+        guard let itemID else { return }
+        offline.unpin(collectionID: itemID)
+        if model.useLegacyBrowseCache, itemID.hasPrefix("playlist:") {
+            offline.unpin(collectionID: SyncCollection.legacyPlaylistID(name: title))
         }
     }
 
