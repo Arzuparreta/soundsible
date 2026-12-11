@@ -47,7 +47,7 @@ The [iPhone walkthrough](#native-player-product-primitives) records its own base
 | I7 | iOS strings generated from the shell dictionaries | done 2026-12-10 — `scripts/ios_strings.mjs` exports the shell labels and station Page messages used by iOS to `Station.xcstrings`; iOS CI checks the generated file and placeholder signatures. |
 | I8 | iOS design tokens generated; primitives named as on the web | implemented 2026-12-10 — shared palettes and density in Swift, shared PageView, MediaRow and MediaCard roles, accent vectors, artwork downsampling. Apple SDK archive passed in PR #622. Physical validation is tracked below. |
 | I9 | iOS native surfaces backlog, each mapped to a channel | done 2026-12-10 — [native surfaces backlog](#native-ios-surfaces-backlog) records ownership, channel and remaining evidence. |
-| I10 | Find something, play it, and return on iOS | implemented 2026-12-11. The [iPhone acceptance](#first-slice-and-acceptance) records the verified paths and the remaining disconnected-launch check. |
+| I10 | Find something, play it, and return on iOS | implemented 2026-12-11. The [iPhone acceptance](#first-slice-and-acceptance) covers the online flow and playback from the cached collection after a disconnected launch. |
 | W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | done 2026-12-10 — the four screen models read typed Pages on v1 stations and adapt them to the shared web views. The previous major remains available to older clients. Direct Page rendering and the remaining TV reads are tracked below. |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
@@ -583,9 +583,9 @@ was installed on the iPhone. The walkthrough confirmed Home on launch without
 an empty accessory, the same show reached from Home and Library, album art and
 transport in both player presentations, return to a scrolled list, and a
 placeholder on a search result without artwork. Rapid skips left the current
-track and artwork in sync. The device log confirmed playback from a download
-that was already on the phone. The disconnected cold launch was not exercised
-on the device.
+track and artwork in sync. With cellular and Wi-Fi off, a cold launch opened
+the saved Library and played a track already downloaded to the phone. The
+player showed the artwork fallback in this disconnected launch.
 
 For subsequent PRs, record the affected flow, the shared behaviour and the
 surfaces that implement it. Schema generation and engine tests cover
