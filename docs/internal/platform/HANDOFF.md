@@ -20,7 +20,8 @@ Read with it:
 - [Android handoff](../android/HANDOFF.md), [phone library](../android/STANDALONE.md),
   [iOS development](../ios/DEVELOPMENT.md), [Classic handoff](../classical/HANDOFF.md).
 
-All measurements below were taken on `main` at `1dbe024d`.
+The original inventory and measurements were taken on `main` at `1dbe024d`.
+The [iPhone walkthrough](#native-player-product-primitives) records its own baseline.
 
 ## Status
 
@@ -46,6 +47,7 @@ All measurements below were taken on `main` at `1dbe024d`.
 | I7 | iOS strings generated from the shell dictionaries | done 2026-12-10 — `scripts/ios_strings.mjs` exports the shell labels and station Page messages used by iOS to `Station.xcstrings`; iOS CI checks the generated file and placeholder signatures. |
 | I8 | iOS design tokens generated; primitives named as on the web | implemented 2026-12-10 — shared palettes and density in Swift, shared PageView, MediaRow and MediaCard roles, accent vectors, artwork downsampling. Apple SDK archive passed in PR #622. Physical validation is tracked below. |
 | I9 | iOS native surfaces backlog, each mapped to a channel | done 2026-12-10 — [native surfaces backlog](#native-ios-surfaces-backlog) records ownership, channel and remaining evidence. |
+| I10 | Find something, play it, and return on iOS | design recorded 2026-12-11; implementation pending. The [product primitives and acceptance cases](#native-player-product-primitives) define the first native player slice. |
 | W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | done 2026-12-10 — the four screen models read typed Pages on v1 stations and adapt them to the shared web views. The previous major remains available to older clients. Direct Page rendering and the remaining TV reads are tracked below. |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
@@ -372,10 +374,10 @@ Every client needs exactly these, and every feature is exposed through them.
 
 Two properties follow:
 
-- **Library screens are computed on the device from Sync** (sorting, filters,
-  albums by year) so they work offline, as the web and Android already do.
-  **Everything else is a Page.** The line between them is ownership: what the
-  account holds is synced, what the world offers is composed.
+- **Library collections are computed on the device from Sync** (sorting,
+  filters, albums by year) so they work offline. The engine composes catalog
+  and editorial content in Pages. A destination can use both, as explained
+  under [product primitives](#native-player-product-primitives).
 - **The car API disappears as an API.** Android Auto and a CarPlay browse tree
   (if the entitlement ever becomes reachable) draw Pages with `rows` only and a
   depth limit; Now Playing comes from the Program. A watch is the same.
@@ -438,9 +440,13 @@ layering, so an agent who knows one knows where things are in all of them:
 
 ### Three kinds of screen
 
-| Kind | Examples | Data | Per-platform work |
+Use these categories to identify the primary data and behaviour a screen
+needs. The destination, selected scope and back stack follow the
+[product primitives](#native-player-product-primitives).
+
+| Kind | Examples | Primary input | Per-platform work |
 | --- | --- | --- | --- |
-| **Content** | Home, Discover, Search, catalog artist and album, podcast show, Classic composer and work | one Page | none per new page kind: a generic `PageView` draws any Page; a new *section layout* is one renderer per platform |
+| **Content** | Home, Discover, Search, catalog artist and album, podcast show, Classic composer and work | Pages | Reuse the section renderers. Define the destination, states and actions for each new user flow. |
 | **Collection** | Songs, Albums, Artists, Playlists, Favourites, a playlist, downloads on the device | Sync, computed locally | one screen model per platform, specified with vectors |
 | **Tool** | Now Playing, queue, DJ workspace, settings, pairing, metadata editor, migration, device sheet | Program, Commands, Session | native per platform, from the behaviour contracts |
 
@@ -512,6 +518,76 @@ ios/App/                screens (content via PageView, collection, tool), Apple-
 | Native DJ mixing | Program, Commands and DJ cues | Backlog. Validate cues and audio rendering before advertising DJ. |
 | Watch app | Pages and Program | Backlog after the phone's media controls and content navigation. |
 
+### Native player product primitives
+
+The first slice is **find something, play it, and return**. It covers entering
+the app, opening an entity, starting playback and moving between the source,
+mini player and Now Playing. Queue editing follows as a separate user flow
+over the same Program.
+
+#### Evidence from the iPhone
+
+On 2026-12-11, the physical iPhone ran the [PR #622 archive](https://github.com/Arzuparreta/soundsible/actions/runs/48759822800)
+at `6e1ce745`. The source paths below were also inspected on `main` at
+`cbad61a0`.
+
+| Walkthrough | Observed on the phone | Current source |
+| --- | --- | --- |
+| Launch → Library → All Tracks | The app starts in a text directory of six entries. All Tracks omits the covers that Home shows for the same music. An empty mini-player capsule appears before playback. | [RootView](../../../ios/App/Views/RootView.swift), [BrowseView](../../../ios/App/Views/BrowseView.swift), [SyncCollection](../../../ios/SoundsibleKit/Sources/SoundsibleCore/SyncCollection.swift) |
+| Home → followed show, then Library → Podcasts → same show | Home opens the show with artwork and an episode list. Library opens the same named show with “No downloaded episodes.” The list of shows already carries a `show:` Ref in Sync, but the Library path creates a separate `podcast:` browse node and filters the station's files. | [Sync show refs](../../../shared/main/collection/sync.py), [SyncCollection](../../../ios/SoundsibleKit/Sources/SoundsibleCore/SyncCollection.swift), [ContentPageScreen](../../../ios/App/Views/ContentPageScreen.swift) |
+| Home → a song with artwork → Now Playing | Playback advanced. The mini player showed title and artist without the cover. The expanded player also omitted the cover. It loads an artwork seed for its accent colour. | [RootView](../../../ios/App/Views/RootView.swift), [NowPlayingView](../../../ios/App/Views/NowPlayingView.swift), [PlayerModel](../../../ios/App/Model/PlayerModel.swift) |
+
+These observations cover the online navigation and player presentation of that
+build. Offline playback and playback under interruption have their own acceptance
+work.
+
+#### Ownership and invariants
+
+Use the existing wire types and resolve them into client screen models. The
+names below describe responsibilities. Native types belong where their state
+and decisions are owned.
+
+| Primitive | Owner and meaning | Required behaviour |
+| --- | --- | --- |
+| **Entity identity** | The engine owns the opaque [Ref](CONTRACT.md#references). Sync and Pages can refer to the same entity. | Open the same followed show by its `show:` Ref from either entry. Keep recording, exact file and playback occurrence distinct. A repeated recording in a playlist can have two occurrences, and an exact file selection keeps its `file:` Ref. |
+| **Destination, scope and origin** | The client owns the route and navigation history. The destination identifies a collection, entity or tool. Scope says which items it shows. Origin holds the previous destination and its reading position. | A show has one detail destination at the same scope. “Downloads” identifies a filtered scope and distinguishes files on this device from files on the station. Cached or unavailable data is a load state of that scope. Opening a detail or the player preserves the origin, including its query and scroll position. |
+| **Media presentation and actions** | A screen model projects the relevant Page card, Sync item or current occurrence into the view. Use the existing [MediaRow, MediaCard and artwork anatomy](../ui/DESIGN_SYSTEM.md#primitive-anatomy-and-mapping). | Carry the Ref or occurrence identity, title, credit, artwork reference or fallback, applicable status and actions. Share the artwork loading and fallback path across the iOS list, mini and expanded player. Metadata and artwork follow the same item on a track change. Map native controls to the same action semantics and derive availability from the entity, client support, account permissions and runtime state. |
+| **Playback intent and current occurrence** | The device Program owns what plays. A screen supplies a playable selection and its explicit context, when applicable. The mini and Now Playing read the same current occurrence, position, transport state and available controls. | Playing a single search result plays that result. Choosing a track in an album or playlist starts there in the ordered collection. Rendering cards in a different section or layout cannot change that intent. The accessory is absent before a controllable session exists, stays available while paused, and opens and closes independently of playback. See the [queue contract](../PLAYBACK_QUEUE_CONTRACT.md#order). |
+
+For Swift, route the followed show's Sync Ref to the existing show detail and
+project collection data into the same row anatomy used by Pages. Keep decoding
+of legacy browse data at the cache boundary and preserve access to existing
+offline copies. The app owns the navigation and player presentation.
+`SoundsibleCore` owns the data and playback operations that can be tested on
+Linux. `SoundsibleDesign` owns reusable SwiftUI visuals and accessibility.
+
+#### First slice and acceptance
+
+- **Enter and find.** On a paired cold launch with available music, the first
+  screen offers an item to play or a session to resume. Leave the tab bar
+  clear until there is a controllable playback session. Keep the cached
+  collection reachable when the station is unavailable. Use consistent
+  artwork and credit in the first collection path and in Home.
+- **Open the same entity twice.** Open a followed show from both Home and
+  Library. Both entries reach the same episode list online. Back returns to
+  each origin. A download-only entry is labelled with its scope, and an
+  unreachable feed gives the availability state for that show.
+- **Play and return.** Start a song with known artwork. Verify its title,
+  artist and cover in the mini and Now Playing, pause and resume, and change
+  track while artwork is loading. On dismissal, the source and its scroll
+  position are intact and playback continues if it was playing. Also check a
+  song with missing artwork and one playable from its existing offline copy.
+
+For subsequent PRs, record the affected flow, the shared behaviour and the
+surfaces that implement it. Schema generation and engine tests cover
+transport. Runtime tests cover identity, playback intent and state
+transitions. The app check exercises the user path, including any visible or
+accessible state that the change affects. Verify this first SwiftUI slice on
+the physical iPhone with [the device workflow](../ios/DEVELOPMENT.md#the-development-loop).
+Use the same acceptance cases on web and Android when changing their
+implementations, and exercise the relevant projection on other surfaces that
+consume the changed contract.
+
 ### Android, the phone library and the desktop engine fit the same model
 
 Where the engine runs is a deployment detail once clients speak the channels:
@@ -547,10 +623,12 @@ on the shared web platform and shell.
 | Lagging app against a newer engine | session handshake: the engine serves the current and the previous contract major (Q5) | outside that window the app says which side to update instead of failing screen by screen |
 | Design | tokens regenerate; screenshots per platform | web Playwright design spec; iOS screenshots through `scripts/ios_device.sh` |
 | Strings | iOS catalogue generated from the shell dictionaries | a missing key fails the generator |
+| Product flow | shared [acceptance cases](#first-slice-and-acceptance) and a native implementation on each affected surface | the path loses entity identity, action semantics, playback state or the return position |
 
 A generated **capability matrix** (capabilities × platforms, from each
-platform's declaration) replaces hand-kept parity lists, as
-`scripts/android_parity_inventory.py` did for Android against the web.
+platform's declaration) is planned to replace hand-kept parity lists, as
+`scripts/android_parity_inventory.py` did for Android against the web. It
+reports what is available. The acceptance cases verify what a person can do.
 
 ## Is the "translatable UI" idea a mistake?
 
@@ -626,6 +704,7 @@ pull request, one impact label, all checks green on the latest head.
 | Q9 | Engine regrouped into context packages | (a) yes, by mechanical moves guided by the import graph; (b) keep the flat modules | **Decided (a)**, as E10, see [decisions](#decisions). |
 | Q10 | Collection screens on native | (a) computed on the device from Sync; (b) Pages from the engine | **Decided (a)**, together with Q3, see [decisions](#decisions). |
 | Q11 | Kotlin generation | (a) generate Kotlin too; (b) Android native keeps hand parsing for its small set | **Decided (b) now, (a) in A1**, see [decisions](#decisions). |
+| Q12 | What keeps a product flow consistent across data sources and surfaces? | Use shared entity identity, scope, media and playback rules with native navigation and rendering. | **Decided**, see [product primitives](#native-player-product-primitives). |
 
 ## Decisions
 
@@ -641,6 +720,7 @@ pull request, one impact label, all checks green on the latest head.
 | 2026-12-09 | Q8 | Android keeps its web bundle packaged in the APK; the data it asks for goes through the versioned contract, as on iOS. The routes today's APKs reach (111 path literals at `cb316f13`) are **contract v0**; a request without a contract version is v0. | E1 marks those routes `public` and adds the CI check. From then on a v0 route changes only additively; a changed or removed one keeps a wrapper while v0 is in the window. This binds the web as well: until its data layer reads v1, a change to one of those routes is a new field or a new route, never an altered one. When v1 ships, v0 becomes the previous major and stops being served only when v2 ships. APKs released before E3 have no handshake, so when v0 leaves the window they fail without the "update the app" screen; that happens once. |
 | 2026-12-09 | Q9 | The base's flat modules move into context packages (identity and access, devices and playback presence, media, acquisition, collection; in `shared/main/`: catalog, listening intelligence, podcasts, Live) as E10. | Move-only pull requests: the file moves and the import rewrites are the whole diff, one context per pull request, after E1, each opened when no other open branch touches the moved files, so parallel work does not meet rename conflicts. |
 | 2026-12-09 | Q11 | No Kotlin generation now: Android's native code parses only the Program and the car tree by hand. `api_contract.py` gains Kotlin output as part of A1, when Android Auto starts reading Pages. | A1 depends on E2's generator accepting a third language; the design of E2 keeps the emitters separate so that is an addition, not a rewrite. |
+| 2026-12-11 | Q12, I10 | A flow owns its destination, scope and return behaviour. Refs, media presentation and Program semantics carry through its entry points. Pages and Sync supply its data. | This clarifies Q3 and Q10. The first implementation slice is find, play and return on iOS. Validate it as a product flow on the physical phone. |
 | 2026-12-09 | X1 | `/api/discover/feed`, `/api/discover/warm` and `tests/test_discover_feed_route.py` are deleted. | Done in E1's pull request; the expansion functions the Discover feed uses stay. |
 
 ### Q8 analysis: Android's packaged web bundle
@@ -835,7 +915,7 @@ The order follows the dependencies, not the item numbers.
 | Android station podcast actions | Episode downloads and unfollow use Commands when a Page supplies the applicable Ref. Older station and previously cached rows without Refs keep their v0 call. Following a directory result still carries its metadata through the v0 subscription route. |
 | Android Q8 transition | Remaining packaged-bundle calls still span v0 tools, playback and transport. Keep the compatibility routes until those capabilities have v1 replacements. |
 | iOS background offline copies | Schedule every missing track before suspension, persist task memberships without credentials and finish through the existing offline index. Unpin, clear and unpair invalidate pending copies. Device acceptance includes locking the phone during a transfer and using the downloaded file afterward. |
-| iOS device acceptance | PR #622 installed and launched on the physical iPhone. Searching for an artist returned song, album and artist results with artwork. The remaining platform acceptance and native-surface backlog are tracked here. |
+| iOS device acceptance | PR #622 installed and launched on the physical iPhone. Searching for an artist returned song, album and artist results with artwork. The [follow-up walkthrough](#evidence-from-the-iphone) records Library, show navigation and playback presentation findings. |
 
 ## Follow-up from the platform PR review
 
@@ -884,6 +964,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-10 | E10 regrouped the base and product services. Two independent reviews covered engine/web and native clients, then rechecked compatibility and state fixes. The native backlog retains physical-device acceptance, including head-unit and cross-device scenarios. |
 | 2026-12-11 | Recorded v0 route replacements and remaining TV consumers, narrowed Swift generation to iOS consumers, and documented the review follow-up. |
 | 2026-12-11 | Migrated Android-reachable podcast download and unfollow to Commands where Pages supply a Ref. Connected iOS offline copies to a background URLSession and recorded the PR #622 build, emulator, and physical search evidence. |
+| 2026-12-11 | Recorded the physical iPhone walkthrough, defined the product primitives and scoped I10 around finding, playing and returning. |
 
 ## Sources
 
