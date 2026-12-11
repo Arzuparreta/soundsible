@@ -83,6 +83,7 @@ private struct LyricsReader: View {
     private enum LoadState {
         case loading
         case document(LyricsDocument)
+        case notFound
         case unavailable
         case failed
     }
@@ -102,6 +103,8 @@ private struct LyricsReader: View {
                 }
             case .unavailable:
                 status("main.lyricsPanel.unavailable", canRetry: true)
+            case .notFound:
+                status("main.lyricsPanel.notFound")
             case .failed:
                 status("main.lyricsPanel.error", canRetry: true)
             case .document(let document):
@@ -160,6 +163,9 @@ private struct LyricsReader: View {
                 switch document.status {
                 case .ready:
                     state = .document(document)
+                    return
+                case .notFound:
+                    state = .notFound
                     return
                 case .unavailable:
                     state = .unavailable
