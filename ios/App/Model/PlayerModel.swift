@@ -31,7 +31,7 @@ final class PlayerModel {
 
     var repeatMode: RepeatMode {
         get { queue.repeatMode }
-        set { queue.repeatMode = newValue; refreshCommandAvailability() }
+        set { queue.repeatMode = newValue; queueDidChange() }
     }
 
     var isShuffled: Bool { queue.isShuffled }
@@ -62,9 +62,10 @@ final class PlayerModel {
     private var lastStatePublish: ContinuousClock.Instant?
     private var pendingCrossfade: UUID?
     private var crossfadeOutgoingEnded = false
-    private(set) var radioSeed: Ref?
+    private(set) var radioSeed: CarItem?
     private var radioRefillTask: Task<Void, Never>?
     private var waitingForRadio = false
+    var isPlanningRadio: Bool { radioRefillTask != nil }
 
     init(offline: OfflineStore) {
         self.offline = offline
@@ -128,25 +129,27 @@ final class PlayerModel {
 
     /// Play a list from a given position in it, the first track from
     /// `positionSec`.
-    func play(items: [CarItem], startingAt index: Int, from positionSec: Double = 0) {
+    private func play(items: [CarItem], startingAt index: Int, title: String? = nil, from positionSec: Double = 0) {
         pendingPagePlayback = nil
         guard items.indices.contains(index), items[index].isPlayable else { return }
         clearRadio()
         // Resolve the selected occurrence by position, even when a playlist
         // contains the same musical item more than once.
         let playableIndex = items.prefix(index).filter(\.isPlayable).count
-        queue.replaceContext(with: items, startingAt: playableIndex)
+        queue.replaceContext(with: items, startingAt: playableIndex, title: title)
         startCurrent(fade: false, from: positionSec)
     }
 
-    func play(cards: [Card], startingAt index: Int) async throws {
+    func play(cards: [Card], startingAt index: Int, title: String?) async throws {
         guard cards.indices.contains(index), cards[index].playbackItem != nil else { return }
         let items = cards.compactMap(\.playbackItem)
         let occurrence = cards[..<index].count { $0.playable != nil }
-        try await playCollection(items, startingAt: occurrence)
+        try await playCollection(items, startingAt: occurrence, title: title)
     }
 
-    func playCollection(_ items: [CarItem], startingAt index: Int, from positionSec: Double = 0) async throws {
+    func playCollection(
+        _ items: [CarItem], startingAt index: Int, title: String? = nil, from positionSec: Double = 0
+    ) async throws {
         guard items.indices.contains(index), let client else { return }
         let intent = UUID()
         pendingPagePlayback = intent
@@ -156,7 +159,7 @@ final class PlayerModel {
             guard !Task.isCancelled, pendingPagePlayback == intent else { return }
             mediaAccess = access
         }
-        play(items: items, startingAt: index, from: positionSec)
+        play(items: items, startingAt: index, title: title, from: positionSec)
     }
 
     func contentArtwork(_ path: MediaPath?) async -> UIImage? {
@@ -214,6 +217,7 @@ final class PlayerModel {
         mediaTransition = nil
         retryMediaAccess = false
         clearRadio()
+        queue = PlayQueue()
         decks.stop()
         pendingCrossfade = nil
         isCrossfading = false
@@ -224,6 +228,7 @@ final class PlayerModel {
         durationSec = nil
         playbackError = nil
         nowPlaying.clear()
+        refreshCommandAvailability()
         statePublishTask?.cancel()
         if deviceSession != nil { publishStateToServer() }
     }
@@ -257,8 +262,44 @@ final class PlayerModel {
         queueDidChange()
     }
 
-    func enqueueNext(_ items: [CarItem]) {
-        queue.playNext(items)
+    func request(_ item: CarItem, playNext: Bool) {
+        guard item.isPlayable else { return }
+        if queue.isEmpty {
+            play(items: [item], startingAt: 0)
+            return
+        }
+        if playNext {
+            queue.playNext([item])
+        } else {
+            queue.addRequests([item])
+        }
+        queueDidChange()
+    }
+
+    func clearRequests() {
+        queue.clearRequests()
+        queueDidChange()
+    }
+
+    func removeContext() {
+        queue.removeContext()
+        queueDidChange()
+    }
+
+    func removeUpcoming(_ id: UUID) {
+        guard queue.removeUpcoming(id) else { return }
+        queueDidChange()
+    }
+
+    func playUpcoming(_ id: UUID) {
+        guard queue.playUpcoming(id) else { return }
+        pendingPagePlayback = nil
+        waitingForRadio = false
+        startCurrent(fade: false)
+    }
+
+    func swapUpcoming(_ first: UUID, _ second: UUID) {
+        guard queue.swapUpcoming(first, second) else { return }
         queueDidChange()
     }
 
@@ -273,9 +314,12 @@ final class PlayerModel {
         if current?.radioRef != ref {
             play(items: [seed], startingAt: 0)
         } else {
-            stopRadio()
+            clearRadio()
+            queue.replaceGenerated(with: [])
         }
-        radioSeed = ref
+        queue.removeContext()
+        radioSeed = seed
+        queueDidChange()
         refillRadioWhenNeeded()
     }
 
@@ -294,16 +338,16 @@ final class PlayerModel {
     }
 
     private func refillRadioWhenNeeded() {
-        guard radioRefillTask == nil, let client, let radioSeed,
+        guard radioRefillTask == nil, let client, let ref = radioSeed?.radioRef,
               queue.upcoming.count(where: { $0.lane == .generated }) < 3
         else { return }
         let excluded = queue.entries.suffix(200).compactMap { $0.item.radioRef }
         radioRefillTask = Task { [weak self] in
             do {
                 let result = try await client.sendCommand(
-                    .plan, CommandRequest(ref: radioSeed, intent: .radio, exclude: excluded)
+                    .plan, CommandRequest(ref: ref, intent: .radio, exclude: excluded)
                 )
-                guard let self, !Task.isCancelled, self.radioSeed == radioSeed else { return }
+                guard let self, !Task.isCancelled, self.radioSeed?.radioRef == ref else { return }
                 self.radioRefillTask = nil
                 var existing = Set(self.queue.entries.suffix(200).compactMap { $0.item.radioRef })
                 let runway = (result.plan?.items ?? []).compactMap(\.playbackItem).filter {
@@ -317,12 +361,8 @@ final class PlayerModel {
                 }
                 self.queue.appendGenerated(runway)
                 self.queueDidChange()
-                if self.waitingForRadio, self.queue.advanceAfterPlaybackEnded() != nil {
-                    self.waitingForRadio = false
-                    self.startCurrent(fade: false)
-                }
             } catch {
-                guard let self, !Task.isCancelled, self.radioSeed == radioSeed else { return }
+                guard let self, !Task.isCancelled, self.radioSeed?.radioRef == ref else { return }
                 self.log.error("Radio planning failed: \(error.localizedDescription, privacy: .public)")
                 self.playbackError = "Could not load more songs for Radio."
                 self.clearRadio()
@@ -331,7 +371,7 @@ final class PlayerModel {
     }
 
     private func queueDidChange() {
-        if let pendingCrossfade, pendingCrossfade != queue.nextOccurrence?.id {
+        if let pendingCrossfade, repeatMode == .one || pendingCrossfade != queue.nextOccurrence?.id {
             decks.discardCrossfade()
             self.pendingCrossfade = nil
             isCrossfading = false
@@ -343,6 +383,11 @@ final class PlayerModel {
                     pause()
                 }
             }
+        }
+        if waitingForRadio, queue.advanceAfterPlaybackEnded() != nil {
+            waitingForRadio = false
+            startCurrent(fade: false)
+            return
         }
         refreshCommandAvailability()
         preloadUpNext()
@@ -445,8 +490,8 @@ final class PlayerModel {
     }
 
     private func preloadUpNext() {
-        guard let upNext = queue.upNext, let asset = asset(for: upNext) else { return }
-        decks.preload(asset: asset)
+        let next = repeatMode == .one ? nil : queue.upNext
+        decks.preload(asset: next.flatMap(asset(for:)))
     }
 
     // MARK: - Publishing
@@ -662,7 +707,8 @@ final class PlayerModel {
     }
 
     private func beginCrossfadeToNext() {
-        guard !isCrossfading, let next = queue.nextOccurrence, let asset = asset(for: next.item) else {
+        guard repeatMode != .one, !isCrossfading,
+              let next = queue.nextOccurrence, let asset = asset(for: next.item) else {
             return
         }
         isCrossfading = true

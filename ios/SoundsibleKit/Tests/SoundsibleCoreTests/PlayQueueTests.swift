@@ -179,6 +179,80 @@ final class PlayQueueTests: XCTestCase {
         XCTAssertNil(queue.upNext)
     }
 
+    func testEditsAddressOneOccurrenceAndStayInItsLane() throws {
+        var queue = PlayQueue(items: [track("playing"), track("context")])
+        queue.addRequests([track("duplicate"), track("duplicate"), track("other")])
+        let upcoming = queue.upcoming
+        guard upcoming.count == 4 else { return XCTFail("Expected three requests and a context item") }
+        let first = upcoming[0]
+        let second = upcoming[1]
+        let third = upcoming[2]
+        let context = upcoming[3]
+        let current = try XCTUnwrap(queue.currentOccurrence)
+
+        XCTAssertFalse(queue.swapUpcoming(first.id, third.id), "Stale neighbours cannot move a row")
+        XCTAssertFalse(queue.swapUpcoming(third.id, context.id))
+        XCTAssertTrue(queue.swapUpcoming(first.id, second.id))
+        XCTAssertEqual(queue.nextOccurrence, second)
+        XCTAssertTrue(queue.removeUpcoming(first.id))
+        queue.skipForward()
+        XCTAssertFalse(queue.removeUpcoming(second.id))
+        XCTAssertFalse(queue.removeUpcoming(current.id))
+        XCTAssertEqual(queue.currentOccurrence, second)
+        XCTAssertEqual(queue.upcoming, [third, context])
+    }
+
+    func testClearingRequestsAndRemovingCollectionLeaveCurrentAndRadioAlone() {
+        var queue = PlayQueue(repeatMode: .all)
+        queue.replaceContext(with: [track("playing"), track("album")], startingAt: 0, title: "Record")
+        queue.playNext([track("request")])
+        queue.appendGenerated([track("radio")])
+        let current = queue.currentOccurrence
+        let radio = queue.upcoming.last
+
+        queue.clearRequests()
+
+        XCTAssertEqual(queue.contextTitle, "Record")
+        XCTAssertEqual(queue.upcoming.map(\.item.id), ["album", "radio"])
+        queue.playNext([track("another request")])
+
+        queue.removeContext()
+
+        XCTAssertEqual(queue.repeatMode, .off)
+        XCTAssertNil(queue.contextTitle)
+        XCTAssertEqual(queue.currentOccurrence, current)
+        XCTAssertEqual(queue.upcoming.map(\.lane), [.manual, .generated])
+        XCTAssertEqual(queue.upcoming.last, radio)
+    }
+
+    func testPlayingUpcomingOccurrencePreservesTheRestOfTheProgram() throws {
+        var queue = PlayQueue(items: [track("playing"), track("context")])
+        queue.addRequests([track("request")])
+        queue.appendGenerated([track("radio"), track("radio")])
+        queue.setShuffled(true)
+        let original = queue.upcoming
+        let selected = try XCTUnwrap(original.last)
+        let currentID = try XCTUnwrap(queue.currentOccurrence?.id)
+
+        XCTAssertFalse(queue.playUpcoming(currentID))
+        XCTAssertTrue(queue.playUpcoming(selected.id))
+        XCTAssertEqual(queue.currentOccurrence, selected)
+        XCTAssertEqual(queue.upcoming, Array(original.dropLast()))
+        XCTAssertEqual(queue.skipForward()?.id, "request")
+    }
+
+    func testRepeatAllStartsANewCollectionPassWithoutReplayingRequests() {
+        var queue = PlayQueue(items: [track("a"), track("b")], repeatMode: .all)
+        queue.playNext([track("request")])
+        queue.setShuffled(true)
+
+        XCTAssertEqual(queue.skipForward()?.id, "request")
+        XCTAssertEqual(queue.skipForward()?.id, "b")
+        XCTAssertEqual(queue.nextOccurrence?.item.id, "a")
+        XCTAssertEqual(queue.skipForward()?.id, "a")
+        XCTAssertEqual(queue.skipForward()?.id, "b")
+    }
+
     // MARK: - Shuffle
 
     func testShuffleKeepsTheVisibleOrderAndTheCurrentTrack() {
@@ -234,5 +308,26 @@ final class PlayQueueTests: XCTestCase {
         XCTAssertEqual(Set(seen).count, 5)
         XCTAssertTrue(seen.contains("new1"))
         XCTAssertTrue(seen.contains("new2"))
+    }
+
+    func testShuffleOnlyAffectsUpcomingContextAndDoesNotReplayHeardEntries() throws {
+        var queue = PlayQueue(items: [track("a"), track("b"), track("c"), track("d")], startIndex: 1)
+        queue.addRequests([track("first"), track("second")])
+        queue.appendGenerated([track("radio")])
+        queue.setShuffled(true)
+        XCTAssertFalse(queue.upcoming.contains { $0.item.id == "a" })
+        let requests = queue.upcoming.prefix(2)
+        let first = try XCTUnwrap(requests.first)
+        let second = try XCTUnwrap(requests.last)
+        XCTAssertTrue(queue.swapUpcoming(first.id, second.id))
+        XCTAssertEqual(queue.skipForward()?.id, "second")
+        XCTAssertEqual(queue.skipForward()?.id, "first")
+        let played = try XCTUnwrap(queue.skipForward()?.id)
+
+        queue.setShuffled(false)
+
+        XCTAssertEqual(queue.current?.id, played)
+        XCTAssertEqual(queue.upcoming.map(\.item.id), [played == "c" ? "d" : "c", "radio"])
+        XCTAssertEqual(queue.skipBackward()?.id, "first")
     }
 }

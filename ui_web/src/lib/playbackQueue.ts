@@ -1,3 +1,4 @@
+import { queueSection, type QueueSection } from './programPolicy.generated';
 import type { Track } from '../types/music';
 import { shuffled } from './shuffle';
 
@@ -139,12 +140,10 @@ export function futureEntries(
  * entry belongs to exactly one, and DJ route entries to none. The queue view,
  * the store's removals and reordering all read membership from here.
  */
-export type QueueCollectiveKind = 'requests' | 'collection' | 'radio' | 'autoplay';
+export type QueueCollectiveKind = QueueSection;
 
 export function collectiveOf(entry: PlaybackQueueEntry): QueueCollectiveKind | null {
-  if (entry.queueLane === 'manual') return 'requests';
-  if (entry.queueLane === 'context') return 'collection';
-  return entry.queueSource === 'radio' || entry.queueSource === 'autoplay' ? entry.queueSource : null;
+  return queueSection(entry.queueLane, entry.queueSource);
 }
 
 /** The queue without the upcoming entries of the given collectives. */

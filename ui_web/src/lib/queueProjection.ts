@@ -1,3 +1,4 @@
+import { queueSections } from './programPolicy.generated';
 import type { Track } from '../types/music';
 import { continuationKind, type Continuation } from './continuation';
 import {
@@ -56,38 +57,43 @@ export function projectNormalQueue(input: {
 }): QueueCollective[] {
   const ahead = futureEntries(input.queue, input.index);
   const members = (kind: QueueCollectiveKind) => ahead.filter((entry) => collectiveOf(entry) === kind);
-  const collectives: QueueCollective[] = [];
-
   const requests = members('requests');
-  if (requests.length > 0) collectives.push({ kind: 'requests', entries: requests });
-
   const collection = contextContinuation(input.queue, input.index, input.repeat === 'all');
-  if (collection) {
-    collectives.push({
-      kind: 'collection',
-      entries: members('collection'),
-      context: collection.context,
-      next: collection.next,
-      expands: EXPANDING_COLLECTIONS.has(collection.context.kind),
-    });
-  }
+  const radio = input.continuation?.kind === 'fixed' ? input.continuation : null;
+  const sections = queueSections({
+    hasRequests: requests.length > 0,
+    hasCollection: !!collection,
+    hasRadio: !!radio,
+    supportsAutoplay: true,
+    isMusic: input.music,
+    repeatOff: input.repeat === 'off',
+  });
 
-  const kind = continuationKind(input.continuation, input.autoplayEnabled);
-  if (input.continuation?.kind === 'fixed') {
-    collectives.push({ kind: 'radio', entries: members('radio'), seed: input.continuation.seed, planning: input.planning });
-  } else if (input.music && input.repeat === 'off') {
-    // A remote target's songs say Autoplay is on there even when its
-    // account default, which this device cannot read, is what turned it on.
-    const entries = members('autoplay');
-    const on = kind === 'follow' || entries.length > 0;
-    const last = requests.at(-1) ?? input.queue[input.index];
-    collectives.push({
-      kind: 'autoplay',
-      entries,
-      on,
-      after: collection ? collection.context.label : last?.title ?? '',
-      planning: on && input.planning,
-    });
-  }
-  return collectives;
+  return sections.flatMap<QueueCollective>((section) => {
+    switch (section) {
+      case 'requests':
+        return [{ kind: section, entries: requests }];
+      case 'collection':
+        return collection ? [{
+          kind: section,
+          entries: members(section),
+          context: collection.context,
+          next: collection.next,
+          expands: EXPANDING_COLLECTIONS.has(collection.context.kind),
+        }] : [];
+      case 'radio':
+        return radio ? [{ kind: section, entries: members(section), seed: radio.seed, planning: input.planning }] : [];
+      case 'autoplay': {
+        // Pending suggestions also signal that Autoplay is on at a remote target.
+        const entries = members(section);
+        const on = continuationKind(input.continuation, input.autoplayEnabled) === 'follow' || entries.length > 0;
+        const last = requests.at(-1) ?? input.queue[input.index];
+        return [{
+          kind: section, entries, on,
+          after: collection ? collection.context.label : last?.title ?? '',
+          planning: on && input.planning,
+        }];
+      }
+    }
+  });
 }

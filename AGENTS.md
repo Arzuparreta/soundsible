@@ -34,6 +34,14 @@
   `docs/internal/classical/HANDOFF.md` before working on it, and update its
   status table, decisions, open decisions and iteration log as items change.
 
+- iOS feature work: read [Shared client behaviour](docs/internal/platform/HANDOFF.md#shared-client-behaviour)
+  before changing an iOS flow. Start from the existing Soundsible flow across
+  surfaces. Reuse its shared product behaviour and put new or changed product
+  rules in the shared implementation that the affected clients consume.
+  Keep SwiftUI for native presentation and navigation, and use native
+  adapters for audio, system integration and offline I/O. Verify the changed
+  flow in iOS and the other affected consumers.
+
 - iOS app on a real iPhone from Linux (installing builds, driving the app,
   logs, crash reports): read `docs/internal/ios/DEVELOPMENT.md` and use
   `scripts/ios_device.sh`. There is no iOS Simulator on Linux.

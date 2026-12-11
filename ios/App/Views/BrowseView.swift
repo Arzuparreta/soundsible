@@ -162,7 +162,9 @@ struct BrowseView: View {
                         catch { failure = error.localizedDescription }
                     } else {
                         do {
-                            try await player.playCollection(items, startingAt: index, from: resumePosition(for: item))
+                            try await player.playCollection(
+                                items, startingAt: index, title: title, from: resumePosition(for: item)
+                            )
                         } catch { failure = error.localizedDescription }
                     }
                 }
@@ -174,6 +176,11 @@ struct BrowseView: View {
             }
             .buttonStyle(.plain)
             .disabled(!item.isPlayable || (itemID == "radio" && !model.capabilities.contains(.radio)))
+            .contextMenu {
+                if item.isPlayable, itemID != "radio" {
+                    PlaybackRequestActions(item: item, actions: [.playNext, .addToQueue])
+                }
+            }
         }
     }
 
