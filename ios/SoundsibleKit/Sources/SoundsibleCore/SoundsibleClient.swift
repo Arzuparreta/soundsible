@@ -124,8 +124,11 @@ public actor SoundsibleClient {
     public func sendCommand(
         _ verb: CommandVerb,
         _ body: CommandRequest,
-        idempotencyKey: UUID = UUID()
+        idempotencyKey: UUID = UUID(),
+        using station: ServerConnection? = nil
     ) async throws -> CommandResult {
+        try Task.checkCancellation()
+        if let station, station != connection { throw CancellationError() }
         if case .unknown = verb {
             throw SoundsibleError.transport("This command is unavailable in this app.")
         }
@@ -133,7 +136,8 @@ public actor SoundsibleClient {
             "POST",
             "/api/v1/commands/\(verb.rawValue)",
             body: try encoder.encode(body),
-            idempotencyKey: idempotencyKey
+            idempotencyKey: idempotencyKey,
+            using: station
         )
         return try decode(CommandResult.self, from: data)
     }

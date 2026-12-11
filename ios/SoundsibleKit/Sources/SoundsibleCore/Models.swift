@@ -15,6 +15,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
     public let durationSec: Int?
     public let artworkURL: String?
     public let streamURL: String?
+    public let collectionKeys: [String]?
     public let isBrowsable: Bool
     public let isPlayable: Bool
 
@@ -30,6 +31,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         case durationSec = "duration_sec"
         case artworkURL = "artwork_url"
         case streamURL = "stream_url"
+        case collectionKeys = "collection_keys"
         case isBrowsable = "is_browsable"
         case isPlayable = "is_playable"
     }
@@ -46,6 +48,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         durationSec: Int? = nil,
         artworkURL: String? = nil,
         streamURL: String? = nil,
+        collectionKeys: [String]? = nil,
         isBrowsable: Bool = false,
         isPlayable: Bool = false
     ) {
@@ -60,6 +63,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         self.durationSec = durationSec
         self.artworkURL = artworkURL
         self.streamURL = streamURL
+        self.collectionKeys = collectionKeys
         self.isBrowsable = isBrowsable
         self.isPlayable = isPlayable
     }
@@ -77,6 +81,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         durationSec = try container.decodeIfPresent(Int.self, forKey: .durationSec)
         artworkURL = try container.decodeIfPresent(String.self, forKey: .artworkURL)
         streamURL = try container.decodeIfPresent(String.self, forKey: .streamURL)
+        collectionKeys = try container.decodeIfPresent([String].self, forKey: .collectionKeys)
         isBrowsable = try container.decodeIfPresent(Bool.self, forKey: .isBrowsable) ?? false
         isPlayable = try container.decodeIfPresent(Bool.self, forKey: .isPlayable) ?? false
     }

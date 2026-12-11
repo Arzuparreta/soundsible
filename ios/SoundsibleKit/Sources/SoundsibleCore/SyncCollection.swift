@@ -7,6 +7,9 @@ public struct SyncCollection: Sendable {
     private let document: SyncDocument
     private let byRef: [Ref: CollectionSong]
     private let byItem: [String: CollectionSong]
+    private let byFileRef: [Ref: CollectionSong]
+    private let savedByItem: [String: SavedSong]
+    private let itemsByKey: [String: Set<String>]
     private let bySource: [String: CollectionSong]
 
     public init(_ document: SyncDocument) {
@@ -14,6 +17,85 @@ public struct SyncCollection: Sendable {
         byRef = Dictionary(document.items.compactMap { song in song.ref.map { ($0, song) } }, uniquingKeysWith: { first, _ in first })
         byItem = Dictionary(document.items.map { ($0.itemId ?? $0.id, $0) }, uniquingKeysWith: { first, _ in first })
         bySource = Dictionary(document.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        byFileRef = Dictionary(document.files.compactMap { song in song.fileRef.map { ($0, song) } }, uniquingKeysWith: { first, _ in first })
+        savedByItem = Dictionary(document.saved.map { ($0.itemId, $0) }, uniquingKeysWith: { first, _ in first })
+        var itemsByKey: [String: Set<String>] = [:]
+        for saved in document.saved {
+            for key in saved.keys { itemsByKey[key, default: []].insert(saved.itemId) }
+        }
+        for song in document.items + document.files where song.mediaKind != "podcast_episode" {
+            for key in song.originKeys ?? [] {
+                itemsByKey[key, default: []].insert(song.itemId ?? song.id)
+            }
+        }
+        self.itemsByKey = itemsByKey
+    }
+
+    public var playlists: [SyncPlaylist] { document.playlists }
+
+    public func playlist(ref: Ref) -> SyncPlaylist? {
+        playlists.first { $0.ref == ref }
+    }
+
+    /// The stable command target, even when playback refers to an exact file.
+    public func itemRef(for item: CarItem) -> Ref? {
+        if let itemID = item.itemID, let ref = byItem[itemID]?.ref { return ref }
+        guard let path = item.streamURL, path.hasPrefix(MediaAccess.prefix) else { return nil }
+        let ref = String(path.dropFirst(MediaAccess.prefix.count))
+        if ref.hasPrefix("catalog_track:") || ref.hasPrefix("item:") { return ref }
+        return byFileRef[ref]?.ref
+    }
+
+    /// An empty declaration on a Sync row leaves the client to project
+    /// collection controls from the reference and the current snapshot.
+    public func collectionActions(
+        for ref: Ref, declared: [Action], canWrite: Bool, keys: [String] = [], favouriteCanSave: Bool = false
+    ) -> [Action] {
+        let otherActions = declared.filter { !collectionPolicyActions.contains($0) }
+        guard canWrite else { return otherActions }
+
+        let bookmarkKind = Self.bookmarkKind(ref)
+        let isCatalogSong = ref.hasPrefix("catalog_track:")
+        let directSong = byRef[ref]
+        let matchingIDs = Set(isCatalogSong ? keys.flatMap { itemsByKey[$0] ?? [] } : [])
+        let matchingID = matchingIDs.count == 1 ? matchingIDs.first : nil
+        let song = directSong ?? matchingID.flatMap { byItem[$0] }
+        let savedSong = (directSong.map { $0.itemId ?? $0.id } ?? matchingID).flatMap { savedByItem[$0] }
+        let isMusic = song.map { $0.mediaKind != "podcast_episode" }
+            ?? ((isCatalogSong && (!keys.isEmpty || !declared.isEmpty))
+                || (ref.hasPrefix("item:") && !declared.isEmpty))
+        let canManageSong = isMusic && matchingIDs.count <= 1
+        let bookmarked = bookmarkKind.map { bookmarkMatches(ref, kind: $0, keys: keys) } ?? []
+        let saved = bookmarkKind != nil ? !bookmarked.isEmpty : savedSong != nil
+        let held = saved || song.map { $0.inLibrary != false } == true
+        let isOnlineOnly = song.map { $0.source == .preview } ?? true
+        let allowsSave = declared.isEmpty || declared.contains(.save) || declared.contains(.unsave)
+        let allowsFavourite = declared.isEmpty || declared.contains(.favourite) || declared.contains(.unfavourite)
+        let allowsPlaylist = declared.isEmpty || declared.contains(.addToPlaylist)
+        return otherActions + collectionPolicy(
+            canWrite: canWrite,
+            canSave: allowsSave && ((canManageSong && isOnlineOnly) || (bookmarkKind != nil && bookmarked.count <= 1)),
+            saved: saved,
+            canFavourite: allowsFavourite && canManageSong,
+            held: held || favouriteCanSave,
+            favourited: savedSong?.favourite == true,
+            canAddToPlaylist: allowsPlaylist && canManageSong
+        )
+    }
+
+    public static func bookmarkKind(_ ref: Ref) -> Bookmark.Kind? {
+        switch ref.split(separator: ":", maxSplits: 1).first {
+        case "artist", "catalog_artist": .artist
+        case "album", "catalog_album": .album
+        default: nil
+        }
+    }
+
+    private func bookmarkMatches(_ ref: Ref, kind: Bookmark.Kind, keys: [String]) -> [Bookmark] {
+        let keys = Set(keys)
+        return document.savedEntities.filter {
+            $0.kind == kind && ($0.ref == ref || !keys.isDisjoint(with: $0.keys))
+        }
     }
 
     public static func legacyPlaylistID(name: String) -> String {
@@ -34,6 +116,7 @@ public struct SyncCollection: Sendable {
                 folder("recently-played", "Recently Played"), folder("favourites", "Favourites"),
                 folder("playlists", "Playlists"), folder("podcasts", "Podcasts"),
                 folder("radio", "Radio Seeds"), folder("all-tracks", "All Tracks"),
+                folder("bookmarks", "Bookmarks"),
             ]
         case "all-tracks":
             items = document.items.filter { $0.inLibrary != false }.map(playable)
@@ -41,6 +124,11 @@ public struct SyncCollection: Sendable {
             items = document.saved.filter(\.favourite).compactMap { byItem[$0.itemId].map(playable) }
         case "playlists":
             items = document.playlists.map { folder($0.ref, $0.name) }
+        case "bookmarks":
+            items = document.savedEntities.compactMap { bookmark in
+                guard let ref = bookmark.ref, Self.bookmarkKind(ref) == bookmark.kind else { return nil }
+                return folder(ref, bookmark.name, subtitle: bookmark.artist)
+            }
         case "podcasts":
             items = document.shows.compactMap { show in
                 show.ref.map { folder($0, show.title) }
@@ -58,7 +146,7 @@ public struct SyncCollection: Sendable {
             items = song.map { [playable($0, exactFile: file != nil)] } ?? previewResume(resume)
         case let id? where id.hasPrefix("playlist:"):
             let name = String(id.dropFirst("playlist:".count))
-            let playlist = document.playlists.first { $0.ref == id }
+            let playlist = playlist(ref: id)
                 ?? document.playlists.first { Self.legacyPlaylistID(name: $0.name) == id || $0.name == name }
             title = playlist?.name
             items = playlist.map { list in
@@ -76,8 +164,8 @@ public struct SyncCollection: Sendable {
         return CarItemsResponse(id: destination, title: title, items: items, status: "ok", playbackState: resume, total: items.count)
     }
 
-    private func folder(_ id: String, _ title: String) -> CarItem {
-        CarItem(id: id, kind: "collection", title: title, isBrowsable: true)
+    private func folder(_ id: String, _ title: String, subtitle: String = "") -> CarItem {
+        CarItem(id: id, kind: "collection", title: title, subtitle: subtitle, isBrowsable: true)
     }
 
     private func previewResume(_ state: RemotePlaybackState?) -> [CarItem] {

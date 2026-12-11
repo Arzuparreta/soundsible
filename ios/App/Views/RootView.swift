@@ -71,6 +71,9 @@ struct RootView: View {
             Tab(StationMessages.shell("nav.library"), systemImage: "music.note.list", value: .library) {
                 NavigationStack {
                     BrowseView(itemID: nil, title: connection.label)
+                        .navigationDestination(for: ContentPageScreen.Destination.self) {
+                            ContentPageScreen(destination: $0)
+                        }
                 }
             }
             if model.capabilities.contains(.search) {

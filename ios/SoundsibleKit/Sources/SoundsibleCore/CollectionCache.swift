@@ -27,21 +27,28 @@ public actor CollectionCache {
     public func refresh(using connection: ServerConnection, owner: String) async throws -> SyncCollection {
         loadFromDisk(owner: owner)
         let revision = self.revision
-        let requestedCursor = snapshot?.cursor
-        let fetched = try await client.syncCollection(cursor: requestedCursor, using: connection)
-        let current = await client.connection
-        guard !Task.isCancelled, self.revision == revision, self.owner == owner, current == connection
-        else { throw CancellationError() }
-        if let fetched, snapshot?.cursor == requestedCursor {
-            snapshot = fetched
-            projection = SyncCollection(fetched)
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if let data = try? JSONEncoder().encode(Stored(owner: owner, document: fetched)) {
-                try? data.write(to: url, options: .atomic)
+        while true {
+            let requestedCursor = snapshot?.cursor
+            let fetched = try await client.syncCollection(cursor: requestedCursor, using: connection)
+            let current = await client.connection
+            guard !Task.isCancelled, self.revision == revision, self.owner == owner, current == connection
+            else { throw CancellationError() }
+            // Another refresh may have completed while this request was in flight.
+            // Revalidate against its cursor before accepting a different snapshot.
+            if let fetched, snapshot?.cursor != requestedCursor, snapshot?.cursor != fetched.cursor {
+                continue
             }
+            if let fetched, snapshot?.cursor != fetched.cursor {
+                snapshot = fetched
+                projection = SyncCollection(fetched)
+                try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if let data = try? JSONEncoder().encode(Stored(owner: owner, document: fetched)) {
+                    try? data.write(to: url, options: .atomic)
+                }
+            }
+            guard let projection else { throw SoundsibleError.decoding("The station sent no collection.") }
+            return projection
         }
-        guard let projection else { throw SoundsibleError.decoding("The station sent no collection.") }
-        return projection
     }
 
     public func remove() {

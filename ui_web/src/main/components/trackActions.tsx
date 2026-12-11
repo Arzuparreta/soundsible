@@ -14,6 +14,7 @@ import { user } from '../../lib/session';
 import { artistDestination, albumDestination, navigateMusic, performerNames, trackMusic, type MusicLinkIntent } from '../../lib/musicNavigation';
 import { isPodcastTrack } from '../../lib/track';
 import { t } from '../../lib/i18n';
+import { collectionPolicy } from '../lib/collectionPolicy.generated';
 import { api } from '../../lib/api';
 import { toast } from '../../lib/toast';
 import { menuIcons as icons } from '../../design/icons';
@@ -87,6 +88,16 @@ export function buildTrackMenu(track: Track, ctx: TrackMenuContext = {}): MenuAc
   const isLibrary = track.source !== 'preview';
   const isSaved = isLibrary || isSavedTrack(track);
   const isPodcast = isPodcastTrack(track);
+  const canManagePreview = !isLibrary && !track.podcast_episode_guid;
+  const collection = collectionPolicy({
+    canWrite: true,
+    canSave: ctx.collection !== false && (!isPodcast || canManagePreview),
+    saved: isSaved,
+    canFavourite: ctx.collection !== false && !isPodcast,
+    held: isSaved,
+    favourited: isFav,
+    canAddToPlaylist: Boolean(ctx.onAddToPlaylist) && !isPodcast,
+  });
   const inRoute = ctx.inRoute === true;
   const inAuto = inRoute || ctx.auto === true || player().autoMode.active;
   // A streamed podcast episode plays via a minted token, not a `previewUrl`, so
@@ -112,17 +123,17 @@ export function buildTrackMenu(track: Track, ctx: TrackMenuContext = {}): MenuAc
         else void player().actions.startDjFromTrack(track);
       },
     });
-  if (ctx.onAddToPlaylist && !isPodcast)
+  if (collection.playlist)
     list.push({ icon: icons.playlist(), label: t('trackActions.addToPlaylist'), onSelect: () => ctx.onAddToPlaylist!(track) });
   if (!isPodcast && !inRoute && hasPlayerFeature('radio'))
     list.push({ icon: icons.similarMusic(), label: inAuto ? t('modeChange.startRadio') : t('trackActions.startRadio'), onSelect: () => void player().actions.startRadio(track) });
   list.push(...musicLinkActions(ctx.music ?? trackMusic(track)));
   // The heart only makes sense over songs you have: it marks some of them out
   // from the others. The menu offers saving instead until then.
-  if (ctx.collection !== false && !isPodcast && isSaved)
+  if (collection.favourite)
     list.push({
       icon: icons.heart(),
-      label: isFav ? t('trackActions.removeFav') : t('trackActions.addFav'),
+      label: collection.favourite === 'unfavourite' ? t('trackActions.removeFav') : t('trackActions.addFav'),
       onSelect: () => actions.toggleFavouriteTrack(track),
     });
   if (ctx.onEditMetadata && isLibrary && hasPlayerFeature('metadata'))
@@ -162,10 +173,10 @@ export function buildTrackMenu(track: Track, ctx: TrackMenuContext = {}): MenuAc
   // Having a song and having its bytes are two separate steps, and the menu
   // offers exactly the one the song is standing on.
   // Podcast episodes are excluded — they use a different download flow.
-  if (ctx.collection !== false && track.source === 'preview' && !track.podcast_episode_guid) {
+  if (ctx.collection !== false && canManagePreview) {
     const entry = savedFromTrack(track);
     const alreadyOnDisk = state.library.some((t) => t.youtube_id === track.id || t.id === track.id);
-    if (!isSaved) {
+    if (collection.save === 'save') {
       list.push({
         icon: icons.save(),
         label: t('collection.save'),
@@ -189,7 +200,7 @@ export function buildTrackMenu(track: Track, ctx: TrackMenuContext = {}): MenuAc
   if (ctx.playlistName && ctx.onRemoveFromPlaylist)
     list.push({ icon: icons.remove(), label: t('trackActions.removeFromPlaylist'), danger: true, onSelect: () => ctx.onRemoveFromPlaylist!(track) });
   // A DJ route owns its prepared sources. Leave collection removal to browse surfaces.
-  if (!inRoute && ctx.collection !== false && !isPodcast && isSaved)
+  if (!inRoute && !isPodcast && collection.save === 'unsave')
     list.push(...collectionRemovalActions(track));
   if (isLibrary && isPodcast && !inRoute)
     list.push({ icon: icons.trash(), label: t('trackActions.deleteFromLibrary'), danger: true, onSelect: () => void confirmDelete(track) });

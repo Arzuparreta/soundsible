@@ -77,10 +77,10 @@ A capability is a named feature; the vocabulary is the enum
 `session.Capability`. Each component declares what it offers in its
 `ComponentSpec.capabilities`: the base `remote`, `downloads`, `offline`;
 Soundsible `search`, `discover`, `radio`, `autoplay`, `dj`, `podcasts`, `live`,
-`lyrics`; Classic `classic`. The handshake lists those of the enabled
+`lyrics`, `playlist_editing`; Classic `classic`. The handshake lists those of the enabled
 components that the caller's scopes allow (`shared/capabilities.py`: `remote`
-needs `playback:control`, `downloads` needs `download:add`, everything else
-`library:read`). A client shows a control only for a listed capability it
+needs `playback:control`, `downloads` needs `download:add`, `playlist_editing`
+needs `library:write`, and the other capabilities need `library:read`). A client shows a control only for a listed capability it
 implements, and ignores names it does not know. A test fails when a declared
 capability is missing from the schema or a word in the schema is declared by
 nobody; adding one is an additive change.
@@ -345,11 +345,14 @@ Idempotency-Key: 6f1c0e3a-…
 | Verb | Ref kinds | What it does | Scope |
 | --- | --- | --- | --- |
 | `save`, `unsave` | `item`, `catalog_track` | the song in or out of the collection | `library:write` |
-| `save`, `unsave` | `catalog_artist`, `catalog_album` | the artist or album in or out of the bookmarks | `library:write` |
+| `save`, `unsave` | `artist`, `album`, `catalog_artist`, `catalog_album` | the artist or album in or out of the bookmarks | `library:write` |
 | `favourite`, `unfavourite` | `item`, `catalog_track` | the mark on a song; favouriting saves it first, unfavouriting keeps it | `library:write` |
 | `download` | `item`, `catalog_track`, `catalog_album`, `episode` | queue the audio: a song, every song of an album the library lacks, an episode | `download:add` |
 | `subscribe`, `unsubscribe` | `show` | follow or stop following a show | `library:write` |
 | `add_to_playlist` | `item`, `catalog_track` | append the song to the playlist in `playlist` (a `playlist` Ref) | `library:write` |
+| `create_playlist` | `station:collection` | create the playlist with `name` and return its Ref in `item` | `library:write` |
+| `update_playlist` | `playlist` | rename with `name`, reorder or remove occurrences with `track_ids`, or apply both in one edit | `library:write` |
+| `delete_playlist` | `playlist` | delete the playlist | `library:write` |
 | `plan` | `item`, `catalog_track` | the songs that continue from the Ref (`intent`: `radio`, the default, or `autoplay`; `exclude`: up to 200 Refs already queued or played; `limit`: 1 to 24) | `library:read` |
 
 The answer is `commands.CommandResult`: the verb and Ref, a `status`
@@ -364,14 +367,26 @@ status; `code` is one of `invalid_command`, `unknown_command`, `unknown_ref`,
 `command_not_applicable`, `idempotency_key_required`,
 `idempotency_key_reused`, `command_in_progress`, `recording_not_found`,
 `no_audio_source`, `download_rejected`, `download_failed`, `feed_unavailable`,
-`plan_failed`.
+`plan_failed`, `playlist_conflict`.
 
-**Everything comes from the Ref.** A handler acts on what the Ref names and on
-the engine's own records: a catalog song's title and identifiers from its id,
-an episode's description from its feed, an album's tracklist from the
-catalog. A client cannot make the engine save, download or fetch something by
-describing it in the body. Show and episode Refs are signed, so only feeds the
-engine listed are ever fetched.
+Playlist updates and deletes carry the exact ordered membership in
+`expected_track_ids`. Read `item_ids` when Sync supplies it and otherwise
+resolve each member Ref against Sync's item rows to get its `item_id`. A
+membership mismatch returns `409 playlist_conflict`. Updated membership can
+only reorder or remove existing occurrences. Add songs using
+`add_to_playlist`. The stable playlist Ref survives a rename, and the same
+service backs the web's existing edit routes.
+
+Pages supply optional `collection_keys` on song Playables and bookmark Cards
+and headers. Compare these with the account's Sync keys to project actions
+on a catalog result or the currently playing song. The account's library
+`artist` and `album` Refs open Pages with their exact local membership.
+
+The engine resolves media and collection targets from the Ref. It takes a
+catalog song's title and identifiers from its id, an episode's description
+from its feed and an album's tracklist from the catalog. Clients can supply
+the name and intended order of their playlists. Show and episode Refs are
+signed, so the engine fetches feeds it has already listed.
 
 **Idempotency.** Every command carries an `Idempotency-Key` header: 8 to 128
 URL-unreserved characters the client makes up (a UUID). The engine keeps the

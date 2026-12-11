@@ -4,8 +4,8 @@
 import type { ListeningPlanResponse } from './djContract';
 import type { Ref } from './pagesContract';
 
-/** The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). */
-export type CommandVerb = "save" | "unsave" | "favourite" | "unfavourite" | "download" | "subscribe" | "unsubscribe" | "add_to_playlist" | "plan";
+/** The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. */
+export type CommandVerb = "save" | "unsave" | "favourite" | "unfavourite" | "download" | "subscribe" | "unsubscribe" | "add_to_playlist" | "plan" | "create_playlist" | "update_playlist" | "delete_playlist";
 
 export type PlanIntent = "radio" | "autoplay";
 
@@ -13,6 +13,12 @@ export interface CommandRequest {
   ref: Ref;
   /** add_to_playlist: the playlist. */
   playlist?: Ref;
+  /** Required for create_playlist. Optional replacement name for update_playlist. */
+  name?: string;
+  /** Required for update_playlist and delete_playlist. Exact ordered playlist membership, including legacy IDs and duplicate occurrences. */
+  expected_track_ids?: string[];
+  /** Optional replacement order for update_playlist. May reorder or omit existing occurrences. */
+  track_ids?: string[];
   /** plan: radio (the default) or autoplay. */
   intent?: PlanIntent;
   /** plan: what is already queued or was just played; at most 200. */
@@ -28,7 +34,7 @@ export interface CommandResult {
   verb: CommandVerb;
   ref: Ref;
   status: CommandStatus;
-  /** The collection item the command made or touched, when it differs from ref (a catalog song saved or added to a playlist). */
+  /** The collection item the command made or touched, when it differs from ref (a catalog song saved or added to a playlist, or the stable playlist Ref returned by create_playlist). */
   item?: Ref | null;
   /** plan: the songs, each with its playable. */
   plan?: ListeningPlanResponse | null;

@@ -62,17 +62,20 @@ def build(ref: Ref, params: Params) -> dict:
 # --- The model -------------------------------------------------------------
 
 
-def playable(ref: Ref | str, duration: Optional[float] = None, *, item_id: Optional[str] = None) -> dict:
+def playable(ref: Ref | str, duration: Optional[float] = None, *, item_id: Optional[str] = None,
+             collection_keys: Optional[list[str]] = None) -> dict:
     value = {"ref": str(ref), "media": audio_path(ref), "duration": duration}
     if item_id is not None:
         value["item_id"] = item_id
+    if collection_keys:
+        value["collection_keys"] = collection_keys
     return value
 
 
 def card(ref: Ref | str, title: str, *, subtitle: Optional[str] = None, artwork: Optional[str] = None,
          date: Optional[str] = None, index: Optional[int] = None, badges: Iterable[str] = (), playable: Optional[dict] = None,
-         actions: Iterable[str] = ()) -> dict:
-    return {
+         actions: Iterable[str] = (), collection_keys: Optional[list[str]] = None) -> dict:
+    value = {
         "ref": str(ref),
         "title": title,
         "subtitle": subtitle or None,
@@ -83,6 +86,9 @@ def card(ref: Ref | str, title: str, *, subtitle: Optional[str] = None, artwork:
         "playable": playable,
         "actions": list(actions),
     }
+    if collection_keys:
+        value["collection_keys"] = collection_keys
+    return value
 
 
 _DATE = re.compile(r"[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?")
@@ -114,9 +120,13 @@ def section(section_id: str, layout: str, cards: list[dict], *, title: Optional[
 
 
 def header(title: str, *, subtitle: Optional[str] = None, description: Optional[str] = None,
-           artwork: Optional[str] = None, date: object = None, actions: Iterable[str] = ()) -> dict:
-    return {"title": title, "subtitle": subtitle or None, "description": description or None,
-            "artwork": artwork or None, "date": calendar_date(date), "actions": list(actions)}
+           artwork: Optional[str] = None, date: object = None, actions: Iterable[str] = (),
+           collection_keys: Optional[list[str]] = None) -> dict:
+    value = {"title": title, "subtitle": subtitle or None, "description": description or None,
+             "artwork": artwork or None, "date": calendar_date(date), "actions": list(actions)}
+    if collection_keys:
+        value["collection_keys"] = collection_keys
+    return value
 
 
 def page(kind: str, title: Optional[str], sections: Iterable[Optional[dict]], *, ref: Ref | str | None = None,

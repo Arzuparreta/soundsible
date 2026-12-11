@@ -35,6 +35,7 @@ internal data class Playable(
     val ref: Ref,
     val media: MediaPath,
     val itemId: String?,
+    val collectionKeys: List<String>?,
     val duration: Double?,
 ) {
     companion object {
@@ -42,6 +43,7 @@ internal data class Playable(
             ref = json.get("ref") as String,
             media = json.get("media") as String,
             itemId = json.optional("item_id")?.let { value -> value as String },
+            collectionKeys = json.optional("collection_keys")?.let { value -> decodeArray(value as JSONArray) { entry -> entry as String } },
             duration = json.optional("duration")?.let { value -> (value as Number).toDouble() },
         )
     }
@@ -58,6 +60,7 @@ internal data class Card(
     val playable: Playable?,
     val actions: List<Action>,
     val catalog: CatalogCardDetails?,
+    val collectionKeys: List<String>?,
     val episode: EpisodeDetails?,
 ) {
     companion object {
@@ -72,6 +75,7 @@ internal data class Card(
             playable = json.optional("playable")?.let { value -> Playable.decode(value as JSONObject) },
             actions = decodeArray(json.get("actions") as JSONArray) { entry -> entry as String },
             catalog = json.optional("catalog")?.let { value -> CatalogCardDetails.decode(value as JSONObject) },
+            collectionKeys = json.optional("collection_keys")?.let { value -> decodeArray(value as JSONArray) { entry -> entry as String } },
             episode = json.optional("episode")?.let { value -> EpisodeDetails.decode(value as JSONObject) },
         )
     }
@@ -104,6 +108,7 @@ internal data class PageHeader(
     val artwork: MediaPath?,
     val date: String?,
     val actions: List<Action>,
+    val collectionKeys: List<String>?,
 ) {
     companion object {
         fun decode(json: JSONObject): PageHeader = PageHeader(
@@ -113,6 +118,7 @@ internal data class PageHeader(
             artwork = json.optional("artwork")?.let { value -> value as String },
             date = json.optional("date")?.let { value -> value as String },
             actions = decodeArray(json.get("actions") as JSONArray) { entry -> entry as String },
+            collectionKeys = json.optional("collection_keys")?.let { value -> decodeArray(value as JSONArray) { entry -> entry as String } },
         )
     }
 }

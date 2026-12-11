@@ -13,13 +13,19 @@ from __future__ import annotations
 from typing import Iterable
 
 from shared import components
-from shared.identity.hardening import SCOPE_DOWNLOAD_ADD, SCOPE_LIBRARY_READ, SCOPE_PLAYBACK_CONTROL
+from shared.identity.hardening import (
+    SCOPE_DOWNLOAD_ADD,
+    SCOPE_LIBRARY_READ,
+    SCOPE_LIBRARY_WRITE,
+    SCOPE_PLAYBACK_CONTROL,
+)
 
 #: The scope a capability needs. Anything not listed needs `library:read`:
 #: every feature reads the account's music.
 REQUIRED_SCOPE = {
     "remote": SCOPE_PLAYBACK_CONTROL,
     "downloads": SCOPE_DOWNLOAD_ADD,
+    "playlist_editing": SCOPE_LIBRARY_WRITE,
 }
 
 

@@ -2,12 +2,58 @@
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
-from urllib.parse import urlsplit, parse_qs
+import unicodedata
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from shared.atomic_file import publish, text_pieces
 from shared.collection.library_lifecycle import serialized, LibraryPersistenceError
 from shared.providers.deezer import is_placeholder_image
 from shared.identity.user_context import user_config_dir
+from shared.main.refs import catalog_album, catalog_artist
+from shared.refs import Ref
+
+
+def catalog_bookmark(ref: Ref) -> dict:
+    """The bookmark record and keys used by both Pages and Commands."""
+    if ref.kind == "catalog_artist" and (entity := catalog_artist(ref.id)):
+        kind, name, artist = "artist", entity["name"], ""
+        params = [("view", "discover")]
+    elif ref.kind == "catalog_album" and (entity := catalog_album(ref.id)):
+        kind, name, artist = "album", entity["title"], entity["artist"] or ""
+        params = [("artist", artist), ("view", "discover")]
+    else:
+        raise ValueError("Unknown artist or album")
+    if entity["provider_id"]:
+        params.append(("deezer_id", entity["provider_id"]))
+    segment = quote(unicodedata.normalize("NFC", name), safe="!~*'()")
+    return normalise({"kind": kind, "name": name, "artist": artist,
+                      "destination": f"/{kind}/{segment}?{urlencode(params)}"})
+
+
+def library_bookmark(ref: Ref, entity: dict) -> dict:
+    """The bookmark record for an exact local catalog entry."""
+    artist = ref.kind == "artist"
+    name = entity["name"] if artist else (entity.get("title") or entity["album"])
+    segment = quote(unicodedata.normalize("NFC", name), safe="!~*'()")
+    params = urlencode({"view": "library", f"{ref.kind}_id": ref.id})
+    return normalise({"kind": ref.kind, "name": name, "artist": "" if artist else entity.get("album_artist") or "",
+                      "destination": f"/{ref.kind}/{segment}?{params}"})
+
+
+def bookmark_for_reference(ref: Ref) -> dict:
+    if ref.kind not in ("artist", "album"):
+        return catalog_bookmark(ref)
+    # A bookmark can outlive the local catalog entity. Keep it removable.
+    key = f"{ref.kind}:library:{ref.id}"
+    if entry := next((entry for entry in get_entries() if key in entry["keys"]), None):
+        return entry
+    from shared.collection.user_cores import refreshed_library
+
+    db = refreshed_library().db
+    entity = (db.get_artist(ref.id) if ref.kind == "artist" else db.get_album(ref.id)) if db else None
+    if not entity:
+        raise ValueError("Unknown artist or album")
+    return library_bookmark(ref, entity)
 
 
 def normalise(raw):

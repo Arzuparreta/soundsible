@@ -99,17 +99,6 @@ def _commit_playlists(api, lib, metadata):
     return _playlist_mutation_response(metadata)
 
 
-def _playlist_precondition(metadata, name, data):
-    if "expected_track_ids" not in data:
-        return None
-    expected = data["expected_track_ids"]
-    if not isinstance(expected, list) or not all(isinstance(value, str) for value in expected):
-        return jsonify(error="expected_track_ids must be a string list"), 400
-    if expected != metadata.playlists.get(name):
-        return jsonify(error="Playlist changed; refresh before editing"), 409
-    return None
-
-
 def _get_api():
     """Lazy import from shared.api to avoid circular imports; returns a dict of core helpers and singletons."""
     from shared.api import is_trusted_network
@@ -923,21 +912,14 @@ def toggle_favourite():
 @library_bp.route("/api/library/playlists", methods=["POST"])
 @require_scope(SCOPE_LIBRARY_WRITE, allow_trusted_network=True)
 @rate_limit("playlist_create", limit=60, window_sec=60)
-@serialized
 def create_playlist():
-    api = _get_api()
-    lib, metadata = api["ensure_library_metadata"]()
-    if not metadata:
-        return jsonify({"error": "Library not loaded"}), 404
-    data = request.json or {}
-    name = (data.get("name") or "").strip()
-    if not name:
-        return jsonify({"error": "name is required"}), 400
-    if name in metadata.playlists:
-        return jsonify({"error": "Playlist already exists"}), 409
-    metadata = metadata.copy_for_playlist_edit()
-    metadata.create_playlist(name)
-    return _commit_playlists(api, lib, metadata)
+    from shared.main.collection import playlists
+
+    try:
+        metadata, _ = playlists.create_playlist(request.json or {})
+    except playlists.PlaylistError as exc:
+        return jsonify(error=str(exc)), exc.status
+    return _playlist_mutation_response(metadata)
 
 
 @library_bp.route("/api/library/playlist-edits", methods=["PATCH"])
@@ -1011,78 +993,34 @@ def remove_track_from_playlist(name, track_id):
 @library_bp.route("/api/library/playlists/<path:name>", methods=["PATCH"])
 @require_scope(SCOPE_LIBRARY_WRITE, allow_trusted_network=True)
 @rate_limit("playlist_update", limit=80, window_sec=60)
-@serialized
 def update_playlist(name):
-    name = unquote(name)
-    api = _get_api()
-    lib, metadata = api["ensure_library_metadata"]()
-    if not metadata:
-        return jsonify({"error": "Library not loaded"}), 404
-    if name not in metadata.playlists:
-        return jsonify({"error": "Playlist not found"}), 404
-    data = request.json or {}
-    if not isinstance(data, dict):
-        return jsonify(error="object body required"), 400
-    if request.path.startswith("/api/library/playlist-edits") and "expected_track_ids" not in data:
-        return jsonify(error="expected_track_ids required"), 400
-    conflict = _playlist_precondition(metadata, name, data)
-    if conflict is not None:
-        return conflict
-    # Validate the entire edit before mutating the shared in-memory metadata.
-    proposed_ids = data.get("track_ids", metadata.playlists[name])
-    if not isinstance(proposed_ids, list) or not all(isinstance(value, str) for value in proposed_ids):
-        return jsonify(error="track_ids must be a string list"), 400
-    new_name = None
-    if "name" in data:
-        value = data["name"]
-        if not isinstance(value, str) or not (new_name := value.strip()):
-            return jsonify(error="name cannot be empty"), 400
+    from shared.main.collection import playlists
 
-    cover_tid = None
-    if "cover_track_id" in data:
-        cover = data["cover_track_id"]
-        if cover is not None and not isinstance(cover, str):
-            return jsonify(error="Invalid cover_track_id (not in playlist)"), 400
-        cover_tid = (cover or "").strip() or None
-        if cover_tid is not None and cover_tid not in proposed_ids:
-            return jsonify(error="Invalid cover_track_id (not in playlist)"), 400
-
-    metadata = metadata.copy_for_playlist_edit()
-    if new_name is not None:
-        if not metadata.rename_playlist(name, new_name):
-            return jsonify({"error": "Rename failed (new name may already exist)"}), 409
-        name = new_name
-    if "track_ids" in data:
-        metadata.set_playlist_tracks(name, proposed_ids)
-    if "cover_track_id" in data:
-        if not metadata.set_playlist_cover_track_id(name, cover_tid):
-            return jsonify(error="Invalid cover_track_id (not in playlist)"), 400
-    return _commit_playlists(api, lib, metadata)
+    try:
+        metadata = playlists.update_playlist(
+            unquote(name), request.json or {},
+            require_snapshot=request.path.startswith("/api/library/playlist-edits"),
+        )
+    except playlists.PlaylistError as exc:
+        return jsonify(error=str(exc)), exc.status
+    return _playlist_mutation_response(metadata)
 
 
 @library_bp.route("/api/library/playlist-edits/<path:name>", methods=["DELETE"])
 @library_bp.route("/api/library/playlists/<path:name>", methods=["DELETE"])
 @require_scope(SCOPE_LIBRARY_WRITE, allow_trusted_network=True)
 @rate_limit("playlist_delete", limit=60, window_sec=60)
-@serialized
 def delete_playlist(name):
-    name = unquote(name)
-    api = _get_api()
-    lib, metadata = api["ensure_library_metadata"]()
-    if not metadata:
-        return jsonify({"error": "Library not loaded"}), 404
-    data = request.get_json(silent=True) or {}
-    if not isinstance(data, dict):
-        return jsonify(error="object body required"), 400
-    if request.path.startswith("/api/library/playlist-edits") and "expected_track_ids" not in data:
-        return jsonify(error="expected_track_ids required"), 400
-    conflict = _playlist_precondition(metadata, name, data)
-    if conflict is not None:
-        return conflict
-    metadata = metadata.copy_for_playlist_edit()
-    if not metadata.delete_playlist(name):
-        return jsonify({"error": "Playlist not found"}), 404
-    return _commit_playlists(api, lib, metadata)
+    from shared.main.collection import playlists
+
+    try:
+        metadata = playlists.delete_playlist(
+            unquote(name), request.get_json(silent=True) or {},
+            require_snapshot=request.path.startswith("/api/library/playlist-edits"),
+        )
+    except playlists.PlaylistError as exc:
+        return jsonify(error=str(exc)), exc.status
+    return _playlist_mutation_response(metadata)
 
 
 @library_bp.route("/api/library/repair", methods=["POST"])

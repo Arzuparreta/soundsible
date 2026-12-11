@@ -17,6 +17,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
     case live
     case lyrics
     case classic
+    case playlistEditing
     /// A value a newer engine sent that this build does not know.
     case unknown(String)
 
@@ -34,6 +35,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case "live": self = .live
         case "lyrics": self = .lyrics
         case "classic": self = .classic
+        case "playlist_editing": self = .playlistEditing
         default: self = .unknown(rawValue)
         }
     }
@@ -52,6 +54,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case .live: "live"
         case .lyrics: "lyrics"
         case .classic: "classic"
+        case .playlistEditing: "playlist_editing"
         case let .unknown(value): value
         }
     }

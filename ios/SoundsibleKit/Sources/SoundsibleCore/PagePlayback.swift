@@ -32,6 +32,7 @@ public extension Card {
             durationSec: duration,
             artworkURL: artwork,
             streamURL: playable.media,
+            collectionKeys: playable.collectionKeys,
             isPlayable: true
         )
     }
