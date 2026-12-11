@@ -48,6 +48,7 @@ The [iPhone walkthrough](#native-player-product-primitives) records its own base
 | I8 | iOS design tokens generated; primitives named as on the web | implemented 2026-12-10 — shared palettes and density in Swift, shared PageView, MediaRow and MediaCard roles, accent vectors, artwork downsampling. Apple SDK archive passed in PR #622. Physical validation is tracked below. |
 | I9 | iOS native surfaces backlog, each mapped to a channel | done 2026-12-10 — [native surfaces backlog](#native-ios-surfaces-backlog) records ownership, channel and remaining evidence. |
 | I10 | Find something, play it, and return on iOS | implemented 2026-12-11. The [iPhone acceptance](#first-slice-and-acceptance) covers the online flow and playback from the cached collection after a disconnected launch. |
+| I11 | Request, inspect and edit upcoming playback on iOS | implemented 2026-12-11 over the existing Program. [Queue acceptance](#ios-queue-acceptance) records the remaining device checks. |
 | W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | done 2026-12-10 — the four screen models read typed Pages on v1 stations and adapt them to the shared web views. The previous major remains available to older clients. Direct Page rendering and the remaining TV reads are tracked below. |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
@@ -597,6 +598,34 @@ Use the same acceptance cases on web and Android when changing their
 implementations, and exercise the relevant projection on other surfaces that
 consume the changed contract.
 
+#### iOS queue acceptance
+
+The **Up next** button in Now Playing opens a native sheet. Its sections
+project the active Program in order: Requests, the chosen collection and Radio.
+Page rows offer the request Actions declared by the station. Playable Sync
+rows offer the same local actions, including from the cached Library. Both
+paths use the player already attached to the app. Queue edits invalidate a
+prepared successor when its occurrence changes.
+
+The Swift suite checks duplicate occurrences, stale edits, lane boundaries,
+shuffle, repeat and the shared Program vectors. On the iPhone, verify that:
+
+- Starting with an album or playlist playing, request the same song twice from
+  Search or Library. **Play next** goes ahead of those requests. Reorder and
+  remove one duplicate. Tap a lower entry to play it and confirm the remaining
+  requests keep their order as playback advances.
+- Clear Requests and remove a collection with repeat-all on. The sounding
+  song stays in place. Start Radio from Now Playing, then stop it while a
+  recommendation is playing. Only future Radio songs leave.
+- With crossfade enabled, edit the next occurrence while its deck is preparing.
+  The new successor plays at the boundary. Close Up next and Now Playing and
+  confirm the source retains its position.
+- With the phone disconnected, play one saved track and request another
+  downloaded track from Library. The queue opens and the second copy plays.
+
+Physical acceptance and screenshots are pending. The development workstation
+had no iPhone on USB or access to an iOS Simulator during implementation.
+
 ### Android, the phone library and the desktop engine fit the same model
 
 Where the engine runs is a deployment detail once clients speak the channels:
@@ -730,6 +759,7 @@ pull request, one impact label, all checks green on the latest head.
 | 2026-12-09 | Q9 | The base's flat modules move into context packages (identity and access, devices and playback presence, media, acquisition, collection; in `shared/main/`: catalog, listening intelligence, podcasts, Live) as E10. | Move-only pull requests: the file moves and the import rewrites are the whole diff, one context per pull request, after E1, each opened when no other open branch touches the moved files, so parallel work does not meet rename conflicts. |
 | 2026-12-09 | Q11 | No Kotlin generation now: Android's native code parses only the Program and the car tree by hand. `api_contract.py` gains Kotlin output as part of A1, when Android Auto starts reading Pages. | A1 depends on E2's generator accepting a third language; the design of E2 keeps the emitters separate so that is an addition, not a rewrite. |
 | 2026-12-11 | Q12, I10 | A flow owns its destination, scope and return behaviour. Refs, media presentation and Program semantics carry through its entry points. Pages and Sync supply its data. | This clarifies Q3 and Q10. The first implementation slice is find, play and return on iOS. Validate it as a product flow on the physical phone. |
+| 2026-12-11 | I11 | The native queue sheet projects the local Program. Request actions reuse Page and Sync playback inputs, and row edits use occurrence IDs. SwiftUI owns presentation and the audio adapter reconciles the staged successor. | The shared queue contract and labels apply to iOS without a station queue or a separate view-owned play order. |
 | 2026-12-09 | X1 | `/api/discover/feed`, `/api/discover/warm` and `tests/test_discover_feed_route.py` are deleted. | Done in E1's pull request; the expansion functions the Discover feed uses stay. |
 
 ### Q8 analysis: Android's packaged web bundle
@@ -975,6 +1005,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-11 | Migrated Android-reachable podcast download and unfollow to Commands where Pages supply a Ref. Connected iOS offline copies to a background URLSession and recorded the PR #622 build, emulator, and physical search evidence. |
 | 2026-12-11 | Recorded the physical iPhone walkthrough, defined the product primitives and scoped I10 around finding, playing and returning. |
 | 2026-12-11 | Implemented I10 and checked the native navigation and playback paths on the iPhone. |
+| 2026-12-11 | Added I11 queue editing, reused the shared request verbs and labels, and covered occurrence edits and shuffle with Swift tests. |
 
 ## Sources
 

@@ -38,6 +38,7 @@ struct NowPlayingView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var scrubbing: Double?
+    @State private var showsQueue = false
     @State private var radioError: String?
     @State private var artworkSeed: (path: String, color: SRGBColor)?
     private let design = DesignAppearance()
@@ -58,6 +59,9 @@ struct NowPlayingView: View {
             }
         }
         .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showsQueue) {
+            PlaybackQueueView()
+        }
         .task(id: player.current?.artworkURL) {
             guard let path = player.current?.artworkURL,
                   let seed = await player.currentArtworkSeed(), !Task.isCancelled else { return }
@@ -75,14 +79,23 @@ struct NowPlayingView: View {
 
     private func playerContent(artworkSize: CGFloat) -> some View {
         VStack(spacing: 20) {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.down")
-                    .font(.headline)
-                    .frame(width: 44, height: 44)
+            HStack {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.down")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Close Now Playing")
+                Spacer()
+                Button { showsQueue = true } label: {
+                    Image(systemName: "list.bullet")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(StationMessages.shell("nowPlaying.queue"))
             }
+            .font(.headline)
             .buttonStyle(.plain)
-            .accessibilityLabel("Close Now Playing")
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
 
             MediaArtwork(path: player.current?.artworkURL)

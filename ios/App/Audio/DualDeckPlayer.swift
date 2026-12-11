@@ -239,8 +239,12 @@ final class DualDeckPlayer {
     }
 
     /// Preload the next track so its first bytes are already in flight.
-    func preload(asset: AVAsset) {
+    func preload(asset: AVAsset?) {
         guard fade == nil else { return }
+        guard let asset else {
+            if idle.currentItem != nil { idle.replaceCurrentItem(with: nil) }
+            return
+        }
         if let staged = idle.currentItem, staged.status != .failed, Self.sameAsset(staged.asset, asset) {
             return
         }

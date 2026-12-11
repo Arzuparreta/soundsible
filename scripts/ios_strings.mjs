@@ -5,7 +5,28 @@ import { readFile, writeFile } from 'node:fs/promises';
 const catalogues = {
   shell: {
     directory: '../ui_web/src/lib/i18n/shell/',
-    keys: ['common.loadFailed', 'common.retry', 'nav.home', 'nav.library'],
+    keys: [
+      'common.loadFailed',
+      'common.retry',
+      'musicList.moveDown',
+      'musicList.moveUp',
+      'nav.home',
+      'nav.library',
+      'nowPlaying.clearManualQueue',
+      'nowPlaying.clearRequestsAction',
+      'nowPlaying.contextNoUpcoming',
+      'nowPlaying.contextRemove',
+      'nowPlaying.contextUntitled',
+      'nowPlaying.manualQueue',
+      'nowPlaying.queue',
+      'nowPlaying.queueEmpty',
+      'nowPlaying.radioBasedOn',
+      'nowPlaying.radioQueue',
+      'nowPlaying.removeFromQueue',
+      'nowPlaying.stopRadio',
+      'nowPlaying.stopRadioAction',
+      'omnibar.findingMore',
+    ],
   },
   main: {
     directory: '../ui_web/src/main/i18n/',
@@ -23,6 +44,8 @@ const catalogues = {
       'search.tabArtists',
       'search.tabSongs',
       'search.topResultSection',
+      'trackActions.addToQueue',
+      'trackActions.playNext',
     ],
   },
 };

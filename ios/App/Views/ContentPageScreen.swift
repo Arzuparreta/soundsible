@@ -117,7 +117,7 @@ struct ContentPageScreen: View {
                     do {
                         if (page?.kind == .catalogAlbum && section.id == "tracks")
                             || (page?.kind == .show && section.id == "episodes") {
-                            try await player.play(cards: section.cards, startingAt: index)
+                            try await player.play(cards: section.cards, startingAt: index, title: page?.title)
                         } else {
                             try await player.playCollection([item], startingAt: 0)
                         }
@@ -128,6 +128,7 @@ struct ContentPageScreen: View {
             }
             .buttonStyle(.plain)
             .contextMenu {
+                PlaybackRequestActions(item: item, actions: value.actions)
                 if model.capabilities.contains(.radio), value.actions.contains(.startRadio),
                    let seed = value.playbackItem, seed.radioRef != nil {
                     Button("Start Radio", systemImage: "dot.radiowaves.left.and.right") {
