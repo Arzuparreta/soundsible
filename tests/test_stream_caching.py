@@ -30,9 +30,9 @@ def client():
 @pytest.fixture
 def downloaded_track(tmp_path, monkeypatch):
     """One real file on disk, registered in the bound user's library."""
-    from shared.user_cores import get_user_core
-    from shared.models import Track
-    from shared.user_context import user_context
+    from shared.collection.user_cores import get_user_core
+    from shared.collection.models import Track
+    from shared.identity.user_context import user_context
 
     tracks_dir = tmp_path / "tracks"
     tracks_dir.mkdir(parents=True)
@@ -40,7 +40,7 @@ def downloaded_track(tmp_path, monkeypatch):
     audio.write_bytes(b"ID3" + b"\x00" * 4096)
 
     monkeypatch.setattr("shared.app_config.get_output_dir", lambda: str(tmp_path))
-    monkeypatch.setattr("shared.security.is_safe_path", lambda *a, **k: True)
+    monkeypatch.setattr("shared.identity.security.is_safe_path", lambda *a, **k: True)
 
     track = Track(
         id="cachetrack",
@@ -78,10 +78,10 @@ def test_a_stream_carries_something_to_revalidate_against(client, downloaded_tra
 @pytest.mark.parametrize('removed', [False, True])
 def test_library_poll_and_stream_see_changes_committed_by_another_manager(client, tmp_path, monkeypatch, removed):
     from player.library import LibraryManager
-    from shared.models import LibraryMetadata, Track
+    from shared.collection.models import LibraryMetadata, Track
     from shared.path_resolver import register_scan_roots
-    from shared.user_context import user_context
-    from shared.user_cores import get_user_core
+    from shared.identity.user_context import user_context
+    from shared.collection.user_cores import get_user_core
 
     music = tmp_path / "music"
     music.mkdir()
@@ -90,7 +90,7 @@ def test_library_poll_and_stream_see_changes_committed_by_another_manager(client
     after.write_bytes(b"Second audio location")
     register_scan_roots([music])
     monkeypatch.setattr("shared.app_config.get_output_dir", lambda: music)
-    monkeypatch.setattr("shared.security.is_safe_path", lambda *a, **k: True)
+    monkeypatch.setattr("shared.identity.security.is_safe_path", lambda *a, **k: True)
 
     with user_context(TEST_USER_ID):
         reader = get_user_core(TEST_USER_ID).library

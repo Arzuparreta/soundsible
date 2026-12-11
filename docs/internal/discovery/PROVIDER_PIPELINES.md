@@ -14,8 +14,8 @@ and credential scope permit it.
 | Acquire and score YouTube recording candidates. | `shared/catalog_resolution.py` | Playing or saving a catalog result, downloads by query, favourites, migration, Discover seeds, Radio and DJ. |
 | Acquire a YouTube mix by seed video ID. | `shared/related_work.py` | Discover, Radio, Autoplay, continuous Auto/DJ planning and the downloader related route. |
 | Read ordered related artists by Deezer artist ID. | `shared/deezer_catalog.py` | Artist pages, the legacy Auto planner and Discover graph hydration. |
-| Extract a signed stream and read audio ranges. | `shared/preview_streams.py`, `shared/preview_cache.py` | Player and DJ preparation, explicit preview and speculative warm-up. Network path and signature lifetime belong to the stream. |
-| Read federated signals and send listens. | `shared/scrobble/clients.py`, `shared/main/discovery_federation.py` | Opt-in Discover sources and scrobbling delivery. User recommendations and tokens remain account-scoped. |
+| Extract a signed stream and read audio ranges. | `shared/media/preview_streams.py`, `shared/media/preview_cache.py` | Player and DJ preparation, explicit preview and speculative warm-up. Network path and signature lifetime belong to the stream. |
+| Read federated signals and send listens. | `shared/scrobble/clients.py`, `shared/main/listening/discovery_federation.py` | Opt-in Discover sources and scrobbling delivery. User recommendations and tokens remain account-scoped. |
 
 Deezer top tracks and related artists use shared request sizes. Smaller consumers
 take a prefix. Search's album popularity and album pages use the same first

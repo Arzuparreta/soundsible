@@ -1,6 +1,8 @@
 import AVKit
 import MediaPlayer
-import SoundsibleKit
+import SoundsibleContract
+import SoundsibleCore
+import SoundsibleDesign
 import SwiftUI
 
 /// The system output picker — AirPlay 2 speakers, the car, headphones.
@@ -32,9 +34,18 @@ private struct SystemVolumeSlider: UIViewRepresentable {
 
 struct NowPlayingView: View {
     @Environment(PlayerModel.self) private var player
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
     @State private var scrubbing: Double?
+    @State private var radioError: String?
+    @State private var artworkSeed: SRGBColor?
+    private let design = DesignAppearance()
+
+    private var accent: Color {
+        guard let artworkSeed else { return design.palette.accentInk.swiftUIColor }
+        return ArtworkAccent(seed: artworkSeed, canvas: design.palette.bgBase, isDark: design.isDark).accentInk.swiftUIColor
+    }
 
     var body: some View {
         VStack(spacing: 24) {
@@ -69,6 +80,7 @@ struct NowPlayingView: View {
                 Button { player.toggle() } label: {
                     Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                         .font(.system(size: 64))
+                        .foregroundStyle(accent)
                 }
                 Button { player.next() } label: {
                     Image(systemName: "forward.fill").font(.title)
@@ -94,6 +106,22 @@ struct NowPlayingView: View {
                 // The symbol's own label read "Repeat 1" with repeat off.
                 .accessibilityLabel("Repeat")
                 .accessibilityValue(player.repeatMode == .off ? "Off" : player.repeatMode == .all ? "All" : "One")
+                if model.capabilities.contains(.radio), let seed = player.current, seed.radioRef != nil {
+                    Button {
+                        if player.radioSeed != nil {
+                            player.stopRadio()
+                        } else {
+                            Task {
+                                do { try await player.startRadio(from: seed) }
+                                catch { radioError = error.localizedDescription }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "dot.radiowaves.left.and.right")
+                            .foregroundStyle(player.radioSeed != nil ? Color.accentColor : .secondary)
+                    }
+                    .accessibilityLabel(player.radioSeed == nil ? "Start Radio" : "Stop Radio")
+                }
                 RoutePickerButton()
                     .frame(width: 28, height: 28)
                     .accessibilityLabel("Choose where to play")
@@ -109,6 +137,19 @@ struct NowPlayingView: View {
         }
         .padding(.bottom, 32)
         .presentationDragIndicator(.hidden)
+        .task(id: player.current?.artworkURL) {
+            artworkSeed = nil
+            let seed = await player.currentArtworkSeed()
+            if !Task.isCancelled { artworkSeed = seed }
+        }
+        .alert("Could not start Radio", isPresented: Binding(
+            get: { radioError != nil },
+            set: { if !$0 { radioError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(radioError ?? "")
+        }
     }
 
     private var scrubber: some View {

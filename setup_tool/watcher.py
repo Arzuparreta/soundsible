@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
-from shared.models import PlayerConfig
+from shared.collection.models import PlayerConfig
 
 class MusicFolderHandler(FileSystemEventHandler):
     def __init__(self, scan_callback):
@@ -24,7 +24,7 @@ class MusicFolderHandler(FileSystemEventHandler):
             self._trigger_scan(Path(event.src_path).parent)
 
     def _is_audio(self, path: str) -> bool:
-        from shared.audio_files import AudioProcessor
+        from shared.media.audio_files import AudioProcessor
         return AudioProcessor.is_supported_format(path)
 
     def _trigger_scan(self, path: Path):

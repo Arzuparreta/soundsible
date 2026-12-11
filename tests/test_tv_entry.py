@@ -9,7 +9,7 @@ from flask import Flask
 
 import shared.api as api_mod
 from shared.ensure_ui_dist import ensure_ui_dist, ui_dist_is_stale
-from shared.playback_state import register_device
+from shared.presence.playback_state import register_device
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
 

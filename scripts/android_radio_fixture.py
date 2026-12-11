@@ -9,8 +9,8 @@ def install(app, root, accounts):
 
     from flask import jsonify, request
     from gevent import sleep
-    from shared.user_cores import get_user_core
-    from shared.user_context import user_context
+    from shared.collection.user_cores import get_user_core
+    from shared.identity.user_context import user_context
 
     control = {"fail_next": 0, "calls": 0, "delay_next": 0.0, "pending": 0, "delivered": 0, "delayed_ids": []}
     lock = threading.Lock()
@@ -81,7 +81,7 @@ def install(app, root, accounts):
                 original = next(row for row in library.metadata.tracks if row.id == f"{name}-track")
                 measurement = None
                 if data.get("measured"):
-                    from shared.loudness.measure import measure_loudness
+                    from shared.media.loudness.measure import measure_loudness
                     measurement = measure_loudness(Path(root) / "music/tracks" / f"{name}-track.{original.format}", duration_hint=original.duration)
                     if measurement is None:
                         raise RuntimeError("Synthetic radio source must be measurable")
@@ -93,7 +93,7 @@ def install(app, root, accounts):
                         replace(original, id=identity, item_id=None, title=f"{name} radio song {index}", file_hash=identity)
                     )
                     if measurement is not None:
-                        from shared.loudness.store import LoudnessStore, source_stamp
+                        from shared.media.loudness.store import LoudnessStore, source_stamp
                         LoudnessStore().put(identity, source_stamp(target), measurement)
                 library._save_metadata()
         return jsonify(ok=True)

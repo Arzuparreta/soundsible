@@ -1,0 +1,108 @@
+{
+  "title": "Commands",
+  "description": "What the commands channel takes and answers: POST /api/v1/commands/<verb> with an Idempotency-Key. Within a major, new verbs, statuses and Ref kinds may appear: a client sends what it knows and treats an unknown status as done.",
+  "$defs": {
+    "CommandVerb": {
+      "enum": [
+        "save",
+        "unsave",
+        "favourite",
+        "unfavourite",
+        "download",
+        "subscribe",
+        "unsubscribe",
+        "add_to_playlist",
+        "plan"
+      ],
+      "description": "The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio)."
+    },
+    "PlanIntent": {
+      "enum": [
+        "radio",
+        "autoplay"
+      ]
+    },
+    "CommandRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "pages.schema.json#/$defs/Ref"
+        },
+        "playlist": {
+          "$ref": "pages.schema.json#/$defs/Ref",
+          "description": "add_to_playlist: the playlist."
+        },
+        "intent": {
+          "$ref": "#/$defs/PlanIntent",
+          "description": "plan: radio (the default) or autoplay."
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "$ref": "pages.schema.json#/$defs/Ref"
+          },
+          "description": "plan: what is already queued or was just played; at most 200."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "plan: how many songs, 1 to 24."
+        }
+      }
+    },
+    "CommandStatus": {
+      "enum": [
+        "done",
+        "unchanged",
+        "queued",
+        "needs_review"
+      ],
+      "description": "done: the change is made. unchanged: it already was so. queued: the work runs in the background (a download). needs_review: the engine is not certain which audio is the song, and did nothing."
+    },
+    "CommandResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verb",
+        "ref",
+        "status"
+      ],
+      "properties": {
+        "verb": {
+          "$ref": "#/$defs/CommandVerb"
+        },
+        "ref": {
+          "$ref": "pages.schema.json#/$defs/Ref"
+        },
+        "status": {
+          "$ref": "#/$defs/CommandStatus"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "$ref": "pages.schema.json#/$defs/Ref"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The collection item the command made or touched, when it differs from ref (a catalog song saved or added to a playlist)."
+        },
+        "plan": {
+          "anyOf": [
+            {
+              "$ref": "dj.schema.json#/$defs/ListeningPlanResponse"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "plan: the songs, each with its playable."
+        }
+      }
+    }
+  }
+}

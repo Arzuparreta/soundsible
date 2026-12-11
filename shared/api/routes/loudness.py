@@ -12,7 +12,7 @@ import logging
 
 from flask import Blueprint, jsonify, request
 
-from shared.hardening import rate_limit
+from shared.identity.hardening import rate_limit
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ MAX_REQUEST_IDS = 25
 @loudness_bp.route("/api/loudness/status", methods=["GET"])
 @rate_limit("loudness_status", limit=60, window_sec=60)
 def loudness_status():
-    from shared.loudness import get_loudness_service
+    from shared.media.loudness import get_loudness_service
 
     try:
         return jsonify(get_loudness_service().status())
@@ -53,7 +53,7 @@ def loudness_request():
         return jsonify({"queued": 0})
 
     try:
-        from shared.loudness import get_loudness_service
+        from shared.media.loudness import get_loudness_service
 
         get_loudness_service().request(wanted)
     except Exception:

@@ -1,4 +1,4 @@
-from shared.playback_state import get_state, put_state
+from shared.presence.playback_state import get_state, put_state
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
 
@@ -109,7 +109,7 @@ def test_explicit_null_ends_the_session_rather_than_leaving_it_resumable(tmp_pat
 
 
 def test_session_outlives_a_restart_through_the_persisted_state(tmp_path):
-    from shared import playback_state
+    from shared.presence import playback_state
 
     reset_runtime()
     _configure_runtime(tmp_path)
@@ -153,7 +153,7 @@ def test_a_session_that_is_not_an_object_is_not_stored(tmp_path):
 
 def test_a_state_finishing_after_a_newer_one_does_not_overwrite_it(tmp_path):
     import json
-    from shared import playback_state
+    from shared.presence import playback_state
 
     reset_runtime()
     _configure_runtime(tmp_path)
@@ -170,7 +170,7 @@ def test_a_state_finishing_after_a_newer_one_does_not_overwrite_it(tmp_path):
 
 
 def test_the_file_is_replaced_whole_never_rewritten_in_place(tmp_path, monkeypatch):
-    from shared import playback_state
+    from shared.presence import playback_state
 
     reset_runtime()
     _configure_runtime(tmp_path)

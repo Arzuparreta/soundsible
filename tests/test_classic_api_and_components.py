@@ -17,7 +17,7 @@ from shared.components import (
 )
 from shared.ensure_ui_dist import ensure_ui_dist, ui_dist_is_stale
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
-from shared.users import ROLE_ADMIN, ROLE_MEMBER, create_user
+from shared.identity.users import ROLE_ADMIN, ROLE_MEMBER, create_user
 
 
 def _touch(path: Path, content: str = "x", *, mtime: float = 100.0) -> None:

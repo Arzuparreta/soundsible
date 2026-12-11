@@ -5,11 +5,12 @@ import pytest
 
 from player.library import LibraryManager
 from setup_tool.local_provider import LocalStorageProvider
-from shared.collection import Collection
-from shared.library_lifecycle import LibraryPersistenceError, drain
-from shared.models import Track, LibraryMetadata
-from shared.user_context import user_context
-from shared import library_intake, user_cores
+from shared.collection.items import Collection
+from shared.collection.library_lifecycle import LibraryPersistenceError, drain
+from shared.collection.models import Track, LibraryMetadata
+from shared.identity.user_context import user_context
+from shared.acquisition import library_intake
+from shared.collection import user_cores
 
 
 def track():
@@ -83,7 +84,7 @@ def test_removal_contract_keeps_similar_uploads_and_playlist_occurrences(tmp_pat
     api = {'get_library': lambda: lib, 'emit_to_user': lambda event: None}
     monkeypatch.setattr(routes, '_get_api', lambda: api)
     monkeypatch.setattr(car, '_get_api', lambda: api)
-    monkeypatch.setattr('shared.hardening.get_request_auth_context', lambda **kwargs: {'kind': 'owner'})
+    monkeypatch.setattr('shared.identity.hardening.get_request_auth_context', lambda **kwargs: {'kind': 'owner'})
     app = Flask(__name__)
     app.register_blueprint(routes.library_bp)
     app.register_blueprint(car.car_bp)
@@ -167,7 +168,7 @@ def test_unreadable_other_library_blocks_cleanup(tmp_path):
 
 def test_download_commits_each_account_before_returning(monkeypatch):
     import shared.api as api
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
     for uid in ('alice', 'bob'):
         user_cores.get_user_core(uid)
     for uid in ('alice', 'bob'):
@@ -179,7 +180,7 @@ def test_download_commits_each_account_before_returning(monkeypatch):
 
 def test_replayed_download_receipt_does_not_resurrect_deleted_song(monkeypatch):
     import shared.api as api
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
     library_intake.add_tracks_to_user_library([track()], user_id='alice', operation_id='job')
     lib = user_cores.get_user_core('alice').library
     lib.metadata.remove_track('song')
@@ -191,13 +192,13 @@ def test_replayed_download_receipt_does_not_resurrect_deleted_song(monkeypatch):
 def test_failed_download_commit_never_emits_success(monkeypatch):
     import pytest
     import shared.api as api
-    from shared.library_lifecycle import LibraryPersistenceError
+    from shared.collection.library_lifecycle import LibraryPersistenceError
     emitted = []
     lib = user_cores.get_user_core('alice').library
     def fail(*args, **kwargs):
         raise OSError('disk full')
     monkeypatch.setattr(lib.db, 'replace_library', fail)
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: emitted.append(a))
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: emitted.append(a))
     with pytest.raises(LibraryPersistenceError):
         library_intake.add_tracks_to_user_library([track()], user_id='alice')
     assert not emitted
@@ -218,7 +219,7 @@ def test_cache_failure_does_not_reverse_a_committed_deletion(tmp_path):
 
 def test_slow_remote_export_does_not_hold_the_shared_lock(tmp_path, monkeypatch):
     import threading
-    from shared.library_lifecycle import coordinated
+    from shared.collection.library_lifecycle import coordinated
     provider, _ = provider_at(tmp_path / 'pool')
     lib = library('alice', provider)
     uploading, release = threading.Event(), threading.Event()
@@ -249,7 +250,7 @@ def test_slow_remote_export_does_not_hold_the_shared_lock(tmp_path, monkeypatch)
 
 def test_export_still_finishes_before_a_nested_save_returns(tmp_path):
     import json
-    from shared.library_lifecycle import coordinated
+    from shared.collection.library_lifecycle import coordinated
     provider, _ = provider_at(tmp_path / 'pool')
     lib = library('alice', provider)
     with coordinated():
@@ -285,7 +286,7 @@ def pool_file(name, content=b'audio'):
 def settled():
     """A clock past the window in which a new file may still be committing."""
     import time
-    from shared.library_lifecycle import SETTLED_SECONDS
+    from shared.collection.library_lifecycle import SETTLED_SECONDS
     return time.time() + 2 * SETTLED_SECONDS
 
 
@@ -310,7 +311,7 @@ def test_stale_favourites_json_does_not_retain_deleted_audio():
 
 
 def test_a_saved_songs_file_key_does_not_hold_the_file():
-    from shared.collection import Collection
+    from shared.collection.items import Collection
     provider = music_dir_provider()
     audio = pool_file('song.flac')
     lib = library('alice', provider)
@@ -323,7 +324,7 @@ def test_a_saved_songs_file_key_does_not_hold_the_file():
 
 
 def test_pre_intent_leftovers_are_retired_once_and_shared_files_kept(tmp_path):
-    from shared.library_lifecycle import operation_db, reconcile
+    from shared.collection.library_lifecycle import operation_db, reconcile
     provider = music_dir_provider()
     held = pool_file('song.flac')
     library('alice', provider)
@@ -347,7 +348,7 @@ def test_pre_intent_leftovers_are_retired_once_and_shared_files_kept(tmp_path):
 
 
 def test_reconciliation_leaves_files_that_may_still_be_committing():
-    from shared.library_lifecycle import reconcile
+    from shared.collection.library_lifecycle import reconcile
     fresh = pool_file('b' * 64 + '.m4a')
     assert reconcile() == 0
     drain(music_dir_provider())
@@ -355,9 +356,9 @@ def test_reconciliation_leaves_files_that_may_still_be_committing():
 
 
 def test_an_undescribed_account_keeps_only_the_files_its_own_keys_name():
-    from shared.collection_repair import MIGRATION
-    from shared.library_lifecycle import reconcile
-    from shared.users import create_user
+    from shared.collection.repair import MIGRATION
+    from shared.collection.library_lifecycle import reconcile
+    from shared.identity.users import create_user
     provider = music_dir_provider()
     for uid in ('alice', 'bob'):
         create_user(uid, user_id=uid, password='account-password')
@@ -396,7 +397,7 @@ def test_an_undescribed_account_keeps_only_the_files_its_own_keys_name():
 
 def test_a_library_before_the_collection_keeps_its_saved_and_playlist_files():
     import json
-    from shared.library_lifecycle import reconcile
+    from shared.collection.library_lifecycle import reconcile
     provider = music_dir_provider()
     lib = library('alice', provider)
     saved = pool_file('a' * 64 + '.m4a')
@@ -414,9 +415,9 @@ def test_a_library_before_the_collection_keeps_its_saved_and_playlist_files():
 
 def test_reconciliation_waits_for_unreadable_accounts_and_running_downloads():
     import json
-    from shared.library_lifecycle import operation_db, reconcile
-    from shared.users import create_user
-    from shared.user_context import user_config_dir
+    from shared.collection.library_lifecycle import operation_db, reconcile
+    from shared.identity.users import create_user
+    from shared.identity.user_context import user_config_dir
     provider = music_dir_provider()
     create_user('alice', user_id='alice', password='account-password')
     library('alice', provider)
@@ -439,7 +440,7 @@ def test_reconciliation_waits_for_unreadable_accounts_and_running_downloads():
 
 
 def test_deleting_an_account_retires_only_audio_nobody_else_uses():
-    from shared.users import create_user, delete_user
+    from shared.identity.users import create_user, delete_user
     provider = music_dir_provider()
     shared_audio = pool_file('song.flac')
     own = pool_file('own.flac')

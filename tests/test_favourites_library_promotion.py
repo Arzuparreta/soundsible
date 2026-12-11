@@ -10,16 +10,17 @@ invisible in both.
 import pytest
 
 from player.favourites_manager import library_key
-from shared.models import Track
+from shared.collection.models import Track
 from tests.conftest import TEST_USER_ID
-from shared import library_intake, user_cores
+from shared.acquisition import library_intake
+from shared.collection import user_cores
 
 
 @pytest.fixture
 def api(monkeypatch):
     import shared.api as api_mod
 
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
     return api_mod
 
 

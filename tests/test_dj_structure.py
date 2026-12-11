@@ -10,7 +10,7 @@ import pytest
 
 from shared.main.dj.analysis import _compose
 from shared.main.dj.structure import phrase_length
-from shared.main.dj_engine import plan_transition
+from shared.main.listening.dj_engine import plan_transition
 from test_dj_metre import metric_signal, model_events
 
 RATE = 11025

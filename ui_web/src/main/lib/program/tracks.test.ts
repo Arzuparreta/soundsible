@@ -11,6 +11,13 @@ it('refuses a missing or non-http enclosure before replacing a program', () => {
   expect(programTrack({ ...episode, podcast_enclosure_url: 'file:///private' })).toBeNull();
 });
 
+it('keeps the station Media path alongside the enclosure used for podcast progress', () => {
+  const mediaPath = '/api/v1/media/episode:signed';
+  const row = programTrack({ ...episode, podcast_media_path: mediaPath });
+  expect(row).toMatchObject({ mediaPath, enclosure: episode.podcast_enclosure_url });
+  expect(queueTrack(row!)).toMatchObject({ podcast_media_path: mediaPath });
+});
+
 it('keeps an unresolved catalogue identity in the native queue until playback', () => {
   const pending = { id: 'deezer:track:7', title: 'Song', artist: 'Artist', pendingResolve: { catalogItemId: 'deezer:track:7', title: 'Song', artist: 'Artist' } };
   expect(programTrack(pending)).toMatchObject({ source: 'pending', id: pending.id, pendingResolve: pending.pendingResolve });

@@ -22,6 +22,26 @@ export const [entitiesBusy, setEntitiesBusy] = createSignal(false);
 let generation = 0;
 let loading: Promise<void> | undefined;
 let refreshQueued = false;
+/** Local edits so far: a collection document asked for before one is older than it. */
+let edits = 0;
+type Reader = () => Promise<SavedEntity[] | void>;
+const ownRoute: Reader = () => api.getSavedEntities();
+/** Where a refresh reads bookmarks: their own route, or the library's Sync document,
+ * which delivers them through `applySyncedEntities` (`stores/library.ts`). */
+let reader: Reader = ownRoute;
+export function readSavedEntitiesFrom(read: Reader | undefined): void { reader = read ?? ownRoute; }
+export const savedEntitiesMark = (): number => edits;
+/** Bookmarks that came with the collection document, unless an edit was made after it was asked for. */
+export function applySyncedEntities(entries: SavedEntity[], mark: number): boolean {
+  if (mark !== edits || entitiesBusy()) {
+    refreshQueued = true;
+    flushQueuedRefresh();
+    return false;
+  }
+  setSavedEntities(entries);
+  setEntitiesError(false);
+  return true;
+}
 
 export function resetSavedEntities(): void {
   ++generation;
@@ -44,9 +64,9 @@ export function syncSavedEntities(): Promise<void> {
   }
   const current = ++generation;
   setEntitiesLoading(true);
-  const task = Promise.resolve().then(() => api.getSavedEntities()).then((entries) => {
+  const task = Promise.resolve().then(reader).then((entries) => {
     if (current !== generation) return;
-    setSavedEntities(entries);
+    if (entries) setSavedEntities(entries);
     setEntitiesError(false);
   }).catch(() => { if (current === generation) setEntitiesError(true); })
     .finally(() => {
@@ -69,6 +89,7 @@ function flushQueuedRefresh(): void {
 export async function setEntitySaved(entry: SavedEntity, saved: boolean, opts: { quiet?: boolean } = {}): Promise<void> {
   if (entitiesBusy()) return;
   const current = ++generation;
+  edits += 1;
   setEntitiesBusy(true);
   // Reconciliation updates the live store in place; rollback needs its own snapshot.
   const previous = savedEntities().map(item => ({ ...item, ...(item.keys ? { keys: [...item.keys] } : {}) }));
@@ -99,6 +120,7 @@ export async function fillEntityCover(entry: SavedEntity): Promise<void> {
   const stored = savedEntities().find((item) => sameEntity(item, entry));
   if (!stored || stored.cover || !entry.cover || entitiesBusy()) return;
   const current = ++generation;
+  edits += 1;
   setEntitiesBusy(true);
   try {
     const entries = await api.setSavedEntity({ ...stored, cover: entry.cover }, true);

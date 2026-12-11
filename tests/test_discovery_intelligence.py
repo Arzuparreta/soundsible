@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from shared.database import user_db
-from shared.main.discovery_intelligence import (
+from shared.main.listening.discovery_intelligence import (
     ListeningRollup,
     artist_aliases,
     artist_identity,
@@ -25,10 +25,10 @@ from shared.main.discovery_intelligence import (
     save_discovery_settings,
     undo_discovery_feedback,
 )
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 from shared.telemetry import init_telemetry, reset_telemetry, user_telemetry_dir
-from shared.user_context import user_config_dir, user_context, user_data_dir
+from shared.identity.user_context import user_config_dir, user_context, user_data_dir
 
 
 def _make_runtime(tmp_path: Path) -> RuntimeConfig:
@@ -482,7 +482,7 @@ def test_temporal_profile_values_recent_events_more_than_old_events(tmp_path, mo
     runtime = _make_runtime(tmp_path)
     init_telemetry(runtime)
     now = 2_000_000_000
-    monkeypatch.setattr("shared.main.discovery_intelligence.time.time", lambda: now)
+    monkeypatch.setattr("shared.main.listening.discovery_intelligence.time.time", lambda: now)
     _write_jsonl_events(runtime.data_dir, [
         {
             "event": "music_played_30s",

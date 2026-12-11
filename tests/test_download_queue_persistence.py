@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from shared.download_queue import DownloadQueueManager
+from shared.acquisition.download_queue import DownloadQueueManager
 
 
 def test_download_queue_no_unlink_preserves_pending(tmp_path):
@@ -194,7 +194,7 @@ def test_recovery_preserves_result_and_changes_attempt(tmp_path):
 def test_batch_failure_rolls_back_all_acceptances(tmp_path, monkeypatch):
     import sqlite3
     import pytest
-    from shared.library_lifecycle import LibraryPersistenceError
+    from shared.collection.library_lifecycle import LibraryPersistenceError
     manager = DownloadQueueManager(tmp_path / 'queue.json')
     write = manager._write
     counter = 0
@@ -212,7 +212,7 @@ def test_batch_failure_rolls_back_all_acceptances(tmp_path, monkeypatch):
 
 def test_corrupt_legacy_queue_is_not_replaced(tmp_path):
     import pytest
-    from shared.library_lifecycle import LibraryPersistenceError
+    from shared.collection.library_lifecycle import LibraryPersistenceError
     path = tmp_path / 'queue.json'
     path.write_text('[truncated')
     with pytest.raises(LibraryPersistenceError):
@@ -242,7 +242,7 @@ def test_process_exit_recovers_checkpoint(tmp_path):
     path = tmp_path / 'queue.json'
     code = '''
 import importlib.util, os, sys
-spec = importlib.util.spec_from_file_location('queue_module', 'shared/download_queue.py')
+spec = importlib.util.spec_from_file_location('queue_module', 'shared/acquisition/download_queue.py')
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 queue = module.DownloadQueueManager(sys.argv[1])
@@ -261,7 +261,7 @@ os._exit(23)
 
 def test_one_unreadable_account_does_not_abort_recovery(tmp_path):
     import sqlite3
-    from shared.user_context import user_config_dir
+    from shared.identity.user_context import user_config_dir
     path = tmp_path / 'queue.json'
     manager = DownloadQueueManager(path)
     alice = manager.add({'song_str': 'a'}, user_id='alice')
@@ -297,7 +297,7 @@ def test_emit_failure_does_not_fail_a_committed_retry(tmp_path):
 def test_ownerless_rows_go_to_the_admin_once_one_exists(monkeypatch):
     from shared.runtime import get_config_dir
     admin = {}
-    monkeypatch.setattr('shared.users.get_admin_user', lambda: admin or None)
+    monkeypatch.setattr('shared.identity.users.get_admin_user', lambda: admin or None)
     (get_config_dir() / 'download_queue.json').write_text(json.dumps([{'id': 'old', 'status': 'pending', 'song_str': 'x'}]))
     manager = DownloadQueueManager()
     manager.initialize()

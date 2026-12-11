@@ -1,20 +1,4 @@
 :root {
-  --dur-micro: 100ms;
-  --dur-short: 200ms;
-  --dur-medium: 300ms;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-  --motion-surface-enter-duration: var(--dur-medium);
-  --motion-surface-enter-easing: var(--ease-out);
-  --motion-surface-exit-duration: 260ms;
-  /* Keep the opaque surface's travel legible through the end of the exit. */
-  --motion-surface-exit-easing: cubic-bezier(0.2, 0.72, 0.3, 1);
-  --motion-surface-settle-duration: var(--dur-short);
-  --motion-surface-settle-easing: var(--ease-out);
-  --motion-layout-duration: 420ms;
-  --motion-layout-easing: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --motion-live-pulse-duration: 1.2s;
   /* Keep the global keyframe name intact through CSS Modules. */
   --motion-spin-name: soundsible-spin;
 }

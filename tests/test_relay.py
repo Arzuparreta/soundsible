@@ -7,9 +7,9 @@ from urllib.request import urlopen
 
 import pytest
 
-from shared.main import relay_server
-from shared.main import relay_cli
-from shared.main.relay_cli import _unit_text, describe_listener, installed_port
+from shared.main.live import relay_server
+from shared.main.live import relay_cli
+from shared.main.live.relay_cli import _unit_text, describe_listener, installed_port
 
 
 def test_tailscale_address_and_destination_contract():
@@ -62,7 +62,7 @@ def test_systemd_unit_waits_for_tailscale_and_uses_repo_entrypoint():
     )
     assert "After=network-online.target tailscaled.service" in unit
     assert "WorkingDirectory=/opt/soundsible" in unit
-    assert "python3 -m shared.main.relay_cli serve" in unit
+    assert "python3 -m shared.main.live.relay_cli serve" in unit
     assert "--station 100.85.98.18" in unit
     assert "Restart=on-failure" in unit
 
@@ -116,7 +116,7 @@ def test_install_will_not_clobber_a_foreign_unit_file(install_env, capsys):
 def test_install_replaces_a_foreign_unit_file_with_force(install_env):
     install_env.write_text("[Service]\nExecStart=/usr/bin/true\n", encoding="utf-8")
     assert relay_cli._install(_install_args(install_env.parent, force=True)) == 0
-    assert "shared.main.relay_cli serve" in install_env.read_text(encoding="utf-8")
+    assert "shared.main.live.relay_cli serve" in install_env.read_text(encoding="utf-8")
 
 
 def test_install_is_idempotent_when_the_unit_already_matches(install_env):

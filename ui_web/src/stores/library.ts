@@ -7,6 +7,11 @@
  */
 
 import { api, type CollectionSnapshot } from '../lib/api';
+import { forgetHandshake, servesContract } from '../lib/contract';
+import type { SyncDocument } from '../lib/generated/syncContract';
+import { applySyncedEntities, readSavedEntitiesFrom, savedEntitiesMark } from '../lib/savedEntities';
+import type { PodcastSubscription } from '../types/podcast';
+import type { SavedEntry, Track } from '../types/music';
 import { batch } from 'solid-js';
 import { reconcile, unwrap } from 'solid-js/store';
 import { applyLibraryDelta } from '../lib/libraryDelta';
@@ -20,6 +25,8 @@ let version = 0;
 let generation = 0;
 let revision: string | undefined;
 let collectionRevision: string | undefined;
+/** The Sync document's cursor (contract v1), sent back to learn nothing changed. */
+let syncCursor: string | undefined;
 let catalogRevision: string | undefined;
 let catalogSync: Promise<boolean> | undefined;
 let coalesceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -53,6 +60,8 @@ export function invalidateLibrarySync(): void {
   catalogSync = undefined;
   revision = undefined;
   collectionRevision = undefined;
+  syncCursor = undefined;
+  forgetHandshake();
   catalogRevision = undefined;
   // A different account/storage must not wait behind the abandoned request.
   inFlight = undefined;
@@ -80,6 +89,7 @@ function supersedeLibrarySync(): void {
   catalogSync = undefined;
   revision = undefined;
   collectionRevision = undefined;
+  syncCursor = undefined;
   catalogRevision = undefined;
   if (inFlight) {
     inFlight = undefined;
@@ -144,6 +154,31 @@ function installCollection(collection: CollectionSnapshot): void {
   applied += 1;
 }
 
+/** The Sync document (contract v1) as the store holds the collection: the same
+ * songs, playlists by name, followed shows as subscriptions. */
+function installSync(doc: SyncDocument, mark: number): void {
+  if (doc?.v !== 1 || !Array.isArray(doc.playlists) || !Array.isArray(doc.shows) || !Array.isArray(doc.saved_entities)) {
+    throw new Error('Invalid sync document');
+  }
+  const idsByRef = new Map(doc.items.flatMap(row => row.ref ? [[row.ref, row.item_id ?? row.id] as const] : []));
+  installCollection({
+    // `sync.CollectionSong` and `sync.SavedSong` are the JSON the store's
+    // `Track` and `SavedEntry` describe; the generated types spell null out.
+    files: doc.files as unknown as Track[],
+    items: doc.items as unknown as Track[],
+    saved: doc.saved as unknown as SavedEntry[],
+    playlists: Object.fromEntries(doc.playlists.map(list => [list.name, list.item_ids ?? list.items.flatMap(ref => {
+      const id = idsByRef.get(ref);
+      return id ? [id] : [];
+    })])),
+    settings: doc.settings,
+    podcast_subscriptions: doc.shows as unknown as PodcastSubscription[],
+    revision: doc.revision,
+    library_revision: doc.library_revision,
+  });
+  if (applySyncedEntities(doc.saved_entities, mark)) syncCursor = doc.cursor;
+}
+
 function refreshCatalog(): void {
   if (!revision || catalogRevision !== revision || catalogSync) {
     const targetRevision = revision;
@@ -166,6 +201,22 @@ async function syncOnce(): Promise<void> {
   const landing = new Set(state.downloads.landing.map(item => item.id));
   setState('loading', true);
   try {
+    let v1 = servesContract();
+    if (typeof v1 !== 'boolean') {
+      v1 = await v1;
+      if (syncVersion !== version) return;
+    }
+    if (v1) {
+      readSavedEntitiesFrom(() => syncLibrary());
+      const mark = savedEntitiesMark();
+      const doc = await api.getSync(syncCursor);
+      if (syncVersion !== version) return;
+      if (doc) installSync(doc, mark);
+      setState('libraryError', false);
+      refreshCatalog();
+      return;
+    }
+    readSavedEntitiesFrom(undefined);
     if (state.collectionItems !== null) {
       const collection = await api.getCollection(collectionRevision);
       if (syncVersion !== version) return;
@@ -247,6 +298,14 @@ async function syncOnce(): Promise<void> {
  * event — where being a second late costs nothing and refetching per event
  * costs a full library payload and index rebuild each time.
  */
+/** Whether the collection this store installed is the one `cursor` names, so a
+ * collection event carrying it (`library_updated`, `favourites_updated`,
+ * `saved_entities_updated`) brings nothing to pull. An engine that names no
+ * cursor, or a store on contract 0, always pulls. */
+export function holdsCollection(cursor: string | null | undefined): boolean {
+  return !!cursor && cursor === syncCursor;
+}
+
 export function syncLibrarySoon(): Promise<void> {
   if (coalesceTimer) clearTimeout(coalesceTimer);
   const settled = new Promise<void>((resolve) => soonWaiters.push(resolve));

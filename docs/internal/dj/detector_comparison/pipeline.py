@@ -29,9 +29,9 @@ def probe(root):
         sys.path[:0] = [str(snapshot), str(snapshot/'tests')]
         import test_discovery_save_route as fixture
         from shared.main.dj import contracts, store
-        from shared.main import dj_engine
-        from shared.hardening import _reset_rate_limits_for_tests
-        from shared.user_context import bind_user, unbind_user
+        from shared.main.listening import dj_engine
+        from shared.identity.hardening import _reset_rate_limits_for_tests
+        from shared.identity.user_context import bind_user, unbind_user
         from shared.runtime import reset_runtime
         fixture._make_runtime(temp)
         token = bind_user('detector-experiment')
@@ -73,7 +73,7 @@ def probe(root):
                           patch.object(auto, '_dj_source_path', side_effect=lambda _, item: paths[item['id']]),
                           patch.object(auto, 'request_analysis'),
                           patch.object(auto, '_planner_context_related', return_value=auto._GraphWalk([], False, False)),
-                          patch('shared.preview_cache.request_prefetch', return_value=[])):
+                          patch('shared.media.preview_cache.request_prefetch', return_value=[])):
                         client = fixture._make_app().test_client()
                         pair = {'from': refs['outgoing'], 'to': refs['incoming']}
                         cold = client.post('/api/discovery/music/dj-transition', json=pair)

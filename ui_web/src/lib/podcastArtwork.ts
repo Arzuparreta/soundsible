@@ -39,7 +39,9 @@ export function podcastArtworkPath(url?: string | null): string | undefined {
 
 /** Whether `src` (a path or an absolute URL) names the engine's podcast artwork. */
 export function isPodcastArtwork(src?: string | null): src is string {
-  return !!src && src.split('?')[0].endsWith(ROUTE);
+  if (!src) return false;
+  const path = src.split('?')[0];
+  return path.endsWith(ROUTE) || /\/api\/v1\/media\/image\/[^/]+$/.test(path);
 }
 
 /** `src` asked for at `size` when it is podcast artwork; anything else as it is. */

@@ -29,7 +29,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, Optional
 
-from shared import preview_cache, preview_streams
+from shared.media import preview_cache, preview_streams
 from shared.classic.catalogue import AUDIO_MATCH_VERSION
 from shared.classic.identification import WorkIdentifier, assign_movement
 from shared.classic.traces import record_trace

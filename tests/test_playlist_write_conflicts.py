@@ -15,11 +15,11 @@ import pytest
 
 from player.library import LibraryManager
 from shared.api import app as api_app
-from shared.user_cores import get_user_core, reset_user_cores
-from shared.hardening import _rate_limiter
-from shared.models import LibraryMetadata, Track
-from shared.multiuser_migration import ensure_multiuser_layout
-from shared.user_context import user_context
+from shared.collection.user_cores import get_user_core, reset_user_cores
+from shared.identity.hardening import _rate_limiter
+from shared.collection.models import LibraryMetadata, Track
+from shared.identity.multiuser_migration import ensure_multiuser_layout
+from shared.identity.user_context import user_context
 
 
 @pytest.fixture(autouse=True)
@@ -154,13 +154,13 @@ def test_playlist_admission_rolls_back_its_saved_properties_on_persistence_failu
     _seed_library(user_id)
     with user_context(user_id):
         db = get_user_core(user_id).library.db
-    from shared import library_changes
+    from shared.collection import library_changes
     monkeypatch.setattr(library_changes, 'sync_source', lambda *args: (_ for _ in ()).throw(RuntimeError('disk failed')))
     response = client.post("/api/library/playlists/Arma%20Reforger/tracks", json={"entry": {
         "keys": ["yt:7N3rFdE3u3Y"], "title": "Autorretrato",
     }})
     assert response.status_code == 503
-    from shared.collection import Collection
+    from shared.collection.items import Collection
     snapshot = Collection(db).snapshot()
     assert snapshot['saved'] == []
     assert snapshot['playlists'] == {'Arma Reforger': ['tunnel']}
@@ -291,8 +291,8 @@ def test_fresh_and_conditional_reads_agree_during_a_missing_track_purge(client, 
 
 
 def test_subscribing_preserves_the_playlist_saved_during_its_feed_fetch(client, monkeypatch):
-    from shared.main.routes import podcasts
-    from shared.main.podcast_rss import FeedCheck, FeedPage
+    from shared.main.podcasts import subscriptions as podcast_subscriptions
+    from shared.main.podcasts.rss import FeedCheck, FeedPage
 
     user_id = ensure_multiuser_layout()['user_id']
     _seed_library(user_id)
@@ -323,8 +323,8 @@ def test_subscribing_preserves_the_playlist_saved_during_its_feed_fetch(client, 
         return FeedCheck(FeedPage(feed, None), {})
 
     monkeypatch.setattr(lib.db, 'replace_library', before_commit)
-    monkeypatch.setattr(podcasts, 'assert_safe_http_url', lambda _: None)
-    monkeypatch.setattr(podcasts, 'check_feed', fetch)
+    monkeypatch.setattr(podcast_subscriptions, 'assert_safe_http_url', lambda _: None)
+    monkeypatch.setattr(podcast_subscriptions, 'check_feed', fetch)
     response = client.post('/api/podcasts/subscribe', json={'rss_url': 'https://example.test/feed'})
     assert response.status_code == 200
     sub = response.get_json()['subscription']
@@ -429,7 +429,7 @@ def test_legacy_preview_addition_uses_the_same_item_after_its_file_is_removed(cl
 
 
 def test_acquisition_publishes_only_after_source_and_item_identity_commit(client, monkeypatch):
-    from shared.library_intake import add_tracks_to_user_library
+    from shared.acquisition.library_intake import add_tracks_to_user_library
     user_id = ensure_multiuser_layout()['user_id']
     _seed_library(user_id)
     with user_context(user_id):

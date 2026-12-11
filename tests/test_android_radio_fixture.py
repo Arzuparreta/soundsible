@@ -76,7 +76,7 @@ def test_radio_planner_uses_real_acquired_rows_and_exclusions(tmp_path, audio_fo
             )
             assert answer.status_code == 200, answer.text
             payload = answer.json()
-            validate_response("ListeningPlanResponse", payload)
+            validate_response("dj.ListeningPlanResponse", payload)
             rows = payload["items"]
             assert rows, answer.text
             acquired = {row["id"]: row for row in member.get(origin + "/api/library", timeout=10).json()["tracks"]}

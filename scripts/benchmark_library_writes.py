@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import shared.database as database
 from shared.database import DatabaseManager
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 
 
 def reference_class():

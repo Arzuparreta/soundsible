@@ -8,8 +8,8 @@ import threading
 from flask import Flask
 import pytest
 
-from shared.main import library_deltas as history
-from shared.models import LibraryMetadata, Track
+from shared.main.collection import library_deltas as history
+from shared.collection.models import LibraryMetadata, Track
 from shared.runtime import get_cache_dir
 
 
@@ -103,7 +103,7 @@ def test_duplicate_ids_rollback_and_concurrent_admission():
 @pytest.fixture
 def endpoint(monkeypatch):
     from shared.main.routes import library
-    from shared.main.library_revision import validators
+    from shared.main.collection.library_revision import validators
     validators.clear()
     lib = SimpleNamespace(metadata=snapshot(), refresh_if_stale=lambda: None)
     monkeypatch.setattr(library, '_get_api', lambda: {'get_library': lambda: lib})
@@ -181,7 +181,7 @@ def test_history_is_available_in_a_fresh_process():
     code = '''
 import json, sys
 from pathlib import Path
-from shared.main import library_deltas as history
+from shared.main.collection import library_deltas as history
 history.get_cache_dir = lambda: Path(sys.argv[1])
 payload = json.loads(sys.stdin.read())
 payload['tracks'][0]['title'] = 'New process'

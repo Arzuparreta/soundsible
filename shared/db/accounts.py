@@ -109,6 +109,28 @@ class AccountStore:
                 WHERE kind = ? AND revoked_at IS NULL
             """, (kind,))
 
+    def replace_media_key(self, credential_id: str, user_id: str, key_hash: str) -> None:
+        """Make ``key_hash`` the one media key of ``credential_id``."""
+        with self._get_connection() as conn:
+            conn.execute("DELETE FROM media_keys WHERE credential_id = ?", (credential_id,))
+            conn.execute(
+                "INSERT INTO media_keys (key_hash, credential_id, user_id) VALUES (?, ?, ?)",
+                (key_hash, credential_id, user_id),
+            )
+
+    def media_key_user(self, key_hash: str) -> Optional[str]:
+        """The account a media key reads for, while the credential that minted it is alive."""
+        with self._get_connection() as conn:
+            row = conn.execute("""
+                SELECT m.user_id
+                FROM media_keys m
+                JOIN auth_tokens t ON t.id = m.credential_id AND t.user_id = m.user_id
+                WHERE m.key_hash = ?
+                  AND t.revoked_at IS NULL
+                  AND (t.expires_at IS NULL OR t.expires_at > CURRENT_TIMESTAMP)
+            """, (key_hash,)).fetchone()
+            return str(row[0]) if row else None
+
     def list_auth_tokens(
         self,
         *,

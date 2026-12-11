@@ -13,12 +13,12 @@ import time
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional, Iterable
-from shared.models import Track, LibraryMetadata
-from shared.library_dates import parse as _parse_timestamp
-from shared.library_lifecycle import serialized
+from shared.collection.models import Track, LibraryMetadata
+from shared.collection.library_dates import parse as _parse_timestamp
+from shared.collection.library_lifecycle import serialized
 from shared.cooperative import off_loop
-from shared.library_fingerprint import TRACK_FIELDS
-from shared.library_write import disk_staging, staged_rows, sync_rows, sync_tracks
+from shared.collection.library_fingerprint import TRACK_FIELDS
+from shared.collection.library_write import disk_staging, staged_rows, sync_rows, sync_tracks
 from shared.time_utils import UTC
 
 from shared.db.catalog import MUSIC_ONLY
@@ -86,7 +86,7 @@ class LibraryStore:
     @staticmethod
     def _replace_catalog_projection(conn, tracks: Iterable[Track]) -> None:
         """Replace derived entities/links while preserving surviving user state."""
-        from shared.library_catalog import build_catalog_snapshot
+        from shared.collection.library_catalog import build_catalog_snapshot
 
         track_list = list(tracks)
         snapshot = build_catalog_snapshot(track_list)
@@ -171,7 +171,7 @@ class LibraryStore:
         Tracks are projected in manifest order, as a save would, because an
         album takes the first year and genre it meets.
         """
-        from shared.library_catalog import PROJECTION_VERSION
+        from shared.collection.library_catalog import PROJECTION_VERSION
 
         row = conn.execute(
             "SELECT value FROM library_info WHERE key = 'catalog_projection_version'"
@@ -225,7 +225,7 @@ class LibraryStore:
             if current != expected_revision:
                 raise StaleLibraryWrite(expected_revision, current)
         if id_replacements:
-            from shared.artwork import artwork_store
+            from shared.media.artwork import artwork_store
             artwork_store().remap(id_replacements)
         # The transaction runs on a native thread (#492): a whole-library
         # replace on slow storage can take longer than the loop watchdog
@@ -260,7 +260,13 @@ class LibraryStore:
                     """,
                     aliases.items(),
                 )
-                from shared.collection import sync as sync_collection, admit, entries, save_entries, set_membership
+                from shared.collection.items import (
+                    sync as sync_collection,
+                    admit,
+                    entries,
+                    save_entries,
+                    set_membership,
+                )
                 metadata.remap_track_ids(aliases, references=False)
                 sync_collection(
                     conn, metadata, self.db_path, id_replacements,
@@ -272,7 +278,7 @@ class LibraryStore:
                     name, entry = playlist_entry
                     if name not in metadata.playlists:
                         raise ValueError("Playlist not found")
-                    from shared.collection_repair import require_description
+                    from shared.collection.repair import require_description
                     require_description(conn, entry)
                     item_id = admit(conn, entry)
                     entry['item_id'] = item_id
@@ -281,6 +287,9 @@ class LibraryStore:
                         saved.insert(0, {**entry, "item_id": item_id})
                         save_entries(conn, saved)
                     metadata.add_to_playlist(name, item_id)
+                # Whole-library writes from any client reach this point, so the
+                # playlist-id invariant is held here, not only in the mutators.
+                metadata.assign_playlist_ids()
                 # One detached copy of the headers is both stored and proven,
                 # whatever happens to the live model meanwhile.
                 headers = metadata.public_headers()
@@ -345,7 +354,7 @@ class LibraryStore:
                             state["updated_at"],
                         ),
                     )
-                from shared.collection import project_user_state
+                from shared.collection.items import project_user_state
                 project_user_state(conn)
                 if catalog_dirty:
                     self._replace_catalog_projection(conn, tracks)
@@ -385,9 +394,9 @@ class LibraryStore:
                     json.dumps(headers["podcast_subscriptions"], ensure_ascii=False),
                     json.dumps(headers["podcast_episode_cache"], ensure_ascii=False),
                 ))
-                from shared.library_changes import sync_source
+                from shared.collection.library_changes import sync_source
                 sync_source(conn, metadata, order_changed, headers, public_fingerprint)
-                from shared import library_search
+                from shared.collection import library_search
                 library_search.sync(conn)
                 if operation_id:
                     conn.execute("INSERT INTO library_operations VALUES (?, ?)", (operation_id, int(time.time())))
@@ -411,8 +420,8 @@ class LibraryStore:
         allowed = {'title', 'artist', 'album', 'album_artist', 'cover_source', 'metadata_modified_by_user'}
         if not changes or not set(changes) <= allowed:
             raise ValueError('Unsupported track metadata edit')
-        from shared.library_changes import source, sync_track_source
-        from shared import library_search
+        from shared.collection.library_changes import source, sync_track_source
+        from shared.collection import library_search
         with self._get_connection() as conn:
             conn.execute('BEGIN IMMEDIATE')
             try:
@@ -440,7 +449,7 @@ class LibraryStore:
                     self._replace_catalog_projection(conn, metadata.tracks)
                 conn.execute('UPDATE library_state SET revision=revision+1 WHERE singleton=1')
                 sync_track_source(conn, metadata, position[0], changes, previous_values, previous_fingerprint)
-                from shared.collection import update_file_snapshot
+                from shared.collection.items import update_file_snapshot
                 update_file_snapshot(conn, metadata.tracks[position[0]])
                 library_search.sync(conn)
                 conn.execute('COMMIT')
@@ -469,8 +478,8 @@ class LibraryStore:
 
     def public_read_state(self):
         """Read the journal proof or a cache stamp for an unverified database."""
-        from shared.collection import library_ready
-        from shared.library_changes import source
+        from shared.collection.items import library_ready
+        from shared.collection.library_changes import source
         for _ in range(2):
             needs_upgrade = False
             with self._get_connection() as conn:
@@ -501,7 +510,7 @@ class LibraryStore:
         edits, an invalid or outdated index); callers then scan the model.
         The rows share one read snapshot and must be consumed inside the block.
         """
-        from shared.library_search import candidates
+        from shared.collection.library_search import candidates
         with self._get_connection() as conn:
             conn.execute('BEGIN')
             try:
@@ -511,7 +520,7 @@ class LibraryStore:
 
     def public_changes(self, previous, expected, artwork_ids, identities):
         """Read the journal and its affected public rows in one SQLite snapshot."""
-        from shared.library_changes import affected
+        from shared.collection.library_changes import affected
         with self._get_connection() as conn:
             conn.execute('BEGIN')
             try:
@@ -539,8 +548,8 @@ class LibraryStore:
 
     def public_snapshot(self):
         """Return detached public values and their journal proof or read stamp."""
-        from shared.collection import library_ready
-        from shared.library_changes import source
+        from shared.collection.items import library_ready
+        from shared.collection.library_changes import source
         for _ in range(2):
             needs_upgrade = False
             with self._get_connection() as conn:
@@ -608,13 +617,13 @@ class LibraryStore:
         return self.load_library_snapshot()[0]
 
     def _needs_collection_upgrade(self) -> bool:
-        from shared.collection import library_ready
+        from shared.collection.items import library_ready
         with self._get_connection() as conn:
             return not library_ready(conn)
 
     def load_library_snapshot(self, *, project_artists: bool = True) -> tuple[Optional[LibraryMetadata], int]:
         """Read one SQLite revision, with raw credits available to writers."""
-        from shared.library_lifecycle import coordinated
+        from shared.collection.library_lifecycle import coordinated
         upgrade = self._needs_collection_upgrade()
         with coordinated() if upgrade else nullcontext():
             with self._get_connection() as conn:
@@ -626,8 +635,8 @@ class LibraryStore:
     def load_stored_and_projected_fingerprint(self) -> tuple[Optional[LibraryMetadata], int, Optional[str]]:
         """Read raw stored rows and compute the projected fingerprint in one snapshot."""
         from dataclasses import replace
-        from shared.library_fingerprint import fingerprint
-        from shared.library_lifecycle import coordinated
+        from shared.collection.library_fingerprint import fingerprint
+        from shared.collection.library_lifecycle import coordinated
         upgrade = self._needs_collection_upgrade()
         with coordinated() if upgrade else nullcontext():
             with self._get_connection() as conn:
@@ -645,7 +654,7 @@ class LibraryStore:
         return stored, revision, fingerprint(replace(stored, tracks=projected_tracks))
 
     def _read_library_metadata(self, conn, *, project_artists: bool) -> tuple[Optional[LibraryMetadata], int]:
-        from shared.collection import library_ready, sync as sync_collection, attach_ids
+        from shared.collection.items import library_ready, sync as sync_collection, attach_ids
 
         conn.row_factory = sqlite3.Row
         state = conn.execute(

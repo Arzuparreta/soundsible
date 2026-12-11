@@ -20,13 +20,17 @@ The **Station** UI is a responsive SolidJS application under `ui_web/`, served b
 |------|------|
 | `run.py` | Universal entry: venv bootstrap, then the **TUI** menu, the server **`--daemon`** (also what systemd runs), or desktop **`--desktop-engine`**. |
 | `soundsible_engine.py` | Standalone desktop engine entrypoint that wraps `run.py --desktop-engine`. |
-| `shared/` | Cross-cutting code: Flask API app (`shared/api/`), models, config paths, security helpers, SQLite access, job orchestration, audio files (`shared/audio_files.py`) and the download pipeline (`shared/downloader/`: yt-dlp, FFmpeg, the download pool and cloud sync). |
-| `shared/main/` | **Soundsible** product package: its routes (`shared/main/routes/`), Auto DJ (`shared/main/dj/`), discovery, podcasts, lyrics, OpenSubsonic, migration and the relay. Registers itself with `shared.components` (`shared/main/__init__.py`); the base reaches it only through `shared.components.register_products` and the handlers it installs in `shared/product_hooks.py`. |
+| `shared/` | Cross-cutting code: Flask API app (`shared/api/`), models, config paths, security helpers, SQLite access, job orchestration, audio files (`shared/media/audio_files.py`) and the download pipeline (`shared/downloader/`: yt-dlp, FFmpeg, the download pool and cloud sync). |
+| `shared/identity/`, `shared/presence/`, `shared/media/`, `shared/acquisition/`, `shared/collection/` | Engine contexts for account access, device and playback state, audio and artwork, intake, and collection identity. HTTP and Socket.IO adapters call the context services. `tests/test_layering.py` checks the import boundaries. |
+| `shared/main/` | **Soundsible** product package. `catalog`, `listening`, `podcasts`, `live` and `collection` hold its services. `pages` composes content and `commands.py` handles actions through those services. The product also owns Auto DJ (`dj`), lyrics, OpenSubsonic, migration and the relay. The base reaches the product through registration and the handlers it installs in `shared/product_hooks.py`. |
 | `shared/classic/` | **Soundsible Classic** product package, registered the same way. `tests/test_package_boundaries.py` checks that the base imports neither product (two recorded exceptions) and that the products do not import each other. |
 | `player/` | Library manager, queue, favourites, cache — **core playback and library** logic used by the API. |
 | `ui_web/` | SolidJS + TypeScript Station frontend and Vite build. `ui_web/public/web-apps.json` lists the web apps (`/player/`, `/classic/`, `/tv/`). `src/main/` is Soundsible (including **Discover**), `src/classic/` Classic, `src/tv/` TV; `shell/`, `design/`, `stores/`, `lib/`, `types/`, `styles/` and `boot/` are shared, checked by `src/architecture.test.ts`. |
 | `launcher_web/` | Small Flask app for the launcher pages and “launch/stop ecosystem” API. |
 | `setup_tool/` | Storage providers (local folder, Cloudflare R2, Backblaze B2), scanning and uploads used by library and sync paths. |
+
+See the [engine contract](platform/CONTRACT.md) for the routes, generated types
+and the compatibility window shared by the clients.
 
 ### 3. Process and network view
 
@@ -59,6 +63,14 @@ flowchart LR
 - **CORS**: `shared/api/origins.py` owns one list. REST CORS defaults allow localhost, private LAN, and Tailscale-style ranges (localhost only on a loopback bind) unless overridden by `SOUNDSIBLE_ALLOWED_ORIGINS`. The Socket.IO handshake accepts the engine's own origin (`Host`, or `X-Forwarded-Host` from a trusted peer) plus that list, or `SOUNDSIBLE_SOCKET_CORS_ORIGINS` when set; a handshake without `Origin` (native clients) is not checked.
 
 ### 4. Station Engine internals
+
+**The contract.** Every route is declared in `shared/contracts/routes.json` with
+its channel (session, sync, pages, commands, media), its audience (`public` for
+what separately shipped apps reach, `web` for the engine's own web apps,
+`interop` for `/rest` and agents) and the clients that call it; a test fails on
+an undeclared route. The rules for changing public routes, the contract majors
+and the generated types are in [the engine contract](platform/CONTRACT.md).
+
 
 The Flask application lives in `shared/api/__init__.py`. It:
 
@@ -101,7 +113,7 @@ Catalog resolve queues the winner's stream-URL resolution on the **preview prefe
 
 **Library path**: `player/library.py` loads each account's canonical **`library.db`** and **`~/.config/soundsible/config.json`** for `PlayerConfig`; it can also use storage providers from `setup_tool/` for cloud-backed exports. One SQLite transaction stores the complete library snapshot: ordered tracks and playlists, settings, podcast state, normalized `artists`/`albums`/`track_artists`, and `track_user_state`. Entity IDs are deterministic and albums include their album artist, so unrelated records with the same title do not collapse. After that transaction commits, Soundsible atomically refreshes `library.json` as a portable export; an export failure does not roll back the library.
 
-Each track carries **`added_at`**, the moment *this account* first took hold of the song. One rule, owned by `shared/library_dates.py`, decides it: the date is written once, when a song enters the library, and every other form the same song later takes adopts it. A download of a song you had saved keeps the day you saved it; hearting a downloaded song dates its entry from the file; a folder scan that finds the file of a saved song keeps the save. `Holdings.claim` is the single decision point — an identity the account already holds (as a file or as a saved entry, matched on the same identity keys the player uses) answers with the date it has been held since, and only an identity held nowhere gets a new one. The shared pool's own date is never an account's: it says when *the pool* got the file. Once stored, a track's date is carried across a re-keyed id and never rewritten. Nothing retro-dates a library whose dates were written before this rule; that would be a guess. It is what "recently added" means in the player, in `getAlbumList2`'s `newest`, and in a Subsonic album's `created`. A library from before the column existed is dated once, on open, from each file's own mtime, falling back to its position in the manifest for a file that cannot be reached; `last_updated` is deliberately not used, because every row carries the instant of the last rewrite. The player merges files with saved-but-not-downloaded songs on this one field, and because both forms of one song carry the same date, a download or a heart never moves a song in that order.
+Each track carries **`added_at`**, the moment *this account* first took hold of the song. One rule, owned by `shared/collection/library_dates.py`, decides it: the date is written once, when a song enters the library, and every other form the same song later takes adopts it. A download of a song you had saved keeps the day you saved it; hearting a downloaded song dates its entry from the file; a folder scan that finds the file of a saved song keeps the save. `Holdings.claim` is the single decision point — an identity the account already holds (as a file or as a saved entry, matched on the same identity keys the player uses) answers with the date it has been held since, and only an identity held nowhere gets a new one. The shared pool's own date is never an account's: it says when *the pool* got the file. Once stored, a track's date is carried across a re-keyed id and never rewritten. Nothing retro-dates a library whose dates were written before this rule; that would be a guess. It is what "recently added" means in the player, in `getAlbumList2`'s `newest`, and in a Subsonic album's `created`. A library from before the column existed is dated once, on open, from each file's own mtime, falling back to its position in the manifest for a file that cannot be reached; `last_updated` is deliberately not used, because every row carries the instant of the last rewrite. The player merges files with saved-but-not-downloaded songs on this one field, and because both forms of one song carry the same date, a download or a heart never moves a song in that order.
 
 `POST /api/library/scan` queues an account-scoped scan on the orchestrator's
 disk-limited background lane. It reads the configured music roots in place and
@@ -145,7 +157,7 @@ An account without a canonical marker is migrated once using the previous manife
 - Agent control targets a supplied `device_id` or the most recently registered non-agent device in the current scope. Commands emit to `playback:{scope}:{device_id}` rooms and reuse playback state for `play`/handoff-style starts.
 
 **Search discovery feed and providers** (`shared/main/routes/discovery.py`,
-`shared/main/discovery_intelligence.py`):
+`shared/main/listening/discovery_intelligence.py`):
 
 - The browser cannot call `api.deezer.com` (CORS). The Station exposes **`GET /api/discovery/deezer/<path>`**, which forwards **allowlisted** Deezer paths only (e.g. `chart`, `search`, `playlist/<id>`, `track/<id>`, `artist/<id>/top`) and returns Deezer’s JSON unchanged.
 - Requests are **rate-limited** per IP (`discovery_deezer`). The engine needs **outbound HTTPS** to Deezer.
@@ -192,7 +204,7 @@ An account without a canonical marker is migrated once using the previous manife
   global taste profile.
   The map of DJ responsibilities, their contracts and the differences between
   route policies are in [DJ architecture](dj/ARCHITECTURE.md). The facade
-  `shared/main/dj_engine.py` keeps the public imports; `shared/main/dj/store.py`
+  `shared/main/listening/dj_engine.py` keeps the public imports; `shared/main/dj/store.py`
   owns the only cache and the jobs, and the musical modules are pure.
   Search does not use the queue planner and its UI is unchanged.
 - **Playback and downloads** resolve a catalog recording through the shared
@@ -211,7 +223,7 @@ An account without a canonical marker is migrated once using the previous manife
   account preferences, including for tie-breaking. Ownership is an action-state
   badge, not a rank boost.
 - The library provider takes its candidates from a folded on-disk index in
-  `library.db` (`shared/library_search.py`) only when a fingerprint proves the
+  `library.db` (`shared/collection/library_search.py`) only when a fingerprint proves the
   index describes the in-memory library; otherwise (unsaved edits, an outdated
   index) it scans every track. Either way the same ranker orders the same rows —
   see [local search index](performance/local-search-index.md).
@@ -256,7 +268,7 @@ An account without a canonical marker is migrated once using the previous manife
   onto one fan-out instead of each running their own. Keys are account-scoped
   because the bodies carry `in_library` state.
 
-**Local recommendation profile** (`shared/main/discovery_intelligence.py`,
+**Local recommendation profile** (`shared/main/listening/discovery_intelligence.py`,
 `shared/database.py`):
 
 - Each account has transactional `discovery_events` and
@@ -339,7 +351,7 @@ machine, and what belongs to a person.
 | `<config>/output_dir`, `<config>/music_dir.json` | Where the shared music pool lives. |
 | `<config>/cookies.txt` | yt-dlp cookies. |
 | `download_jobs` in `<config>/instance.db` | One download queue; each row carries `user_id`. A legacy `download_queue.json` is imported once and kept as `download_queue.json.sqlite.bak`. |
-| `<music>/tracks/<hash>.<ext>` | **Shared audio pool.** The track id *is* the content hash, so two people who own the same song point at the same file — nothing is downloaded or stored twice. A file leaves only through `shared/library_lifecycle.py`: deleting a track, clearing a library or deleting an account records an intent in `audio_cleanup`, and the download pump deletes the file once no account uses it — a `tracks` row or a `collection_files` binding, never a saved song's `lib:` key. A library without the collection model still holds the files its `favourites.json` and playlists name; one that has not run `described-saved-songs` holds the files its `lib:` keys name, which that migration reads as evidence. Files left by deletions from before those intents existed are recorded once per music folder by `reconcile()`. |
+| `<music>/tracks/<hash>.<ext>` | **Shared audio pool.** The track id *is* the content hash, so two people who own the same song point at the same file — nothing is downloaded or stored twice. A file leaves only through `shared/collection/library_lifecycle.py`: deleting a track, clearing a library or deleting an account records an intent in `audio_cleanup`, and the download pump deletes the file once no account uses it — a `tracks` row or a `collection_files` binding, never a saved song's `lib:` key. A library without the collection model still holds the files its `favourites.json` and playlists name; one that has not run `described-saved-songs` holds the files its `lib:` keys name, which that migration reads as evidence. Files left by deletions from before those intents existed are recorded once per music folder by `reconcile()`. |
 | `<music>/library.json` | Instance catalog of what is physically on disk (written by the download pool, `shared/downloader/`). |
 | `<cache>/previews/`, `<cache>/covers/` | Shared, content-addressed. |
 | `<data>/telemetry/` | `setup-events`, `migration-events`. |
@@ -387,7 +399,7 @@ Exact filenames and fields may evolve; treat the code under `shared/` and `playe
 
 ### 5A. Accounts, sessions, and the identity gate
 
-- **Accounts** live in `shared/users.py` (policy) over the `users` table. Roles are
+- **Accounts** live in `shared/identity/users.py` (policy) over the `users` table. Roles are
   `admin` and `member`. Passwords are scrypt hashes (`werkzeug.security`).
 - **Sessions** are opaque 32-byte tokens stored *only as SHA-256 hashes* in
   `auth_tokens` with `kind='session'` and a `user_id`, delivered as an HttpOnly
@@ -402,7 +414,7 @@ Exact filenames and fields may evolve; treat the code under `shared/` and `playe
   allowlist (`/api/auth/state`, `/api/auth/login`, `/api/auth/logout`,
   `/api/health`, `/api/pairing/sessions/claim`), and binds the user for the rest
   of the request. Managers underneath resolve their paths through that binding
-  (`shared/user_context.py`), and asking for a user directory with nobody bound
+  (`shared/identity/user_context.py`), and asking for a user directory with nobody bound
   raises rather than silently falling back.
 - **Scopes**: members hold `library:read`, `library:write`, `playback:control`,
   `download:add`, `admin:config` (their own preferences). Admins additionally hold
@@ -411,7 +423,7 @@ Exact filenames and fields may evolve; treat the code under `shared/` and `playe
 - **Real-time isolation**: each socket joins a `user:{user_id}` room;
   `library_updated` and `downloader_*` are emitted there, never broadcast.
   Playback rooms stay `playback:{scope}:{device_id}` where the scope is the user id.
-- **Migration** (`shared/multiuser_migration.py`) runs on every boot and is
+- **Migration** (`shared/identity/multiuser_migration.py`) runs on every boot and is
   idempotent. On a pre-multiuser install it creates the admin account, moves the
   flat state under `users/<id>/`, copies the instance tables out of the old
   `library.db` (so paired devices and warm caches survive), and leaves the
@@ -419,7 +431,7 @@ Exact filenames and fields may evolve; treat the code under `shared/` and `playe
 
 ### 6. Security notes (brief)
 
-- **Path and network hardening** live in `shared/security.py` and `shared/hardening.py` (e.g. admin actions on the launcher, rate limits, response headers).
+- **Path and network hardening** live in `shared/identity/security.py` and `shared/identity/hardening.py` (e.g. admin actions on the launcher, rate limits, response headers).
 - Playback registration uses scoped Socket.IO rooms so stop/resume semantics stay consistent across tabs/devices where implemented.
 - REST CORS is controlled by `SOUNDSIBLE_ALLOWED_ORIGINS`; include mobile app origins there when they are not covered by the default localhost/LAN/Tailscale patterns. Agent requests may use `Authorization` or `X-Soundsible-Agent-Token`, both allowed by API CORS.
 

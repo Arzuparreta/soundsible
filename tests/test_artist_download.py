@@ -3,12 +3,12 @@ filed on its own record."""
 
 from __future__ import annotations
 
-import shared.main.catalog_search as _catalog_search
+import shared.main.catalog.search as _catalog_search
 from unittest.mock import MagicMock
 
 import pytest
 
-from shared.main.routes import catalog
+from shared.main.catalog import profiles as catalog
 from shared.main.migration import collections
 
 

@@ -39,6 +39,7 @@ public class PodcastTest {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
             SharedUi ui=new SharedUi(scenario);
             ui.signIn(origin);ui.watchProgram("__pod");
+            JSONObject initial=api(connection,origin,"/api/android-fixture/podcast-stats",null);
             openShow(ui);ui.playRow("member fixture episode");
             ui.waitFor("window.__pod?.playing && window.__pod.items[0]?.source==='podcast' && window.__pod.seekable",40);
             assertEquals("false",ui.eval("Array.from(document.querySelectorAll('audio')).some(a=>!a.paused)"));
@@ -54,10 +55,10 @@ public class PodcastTest {
             openShow(ui);ui.playRow("member fixture episode");
             ui.waitFor("window.__pod?.playing && window.__pod.positionMs>=119000 && window.__pod.positionMs<125000",40);
             command(ui,"action:'pause'");
-            api(connection,origin,"/__fixture/podcast","{\"peek_status\":503}");
+            api(connection,origin,"/__fixture/podcast","{\"media_status\":503}");
             command(ui,"action:'seek',positionMs:590000");
             ui.waitFor("window.__pod.errorStatus===503 && window.__pod.errorKind==='server'",40);
-            api(connection,origin,"/__fixture/podcast","{\"peek_status\":0}");
+            api(connection,origin,"/__fixture/podcast","{\"media_status\":0}");
             ui.waitFor(ui.miniPlayer()+"?.querySelector('button[aria-label=Retry]')");ui.eval(ui.miniPlayer()+".querySelector('button[aria-label=Retry]').click()");
             ui.waitFor("!window.__pod.error && window.__pod.state===3 && !window.__pod.playWhenReady && window.__pod.positionMs>=589000",40);
             ui.openPlayer();ui.tapInPlayer("Skip forward 15 seconds");ui.waitFor("window.__pod.positionMs>=599000 && !window.__pod.playWhenReady");
@@ -71,9 +72,10 @@ public class PodcastTest {
             ui.playRow("member fixture episode");
             ui.waitFor("window.__pod?.id==='member-podcast-acquired' && window.__pod.playing && window.__pod.positionMs>=119000 && window.__pod.positionMs<125000 && window.__pod.items[0]?.mediaKind==='podcast_episode'",40);
             JSONObject stats=api(connection,origin,"/api/android-fixture/podcast-stats",null);
-            assertTrue(stats.getJSONArray("peek_requests").length()>=3);
+            assertEquals(initial.getJSONArray("peek_requests").length(),stats.getJSONArray("peek_requests").length());
+            assertTrue(stats.getJSONArray("media_requests").length()>initial.getJSONArray("media_requests").length());
             var records=stats.getJSONArray("upstream");for(int i=0;i<records.length();i++)assertFalse(records.getJSONObject(i).getBoolean("cookie_present"));
-        } finally { if(!connection.getOrigin().isEmpty() && connection.cookieHeader(connection.getGeneration())!=null)api(connection,origin,"/__fixture/podcast","{\"peek_status\":0}");connection.clearSession(true); }
+        } finally { if(!connection.getOrigin().isEmpty() && connection.cookieHeader(connection.getGeneration())!=null)api(connection,origin,"/__fixture/podcast","{\"media_status\":0}");connection.clearSession(true); }
     }
     @Test public void progressJoinsAcquiredCopiesAndIsolatesAccounts() {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();PodcastProgressStore store=new PodcastProgressStore(context);

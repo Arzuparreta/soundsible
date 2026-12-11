@@ -26,7 +26,7 @@ export const offers = (state: Pick<ProgramState, 'controls'> | null | undefined,
   !state?.controls || state.controls.includes(control);
 export interface ProgramContext { kind: 'album' | 'artist' | 'playlist'; id: string }
 export interface ProgramOccurrence extends ProgramTrack { key: string; routeOwnerKey?: string | null; generated?: boolean; generatedSource?: 'radio' | 'autoplay' | null; lane?: 'manual' | 'context' | 'generated' | null }
-export interface ProgramTrack { item_id?: string; loudness_lufs?: number | null; loudness_peak_dbtp?: number | null; duration?: number; offline?: boolean; source: 'local' | 'preview' | 'podcast' | 'pending'; pendingResolve?: import('../../../lib/playbackQueue').PendingCatalogReference; mediaKind?: 'podcast_episode'; enclosure?: string; episodeGuid?: string; feedId?: string; id: string; title: string; artist: string; album?: string; album_artist?: string | null; track_number?: number | null; disc_number?: number | null; year?: number | null }
+export interface ProgramTrack { item_id?: string; loudness_lufs?: number | null; loudness_peak_dbtp?: number | null; duration?: number; offline?: boolean; source: 'local' | 'preview' | 'podcast' | 'pending'; pendingResolve?: import('../../../lib/playbackQueue').PendingCatalogReference; mediaKind?: 'podcast_episode'; enclosure?: string; mediaPath?: string; episodeGuid?: string; feedId?: string; id: string; title: string; artist: string; album?: string; album_artist?: string | null; track_number?: number | null; disc_number?: number | null; year?: number | null }
 export type ProgramCommand =
   | { action: 'play' | 'pause' | 'next' | 'previous' | 'djStop' }
   | { action: 'dj'; fromCurrent: boolean; queueToken: string; key?: string; sources?: DjMusicSetSource[] }

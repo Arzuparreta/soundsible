@@ -1,0 +1,510 @@
+{
+  "title": "Pages",
+  "description": "What the pages channel answers: GET /api/v1/pages/home, /api/v1/pages/search?q= and /api/v1/pages/<ref>. A Page is a content screen composed by the engine; every client draws it with its own components. Within a major, new page kinds, section layouts, badges and actions may appear: a client draws what it knows and skips the rest.",
+  "$defs": {
+    "Ref": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*:[A-Za-z0-9._~-]{1,2048}$",
+      "description": "\"<kind>:<id>\": the identity of anything a person can open, play, save or send. Opaque: compare it and send it back, never take it apart."
+    },
+    "MediaPath": {
+      "type": "string",
+      "description": "A path on the engine (/api/v1/media/...). A client that cannot send its cookie or bearer token appends ?key=<its media key>."
+    },
+    "Message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "catalogue",
+        "key",
+        "params"
+      ],
+      "description": "A localised string the client looks up in its own Messages: `key` in the dictionary named by `catalogue` (`shell` for the base, a product name for a product), with `{name}` placeholders filled from `params`. The engine never sends display text it would have to translate.",
+      "properties": {
+        "catalogue": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*)+$"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "PageKind": {
+      "enum": [
+        "home",
+        "search",
+        "catalog_artist",
+        "catalog_album",
+        "show"
+      ]
+    },
+    "SectionLayout": {
+      "enum": [
+        "rows",
+        "rail",
+        "grid",
+        "grid_round",
+        "hero"
+      ],
+      "description": "rows: a vertical list; rail: one horizontal line; grid: square tiles; grid_round: round tiles (people); hero: one large card."
+    },
+    "Action": {
+      "enum": [
+        "open",
+        "play",
+        "play_next",
+        "add_to_queue",
+        "start_radio",
+        "start_dj",
+        "save",
+        "unsave",
+        "favourite",
+        "unfavourite",
+        "download",
+        "keep_offline",
+        "add_to_playlist",
+        "subscribe",
+        "unsubscribe",
+        "share"
+      ],
+      "description": "A verb that applies to the card's Ref. The engine says which apply; the client owns the label, icon and gesture."
+    },
+    "Badge": {
+      "enum": [
+        "in_library",
+        "downloaded",
+        "explicit",
+        "lossless",
+        "new"
+      ]
+    },
+    "Playable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "media"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "media": {
+          "$ref": "#/$defs/MediaPath"
+        },
+        "item_id": {
+          "type": "string",
+          "description": "Collection identity used to find an existing local copy. Refs remain opaque."
+        },
+        "duration": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds."
+        }
+      }
+    },
+    "Card": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "title",
+        "actions"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "title": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artwork": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MediaPath"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$",
+          "description": "A date the client formats in its own locale: a release or a publication. YYYY, YYYY-MM or YYYY-MM-DD."
+        },
+        "index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "The position to show beside it, such as a track number."
+        },
+        "badges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Badge"
+          }
+        },
+        "playable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Playable"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Action"
+          }
+        },
+        "catalog": {
+          "$ref": "#/$defs/CatalogCardDetails"
+        },
+        "episode": {
+          "$ref": "#/$defs/EpisodeDetails"
+        }
+      }
+    },
+    "PageSection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "layout",
+        "cards"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable within its page kind; a client may key state by it."
+        },
+        "title": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Message"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "layout": {
+          "$ref": "#/$defs/SectionLayout"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Message"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "total": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "How many there are in all, when cards holds fewer."
+        },
+        "cards": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Card"
+          }
+        }
+      }
+    },
+    "PageHeader": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "actions"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artwork": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MediaPath"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$",
+          "description": "As Card.date."
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Action"
+          }
+        }
+      }
+    },
+    "Page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "ref",
+        "title",
+        "sections",
+        "partial",
+        "generated_at"
+      ],
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/PageKind"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The entity this page is about; null for home and search."
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Data, such as the query or the artist's name; null when the client names the screen itself (home)."
+        },
+        "header": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PageHeader"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PageSection"
+          }
+        },
+        "cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Send back as ?cursor= for the sections that follow."
+        },
+        "partial": {
+          "type": "boolean",
+          "description": "A source did not answer; the page shows what the others gave."
+        },
+        "generated_at": {
+          "type": "integer"
+        },
+        "catalog": {
+          "$ref": "#/$defs/CatalogPageDetails"
+        },
+        "show": {
+          "$ref": "#/$defs/ShowDetails"
+        }
+      }
+    },
+    "CatalogCardDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Identifiers and recording or release facts used by catalog actions and links. Display order, title and artwork belong to the Card.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "artist": {
+          "type": "string"
+        },
+        "album": {
+          "type": "string"
+        },
+        "track_id": {
+          "type": "string"
+        },
+        "item_id": {
+          "type": "string"
+        },
+        "provider_id": {
+          "type": "string"
+        },
+        "record_type": {
+          "type": "string"
+        },
+        "attribution_url": {
+          "type": "string"
+        },
+        "popularity": {
+          "type": "number"
+        },
+        "fans": {
+          "type": "number"
+        },
+        "external_ids": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "recording": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "recording_ambiguous": {
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": [
+            "track",
+            "library_track",
+            "album",
+            "artist"
+          ]
+        }
+      }
+    },
+    "CatalogPageDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Resolution and attribution facts for the entity. Candidate identities may be offered when the name alone was ambiguous.",
+      "properties": {
+        "provider_id": {
+          "type": "string"
+        },
+        "artist_provider_id": {
+          "type": "string"
+        },
+        "record_type": {
+          "type": "string"
+        },
+        "interpreted_as": {
+          "type": "string"
+        },
+        "genre": {
+          "type": "string"
+        },
+        "resolved": {
+          "type": "boolean"
+        },
+        "in_library": {
+          "type": "boolean"
+        },
+        "reconciliation_needed": {
+          "type": "boolean"
+        },
+        "cached": {
+          "type": "boolean"
+        },
+        "duration": {
+          "type": "number"
+        },
+        "fans": {
+          "type": "number"
+        },
+        "artists": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Card"
+          }
+        }
+      }
+    },
+    "EpisodeDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Feed identity for matching offline copies. The enclosure is retained for clients whose podcast runtime requires it.",
+      "properties": {
+        "guid": {
+          "type": "string"
+        },
+        "enclosure": {
+          "type": "string"
+        },
+        "published": {
+          "type": "string"
+        }
+      }
+    },
+    "ShowDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Feed and subscription identity. changed describes the followed show refresh.",
+      "properties": {
+        "feed": {
+          "type": "string"
+        },
+        "subscription_id": {
+          "type": "string"
+        },
+        "directory_id": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

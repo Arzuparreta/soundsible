@@ -214,7 +214,7 @@ class S3StorageProvider(ABC):
         # Note: The only allowed failure is "file not found" which returns none from download_json.
         
         from shared.constants import LIBRARY_METADATA_FILENAME
-        from shared.models import LibraryMetadata
+        from shared.collection.models import LibraryMetadata
         
         json_str = self.download_json(LIBRARY_METADATA_FILENAME)
         

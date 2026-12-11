@@ -10,8 +10,9 @@ import { chooseNativeImport } from './import';
 import SharedPlayer from './SharedPlayer';
 import NativeSettingsAbout from './SettingsAbout';
 import { actions as sharedActions, applyDownloadEvent, collectionItemId, state as sharedState } from '../../stores';
+import { bustCovers } from '../../lib/media';
 import { savedFromTrack } from '../../lib/saved';
-import { syncLibrary } from '../../stores/library';
+import { holdsCollection, syncLibrary } from '../../stores/library';
 import type { DownloadEvent } from '../../types/download';
 import { syncSavedEntities } from '../../lib/savedEntities';
 import { toast } from '../../lib/toast';
@@ -36,6 +37,7 @@ import { createIncomingLinks } from './incoming';
 import IncomingSong from './IncomingSong';
 import { engine, useEngine, watchEngine } from './engine';
 import { dispatchDiscoveryFeedReady } from '../../lib/discoveryEvents';
+import type { CollectionChanged, DiscoveryFeedReady } from '../../lib/generated/eventsContract';
 import { createNativeFileDeletion } from './fileDeletion';
 import { openNativeMetadataEditor } from './metadataEditor';
 import { retireNativeSource } from './sourceRetirement';
@@ -218,12 +220,19 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
       if (current !== epoch || !user()) return;
       if (event === 'connect') { setEventsOnline(true); void refreshAccount(); }
       else if (event === 'disconnect' || event === 'connect_error') setEventsOnline(false);
-      else if (event === 'discovery_feed_ready') dispatchDiscoveryFeedReady(data);
+      else if (event === 'discovery_feed_ready') dispatchDiscoveryFeedReady((data ?? {}) as DiscoveryFeedReady);
       // Same frames as the web's socket: a completion lists the song as just
       // downloaded and refreshes the library at once.
       else if (event === 'downloader_update') applyDownloadEvent((data ?? {}) as DownloadEvent);
-      else if (event === 'saved_entities_updated') void syncSavedEntities();
-      else void sync();
+      else {
+        // A collection event: as on the web's socket, the store already holding
+        // the cursor it names has nothing to pull.
+        const changed = (data ?? {}) as Partial<CollectionChanged>;
+        if (changed.cover_changed) bustCovers();
+        if (holdsCollection(changed.cursor)) return;
+        if (event === 'saved_entities_updated') void syncSavedEntities();
+        else void sync();
+      }
     });
     if (current !== epoch) stop(); else cancelEvents = stop;
   }
@@ -411,10 +420,18 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
       if (document.visibilityState !== 'visible') return;
       if (offlineState()?.items.some(item => item.state === 'queued' || item.state === 'downloading')) void refreshOffline();
     }, 1000);
+    // A terminal frame can be missed while a socket reconnects. Reconcile
+    // active server jobs early enough that a failed episode offers Retry again.
+    const downloadsPoll = setInterval(() => {
+      if (user() && document.visibilityState === 'visible' &&
+          sharedState.downloads.queue.some(item => item.status === 'pending' || item.status === 'downloading')) {
+        void sharedActions.loadDownloads();
+      }
+    }, 5000);
     const interval = setInterval(() => {
       if (!user() || document.visibilityState !== 'visible') return;
       void sync();
-      if (!eventsOnline() || sharedState.downloads.queue.some(item => item.status === 'pending' || item.status === 'downloading')) void sharedActions.loadDownloads();
+      if (!eventsOnline()) void sharedActions.loadDownloads();
     }, 30000);
     const resume = () => {
       if (document.visibilityState !== 'visible') return;
@@ -422,7 +439,7 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
       void refreshOffline();
     };
     document.addEventListener('visibilitychange', resume);
-    onCleanup(() => { disposed = true; void offlineListener?.remove(); clearInterval(interval); clearInterval(activePoll); document.removeEventListener('visibilitychange', resume); reset(false); runtime.unbind(); remoteRuntime.unbind(); setUnauthorizedHandler(null); });
+    onCleanup(() => { disposed = true; void offlineListener?.remove(); clearInterval(interval); clearInterval(activePoll); clearInterval(downloadsPoll); document.removeEventListener('visibilitychange', resume); reset(false); runtime.unbind(); remoteRuntime.unbind(); setUnauthorizedHandler(null); });
   });
   function LivePage() {
     const current = epoch;

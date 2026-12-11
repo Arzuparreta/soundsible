@@ -523,6 +523,10 @@
         },
         "resolution_candidates": {
           "type": "integer"
+        },
+        "playable": {
+          "$ref": "pages.schema.json#/$defs/Playable",
+          "description": "What plays it through the media channel; set by the plan command (contract v1)."
         }
       }
     },

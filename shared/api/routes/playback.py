@@ -11,15 +11,16 @@ import time
 from flask import Blueprint, request, jsonify, send_file, Response, redirect
 from werkzeug.exceptions import HTTPException
 
-from shared import preview_cache, preview_streams, request_scope
+from shared.media import preview_cache, preview_streams
+from shared import request_scope
 from shared.api.streaming import iter_audio_chunks
-from shared.hardening import SCOPE_PLAYBACK_CONTROL, _rate_limiter, rate_limit, require_scope
+from shared.identity.hardening import SCOPE_PLAYBACK_CONTROL, _rate_limiter, rate_limit, require_scope
 from shared.path_resolver import is_scanned_track_path, resolve_local_track_path
-from shared.realtime import emit_device_state, emit_device_updated, server_now_ms
+from shared.presence.realtime import emit_device_state, emit_device_updated, server_now_ms
 from shared.remote.dispatcher import send_command, transfer_playback
 from shared.remote.validator import bound_track
-from shared.security import request_client_address, request_rate_limit_key
-from shared.stream_resolution import ResolvedStream
+from shared.identity.security import request_client_address, request_rate_limit_key
+from shared.media.stream_resolution import ResolvedStream
 from shared.url_utils import validate_youtube_video_id
 
 logger = logging.getLogger(__name__)
@@ -46,7 +47,7 @@ def _preview_stream_rate_limit(ip: str) -> bool:
     """Per-client ceiling on preview stream starts.
 
     This used to be a private sliding window here because the shared limiter in
-    `shared.hardening` grew without bound; now that it prunes elapsed windows,
+    `shared.identity.hardening` grew without bound; now that it prunes elapsed windows,
     there is one implementation.
     """
     return _rate_limiter.allow(
@@ -56,9 +57,9 @@ def _preview_stream_rate_limit(ip: str) -> bool:
 
 def _get_api():
     from shared.api import is_trusted_network, is_safe_path, WEB_UI_PATH, get_playback_state, put_playback_state, get_scope_from_request
-    from shared.user_cores import get_library, get_track_by_id
-    from shared.download_pump import get_downloader
-    from shared.playback_state import register_device, get_registered_device, list_registered_devices
+    from shared.collection.user_cores import get_library, get_track_by_id
+    from shared.acquisition.download_pump import get_downloader
+    from shared.presence.playback_state import register_device, get_registered_device, list_registered_devices
     return {
         "get_library": get_library,
         "get_track_by_id": get_track_by_id,
@@ -701,7 +702,7 @@ def preview_status():
 def _preparation_with_artwork(video_id):
     result = preview_cache.preparation_status(video_id).as_dict()
     try:
-        from shared.artwork_sources import observed
+        from shared.media.artwork_sources import observed
         values = observed(video_id)
         if values:
             result['artwork'] = values[0]
@@ -766,7 +767,7 @@ def get_track_cover(track_id):
     from player.cover_manager import CoverFetchManager
 
     manager = CoverFetchManager.get_instance()
-    from shared.artwork import SIZES, artwork_store
+    from shared.media.artwork import SIZES, artwork_store
     from PIL import Image
     store = artwork_store()
     size = request.args.get("size")
@@ -851,6 +852,25 @@ def playback_get_state():
     state = api["get_playback_state"](scope, exclude_device_id=exclude_device)
     if not state:
         return "", 204
+    from shared.contract_versions import HEADER, requested_major
+    from shared.media.media_paths import catalog_track_ref
+
+    track = state.get("track")
+    if requested_major(request.headers.get(HEADER)) != 1 or not isinstance(track, dict):
+        return jsonify(state)
+    if track.get("media_kind") == "podcast_episode" or track.get("podcast_episode_guid"):
+        return jsonify(state)
+    video_id = track.get("youtube_id") or track.get("id")
+    if track.get("source") == "preview" and isinstance(video_id, str) and validate_youtube_video_id(video_id):
+        # A preview can have playback history before the account saves it.
+        duration = track.get("duration")
+        try:
+            ref = catalog_track_ref(video_id, str(track.get("title") or ""), str(track.get("artist") or ""),
+                                    duration if isinstance(duration, (int, float)) else None)
+        except ValueError:
+            pass
+        else:
+            state = {**state, "track": {**track, "media_ref": str(ref)}}
     return jsonify(state)
 
 
@@ -860,9 +880,9 @@ def playback_get_state():
 def playback_trace():
     import json
 
-    from shared.playback_trace import MAX_BODY, save_batch, validate_batch
+    from shared.presence.playback_trace import MAX_BODY, save_batch, validate_batch
     from shared.telemetry import is_telemetry_enabled, user_telemetry_dir
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     # Enforce a bounded body even for chunked/unknown-length requests.
     if request.content_length is not None and request.content_length > MAX_BODY:
@@ -976,7 +996,7 @@ def _observe_for_scrobbling(state: dict) -> None:
     anybody has heard yet. Publishing playback state must not fail because a
     scrobbling service is misconfigured.
     """
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     user_id = current_user_id()
     if not user_id or not isinstance(state, dict):
@@ -1105,6 +1125,6 @@ def playback_link_quality():
     must show as "not measured" rather than as zero.
     """
     from shared.link_quality import snapshot
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     return jsonify(snapshot(current_user_id()))

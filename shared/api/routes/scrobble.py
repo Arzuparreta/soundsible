@@ -12,9 +12,9 @@ from __future__ import annotations
 
 from flask import Blueprint, jsonify, request
 
-from shared.hardening import rate_limit, request_is_admin_user, require_instance_admin
+from shared.identity.hardening import rate_limit, request_is_admin_user, require_instance_admin
 from shared.scrobble import SERVICES, ScrobbleError, get_scrobble_service
-from shared.user_context import current_user_id
+from shared.identity.user_context import current_user_id
 
 scrobble_bp = Blueprint("scrobble", __name__, url_prefix="")
 

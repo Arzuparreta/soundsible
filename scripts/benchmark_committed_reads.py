@@ -74,8 +74,8 @@ def measure(code, count, repeats, scratch):
         from player.library import LibraryManager
         from shared.main.routes import library as route
         from shared.downloader.service import Downloader
-        from shared.models import LibraryMetadata
-        from shared.user_context import user_context
+        from shared.collection.models import LibraryMetadata
+        from shared.identity.user_context import user_context
 
         with user_context('benchmark'):
             manager = LibraryManager(silent=True)

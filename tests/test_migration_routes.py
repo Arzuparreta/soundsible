@@ -9,8 +9,8 @@ from flask import Flask
 from shared.main.routes.migration import migration_bp
 from shared.api.routes.playback import playback_bp
 from shared.database import DatabaseManager, instance_db
-from shared.hardening import SCOPE_LIBRARY_READ, SCOPE_LIBRARY_WRITE, SCOPE_PLAYBACK_CONTROL
-from shared.models import LibraryMetadata, Track
+from shared.identity.hardening import SCOPE_LIBRARY_READ, SCOPE_LIBRARY_WRITE, SCOPE_PLAYBACK_CONTROL
+from shared.collection.models import LibraryMetadata, Track
 from tests.conftest import TEST_USER_ID
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 from shared.telemetry import init_telemetry, reset_telemetry, user_telemetry_dir
@@ -173,7 +173,7 @@ def test_migration_import_playlist_writes_metadata(tmp_path):
     mock_lib.refresh_if_stale = MagicMock()
 
     with patch("shared.main.routes.migration._loaded_library", return_value=mock_lib):
-        with patch("shared.realtime.socketio") as sio:
+        with patch("shared.presence.realtime.socketio") as sio:
             res = client.post(
                 "/api/migration/import-playlist",
                 json={"playlist_name": "Imported", "track_ids": [a.id, b.id]},
@@ -205,7 +205,7 @@ def test_migration_import_playlist_logs_batch_id(tmp_path):
     bid = "batch-test-uuid"
 
     with patch("shared.main.routes.migration._loaded_library", return_value=mock_lib):
-        with patch("shared.realtime.socketio"):
+        with patch("shared.presence.realtime.socketio"):
             res = client.post(
                 "/api/migration/import-playlist",
                 json={"playlist_name": "Imported", "track_ids": [a.id], "batch_id": bid},

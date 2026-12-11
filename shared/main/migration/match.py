@@ -22,7 +22,7 @@ from typing import Iterable, Mapping, Optional
 
 from shared.identification import SAME_AUDIO, Agreement, Comparison, Scale, compare_duration, compare_words, decide, level
 from shared.main.migration.models import SourceTrack
-from shared.models import Track
+from shared.collection.models import Track
 from shared.text_utils import match_tokens, strip_featuring
 
 AUTO_ACCEPT_THRESHOLD = 0.95

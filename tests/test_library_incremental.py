@@ -5,18 +5,18 @@ from types import SimpleNamespace
 from flask import Flask
 import pytest
 
-from shared.main import library_incremental as incremental
-from shared.main import library_revision as revisions
-from shared.main.library_revision import validators
-from shared.artwork import artwork_store
+from shared.main.collection import library_incremental as incremental
+from shared.main.collection import library_revision as revisions
+from shared.main.collection.library_revision import validators
+from shared.media.artwork import artwork_store
 from shared.database import DatabaseManager
 from shared.db import library as library_store
-from shared.library_fingerprint import fingerprint
-from shared.loudness import LoudnessStore, LoudnessMeasurement
-from shared.loudness.store import reset_connections, _connect
-from shared.models import LibraryMetadata, Track
+from shared.collection.library_fingerprint import fingerprint
+from shared.media.loudness import LoudnessStore, LoudnessMeasurement
+from shared.media.loudness.store import reset_connections, _connect
+from shared.collection.models import LibraryMetadata, Track
 from shared.sqlite_changes import cursor, install_changes, changes_since
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 
 def model(count=40):
@@ -445,7 +445,7 @@ def test_journal_is_bounded_and_rejects_pruned_or_recreated_bases(tmp_path):
 def test_lightweight_bases_have_count_ttl_and_payload_bounds(endpoint, monkeypatch):
     client, lib, _ = endpoint
     first = client.get('/api/library?delta=1')
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
     account = current_user_id() or ''
     proof = incremental.load_base(account, first.headers['ETag'][3:-1])
     assert proof and 'tracks' not in proof and 'Title 0' not in str(proof)
@@ -466,7 +466,7 @@ def test_lightweight_bases_have_count_ttl_and_payload_bounds(endpoint, monkeypat
 
 
 def test_loading_a_saved_delta_base_does_not_take_the_write_lock(endpoint):
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     client, _, _ = endpoint
     first = client.get('/api/library?delta=1')
@@ -479,8 +479,8 @@ def test_partial_delta_survives_a_fresh_process(endpoint):
     import json
     import subprocess
     import sys
-    from shared.user_context import current_user_id
-    from shared.loudness.store import loudness_db_path
+    from shared.identity.user_context import current_user_id
+    from shared.media.loudness.store import loudness_db_path
 
     client, lib, _ = endpoint
     first = client.get('/api/library?delta=1')
@@ -495,13 +495,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from flask import Flask
 from shared.database import DatabaseManager
-from shared.models import LibraryMetadata
+from shared.collection.models import LibraryMetadata
 from shared.main.routes import library
-from shared.main import library_deltas
-from shared.artwork import ArtworkStore
-import shared.artwork as artwork
-import shared.loudness.store as loudness
-from shared.user_context import user_context
+from shared.main.collection import library_deltas
+from shared.media.artwork import ArtworkStore
+import shared.media.artwork as artwork
+import shared.media.loudness.store as loudness
+from shared.identity.user_context import user_context
 library_deltas.get_cache_dir=lambda:Path(sys.argv[1])
 artwork.artwork_store=lambda:ArtworkStore(Path(sys.argv[2]),Path(sys.argv[3]))
 loudness.loudness_db_path=lambda:Path(sys.argv[4])
@@ -540,7 +540,7 @@ def test_external_reorder_followed_by_save_cannot_skip_order(endpoint):
 
 
 def test_write_failure_rolls_back_journal_and_source(endpoint, monkeypatch):
-    import shared.library_changes as changes
+    import shared.collection.library_changes as changes
     client, lib, _ = endpoint
     first = client.get('/api/library?delta=1')
     before = lib.db.public_source()
@@ -667,7 +667,7 @@ def test_a_previous_response_projection_bootstraps_once(endpoint):
 
 
 def test_live_header_edit_during_a_save_is_neither_stored_nor_certified(endpoint, monkeypatch):
-    import shared.collection as collection
+    import shared.collection.items as collection
     client, lib, _ = endpoint
     first = client.get('/api/library?delta=1')
     lib.metadata.tracks[0].title = 'Saved'
@@ -728,7 +728,7 @@ def test_live_header_edit_during_a_track_patch_cannot_enter_the_delta(endpoint, 
 
 
 def test_track_mutation_after_sql_write_cannot_reuse_the_old_validator(endpoint, monkeypatch):
-    from shared import library_changes
+    from shared.collection import library_changes
     client, lib, _ = endpoint
     first = client.get('/api/library')
     track = lib.metadata.tracks[0]
@@ -827,7 +827,7 @@ def test_locked_history_cache_still_delivers_a_verified_delta(endpoint, monkeypa
 def test_artist_fanout_caps_database_work_before_deduplicating(tmp_path, artist_count):
     from contextlib import closing
     import sqlite3
-    from shared import library_changes
+    from shared.collection import library_changes
 
     db = DatabaseManager(str(tmp_path / 'library.db'))
     db.replace_library(model(1))
@@ -859,7 +859,7 @@ def test_artist_fanout_caps_database_work_before_deduplicating(tmp_path, artist_
 
 
 def test_direct_read_migrates_pre_collection_canonical_database(endpoint):
-    from shared.collection import library_ready
+    from shared.collection.items import library_ready
 
     client, lib, _ = endpoint
     with lib.db._get_connection() as conn:

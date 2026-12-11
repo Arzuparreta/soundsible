@@ -53,7 +53,7 @@ def js_runtimes() -> Dict[str, Dict[str, Any]]:
 
 def apply_network_options(opts: Dict[str, Any]) -> Dict[str, Any]:
     """Route an in-process yt-dlp call through the relay, or over IPv4."""
-    from shared.ffmpeg_runtime import apply_ytdlp_ffmpeg_options
+    from shared.media.ffmpeg_runtime import apply_ytdlp_ffmpeg_options
 
     proxy = yt_proxy()
     if proxy:

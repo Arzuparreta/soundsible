@@ -6,7 +6,7 @@ from __future__ import annotations
 def install(app):
     from flask import jsonify, request
     from gevent import sleep
-    from shared.main import catalog_search as catalog
+    from shared.main.catalog import search as catalog
     from shared.providers import deezer
     from shared.downloader.youtube_downloader import YouTubeDownloader
 
@@ -138,12 +138,12 @@ def install(app):
             if controls["resolve_failures"] > 0:
                 controls["resolve_failures"] -= 1
             return jsonify({"error": "synthetic matcher failure"}), controls["resolve_status"], {"Retry-After": "1"}
-        if request.path == "/api/catalog/search" and controls["status"]:
+        if request.path in {"/api/catalog/search", "/api/v1/pages/search"} and controls["status"]:
             return jsonify({"error": "synthetic catalog failure"}), controls["status"]
 
     @app.after_request
     def record(response):
-        if request.path.startswith("/api/catalog/") or request.path == "/api/library/saved/set":
+        if request.path.startswith(("/api/catalog/", "/api/v1/pages/")) or request.path == "/api/library/saved/set":
             requests.append({"path": request.path, "status": response.status_code})
         return response
 

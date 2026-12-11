@@ -4,7 +4,7 @@ from __future__ import annotations
 
 def _replace_catalog_projection(conn, tracks: Iterable[Track]) -> None:
         """Replace derived entities/links while preserving surviving user state."""
-        from shared.library_catalog import build_catalog_snapshot
+        from shared.collection.library_catalog import build_catalog_snapshot
 
         track_list = list(tracks)
         snapshot = build_catalog_snapshot(track_list)
@@ -105,7 +105,7 @@ def replace_library(
             if current != expected_revision:
                 raise StaleLibraryWrite(expected_revision, current)
         if id_replacements:
-            from shared.artwork import artwork_store
+            from shared.media.artwork import artwork_store
             artwork_store().remap(id_replacements)
         with self._get_connection() as conn:
             conn.execute("BEGIN IMMEDIATE")

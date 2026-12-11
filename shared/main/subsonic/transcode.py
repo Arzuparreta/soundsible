@@ -24,7 +24,7 @@ import subprocess
 import threading
 from typing import Iterator, Optional
 
-from shared.ffmpeg_runtime import ffmpeg_executable, resolve_ffmpeg
+from shared.media.ffmpeg_runtime import ffmpeg_executable, resolve_ffmpeg
 
 logger = logging.getLogger(__name__)
 

@@ -22,7 +22,7 @@ acquisition remain pending to close podcasts.
 - `shared/main/routes/podcasts.py`: POST enclosure/peek mints a token; GET stream/token
   validates the URL, forwards Range and delivers the provider's status/headers. Test these
   real routes; never send the session cookie to the enclosure.
-- `shared/main/podcast_preview_token.py`: signed token with TTL; do not confuse it with an
+- `shared/main/podcasts/preview_token.py`: signed token with TTL; do not confuse it with an
   episode ID or occurrence UUID.
 - `ProgramQueue.kt`: local/preview and maximum id 512 currently. A GUID/enclosure
   requires its own descriptor; do not widen the video regex to introduce URLs.

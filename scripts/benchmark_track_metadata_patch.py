@@ -19,7 +19,7 @@ def run(count, repeats):
     from scripts.benchmark_library_export import library
     from shared.app_config import set_output_dir
     from shared.runtime import RuntimeConfig, configure_runtime
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
     from shared.database import reset_database_managers
     for operation in ('snapshot', 'patch'):
         with tempfile.TemporaryDirectory(prefix='soundsible-edit-', dir=ROOT.parent) as temporary:

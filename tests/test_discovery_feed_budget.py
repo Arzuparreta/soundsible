@@ -10,9 +10,9 @@ rather than measure milliseconds.
 
 import pytest
 
-import shared.main.discovery_intelligence as di
+import shared.main.listening.discovery_intelligence as di
 from shared import request_scope
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 
 
 @pytest.fixture()

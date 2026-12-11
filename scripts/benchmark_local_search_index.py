@@ -30,10 +30,10 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import shared.database as database
-from shared import library_search
+from shared.collection import library_search
 from shared.database import DatabaseManager
 from shared.db import library as library_store, schema as schema_store
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.text_utils import fold_text, match_tokens
 
 QUERIES = {
@@ -50,11 +50,11 @@ QUERIES = {
 def catalog_module(revision=None):
     """The local search of `revision` (the working tree when None).
 
-    It lives in shared/main/catalog_search.py; older revisions kept it in the catalog
+    It lives in shared/main/catalog/search.py; older revisions kept it in the catalog
     routes, as `_local_catalog`, `_library_tracks` and `_LibraryTracks`.
     """
     name = f"search_benchmark_catalog_{revision or 'current'}"
-    path = "shared/main/catalog_search.py"
+    path = "shared/main/catalog/search.py"
     if revision and subprocess.run(["git", "cat-file", "-e", f"{revision}:{path}"], cwd=ROOT).returncode:
         path = "shared/main/routes/catalog.py"
     spec = importlib.util.spec_from_file_location(name, ROOT / path)

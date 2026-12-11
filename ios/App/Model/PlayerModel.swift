@@ -1,12 +1,15 @@
 import AVFoundation
 import Foundation
 import os
-import SoundsibleKit
+import SoundsibleContract
+import SoundsibleCore
+import SoundsibleDesign
 import SwiftUI
+import UIKit
 
 /// Everything that has an opinion about what is sounding, in one place.
 ///
-/// The queue lives in `SoundsibleKit` and is tested on Linux; this type is the
+/// The queue lives in `SoundsibleCore` and is tested on Linux; this type is the
 /// wiring between it, the decks, and the surfaces that describe playback to the
 /// outside world.
 @MainActor
@@ -42,17 +45,26 @@ final class PlayerModel {
 
     private var connection: ServerConnection?
     private var client: SoundsibleClient?
-    private var streamLoader: StreamAssetLoader?
+    private var mediaAccess: MediaAccess?
+    private var mediaTransition: Task<Void, Never>?
+    private var retryMediaAccess = false
+    private var pendingPagePlayback: UUID?
     private var artwork: ArtworkLoader?
-    private let loaderQueue = DispatchQueue(label: "com.soundsible.player.stream-loader")
+    private var deviceSession: DeviceSession?
+    private var instanceID = UUID().uuidString
+    private var publicationSeq = 0
+    private var publicationTail: Task<Int?, Error>?
     /// Set when an interruption paused us, so we only auto-resume something we
     /// actually stopped.
     private var pausedByInterruption = false
     private var statePublishTask: Task<Void, Never>?
     /// When the engine last heard where playback is.
     private var lastStatePublish: ContinuousClock.Instant?
-    private var pendingCrossfade: CarItem?
+    private var pendingCrossfade: UUID?
     private var crossfadeOutgoingEnded = false
+    private(set) var radioSeed: Ref?
+    private var radioRefillTask: Task<Void, Never>?
+    private var waitingForRadio = false
 
     init(offline: OfflineStore) {
         self.offline = offline
@@ -65,7 +77,11 @@ final class PlayerModel {
     func attach(connection: ServerConnection, client: SoundsibleClient) {
         self.connection = connection
         self.client = client
-        self.streamLoader = StreamAssetLoader(token: connection.token)
+        instanceID = UUID().uuidString
+        publicationSeq = 0
+        publicationTail = nil
+        mediaAccess = nil
+        retryMediaAccess = false
         self.artwork = ArtworkLoader(token: connection.token)
         announceDevice()
     }
@@ -74,6 +90,10 @@ final class PlayerModel {
     /// attach and again when the name changes in Settings, which otherwise
     /// only reached the engine on the next launch.
     func announceDevice() {
+        if let deviceSession {
+            deviceSession.register()
+            return
+        }
         guard let client else { return }
         let registration = DeviceRegistration(deviceID: DeviceIdentity.id, deviceName: DeviceIdentity.name)
         Task {
@@ -82,12 +102,26 @@ final class PlayerModel {
     }
 
     func detach() {
+        setRemoteEnabled(false)
         stop()
         session.deactivate()
         connection = nil
         client = nil
-        streamLoader = nil
+        mediaAccess = nil
         artwork = nil
+    }
+
+    func setRemoteEnabled(_ enabled: Bool) {
+        if enabled, deviceSession == nil, let connection {
+            deviceSession = DeviceSession(connection: connection, instanceID: instanceID, player: self)
+        } else if !enabled {
+            deviceSession?.disconnect()
+            deviceSession = nil
+        }
+    }
+
+    func publishAfterReconnect() {
+        publishStateToServer()
     }
 
     // MARK: - Starting playback
@@ -95,7 +129,9 @@ final class PlayerModel {
     /// Play a list from a given position in it, the first track from
     /// `positionSec`.
     func play(items: [CarItem], startingAt index: Int, from positionSec: Double = 0) {
+        pendingPagePlayback = nil
         guard items.indices.contains(index), items[index].isPlayable else { return }
+        clearRadio()
         // Resolve the selected occurrence by position, even when a playlist
         // contains the same musical item more than once.
         let playableIndex = items.prefix(index).filter(\.isPlayable).count
@@ -103,16 +139,49 @@ final class PlayerModel {
         startCurrent(fade: false, from: positionSec)
     }
 
+    func play(cards: [Card], startingAt index: Int) async throws {
+        guard cards.indices.contains(index), cards[index].playbackItem != nil else { return }
+        let items = cards.compactMap(\.playbackItem)
+        let occurrence = cards[..<index].count { $0.playable != nil }
+        try await playCollection(items, startingAt: occurrence)
+    }
+
+    func playCollection(_ items: [CarItem], startingAt index: Int, from positionSec: Double = 0) async throws {
+        guard items.indices.contains(index), let client else { return }
+        let intent = UUID()
+        pendingPagePlayback = intent
+        defer { if pendingPagePlayback == intent { pendingPagePlayback = nil } }
+        if !offline.isAvailableOffline(items[index]) {
+            let access = try await client.mediaAccess()
+            guard !Task.isCancelled, pendingPagePlayback == intent else { return }
+            mediaAccess = access
+        }
+        play(items: items, startingAt: index, from: positionSec)
+    }
+
+    func contentArtwork(_ path: MediaPath?) async -> UIImage? {
+        guard let path, let connection,
+              let url = MediaAccess.stationURL(for: path, baseURL: connection.baseURL)
+        else { return nil }
+        return await artwork?.image(at: url)
+    }
+
+    func currentArtworkSeed() async -> SRGBColor? {
+        guard let path = current?.artworkURL, let connection, let url = connection.resolve(path) else { return nil }
+        return await artwork?.seed(at: url)
+    }
+
     func toggle() {
-        isPlaying ? pause() : resume()
+        isPlaying || mediaTransition != nil ? pause() : resume()
     }
 
     func resume() {
         guard current != nil else { return }
+        guard mediaTransition == nil else { return }
         // A track that failed to load has no item left to resume; play means
         // "try it again".
-        guard decks.hasPlayableItem else {
-            startCurrent(fade: false)
+        guard decks.hasPlayableItem, !retryMediaAccess else {
+            startCurrent(fade: false, from: positionSec)
             return
         }
         session.activate()
@@ -127,13 +196,24 @@ final class PlayerModel {
     }
 
     func pause() {
+        mediaTransition?.cancel()
+        mediaTransition = nil
         decks.pause()
+        pendingCrossfade = nil
+        isCrossfading = false
+        crossfadeOutgoingEnded = false
+        waitingForRadio = false
         isPlaying = false
         publishProgress()
         publishStateToServer()
     }
 
     func stop() {
+        pendingPagePlayback = nil
+        mediaTransition?.cancel()
+        mediaTransition = nil
+        retryMediaAccess = false
+        clearRadio()
         decks.stop()
         pendingCrossfade = nil
         isCrossfading = false
@@ -145,6 +225,7 @@ final class PlayerModel {
         playbackError = nil
         nowPlaying.clear()
         statePublishTask?.cancel()
+        if deviceSession != nil { publishStateToServer() }
     }
 
     func next() {
@@ -153,10 +234,11 @@ final class PlayerModel {
     }
 
     func previous() {
+        let former = queue.currentOccurrence?.id
         guard queue.skipBackward(positionSec: positionSec) != nil else { return }
         // Restarting the same track is a seek, not a track change: rebuilding
         // Now Playing would make the car blink for no reason.
-        if queue.current?.id == current?.id {
+        if queue.currentOccurrence?.id == former {
             seek(to: 0)
         } else {
             startCurrent(fade: false)
@@ -172,26 +254,152 @@ final class PlayerModel {
 
     func setShuffled(_ shuffled: Bool) {
         queue.setShuffled(shuffled)
-        refreshCommandAvailability()
+        queueDidChange()
     }
 
     func enqueueNext(_ items: [CarItem]) {
         queue.playNext(items)
+        queueDidChange()
+    }
+
+    func startRadio(from seed: CarItem) async throws {
+        guard let ref = seed.radioRef, let client else { return }
+        let intent = UUID()
+        pendingPagePlayback = intent
+        defer { if pendingPagePlayback == intent { pendingPagePlayback = nil } }
+        let access = try await client.mediaAccess()
+        guard !Task.isCancelled, pendingPagePlayback == intent else { return }
+        mediaAccess = access
+        if current?.radioRef != ref {
+            play(items: [seed], startingAt: 0)
+        } else {
+            stopRadio()
+        }
+        radioSeed = ref
+        refillRadioWhenNeeded()
+    }
+
+    func stopRadio() {
+        pendingPagePlayback = nil
+        clearRadio()
+        queue.replaceGenerated(with: [])
+        queueDidChange()
+    }
+
+    private func clearRadio() {
+        radioSeed = nil
+        radioRefillTask?.cancel()
+        radioRefillTask = nil
+        waitingForRadio = false
+    }
+
+    private func refillRadioWhenNeeded() {
+        guard radioRefillTask == nil, let client, let radioSeed,
+              queue.upcoming.count(where: { $0.lane == .generated }) < 3
+        else { return }
+        let excluded = queue.entries.suffix(200).compactMap { $0.item.radioRef }
+        radioRefillTask = Task { [weak self] in
+            do {
+                let result = try await client.sendCommand(
+                    .plan, CommandRequest(ref: radioSeed, intent: .radio, exclude: excluded)
+                )
+                guard let self, !Task.isCancelled, self.radioSeed == radioSeed else { return }
+                self.radioRefillTask = nil
+                var existing = Set(self.queue.entries.suffix(200).compactMap { $0.item.radioRef })
+                let runway = (result.plan?.items ?? []).compactMap(\.playbackItem).filter {
+                    if let ref = $0.radioRef { return existing.insert(ref).inserted }
+                    return false
+                }
+                guard !runway.isEmpty else {
+                    self.clearRadio()
+                    self.playbackError = "No more songs are available for this Radio."
+                    return
+                }
+                self.queue.appendGenerated(runway)
+                self.queueDidChange()
+                if self.waitingForRadio, self.queue.advanceAfterPlaybackEnded() != nil {
+                    self.waitingForRadio = false
+                    self.startCurrent(fade: false)
+                }
+            } catch {
+                guard let self, !Task.isCancelled, self.radioSeed == radioSeed else { return }
+                self.log.error("Radio planning failed: \(error.localizedDescription, privacy: .public)")
+                self.playbackError = "Could not load more songs for Radio."
+                self.clearRadio()
+            }
+        }
+    }
+
+    private func queueDidChange() {
+        if let pendingCrossfade, pendingCrossfade != queue.nextOccurrence?.id {
+            decks.discardCrossfade()
+            self.pendingCrossfade = nil
+            isCrossfading = false
+            if crossfadeOutgoingEnded {
+                crossfadeOutgoingEnded = false
+                if queue.advanceAfterPlaybackEnded() != nil {
+                    startCurrent(fade: false)
+                } else {
+                    pause()
+                }
+            }
+        }
         refreshCommandAvailability()
+        preloadUpNext()
     }
 
     // MARK: - The actual track change
 
     private func startCurrent(fade: Bool, from startSec: Double = 0) {
-        guard let item = queue.current, let asset = asset(for: item) else {
-            log.error("Nothing to play for \(self.queue.current?.id ?? "an empty queue", privacy: .public): no download and no server")
-            stop()
-            return
-        }
+        mediaTransition?.cancel()
+        mediaTransition = nil
+        guard let occurrence = queue.currentOccurrence else { stop(); return }
+        let item = occurrence.item
+        let renew = retryMediaAccess && current?.id == item.id && !offline.isAvailableOffline(item)
+        retryMediaAccess = false
         current = item
         durationSec = item.durationSec.map(Double.init)
         positionSec = startSec
         playbackError = nil
+        guard !renew, let asset = asset(for: item) else {
+            decks.stop()
+            isPlaying = false
+            pendingCrossfade = nil
+            isCrossfading = false
+            crossfadeOutgoingEnded = false
+            publishNowPlaying(for: item)
+            refreshCommandAvailability()
+            guard let client, let station = connection, mediaPath(for: item) != nil else {
+                playbackError = "This track is unavailable."
+                publishStateToServer()
+                return
+            }
+            mediaTransition = Task { [weak self] in
+                if renew { await client.forgetMediaAccess(using: station) }
+                let access = try? await client.mediaAccess()
+                guard let self, !Task.isCancelled, self.connection == station,
+                      self.queue.currentOccurrence?.id == occurrence.id else { return }
+                self.mediaTransition = nil
+                guard let access else {
+                    self.playbackError = "Could not reach the station to play this track."
+                    self.retryMediaAccess = renew
+                    self.publishStateToServer()
+                    return
+                }
+                self.mediaAccess = access
+                guard let asset = self.asset(for: item) else {
+                    self.playbackError = "This track is unavailable."
+                    self.publishStateToServer()
+                    return
+                }
+                self.playCurrent(item, asset: asset, fade: false, from: self.positionSec)
+            }
+            return
+        }
+        playCurrent(item, asset: asset, fade: fade, from: startSec)
+    }
+
+    private func playCurrent(_ item: CarItem, asset: AVAsset, fade: Bool, from startSec: Double) {
         // Set before Now Playing is published: the lock screen reads the rate
         // from it, and a rate of 0 drew a paused player for a track that was
         // starting.
@@ -212,6 +420,7 @@ final class PlayerModel {
         refreshCommandAvailability()
         preloadUpNext()
         publishStateToServer()
+        refillRadioWhenNeeded()
     }
 
     /// Where the bytes for an item come from.
@@ -224,12 +433,15 @@ final class PlayerModel {
             log.info("\(item.id, privacy: .public) plays from its download")
             return AVURLAsset(url: local)
         }
-        guard let path = item.streamURL,
-              let connection,
-              let url = connection.resolve(path),
-              let streamLoader
-        else { return nil }
-        return StreamAssetLoader.asset(for: url, loader: streamLoader, queue: loaderQueue)
+        // Old cached rows are still playable from a copy, or through their
+        // collection reference once the station can be reached.
+        guard let path = mediaPath(for: item), let url = mediaAccess?.url(for: path) else { return nil }
+        return AVURLAsset(url: url)
+    }
+
+    private func mediaPath(for item: CarItem) -> MediaPath? {
+        item.streamURL.flatMap { $0.hasPrefix(MediaAccess.prefix) ? $0 : nil }
+            ?? item.radioRef.map { MediaAccess.prefix + $0 }
     }
 
     private func preloadUpNext() {
@@ -270,20 +482,87 @@ final class PlayerModel {
     /// Tell the engine what this device is doing, without letting it become a
     /// request per second.
     private func publishStateToServer() {
-        guard let client, let current else { return }
+        guard client != nil, current != nil || deviceSession != nil else { return }
         lastStatePublish = .now
         statePublishTask?.cancel()
-        let state = RemotePlaybackState(
-            trackID: current.trackID ?? current.id,
-            positionSec: positionSec,
-            isPlaying: isPlaying,
-            deviceID: DeviceIdentity.id
-        )
-        statePublishTask = Task {
-            try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled else { return }
-            try? await client.publishPlaybackState(state)
+        statePublishTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(200))
+                _ = try await self?.publishNow()
+            } catch is CancellationError {
+                return
+            } catch {
+                self?.log.debug("Playback state update failed: \(error.localizedDescription, privacy: .public)")
+            }
         }
+    }
+
+    private func publishNow() async throws -> Int? {
+        guard let client, let connection else { return nil }
+        publicationSeq += 1
+        let trackID = current.map { $0.trackID ?? $0.itemID ?? $0.id }
+        let track: [String: JSONValue]? = current.map { item in
+            var value: [String: JSONValue] = [
+                "id": .string(item.trackID ?? item.itemID ?? item.id),
+                "title": .string(item.title), "artist": .string(item.artist), "album": .string(item.album),
+            ]
+            if let itemID = item.itemID { value["item_id"] = .string(itemID) }
+            return value
+        }
+        var live: [String: JSONValue] = [
+            "phase": .string(current == nil ? "idle" : isPlaying ? "playing" : "paused"),
+        ]
+        if let durationSec, durationSec.isFinite { live["duration"] = .number(durationSec) }
+        let state = RemotePlaybackState(
+            trackID: trackID, positionSec: positionSec, isPlaying: isPlaying, deviceID: DeviceIdentity.id,
+            instanceID: instanceID, sequence: publicationSeq, track: track, live: live
+        )
+        let previous = publicationTail
+        let instanceID = self.instanceID
+        let publication = Task { [weak self] () throws -> Int? in
+            _ = await previous?.result
+            guard let self, self.connection == connection, self.instanceID == instanceID else { return nil }
+            return try await client.publishPlaybackState(state, using: connection).rev
+        }
+        publicationTail = publication
+        return try await publication.value
+    }
+
+    enum RemoteResult {
+        case applied(Int)
+        case rejected(String)
+    }
+
+    func executeRemote(_ event: DeviceCommand, instanceID: String) async -> RemoteResult {
+        guard self.instanceID == instanceID, deviceSession != nil else { return .rejected("invalid_state") }
+        guard RemoteTransportCommand.names.contains(event.name) else { return .rejected("unsupported") }
+        guard let command = RemoteTransportCommand(event) else { return .rejected("invalid") }
+        guard current != nil else { return .rejected("nothing_playing") }
+        switch command {
+        case .play:
+            if !isPlaying { resume() }
+        case .pause:
+            if isPlaying || mediaTransition != nil { pause() }
+        case .next:
+            guard queue.upNext != nil else { return .rejected("invalid_state") }
+            next()
+        case .previous: previous()
+        case let .seek(position):
+            guard let durationSec, durationSec.isFinite else { return .rejected("invalid_state") }
+            seek(to: min(position, durationSec))
+        case let .shuffle(enabled): setShuffled(enabled)
+        case let .repeatMode(mode): repeatMode = mode
+        case .stopRadio: stopRadio()
+        }
+        statePublishTask?.cancel()
+        do {
+            if let revision = try await publishNow(), self.instanceID == instanceID {
+                return .applied(revision)
+            }
+        } catch {
+            log.error("Remote command state update failed: \(error.localizedDescription, privacy: .public)")
+        }
+        return .rejected("invalid_state")
     }
 
     // MARK: - Wiring
@@ -323,13 +602,16 @@ final class PlayerModel {
             }
             guard self.queue.advanceAfterPlaybackEnded() != nil else {
                 self.pause()
+                self.refillRadioWhenNeeded()
+                self.waitingForRadio = self.radioRefillTask != nil
                 return
             }
             self.startCurrent(fade: false)
         }
         decks.onCrossfadeHandover = { [weak self] in
             guard let self, let pending = self.pendingCrossfade else { return }
-            guard let item = self.queue.skipForward(), item.id == pending.id else {
+            guard self.queue.nextOccurrence?.id == pending,
+                  let item = self.queue.skipForward() else {
                 self.pendingCrossfade = nil
                 self.isCrossfading = false
                 return
@@ -343,10 +625,11 @@ final class PlayerModel {
             self.refreshCommandAvailability()
             if let trackID = self.offline.heldTrackID(for: item) { self.offline.markPlayed(trackID) }
             self.preloadUpNext()
+            self.refillRadioWhenNeeded()
         }
         decks.onCrossfadeFailed = { [weak self] error in
             guard let self else { return }
-            let detail = error?.localizedDescription ?? "incoming deck did not become playable"
+            let detail = error.map { Self.playbackFailureCode($0) } ?? "incoming deck did not become playable"
             self.log.error("Crossfade preparation failed: \(detail, privacy: .public)")
             self.pendingCrossfade = nil
             self.isCrossfading = false
@@ -363,21 +646,27 @@ final class PlayerModel {
         }
         decks.onPlaybackFailed = { [weak self] error in
             guard let self else { return }
-            let detail = error?.localizedDescription ?? "no reason given"
+            let detail = error.map { Self.playbackFailureCode($0) } ?? "no reason given"
             self.log.error("Playback of \(self.current?.id ?? "?", privacy: .public) failed: \(detail, privacy: .public)")
-            self.playbackError = error?.localizedDescription ?? "This track could not be played."
+            self.playbackError = "This track could not be played."
+            self.retryMediaAccess = self.current.map { !self.offline.isAvailableOffline($0) } ?? false
             self.pause()
         }
     }
 
     private var isCrossfading = false
 
+    private static func playbackFailureCode(_ error: Error) -> String {
+        let error = error as NSError
+        return "\(error.domain) (\(error.code))"
+    }
+
     private func beginCrossfadeToNext() {
-        guard !isCrossfading, let upNext = queue.upNext, let asset = asset(for: upNext) else {
+        guard !isCrossfading, let next = queue.nextOccurrence, let asset = asset(for: next.item) else {
             return
         }
         isCrossfading = true
-        pendingCrossfade = upNext
+        pendingCrossfade = next.id
         crossfadeOutgoingEnded = false
         decks.crossfade(to: asset, duration: crossfadeSeconds)
     }

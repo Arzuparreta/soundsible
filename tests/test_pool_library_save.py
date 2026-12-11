@@ -7,7 +7,7 @@ import pytest
 
 from shared.downloader.service import Downloader
 from shared.file_revision import revision
-from shared.models import LibraryMetadata
+from shared.collection.models import LibraryMetadata
 from scripts.benchmark_library_export import library
 
 
@@ -144,7 +144,7 @@ def test_cloud_replacement_uses_detached_disk_podcasts_without_parsing_again(tmp
 
 
 def test_stale_snapshot_refuses_to_erase_station_edit(tmp_path):
-    from shared.library_lifecycle import LibraryPersistenceError
+    from shared.collection.library_lifecycle import LibraryPersistenceError
     target = writer(tmp_path, 2)
     save(target)
     _, token = target.read_snapshot()
@@ -205,7 +205,7 @@ writer.commit_track(library(3).tracks[int(sys.argv[2])])
 
 
 def test_sync_snapshot_cannot_erase_download_on_same_downloader(tmp_path):
-    from shared.library_lifecycle import LibraryPersistenceError
+    from shared.collection.library_lifecycle import LibraryPersistenceError
     target = writer(tmp_path, 1)
     save(target)
     snapshot, token = target.read_snapshot()
@@ -273,7 +273,7 @@ def test_failed_publication_keeps_disk_and_resident_library(tmp_path, replacemen
 
 def test_publication_digest_includes_windows_newlines(tmp_path, monkeypatch):
     from types import SimpleNamespace
-    from shared import library_json
+    from shared.collection import library_json
     target = writer(tmp_path, 2)
     target.library.podcast_subscriptions = [{'title': '東京😀'}]
     with monkeypatch.context() as scoped:
@@ -401,7 +401,7 @@ def test_same_size_rewrite_at_rename_is_seen_on_next_commit(tmp_path, monkeypatc
 
 def test_cloud_replacement_rejects_rewrite_with_indistinguishable_stat(tmp_path, monkeypatch):
     import os
-    from shared.library_lifecycle import LibraryPersistenceError
+    from shared.collection.library_lifecycle import LibraryPersistenceError
     target = writer(tmp_path, 2)
     save(target)
     snapshot, token = target.read_snapshot()
@@ -429,7 +429,7 @@ def test_cloud_replacement_rejects_rewrite_with_indistinguishable_stat(tmp_path,
 
 def test_cloud_conflict_checks_digest_before_attempting_to_parse(tmp_path):
     from shared.downloader import service
-    from shared.library_lifecycle import LibraryPersistenceError
+    from shared.collection.library_lifecycle import LibraryPersistenceError
     target = writer(tmp_path, 1)
     save(target)
     snapshot, token = target.read_snapshot()
@@ -445,7 +445,7 @@ def test_cloud_conflict_checks_digest_before_attempting_to_parse(tmp_path):
 @pytest.mark.skipif(os.name == 'nt', reason='Windows can deny replacement while the file is open')
 def test_snapshot_model_and_digest_come_from_the_same_open_file(tmp_path, monkeypatch):
     from shared.downloader import service
-    from shared.library_lifecycle import LibraryPersistenceError
+    from shared.collection.library_lifecycle import LibraryPersistenceError
     target = writer(tmp_path, 1)
     save(target)
     original_digest = revision(target.library_path)

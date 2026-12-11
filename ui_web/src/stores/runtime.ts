@@ -5,7 +5,8 @@ import type { RuntimeLifetime } from '../lib/runtimeLifetime';
 import { syncSavedEntities } from "../lib/savedEntities";
 import { refreshSession, user } from "../lib/session";
 import { createSocket, type AppSocket, type DeviceCommandAck, type DeviceCommandRequest } from "../lib/socket";
-import { dispatchDiscoveryFeedReady, type DiscoveryFeedReadyEvent } from "../lib/discoveryEvents";
+import type { CollectionChanged } from "../lib/generated/eventsContract";
+import { dispatchDiscoveryFeedReady } from "../lib/discoveryEvents";
 import { api } from "../lib/api";
 import { audioService, onProgramEvent, setProgramTransportReporter, type ProgramMediaEventName, type ProgramPlaybackSnapshot } from "../lib/audio";
 import { ProgramMediaSession, type MediaSessionSyncReason } from "../lib/mediaSession";
@@ -19,9 +20,9 @@ import { nudgeVolumeGain } from "../lib/volumeScale";
 import { ListeningLearning } from "../lib/listeningLearning";
 import { liveHandoffPending } from "../lib/liveHandoff";
 import type { Track } from "../types/music";
-import type { DownloadEvent } from "../types/download";
 import { applyVisualPreferences } from "../lib/visualPreferences";
 import { applyDownloadEvent } from "./downloads";
+import { holdsCollection } from "./library";
 import { refreshLinkReading } from "../lib/linkQuality";
 import { state, setState, nowPlayingOpen, setNowPlayingOpen } from "./core";
 import { remoteStore, setRemoteStore } from "./remoteLink";
@@ -533,9 +534,10 @@ export function createRuntime(ports: RuntimePorts, lifetime: RuntimeLifetime) {
       ports.loudnessAsked.clear();
       if (!options?.skipLibrarySync) ports.actions.syncLibrarySoon();
     }));
-    socket.on('library_updated', lifetime.guard((payload?: {
-      cover_changed?: boolean;
-    }) => {
+    // The collection events carry the sync cursor of the collection after the
+    // change; the store already holding it (this device made the change, or
+    // pulled since) has nothing to read.
+    socket.on('library_updated', lifetime.guard((payload?: CollectionChanged) => {
       // Cover edits on another device only reach this tab through this event —
       // bust the local cache-buster so the new art is fetched instead of the
       // long-lived cached image. Gated on the flag so unrelated library changes
@@ -543,24 +545,24 @@ export function createRuntime(ports: RuntimePorts, lifetime: RuntimeLifetime) {
       if (payload?.cover_changed) bustCovers();
       // Shares the coalescing window with download completions, which arrive for
       // the same writes moments earlier.
-      if (!options?.skipLibrarySync) ports.actions.syncLibrarySoon();
+      if (!options?.skipLibrarySync && !holdsCollection(payload?.cursor)) ports.actions.syncLibrarySoon();
     }));
     // The collection changes without the library changing — a song saved or
     // hearted on another device, or a catalog row that just finished resolving to
     // a playable video.
-    socket.on('saved_entities_updated', lifetime.guard(() => {
-      if (!options?.skipLibrarySync) void syncSavedEntities();
+    socket.on('saved_entities_updated', lifetime.guard((payload?: CollectionChanged) => {
+      if (!options?.skipLibrarySync && !holdsCollection(payload?.cursor)) void syncSavedEntities();
     }));
-    socket.on('favourites_updated', lifetime.guard(() => {
-      if (options?.skipLibrarySync) return;
+    socket.on('favourites_updated', lifetime.guard((payload?: CollectionChanged) => {
+      if (options?.skipLibrarySync || holdsCollection(payload?.cursor)) return;
       if (state.collectionItems !== null) {
         ports.actions.syncLibrarySoon();
         return;
       }
       void api.getSaved().then(lifetime.guard(saved => setState('saved', saved))).catch(lifetime.guard(() => {}));
     }));
-    socket.on('downloader_update', lifetime.guard(data => applyDownloadEvent((data ?? {}) as DownloadEvent)));
-    socket.on('discovery_feed_ready', lifetime.guard(data => dispatchDiscoveryFeedReady((data ?? {}) as DiscoveryFeedReadyEvent)));
+    socket.on('downloader_update', lifetime.guard(data => applyDownloadEvent(data ?? {})));
+    socket.on('discovery_feed_ready', lifetime.guard(data => dispatchDiscoveryFeedReady(data ?? {})));
 
     // ── Remote control: this device acts on commands from another device. ──
     socket.on('device_command', lifetime.guard((payload, ack) => {

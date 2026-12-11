@@ -17,9 +17,9 @@ from flask import Flask
 
 from shared.main.routes.subsonic import subsonic_bp
 from shared.database import DatabaseManager
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.main.subsonic import credentials
-from shared.users import create_user
+from shared.identity.users import create_user
 
 XML_NS = "{http://subsonic.org/restapi}"
 
@@ -108,7 +108,7 @@ class Harness:
         user, and asking there would answer about somebody else's library.
         """
         from player.favourites_manager import FavouritesManager
-        from shared.user_context import user_context
+        from shared.identity.user_context import user_context
 
         with user_context(self.user["id"]):
             return FavouritesManager()
@@ -152,14 +152,14 @@ def build(
     with_credential: bool = True,
 ) -> Harness:
     """An app, an account and a library holding ``tracks``."""
-    from shared.hardening import _reset_rate_limits_for_tests
+    from shared.identity.hardening import _reset_rate_limits_for_tests
 
     credentials.reset_key_cache()
     _reset_rate_limits_for_tests()
     user = create_user(username, password="account-password")
 
     metadata = LibraryMetadata(version=1, tracks=list(tracks), playlists=dict(playlists or {}), settings={})
-    from shared.user_context import user_config_dir
+    from shared.identity.user_context import user_config_dir
 
     # The account's own library.db, the one its saved songs live in too.
     db = DatabaseManager(str(user_config_dir(user["id"]) / "library.db"))
@@ -168,9 +168,9 @@ def build(
 
     from player.favourites_manager import FavouritesManager
 
-    monkeypatch.setattr("shared.user_cores.get_library", lambda: library, raising=False)
-    monkeypatch.setattr("shared.user_cores.get_favourites_manager", lambda *a, **k: FavouritesManager(), raising=False)
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr("shared.collection.user_cores.get_library", lambda: library, raising=False)
+    monkeypatch.setattr("shared.collection.user_cores.get_favourites_manager", lambda *a, **k: FavouritesManager(), raising=False)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None, raising=False)
     monkeypatch.setattr("shared.api.is_trusted_network", lambda *a, **k: True, raising=False)
 
     app = Flask(__name__)

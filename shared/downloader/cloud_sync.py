@@ -8,7 +8,7 @@ from typing import Any, Dict, Optional
 import boto3
 from botocore.exceptions import ClientError
 
-from shared.models import LibraryMetadata
+from shared.collection.models import LibraryMetadata
 
 logger = logging.getLogger(__name__)
 

@@ -5,8 +5,8 @@ from __future__ import annotations
 from flask import Blueprint, jsonify, request
 
 from shared import components
-from shared.hardening import rate_limit, require_instance_admin
-from shared.user_context import current_user_id
+from shared.identity.hardening import rate_limit, require_instance_admin
+from shared.identity.user_context import current_user_id
 
 components_bp = Blueprint("components", __name__, url_prefix="")
 

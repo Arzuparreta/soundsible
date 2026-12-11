@@ -12,11 +12,11 @@ import uuid
 from pathlib import Path
 from typing import Any, Optional
 
-from shared.audio_files import AudioProcessor
+from shared.media.audio_files import AudioProcessor
 from shared.classic.identification import IDENTIFICATION_VERSION, WorkIdentification, WorkIdentifier
 from shared.database import USER_DB_FILENAME, SQLiteFile, user_db
 from shared.identification import observation_from_track
-from shared.user_context import require_user_id, user_config_dir
+from shared.identity.user_context import require_user_id, user_config_dir
 
 logger = logging.getLogger(__name__)
 

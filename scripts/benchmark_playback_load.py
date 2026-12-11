@@ -50,13 +50,13 @@ def workload(args):
         runtime.music_dir.mkdir()
         from shared.app_config import set_output_dir
         set_output_dir(runtime.music_dir)
-        from shared.user_context import user_context
+        from shared.identity.user_context import user_context
         from player.library import LibraryManager
         from scripts.benchmark_library_export import library
-        from shared.orchestrator import JobOrchestrator
+        from shared.acquisition.orchestrator import JobOrchestrator
         from shared.api.routes import playback
         from shared import atomic_file
-        from shared.main import dj_engine
+        from shared.main.listening import dj_engine
         if args.blocking_fsync:
             atomic_file.sync_file = os.fsync
         from flask import Flask
@@ -176,10 +176,10 @@ def workload(args):
                   'max_background_queued': max((s['background']['queued'] for s in snapshots), default=0),
                   'final_queues': orchestrator.resource_snapshot(), 'work': counts, 'errors': failures}
         result['source_sha256'] = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
-                                   for name in ('shared/atomic_file.py', 'shared/orchestrator.py',
+                                   for name in ('shared/atomic_file.py', 'shared/acquisition/orchestrator.py',
                                                 'player/library.py', 'shared/database.py',
-                                                'scripts/benchmark_playback_load.py', 'shared/library_fingerprint.py',
-                                                'shared/library_changes.py', 'shared/models.py')}
+                                                'scripts/benchmark_playback_load.py', 'shared/collection/library_fingerprint.py',
+                                                'shared/collection/library_changes.py', 'shared/collection/models.py')}
         print(json.dumps(result), flush=True)
         if failures or (args.scenario != 'idle' and not samples):
             raise SystemExit(1)

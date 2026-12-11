@@ -75,7 +75,7 @@ permissions to anyone arriving from a trusted IP. A local reverse proxy or
 With the Flask test client, `GET /api/users` returned 200 from `127.0.0.1`
 with a public `X-Forwarded-For` and from `100.1.2.3`.
 
-Fix in `shared/security.py`:
+Fix in `shared/identity/security.py`:
 
 - `is_trusted_network` uses `100.64.0.0/10` and unwraps IPv4-mapped IPv6 addresses.
 - `request_client_address()`: if the peer is trusted and carries proxy
@@ -169,7 +169,7 @@ the up-next list belongs to the player. `get_core()` returned
 ### 5. Layers (closed)
 
 Shared services now own their collaborators outside the application package:
-`shared/realtime.py` (Socket.IO and user rooms), `user_cores.py`,
+`shared/presence/realtime.py` (Socket.IO and user rooms), `user_cores.py`,
 `library_intake.py`, `download_pump.py`, `library_tasks.py`,
 `station_addresses.py`, `memo.py`, `orchestrator.py` and `download_queue.py`.
 Candidate resolution, preview streams and the Deezer catalog no longer belong
@@ -192,8 +192,8 @@ tests cover both behaviour fixes.
 
 ### 6. Non-atomic JSON writes (closed)
 
-`player/queue_manager.py` (`queue_state.json`), `shared/playback_state.py`
-(on each `PUT /api/playback/state`) and `shared/main/discovery_intelligence.py`
+`player/queue_manager.py` (`queue_state.json`), `shared/presence/playback_state.py`
+(on each `PUT /api/playback/state`) and `shared/main/listening/discovery_intelligence.py`
 (`discovery_settings.json`) used `write_text`. A power loss during the write
 left the file truncated. The queue is gone (item 4). The other two publish
 through `shared/atomic_file.publish` (temporary file, fsync, rename).

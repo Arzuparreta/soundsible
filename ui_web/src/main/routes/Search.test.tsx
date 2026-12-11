@@ -38,6 +38,7 @@ vi.mock('@solidjs/router', () => ({
   useSearchParams: () => [routerMock.params, routerMock.setParams],
 }));
 vi.mock('../../lib/api', () => ({ api: apiMock }));
+vi.mock('../../lib/contract', () => ({ servesContract: () => false }));
 vi.mock('../../lib/shellLayout', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../lib/shellLayout')>(),
   desktopShell: () => shellMock.desktop,

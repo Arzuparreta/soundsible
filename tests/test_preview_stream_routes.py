@@ -18,10 +18,10 @@ from types import SimpleNamespace
 import pytest
 from flask import Flask
 
-from shared import preview_cache
+from shared.media import preview_cache
 from shared.api.routes import playback as playback_routes
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
-from shared.stream_resolution import resolved_stream
+from shared.media.stream_resolution import resolved_stream
 from tests.test_preview_cache import _fragmented_mp4
 
 VID = "dQw4w9WgXcQ"

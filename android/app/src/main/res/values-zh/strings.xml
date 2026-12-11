@@ -1,4 +1,6 @@
 <resources>
     <string name="offline_title">离线可用</string>
     <string name="offline_preparing">正在准备歌曲</string>
+    <string name="station_contract_update_engine">请更新服务器上的 Soundsible 以建立连接。</string>
+    <string name="station_contract_update_app">请更新 Soundsible 应用以连接此站点。</string>
 </resources>

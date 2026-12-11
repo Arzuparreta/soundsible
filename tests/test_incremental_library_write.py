@@ -10,7 +10,7 @@ import pytest
 import shared.database as database
 from shared.database import DatabaseManager, StaleLibraryWrite
 from shared.db import library as library_store
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 
 
 def legacy_class():
@@ -59,6 +59,7 @@ def test_incremental_writer_matches_previous_contract(tmp_path, change):
     old = legacy_class()(str(tmp_path / 'old.db'))
     new = DatabaseManager(str(tmp_path / 'new.db'))
     before = model()
+    before.assign_playlist_ids()
     for db in (old, new):
         db.replace_library(deepcopy(before))
     after = deepcopy(before)
@@ -84,6 +85,9 @@ def test_incremental_writer_matches_previous_contract(tmp_path, change):
         after.podcast_subscriptions.clear()
         after.podcast_episode_cache = {'new': {'episodes': [{'id': 'episode'}]}}
     elif change == 'playlist': after.playlists = {'Empty': [], 'List': ['external', '0', 'external'], 'New': ['1']}
+    # The frozen writer predates playlist ids; give both a model that already
+    # holds them, so what is compared is everything else.
+    after.assign_playlist_ids()
     assert old.replace_library(deepcopy(after), expected_revision=1) == 2
     assert new.replace_library(deepcopy(after), expected_revision=1) == 2
     assert new.load_library_metadata().to_public_dict() == old.load_library_metadata().to_public_dict()

@@ -17,9 +17,9 @@ import shutil
 
 import pytest
 
-import shared.ffmpeg_runtime as ffmpeg_runtime
-from shared.ffmpeg_runtime import ffmpeg_executable
-from shared.library_repair import (
+import shared.media.ffmpeg_runtime as ffmpeg_runtime
+from shared.media.ffmpeg_runtime import ffmpeg_executable
+from shared.collection.library_repair import (
     DEFAULT_COVER_MAX_BYTES,
     extract_cover,
     inspect_file,
@@ -27,8 +27,8 @@ from shared.library_repair import (
     repair_library,
     shrink_cover,
 )
-from shared.models import LibraryMetadata, Track
-from shared import library_tasks, user_cores
+from shared.collection.models import LibraryMetadata, Track
+from shared.collection import library_tasks, user_cores
 
 
 @pytest.fixture(autouse=True)
@@ -142,7 +142,7 @@ def test_an_attached_picture_is_not_mistaken_for_video(tmp_path):
     """Cover art rides in a video stream. Reading that as "this is a music
     video" would rewrite half the library for nothing."""
     path = _audio_only(tmp_path)
-    from shared.library_repair import embed_cover
+    from shared.collection.library_repair import embed_cover
 
     embed_cover(path, shrink_cover(_big_cover()))
 
@@ -161,8 +161,8 @@ def test_repairing_moves_the_audio_without_touching_it(tmp_path):
 
     assert result is not None
     assert result.dropped_video
-    from shared.artwork import artwork_store
-    from shared.audio_files import AudioProcessor
+    from shared.media.artwork import artwork_store
+    from shared.media.audio_files import AudioProcessor
     from pathlib import Path
     assert Path(artwork_store().path(AudioProcessor.calculate_hash(result.path))).read_bytes() == original_cover
     assert _decoded_audio_md5(result.path) == before
@@ -193,7 +193,7 @@ def test_a_failed_verification_leaves_the_original_untouched(tmp_path, monkeypat
     find that out afterwards."""
     path = _music_video(tmp_path)
     before = path.read_bytes()
-    from shared import library_repair
+    from shared.collection import library_repair
 
     calls = iter(["aaa", "bbb"])
     monkeypatch.setattr(library_repair, "_audio_fingerprint", lambda _p: next(calls, "bbb"))
@@ -239,7 +239,7 @@ def test_cross_user_remap_saves_an_account_with_only_playlist_references(tmp_pat
     from contextlib import contextmanager
     from types import SimpleNamespace
 
-    from shared.library_intake import remap_track_ids_for_all_users
+    from shared.acquisition.library_intake import remap_track_ids_for_all_users
 
     path = tmp_path / "new.flac"
     path.write_bytes(b"audio")
@@ -273,16 +273,16 @@ def test_cross_user_remap_saves_an_account_with_only_playlist_references(tmp_pat
     def bound_user(_user_id):
         yield
 
-    monkeypatch.setattr("shared.users.list_users", lambda: [{"id": "user"}])
-    monkeypatch.setattr("shared.user_context.user_context", bound_user)
+    monkeypatch.setattr("shared.identity.users.list_users", lambda: [{"id": "user"}])
+    monkeypatch.setattr("shared.identity.user_context.user_context", bound_user)
     monkeypatch.setattr(
-        "shared.user_cores.get_user_core",
+        "shared.collection.user_cores.get_user_core",
         lambda _user_id: SimpleNamespace(
             library=Library(),
             favourites=SimpleNamespace(remap_library_id=lambda *_args: False),
         ),
     )
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *_args, **_kwargs: None)
 
     assert remap_track_ids_for_all_users({"old": "new"}) == {"user": 1}
     assert metadata.playlists == {"Mix": ["old"]}
@@ -321,7 +321,7 @@ def test_a_repair_that_saves_nothing_publishes_nothing(tmp_path, pool_paths, mon
     """Every repair now publishes a new object, so the "nothing gained" check
     is what keeps a remux that saves no bytes from churning the track's id."""
     from dataclasses import replace
-    from shared import library_repair
+    from shared.collection import library_repair
 
     pool = tmp_path / "tracks"
     pool.mkdir()
@@ -338,15 +338,15 @@ def test_a_repair_that_saves_nothing_publishes_nothing(tmp_path, pool_paths, mon
 
 def test_a_failed_repair_commit_discards_its_unreferenced_copies(tmp_path, pool_paths, monkeypatch):
     import shared.api as api
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     pool = tmp_path / "music" / "tracks"
     pool.mkdir(parents=True)
     path = _music_video(pool, name="hash-1.mp4")
     monkeypatch.setattr("shared.app_config.get_output_dir", lambda: pool.parent)
-    monkeypatch.setattr("shared.library_tasks.get_output_dir_for_repair", lambda: pool)
+    monkeypatch.setattr("shared.collection.library_tasks.get_output_dir_for_repair", lambda: pool)
     monkeypatch.setattr(api.orchestrator, "submit_task", lambda _name, task: task())
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *_args, **_kwargs: None)
     library = user_cores.get_user_core("alice").library
     library.metadata = LibraryMetadata(1, [_track("hash-1", path)], {}, {})
     assert library._save_metadata()

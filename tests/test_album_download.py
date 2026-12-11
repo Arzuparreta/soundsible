@@ -3,7 +3,7 @@ runs through the import machinery, and what arrives is filed on the record."""
 
 from __future__ import annotations
 
-import shared.main.catalog_search as _catalog_search
+import shared.main.catalog.search as _catalog_search
 from unittest.mock import MagicMock
 
 import pytest
@@ -13,9 +13,9 @@ from shared.main.migration import collections
 from shared.main.migration.models import MigrationManifest, SourceTrack
 from shared.main.migration.service import MigrationRunner
 from shared.main.migration.store import MigrationStore
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from tests.conftest import TEST_USER_ID
-from shared import user_cores
+from shared.collection import user_cores
 
 
 def _row(track_id: int, title: str, position: int) -> dict:
@@ -86,10 +86,10 @@ def test_taking_many_out_keeps_hearts_and_files(manager):
 
 def test_the_batch_route_saves_and_never_flips(monkeypatch):
     from shared.api import app
-    from shared.main.routes import library
+    from shared.main.collection import saved_songs
 
     resolved = []
-    monkeypatch.setattr(library, "_schedule_favourite_resolve", lambda entry: resolved.append(entry["keys"][0]))
+    monkeypatch.setattr(saved_songs, "schedule_resolve", lambda entry: resolved.append(entry["keys"][0]))
     app.config["TESTING"] = True
     client = app.test_client()
     entries = [{"keys": [f"deezer:{n}"], "title": f"Song {n}", "artist": "A"} for n in (1, 2)]
@@ -182,7 +182,7 @@ def test_the_runner_files_the_download_on_the_record_and_joins_the_saved_song(tm
     runner = MigrationRunner(store, job["id"], TEST_USER_ID)
 
     captured = {}
-    monkeypatch.setattr("shared.download_queue.parse_intake_item", lambda raw: (captured.update(raw), (None, "stop here"))[1])
+    monkeypatch.setattr("shared.acquisition.download_queue.parse_intake_item", lambda raw: (captured.update(raw), (None, "stop here"))[1])
     runner._download({"video_id": "abcdefghijk"}, source)
     assert captured["identity_keys"] == ["cat:deezer:track:3", "deezer:3"]
     assert {key: captured["metadata_evidence"][key] for key in ("album", "album_artist", "track_number", "disc_number", "year")} == {
@@ -197,9 +197,9 @@ def test_the_runner_files_the_download_on_the_record_and_joins_the_saved_song(tm
 
 def test_the_album_routes_download_from_the_catalog_and_report_progress(monkeypatch):
     from shared.api import app
-    from shared.main.routes import catalog
+    from shared.main.catalog import profiles as catalog_profiles
 
-    monkeypatch.setattr(catalog, "_deezer_album_profile", lambda deezer_id: PROFILE)
+    monkeypatch.setattr(catalog_profiles, "_deezer_album_profile", lambda deezer_id: PROFILE)
     monkeypatch.setattr(_catalog_search, "library_tracks", lambda: [])
     monkeypatch.setattr("shared.main.migration.service.start_migration_job", MagicMock())
     app.config["TESTING"] = True

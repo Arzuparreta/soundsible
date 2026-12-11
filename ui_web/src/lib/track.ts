@@ -50,6 +50,7 @@ export function podcastEpisodeToTrack(
     media_kind: 'podcast_episode',
     podcast_episode_guid: key,
     podcast_enclosure_url: ep.enclosure_url,
+    ...(ep.media_path ? { podcast_media_path: ep.media_path } : {}),
     podcast_feed_id: feedId,
   };
 }

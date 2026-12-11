@@ -37,7 +37,7 @@ from shared.ensure_ui_dist import ensure_ui_dist
 from shared.web_apps import PLAYER_PATH, WebApp, load_web_apps
 from shared.ui_assets import serve_ui_asset
 from shared.version import resolve_version
-from shared.playback_state import (  # noqa: F401  # aliases re-exported to blueprints
+from shared.presence.playback_state import (  # noqa: F401  # aliases re-exported to blueprints
     get_state as get_playback_state,
     put_state as put_playback_state,
     get_scope_from_request,
@@ -52,24 +52,18 @@ from shared.downloader.settings import setting
 from typing import Optional, Any
 
 # Re-exported for the blueprints, which reach back into this module rather than
-# importing `shared.security` directly (see `_get_api` in routes/).
-from shared.security import is_trusted_network, is_safe_path, request_client_address  # noqa: F401
-from shared.hardening import SCOPE_PLAYBACK_CONTROL, apply_security_headers, get_request_auth_context
+# importing `shared.identity.security` directly (see `_get_api` in routes/).
+from shared.identity.security import is_trusted_network, is_safe_path, request_client_address  # noqa: F401
+from shared.identity.hardening import SCOPE_PLAYBACK_CONTROL, apply_security_headers, get_request_auth_context
 from shared.telemetry import init_telemetry
 
 from .errors import register_error_handlers
 from .origins import make_socket_origin_check, rest_origins, socket_origins
-from shared.download_pump import queue_manager_dl, start_downloader_pump
-from shared.orchestrator import orchestrator
-from shared.realtime import (
-    emit_device_updated,
-    server_now_ms,
-    socketio,
-    user_room,
-    watch_room,
-)
+from shared.acquisition.download_pump import queue_manager_dl, start_downloader_pump
+from shared.acquisition.orchestrator import orchestrator
+from shared.presence.realtime import emit_device_updated, server_now_ms, socketio, user_room, watch_room
 from shared.station_addresses import active_endpoints
-from shared.user_cores import get_user_core
+from shared.collection.user_cores import get_user_core
 
 
 app = Flask(__name__)
@@ -85,13 +79,16 @@ CORS(
     allow_headers=[
         "Authorization",
         "Content-Type",
+        "Idempotency-Key",
         "X-Soundsible-Admin-Token",
         "X-Soundsible-Agent-Token",
+        "X-Soundsible-Contract",
         "X-Soundsible-CSRF",
         "X-Soundsible-Work",
         "X-Soundsible-Work-Request",
         "Range",
     ],
+    expose_headers=["Idempotent-Replayed"],
 )
 
 
@@ -184,12 +181,14 @@ def _set_security_headers(resp):
 
 # Endpoints reachable before you are anybody: the login itself, the check the
 # player uses to decide whether to show a login screen, health for the shell,
+# the session handshake (an app must learn it is too old before signing in),
 # and the pairing claim a new device performs with only a visible code.
 PUBLIC_API_PATHS = frozenset({
     "/api/auth/state",
     "/api/auth/login",
     "/api/auth/logout",
     "/api/health",
+    "/api/session",
     "/api/pairing/sessions/claim",
     "/api/tv-auth/requests",
     "/api/tv-auth/status",
@@ -205,7 +204,7 @@ PUBLIC_API_SUFFIXES = ("/preview", "/accept")
 
 def _resolve_request_user_id() -> Optional[str]:
     """Identity behind this request, or ``None`` when it is anonymous."""
-    from shared.users import sole_passwordless_user
+    from shared.identity.users import sole_passwordless_user
 
     context = get_request_auth_context(allow_trusted_network=True)
     user_id = (context or {}).get("user_id")
@@ -232,8 +231,8 @@ def _api_request_is_public() -> bool:
 
 @app.before_request
 def _bind_request_user():
-    from shared.user_context import bind_user
-    from shared.users import instance_requires_login
+    from shared.identity.user_context import bind_user
+    from shared.identity.users import instance_requires_login
 
     # Opened before anything reads: resolving the caller is itself one of the
     # repeat readers this scope exists to collapse. Track stacks so nested test
@@ -250,6 +249,9 @@ def _bind_request_user():
         g._soundsible_user_tokens = user_tokens
     user_tokens.append(None)
     user_id = _resolve_request_user_id()
+    # Who this request is, as the gate decided: None for an anonymous one,
+    # whatever an enclosing context had bound.
+    g.request_user_id = user_id
 
     if user_id is None and instance_requires_login() and not _api_request_is_public():
         return jsonify({"error": "Authentication required", "code": "login_required"}), 401
@@ -261,7 +263,7 @@ def _bind_request_user():
 
 @app.teardown_request
 def _unbind_request_user(_exc=None):
-    from shared.user_context import unbind_user
+    from shared.identity.user_context import unbind_user
 
     user_tokens = getattr(g, "_soundsible_user_tokens", None)
     if user_tokens:
@@ -283,7 +285,7 @@ def on_playback_register(data):
         return
     # Socket events bypass Flask's user-binding hooks. Resolve the account for
     # this event instead of registering every socket in the default scope.
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     with request_scope.request_scope():
         user_id = _resolve_request_user_id()
@@ -317,7 +319,7 @@ def on_watch_device(data):
     now_ms = server_now_ms()
     if not device_id:
         return {"device": None, "state": None, "server_now_ms": now_ms, "error": "unknown_device"}
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     with request_scope.request_scope():
         user_id = _resolve_request_user_id()
@@ -340,7 +342,7 @@ def on_unwatch_device(data):
     device_id = str(payload.get("device_id") or "").strip()
     if not device_id:
         return {"ok": False}
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     with request_scope.request_scope():
         user_id = _resolve_request_user_id()
@@ -368,7 +370,7 @@ def _socket_admission() -> tuple[bool, Optional[str]]:
     Run at connect and again by `recheck_sockets` on the environ the socket
     connected with, so both apply the same rule.
     """
-    from shared.users import instance_requires_login
+    from shared.identity.users import instance_requires_login
 
     runtime = get_runtime_config()
     context = get_request_auth_context(allow_trusted_network=True)
@@ -764,6 +766,12 @@ from shared.api.routes.loudness import loudness_bp
 from shared.api.routes.scrobble import scrobble_bp
 from shared.api.routes.updates import updates_bp
 from shared.api.routes.components import components_bp
+from shared.api.routes.session import check_contract_header, session_bp
+from shared.api.v1.commands import commands_bp as commands_v1_bp
+from shared.api.v1.media import media_bp as media_v1_bp
+from shared.api.v1.pages import pages_bp as pages_v1_bp
+from shared.api.v1.sync import sync_bp as sync_v1_bp
+from shared.api.v1.session import session_v1_bp
 from shared import components as _components_registry
 
 # The base engine's own routes.
@@ -780,8 +788,15 @@ for _blueprint in (
     scrobble_bp,
     updates_bp,
     components_bp,
+    session_bp,
+    session_v1_bp,
+    media_v1_bp,
+    pages_v1_bp,
+    commands_v1_bp,
+    sync_v1_bp,
 ):
     app.register_blueprint(_blueprint)
+app.before_request(check_contract_header)
 # Each product present in this installation (Soundsible, Classic) registers its
 # component and mounts its routes; the base imports none of them by name.
 _components_registry.register_products()
@@ -798,9 +813,9 @@ def health_check():
     describes the machine — or hints that more than one person uses it — needs
     ``admin:instance``.
     """
-    from shared.ffmpeg_runtime import ffmpeg_status
+    from shared.media.ffmpeg_runtime import ffmpeg_status
     from shared.build_info import source_revision
-    from shared.hardening import request_is_admin_user
+    from shared.identity.hardening import request_is_admin_user
 
     runtime = get_runtime_config()
     ffmpeg = ffmpeg_status()
@@ -835,7 +850,7 @@ def health_check():
     # Your own library counts, once we know who you are.
     try:
         from shared.database import user_db
-        from shared.user_context import current_user_id
+        from shared.identity.user_context import current_user_id
 
         if current_user_id():
             payload["library"] = user_db().get_stats()
@@ -852,7 +867,7 @@ def health_check():
     except Exception:
         pass
     try:
-        from shared.users import count_users
+        from shared.identity.users import count_users
 
         accounts = count_users()
     except Exception:
@@ -925,9 +940,9 @@ def stop_api() -> None:
     from shared.cooperative import stop_loop_watchdog
     stop_loop_watchdog()
     queue_manager_dl.accepting = False
-    from shared.artwork_recovery import recovery
+    from shared.media.artwork_recovery import recovery
     recovery.stop()
-    from shared.artwork_worker import worker as artwork_worker, http_worker
+    from shared.media.artwork_worker import worker as artwork_worker, http_worker
     artwork_worker.close()
     http_worker.close()
 
@@ -947,7 +962,7 @@ def stop_api() -> None:
             logger.exception("API: Error stopping music folder watcher")
 
     try:
-        from shared.loudness import stop_loudness_service_if_started
+        from shared.media.loudness import stop_loudness_service_if_started
 
         stop_loudness_service_if_started()
     except Exception:
@@ -1016,8 +1031,8 @@ def _initialize_admin_core():
     """Warm the admin library and start its watcher before serving requests."""
     global api_observer
 
-    from shared.user_context import user_context
-    from shared.users import get_admin_user
+    from shared.identity.user_context import user_context
+    from shared.identity.users import get_admin_user
 
     admin = get_admin_user()
     if not admin:
@@ -1080,7 +1095,7 @@ def start_api(
     init_telemetry(runtime)
     # Accounts before anything else: every manager below resolves its paths
     # through the bound user, so the instance needs at least one to exist.
-    from shared.multiuser_migration import ensure_multiuser_layout
+    from shared.identity.multiuser_migration import ensure_multiuser_layout
 
     _migration = ensure_multiuser_layout()
     queue_manager_dl.initialize(recover=True)
@@ -1120,7 +1135,7 @@ def start_api(
         # for loading a manifest. Everyone else's is built on demand.
         _initialize_admin_core()
         logger.info("API: Core services initialized successfully.")
-        from shared.artwork_recovery import recovery
+        from shared.media.artwork_recovery import recovery
         recovery.start()
 
         # Note: Auto-start the downloader pump so queued items begin processing
@@ -1140,7 +1155,7 @@ def start_api(
         # Loudness measurement is background work: it waits for a quiet
         # instance, and it reads each file exactly once, ever.
         try:
-            from shared.loudness import get_loudness_service
+            from shared.media.loudness import get_loudness_service
 
             get_loudness_service().start()
             logger.info("API: Loudness idle worker scheduled.")
@@ -1205,7 +1220,9 @@ def start_api(
     confirm_started()
     check_in_background()
     try:
-        socketio.run(app, host=runtime.host, port=runtime.port, debug=debug)
+        # No access log, even in debug: a request line carries its query
+        # string, and a media URL's query string is a device's media key.
+        socketio.run(app, host=runtime.host, port=runtime.port, debug=debug, log_output=False)
     finally:
         stop_api()
 

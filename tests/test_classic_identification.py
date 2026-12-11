@@ -9,7 +9,7 @@ from shared.classic import catalogue, identification, interpretations, library
 from shared.classic.identification import WorkIdentifier, compare, features_for
 from shared.database import user_db
 from shared.identification import Agreement, Observation
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 
 GUARNIERI_2 = "work:oo-17879"
 SHOSTAKOVICH_2 = "work:oo-4034"

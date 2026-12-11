@@ -113,7 +113,7 @@ class CarLibraryTest {
             assertEquals(SessionResult.RESULT_SUCCESS, call { active.search("member private song", null) }.resultCode)
             val searched = call { active.getSearchResult("member private song", 0, 200, null) }
             assertEquals(SessionResult.RESULT_SUCCESS, searched.resultCode)
-            assertEquals("soundsible:track:member-track", searched.value!!.single().mediaId)
+            assertEquals("soundsible:track:file:member-track", searched.value!!.single().mediaId)
             assertTrue(call { active.getSearchResult("owner private song", 0, 200, null) }.value!!.isEmpty())
             instrumentation.runOnMainSync { assertFalse(active.playWhenReady) }
             val voice = MediaItem.Builder().setMediaId("caller-search").setUri("https://private.invalid/forged")
@@ -151,8 +151,8 @@ class CarLibraryTest {
             assertTrue(podcasts.value!!.any { it.mediaId == "podcast:member-feed" && it.mediaMetadata.isBrowsable == true })
             val episodes = call { active.getChildren("podcast:member-feed", 0, 200, null) }
             assertEquals(SessionResult.RESULT_SUCCESS, episodes.resultCode)
-            assertTrue("Acquired episode missing from feed", episodes.value!!.any { it.mediaId == "soundsible:track:member-podcast-acquired" })
-            val episode = episodes.value!!.single { it.mediaId == "soundsible:track:member-podcast-acquired" }
+            assertTrue("Acquired episode missing from feed", episodes.value!!.any { it.mediaId == "soundsible:track:file:member-podcast-acquired" })
+            val episode = episodes.value!!.single { it.mediaId == "soundsible:track:file:member-podcast-acquired" }
             instrumentation.runOnMainSync { active.setMediaItem(episode); active.prepare(); active.play() }
             await { active.isPlaying && active.currentMediaItem?.mediaId == "member-podcast-acquired" }
             instrumentation.runOnMainSync { active.pause(); active.seekTo(120000) }

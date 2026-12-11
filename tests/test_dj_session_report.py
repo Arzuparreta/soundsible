@@ -5,7 +5,7 @@ import sqlite3
 import pytest
 
 from scripts.dj_session_report import report
-from shared.playback_trace import validate_batch
+from shared.presence.playback_trace import validate_batch
 from tests.conftest import TEST_USER_ID
 
 

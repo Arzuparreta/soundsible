@@ -13,7 +13,7 @@ from pathlib import Path
 
 from shared.atomic_file import publish, text_pieces
 from shared.file_revision import publication_lock
-from shared.models import PlayerConfig, StorageProvider
+from shared.collection.models import PlayerConfig, StorageProvider
 from shared.runtime import get_config_dir, save_persisted_music_dir
 
 

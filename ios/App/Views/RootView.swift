@@ -1,10 +1,16 @@
-import SoundsibleKit
+import SoundsibleContract
+import SoundsibleCore
 import SwiftUI
 
 struct RootView: View {
+    private enum Destination: Hashable {
+        case home, library, search
+    }
+
     @Environment(AppModel.self) private var model
     @Environment(PlayerModel.self) private var player
     @State private var showNowPlaying = false
+    @State private var selection = Destination.library
 
     var body: some View {
         switch model.phase {
@@ -15,10 +21,24 @@ struct RootView: View {
             PairingView()
 
         case let .paired(connection):
-            ZStack(alignment: .bottom) {
-                NavigationStack {
-                    BrowseView(itemID: nil, title: connection.label)
+            TabView(selection: $selection) {
+                if case .compatible = model.stationSession {
+                    Tab(StationMessages.shell("nav.home"), systemImage: "house", value: .home) {
+                        contentTab(.home)
+                    }
                 }
+                Tab(StationMessages.shell("nav.library"), systemImage: "music.note.list", value: .library) {
+                    NavigationStack {
+                        BrowseView(itemID: nil, title: connection.label)
+                    }
+                }
+                if model.capabilities.contains(.search) {
+                    Tab("Search", systemImage: "magnifyingglass", value: .search) {
+                        contentTab(.search)
+                    }
+                }
+            }
+            .tabViewBottomAccessory {
                 if player.current != nil {
                     MiniPlayerBar { showNowPlaying = true }
                 }
@@ -26,27 +46,19 @@ struct RootView: View {
             .sheet(isPresented: $showNowPlaying) {
                 NowPlayingView()
             }
+            .onChange(of: model.stationSession) { _, session in
+                if session?.requiresUpdate != false { selection = .library }
+            }
         }
     }
-}
 
-extension View {
-    /// Room at the bottom of a screen for the mini player floating over it.
-    ///
-    /// Every screen pushed onto the navigation stack needs it. A safe-area
-    /// inset on the stack itself does not reach the screens pushed onto it,
-    /// and only the browse list had padding, so Settings' last section sat
-    /// under the mini player.
-    func reservesMiniPlayerSpace() -> some View {
-        modifier(MiniPlayerSpace())
-    }
-}
-
-private struct MiniPlayerSpace: ViewModifier {
-    @Environment(PlayerModel.self) private var player
-
-    func body(content: Content) -> some View {
-        content.safeAreaPadding(.bottom, player.current == nil ? 0 : 72)
+    private func contentTab(_ destination: ContentPageScreen.Destination) -> some View {
+        NavigationStack {
+            ContentPageScreen(destination: destination)
+                .navigationDestination(for: ContentPageScreen.Destination.self) {
+                    ContentPageScreen(destination: $0)
+                }
+        }
     }
 }
 
@@ -92,11 +104,6 @@ struct MiniPlayerBar: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        // Liquid Glass rather than a material: built against the iOS 26 SDK this
-        // is what floats-above-content is supposed to look like, and it picks up
-        // the same lighting as the navigation bar behind it.
-        .glassEffect(.regular, in: .rect(cornerRadius: 20))
-        .padding(.horizontal, 10)
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
     }

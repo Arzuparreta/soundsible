@@ -4,7 +4,7 @@ Factory for creating storage provider instances.
 Simplifies provider selection and initialization.
 """
 
-from shared.models import StorageProvider
+from shared.collection.models import StorageProvider
 from .storage_provider import S3StorageProvider
 from .cloudflare_r2 import CloudflareR2Provider
 from .backblaze_b2 import BackblazeB2Provider

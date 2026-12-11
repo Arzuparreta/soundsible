@@ -173,10 +173,10 @@ jobs:
               - 'shared/cooperative.py'
               - 'shared/engine_start.py'
               - 'shared/desktop_*.py'
-              - 'shared/library_repair.py'
+              - 'shared/collection/library_repair.py'
               - 'shared/main/dj/worker.py'
               - 'shared/downloader/settings.py'
-              - 'shared/user_context.py'
+              - 'shared/identity/user_context.py'
               - 'scripts/fetch_dj_model.py'
               - 'tests/test_desktop_*.py'
               - 'tests/test_runtime_updates.py'
@@ -190,7 +190,11 @@ jobs:
               - 'ui_web/src/boot/**'
             ios:
               - *ci
+              - '.nvmrc'
               - 'ios/**'
+              - 'scripts/ios_strings.mjs'
+              - 'ui_web/src/lib/i18n/shell/**'
+              - 'ui_web/src/main/i18n/**'
               - '.github/workflows/ios-build.yml'
       - id: scope
         env:

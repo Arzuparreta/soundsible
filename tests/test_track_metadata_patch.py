@@ -5,10 +5,12 @@ from pathlib import Path
 import pytest
 
 from player.library import LibraryManager
-from shared.library_fingerprint import fingerprint
-from shared.library_lifecycle import LibraryPersistenceError
+from shared.collection.library_fingerprint import fingerprint
+from shared.collection.library_lifecycle import LibraryPersistenceError
 from scripts.benchmark_library_export import library
-from shared import download_pump, library_tasks, realtime
+from shared.acquisition import download_pump
+from shared.collection import library_tasks
+from shared.presence import realtime
 
 
 @pytest.fixture
@@ -199,7 +201,7 @@ def test_projection_failure_rolls_back_track_and_revision(manager, monkeypatch):
     title = manager.metadata.tracks[0].title
     def fail(*args, **kwargs):
         raise OSError('projection failed')
-    monkeypatch.setattr('shared.library_search.sync', fail)
+    monkeypatch.setattr('shared.collection.library_search.sync', fail)
     with pytest.raises(LibraryPersistenceError):
         manager.patch_track_metadata(manager.metadata.tracks[0].id, {'title': 'Never committed'})
     assert manager.db.get_library_revision() == before
@@ -214,7 +216,7 @@ def test_stable_label_routes_never_rewrite_audio_or_membership(manager, tmp_path
     from PIL import Image
     import shared.api as api
     from shared.main.routes import library as routes
-    from shared.artwork import ArtworkStore
+    from shared.media.artwork import ArtworkStore
 
     track = manager.metadata.tracks[0]
     track.format = format_name
@@ -223,9 +225,9 @@ def test_stable_label_routes_never_rewrite_audio_or_membership(manager, tmp_path
     ids = [row.id for row in manager.metadata.tracks]
     membership = deepcopy(manager.metadata.playlists)
     artwork = ArtworkStore(tmp_path / 'artwork', tmp_path / 'variants')
-    monkeypatch.setattr('shared.artwork.artwork_store', lambda: artwork)
-    monkeypatch.setattr("shared.download_pump.mirror_track_into_pool", lambda *a, **k: None)
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: None)
+    monkeypatch.setattr('shared.media.artwork.artwork_store', lambda: artwork)
+    monkeypatch.setattr("shared.acquisition.download_pump.mirror_track_into_pool", lambda *a, **k: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
     monkeypatch.setattr(routes, '_get_api', lambda: {
         'get_library': lambda: manager,
         'get_track_by_id': lambda lib, key: lib.metadata.get_track_by_id(key),
@@ -276,14 +278,14 @@ def test_stable_cover_rejects_bad_image_or_failed_commit_before_publication(mana
     from flask import Flask
     from PIL import Image
     from shared.main.routes import library as routes
-    from shared.artwork import ArtworkStore
+    from shared.media.artwork import ArtworkStore
     artwork = ArtworkStore(tmp_path / 'artwork', tmp_path / 'variants')
     image = io.BytesIO()
     Image.new('RGB', (16, 16), 'red').save(image, 'PNG')
     track = manager.metadata.tracks[0]
     artwork.bind(track.id, artwork.put(image.getvalue()), 'manual')
     before = artwork.ref(track.id)
-    monkeypatch.setattr('shared.artwork.artwork_store', lambda: artwork)
+    monkeypatch.setattr('shared.media.artwork.artwork_store', lambda: artwork)
     def reject(*args, **kwargs):
         raise LibraryPersistenceError('library_storage_unavailable')
     monkeypatch.setattr(routes, '_get_api', lambda: {
@@ -311,13 +313,13 @@ def test_stable_cover_rejects_bad_image_or_failed_commit_before_publication(mana
 def test_labels_reach_the_pool_catalog_only_while_one_account_owns_it(monkeypatch, shared_pool):
     from types import SimpleNamespace
     import shared.api as api
-    from shared.models import LibraryMetadata
+    from shared.collection.models import LibraryMetadata
 
     pool = library(2)
     edited = deepcopy(pool.tracks[0])
     edited.title = 'A member label'
-    monkeypatch.setattr('shared.users.instance_has_multiple_users', lambda: shared_pool)
-    monkeypatch.setattr("shared.download_pump.get_downloader", lambda **_: SimpleNamespace(library=LibraryMetadata(1, pool.tracks, {}, {})))
+    monkeypatch.setattr('shared.identity.users.instance_has_multiple_users', lambda: shared_pool)
+    monkeypatch.setattr("shared.acquisition.download_pump.get_downloader", lambda **_: SimpleNamespace(library=LibraryMetadata(1, pool.tracks, {}, {})))
 
     download_pump.mirror_track_into_pool(edited)
 

@@ -1,7 +1,7 @@
 # DJ responsibilities after the P12 infrastructure
 
 P11 extracted `ad59b838` without changing measurements, orders or plans. The public
-entry point is still `shared/main/dj_engine.py`: it re-exports the functions,
+entry point is still `shared/main/listening/dj_engine.py`: it re-exports the functions,
 without copies of the cache or job state. P12 added local metric
 measurements and execution validation ([P12](P12.md)). P12-b replaces its beat
 and metre detector with the one chosen in the [P12-a comparison](DETECTOR_COMPARISON.md):
@@ -31,11 +31,11 @@ storage or Flask; a test checks this in another process.
 | `timing` | Local period and metre, half/double beat equivalence, drift and beatmatch admission | `contracts` |
 | `transitions` | Single `plan_transition`: compatibility, technique, cues, speed and echo | `timing`, `features` (note names), `contracts` |
 | `routes` | Continuity, legacy route, arrival at requests, gap choice and repair between anchors | `transitions`, `timing`, `contracts` |
-| `shared/main/dj_pool.py` | Admission of bridges within the fixed set before querying the cache | `transitions`, `timing` |
+| `shared/main/listening/dj_pool.py` | Admission of bridges within the fixed set before querying the cache | `transitions`, `timing` |
 | `session` | HTTP demand of the session: epochs, cancellable requests and actually accepted route | `shared/work`, `store`; adaptation towards `auto_mode` |
 | `shared/work.py` | Bounded jobs shared per resource, interests, cancellation and expiry | Runtime and account context |
 | `shared/related_work.py` | One extraction and cache write of related tracks per seed for DJ and Discover | `shared/work`, database |
-| `shared/preview_cache.py` | Shared complete bytes, acquisition with demand; on completion, it notifies only the DJs that still need them | `session` → `store`, `shared/work` |
+| `shared/media/preview_cache.py` | Shared complete bytes, acquisition with demand; on completion, it notifies only the DJs that still need them | `session` → `store`, `shared/work` |
 | `shared/main/routes/auto_mode.py` | Sources, references, session, acquisition, calls to pure policies and HTTP adaptation | Facade, `routes`, `contracts`, `dj_pool` |
 
 There are no storage imports from the pure modules and no dependencies going

@@ -1,6 +1,6 @@
 """One reader and writer for audio files, tried on real files.
 
-`shared.audio_files` replaced two `AudioProcessor`s: the folder scan's, which
+`shared.media.audio_files` replaced two `AudioProcessor`s: the folder scan's, which
 filled gaps with "Unknown …", and the downloader's, which left them blank and
 could only read MP3 and FLAC.
 """
@@ -9,8 +9,8 @@ import subprocess
 
 import pytest
 
-from shared.audio_files import AudioProcessor
-from shared.ffmpeg_runtime import ffmpeg_executable
+from shared.media.audio_files import AudioProcessor
+from shared.media.ffmpeg_runtime import ffmpeg_executable
 
 
 def _encode(path, *tags):
@@ -101,7 +101,7 @@ def test_an_m4a_cover_from_a_url_is_embedded(tmp_path, monkeypatch):
 
     image = io.BytesIO()
     Image.new("RGB", (64, 64), (200, 30, 30)).save(image, "JPEG")
-    monkeypatch.setattr("shared.artwork.download_image", lambda _url: image.getvalue())
+    monkeypatch.setattr("shared.media.artwork.download_image", lambda _url: image.getvalue())
     path = _encode(tmp_path / "song.m4a")
 
     AudioProcessor.embed_metadata(str(path), {"title": "Song"}, "https://example.invalid/cover.jpg")

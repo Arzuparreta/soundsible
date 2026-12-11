@@ -73,7 +73,9 @@ internal class RadioProgram(private val connection: EngineConnection, private va
     }
     fun manualInsertion(): Int? = if (seed == null) null else (player.currentMediaItemIndex + 1 until player.mediaItemCount).firstOrNull { ProgramQueue.key(player, it) in generated }
     fun stop() {
-        val future = (player.currentMediaItemIndex + 1 until player.mediaItemCount).filter { ProgramQueue.key(player, it) in generated }.reversed()
+        val future = ProgramLaneOrder.generatedToRemove(player.currentMediaItemIndex, player.mediaItemCount) {
+            ProgramQueue.key(player, it) in generated
+        }
         clear()
         future.forEach { player.removeMediaItem(it) }
     }

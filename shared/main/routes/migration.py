@@ -8,14 +8,14 @@ from typing import Any, List
 
 from flask import Blueprint, jsonify, request
 
-from shared.hardening import SCOPE_LIBRARY_READ, SCOPE_LIBRARY_WRITE, rate_limit, require_scope
-from shared.library_lifecycle import coordinated
+from shared.identity.hardening import SCOPE_LIBRARY_READ, SCOPE_LIBRARY_WRITE, rate_limit, require_scope
+from shared.collection.library_lifecycle import coordinated
 from shared.main.migration import LibraryMatcher, ParseError, parse_export, parse_upload
 from shared.main.migration.match import match_sources_to_library, migration_stats
 from shared.main.migration.store import MigrationStore
 from shared.telemetry import emit
-from shared.user_context import require_user_id
-from shared.user_cores import refreshed_library as _loaded_library
+from shared.identity.user_context import require_user_id
+from shared.collection.user_cores import refreshed_library as _loaded_library
 
 migration_bp = Blueprint("migration", __name__, url_prefix="")
 
@@ -326,7 +326,7 @@ def migration_import_playlist():
         metadata.create_playlist(name, track_ids=list(dict.fromkeys(cleaned)))
         lib.require_saved(metadata=metadata)
 
-    from shared.realtime import emit_to_user
+    from shared.presence.realtime import emit_to_user
 
     emit_to_user("library_updated")
 

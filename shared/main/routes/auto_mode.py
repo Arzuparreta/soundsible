@@ -13,19 +13,14 @@ from concurrent.futures import wait
 
 from flask import jsonify, request
 
-from shared.main.dj_engine import (
-    analysis_identity,
-    plan_transition,
-)
-from shared.hardening import rate_limit
+from shared.main.listening.dj_engine import analysis_identity, plan_transition
+from shared.identity.hardening import rate_limit
 from shared.providers import deezer
 from shared.deezer_catalog import annotate_recording_variants, top_tracks_for_name
 
-from shared.main import music_candidates, music_plan
+from shared.main.listening import music_candidates, music_plan
 from shared.main.dj import planning as dj_planning
 from .discovery_bp import discovery_bp
-from .discovery_feed import _build_discovery_feed_body
-from .discovery_graph import _resolve_seed_yt_id
 from shared.work_scope import scoped as _dj_scoped
 from shared import work
 logger = logging.getLogger(__name__)
@@ -94,8 +89,7 @@ def _planner_artist_candidates(seed_artist: str, user_id: str | None, limit: int
 
 
 def _build_music_plan(data: dict) -> tuple[dict, int]:
-    return music_plan.build_music_plan(
-        data, feed_body=_build_discovery_feed_body, resolve_seed_youtube_id=_resolve_seed_yt_id)
+    return music_plan.station_plan(data)
 
 
 @discovery_bp.route("/api/discovery/music/plan", methods=["POST"])

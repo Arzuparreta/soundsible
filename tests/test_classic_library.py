@@ -7,8 +7,8 @@ from pathlib import Path
 from shared.classic import catalogue, library
 from shared.components import account_uses_classic
 from shared.database import user_db
-from shared.models import LibraryMetadata, Track
-from shared.user_context import user_config_dir
+from shared.collection.models import LibraryMetadata, Track
+from shared.identity.user_context import user_config_dir
 
 
 def test_classic_library_isolation_and_crud(isolated_runtime):

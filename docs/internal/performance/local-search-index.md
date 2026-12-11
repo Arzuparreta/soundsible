@@ -9,7 +9,7 @@ copy of the library is kept in RAM.
 
 ## Data and request flow
 
-`library_search` in each account's `library.db` (`shared/library_search.py`)
+`library_search` in each account's `library.db` (`shared/collection/library_search.py`)
 stores, per library track, its position and its title, artist and album already
 folded exactly as the ranker compares them (`search_title`/`search_text`, which
 `_text_score` now uses too). `library_search_state` holds a validity flag, the

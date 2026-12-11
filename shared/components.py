@@ -21,7 +21,7 @@ from typing import Any, Callable, Mapping, Optional, Sequence
 
 from shared.atomic_file import publish, text_pieces
 from shared.runtime import get_config_dir, get_data_dir, get_log_dir
-from shared.user_context import current_user_id, user_config_dir, users_config_root
+from shared.identity.user_context import current_user_id, user_config_dir, users_config_root
 from shared.version import resolve_version
 
 logger = logging.getLogger(__name__)
@@ -66,6 +66,9 @@ class ComponentSpec:
     close_stores_fn: Optional[Callable[[], None]] = None
     on_start: Optional[Callable[[], None]] = None
     on_stop: Optional[Callable[[], None]] = None
+    #: The features this component offers when enabled, from the vocabulary in
+    #: `shared/contracts/api/session.schema.json` (see `shared/capabilities.py`).
+    capabilities: tuple[str, ...] = ()
 
 
 _COMPONENTS: dict[str, ComponentSpec] = {}
@@ -78,6 +81,8 @@ def _ensure_builtin_specs() -> None:
             name="Soundsible Base",
             description="Accounts, sessions, devices, remote control, playback state, downloads, loudness, and scrobbling.",
             required=True,
+            # Controlling other devices, acquiring audio, keeping it on a device.
+            capabilities=("remote", "downloads", "offline"),
         )
     if MAIN_COMPONENT not in _COMPONENTS:
         _COMPONENTS[MAIN_COMPONENT] = ComponentSpec(
@@ -107,6 +112,11 @@ def get_component(component_id: str) -> Optional[ComponentSpec]:
 def list_registered_components() -> list[ComponentSpec]:
     _ensure_builtin_specs()
     return [_COMPONENTS[cid] for cid in FIRST_PARTY_COMPONENTS if cid in _COMPONENTS]
+
+
+def enabled_specs() -> list[ComponentSpec]:
+    """The registered components that are enabled, the base first."""
+    return [spec for spec in list_registered_components() if is_component_enabled(spec.id)]
 
 
 def components_state_path(config_dir: Optional[Path] = None) -> Path:

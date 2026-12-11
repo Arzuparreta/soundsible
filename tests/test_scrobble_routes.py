@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from shared.hardening import _reset_rate_limits_for_tests
+from shared.identity.hardening import _reset_rate_limits_for_tests
 from shared.scrobble import LISTENBRAINZ, get_scrobble_service
 from shared.scrobble import service as service_module
 from shared.scrobble.clients import Outcome, Reply
 from shared.scrobble.store import ScrobbleStore
-from shared.users import ROLE_ADMIN, ROLE_MEMBER, create_user
+from shared.identity.users import ROLE_ADMIN, ROLE_MEMBER, create_user
 
 from tests.conftest import TEST_USER_ID
 
@@ -154,7 +154,7 @@ def test_publishing_playback_state_scrobbles_and_never_breaks_the_publication(cl
 
 def test_a_handoff_written_by_the_server_is_not_listening(client, remote, monkeypatch):
     """The state a handoff stores for the target device is an instruction, not a publication."""
-    from shared.playback_state import put_state
+    from shared.presence.playback_state import put_state
 
     client.put("/api/scrobble/listenbrainz", json={"token": "lb-token"})
     put_state(TEST_USER_ID, {"device_id": "desktop", "track_id": "yt-1", "position_sec": 0, "is_playing": True})
@@ -162,7 +162,7 @@ def test_a_handoff_written_by_the_server_is_not_listening(client, remote, monkey
 
 
 def test_an_opensubsonic_scrobble_is_passed_on(tmp_path, monkeypatch, remote):
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
     from tests.subsonic_support import build, track
 
     harness = build(tmp_path, monkeypatch, [track("t1", title="Salir", artist="Extremoduro", album="Agíla", duration=242)])

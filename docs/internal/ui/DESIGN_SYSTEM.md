@@ -195,3 +195,82 @@ The inventory covered the web player, shell, overlays, route feedback,
 loading and playback indicators, Android's shared web UI and the TV focus
 system. Domain-specific cues such as the playback equalizer, staged route
 loading, settings highlight and the soft backdrop retain their own recipes.
+
+## Platform-neutral primitive catalog (Web ↔ SwiftUI)
+
+What the Solid web UI and the SwiftUI app (`SoundsibleDesign`) share is the
+primitive vocabulary, anatomy, states and accessibility semantics — never
+translated JSX. Every primitive reads the generated tokens from
+[`shared/contracts/design/tokens.json`](../../../shared/contracts/design/tokens.json).
+
+### Layering rule (iOS 26)
+
+- **Content primitives** (`SoundsibleDesign`) use the shared primitive names
+  and design tokens (type scale, spacing, radii, strokes, artwork gradients,
+  semantic inks, accents and artwork accents). Where a primitive name would
+  collide with SwiftUI or Foundation (`SwiftUI.Section`), SwiftUI adds a
+  `View` suffix (`SectionView`), matching the `PageSection` rule in
+  `SoundsibleContract`.
+- **Chrome and system interactions** stay native to iOS 26 (see [Q2](../platform/HANDOFF.md#decisions)):
+  Liquid Glass `TabView` with `.tabViewBottomAccessory` for the mini player,
+  `NavigationStack` bar and back control, `.searchable` in toolbars, native
+  `.contextMenu`, `.swipeActions`, `Menu`, `.sheet`, `.confirmationDialog`,
+  `.alert`, and `ContentUnavailableView`.
+- **Large lists** on iOS use lazy SwiftUI containers (`List`, `LazyVStack`,
+  `LazyVGrid`) with off-main-thread artwork decoding (`CGImageSource` /
+  `ImageIO`) rather than rendering full collections eagerly.
+
+### Primitive anatomy and mapping
+
+| Primitive | Parts & Slots | States | Accessibility | Web (`ui_web/src/`) | SwiftUI (`SoundsibleDesign` / system) | iOS idiom / divergence |
+| --- | --- | --- | --- | --- | --- | --- |
+| `PageView` | Optional `EntityHero` header; vertical stack of `Section`s by `PageSection.layout`; optional partial-results `Notice`; cursor pagination footer | loading (skeleton sections), partial, failed (`LoadFailed`), loaded, loading-more | One scrollport; heading hierarchy starts at `h1` (`EntityHero` or page title) followed by `h2` sections | `shell/Page.tsx` (`Page`, `PageView`, `PrimaryScroll`) + W2 Pages renderer | `PageView` (`ScrollView` / `List` + `SectionView`) | Navigation title and back affordance sit in `NavigationStack` chrome rather than an inline bar. |
+| `Section` | Heading (`h2`/`h3`), optional leading icon, optional note, optional trailing action (`ExpandAction` / link), body slot; skeleton variant (`SkeletonSection`) | collapsed / expanded (when `ExpandAction` is used), loading | `aria-labelledby` links section to heading (`tabindex="-1"` on web); action names the section | `design/Section.tsx` (`Section`, `SectionHeading`, `ExpandAction`) | `SectionView` (avoiding `SwiftUI.Section`) | Uses header HStack with `.headline` / token sizing and trailing plain/bordered action button. |
+| `MediaRow` | Optional `Artwork` (square or round, scrim for busy/download `ProgressRing` or favourite heart), title, optional `index` + `subtitle` + `annotation` (detail prioritised over annotation), optional `primaryAction`, optional `HoldingButton`, trailing overflow `⋯` or disclosure chevron | default, active (`now-playing`), pressed/requested, busy/downloading, disabled, editing | Primary hit target announces title + subtitle + annotation + status; overflow button is a separate sibling control (`More: <title>`); Shift+F10 / context menu on web | `design/MediaRow.tsx` (desktop sibling `design/ListRow.tsx`) | `MediaRow` | Tap activates primary action; `.contextMenu` on long-press; `.swipeActions` for queue/favourite/save; trailing ellipsis `Menu` kept visible for discoverability and VoiceOver. |
+| `MediaCard` | Square or round (`grid_round`) `Artwork` with optional corner badge (`New`), 2-line title, 1-line subtitle, optional note and extra status | default, pressed, focused | Whole card is one interactive link/button; overlay link layout when credit has nested links on web | `design/MediaCard.tsx` (`MediaCardContent`, `mediaCard`) | `MediaCard` (`Button` / `NavigationLink`) | `.contextMenu` on long-press exposes secondary `Card.actions` without cluttering the tile. |
+| `Rail` | Horizontal shelf of `MediaCard`s with container-sized columns; expands in place to browse `grid` when toggled | `rail` (horizontal), `expanded` (grid); pointer edge-arrows on desktop web | Edge arrows are out of tab order and accessibility tree on web; keyboard focus scrolls cards into view | `design/Rail.tsx` (`Rail`, `railLayout`) | `Rail` (`ScrollView(.horizontal)` + `LazyHStack`, or `LazyVGrid` when expanded) | Touch/iOS omits desktop edge arrows and uses direct horizontal scroll with view-aligned snapping (`.scrollTargetBehavior(.viewAligned)`). |
+| `EntityHero` | Artwork (normal or compact, square or round), `kind` eyebrow, `title`, `credit`, dot-joined `meta` facts, `ActionBar`, optional trailing filter `Chip` | loading (`EntityHeroSkeleton`), loaded, compact | Header landmark; `title` is `h1`; artwork/title menu trigger announces options | `shell/EntityHero.tsx` (`EntityHero`, `EntityMenuCover`, `entityLayout`) | `EntityHero` | Web's desktop top row (Back + search field) is omitted on iOS: `NavigationStack` owns Back and `.searchable` owns the filter field. |
+| `ActionBar`, `ActionButton`, `IconAction`, `BookmarkButton` | Primary command (`tone: primary`, `--accent` + `--ink-on-accent`), secondary commands, round icon commands (`BookmarkButton` pin, overflow `⋯`), wrapping trailing filter `Chip` | default, busy (`ProgressRing`), pressed (`aria-pressed`), disabled | Every button carries its full label regardless of visual folding; bookmark announces save/remove intent | `design/ActionButton.tsx`, `design/BookmarkButton.tsx` | `ActionBar`, `ActionButton`, `IconAction`, `BookmarkButton` | Web folds labels by container em-width (`32em` / `21em`); iOS adapts via SwiftUI layout/toolbar and native `Menu` for overflow. |
+| `Chip` & `ChipGroup` | Pressed toggle button with leading check icon when selected, label, optional count | `pressed: true \| false`, disabled | `aria-pressed` (not tabs); `ChipGroup` has `role="group"` + group label | `design/ChipGroup.tsx` (`Chip`, `ChipGroup`) | `Chip`, `ChipGroup` (`Button` with `.accessibilityAddTraits(.isSelected)` when pressed) | Same wrap-and-pill semantics; accent/active tint matches `BookmarkButton` rather than primary Play fill. |
+| `HoldingButton` | Fixed-size 4-state slot: `+` (`unsaved`), download arrow (`streaming`), `ProgressRing` (`downloading`), disabled `✓` (`owned`), optional `framed` style in `ActionBar` | `unsaved`, `streaming`, `downloading` (with `0..1` or indeterminate progress), `owned` | Distinct accessible label per state; `owned` is disabled so removing stays in the overflow menu; stops row click propagation | `design/HoldingButton.tsx` | `HoldingButton` | Fixed frame prevents row jitter across state transitions; `.buttonStyle(.plain)` inside `List` rows so tapping it does not activate the row. |
+| `ProgressRing` | Circular track + arc from `progress-ring-width` (`2pt`) | determinate (`0..1`), indeterminate (spinning), reduced-motion static cue; tones `default`, `download` (`--download-ink`), `on-accent` | `progressbar` with `aria-valuenow` or `status` when `label` is set; `aria-hidden` inside labelled buttons | `design/ProgressRing.tsx` | `ProgressRing` (`Canvas` / `Circle().trim`) | Uses `timeline` / `withAnimation` when Reduce Motion is off; falls back to a static partial arc when `accessibilityReduceMotion` is enabled. |
+| `Artwork` | Deterministic gradient from `seed` (`coverGradient`), async decoded bitmap, square or circular mask, optional scrim overlay (`artworkScrim`) | missing/placeholder, loading, loaded, failed (stays gradient) | Decorative inside labelled rows/cards; explicit `alt` only when standalone | `design/Artwork.tsx` (`ArtworkImage`, `ArtworkSurface`), `shell/CoverImage.tsx` | `ArtworkView` | Off-main-thread image decode (`CGImageSource` thumbnailing) and in-memory/disk cache keyed by stable `/api/v1/media/<ref>/artwork` URLs. |
+| `Tag` & `Notice` | `Tag`: compact classification/provenance pill (`neutral`, `accent`, `info`, `success`, `warning`, `danger`). `Notice`: status callout with optional title + body (`neutral` or semantic tone) | tone variants | `Notice` uses `alert` for `warning`/`danger` and `note` otherwise; `Tag` text is inline content | `design/Tag.tsx`, `design/Notice.tsx` | `StatusTag`, `NoticeBanner` | Same token pairs; concise inline pill and callout container. |
+| `EmptyState` & `Skeleton` | `EmptyState` / `LoadFailed` (status glyph, message, optional retry button); `SkeletonRegion`, `SkeletonHeading`, `SkeletonRows`, `SkeletonSection` | idle, loading, failed | `EmptyState` is a polite status region; decorative skeleton bones are hidden from screen readers under one loading status | `shell/EmptyState.tsx`, `design/Skeleton.tsx` | `ContentUnavailableView` (system), `SkeletonBone` / `.redacted(reason: .placeholder)` | iOS uses `ContentUnavailableView` with retry `Button` for empty/error states and token-tinted `.redacted` placeholders for loading. |
+| **Chrome & Overlays** | Navigation shell (`Sidebar`, `AppBar`, `TabBar`, `NavDrawer`, `OmniBar`); search (`SearchField`, `PageToolbar`, `SearchReveal`); overlays (`ActionMenu`, sheets, dialogs); base buttons (`Control`, `Button`, `IconButton`) | collapsed/expanded, scrolled, open/dismissed, focus-restored | Single overlay registry and focus return on web; `Esc` / back dismissal; native accessibility focus management on iOS | `shell/Sidebar.tsx`, `shell/AppBar.tsx`, `shell/TabBar.tsx`, `shell/OmniBar.tsx`, `shell/SearchField.tsx`, `design/PageToolbar.tsx`, `design/ActionMenu.tsx`, `design/Control.tsx`, `design/Button.tsx` | `TabView` + `.tabViewBottomAccessory` + `NavigationStack` + `.searchable` + `.contextMenu` / `Menu` / `.swipeActions` / `.sheet` / `.confirmationDialog` / `.alert` + `Button` (`.buttonStyle(.glass)` on chrome) | System-native iOS 26 Liquid Glass chrome replaces web CSS glass/sidebar/drawer/search-reveal mechanics; `PageToolbar` filters map to `.searchable` scopes or inline `ChipGroup`. |
+
+### Engine `SectionLayout` mapping
+
+Every `PageSection.layout` in [`pages.schema.json`](../../../shared/contracts/api/pages.schema.json) maps to one section body on both platforms:
+
+| `PageSection.layout` | Web renderer | SwiftUI (`SoundsibleDesign`) | Notes |
+| --- | --- | --- | --- |
+| `rows` | `Section` + `MediaRow` list (`sectionLayout.rows`) | `SectionView` + `LazyVStack` (or `List`) of `MediaRow` | Vertical list of tracks, episodes, or entity rows. |
+| `rail` | `Section` + `Rail` of `MediaCardContent` (toggles to grid via `ExpandAction`) | `SectionView` + `Rail` (horizontal `LazyHStack`, toggles to `LazyVGrid`) | Square artwork browse shelf with optional in-place expansion. |
+| `grid` | `Section` + `railLayout.grid` of square `MediaCardContent` | `SectionView` + `LazyVGrid` of square `MediaCard` | Responsive multi-column grid using `--browse-card-min` / `--browse-card-gap` density. |
+| `grid_round` | `Section` + `railLayout.grid` of `round` `MediaCardContent` | `SectionView` + `LazyVGrid` of circular `MediaCard` | Circular tiles for artists, composers and performers. |
+| `hero` | `Section` + featured `MediaCardContent` / hero highlight card | `SectionView` + featured hero card | Single prominent top-result or featured release card. |
+| *unknown value* | Fallback to `rows` | Fallback to `rows` | Forward-compatibility rule ([Q5](../platform/HANDOFF.md#decisions)): new layouts within a contract major never break older clients. |
+
+### Engine `Action` verbs and placement
+
+All 16 verbs in `pages.Action` map consistently across platforms (`shared/commands/__init__.py` defines the split between device execution and `POST /api/v1/commands/<verb>`):
+
+| `Action` | Handled by | Capability gate | Primary / inline placement | Secondary placement (Web / iOS) |
+| --- | --- | --- | --- | --- |
+| `open` | Device navigation | — | Card / non-playable row primary tap | `ActionMenu` / `.contextMenu` |
+| `play` | Device `Program` | — | Playable row tap; `ActionButton` (primary) in `EntityHero` | `ActionMenu` / `.contextMenu` |
+| `play_next` | Device `Program` | — | — | `ActionMenu` / `.contextMenu` & leading `.swipeActions` |
+| `add_to_queue` | Device `Program` | — | — | `ActionMenu` / `.contextMenu` & leading `.swipeActions` |
+| `start_radio` | `POST /api/v1/commands/plan` (`intent: "radio"`) | `radio` | Secondary `ActionButton` on track/seed hero | `ActionMenu` / `.contextMenu` |
+| `start_dj` | Device `Program` + DJ plan | `dj` | Secondary `ActionButton` where applicable | `ActionMenu` / `.contextMenu` |
+| `save` | `POST /api/v1/commands/save` | — | `HoldingButton` (`unsaved`) on songs; `BookmarkButton` on artist/album | `ActionMenu` / `.contextMenu` & `.swipeActions` |
+| `unsave` | `POST /api/v1/commands/unsave` | — | `BookmarkButton` toggle on saved artist/album | `ActionMenu` / `.contextMenu` (never on `HoldingButton` `✓`) |
+| `favourite` | `POST /api/v1/commands/favourite` | — | — | `ActionMenu` / `.contextMenu` & trailing `.swipeActions` |
+| `unfavourite` | `POST /api/v1/commands/unfavourite` | — | — | `ActionMenu` / `.contextMenu` & trailing `.swipeActions` |
+| `download` | `POST /api/v1/commands/download` | `downloads` | `HoldingButton` (`streaming`) on playable; `ActionButton` on album | `ActionMenu` / `.contextMenu` |
+| `keep_offline` | Device offline store | `offline` | — | `ActionMenu` / `.contextMenu` |
+| `add_to_playlist` | `POST /api/v1/commands/add_to_playlist` | — | — | `ActionMenu` / `.contextMenu` (opens playlist picker sheet) |
+| `subscribe` | `POST /api/v1/commands/subscribe` | `podcasts` | `ActionButton` / `BookmarkButton` on show hero | `ActionMenu` / `.contextMenu` |
+| `unsubscribe` | `POST /api/v1/commands/unsubscribe` | `podcasts` | `ActionButton` / `BookmarkButton` toggle on show hero | `ActionMenu` / `.contextMenu` |
+| `share` | Device share sheet | — | — | `ActionMenu` / `.contextMenu` (`ShareLink` on iOS) |

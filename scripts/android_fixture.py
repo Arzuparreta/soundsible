@@ -59,13 +59,13 @@ def main() -> None:
     from shared.runtime import RuntimeConfig, configure_runtime
 
     configure_runtime(RuntimeConfig.default())
-    from shared.multiuser_migration import ensure_multiuser_layout
-    from shared.users import create_user, set_password, revoke_user_sessions
+    from shared.identity.multiuser_migration import ensure_multiuser_layout
+    from shared.identity.users import create_user, set_password, revoke_user_sessions
     from shared.api import app
-    from shared.realtime import socketio, emit_to_user
-    from shared.user_cores import get_user_core
-    from shared.models import Track
-    from shared.user_context import user_context
+    from shared.presence.realtime import socketio, emit_to_user
+    from shared.collection.user_cores import get_user_core
+    from shared.collection.models import Track
+    from shared.identity.user_context import user_context
 
     owner = ensure_multiuser_layout()["user_id"]
     accounts = {"owner": owner}
@@ -77,7 +77,7 @@ def main() -> None:
     import wave
 
     from PIL import Image
-    from shared.artwork import artwork_store
+    from shared.media.artwork import artwork_store
 
     for name, uid in accounts.items():
         cover = root / f"{name}-cover.png"
@@ -99,13 +99,13 @@ def main() -> None:
                             "-metadata", "title=" + name + " private song", str(encoded)], check=True)
             audio.unlink()
             audio = encoded
-            from shared.audio_files import AudioProcessor
+            from shared.media.audio_files import AudioProcessor
             if not AudioProcessor.embed_artwork(str(audio), str(cover)):
                 raise RuntimeError("Could not embed synthetic FLAC cover")
         with user_context(uid):
             # Deterministic playback tests explicitly opt out. Product default
             # remains on; autoplay acceptance enables the real preference.
-            from shared.main.discovery_intelligence import save_discovery_settings
+            from shared.main.listening.discovery_intelligence import save_discovery_settings
             save_discovery_settings({"autoplay_enabled": False})
             library = get_user_core(uid).library
             library.metadata.add_track(
@@ -268,7 +268,7 @@ def main() -> None:
 
     @app.route("/api/android-fixture/slow")
     def slow():
-        from shared.hardening import current_user
+        from shared.identity.hardening import current_user
 
         account = current_user()
         sleep(2)
@@ -298,7 +298,7 @@ def main() -> None:
         if request.remote_addr != "127.0.0.1" or request.headers.get("X-Android-Fixture") != "isolated":
             return jsonify({"error": "fixture only"}), 403
         if action == "reset-auth-limit":
-            from shared.hardening import _rate_limiter
+            from shared.identity.hardening import _rate_limiter
             with _rate_limiter._lock:
                 _rate_limiter._events.pop(f"auth_login:{request.remote_addr}", None)
             return jsonify({"ok": True})
@@ -326,7 +326,7 @@ def main() -> None:
             # after its last state, Core offers that session to every other
             # device of the account ("Resume playback?"), so it would appear in
             # whichever test runs next on this engine.
-            from shared import playback_state
+            from shared.presence import playback_state
             device_id = str((request.get_json() or {}).get("device_id", ""))
             with playback_state._lock:
                 for table in (playback_state._active_devices, playback_state._registered_devices):
@@ -364,14 +364,17 @@ def main() -> None:
                 if enabled:
                     for index in range(405):
                         library.metadata.playlists[f"{prefix}{index}"] = []
-                        library.metadata.podcast_subscriptions.append({"id": f"{prefix}{index}", "title": f"Fixture show {index}"})
+                        library.metadata.podcast_subscriptions.append({
+                            "id": f"{prefix}{index}", "title": f"Fixture show {index}",
+                            "rss_url": f"https://example.test/fixture/{index}.xml",
+                        })
                 library._save_metadata()
             return jsonify(ok=True)
         elif action == "loudness-facts":
             # Measure only synthetic fixture audio with the production R128 meter
             # and store. Native acceptance receives facts through real /api/library.
-            from shared.loudness.measure import measure_loudness
-            from shared.loudness.store import LoudnessStore, loudness_db_path, source_stamp
+            from shared.media.loudness.measure import measure_loudness
+            from shared.media.loudness.store import LoudnessStore, loudness_db_path, source_stamp
             import sqlite3
             data = request.get_json() or {}
             audio = root / "music/tracks" / f"{name}-track.{args.audio_format}"
@@ -466,14 +469,14 @@ def main() -> None:
             return jsonify({"ok": True, "measured": bool(data.get("measured", True))})
         elif action == "discovery-state":
             from shared.database import user_db
-            from shared.main.discovery_intelligence import load_discovery_settings
+            from shared.main.listening.discovery_intelligence import load_discovery_settings
             with user_context(uid):
                 return jsonify({"settings": load_discovery_settings(),
                                 "signals": len(user_db().get_discovery_signals()),
                                 "events": len(user_db().get_discovery_events()),
                                 "requests": discovery_requests})
         elif action == "discovery-seed":
-            from shared.main.discovery_intelligence import record_not_interested
+            from shared.main.listening.discovery_intelligence import record_not_interested
             with user_context(uid):
                 return jsonify({"recorded": bool(record_not_interested({"id": "fixture-learning-song", "type": "track",
                     "source": "youtube", "title": "fixture learning song", "artist": "fixture learning artist",

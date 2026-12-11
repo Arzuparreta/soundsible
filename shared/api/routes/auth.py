@@ -12,39 +12,9 @@ import logging
 from flask import Blueprint, jsonify, make_response, request
 
 from shared import station_addresses
-from shared.hardening import (
-    current_user,
-    current_user_id_from_request,
-    rate_limit,
-    require_instance_admin,
-    set_session_cookie,
-)
-from shared.security import request_rate_limit_key
-from shared.users import (
-    ROLE_ADMIN,
-    ROLE_MEMBER,
-    SESSION_COOKIE_NAME,
-    UserError,
-    authenticate,
-    create_invite,
-    create_session,
-    create_user,
-    delete_user,
-    get_user,
-    instance_requires_login,
-    list_invites,
-    list_users,
-    peek_invite,
-    redeem_invite,
-    revoke_invite,
-    revoke_session_token,
-    revoke_user_sessions,
-    set_disabled,
-    set_password,
-    sole_passwordless_user,
-    update_user,
-    verify_password,
-)
+from shared.identity.hardening import current_user, current_user_id_from_request, rate_limit, require_instance_admin, set_session_cookie
+from shared.identity.security import request_rate_limit_key
+from shared.identity.users import ROLE_ADMIN, ROLE_MEMBER, SESSION_COOKIE_NAME, UserError, authenticate, create_invite, create_session, create_user, delete_user, get_user, instance_requires_login, list_invites, list_users, peek_invite, redeem_invite, revoke_invite, revoke_session_token, revoke_user_sessions, set_disabled, set_password, sole_passwordless_user, update_user, verify_password
 
 logger = logging.getLogger(__name__)
 

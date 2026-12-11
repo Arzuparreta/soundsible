@@ -249,7 +249,7 @@ def reset_telemetry() -> None:
 
 def user_telemetry_dir(user_id: Optional[str] = None) -> Path:
     """Telemetry directory for ``user_id`` (default: the bound user)."""
-    from shared.user_context import user_data_dir
+    from shared.identity.user_context import user_data_dir
 
     return user_data_dir(user_id) / "telemetry"
 
@@ -258,7 +258,7 @@ def _writer_for(norm_category: str) -> TelemetryWriter:
     """Resolve the sink for a category. Caller holds ``_lock``."""
     global _writer
     if norm_category in _USER_CATEGORIES:
-        from shared.user_context import current_user_id
+        from shared.identity.user_context import current_user_id
 
         user_id = current_user_id()
         if user_id:
@@ -283,6 +283,9 @@ def emit(category: str, event: Mapping[str, Any]) -> None:
     if not is_telemetry_enabled():
         return
     norm = _normalize_category(category)
-    line = json.dumps(dict(event), ensure_ascii=False, separators=(",", ":")) + "\n"
+    from shared.identity.media_keys import redact
+
+    # Clients send free text (a failure reason, an error); none of it may keep a media key.
+    line = redact(json.dumps(dict(event), ensure_ascii=False, separators=(",", ":"))) + "\n"
     with _lock:
         _writer_for(norm).emit_line(norm, line)

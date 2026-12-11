@@ -3,7 +3,7 @@ import os
 import threading
 
 from shared.constants import DEFAULT_CACHE_DIR
-from shared.audio_files import AudioProcessor
+from shared.media.audio_files import AudioProcessor
 from shared.cooperative import off_loop
 
 
@@ -28,7 +28,7 @@ class CoverFetchManager:
         self.submitted_tracks = set() # Note: Track ids currently in pool
 
     def get_cached_path(self, track_id):
-        from shared.artwork import artwork_store
+        from shared.media.artwork import artwork_store
         store = artwork_store()
         ref = store.ref(track_id)
         if ref:
@@ -120,7 +120,7 @@ class CoverFetchManager:
         one cover cannot return "later", so it comes through here instead —
         same directory, same filename, so whichever runs first serves both.
         """
-        from shared.artwork import artwork_store
+        from shared.media.artwork import artwork_store
         store = artwork_store()
         ref = store.effective_ref(track.id)
         if getattr(track, "cover_source", None) == "none" or (ref and ref["source"] == "none"):

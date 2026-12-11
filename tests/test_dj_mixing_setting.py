@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from shared.main.discovery_intelligence import load_discovery_settings, save_discovery_settings
+from shared.main.listening.discovery_intelligence import load_discovery_settings, save_discovery_settings
 
 
 @pytest.fixture
@@ -66,8 +66,8 @@ def test_switching_it_keeps_the_personalized_feed(client, monkeypatch):
 
 def test_two_saves_at_once_keep_both_changes(monkeypatch):
     import threading
-    from shared.main import discovery_intelligence
-    from shared.user_context import user_context
+    from shared.main.listening import discovery_intelligence
+    from shared.identity.user_context import user_context
     from tests.conftest import TEST_USER_ID
 
     def save(patch):

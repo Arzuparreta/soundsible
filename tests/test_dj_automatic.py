@@ -5,7 +5,7 @@ import copy
 import pytest
 
 from shared.main.dj.contracts import fallback_analysis as _fallback
-from shared.main.dj_engine import plan_transition
+from shared.main.listening.dj_engine import plan_transition
 from test_dj_sections import measured, section
 
 

@@ -27,7 +27,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from shared.playback_state import ACTIVE_DEVICE_TTL_SEC, STATE_TTL_SEC
+from shared.presence.playback_state import ACTIVE_DEVICE_TTL_SEC, STATE_TTL_SEC
 
 from .listen import Listen, required_seconds
 

@@ -6,12 +6,12 @@ import sqlite3
 from flask import Flask
 import pytest
 
-from shared.main.library_revision import fingerprint, validators
-from shared.artwork import ArtworkStore, artwork_store
-from shared.loudness import LoudnessMeasurement, LoudnessStore
-from shared.loudness.store import loudness_db_path, reset_connections
-from shared.models import LibraryMetadata, Track
-from shared.user_context import user_context
+from shared.main.collection.library_revision import fingerprint, validators
+from shared.media.artwork import ArtworkStore, artwork_store
+from shared.media.loudness import LoudnessMeasurement, LoudnessStore
+from shared.media.loudness.store import loudness_db_path, reset_connections
+from shared.collection.models import LibraryMetadata, Track
+from shared.identity.user_context import user_context
 
 
 def model():
@@ -170,7 +170,7 @@ def test_unavailable_revision_falls_back_to_full_validation(endpoint, monkeypatc
     copies = []
     original = LibraryMetadata.to_public_dict
     monkeypatch.setattr(LibraryMetadata, 'to_public_dict', lambda self: (copies.append(1), original(self))[1])
-    monkeypatch.setattr(route, '_annotation_revisions', lambda _: (_ for _ in ()).throw(sqlite3.OperationalError('busy')))
+    monkeypatch.setattr(route.sync, 'annotation_revisions', lambda _: (_ for _ in ()).throw(sqlite3.OperationalError('busy')))
     assert client.get('/api/library', headers={'If-None-Match': first.headers['ETag']}).status_code == 304
     assert copies == [1]
 

@@ -16,6 +16,7 @@ export interface PodcastEpisode {
   title: string;
   published?: string;
   enclosure_url: string;
+  media_path?: string;
   duration_sec?: number;
   image?: string;
 }

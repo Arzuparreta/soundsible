@@ -18,8 +18,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from flask import Flask
-from shared.models import LibraryMetadata, Track
-from shared.user_context import user_context
+from shared.collection.models import LibraryMetadata, Track
+from shared.identity.user_context import user_context
 
 
 def measure(client, headers, repeats, memory=False):
@@ -60,10 +60,10 @@ def main():
     client = app.test_client()
     with (
         user_context('benchmark'),
-        patch('shared.artwork.artwork_store', return_value=SimpleNamespace(
+        patch('shared.media.artwork.artwork_store', return_value=SimpleNamespace(
             annotate=lambda tracks: None, public_revision=lambda: 'fixture-artwork',
         )),
-        patch('shared.loudness.LoudnessStore.public_revision', return_value='fixture-loudness'),
+        patch('shared.media.loudness.LoudnessStore.public_revision', return_value='fixture-loudness'),
     ):
         for count in args.sizes:
             lib.metadata = LibraryMetadata(1, [Track(

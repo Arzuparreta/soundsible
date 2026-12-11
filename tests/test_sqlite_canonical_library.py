@@ -4,8 +4,8 @@ import pytest
 
 from player.library import LibraryManager
 from shared.database import DatabaseManager
-from shared.models import LibraryMetadata, Track
-from shared.user_context import user_context
+from shared.collection.models import LibraryMetadata, Track
+from shared.identity.user_context import user_context
 
 
 def _track(track_id: str, **overrides) -> Track:

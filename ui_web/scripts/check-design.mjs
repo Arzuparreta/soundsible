@@ -70,7 +70,7 @@ function run() {
       const path = resolve(directory, name);
       if (statSync(path).isDirectory()) { walk(path); continue; }
       const file = relative(root, path);
-      if (/\.(test|spec)\./.test(file) || file === 'src/styles/tokens.css') continue;
+      if (/\.(test|spec)\./.test(file) || file === 'src/styles/tokens.css' || file.startsWith('src/styles/generated/')) continue;
       if (file.startsWith('src/design/') && (!file.endsWith('.tsx')
           || ['Control.tsx', 'Button.tsx'].includes(name))) continue;
       const source = readFileSync(path, 'utf8');

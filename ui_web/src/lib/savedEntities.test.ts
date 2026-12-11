@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { entitiesBusy, fillEntityCover, sameEntity, savedEntities, setSavedEntities, setEntitySaved, syncSavedEntities, type SavedEntity } from './savedEntities';
+import { applySyncedEntities, entitiesBusy, fillEntityCover, readSavedEntitiesFrom, sameEntity, savedEntities, savedEntitiesMark, setSavedEntities, setEntitySaved, syncSavedEntities, type SavedEntity } from './savedEntities';
 import { toast } from './toast';
 import { pulseNavigation } from './tabNavigation';
 
@@ -8,7 +8,7 @@ vi.mock('./api', () => ({ api: { getSavedEntities: vi.fn(), setSavedEntity: vi.f
 vi.mock('./toast', () => ({ toast: { action: vi.fn(), error: vi.fn() } }));
 vi.mock('./tabNavigation', () => ({ pulseNavigation: vi.fn() }));
 const album = (id: string): SavedEntity => ({ kind: 'album', name: 'Greatest Hits', artist: 'Artist', destination: `/album/Greatest%20Hits?deezer_id=${id}` });
-beforeEach(() => { vi.clearAllMocks(); setSavedEntities([]); });
+beforeEach(() => { vi.clearAllMocks(); setSavedEntities([]); readSavedEntitiesFrom(undefined); });
 
 describe('saved entities', () => {
   it('matches exact identities across views and preserves homonyms', () => {
@@ -87,4 +87,24 @@ it('refreshes an update from another device received during a write', async () =
   finish([album('1')]);
   await write;
   await vi.waitFor(() => expect(savedEntities()).toEqual([album('2'), album('1')]));
+});
+
+describe('bookmarks in the Sync document', () => {
+  it('refreshes through the Sync document when the library reads it', async () => {
+    const read = vi.fn(async () => { applySyncedEntities([album('9')], savedEntitiesMark()); });
+    readSavedEntitiesFrom(read);
+    await syncSavedEntities();
+    expect(read).toHaveBeenCalledOnce();
+    expect(api.getSavedEntities).not.toHaveBeenCalled();
+    expect(savedEntities()).toEqual([album('9')]);
+  });
+  it('never lets a collection document asked for before an edit undo it', async () => {
+    const mark = savedEntitiesMark();
+    vi.mocked(api.setSavedEntity).mockResolvedValue([album('1')]);
+    await setEntitySaved(album('1'), true);
+    applySyncedEntities([], mark);
+    expect(savedEntities()).toEqual([album('1')]);
+    applySyncedEntities([album('1'), album('2')], savedEntitiesMark());
+    expect(savedEntities()).toEqual([album('1'), album('2')]);
+  });
 });

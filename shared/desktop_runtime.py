@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from shared.database import instance_db
-from shared.hardening import ALL_SCOPES
+from shared.identity.hardening import ALL_SCOPES
 from shared.runtime import RuntimeConfig
 
 

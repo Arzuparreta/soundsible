@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Iterable, Iterator
 
 from shared.main.migration.models import MigrationManifest
-from shared.user_context import user_data_dir
+from shared.identity.user_context import user_data_dir
 
 
 JOB_STATES = {

@@ -13,7 +13,7 @@ from shared.scrobble.clients import Outcome, Reply
 from shared.scrobble.listen import Listen
 from shared.scrobble.service import ScrobbleService, lastfm_app
 from shared.scrobble.store import STORE_FILENAME, ScrobbleStore, users_with_store
-from shared.user_context import user_config_dir
+from shared.identity.user_context import user_config_dir
 
 from tests.conftest import TEST_USER_ID as USER
 
@@ -426,7 +426,7 @@ def test_published_playback_becomes_now_playing_and_then_a_queued_play(service, 
 
 def test_the_library_record_is_used_over_what_the_client_published(service, remotes, monkeypatch):
     from shared.database import user_db
-    from shared.models import LibraryMetadata
+    from shared.collection.models import LibraryMetadata
     from tests.subsonic_support import track as make_track
 
     library = make_track("t1", title="Proper Title", artist="Proper Artist", album="Record", duration=180)

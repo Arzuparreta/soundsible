@@ -185,7 +185,7 @@ class SchemaMixin:
                 FOREIGN KEY (playlist_name) REFERENCES playlists(name) ON DELETE CASCADE
             )
         """)
-        from shared.collection import create_schema
+        from shared.collection.items import create_schema
         create_schema(conn)
         # Track ids used to be content hashes, so a lossless technical rewrite
         # could change the id without changing the song.  Keep the old names as
@@ -459,6 +459,31 @@ class SchemaMixin:
         conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_auth_tokens_user
             ON auth_tokens (user_id)
+        """)
+        # A device's media key (`shared/identity/media_keys.py`): read-only access to its
+        # account's audio and artwork, bound to the credential that minted it,
+        # so it stops working the moment that credential is revoked.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS media_keys (
+                key_hash TEXT PRIMARY KEY,
+                credential_id TEXT NOT NULL UNIQUE,
+                user_id TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        # What a command answered, by its idempotency key (`shared/commands/`):
+        # a retried command gets the first answer instead of running twice.
+        # `status` is NULL while the first attempt is still running.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS command_receipts (
+                user_id TEXT NOT NULL,
+                idempotency_key TEXT NOT NULL,
+                fingerprint TEXT NOT NULL,
+                status INTEGER,
+                body TEXT,
+                created_at REAL NOT NULL,
+                PRIMARY KEY (user_id, idempotency_key)
+            )
         """)
 
     @staticmethod
@@ -834,6 +859,30 @@ class SchemaMixin:
         """)
 
     @staticmethod
+    def _assign_playlist_ids(conn):
+        """Give the playlists of a library saved before playlists had ids their ids.
+
+        A Ref must not change between reads, so the ids are stored once here
+        rather than invented on every load. The write bumps the revision, so
+        clients holding the old headers fetch the new ones.
+        """
+        import json
+        from shared.collection.models import assign_playlist_ids
+        row = conn.execute('SELECT settings_json FROM library_state WHERE singleton=1').fetchone()
+        if row is None:
+            return
+        try:
+            settings = json.loads(row[0])
+        except (TypeError, ValueError):
+            return
+        if not isinstance(settings, dict):
+            return
+        names = [name for (name,) in conn.execute('SELECT name FROM playlists ORDER BY position')]
+        if assign_playlist_ids(names, settings):
+            conn.execute('UPDATE library_state SET settings_json=?, revision=revision+1 WHERE singleton=1',
+                         (json.dumps(settings, ensure_ascii=False),))
+
+    @staticmethod
     def _drop_retired_tables(conn):
         """Remove state left behind by features that no longer exist."""
         for table in RETIRED_TABLES:
@@ -915,9 +964,10 @@ class SchemaMixin:
             self._create_performance_indexes(conn)
             self._drop_retired_tables(conn)
             self._sync_catalog_projection(conn)
-            from shared.library_changes import install
+            from shared.collection.library_changes import install
             install(conn)
-            from shared import library_search
+            self._assign_playlist_ids(conn)
+            from shared.collection import library_search
             library_search.install(conn)
             # Builds the index once after an upgrade or a Python/Unicode change;
             # otherwise a single state read.

@@ -45,15 +45,15 @@ def main():
     if not 1 <= args.images <= 16 or not 1 <= args.repeats <= 20:
         parser.error('images must be 1..16; repeats 1..20')
     old = types.ModuleType('baseline_artwork')
-    code = subprocess.check_output(['git', 'show', args.baseline + ':shared/artwork.py'], cwd=ROOT, text=True)
+    code = subprocess.check_output(['git', 'show', args.baseline + ':shared/media/artwork.py'], cwd=ROOT, text=True)
     exec(compile(code, '<baseline-artwork>', 'exec'), old.__dict__)
     with tempfile.TemporaryDirectory(prefix='soundsible-artwork-http-', dir=ROOT.parent) as directory:
         root = Path(directory)
         env = {f'SOUNDSIBLE_{key}_DIR': str(root / key.lower()) for key in ('CONFIG', 'DATA', 'CACHE', 'LOG', 'MUSIC')}
         os.environ.update(env)
         configure_runtime(RuntimeConfig.default(env))
-        from shared import artwork
-        from shared.artwork_worker import worker
+        from shared.media import artwork
+        from shared.media.artwork_worker import worker
         from shared.api.routes import playback
         bodies = []
         for n in range(args.images):
@@ -65,7 +65,7 @@ def main():
             image.save(output, 'PNG')
             bodies.append(output.getvalue())
         app = Flask('artwork-benchmark')
-        from shared.user_context import bind_user
+        from shared.identity.user_context import bind_user
         @app.before_request
         def account():
             bind_user('benchmark')

@@ -1,6 +1,6 @@
 import Foundation
 import os
-import SoundsibleKit
+import SoundsibleCore
 
 /// Holds downloaded audio on the phone and the bookkeeping that goes with it.
 ///
@@ -76,7 +76,10 @@ final class OfflineStore {
         for item in missing {
             guard let trackID = item.trackID ?? (item.kind == "track" ? item.id : nil),
                   let path = item.streamURL,
-                  let url = connection.resolve(path)
+                  let url = MediaAccess.stationURL(
+                    for: path.hasPrefix(MediaAccess.prefix) ? path : MediaAccess.prefix + "item:" + (item.itemID ?? trackID),
+                    baseURL: connection.baseURL
+                  )
             else { continue }
             await download(
                 trackID: trackID,
@@ -87,6 +90,14 @@ final class OfflineStore {
             )
         }
         applyBudget()
+    }
+
+    func migratePins(_ aliases: [(legacy: String, current: String)]) {
+        var changed = false
+        for (legacy, current) in aliases {
+            if library.migratePin(from: legacy, to: current) { changed = true }
+        }
+        if changed { persist() }
     }
 
     func unpin(collectionID: String) {

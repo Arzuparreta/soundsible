@@ -5,7 +5,7 @@ from flask import Flask
 
 from shared.api.routes.pairing import pairing_bp
 from shared.database import DatabaseManager, instance_db
-from shared.hardening import ALL_SCOPES
+from shared.identity.hardening import ALL_SCOPES
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
 
@@ -264,8 +264,8 @@ def test_display_close_disables_auto_confirm(tmp_path, monkeypatch):
 def _bound_app():
     """The pairing blueprint behind the same per-request account binding as the engine."""
     from flask import request as current_request
-    from shared.hardening import get_request_auth_context
-    from shared.user_context import bind_user
+    from shared.identity.hardening import get_request_auth_context
+    from shared.identity.user_context import bind_user
 
     app = _make_app()
 
@@ -281,7 +281,7 @@ def _bound_app():
 
 
 def _member_session(client):
-    from shared.users import create_session, create_user
+    from shared.identity.users import create_session, create_user
 
     user = create_user("pairing_member", password="pairing-test")
     token, _ = create_session(user["id"], device_name="Browser")

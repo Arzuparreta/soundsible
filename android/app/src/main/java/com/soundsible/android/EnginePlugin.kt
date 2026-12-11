@@ -144,6 +144,15 @@ class EnginePlugin : Plugin() {
                             for (key in listOf("browse_error", "error")) (payload?.opt(key) as? Boolean)?.let { data.put(key, it) }
                             message.put("data", data)
                         }
+                        if (event == "library_updated" || event == "favourites_updated" || event == "saved_entities_updated") {
+                            // The sync cursor after the change (events.CollectionChanged): the
+                            // bundle skips the pull when it already holds that collection.
+                            val payload = args.firstOrNull() as? org.json.JSONObject
+                            val data = JSObject()
+                            (payload?.opt("cursor") as? String)?.let { data.put("cursor", it) }
+                            (payload?.opt("cover_changed") as? Boolean)?.let { data.put("cover_changed", it) }
+                            message.put("data", data)
+                        }
                         if (event == "downloader_update") {
                             val payload = args.firstOrNull() as? org.json.JSONObject ?: return@on
                             val id = payload.opt("id") as? String ?: return@on
@@ -156,6 +165,7 @@ class EnginePlugin : Plugin() {
                             for (key in listOf("duration_sec", "progress_percent", "total_bytes")) {
                                 (payload.opt(key) as? Number)?.let { data.put(key, it) }
                             }
+                            payload.optJSONArray("identity_keys")?.let { data.put("identity_keys", it) }
                             if (payload.has("progress_percent") && payload.isNull("progress_percent")) {
                                 data.put("progress_percent", org.json.JSONObject.NULL)
                             }

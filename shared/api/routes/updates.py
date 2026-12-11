@@ -3,7 +3,7 @@
 from flask import Blueprint, jsonify
 
 from shared import updates
-from shared.hardening import SCOPE_LIBRARY_READ, rate_limit, require_instance_admin, require_scope
+from shared.identity.hardening import SCOPE_LIBRARY_READ, rate_limit, require_instance_admin, require_scope
 
 updates_bp = Blueprint("updates", __name__)
 

@@ -15,8 +15,8 @@ from types import SimpleNamespace
 import pytest
 
 from shared import updates
-from shared.hardening import _reset_rate_limits_for_tests
-from shared.users import ROLE_ADMIN, create_user
+from shared.identity.hardening import _reset_rate_limits_for_tests
+from shared.identity.users import ROLE_ADMIN, create_user
 
 
 def _git(cwd, *args):

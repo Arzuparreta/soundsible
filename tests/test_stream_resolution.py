@@ -1,6 +1,6 @@
 import time
 
-from shared.stream_resolution import resolved_stream
+from shared.media.stream_resolution import resolved_stream
 
 
 def test_resolution_keeps_egress_and_signed_expiry():

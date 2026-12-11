@@ -11,7 +11,7 @@ import pytest
 
 from shared.main.dj import store as dj_store
 from shared.main.dj import timing as dj_timing
-from shared.main.dj_engine import analyse_audio, plan_transition
+from shared.main.listening.dj_engine import analyse_audio, plan_transition
 
 RATE = 22050
 CHORDS = ((0, 4, 7), (9, 0, 4), (5, 9, 0), (7, 11, 2))

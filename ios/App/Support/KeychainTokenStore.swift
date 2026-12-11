@@ -1,6 +1,6 @@
 import Foundation
 import Security
-import SoundsibleKit
+import SoundsibleCore
 
 /// The paired-device credential, kept where a credential belongs.
 ///

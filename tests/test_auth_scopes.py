@@ -4,13 +4,7 @@ import uuid
 from flask import Flask, jsonify
 
 from shared.database import DatabaseManager, instance_db
-from shared.hardening import (
-    SCOPE_ADMIN_CONFIG,
-    SCOPE_LIBRARY_READ,
-    SCOPE_LIBRARY_WRITE,
-    SCOPE_PLAYBACK_CONTROL,
-    require_scope,
-)
+from shared.identity.hardening import SCOPE_ADMIN_CONFIG, SCOPE_LIBRARY_READ, SCOPE_LIBRARY_WRITE, SCOPE_PLAYBACK_CONTROL, require_scope
 from tests.conftest import TEST_USER_ID
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 

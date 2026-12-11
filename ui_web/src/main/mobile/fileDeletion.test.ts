@@ -4,8 +4,18 @@ import { createNativeFileDeletion } from './fileDeletion';
 import type { Track } from '../../types/music';
 
 vi.mock('../../lib/http', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/http')>(), request: vi.fn() }));
+const contract = vi.hoisted(() => ({ servesContract: vi.fn(), getSync: vi.fn() }));
+vi.mock('../../lib/contract', () => ({ servesContract: contract.servesContract }));
+vi.mock('../../lib/api', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../lib/api')>();
+  return { ...actual, api: { ...actual.api, getSync: contract.getSync } };
+});
 const track: Track = { id: 'acquired-hash', title: 'Song', artist: 'Artist', youtube_id: 'B1111111111' };
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  // An engine without contract v1 unless a test says otherwise.
+  contract.servesContract.mockReturnValue(false);
+});
 function setup() {
   let owner = 1;
   const retire = vi.fn(async () => {}), copy = vi.fn(async () => {}), refresh = vi.fn(async () => {});
@@ -91,4 +101,19 @@ it('uses the download endpoint and verifies all retired files before native clea
   expect(request).toHaveBeenNthCalledWith(1, '/api/library/collection/stable-song/download', expect.objectContaining({ method: 'DELETE' }));
   expect(state.retire).not.toHaveBeenCalled();
   expect(state.copy).not.toHaveBeenCalled();
+});
+
+it('proves the deletion from the Sync document when the engine serves contract v1', async () => {
+  const state = setup();
+  contract.servesContract.mockReturnValue(true);
+  vi.mocked(request).mockResolvedValueOnce({ status: 'success' });
+  contract.getSync.mockResolvedValueOnce({ files: [{ ...track, id: 'other' }] });
+  expect(await state.deletion.remove(track)).toBe(true);
+  expect(state.retire).toHaveBeenCalledWith(track.id);
+
+  const kept = setup();
+  vi.mocked(request).mockResolvedValueOnce({ status: 'success' });
+  contract.getSync.mockResolvedValueOnce({ files: [track] });
+  await expect(kept.deletion.remove(track)).rejects.toThrow();
+  expect(kept.retire).not.toHaveBeenCalled();
 });

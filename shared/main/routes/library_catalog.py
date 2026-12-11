@@ -4,7 +4,7 @@
 that is the right shape for a track list. It is the wrong shape for a *structure*:
 deciding which release a track belongs to means knowing that a compilation is
 filed under Various Artists, that two records may share a title, and that only
-`Track.artists` can name several performers. `shared/library_catalog.py` is the
+`Track.artists` can name several performers. `shared/collection/library_catalog.py` is the
 single place those rules live, `library.db` stores the result, and this blueprint
 hands it to the player — the same rows, in the same order, that a Subsonic client
 already browses through `/rest`.
@@ -22,7 +22,7 @@ from typing import Any, Optional
 
 from flask import Blueprint, jsonify, request
 
-from shared.user_cores import refreshed_library as _library
+from shared.collection.user_cores import refreshed_library as _library
 
 logger = logging.getLogger(__name__)
 

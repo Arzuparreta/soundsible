@@ -1,6 +1,6 @@
 import Foundation
 import MediaPlayer
-import SoundsibleKit
+import SoundsibleCore
 import UIKit
 
 /// Publishes what is sounding to every surface that shows it.

@@ -7,15 +7,15 @@ import re
 
 from flask import Blueprint, request, jsonify
 
-from shared.models import PlayerConfig
-from shared.hardening import rate_limit, require_instance_admin
+from shared.collection.models import PlayerConfig
+from shared.identity.hardening import rate_limit, require_instance_admin
 from shared.runtime import get_config_dir
 
 config_bp = Blueprint("config", __name__, url_prefix="")
 
 
 def _get_api():
-    from shared.user_cores import get_library
+    from shared.collection.user_cores import get_library
     return {"get_library": get_library}
 
 
@@ -55,7 +55,7 @@ def update_config():
         return jsonify({"error": str(e)}), 400
     # Storage backend changed: every account's library manager holds a provider
     # built from this config, so drop them all and let them rebuild on demand.
-    from shared.user_cores import reset_user_cores
+    from shared.collection.user_cores import reset_user_cores
     reset_user_cores()
     return jsonify({"status": "updated"})
 

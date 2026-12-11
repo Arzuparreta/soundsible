@@ -1,5 +1,5 @@
 import AVFoundation
-import SoundsibleKit
+import SoundsibleCore
 import SwiftUI
 
 /// First run: point the app at a Soundsible.

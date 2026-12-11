@@ -39,7 +39,7 @@ bridge. They do not carry credentials and do not constitute a new server protoco
 | User session, roles and namespaces | `ui_web/src/lib/session.ts`, `shared/api/routes/auth.py`; do not mount stores before knowing the account. |
 | HttpOnly cookie, SameSite=Lax | Server login; CORS with credentials alone does not solve a local WebView. |
 | Socket.IO opens against `apiOrigin()` | `ui_web/src/lib/socket.ts`, `shared/api/__init__.py`; authenticate it as the same account as REST. |
-| Pairing and scopes | `shared/api/routes/pairing.py`, `shared/hardening.py`; do not assume that `library:read` enables the whole app. |
+| Pairing and scopes | `shared/api/routes/pairing.py`, `shared/identity/hardening.py`; do not assume that `library:read` enables the whole app. |
 | iOS client browses the car contract | `ios/SoundsibleKit/`, `/api/car/*`; on its own it does not cover discovery, acquisition, editing and Live. |
 
 The first slice keeps account login as the contract of the full client. The

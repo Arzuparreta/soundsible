@@ -13,9 +13,11 @@ from types import FunctionType, SimpleNamespace
 from flask import Flask
 import pytest
 
-from shared import database, library_search, text_utils
+from shared import database
+from shared.collection import library_search
+from shared import text_utils
 from shared.database import DatabaseManager
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.text_utils import fold_text, match_tokens
 
 
@@ -35,7 +37,7 @@ def test_digest_migration_rehashes_without_refolding(library, monkeypatch):
 _ROOT = Path(__file__).resolve().parents[1]
 # The search service is imported as itself; only the route module is loaded by
 # path, because importing anything under `shared.api` starts the application.
-import shared.main.catalog_search as catalog
+import shared.main.catalog.search as catalog
 _SPEC = importlib.util.spec_from_file_location("catalog_search_index_under_test", _ROOT / "shared/main/routes/catalog.py")
 catalog_routes = importlib.util.module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = catalog_routes
@@ -513,9 +515,9 @@ def test_catalog_search_route_serves_the_same_library_rows(library, monkeypatch)
 
 
 # Update only together with INDEX_FORMAT, after re-checking the proof below.
-# Re-pinned when `_score_folded` moved to shared/main/catalog_search.py as `score_folded`;
-# only its name and the names it calls changed, so INDEX_FORMAT stays.
-_PINNED = (1, "cf58b6bfed2ea9f65a9e619b5ce61d1c19774e34c31a9b2f2103b4394542cef2")
+# Re-pinned after the context move changed the search module path in a
+# docstring. Matching and stored values are unchanged.
+_PINNED = (1, "1f6b5d109faf3579763c2a3647d64b492fc06cf6836a904c7f9776ce3c3c675b")
 
 
 def test_matching_semantics_are_pinned_to_the_index_format():

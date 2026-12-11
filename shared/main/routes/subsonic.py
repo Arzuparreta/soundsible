@@ -29,10 +29,10 @@ from typing import Any, Callable, Optional
 
 from flask import Blueprint, Response, request, send_file, stream_with_context
 
-from shared.hardening import rate_limit_allows
-from shared.library_lifecycle import after_release, coordinated, serialized
+from shared.identity.hardening import rate_limit_allows
+from shared.collection.library_lifecycle import after_release, coordinated, serialized
 from shared.path_resolver import is_scanned_track_path, resolve_local_track_path
-from shared.security import is_safe_path, request_client_address
+from shared.identity.security import is_safe_path, request_client_address
 from shared.main.subsonic import serialize, transcode
 from shared.main.subsonic.credentials import authenticate as authenticate_credential
 from shared.main.subsonic.envelope import (
@@ -45,8 +45,8 @@ from shared.main.subsonic.envelope import (
     SubsonicError,
     respond,
 )
-from shared.user_context import user_context
-from shared.user_cores import refreshed_library as _library
+from shared.identity.user_context import user_context
+from shared.collection.user_cores import refreshed_library as _library
 
 logger = logging.getLogger(__name__)
 
@@ -188,7 +188,7 @@ def _db():
 
 
 def _favourites():
-    from shared.user_cores import get_favourites_manager
+    from shared.collection.user_cores import get_favourites_manager
 
     return get_favourites_manager()
 
@@ -232,7 +232,7 @@ def _starred_track_ids() -> dict[str, str]:
 def _measurements() -> dict[str, tuple[float, float]]:
     """Loudness readings for ReplayGain, or nothing if they cannot be read."""
     try:
-        from shared.loudness import LoudnessStore
+        from shared.media.loudness import LoudnessStore
 
         return LoudnessStore().measured()
     except Exception:
@@ -260,7 +260,7 @@ def _songs(tracks: list, *, starred: Optional[dict[str, str]] = None) -> list[di
 
 
 def _track_or_404(raw_id: str):
-    from shared.user_cores import get_track_by_id
+    from shared.collection.user_cores import get_track_by_id
 
     kind, identifier = serialize.parse_id(raw_id)
     if kind not in (None, "track"):
@@ -323,8 +323,8 @@ def get_open_subsonic_extensions():
 
 @_endpoint("getUser")
 def get_user():
-    from shared.user_context import require_user_id
-    from shared.users import get_user as load_user
+    from shared.identity.user_context import require_user_id
+    from shared.identity.users import get_user as load_user
 
     requested = (_param("username") or "").strip()
     me = load_user(require_user_id()) or {}
@@ -356,7 +356,7 @@ def get_user():
 @_endpoint("getScanStatus")
 def get_scan_status():
     from shared.api.library_scan import library_scan_service
-    from shared.user_context import require_user_id
+    from shared.identity.user_context import require_user_id
 
     status = library_scan_service.status(require_user_id())
     active = status["state"] in {"queued", "scanning"}
@@ -367,7 +367,7 @@ def get_scan_status():
 @_endpoint("startScan")
 def start_scan():
     from shared.api.library_scan import library_scan_service
-    from shared.user_context import require_user_id
+    from shared.identity.user_context import require_user_id
 
     lib = _library()
     try:
@@ -700,7 +700,7 @@ def get_cover_art():
         tracks = db.get_tracks_by_artist_id(identifier)
         track = tracks[0] if tracks else None
     else:
-        from shared.user_cores import get_track_by_id
+        from shared.collection.user_cores import get_track_by_id
 
         track = get_track_by_id(_library(), identifier)
 
@@ -837,7 +837,7 @@ def _annotated_track_ids() -> list[str]:
 
 def _set_starred(starred: bool):
     """A star is the same mark the player calls a favourite — not a second list."""
-    from shared.realtime import emit_to_user
+    from shared.presence.realtime import emit_to_user
 
     track_ids = _annotated_track_ids()
     if not track_ids:
@@ -883,7 +883,7 @@ def scrobble():
     that has just started.
     """
     from shared.scrobble import get_scrobble_service, listen_from_track
-    from shared.user_context import require_user_id
+    from shared.identity.user_context import require_user_id
 
     identifiers = [serialize.parse_id(raw)[1] for raw in request.values.getlist("id") or []]
     user_id, service = require_user_id(), get_scrobble_service()
@@ -910,7 +910,7 @@ def scrobble():
         track = found[0] if found else None
         if track is not None and getattr(track, "media_kind", None) != "podcast_episode":
             try:
-                from shared.main.discovery_intelligence import emit_discovery_event
+                from shared.main.listening.discovery_intelligence import emit_discovery_event
                 from shared.discovery_signals import notify_discovery_signal
 
                 artist_name = (getattr(track, "album_artist", None) or getattr(track, "artist", None) or "").strip()
@@ -947,8 +947,8 @@ def scrobble():
 
 
 def _playlist_payload(name: str, track_ids: list[str], *, with_songs: bool = False) -> dict[str, Any]:
-    from shared.user_context import require_user_id
-    from shared.users import get_user as load_user
+    from shared.identity.user_context import require_user_id
+    from shared.identity.users import get_user as load_user
 
     tracks = _db().get_tracks_by_ids(track_ids)
     owner = load_user(require_user_id()) or {}
@@ -986,7 +986,7 @@ def get_playlist():
 
 
 def _save_playlists(lib, metadata):
-    from shared.realtime import emit_to_user
+    from shared.presence.realtime import emit_to_user
 
     if not lib._save_metadata(metadata=metadata):
         raise SubsonicError(ERR_GENERIC, "Could not save playlist")

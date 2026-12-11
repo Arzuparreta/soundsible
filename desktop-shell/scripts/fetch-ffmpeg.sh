@@ -83,7 +83,7 @@ rm -rf "$WORK"
 mkdir -p "$WORK"
 
 if [[ "$ARCHIVE" == *.zip ]]; then
-  unzip -q "$ARCHIVE" -d "$WORK"
+  "${SOUNDSIBLE_PYTHON:-python3}" -m zipfile -e "$ARCHIVE" "$WORK"
   SUFFIX=".exe"
 else
   tar -xJf "$ARCHIVE" -C "$WORK"

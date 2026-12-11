@@ -11,11 +11,11 @@ from types import SimpleNamespace
 from PIL import Image
 import pytest
 
-from shared.artwork import artwork_store
-from shared.artwork_sources import adopt, observe, observed, safe_image_url, selection, verify
-from shared.artwork_worker import ImageProcess, transform
+from shared.media.artwork import artwork_store
+from shared.media.artwork_sources import adopt, observe, observed, safe_image_url, selection, verify
+from shared.media.artwork_worker import ImageProcess, transform
 from shared.downloader.youtube.artwork import candidates, thumbnail
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 VIDEO = 'abcdefghijk'
 URL = 'https://i.ytimg.com/vi/abcdefghijk/maxresdefault.jpg'
@@ -111,7 +111,7 @@ def test_two_accounts_share_objects_but_not_manual_choices_or_tombstones():
 
 
 def test_personal_rekey_never_copies_another_accounts_overrides_or_receipts():
-    from shared.artwork_sources import schedule_selection, pending_selections
+    from shared.media.artwork_sources import schedule_selection, pending_selections
     store = artwork_store()
     store.bind('new', store.put(picture()), 'youtube')
     with user_context('bob'):
@@ -126,7 +126,7 @@ def test_personal_rekey_never_copies_another_accounts_overrides_or_receipts():
 
 
 def test_rekeyed_receipt_is_retired_when_incoming_video_differs():
-    from shared.artwork_sources import schedule_selection, pending_selections
+    from shared.media.artwork_sources import schedule_selection, pending_selections
     token = selection(VIDEO, 'deezer:track:1', CATALOG)
     schedule_selection('old', VIDEO, token)
     artwork_store().remap({'old': 'new'})
@@ -143,7 +143,7 @@ def test_manual_edit_wins_over_late_catalog_download(monkeypatch):
     def image(_, **kwargs):
         store.bind_override('song', None, 'none')
         return picture(color='green')
-    monkeypatch.setattr('shared.artwork_sources.fetch_image', image)
+    monkeypatch.setattr('shared.media.artwork_sources.fetch_image', image)
     assert not adopt('song', VIDEO, token)
     assert store.effective_ref('song')['source'] == 'none'
 
@@ -291,7 +291,7 @@ def test_catalog_replay_is_leased_and_completion_is_atomic(monkeypatch):
         # A concurrent/reentrant replay cannot claim the same attempt.
         assert not adopt('song', VIDEO, token)
         return picture(color='green')
-    monkeypatch.setattr('shared.artwork_sources.fetch_image', download)
+    monkeypatch.setattr('shared.media.artwork_sources.fetch_image', download)
     assert adopt('song', VIDEO, token)
     assert not adopt('song', VIDEO, token)
     assert len(calls) == 1
@@ -302,13 +302,13 @@ def test_catalog_replay_is_leased_and_completion_is_atomic(monkeypatch):
 
 
 def test_old_selection_cannot_publish_or_reschedule_a_newer_choice(monkeypatch):
-    from shared.artwork_sources import schedule_selection
+    from shared.media.artwork_sources import schedule_selection
     old = selection(VIDEO, 'deezer:track:1', CATALOG)
     new = selection(VIDEO, 'deezer:track:2', CATALOG.replace('a'*32, 'b'*32))
     def download(_, **kwargs):
         schedule_selection('song', VIDEO, new)
         return picture()
-    monkeypatch.setattr('shared.artwork_sources.fetch_image', download)
+    monkeypatch.setattr('shared.media.artwork_sources.fetch_image', download)
     assert not adopt('song', VIDEO, old)
     with artwork_store().connect() as db:
         row = db.execute('SELECT token,next_try FROM selections WHERE track_id=?', ('song',)).fetchone()
@@ -317,7 +317,7 @@ def test_old_selection_cannot_publish_or_reschedule_a_newer_choice(monkeypatch):
 
 
 def test_orphans_do_not_starve_later_selections_and_remap_copies_pending_intent():
-    from shared.artwork_sources import pending_selections, schedule_selection
+    from shared.media.artwork_sources import pending_selections, schedule_selection
     token = selection(VIDEO, 'deezer:track:1', CATALOG)
     for i in range(12):
         schedule_selection(f'a-orphan-{i}', VIDEO, token)
@@ -359,7 +359,7 @@ def test_transient_transform_failure_is_not_a_cacheable_placeholder(tmp_path, mo
 
 
 def test_staging_reconciliation_preserves_live_lease_and_removes_crash_leftovers(tmp_path):
-    from shared.artwork_staging import staging, reconcile
+    from shared.media.artwork_staging import staging, reconcile
     with staging(tmp_path) as target:
         target.write_bytes(b'partial')
         reconcile(tmp_path)
@@ -395,7 +395,7 @@ def test_acquisition_cancel_probe_stops_silent_child_promptly():
 
 
 def test_repair_processes_share_cancellation_and_the_earliest_budget():
-    from shared.library_repair import _run
+    from shared.collection.library_repair import _run
     from shared.process_runner import acquisition_scope, AcquisitionCancelled, media_budget
     start = time.monotonic()
     with acquisition_scope(lambda: time.monotonic() - start > .1):
@@ -418,7 +418,7 @@ from gevent import monkey
 monkey.patch_all()
 import gevent, os, subprocess, sys, time
 from pathlib import Path
-from shared.artwork_variants import VariantCache, VariantDeadline
+from shared.media.artwork_variants import VariantCache, VariantDeadline
 root = Path(sys.argv[1])
 root.mkdir()
 locker = """import os,sys,time
@@ -481,19 +481,19 @@ def test_packaged_entrypoint_dispatches_artwork_worker(tmp_path):
 def test_http_transport_stops_blocked_dns_and_leaves_no_reader(tmp_path, monkeypatch, cancel, startup_delay):
     import threading
     import requests
-    from shared import artwork_sources as sources
-    from shared.artwork_worker import http_worker
+    from shared.media import artwork_sources as sources
+    from shared.media.artwork_worker import http_worker
     marker = tmp_path / 'dns-started'
     command = f'''import socket,time
 time.sleep({startup_delay!r})
 from pathlib import Path
 # Load the HTTP dependencies during warm-up, before the short DNS budget.
-from shared import artwork_http, artwork_sources
+from shared.media import artwork_http, artwork_sources
 from PIL import Image
 def blocked(*a,**k):
  Path({str(marker)!r}).touch();time.sleep(30)
 socket.getaddrinfo=blocked
-from shared.artwork_worker import main
+from shared.media.artwork_worker import main
 main()
 '''
     http_worker.close()
@@ -546,8 +546,8 @@ main()
 
 def test_http_transport_deadline_includes_blocked_startup(monkeypatch):
     import requests
-    from shared import artwork_sources as sources
-    from shared.artwork_worker import http_worker
+    from shared.media import artwork_sources as sources
+    from shared.media.artwork_worker import http_worker
     http_worker.close()
     monkeypatch.setattr(http_worker, 'command', [sys.executable, '-c', 'import time; time.sleep(30)'])
     monkeypatch.setattr(sources, 'IMAGE_DEADLINE_SEC', 2)
@@ -573,8 +573,8 @@ def test_http_transport_deadline_includes_blocked_startup(monkeypatch):
 
 
 def test_http_transport_rejects_saturation_without_an_attempt_or_contact(monkeypatch):
-    from shared.artwork_sources import fetch_image, ArtworkDeferred
-    from shared.artwork_worker import http_worker
+    from shared.media.artwork_sources import fetch_image, ArtworkDeferred
+    from shared.media.artwork_worker import http_worker
     assert http_worker.slots.acquire(blocking=False)
     try:
         with pytest.raises(ArtworkDeferred) as failure:
@@ -587,15 +587,15 @@ def test_http_transport_rejects_saturation_without_an_attempt_or_contact(monkeyp
 def test_http_transport_never_serializes_variant_transforms(tmp_path, monkeypatch):
     import threading
     import requests
-    from shared import artwork_sources as sources
-    from shared.artwork_worker import http_worker
+    from shared.media import artwork_sources as sources
+    from shared.media.artwork_worker import http_worker
     marker = tmp_path / 'blocked'
     command = f'''import socket,time
 from pathlib import Path
 def blocked(*a,**k):
  Path({str(marker)!r}).touch();time.sleep(30)
 socket.getaddrinfo=blocked
-from shared.artwork_worker import main
+from shared.media.artwork_worker import main
 main()
 '''
     http_worker.close()
@@ -630,18 +630,18 @@ main()
 
 
 def test_http_transport_parent_death_preserves_writer_until_watchdog_exit(tmp_path):
-    from shared.artwork_staging import reconcile
+    from shared.media.artwork_staging import reconcile
     root, marker = tmp_path / 'staging', tmp_path / 'writer-pid'
     child_code = f'''import os,time
 from pathlib import Path
-from shared import artwork_http
+from shared.media import artwork_http
 def blocked(url,target,video_id=None):
  Path(target).write_bytes(b'partial');Path({str(marker)!r}).write_text(str(os.getpid()));time.sleep(20)
 artwork_http.fetch=blocked
-from shared.artwork_worker import main
+from shared.media.artwork_worker import main
 main()
 '''
-    parent_code = f'''from shared.artwork_worker import ImageProcess
+    parent_code = f'''from shared.media.artwork_worker import ImageProcess
 worker=ImageProcess(command={[sys.executable, '-c', child_code]!r},timeout=1.5,pending=1)
 worker.render({URL!r},None,0,False,operation='fetch',staging_dir={str(root)!r})
 '''
@@ -669,8 +669,8 @@ def test_real_http_trickle_respects_absolute_image_budget(tmp_path, monkeypatch,
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     import threading
     import requests
-    from shared import artwork_sources as sources
-    from shared.artwork_worker import http_worker
+    from shared.media import artwork_sources as sources
+    from shared.media.artwork_worker import http_worker
     class Slow(BaseHTTPRequestHandler):
         def log_message(self, *_):
             pass
@@ -711,8 +711,8 @@ def test_real_http_trickle_respects_absolute_image_budget(tmp_path, monkeypatch,
     # The production allowlist remains strict in both processes. Only this
     # explicit child command substitutes a loopback provider for the test.
     monkeypatch.setattr(http_worker, 'command', [sys.executable, '-c',
-        'from shared import artwork_sources as s;s.safe_image_url=lambda *a,**k: True;'
-        'from shared.artwork_worker import main;main()'])
+        'from shared.media import artwork_sources as s;s.safe_image_url=lambda *a,**k: True;'
+        'from shared.media.artwork_worker import main;main()'])
     monkeypatch.setenv('HTTP_PROXY', 'http://127.0.0.1:9')
     try:
         assert sources.fetch_image(f'http://127.0.0.1:{server.server_port}/fast') == picture()
@@ -730,8 +730,8 @@ def test_real_http_trickle_respects_absolute_image_budget(tmp_path, monkeypatch,
 
 
 def test_source_429_persists_pause_without_more_requests(monkeypatch):
-    from shared import artwork_sources as sources
-    from shared.artwork_worker import http_worker
+    from shared.media import artwork_sources as sources
+    from shared.media.artwork_worker import http_worker
     calls = []
     def response(*a, **k):
         calls.append(1)

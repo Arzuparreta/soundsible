@@ -1,0 +1,36 @@
+"""The capability vocabulary: which features a client may show controls for.
+
+A capability is a named feature (``session.Capability`` in
+``shared/contracts/api/session.schema.json`` is the vocabulary). Each
+component, the base included, declares what it offers in its
+``ComponentSpec.capabilities``. The handshake lists the capabilities of the
+enabled products that the account's scopes allow, and a client shows a control
+only for a listed capability it implements.
+"""
+
+from __future__ import annotations
+
+from typing import Iterable
+
+from shared import components
+from shared.identity.hardening import SCOPE_DOWNLOAD_ADD, SCOPE_LIBRARY_READ, SCOPE_PLAYBACK_CONTROL
+
+#: The scope a capability needs. Anything not listed needs `library:read`:
+#: every feature reads the account's music.
+REQUIRED_SCOPE = {
+    "remote": SCOPE_PLAYBACK_CONTROL,
+    "downloads": SCOPE_DOWNLOAD_ADD,
+}
+
+
+def offered() -> list[str]:
+    """Every capability the enabled components offer, the base's first."""
+    names: list[str] = []
+    for spec in components.enabled_specs():
+        names.extend(name for name in spec.capabilities if name not in names)
+    return names
+
+
+def allowed(names: Iterable[str], scopes: set[str]) -> list[str]:
+    """``names`` restricted to what ``scopes`` permit."""
+    return [name for name in names if REQUIRED_SCOPE.get(name, SCOPE_LIBRARY_READ) in scopes]

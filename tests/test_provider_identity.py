@@ -1,13 +1,14 @@
 """Provider boundaries must retain musical metadata without extra lookups."""
-import shared.main.catalog_search as _catalog_search
-import shared.main.music_candidates as _music_candidates
+import shared.main.catalog.search as _catalog_search
+import shared.main.listening.music_candidates as _music_candidates
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
 
 from shared import request_scope
-from shared.main.routes import auto_mode, catalog
+from shared.main.catalog import profiles as catalog_profiles
+from shared.main.routes import auto_mode
 from shared.music_identity import (
     adapt_youtube_rows,
     canonical_music_identity,
@@ -85,8 +86,8 @@ def _deezer_row(track_id, title):
 
 def test_deezer_track_keeps_navigation_ids_without_a_lookup(monkeypatch):
     get = Mock(side_effect=AssertionError('No network needed'))
-    monkeypatch.setattr(catalog.deezer, 'get', get)
-    item = catalog.deezer_catalog.track_to_catalog_item(_deezer_row(707777, TITLE))
+    monkeypatch.setattr(catalog_profiles.deezer, 'get', get)
+    item = catalog_profiles.deezer_catalog.track_to_catalog_item(_deezer_row(707777, TITLE))
     assert item['raw'] == {'deezer_id': '707777', 'deezer_artist_id': '4163', 'deezer_album_id': '89128'}
     get.assert_not_called()
 
@@ -94,7 +95,7 @@ def test_deezer_track_keeps_navigation_ids_without_a_lookup(monkeypatch):
 def test_search_keeps_every_song_by_one_deezer_artist():
     """Artist and album ids are shared by a whole discography, so they must
     never become a song's identity keys."""
-    items = [catalog.deezer_catalog.track_to_catalog_item(_deezer_row(707777 + n, f'Song {n}')) for n in range(3)]
+    items = [catalog_profiles.deezer_catalog.track_to_catalog_item(_deezer_row(707777 + n, f'Song {n}')) for n in range(3)]
     for rank, item in enumerate(items):
         item['_rank'] = rank
     assert len(_catalog_search.collapse_duplicates(items)) == 3

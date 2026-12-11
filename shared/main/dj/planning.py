@@ -14,9 +14,9 @@ import random
 import time
 import uuid
 
-from shared import preview_streams
+from shared.media import preview_streams
 from shared.main.dj.timing import fixed_tempo
-from shared.main.dj_engine import (
+from shared.main.listening.dj_engine import (
     analyse_audio,
     analysis_identity,
     cached_analysis,
@@ -25,14 +25,14 @@ from shared.main.dj_engine import (
 )
 from shared.main.dj.routes import REPAIR_ROUTE_CAP, choose_placement, choose_request_segment, order_route, repair_route
 from shared.main.dj.contracts import analysis_summary
-from shared.main.dj_pool import ANALYSIS_COHORT_SIZE, add_measured_bridges
-from shared.main.listening_planner import auto_source_sequence
+from shared.main.listening.dj_pool import ANALYSIS_COHORT_SIZE, add_measured_bridges
+from shared.main.listening.listening_planner import auto_source_sequence
 from shared.music_identity import candidate_keys, canonical_music_identity
 from shared.path_resolver import resolve_local_track_path
 from shared.url_utils import validate_youtube_video_id
 
 from shared import work
-from shared.main import music_candidates
+from shared.main.listening import music_candidates
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +49,7 @@ def source_path(metadata, item: dict) -> str | None:
         return resolve_local_track_path(track) if track else None
     if not validate_youtube_video_id(video_id):
         return None
-    from shared import preview_cache
+    from shared.media import preview_cache
 
     cached = preview_cache.get_cached(video_id)
     if cached:
@@ -104,7 +104,7 @@ def transition_analysis(metadata, item: dict, *, schedule: bool) -> tuple[dict, 
 
 def prepare_cohort(metadata, items: list[dict]) -> None:
     """Queue a bounded, already chosen cohort; never rank by cache state."""
-    from shared import preview_cache
+    from shared.media import preview_cache
 
     video_ids = []
     demand = work.current()
@@ -713,7 +713,7 @@ def build_legacy_route(data: dict, *, build_plan, artist_candidates, schedule: b
             break
         targets: list[dict]
         if requested["kind"] == "artist":
-            from shared.user_context import current_user_id
+            from shared.identity.user_context import current_user_id
 
             targets = artist_candidates(requested["artist_name"], current_user_id(), 8)
             for target in targets:

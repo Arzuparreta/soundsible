@@ -53,7 +53,7 @@ def test_starred_is_when_the_star_went_on_not_when_the_song_was_saved(tmp_path, 
     """A song in the library since spring and starred today was starred today.
     The two dates are kept apart so the star never moves the library date."""
     from shared.main.subsonic import serialize
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     harness = build(tmp_path, monkeypatch, _library())
     with user_context(harness.user["id"]):
@@ -182,7 +182,7 @@ def test_creating_a_playlist_writes_it_to_the_manifest(tmp_path, monkeypatch):
 
 
 def test_create_playlist_builds_response_after_releasing_write_lock(tmp_path, monkeypatch):
-    from shared import library_lifecycle
+    from shared.collection import library_lifecycle
     from shared.main.routes import subsonic
 
     harness = build(tmp_path, monkeypatch, _library())
@@ -203,7 +203,7 @@ def test_create_playlist_builds_response_after_releasing_write_lock(tmp_path, mo
     ('deletePlaylist.view', {'id': 'Drive'}),
 ])
 def test_playlist_notifications_run_after_releasing_write_lock(tmp_path, monkeypatch, method, params):
-    from shared import library_lifecycle
+    from shared.collection import library_lifecycle
 
     harness = build(tmp_path, monkeypatch, _library(), playlists={'Drive': ['t1']})
     notifications = []
@@ -212,7 +212,7 @@ def test_playlist_notifications_run_after_releasing_write_lock(tmp_path, monkeyp
         assert not getattr(library_lifecycle._local, 'depth', 0)
         notifications.append(event)
 
-    monkeypatch.setattr('shared.realtime.emit_to_user', emit)
+    monkeypatch.setattr('shared.presence.realtime.emit_to_user', emit)
     harness.ok(method, **params)
     assert notifications == ['library_updated']
 

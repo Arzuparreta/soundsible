@@ -1,12 +1,12 @@
 from types import SimpleNamespace
 
-from shared.main.discovery_intelligence import (
+from shared.main.listening.discovery_intelligence import (
     emit_discovery_event,
     record_less_from_artist,
     reset_discovery_profile,
     undo_discovery_feedback,
 )
-from shared.main.discovery_seeds import (
+from shared.main.listening.discovery_seeds import (
     clear_recent_seeds,
     load_saved_entity_artists,
     record_recent_graph_seeds,
@@ -15,9 +15,9 @@ from shared.main.discovery_seeds import (
     select_release_seed_artists,
     select_taste_artists,
 )
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 
 def _setup_runtime(tmp_path):
@@ -138,7 +138,7 @@ def test_graph_seeds_rotate_filter_podcasts_and_reset_clears_history(tmp_path):
 
 
 def test_saved_entities_feed_taste_and_unrotated_release_seeds(tmp_path):
-    from shared.main import saved_entities
+    from shared.main.collection import saved_entities
 
     _setup_runtime(tmp_path)
     try:
@@ -191,7 +191,7 @@ def test_saved_entities_feed_taste_and_unrotated_release_seeds(tmp_path):
 
 
 def test_less_from_artist_excludes_taste_and_release_seeds_and_backfills_limit(tmp_path):
-    from shared.main import saved_entities
+    from shared.main.collection import saved_entities
 
     _setup_runtime(tmp_path)
     try:
@@ -244,7 +244,7 @@ def test_less_from_artist_excludes_taste_and_release_seeds_and_backfills_limit(t
 
 
 def test_taste_and_release_seeds_prevent_diacritic_hijack_and_id_bleed(tmp_path):
-    from shared.main import saved_entities
+    from shared.main.collection import saved_entities
 
     _setup_runtime(tmp_path)
     try:

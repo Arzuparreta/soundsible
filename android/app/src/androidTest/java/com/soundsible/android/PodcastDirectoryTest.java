@@ -35,6 +35,14 @@ public class PodcastDirectoryTest {
         for(int i=0;i<tracks.length();i++)if(tracks.getJSONObject(i).optString("podcast_episode_guid").equals("directory-episode-guid"))return tracks.getJSONObject(i);
         return null;
     }
+    private boolean episodeFailed(EngineConnection connection,String origin) throws Exception {
+        var queue=api(connection,origin,"/api/downloader/queue/status",null).getJSONArray("queue");
+        for(int i=0;i<queue.length();i++) {
+            JSONObject item=queue.getJSONObject(i);
+            if(item.optString("episode_guid").equals("directory-episode-guid") && item.optString("status").equals("failed"))return true;
+        }
+        return false;
+    }
     @Test public void httpDirectoryFollowAndAcquire() throws Exception {run(InstrumentationRegistry.getArguments().getString("fixtureOrigin"));}
     @Test public void tlsDirectoryFollowAndAcquire() throws Exception {run(InstrumentationRegistry.getArguments().getString("tlsOrigin"));}
     private void run(String origin) throws Exception {
@@ -61,7 +69,7 @@ public class PodcastDirectoryTest {
             ui.choose("Download episode");
             // A failed download leaves the episode downloadable again, as on the web.
             until=System.nanoTime()+TimeUnit.SECONDS.toNanos(60);
-            while(!api(connection,origin,"/api/downloader/queue/status",null).getJSONArray("queue").toString().contains("\"failed\"")){assertTrue("Episode download never failed",System.nanoTime()<until);Thread.sleep(200);}
+            while(!episodeFailed(connection,origin)){assertTrue("Episode download never failed",System.nanoTime()<until);Thread.sleep(200);}
             api(connection,origin,"/__fixture/podcast","{\"enclosure_status\":0}");
             // The page learns of the failure from the downloads queue, moments after the engine.
             until=System.nanoTime()+TimeUnit.SECONDS.toNanos(30);

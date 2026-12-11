@@ -17,7 +17,7 @@ import pytest
 
 import shared.api as api
 from shared.api import app as api_app
-from shared import realtime
+from shared.presence import realtime
 
 
 @pytest.fixture
@@ -36,7 +36,7 @@ def started_api(monkeypatch, isolated_runtime):
         monkeypatch.setattr(api, "ensure_ui_dist", lambda **_kwargs: None)
         monkeypatch.setattr(api, "_resolve_output_dir", lambda: None)
         monkeypatch.setattr(
-            "shared.multiuser_migration.ensure_multiuser_layout", lambda: None
+            "shared.identity.multiuser_migration.ensure_multiuser_layout", lambda: None
         )
         monkeypatch.setattr(api, "_initialize_admin_core", initializer)
         monkeypatch.setattr(
@@ -63,7 +63,7 @@ def test_admin_warmup_uses_structured_user_core(monkeypatch):
         library=SimpleNamespace(config=SimpleNamespace(watch_folders=[]))
     )
     calls = []
-    monkeypatch.setattr("shared.users.get_admin_user", lambda: {"id": "admin-id"})
+    monkeypatch.setattr("shared.identity.users.get_admin_user", lambda: {"id": "admin-id"})
     monkeypatch.setattr(
         api,
         "get_user_core",
@@ -79,7 +79,7 @@ def test_a_watcher_that_will_not_start_does_not_stop_the_instance(monkeypatch):
     core = SimpleNamespace(
         library=SimpleNamespace(config=SimpleNamespace(watch_folders=["/music"]))
     )
-    monkeypatch.setattr("shared.users.get_admin_user", lambda: {"id": "admin-id"})
+    monkeypatch.setattr("shared.identity.users.get_admin_user", lambda: {"id": "admin-id"})
     monkeypatch.setattr(api, "get_user_core", lambda _user_id: core)
 
     def _explode(*_args, **_kwargs):
@@ -108,7 +108,7 @@ def test_core_failure_keeps_serving_but_reports_degraded(started_api, monkeypatc
 
     # Whoever is asking learns *that* it is degraded. The exception text, which
     # carries paths and class names, waits until they have proved who they are.
-    monkeypatch.setattr("shared.hardening.request_is_admin_user", lambda: False)
+    monkeypatch.setattr("shared.identity.hardening.request_is_admin_user", lambda: False)
     body = api_app.test_client().get("/api/health").get_json()
     assert body["status"] == "degraded"
     assert body["degraded_reason"] == "core initialization failed"

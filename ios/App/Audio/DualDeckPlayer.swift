@@ -207,8 +207,17 @@ final class DualDeckPlayer {
     }
 
     func pause() {
-        cancelFade()
+        discardCrossfade()
         active.pause()
+    }
+
+    func discardCrossfade() {
+        guard fade != nil else { return }
+        cancelFade()
+        idle.pause()
+        idle.replaceCurrentItem(with: nil)
+        idle.volume = 0
+        active.volume = 1
     }
 
     func stop() {

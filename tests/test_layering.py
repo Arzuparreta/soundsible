@@ -158,9 +158,9 @@ def test_blueprints_do_not_borrow_each_others_private_helpers():
 
 
 @pytest.mark.parametrize("rel, source", [
-    ("shared/loudness/service.py", "from shared.api import socketio"),
-    ("shared/loudness/service.py", "def f():\n    import shared.api as api"),
-    ("shared/loudness/service.py", "from shared import api"),
+    ("shared/media/loudness/service.py", "from shared.api import socketio"),
+    ("shared/media/loudness/service.py", "def f():\n    import shared.api as api"),
+    ("shared/media/loudness/service.py", "from shared import api"),
     ("shared/library_scan.py", "from .api import app"),
     ("shared/library_scan.py", "from . import api"),
     ("shared/dj_session.py", "from .api.routes.playback import x"),
@@ -187,3 +187,97 @@ def test_the_blueprint_guard_sees_every_spelling(source):
 
 def test_the_blueprint_guard_allows_one_blueprints_own_files():
     assert _borrowed_privates("shared/main/routes/discovery.py", "from .auto_mode import _helper") == []
+
+
+#: Page builders (`shared/pages/` and each product's `pages/`) compose Pages
+#: from services, and command handlers (`shared/commands/` and each product's
+#: `commands.py`) carry out Commands with them. Transport calls both; they
+#: never call transport, and no service calls them.
+PAGE_PACKAGES = ("shared.pages", "shared.main.pages", "shared.classic.pages")
+COMMAND_PACKAGES = ("shared.commands", "shared.main.commands", "shared.classic.commands")
+#: What a command handler may take from the pages layer: the shapes, not the builders.
+PAGE_MODEL = "shared.pages"
+#: Who may import either: transport, and the product registration that installs them.
+PAGE_CALLERS = ("shared/api/", "shared/main/routes/", "shared/classic/routes/")
+PAGE_REGISTRARS = {"shared/main/__init__.py", "shared/classic/__init__.py"}
+BASE_CONTEXTS = ("shared.identity", "shared.presence", "shared.media", "shared.acquisition", "shared.collection")
+PRODUCT_CONTEXTS = ("shared.main.catalog", "shared.main.listening", "shared.main.podcasts",
+                    "shared.main.live", "shared.main.collection")
+# These adapters keep transport-specific code at the edge of their context.
+CONTEXT_ADAPTERS = {
+    "shared.identity.hardening": ("flask",),
+    "shared.identity.security": ("flask",),
+    "shared.presence.realtime": ("flask_socketio",),
+    "shared.main.collection.library_serialization": ("flask",),
+    "shared.main.collection.library_incremental": ("flask",),
+}
+
+
+def _in(module, packages):
+    return any(module == package or module.startswith(package + ".") for package in packages)
+
+
+def _page_layer_imports(rel: str, source: str) -> list[str]:
+    module_of_file = rel[:-3].replace("/", ".").removesuffix(".__init__")
+    offenders = []
+    for line, module, name, _ in _imports(rel, ast.parse(source)):
+        full = f"{module}.{name}" if name else module
+        if _in(module_of_file, PAGE_PACKAGES + COMMAND_PACKAGES):
+            if _in(module, ("flask",)) or _is_api_package(module, name) or _in(full, ROUTE_PACKAGES) \
+                    or _in(module, ROUTE_PACKAGES):
+                offenders.append(f"{rel}:{line} imports {full}")
+            elif _in(module_of_file, COMMAND_PACKAGES) and _in(full, PAGE_PACKAGES) \
+                    and not (full == PAGE_MODEL or module == PAGE_MODEL):
+                offenders.append(f"{rel}:{line} imports {full}")
+        elif rel.startswith(PAGE_CALLERS) or rel in PAGE_REGISTRARS:
+            continue
+        elif _in(module, PAGE_PACKAGES + COMMAND_PACKAGES) or _in(full, PAGE_PACKAGES + COMMAND_PACKAGES):
+            offenders.append(f"{rel}:{line} imports {full}")
+    return offenders
+
+
+def test_pages_import_services_and_only_transport_imports_pages():
+    offenders = []
+    for path in _sources():
+        rel = path.relative_to(ROOT).as_posix()
+        offenders += _page_layer_imports(rel, path.read_text(encoding="utf-8"))
+    assert offenders == []
+
+
+def test_context_packages_keep_base_services_independent_of_products_and_transport():
+    offenders = []
+    for path in _sources():
+        rel = path.relative_to(ROOT).as_posix()
+        owner = rel[:-3].replace("/", ".")
+        if not _in(owner, BASE_CONTEXTS + PRODUCT_CONTEXTS):
+            continue
+        for line, module, name, _ in _imports(rel, ast.parse(path.read_text(encoding="utf-8"))):
+            full = f"{module}.{name}" if name else module
+            forbidden = ("flask", "flask_socketio", "shared.api", "shared.main.routes", "shared.classic.routes")
+            forbidden = tuple(package for package in forbidden if package not in CONTEXT_ADAPTERS.get(owner, ()))
+            if _in(owner, BASE_CONTEXTS):
+                forbidden += ("shared.main", "shared.classic")
+            if _in(module, forbidden) or _in(full, forbidden):
+                offenders.append(f"{rel}:{line} imports {full}")
+    assert offenders == []
+
+
+@pytest.mark.parametrize("rel, source", [
+    ("shared/main/pages/search.py", "from flask import request"),
+    ("shared/main/pages/search.py", "from shared.main.routes.catalog import catalog_search"),
+    ("shared/main/pages/search.py", "from shared.main.routes import catalog"),
+    ("shared/pages/__init__.py", "from shared.api.v1 import pages"),
+    ("shared/main/catalog/profiles.py", "from shared.main.pages import cards"),
+    ("shared/collection/items.py", "from shared import pages"),
+    ("shared/main/commands.py", "from flask import request"),
+    ("shared/main/commands.py", "from shared.main.pages import cards"),
+    ("shared/commands/__init__.py", "from shared.api.v1 import commands"),
+    ("shared/main/collection/saved_songs.py", "from shared import commands"),
+    ("shared/main/collection/playlists.py", "from shared.main.commands import register"),
+])
+def test_the_page_guard_sees_every_spelling(rel, source):
+    assert _page_layer_imports(rel, source)
+
+
+def test_a_command_handler_may_build_with_the_page_model():
+    assert _page_layer_imports("shared/main/commands.py", "from shared import commands, pages") == []

@@ -1,5 +1,6 @@
 package com.soundsible.android
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -24,11 +25,10 @@ object ProgramQueue {
         ?.let { runCatching { org.json.JSONObject(it).optString("requestGroup") }.getOrNull() }?.takeIf { it.isNotBlank() }
     fun lane(player: Player, index: Int): String? = player.getMediaItemAt(index).mediaMetadata.extras?.getString(LANE)
     /** After the current song and the requests already queued behind it: the web's `manualInsertIndex(…, 'last')`. */
-    fun afterRequests(player: Player): Int {
-        var at = player.currentMediaItemIndex + 1
-        while (at < player.mediaItemCount && lane(player, at) == "manual") at++
-        return at
-    }
+    fun afterRequests(player: Player): Int =
+        ProgramLaneOrder.afterRequests(player.currentMediaItemIndex, player.mediaItemCount) {
+            lane(player, it) == "manual"
+        }
     const val PODCAST = "soundsible_podcast"
     const val ENCLOSURE = "soundsible_enclosure"
     const val EPISODE = "soundsible_episode"
@@ -66,6 +66,9 @@ object ProgramQueue {
             val podcast = source == "podcast" || row.optString("mediaKind") == "podcast_episode"
             require(id.isNotBlank() && id.length <= if (podcast) 8192 else 512)
             val enclosure = if (podcast) row.optString("enclosure", "") else ""
+            val mediaPath = row.optString("mediaPath", "").takeIf {
+                source == "podcast" && Regex("/api/v1/media/episode:[A-Za-z0-9._~-]{1,2048}").matches(it)
+            }
             val episode = row.optString("episodeGuid", ""); val feed = row.optString("feedId", "")
             require(episode.length <= 8192 && feed.length <= 8192)
             if (podcast) {
@@ -87,9 +90,14 @@ object ProgramQueue {
             val key = java.util.UUID.randomUUID().toString()
             val offline = source == "local" && connection.offline.canUse(connection.generation) && connection.offline.local(id,connection.generation) != null
             require(connection.cookieHeader(connection.generation) != null || offline)
-            val path = if (source == "pending") "/api/native-pending/" else if (source == "preview") "/api/preview/stream/" else if (source == "podcast") "/api/android-podcast/" else "/api/static/stream/"
+            val path = when (source) {
+                "pending" -> "/api/native-pending/" + Uri.encode(id)
+                "preview" -> "/api/preview/stream/" + Uri.encode(id)
+                "podcast" -> mediaPath ?: "/api/android-podcast/" + Uri.encode(id)
+                else -> "/api/static/stream/" + Uri.encode(id)
+            }
             MediaItem.Builder().setMediaId(id)
-                .setUri(connection.origin + path + android.net.Uri.encode(id) + "?android_generation=" + connection.generation + "&android_occurrence=" + key)
+                .setUri(connection.origin + path + "?android_generation=" + connection.generation + "&android_occurrence=" + key)
                 .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album)
                     .setAlbumArtist(release.albumArtist).setTrackNumber(release.trackNumber).setDiscNumber(release.discNumber).setReleaseYear(release.year).setArtworkUri(if (source == "local" && !offline) ProgramArtwork.uri(connection.generation, id) else null)
                     .setExtras(Bundle().apply {
@@ -136,7 +144,8 @@ object ProgramQueue {
                 else {
                     require(anchor == player.currentMediaItemIndex && anchor in 0 until player.mediaItemCount)
                     require(args.getString("key") == key(player, anchor) && key(player, anchor).isNotBlank())
-                    maxOf(anchor + 1, (protectedThrough ?: anchor) + 1).also { require(it <= player.mediaItemCount) }
+                    ProgramLaneOrder.playNext(maxOf(anchor, protectedThrough ?: anchor))
+                        .also { require(it <= player.mediaItemCount) }
                 }
             }
             val rows = JSONArray(args.getString("tracks") ?: error("NO_TRACKS"))

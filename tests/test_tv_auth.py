@@ -11,10 +11,10 @@ from flask import Flask, request as current_request
 from shared.api.routes.pairing import pairing_bp
 from shared.api.routes.tv_auth import tv_auth_bp
 from shared.database import instance_db
-from shared.hardening import _reset_rate_limits_for_tests as clear_rate_limits, get_request_auth_context
+from shared.identity.hardening import _reset_rate_limits_for_tests as clear_rate_limits, get_request_auth_context
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
-from shared.user_context import bind_user
-from shared.users import create_session, create_user
+from shared.identity.user_context import bind_user
+from shared.identity.users import create_session, create_user
 
 
 def _hash(value: str) -> str:

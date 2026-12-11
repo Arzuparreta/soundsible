@@ -39,7 +39,7 @@ def api_error(message: str, status: int = 400, *, code: Optional[str] = None, **
 def register_error_handlers(app: Flask) -> None:
     """Make every unhandled failure a JSON response, and log it once."""
 
-    from shared.library_lifecycle import LibraryPersistenceError
+    from shared.collection.library_lifecycle import LibraryPersistenceError
 
     @app.errorhandler(LibraryPersistenceError)
     def _persistence_error(exc):

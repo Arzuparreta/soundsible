@@ -6,14 +6,14 @@ restoration data. Python entry lists are transaction-local scratch; a second
 manager always reads committed state before changing it.
 """
 
-from shared import library_dates
-from shared.library_lifecycle import serialized
+from shared.collection import library_dates
+from shared.collection.library_lifecycle import serialized
 from functools import wraps
 import logging
 import threading
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set
 
-from shared.user_context import user_config_dir
+from shared.identity.user_context import user_config_dir
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ FILE_VERSION = "3.0"
 #: module has to understand — every other namespace is opaque to it.
 LIB_PREFIX = "lib:"
 
-from shared.collection_entries import _clean_keys, _normalise_entry, _fill_snapshot, _stamp_mark
+from shared.collection.entries import _clean_keys, _normalise_entry, _fill_snapshot, _stamp_mark
 
 #: "When has this account's library held a song under any of these keys?" —
 #: answered from the library's tracks by the core that owns both stores.
@@ -48,7 +48,7 @@ def saved_operation(method):
     @serialized
     def operation(self, *args, **kwargs):
         with self._lock, self._collection.transaction() as conn:
-            from shared.collection import entries
+            from shared.collection.items import entries
             self._transaction = conn
             self._entries = entries(conn)
             self._reindex()
@@ -374,7 +374,7 @@ class FavouritesManager:
         under the lock.
 
         Raises ValueError when the entry has no title and names no file the
-        library holds: nothing could show it (`shared/collection_repair.py`).
+        library holds: nothing could show it (`shared/collection/repair.py`).
         """
         if not self._describes(entry):
             raise ValueError("a saved song needs a title or a file in the library")
@@ -385,7 +385,7 @@ class FavouritesManager:
         self._persist()
 
     def _describes(self, entry: Dict[str, Any]) -> bool:
-        from shared.collection_repair import require_description
+        from shared.collection.repair import require_description
         try:
             require_description(self._transaction, entry)
         except ValueError:
@@ -404,7 +404,7 @@ class FavouritesManager:
     def _persist(self) -> None:
         """Save, then notify. Always called under the lock."""
         self._save_to_file()
-        from shared.library_lifecycle import after_release
+        from shared.collection.library_lifecycle import after_release
         after_release(self._notify_change, key=('collection-marks', id(self)))
 
     def _reindex(self) -> None:
@@ -425,7 +425,7 @@ class FavouritesManager:
         if internal:
             return [entry for entry in self._entries if entry.get('item_id') in internal]
         if self._transaction is not None:
-            from shared.collection import admission_item
+            from shared.collection.items import admission_item
             identified = admission_item(self._transaction, keys)
             if identified:
                 return [entry for entry in self._entries if entry.get('item_id') == identified]
@@ -436,7 +436,7 @@ class FavouritesManager:
 
     def _save_to_file(self) -> None:
         """Compatibility method name: SQLite is the only writable authority."""
-        from shared.collection import save_entries
+        from shared.collection.items import save_entries
         if self._transaction is None:
             self._collection.write_saved(self._entries)
         else:
@@ -444,7 +444,7 @@ class FavouritesManager:
 
     def _load_from_file(self) -> None:
         """Import legacy JSON once; all later opens read the account database."""
-        from shared.collection import Collection
+        from shared.collection.items import Collection
         from shared.database import _manager_for
         self._collection = Collection(_manager_for(self._favourites_file.with_name("library.db")))
         self._transaction = None

@@ -13,8 +13,8 @@ from pathlib import Path
 def install(app, root: Path):
     from flask import jsonify, request
     from shared.api.routes import playback
-    from shared.ffmpeg_runtime import ffmpeg_executable
-    from shared.stream_resolution import resolved_stream
+    from shared.media.ffmpeg_runtime import ffmpeg_executable
+    from shared.media.stream_resolution import resolved_stream
 
     samples = {}
     for suffix, codec, duration in (("mp4", "aac", 600), ("webm", "libopus", 60)):
@@ -160,7 +160,7 @@ def install(app, root: Path):
 
     @app.route("/api/android-fixture/preview-stats")
     def preview_stats():
-        from shared import preview_cache
+        from shared.media import preview_cache
 
         with preview_cache._fills_lock:
             readers = {video_id: state.readers for video_id, state in preview_cache._fills.items()}
@@ -172,7 +172,7 @@ def install(app, root: Path):
             return jsonify({"error": "fixture only"}), 403
         body = request.get_json() or {}
         if body.get("clear_cache"):
-            from shared import preview_cache
+            from shared.media import preview_cache
 
             # Search/Library can prepare upcoming previews. Cold-path tests
             # require their own empty cache, without changing production policy.

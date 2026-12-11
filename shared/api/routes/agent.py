@@ -13,15 +13,7 @@ from typing import Optional
 from flask import Blueprint, g, jsonify, request
 
 from shared.database import DatabaseManager, instance_db
-from shared.hardening import (
-    LEGACY_AGENT_SCOPES,
-    SCOPE_ADMIN_CONFIG,
-    SCOPE_DOWNLOAD_ADD,
-    SCOPE_LIBRARY_READ,
-    SCOPE_PLAYBACK_CONTROL,
-    get_request_auth_context,
-    require_scope,
-)
+from shared.identity.hardening import LEGACY_AGENT_SCOPES, SCOPE_ADMIN_CONFIG, SCOPE_DOWNLOAD_ADD, SCOPE_LIBRARY_READ, SCOPE_PLAYBACK_CONTROL, get_request_auth_context, require_scope
 from shared.remote.dispatcher import send_command
 
 logger = logging.getLogger(__name__)
@@ -37,10 +29,10 @@ _COMMAND_MAP = {
 
 
 def _get_api():
-    from shared.user_cores import get_library, get_track_by_id
-    from shared.download_pump import get_downloader
-    from shared.realtime import socketio
-    from shared.playback_state import list_registered_devices, resolve_registered_device
+    from shared.collection.user_cores import get_library, get_track_by_id
+    from shared.acquisition.download_pump import get_downloader
+    from shared.presence.realtime import socketio
+    from shared.presence.playback_state import list_registered_devices, resolve_registered_device
 
     return {
         "get_library": get_library,
@@ -158,7 +150,7 @@ def create_agent_token():
     scopes = [scope for scope in (requested_scopes or sorted(LEGACY_AGENT_SCOPES)) if scope in {SCOPE_LIBRARY_READ, SCOPE_PLAYBACK_CONTROL, SCOPE_DOWNLOAD_ADD}]
     if not scopes:
         return jsonify({"error": "At least one supported scope is required"}), 400
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     record = _db().create_auth_token(
         token_id,
@@ -299,7 +291,7 @@ def debug_socketio():
 
 def _list_registered_devices_detailed():
     """Get detailed info about registered devices."""
-    from shared.playback_state import list_registered_devices_debug
+    from shared.presence.playback_state import list_registered_devices_debug
     from shared.api import get_scope_from_request
 
     scope = get_scope_from_request()

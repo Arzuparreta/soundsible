@@ -28,6 +28,7 @@ from shared.db.discovery_graph import DiscoveryGraphStore
 from shared.db.media_cache import MediaCache
 from shared.db.lyrics import LyricsStore
 from shared.db.accounts import AccountStore
+from shared.db.command_receipts import CommandReceipts
 from shared.db.pairing import PairingStore
 from shared.db.tv_auth import TvAuthStore
 
@@ -52,7 +53,7 @@ INSTANCE_DB_FILENAME = "instance.db"
 USER_DB_FILENAME = "library.db"
 
 # Tables that live in `instance.db` and get copied out of a pre-multiuser
-# `library.db` on first boot (see shared/multiuser_migration.py).
+# `library.db` on first boot (see shared/identity/multiuser_migration.py).
 INSTANCE_TABLES = (
     "users",
     "invites",
@@ -273,6 +274,7 @@ class DatabaseManager(
     MediaCache,
     LyricsStore,
     AccountStore,
+    CommandReceipts,
     PairingStore,
     TvAuthStore,
     SQLiteFile,
@@ -287,7 +289,7 @@ class DatabaseManager(
         """Open a database. With no path this is the bound user's library index;
         use :func:`instance_db` for accounts, credentials, and shared caches."""
         if db_path is None:
-            from shared.user_context import user_config_dir
+            from shared.identity.user_context import user_config_dir
 
             db_path = user_config_dir() / USER_DB_FILENAME
         super().__init__(db_path)
@@ -372,6 +374,6 @@ def instance_db() -> DatabaseManager:
 
 def user_db(user_id: Optional[str] = None) -> DatabaseManager:
     """Track index for ``user_id`` (default: the bound user)."""
-    from shared.user_context import user_config_dir
+    from shared.identity.user_context import user_config_dir
 
     return _manager_for(user_config_dir(user_id) / USER_DB_FILENAME)

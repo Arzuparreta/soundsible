@@ -1,0 +1,214 @@
+{
+  "description": "Shared input/output vectors for artwork-accent ramp derivation (`artworkAccent(seed, scheme, canvas)` in ui_web/src/lib/artworkPalette.ts and `accentRamp(seed, boundary, ink, paper, stage)` in ui_web/src/boot/customColors.js). Every platform computes the ramp in sRGB: blend `canvas` toward `pole` by `boundary_blend` (`0.28`) to form `boundary`; find the minimal binary-search blend (`10` steps in `[0, 1]`) toward `ink` where `accent` meets contrast `>= 3.2` over `blend(boundary, candidate, 0.06)` and `stage` AND `>= 4.55` over `opposite`, and `accent-ink` meets contrast `>= 4.5` over `blend(boundary, candidate, 0.09)` and `stage` (preserving polarity against both backdrops); derive `accent-hover` as `blend(accent, ink, 0.12)`, `accent-press` by applying the fill rule to `blend(accent, boundary, 0.10)`, `accent-ink-hover` as `blend(accent-ink, ink, 0.12)`, and `ink-on-accent` as `opposite`.",
+  "stage_bounds": {
+    "dark": {
+      "pole": "#ffffff",
+      "opposite": "#13151a",
+      "stage": "#707076"
+    },
+    "light": {
+      "pole": "#000000",
+      "opposite": "#ffffff",
+      "stage": "#ceced3"
+    }
+  },
+  "boundary_blend": 0.28,
+  "vectors": [
+    {
+      "name": "warm-gold-dark",
+      "seed": "#ffcc11",
+      "scheme": "dark",
+      "canvas": "#0c0c0e",
+      "expected": {
+        "ink-on-accent": "#13151a",
+        "accent": "#ffcc11",
+        "accent-hover": "#ffd22e",
+        "accent-press": "#f2ce49",
+        "accent-ink": "#fff5cf",
+        "accent-ink-hover": "#fff6d5"
+      }
+    },
+    {
+      "name": "warm-gold-light",
+      "seed": "#ffcc11",
+      "scheme": "light",
+      "canvas": "#f6f6f7",
+      "expected": {
+        "ink-on-accent": "#ffffff",
+        "accent": "#685307",
+        "accent-hover": "#5c4906",
+        "accent-press": "#665416",
+        "accent-ink": "#4a3b05",
+        "accent-ink-hover": "#413404"
+      }
+    },
+    {
+      "name": "deep-indigo-dark",
+      "seed": "#6644ff",
+      "scheme": "dark",
+      "canvas": "#0c0c0e",
+      "expected": {
+        "ink-on-accent": "#13151a",
+        "accent": "#d3caff",
+        "accent-hover": "#d8d0ff",
+        "accent-press": "#d2ccf2",
+        "accent-ink": "#f6f4ff",
+        "accent-ink-hover": "#f7f5ff"
+      }
+    },
+    {
+      "name": "deep-indigo-light",
+      "seed": "#6644ff",
+      "scheme": "light",
+      "canvas": "#f6f6f7",
+      "expected": {
+        "ink-on-accent": "#ffffff",
+        "accent": "#5338d1",
+        "accent-hover": "#4931b8",
+        "accent-press": "#553fbf",
+        "accent-ink": "#3b2794",
+        "accent-ink-hover": "#342282"
+      }
+    },
+    {
+      "name": "emerald-dark",
+      "seed": "#00ff88",
+      "scheme": "dark",
+      "canvas": "#0c0c0e",
+      "expected": {
+        "ink-on-accent": "#13151a",
+        "accent": "#00ff88",
+        "accent-hover": "#1fff96",
+        "accent-press": "#0fef87",
+        "accent-ink": "#d2ffea",
+        "accent-ink-hover": "#d7ffed"
+      }
+    },
+    {
+      "name": "emerald-light",
+      "seed": "#00ff88",
+      "scheme": "light",
+      "canvas": "#f6f6f7",
+      "expected": {
+        "ink-on-accent": "#ffffff",
+        "accent": "#006335",
+        "accent-hover": "#00572f",
+        "accent-press": "#11623d",
+        "accent-ink": "#004626",
+        "accent-ink-hover": "#003e21"
+      }
+    },
+    {
+      "name": "magenta-dark",
+      "seed": "#ff0088",
+      "scheme": "dark",
+      "canvas": "#0c0c0e",
+      "expected": {
+        "ink-on-accent": "#13151a",
+        "accent": "#ffbee0",
+        "accent-hover": "#ffc6e4",
+        "accent-press": "#f2c4dc",
+        "accent-ink": "#fff2f9",
+        "accent-ink-hover": "#fff4fa"
+      }
+    },
+    {
+      "name": "magenta-light",
+      "seed": "#ff0088",
+      "scheme": "light",
+      "canvas": "#f6f6f7",
+      "expected": {
+        "ink-on-accent": "#ffffff",
+        "accent": "#a60059",
+        "accent-hover": "#92004e",
+        "accent-press": "#a2125f",
+        "accent-ink": "#770040",
+        "accent-ink-hover": "#690038"
+      }
+    },
+    {
+      "name": "mid-grey-dark",
+      "seed": "#777777",
+      "scheme": "dark",
+      "canvas": "#0c0c0e",
+      "expected": {
+        "ink-on-accent": "#13151a",
+        "accent": "#d1d1d1",
+        "accent-hover": "#d7d7d7",
+        "accent-press": "#d1d1d1",
+        "accent-ink": "#f5f5f5",
+        "accent-ink-hover": "#f6f6f6"
+      }
+    },
+    {
+      "name": "mid-grey-light",
+      "seed": "#777777",
+      "scheme": "light",
+      "canvas": "#f6f6f7",
+      "expected": {
+        "ink-on-accent": "#ffffff",
+        "accent": "#565656",
+        "accent-hover": "#4c4c4c",
+        "accent-press": "#565656",
+        "accent-ink": "#3d3d3d",
+        "accent-ink-hover": "#363636"
+      }
+    },
+    {
+      "name": "black-seed-dark",
+      "seed": "#000000",
+      "scheme": "dark",
+      "canvas": "#0c0c0e",
+      "expected": {
+        "ink-on-accent": "#13151a",
+        "accent": "#d1d1d1",
+        "accent-hover": "#d7d7d7",
+        "accent-press": "#d1d1d1",
+        "accent-ink": "#f5f5f5",
+        "accent-ink-hover": "#f6f6f6"
+      }
+    },
+    {
+      "name": "white-seed-light",
+      "seed": "#ffffff",
+      "scheme": "light",
+      "canvas": "#f6f6f7",
+      "expected": {
+        "ink-on-accent": "#ffffff",
+        "accent": "#565656",
+        "accent-hover": "#4c4c4c",
+        "accent-press": "#565656",
+        "accent-ink": "#3d3d3d",
+        "accent-ink-hover": "#363636"
+      }
+    },
+    {
+      "name": "custom-dark-canvas",
+      "seed": "#6644ff",
+      "scheme": "dark",
+      "canvas": "#251e18",
+      "expected": {
+        "ink-on-accent": "#13151a",
+        "accent": "#d3caff",
+        "accent-hover": "#d8d0ff",
+        "accent-press": "#d3ccf1",
+        "accent-ink": "#f6f4ff",
+        "accent-ink-hover": "#f7f5ff"
+      }
+    },
+    {
+      "name": "custom-light-canvas",
+      "seed": "#ffcc11",
+      "scheme": "light",
+      "canvas": "#ede7df",
+      "expected": {
+        "ink-on-accent": "#ffffff",
+        "accent": "#5f4c06",
+        "accent-hover": "#544305",
+        "accent-press": "#5e4d14",
+        "accent-ink": "#403304",
+        "accent-ink-hover": "#382d04"
+      }
+    }
+  ]
+}

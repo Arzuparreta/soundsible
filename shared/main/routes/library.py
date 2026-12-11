@@ -1,4 +1,4 @@
-from shared.library_lifecycle import serialized
+from shared.collection.library_lifecycle import serialized
 from hashlib import sha256
 """
 Library, metadata, playlists, favourites, and cover routes.
@@ -8,11 +8,11 @@ import logging
 from urllib.parse import unquote
 
 from flask import Blueprint, request, jsonify
-from shared import catalog_resolution
-from shared.hardening import SCOPE_ADMIN_DANGEROUS, SCOPE_LIBRARY_WRITE, rate_limit, require_scope
-from shared.user_context import require_user_id
+from shared.main.collection import saved_songs, sync
+from shared.identity.hardening import SCOPE_ADMIN_DANGEROUS, SCOPE_LIBRARY_WRITE, rate_limit, require_scope
+from shared.identity.user_context import require_user_id
 
-from shared.loudness import annotate_tracks
+from shared.media.loudness import annotate_tracks
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +93,7 @@ def _commit_playlists(api, lib, metadata):
     again. Say it did not happen, so the client can say so too and retry.
     """
     if not lib._save_metadata(metadata=metadata):
-        from shared.library_lifecycle import LibraryPersistenceError
+        from shared.collection.library_lifecycle import LibraryPersistenceError
         raise LibraryPersistenceError(getattr(lib, "last_save_error", "library_conflict"))
     api["emit_to_user"]("library_updated")
     return _playlist_mutation_response(metadata)
@@ -113,11 +113,17 @@ def _playlist_precondition(metadata, name, data):
 def _get_api():
     """Lazy import from shared.api to avoid circular imports; returns a dict of core helpers and singletons."""
     from shared.api import is_trusted_network
-    from shared.user_cores import get_library, get_track_by_id, ensure_library_metadata, get_favourites_manager, favourite_library_ids
-    from shared.library_tasks import mark_track_metadata_updated
-    from shared.realtime import socketio, emit_to_user
-    from shared.download_pump import get_downloader
-    from shared.models import LibraryMetadata
+    from shared.collection.user_cores import (
+        get_library,
+        get_track_by_id,
+        ensure_library_metadata,
+        get_favourites_manager,
+        favourite_library_ids,
+    )
+    from shared.collection.library_tasks import mark_track_metadata_updated
+    from shared.presence.realtime import socketio, emit_to_user
+    from shared.acquisition.download_pump import get_downloader
+    from shared.collection.models import LibraryMetadata
     return {
         "get_library": get_library,
         "get_track_by_id": get_track_by_id,
@@ -143,13 +149,8 @@ def _library_response(response, revision):
     return response
 
 
-def _annotation_revisions(artwork):
-    from shared.loudness import LoudnessStore
-    return artwork.public_revision(), LoudnessStore().public_revision()
-
-
 def _held_revision(user_id, fingerprint, dependencies):
-    from shared.main.library_revision import validator_key, validators
+    from shared.main.collection.library_revision import validator_key, validators
 
     cached = validators.get(validator_key(user_id, fingerprint, dependencies))
     return cached if cached and request.if_none_match.contains_weak(cached) else None
@@ -158,7 +159,7 @@ def _held_revision(user_id, fingerprint, dependencies):
 def _try_fast_library_response(db, artwork, user_id, base):
     """Answer conditional 304s or verified journal deltas without loading all tracks."""
     from flask import Response
-    from shared.main import library_incremental
+    from shared.main.collection import library_incremental
 
     try:
         source, read_stamp, has_tracks = db.public_read_state()
@@ -172,7 +173,7 @@ def _try_fast_library_response(db, artwork, user_id, base):
                 if partial is not None:
                     return partial, state
         elif read_stamp is not None and request.if_none_match:
-            dependencies_now = _annotation_revisions(artwork) if has_tracks else ()
+            dependencies_now = sync.annotation_revisions(artwork) if has_tracks else ()
             held = _held_revision(user_id, read_stamp, dependencies_now)
             if held:
                 return _library_response(Response(), held), None
@@ -183,7 +184,7 @@ def _try_fast_library_response(db, artwork, user_id, base):
 
 
 def _prepare_incremental_state(source, artwork, previous=None):
-    from shared.main import library_incremental
+    from shared.main.collection import library_incremental
 
     if previous is not None and previous["source"] == source:
         return previous
@@ -197,13 +198,13 @@ def _finalize_content_library_response(
     payload, user_id, artwork, base, wants_delta, dependencies, snapshot_fingerprint, loudness_ok
 ):
     """Serve content-hashed ETag validation and legacy row-hash deltas when journal proofs cannot."""
-    from shared.main.library_revision import validator_key, validators
+    from shared.main.collection.library_revision import validator_key, validators
 
     tracks = payload.get("tracks") or []
     response = None
     signature = None
     if base:
-        from shared.main.library_serialization import compact_signature
+        from shared.main.collection.library_serialization import compact_signature
         signature = compact_signature(payload, user_id)
     if signature is None:
         response = jsonify(payload)
@@ -215,14 +216,14 @@ def _finalize_content_library_response(
     if dependencies is not None and snapshot_fingerprint is not None and loudness_ok is True:
         try:
             # Cache only the detached content under an unchanged annotation token.
-            current_dependencies = _annotation_revisions(artwork) if tracks else ()
+            current_dependencies = sync.annotation_revisions(artwork) if tracks else ()
             if current_dependencies == dependencies:
                 validators.put(validator_key(user_id, snapshot_fingerprint, dependencies), revision)
         except Exception:
             pass
     if wants_delta:
         try:
-            from shared.main.library_deltas import exchange
+            from shared.main.collection.library_deltas import exchange
             delta = exchange(user_id, revision, payload, base)
             if delta is not None:
                 candidate = jsonify(delta)
@@ -239,11 +240,11 @@ def _finalize_content_library_response(
 @library_bp.route("/api/library", methods=["GET"])
 def get_library():
     from flask import Response
-    from shared.main import library_incremental
-    from shared.main.library_revision import fingerprint
-    from shared.artwork import artwork_store
+    from shared.main.collection import library_incremental
+    from shared.main.collection.library_revision import fingerprint
+    from shared.media.artwork import artwork_store
     from shared.database import DatabaseManager
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     lib = _get_api()["get_library"]()
     artwork = artwork_store()
@@ -275,7 +276,7 @@ def get_library():
         if not lib.metadata:
             return jsonify({"error": "Library not loaded"}), 404
         try:
-            dependencies = _annotation_revisions(artwork) if lib.metadata.tracks else ()
+            dependencies = sync.annotation_revisions(artwork) if lib.metadata.tracks else ()
             if request.if_none_match:
                 held = _held_revision(user_id, fingerprint(lib.metadata), dependencies)
                 if held:
@@ -287,7 +288,7 @@ def get_library():
     snapshot_fingerprint = stamp
     if stamp is not None:
         try:
-            dependencies = _annotation_revisions(artwork) if payload["tracks"] else ()
+            dependencies = sync.annotation_revisions(artwork) if payload["tracks"] else ()
         except Exception:
             dependencies = None
     elif dependencies is not None:
@@ -395,7 +396,7 @@ def delete_track_from_library(track_id):
         # an object still owned by another account; cleanup reconciles it later.
         api["emit_to_user"]("library_updated")
         return jsonify({"status": "success"})
-    from shared.library_lifecycle import LibraryPersistenceError
+    from shared.collection.library_lifecycle import LibraryPersistenceError
     raise LibraryPersistenceError(getattr(lib, "last_save_error", None))
 
 
@@ -725,7 +726,7 @@ def update_track_labels(track_id):
 @serialized
 def upload_track_label_cover(track_id):
     """Persist a validated sidecar; never download/rewrite/re-key the audio."""
-    from shared.artwork import artwork_store, MAX_BYTES
+    from shared.media.artwork import artwork_store, MAX_BYTES
     from PIL import Image, UnidentifiedImageError
     api = _get_api()
     lib = api["get_library"]()
@@ -801,42 +802,19 @@ def get_saved_entries():
 
 @library_bp.route("/api/library/collection", methods=["GET"])
 def get_collection():
-    """One account snapshot: musical items, sources, marks and memberships."""
-    api = _get_api()
-    lib = api["get_library"]()
+    """One account snapshot: musical items, sources, marks and memberships (`shared/main/collection/sync.py`)."""
+    lib = _get_api()["get_library"]()
     lib.refresh_if_stale()
-    from shared.collection import Collection
-    from shared.artwork import artwork_store
-    from shared.user_context import require_user_id
-    collection = Collection(lib.db)
-    dependencies = _annotation_revisions(artwork_store())
-    revisions = collection.revisions()
-    token = sha256(repr((require_user_id(), revisions, dependencies)).encode()).hexdigest()
+    token = sync.cursor(lib)
     if request.if_none_match.contains_weak(token):
         response = jsonify(None)
         response.status_code = 304
-        response.set_etag(token, weak=True)
-        response.headers['Cache-Control'] = 'private, no-cache'
-        response.vary.update(('Cookie', 'X-Soundsible-Admin-Token'))
-        return response
-    payload = _collection_payload(lib)
-    response = jsonify(payload)
-    if revisions != (payload['revision'], payload['library_revision']) or dependencies != _annotation_revisions(artwork_store()):
-        token = sha256(response.get_data()).hexdigest()
+    else:
+        response = jsonify(sync.collection_payload(lib))
     response.set_etag(token, weak=True)
     response.headers['Cache-Control'] = 'private, no-cache'
     response.vary.update(('Cookie', 'X-Soundsible-Admin-Token'))
     return response
-
-
-def _collection_payload(lib):
-    from shared.collection import Collection
-    payload = Collection(lib.db).snapshot()
-    rows = [*payload['files'], *(row for row in payload['items'] if row.get('source') == 'preview')]
-    annotate_tracks(rows)
-    from shared.artwork import artwork_store
-    artwork_store().annotate(rows)
-    return payload
 
 
 @library_bp.route("/api/library/saved/toggle", methods=["POST"])
@@ -844,21 +822,15 @@ def _collection_payload(lib):
 @rate_limit("library_toggle_saved", limit=120, window_sec=60)
 def toggle_saved():
     """Add or remove a song from the library by identity (`entry`), no file involved."""
-    api = _get_api()
-    api["get_library"]()
+    _get_api()["get_library"]()
     data = request.json or {}
     entry = data.get("entry") or data.get("saved")
     if not isinstance(entry, dict):
         return jsonify({"error": "entry must be an object"}), 400
-
     try:
-        is_saved = api["favourites_manager"].toggle_saved(entry)
+        is_saved = saved_songs.toggle_saved(entry)
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
-    if is_saved:
-        _schedule_favourite_resolve(entry)
-
-    api["emit_to_user"]("favourites_updated")
     return jsonify({"status": "success", "is_saved": is_saved})
 
 
@@ -875,8 +847,7 @@ def set_saved():
     Never flips a song: see `FavouritesManager.set_saved` for what removing
     leaves alone.
     """
-    api = _get_api()
-    api["get_library"]()
+    _get_api()["get_library"]()
     data = request.json or {}
     entries = data.get("entries")
     saved = data.get("saved")
@@ -884,15 +855,7 @@ def set_saved():
         return jsonify({"error": "entries must be an array and saved a boolean"}), 400
     if len(entries) > _MAX_SAVED_BATCH:
         return jsonify({"error": f"at most {_MAX_SAVED_BATCH} entries at once"}), 400
-
-    enriched: list = []
-    changed = api["favourites_manager"].set_saved(entries, saved, enriched)
-    if saved:
-        for entry in changed:
-            _schedule_favourite_resolve(entry)
-    if changed or enriched:
-        api["emit_to_user"]("favourites_updated")
-    return jsonify({"status": "success", "changed": len(changed)})
+    return jsonify({"status": "success", "changed": len(saved_songs.set_saved(entries, saved))})
 
 
 @library_bp.route("/api/library/favourites", methods=["PUT"])
@@ -906,15 +869,11 @@ def set_favourite():
     entry, marked = data.get("entry"), data.get("marked")
     if not isinstance(entry, dict) or not isinstance(marked, bool):
         return jsonify(error="entry and boolean marked are required"), 400
-    api = _get_api()
-    api["get_library"]()
+    _get_api()["get_library"]()
     try:
-        result = api["favourites_manager"].set_favourite(entry, favourite=marked, save_if_missing=False)
+        result = saved_songs.set_favourite(entry, marked, save_if_missing=False)
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
-    if result and not any(isinstance(key, str) and key.startswith("lib:") for key in entry.get("keys", [])):
-        _schedule_favourite_resolve(entry)
-    api["emit_to_user"]("favourites_updated")
     return jsonify(is_favourite=result)
 
 
@@ -939,7 +898,7 @@ def toggle_favourite():
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
         if is_fav:
-            _schedule_favourite_resolve(favourite)
+            saved_songs.schedule_resolve(favourite)
     else:
         track_id = data.get("track_id")
         if not track_id:
@@ -959,61 +918,6 @@ def toggle_favourite():
     except Exception:
         logger.debug("Discovery feed notify failed after favourite toggle", exc_info=True)
     return jsonify({"status": "success", "is_favourite": is_fav, "is_fav": is_fav})
-
-
-def _schedule_favourite_resolve(favourite: dict) -> None:
-    """
-    Give a favourite a playable identity in the background.
-
-    A Deezer/MusicBrainz row saved without ever being played carries no `yt:`
-    key, so nothing can stream it. Resolving it here — off the request, through
-    the same permanently-cached resolver the catalog uses — means the heart stays
-    instant while the song quietly becomes playable a moment later.
-    """
-    keys = [k for k in (favourite.get("keys") or []) if isinstance(k, str)]
-    if not keys or any(k.startswith("yt:") for k in keys):
-        return
-    artist = (favourite.get("artist") or "").strip()
-    title = (favourite.get("title") or "").strip()
-    if not artist or not title:
-        return
-
-    from shared.user_context import current_user_id
-
-    user_id = current_user_id()
-    duration = favourite.get("duration")
-    duration_s = int(duration) if isinstance(duration, (int, float)) and duration > 0 else None
-
-    get_downloader = _get_api()["get_downloader"]
-    external_ids = catalog_resolution.recording_ids_from_keys(keys)
-    ambiguous = favourite.get("recording_ambiguous") is True
-
-    def _resolve():
-        from shared.realtime import emit_to_user
-        from shared.user_cores import get_favourites_manager
-        from shared.user_context import user_context
-
-        try:
-            # The whole resolution runs as the account: a downloader built on
-            # first use reads the bound account's library settings.
-            with user_context(user_id):
-                evidence = {"external_ids": external_ids, "recording_ambiguous": ambiguous} if external_ids else {}
-                best, _ = catalog_resolution.resolve_candidates(get_downloader, artist, title, duration_s, **evidence)
-                video_id = (best or {}).get("id")
-                if not video_id or best.get("confidence_reason") in {"ambiguous_recording", "other_version"}:
-                    return
-                manager = get_favourites_manager(user_id)
-                if manager.update_keys(keys, [f"yt:{video_id}"]):
-                    emit_to_user("favourites_updated", user_id=user_id)
-        except Exception as exc:  # pragma: no cover — best-effort enrichment
-            logger.debug("Favourite resolve failed for %s — %s: %s", artist, title, exc)
-
-    try:
-        from shared.orchestrator import orchestrator
-
-        orchestrator.submit_background(f"fav_resolve_{keys[0]}", _resolve)
-    except Exception as exc:  # pragma: no cover — never block the toggle
-        logger.debug("Could not queue favourite resolve: %s", exc)
 
 
 @library_bp.route("/api/library/playlists", methods=["POST"])
@@ -1069,39 +973,20 @@ def reorder_playlists():
 @library_bp.route("/api/library/playlists/<path:name>/tracks", methods=["POST"])
 @require_scope(SCOPE_LIBRARY_WRITE, allow_trusted_network=True)
 @rate_limit("playlist_add_track", limit=120, window_sec=60)
-@serialized
 def add_track_to_playlist(name):
-    name = unquote(name)
-    api = _get_api()
-    lib, metadata = api["ensure_library_metadata"]()
-    if not metadata:
-        return jsonify({"error": "Library not loaded"}), 404
-    if name not in metadata.playlists:
-        return jsonify({"error": "Playlist not found"}), 404
+    from shared.main.collection import playlists
+
     data = request.json or {}
     if not isinstance(data, dict):
         return jsonify(error="object body required"), 400
-    if "entry" in data:
-        from shared.collection_entries import _normalise_entry
-        raw = data['entry']
-        entry = _normalise_entry(raw, default_favourite=False) if isinstance(raw, dict) else None
-        if entry is None:
-            return jsonify(error="entry needs an identity"), 400
-        if not lib._save_metadata(metadata=metadata.copy_for_playlist_edit(), playlist_entry=(name, entry)):
-            from shared.library_lifecycle import LibraryPersistenceError
-            raise LibraryPersistenceError(lib.last_save_error)
-        api["emit_to_user"]("library_updated")
-        api["emit_to_user"]("favourites_updated")
-        return jsonify(status="success", item_id=entry['item_id'], **_collection_payload(lib))
-    track_id = data.get("track_id")
-    if not isinstance(track_id, str) or not track_id:
-        return jsonify({"error": "track_id is required"}), 400
-    from shared.collection import Collection
-    track_id = Collection(lib.db).identify([f'item:{track_id}', f'lib:{track_id}', f'yt:{track_id}']) or track_id
-    metadata = metadata.copy_for_playlist_edit()
-    if not metadata.add_to_playlist(name, track_id):
-        return jsonify({"error": "Add to playlist failed"}), 500
-    return _commit_playlists(api, lib, metadata)
+    try:
+        if "entry" in data:
+            lib, item_id, _ = playlists.add_to_playlist(unquote(name), entry=data["entry"])
+            return jsonify(status="success", item_id=item_id, **sync.collection_payload(lib))
+        _, _, metadata = playlists.add_to_playlist(unquote(name), item_id=data.get("track_id"))
+    except playlists.PlaylistError as exc:
+        return jsonify(error=str(exc)), exc.status
+    return _playlist_mutation_response(metadata)
 
 
 @library_bp.route("/api/library/playlists/<path:name>/tracks/<track_id>", methods=["DELETE"])
@@ -1210,7 +1095,7 @@ def repair_library_files():
     and both of those are worth reading a report about first. Progress goes to
     the downloader log, which is where the other maintenance passes report.
     """
-    from shared.library_tasks import run_library_repair_task
+    from shared.collection.library_tasks import run_library_repair_task
 
     data = request.json or {}
     dry_run = data.get("dry_run", True)
@@ -1224,7 +1109,7 @@ def repair_library_files():
 
 @library_bp.route('/api/library/saved-entities', methods=['GET'])
 def get_saved_entities():
-    from shared.main.saved_entities import get_entries
+    from shared.main.collection.saved_entities import get_entries
     return jsonify({'entities': get_entries()})
 
 
@@ -1232,8 +1117,8 @@ def get_saved_entities():
 @require_scope(SCOPE_LIBRARY_WRITE, allow_trusted_network=True)
 @rate_limit('library_saved_entities', limit=120, window_sec=60)
 def update_saved_entity():
-    from shared.main.saved_entities import set_saved
-    from shared.realtime import emit_to_user
+    from shared.main.collection.saved_entities import set_saved
+    from shared.presence.realtime import emit_to_user
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({'error': 'Expected an object'}), 400

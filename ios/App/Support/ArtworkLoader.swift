@@ -1,4 +1,6 @@
 import Foundation
+import ImageIO
+import SoundsibleDesign
 import UIKit
 
 /// Fetches cover art, with the token attached and a small memory cache.
@@ -31,9 +33,15 @@ actor ArtworkLoader {
             guard let (data, response) = try? await session.data(for: request),
                   let http = response as? HTTPURLResponse,
                   (200..<300).contains(http.statusCode),
-                  let image = UIImage(data: data)
+                  let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 480,
+                    kCGImageSourceShouldCacheImmediately: true,
+                  ] as CFDictionary)
             else { return nil }
-            return image
+            return UIImage(cgImage: decoded)
         }
         inFlight[url] = task
         let image = await task.value
@@ -44,5 +52,23 @@ actor ArtworkLoader {
             cache.setObject(image, forKey: url as NSURL, cost: cost)
         }
         return image
+    }
+
+    func seed(at url: URL) async -> SRGBColor? {
+        guard let artwork = await image(at: url)?.cgImage,
+              let space = CGColorSpace(name: CGColorSpace.sRGB)
+        else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        return pixel.withUnsafeMutableBytes { memory in
+            guard let context = CGContext(
+                data: memory.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
+                bytesPerRow: 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return nil }
+            context.interpolationQuality = .high
+            context.draw(artwork, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let alpha = Int(memory[3])
+            guard alpha > 0 else { return nil }
+            return SRGBColor(Int(memory[0]) * 255 / alpha, Int(memory[1]) * 255 / alpha, Int(memory[2]) * 255 / alpha)
+        }
     }
 }

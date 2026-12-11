@@ -20,19 +20,39 @@ export const TOKENS_FILE = path.resolve(process.cwd(), 'src/styles/tokens.css');
  * Top-level only: the forced-colors block redeclares the same custom properties
  * as system keywords, which are not colours we can composite.
  */
+function collectDeclarations(
+  match: (selector: string) => boolean,
+  file: string,
+  visited: Set<string>,
+  out: Record<string, string>,
+): void {
+  const resolved = path.resolve(file);
+  if (visited.has(resolved)) return;
+  visited.add(resolved);
+
+  const root = postcss.parse(fs.readFileSync(resolved, 'utf8'), { from: resolved });
+  for (const node of root.nodes) {
+    if (node.type === 'atrule' && node.name === 'import') {
+      const ref = /^(?:url\(\s*)?['"]([^'"]+)['"]\s*\)?/.exec(node.params.trim());
+      if (ref && ref[1].startsWith('.')) {
+        collectDeclarations(match, path.resolve(path.dirname(resolved), ref[1]), visited, out);
+      }
+      continue;
+    }
+    if (node.type !== 'rule') continue;
+    if (!match(node.selector.replace(/\s+/g, ' '))) continue;
+    node.walkDecls((decl) => {
+      out[decl.prop] = decl.value.trim();
+    });
+  }
+}
+
 export function declarations(
   match: (selector: string) => boolean,
   file: string = TOKENS_FILE,
 ): Record<string, string> {
-  const root = postcss.parse(fs.readFileSync(file, 'utf8'), { from: file });
   const out: Record<string, string> = {};
-  root.walkRules((rule) => {
-    if (rule.parent?.type !== 'root') return;
-    if (!match(rule.selector.replace(/\s+/g, ' '))) return;
-    rule.walkDecls((decl) => {
-      out[decl.prop] = decl.value.trim();
-    });
-  });
+  collectDeclarations(match, file, new Set(), out);
   return out;
 }
 

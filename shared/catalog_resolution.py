@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, Mapping
 
-from shared import preview_cache, preview_streams
+from shared.media import preview_cache, preview_streams
 from shared.database import DatabaseManager, instance_db
 from shared.deezer_catalog import is_ambiguous_recording
 from shared.downloader.youtube.ytdlp import Cookies, search_cache_key

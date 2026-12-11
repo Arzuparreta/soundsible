@@ -12,10 +12,10 @@ import pytest
 from shared.api.routes import agent as agent_routes
 from shared.api.routes.setup import setup_bp
 from shared.database import DatabaseManager, instance_db
-from shared.hardening import ALL_SCOPES, SCOPE_PLAYBACK_CONTROL
+from shared.identity.hardening import ALL_SCOPES, SCOPE_PLAYBACK_CONTROL
 from tests.conftest import TEST_USER_ID
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
-from shared.setup_session import reset_sessions_for_tests
+from shared.identity.setup_session import reset_sessions_for_tests
 from shared.telemetry import init_telemetry, reset_telemetry
 
 

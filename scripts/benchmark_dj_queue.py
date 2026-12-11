@@ -51,9 +51,9 @@ def child(args):
         os.environ['OUTPUT_DIR'] = str(root / 'music')
         from shared.runtime import RuntimeConfig, configure_runtime
         configure_runtime(RuntimeConfig.default())
-        from shared.user_context import bind_user
+        from shared.identity.user_context import bind_user
         bind_user('queue-benchmark')
-        from shared.main import dj_engine as engine, music_candidates
+        from shared.main.listening import dj_engine as engine, music_candidates
         from shared.main.dj import planning, store as analysis_store
         from shared.main.routes import auto_mode  # noqa: F401  # registers the DJ routes
         from shared.main.routes.discovery_bp import discovery_bp

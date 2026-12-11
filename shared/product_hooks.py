@@ -57,3 +57,58 @@ def register_recommendation_ranker(ranker: Ranker) -> None:
 
 def rank_recommendations(rows: Iterable[dict[str, Any]], *, source: str) -> list[dict[str, Any]]:
     return _ranker(rows, source=source) if _ranker is not None else list(rows)
+
+
+# The media channel (`/api/v1/media/…`) answers a Ref by its kind. The base
+# resolves the kinds it owns; a product registers the ones it adds. A resolver
+# takes the Ref's id and returns the response, inside the request it answers.
+MediaResolver = Callable[[str], Any]
+_media_audio: dict[str, MediaResolver] = {}
+_media_artwork: dict[str, MediaResolver] = {}
+_media_image: Optional[Callable[[str], Any]] = None
+
+
+def register_media(kind: str, *, audio: Optional[MediaResolver] = None,
+                   artwork: Optional[MediaResolver] = None) -> None:
+    """Answer ``/api/v1/media/<kind>:<id>`` with ``audio`` and ``…/artwork`` with ``artwork``."""
+    if audio is not None:
+        _media_audio[kind] = audio
+    if artwork is not None:
+        _media_artwork[kind] = artwork
+
+
+def media_audio(kind: str) -> Optional[MediaResolver]:
+    return _media_audio.get(kind)
+
+
+def media_artwork(kind: str) -> Optional[MediaResolver]:
+    return _media_artwork.get(kind)
+
+
+def register_media_image(handler: Callable[[str], Any]) -> None:
+    """Draw a remote picture the engine signed (``/api/v1/media/image/…``): ``handler(url)``."""
+    global _media_image
+    _media_image = handler
+
+
+def media_image() -> Optional[Callable[[str], Any]]:
+    return _media_image
+
+
+# The sync channel (`/api/v1/sync`) answers the account's collection in one
+# document. The product that owns the collection registers how it is named
+# (``cursor()``) and built (``document(cursor)``); without one there is no
+# document to send. ``cursor()`` only reads: the events that announce a change
+# to the collection carry it (`shared/presence/realtime.py`).
+SyncCursor = Callable[[], str]
+SyncDocument = Callable[[str], dict[str, Any]]
+_sync: Optional[tuple[SyncCursor, SyncDocument]] = None
+
+
+def register_sync(*, cursor: SyncCursor, document: SyncDocument) -> None:
+    global _sync
+    _sync = (cursor, document)
+
+
+def sync_source() -> Optional[tuple[SyncCursor, SyncDocument]]:
+    return _sync

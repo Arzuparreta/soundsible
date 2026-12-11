@@ -1,7 +1,14 @@
 import { ApiError, request } from '../../lib/http';
 import { api } from '../../lib/api';
+import { servesContract } from '../../lib/contract';
 import { isPodcastTrack } from '../../lib/track';
 import type { Track } from '../../types/music';
+
+/** The files the engine lists now, read fresh: the proof a deletion went through. */
+async function listedFiles(signal: AbortSignal): Promise<Pick<Track, 'id' | 'source'>[] | undefined> {
+  if (await servesContract()) return (await api.getSync())?.files as Track[] | undefined;
+  return (await request<{ tracks: Track[] }>('/api/library', { signal, cache: 'no-store', timeoutMs: 30000 })).tracks;
+}
 
 /** Server retirement is confirmed before touching the single native program or its copy. */
 export function createNativeFileDeletion(identity: () => number, ready: () => boolean,
@@ -38,9 +45,9 @@ export function createNativeFileDeletion(identity: () => number, ready: () => bo
           if (track.item_id || !(error instanceof ApiError && error.status === 404)) throw error;
         }
         if (retired.length) {
-          const snapshot = await request<{ tracks: Track[] }>('/api/library', { signal: signal(), cache: 'no-store', timeoutMs: 30000 });
+          const files = await listedFiles(signal());
           if (!current()) return false;
-          if (!Array.isArray(snapshot.tracks) || snapshot.tracks.some(row => retired.includes(row.id) && row.source !== 'preview')) {
+          if (!Array.isArray(files) || files.some(row => retired.includes(row.id) && row.source !== 'preview')) {
             throw new Error('File retirement not confirmed');
           }
         }

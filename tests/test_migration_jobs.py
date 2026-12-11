@@ -12,16 +12,16 @@ import pytest
 
 from shared.main.routes.migration import migration_bp
 from shared.database import instance_db
-from shared.hardening import SCOPE_LIBRARY_READ
+from shared.identity.hardening import SCOPE_LIBRARY_READ
 from shared.main.migration.match import LibraryMatcher
 from shared.main.migration.models import MigrationManifest, SourcePlaylist, SourceTrack
 from shared.main.migration.parsers import ParseError, parse_upload
 from shared.main.migration.service import MigrationRunner
 from shared.main.migration.store import MigrationStore
-from shared.models import LibraryMetadata, Track
-from shared.user_context import user_context
+from shared.collection.models import LibraryMetadata, Track
+from shared.identity.user_context import user_context
 from tests.conftest import TEST_USER_ID
-from shared import user_cores
+from shared.collection import user_cores
 
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "migration"

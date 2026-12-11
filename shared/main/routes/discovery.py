@@ -3,7 +3,7 @@ read-only Deezer proxy browsers need because api.deezer.com sends no CORS.
 
 The rest of discovery lives in siblings that attach to the same blueprint —
 `discovery_feed` (the music feed), `auto_mode` (the planner and DJ engine),
-`discovery_graph` (the related-video expansion), `podcasts_directory` (Apple).
+and `podcasts_directory` (Apple).
 Importing them here is what registers their routes, so `discovery_bp` still
 carries the whole surface.
 """
@@ -16,10 +16,10 @@ import re
 import requests
 from flask import Response, jsonify, request
 
-from shared.main.podcast_regions import valid_podcast_country
-from shared.hardening import rate_limit
+from shared.main.podcasts.regions import valid_podcast_country
+from shared.identity.hardening import rate_limit
 from shared.providers import deezer
-from shared.main.discovery_intelligence import (
+from shared.main.listening.discovery_intelligence import (
     POSITIVE_LISTENING_EVENTS,
     artist_identity,
     build_music_recommendations,
@@ -34,12 +34,11 @@ from shared.main.discovery_intelligence import (
 )
 
 from .discovery_bp import discovery_bp
-from .discovery_common import _get_api, _invalidate_personalized_cache
+from shared.main.listening.discovery_common import _get_api, _invalidate_personalized_cache
 
 # Re-exported for external consumers that used to import these from discovery.py.
-from .discovery_graph import _discover_executor, _discover_inflight, warm_discover_top_seeds  # noqa: F401  # imported by shared/api/__init__.py and tests
-from .discovery_common import _DEEZER_TRACK_CACHE_TTL_SEC, _DISCOVERY_FEED_CACHE  # noqa: F401  # imported by tests
-from .discovery_feed import (  # noqa: F401  # imported by tests
+from shared.main.listening.discovery_common import _DEEZER_TRACK_CACHE_TTL_SEC, _DISCOVERY_FEED_CACHE  # noqa: F401  # imported by tests
+from shared.main.listening.discovery_feed import (  # noqa: F401  # imported by tests
     _build_discovery_feed_body,
     _build_music_feed,
     _cached_related_feed_candidates,
@@ -49,10 +48,9 @@ from .discovery_feed import (  # noqa: F401  # imported by tests
 )
 
 # DJ engine symbols that used to be in discovery.py's namespace.
-from shared.main.dj_engine import cached_analysis, request_analysis  # noqa: F401  # imported by tests
+from shared.main.listening.dj_engine import cached_analysis, request_analysis  # noqa: F401  # imported by tests
 
 # Imported for their side effect: each attaches its routes to `discovery_bp`.
-from . import discovery_graph as _discovery_graph  # noqa: F401,E402
 from . import discovery_feed as _discovery_feed  # noqa: F401,E402
 from . import auto_mode as _auto_mode  # noqa: F401,E402
 from . import podcasts_directory as _podcasts_directory  # noqa: F401,E402
@@ -114,7 +112,7 @@ def discovery_events_post():
     recorded = emit_discovery_event(event, payload)
     if recorded:
         try:
-            from .discovery_feed import notify_discovery_signal
+            from shared.main.listening.discovery_feed import notify_discovery_signal
 
             notify_discovery_signal(always_refresh=False)
         except Exception:

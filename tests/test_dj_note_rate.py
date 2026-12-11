@@ -13,7 +13,7 @@ import pytest
 from shared.main.dj import analysis as dj_analysis
 from shared.main.dj import features as dj_features
 from shared.main.dj import store as dj_store
-from shared.main import dj_engine
+from shared.main.listening import dj_engine
 
 RATE = 11025
 # Hall reverberation: RT60 2 s, reverberant level 6 dB under the direct sound.
@@ -275,7 +275,7 @@ def test_the_meter_does_not_change_the_decoded_samples(tmp_path):
     _write_stereo(tmp_path / "chirp.wav", 0.3 * np.sin(2 * np.pi * (200 * t + 300 * t * t)), rate=44100)
     import subprocess
 
-    from shared.ffmpeg_runtime import ffmpeg_executable
+    from shared.media.ffmpeg_runtime import ffmpeg_executable
 
     plain = subprocess.run(
         [ffmpeg_executable(), "-v", "error", "-i", str(tmp_path / "chirp.wav"), "-vn", "-ac", "1", "-ar", str(RATE),

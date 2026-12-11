@@ -1,0 +1,68 @@
+import SoundsibleContract
+
+public extension CarItem {
+    var radioRef: Ref? {
+        guard kind != "podcast_episode" else { return nil }
+        if id.hasPrefix("catalog_track:") { return id }
+        if let streamURL, streamURL.hasPrefix(MediaAccess.prefix + "item:") {
+            return String(streamURL.dropFirst(MediaAccess.prefix.count))
+        }
+        if let itemID { return "item:\(itemID)" }
+        if let trackID, kind == "track" { return "item:\(trackID)" }
+        return nil
+    }
+}
+
+public extension Card {
+    /// Convert a Page card to the native player's input, preserving collection identity.
+    var playbackItem: CarItem? {
+        guard let playable else { return nil }
+        let isPodcast = episode != nil || playable.ref.hasPrefix("episode:")
+        // Early Pages used a bare collection ID for addressable items.
+        let legacyItemID = playable.ref.hasPrefix("item:") && !playable.ref.hasPrefix("item:~")
+            ? String(playable.ref.dropFirst("item:".count)) : nil
+        let duration = playable.duration.flatMap { Int(exactly: $0.rounded(.towardZero)) }
+        return CarItem(
+            id: playable.ref,
+            kind: isPodcast ? "podcast_episode" : "playable",
+            itemID: playable.itemId ?? catalog?.itemId ?? legacyItemID,
+            title: title,
+            subtitle: subtitle ?? "",
+            artist: subtitle ?? "",
+            durationSec: duration,
+            artworkURL: artwork,
+            streamURL: playable.media,
+            isPlayable: true
+        )
+    }
+}
+
+public extension ListeningPlanItem {
+    var playbackItem: CarItem? {
+        guard let playable else { return nil }
+        let card = Card(
+            ref: playable.ref, title: title, subtitle: artist,
+            artwork: "\(MediaAccess.prefix)\(playable.ref)/artwork",
+            playable: playable, actions: [.play]
+        )
+        return card.playbackItem
+    }
+}
+
+public extension Page {
+    func appending(_ next: Page) -> Page {
+        guard ref == next.ref, kind == next.kind else { return self }
+        var merged = self
+        merged.cursor = next.cursor == cursor ? nil : next.cursor
+        merged.partial = partial || next.partial
+        for section in next.sections {
+            if let index = merged.sections.firstIndex(where: { $0.id == section.id }) {
+                let seen = Set(merged.sections[index].cards.map(\.ref))
+                merged.sections[index].cards += section.cards.filter { !seen.contains($0.ref) }
+            } else {
+                merged.sections.append(section)
+            }
+        }
+        return merged
+    }
+}

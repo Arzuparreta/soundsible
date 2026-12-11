@@ -5,8 +5,8 @@ lifetime. `shared/api/routes/playback.py` had already hit that and bounded its
 own copy; these tests pin the behaviour on the shared one.
 """
 
-import shared.hardening as hardening
-from shared.hardening import _WindowRateLimiter
+import shared.identity.hardening as hardening
+from shared.identity.hardening import _WindowRateLimiter
 
 
 def test_allows_up_to_the_limit_then_refuses():

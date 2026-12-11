@@ -5,7 +5,7 @@ import sqlite3
 import pytest
 from flask import Flask
 from shared.api.routes.playback import playback_bp
-from shared.playback_trace import save_batch, validate_batch
+from shared.presence.playback_trace import save_batch, validate_batch
 from shared.telemetry import user_telemetry_dir
 from tests.conftest import TEST_USER_ID
 from tests.test_migration_routes import _make_runtime, _agent_play
@@ -80,7 +80,7 @@ def test_ios_output_timing_survives_storage_and_operator_report(tmp_path):
 
 
 def test_retention_and_size_budget(tmp_path, monkeypatch):
-    import shared.playback_trace as trace
+    import shared.presence.playback_trace as trace
     monkeypatch.setattr(trace, 'MAX_BYTES', 700)
     for index in range(1, 10):
         b = sample()
@@ -127,7 +127,7 @@ def test_storage_failure_is_not_acknowledged(tmp_path, monkeypatch):
     headers = {'Authorization': f'Bearer {_agent_play(instance_db())}'}
     def fail(*args):
         raise OSError('full disk')
-    monkeypatch.setattr('shared.playback_trace.save_batch', fail)
+    monkeypatch.setattr('shared.presence.playback_trace.save_batch', fail)
     assert app.test_client().post('/api/playback/trace', json=sample(), headers=headers).status_code == 503
 
 

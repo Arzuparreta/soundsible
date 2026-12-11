@@ -7,9 +7,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 from flask import Flask
 
+import shared.api  # noqa: F401  # the application first: it mounts the route module imported below
 import shared.main.routes.podcasts as podcasts
-from shared.models import LibraryMetadata
-from shared.main.podcast_rss import FeedCheck, FeedPage
+from shared.main.podcasts import episodes as podcast_episodes
+from shared.main.podcasts import subscriptions
+from shared.collection.models import LibraryMetadata
+from shared.main.podcasts.rss import FeedCheck, FeedPage
 
 FEED = b"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
@@ -29,9 +32,9 @@ FEED = b"""<?xml version="1.0" encoding="UTF-8"?>
 
 @pytest.fixture(autouse=True)
 def _nothing_looked_at_yet():
-    podcasts._checked.clear()
+    subscriptions.checked.clear()
     yield
-    podcasts._checked.clear()
+    subscriptions.checked.clear()
 
 
 @pytest.fixture()
@@ -42,7 +45,7 @@ def client():
 
 
 def test_browse_returns_the_show_with_its_episodes(client):
-    with patch.object(podcasts, "fetch_feed_body", return_value=FeedPage(FEED, None)) as fetch:
+    with patch.object(podcast_episodes, "fetch_feed_body", return_value=FeedPage(FEED, None)) as fetch:
         resp = client.get("/api/podcasts/episodes-by-url?rss_url=https://example.com/rss")
     assert resp.status_code == 200
     body = resp.get_json()
@@ -56,7 +59,7 @@ def test_browse_returns_the_show_with_its_episodes(client):
 def test_browse_reads_a_long_feed_a_page_at_a_time(client):
     # #250: the page offers the rest of a feed too long to read at once, and
     # hands back where it left off to get it.
-    with patch.object(podcasts, "fetch_feed_body", return_value=FeedPage(FEED, 1292)) as fetch:
+    with patch.object(podcast_episodes, "fetch_feed_body", return_value=FeedPage(FEED, 1292)) as fetch:
         first = client.get("/api/podcasts/episodes-by-url?rss_url=https://example.com/rss").get_json()
         client.get(f"/api/podcasts/episodes-by-url?rss_url=https://example.com/rss&after={first['next']}")
         client.get("/api/podcasts/episodes-by-url?rss_url=https://example.com/rss&after=-3")
@@ -69,14 +72,14 @@ def test_browse_reads_a_long_feed_a_page_at_a_time(client):
 
 
 def test_browse_refuses_a_private_feed_url_without_fetching_it(client):
-    with patch.object(podcasts, "fetch_feed_body") as fetch:
+    with patch.object(podcast_episodes, "fetch_feed_body") as fetch:
         resp = client.get("/api/podcasts/episodes-by-url?rss_url=http://127.0.0.1/feed")
     assert resp.status_code == 400
     fetch.assert_not_called()
 
 
 def test_browse_reports_an_unreachable_feed(client):
-    with patch.object(podcasts, "fetch_feed_body", side_effect=OSError("timed out")):
+    with patch.object(podcast_episodes, "fetch_feed_body", side_effect=OSError("timed out")):
         resp = client.get("/api/podcasts/episodes-by-url?rss_url=https://example.com/rss")
     assert resp.status_code == 502
 
@@ -88,11 +91,21 @@ def _podcast_library(metadata):
     return api, lib
 
 
+def _following(api, check):
+    """Subscribing goes through `shared.main.podcasts.subscriptions`, against this library and feed."""
+    from contextlib import ExitStack
+
+    stack = ExitStack()
+    stack.enter_context(patch("shared.collection.user_cores.ensure_library_metadata", api["ensure_library_metadata"]))
+    stack.enter_context(patch("shared.presence.realtime.emit_to_user", api["emit_to_user"]))
+    stack.enter_context(patch("shared.identity.hardening.get_request_auth_context", return_value={"kind": "owner"}))
+    stack.enter_context(patch("shared.main.podcasts.subscriptions.check_feed", return_value=check))
+    return stack
+
+
 def test_subscribing_records_what_the_feed_says_about_the_show(client):
     api, lib = _podcast_library(LibraryMetadata(version=1, tracks=[], playlists={}, settings={}))
-    with patch.object(podcasts, "_get_api", return_value=api), \
-            patch("shared.hardening.get_request_auth_context", return_value={"kind": "owner"}), \
-            patch.object(podcasts, "check_feed", return_value=FeedCheck(FeedPage(FEED, None), {"etag": '"v1"'})):
+    with _following(api, FeedCheck(FeedPage(FEED, None), {"etag": '"v1"'})):
         resp = client.post("/api/podcasts/subscribe", json={"rss_url": "https://example.com/rss"})
     assert resp.status_code == 200
     sub = resp.get_json()["subscription"]
@@ -108,19 +121,15 @@ def test_subscribing_records_what_the_feed_says_about_the_show(client):
 def test_subscribing_keeps_the_feeds_artwork_over_a_directory_thumbnail(client):
     api, _ = _podcast_library(LibraryMetadata(version=1, tracks=[], playlists={}, settings={}))
     thumbnail = "https://is1-ssl.mzstatic.com/image/thumb/x.jpg/100x100bb.png"
-    with patch.object(podcasts, "_get_api", return_value=api), \
-            patch("shared.hardening.get_request_auth_context", return_value={"kind": "owner"}), \
-            patch.object(podcasts, "check_feed", return_value=FeedCheck(FeedPage(FEED, None), {})):
+    with _following(api, FeedCheck(FeedPage(FEED, None), {})):
         sub = client.post("/api/podcasts/subscribe", json={
             "rss_url": "https://example.com/rss", "image_url": thumbnail}).get_json()["subscription"]
         bare = client.post("/api/podcasts/subscribe", json={
             "rss_url": "https://example.com/bare", "image_url": thumbnail}).get_json()["subscription"]
     assert sub["image_url"] == "https://cdn.example.com/show.jpg"
     assert bare["image_url"] == "https://cdn.example.com/show.jpg"
-    with patch.object(podcasts, "_get_api", return_value=api), \
-            patch("shared.hardening.get_request_auth_context", return_value={"kind": "owner"}), \
-            patch.object(podcasts, "check_feed", return_value=FeedCheck(
-                FeedPage(FEED.replace(b'<itunes:image href="https://cdn.example.com/show.jpg" />', b""), None), {})):
+    with _following(api, FeedCheck(
+            FeedPage(FEED.replace(b'<itunes:image href="https://cdn.example.com/show.jpg" />', b""), None), {})):
         artless = client.post("/api/podcasts/subscribe", json={
             "rss_url": "https://example.com/artless", "image_url": thumbnail}).get_json()["subscription"]
     # A feed without artwork leaves the directory's as the only one there is.
@@ -137,8 +146,8 @@ def test_a_followed_show_remembers_where_its_feed_goes_on(client):
     # rest the fresh one did.
     metadata = LibraryMetadata(version=1, tracks=[], playlists={}, settings={})
     api, lib = _followed(metadata)
-    with patch.object(podcasts, "_get_api", return_value=api), \
-            patch.object(podcasts, "check_feed", return_value=FeedCheck(FeedPage(FEED, 1292), {})) as fetch:
+    with patch.object(podcast_episodes, "_get_api", return_value=api), \
+            patch.object(podcast_episodes, "check_feed", return_value=FeedCheck(FeedPage(FEED, 1292), {})) as fetch:
         fresh = client.get("/api/podcasts/feeds/feed/episodes").get_json()
         cached = client.get("/api/podcasts/feeds/feed/episodes?cached=1").get_json()
     fetch.assert_called_once_with("https://example.com/rss", None)
@@ -159,8 +168,8 @@ def test_a_followed_show_offers_what_its_cache_leaves_out(client):
     feed = FEED.replace(b"</channel>", items.encode() + b"</channel>")
     metadata = LibraryMetadata(version=1, tracks=[], playlists={}, settings={})
     api, _ = _followed(metadata)
-    with patch.object(podcasts, "_get_api", return_value=api), \
-            patch.object(podcasts, "check_feed", return_value=FeedCheck(FeedPage(feed, None), {})):
+    with patch.object(podcast_episodes, "_get_api", return_value=api), \
+            patch.object(podcast_episodes, "check_feed", return_value=FeedCheck(FeedPage(feed, None), {})):
         fresh = client.get("/api/podcasts/feeds/feed/episodes").get_json()
         cached = client.get("/api/podcasts/feeds/feed/episodes?cached=1").get_json()
     assert (len(fresh["episodes"]), fresh["next"]) == (503, None)
@@ -179,14 +188,14 @@ def _kept_show(metadata, feed=FEED, validators=None):
     """A followed show whose feed was read before the engine started, so the
     next open is the first look at it since."""
     looked = FeedCheck(FeedPage(feed, None), validators or {})
-    show, episodes = podcasts.parse_feed(feed, "https://example.com/rss")
-    metadata.podcast_episode_cache["feed"] = podcasts._cached_episodes(episodes, None, looked, show["image_url"])
+    show, episodes = podcast_episodes.parse_feed(feed, "https://example.com/rss")
+    metadata.podcast_episode_cache["feed"] = subscriptions.cached_episodes(episodes, None, looked, show["image_url"])
     return _followed(metadata)
 
 
 def _open(client, api, looked=None, query="", error=None):
-    with patch.object(podcasts, "_get_api", return_value=api), \
-            patch.object(podcasts, "check_feed", return_value=looked, side_effect=error) as check:
+    with patch.object(podcast_episodes, "_get_api", return_value=api), \
+            patch.object(podcast_episodes, "check_feed", return_value=looked, side_effect=error) as check:
         resp = client.get(f"/api/podcasts/feeds/feed/episodes{query}")
     return resp, check
 
@@ -234,7 +243,7 @@ def test_a_feed_that_has_not_changed_costs_no_parse_and_no_write(client):
     metadata = LibraryMetadata(version=1, tracks=[], playlists={}, settings={})
     api, lib = _kept_show(metadata, validators={"etag": '"v1"'})
     kept = dict(metadata.podcast_episode_cache["feed"])
-    with patch.object(podcasts, "parse_feed") as parse:
+    with patch.object(podcast_episodes, "parse_feed") as parse:
         resp, _ = _open(client, api, FeedCheck(None, {"etag": '"v1"'}))
     parse.assert_not_called()
     lib.require_saved.assert_not_called()
@@ -246,7 +255,7 @@ def test_a_feed_that_has_not_changed_costs_no_parse_and_no_write(client):
 def test_a_feed_without_validators_that_sends_the_same_page_is_not_parsed_again(client):
     metadata = LibraryMetadata(version=1, tracks=[], playlists={}, settings={})
     api, lib = _kept_show(metadata)
-    with patch.object(podcasts, "parse_feed") as parse:
+    with patch.object(podcast_episodes, "parse_feed") as parse:
         resp, _ = _open(client, api, FeedCheck(FeedPage(FEED, None), {}))
     parse.assert_not_called()
     lib.require_saved.assert_not_called()
@@ -259,7 +268,7 @@ def test_a_show_reopened_within_the_minute_is_not_looked_at_again(client):
     _open(client, api, FeedCheck(None, {}))
     _, again = _open(client, api, FeedCheck(None, {}))
     again.assert_not_called()
-    podcasts._checked["feed"] -= podcasts._RECHECK_SEC
+    subscriptions.checked["feed"] -= podcast_episodes._RECHECK_SEC
     _, later = _open(client, api, FeedCheck(None, {}))
     later.assert_called_once()
 
@@ -309,7 +318,7 @@ def test_a_show_followed_with_a_thumbnail_takes_the_feeds_artwork_on_its_next_re
     api["emit_to_user"].assert_called_once_with("library_updated")
     lib.require_saved.assert_called_once()
     # From then on an unchanged feed is an unchanged feed again.
-    podcasts._checked.clear()
+    subscriptions.checked.clear()
     _, again = _open(client, api, FeedCheck(None, {"etag": '"v1"'}))
     again.assert_called_once_with("https://example.com/rss", {"etag": '"v1"'})
     api["emit_to_user"].assert_called_once()
@@ -387,8 +396,8 @@ def _image_response(status=200, kind="image/jpeg", body=SMALL_JPEG, headers=None
 
 @pytest.fixture()
 def artwork_cache(tmp_path):
-    from shared.main import podcast_artwork
-    from shared.artwork_variants import VariantCache
+    from shared.main.podcasts import artwork as podcast_artwork
+    from shared.media.artwork_variants import VariantCache
 
     cache = VariantCache(tmp_path / "cache", tmp_path / "data")
     podcast_artwork._failures.clear()
@@ -398,7 +407,7 @@ def artwork_cache(tmp_path):
 
 
 def _publisher(*responses):
-    from shared.main import podcast_artwork
+    from shared.main.podcasts import artwork as podcast_artwork
 
     return patch.object(podcast_artwork.requests, "get", side_effect=list(responses))
 
@@ -494,7 +503,7 @@ def test_artwork_that_could_not_be_reached_is_tried_again(client, artwork_cache)
 def test_artwork_is_drawn_again_once_it_is_old(client, artwork_cache):
     import os
 
-    from shared.main import podcast_artwork
+    from shared.main.podcasts import artwork as podcast_artwork
 
     with _publisher(_image_response(body=_jpeg(40, 40))):
         client.get("/api/podcasts/artwork?url=https://cdn.example.com/a.jpg&size=160")

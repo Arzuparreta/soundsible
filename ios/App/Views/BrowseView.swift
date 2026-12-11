@@ -1,10 +1,8 @@
-import SoundsibleKit
+import SoundsibleCore
+import SoundsibleDesign
 import SwiftUI
 
-/// One screen for every node of the car tree.
-///
-/// The engine returns the same shape for the root, a playlist and a podcast, so
-/// one view renders all of them and navigation is just another item id.
+/// One collection screen, projected locally from the account's Sync document.
 struct BrowseView: View {
     let itemID: String?
     let title: String
@@ -22,13 +20,24 @@ struct BrowseView: View {
 
     var body: some View {
         List {
-            if let failure, items.isEmpty {
+            if model.stationSession?.requiresUpdate == true {
+                Label {
+                    switch model.stationSession {
+                    case .updateApp:
+                        Text("Update the Soundsible app to connect to this station.")
+                    default:
+                        Text("Update Soundsible on the server to connect from this app.")
+                    }
+                } icon: {
+                    Image(systemName: "arrow.trianglehead.clockwise")
+                }
+            } else if let failure = failure ?? model.stationFailure, items.isEmpty {
                 ContentUnavailableView(
                     "Could not reach your Soundsible",
                     systemImage: "wifi.exclamationmark",
                     description: Text(failure)
                 )
-            } else if let failure {
+            } else if let failure = failure ?? model.stationFailure {
                 // The saved copy is on screen; say it is one, and why.
                 Label {
                     Text("Showing the last saved copy. \(failure)")
@@ -71,6 +80,9 @@ struct BrowseView: View {
                         }
                         Button(role: .destructive) {
                             offline.unpin(collectionID: itemID ?? "")
+                            if model.useLegacyBrowseCache, itemID?.hasPrefix("playlist:") == true {
+                                offline.unpin(collectionID: SyncCollection.legacyPlaylistID(name: title))
+                            }
                         } label: {
                             Label("Remove downloads", systemImage: "trash")
                         }
@@ -81,15 +93,19 @@ struct BrowseView: View {
             }
         }
         .overlay {
-            if isLoading, items.isEmpty, failure == nil {
+            if model.stationSession?.requiresUpdate == true {
+                EmptyView()
+            } else if isLoading, items.isEmpty, failure == nil, model.stationFailure == nil {
                 ProgressView()
-            } else if !isLoading, items.isEmpty, failure == nil {
+            } else if !isLoading, items.isEmpty, failure == nil, model.stationFailure == nil {
                 emptyState
             }
         }
-        .refreshable { await load() }
-        .task(id: itemID) { await load() }
-        .reservesMiniPlayerSpace()
+        .refreshable {
+            await model.refreshSession()
+            await load()
+        }
+        .task(id: model.stationSession) { await load() }
     }
 
     /// A node with nothing in it says so, instead of a blank screen that reads
@@ -119,45 +135,66 @@ struct BrowseView: View {
             NavigationLink {
                 BrowseView(itemID: item.id, title: item.title)
             } label: {
-                CarItemRow(item: item, isDownloaded: false)
+                MediaRow(title: item.title, subtitle: item.subtitle, duration: item.durationSec)
             }
         } else {
             Button {
-                player.play(items: items, startingAt: index, from: resumePosition(for: item))
+                Task {
+                    if itemID == "radio" {
+                        do { try await player.startRadio(from: item) }
+                        catch { failure = error.localizedDescription }
+                    } else {
+                        do {
+                            try await player.playCollection(items, startingAt: index, from: resumePosition(for: item))
+                        } catch { failure = error.localizedDescription }
+                    }
+                }
             } label: {
-                CarItemRow(
-                    item: item,
+                MediaRow(
+                    title: item.title,
+                    subtitle: item.subtitle,
+                    duration: item.durationSec,
                     isDownloaded: offline.isAvailableOffline(item)
                 )
             }
             .buttonStyle(.plain)
-            .disabled(!item.isPlayable)
+            .disabled(!item.isPlayable || (itemID == "radio" && !model.capabilities.contains(.radio)))
         }
     }
 
     private func load() async {
+        guard case let .paired(connection) = model.phase else { return }
+        let owner = model.cacheOwner(for: connection)
+        let recentCache = model.recentBrowseCache(for: owner)
         failure = nil
         isLoading = true
         defer { isLoading = false }
         // The saved copy goes up at once, so the screen is usable before the
         // engine answers — and when it never does, which is the only way to
         // reach downloaded music without a connection.
-        if items.isEmpty, let saved = model.browseCache.load(itemID) {
-            items = saved.items
-            resumeState = saved.playbackState
-        }
-        do {
-            // `Optional.map` cannot carry an `await`, so the branch is explicit.
-            let response: CarItemsResponse
-            if let itemID {
-                response = try await model.client.items(itemID)
-            } else {
-                response = try await model.client.home()
+        if items.isEmpty {
+            if itemID != "recently-played", let cached = await model.collectionCache.cached(owner: owner) {
+                guard !Task.isCancelled, model.phase == .paired(connection) else { return }
+                if model.useLegacyBrowseCache { offline.migratePins(cached.playlistPinAliases) }
+                items = cached.items(for: itemID).items
+            } else if let saved = recentCache.load(itemID) ?? (model.useLegacyBrowseCache ? model.browseCache.load(itemID) : nil) {
+                guard !Task.isCancelled, model.phase == .paired(connection) else { return }
+                items = saved.items
+                resumeState = saved.playbackState
             }
+        }
+        guard case .compatible = model.stationSession, model.phase == .paired(connection) else { return }
+        do {
+            let collection = try await model.collectionCache.refresh(using: connection, owner: owner)
+            let resume = itemID == "recently-played" ? try await model.client.recentPlayback(using: connection) : nil
+            let response = collection.items(for: itemID, resume: resume)
+            guard !Task.isCancelled, model.phase == .paired(connection) else { return }
+            if model.useLegacyBrowseCache { offline.migratePins(collection.playlistPinAliases) }
             items = response.items
             resumeState = response.playbackState
-            model.browseCache.save(response, for: itemID)
+            if itemID == "recently-played" { recentCache.save(response, for: itemID) }
         } catch {
+            guard !Task.isCancelled else { return }
             failure = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             Log.network.error("Browsing \(itemID ?? "home", privacy: .public) failed: \(failure ?? "", privacy: .public)")
         }
@@ -183,47 +220,5 @@ struct BrowseView: View {
             items: playableItems,
             connection: connection
         )
-    }
-}
-
-struct CarItemRow: View {
-    let item: CarItem
-    let isDownloaded: Bool
-
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.title)
-                    .lineLimit(1)
-                if !item.subtitle.isEmpty {
-                    Text(item.subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: 0)
-            if isDownloaded {
-                Image(systemName: "arrow.down.circle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Available offline")
-            }
-            if let duration = item.durationSec {
-                Text(Self.clock(duration))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 2)
-        // A plain-style button only answers taps on what it draws; without a
-        // shape the gap between the title and the duration was dead.
-        .contentShape(Rectangle())
-    }
-
-    static func clock(_ seconds: Int) -> String {
-        let minutes = seconds / 60
-        let remainder = seconds % 60
-        return String(format: "%d:%02d", minutes, remainder)
     }
 }

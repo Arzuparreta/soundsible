@@ -4,10 +4,8 @@
 
 Soundsible has three car-facing layers in its implementation and plans:
 
-> The native iOS app has never been installed or run on a device. Its car
-> behaviour is theoretical. IPA builds and code tests do not validate native
-> playback or car controls; the web Media Session implementation is a separate
-> path.
+> The native iOS app has run on an iPhone. The native car controls still need
+> a physical CarPlay run.
 
 1. **Phone native player surfaces**: Bluetooth, USB, lock screen, and car media screens that mirror the phone's Now Playing state.
 2. **Native companion apps**: iOS first, Android later.
@@ -74,24 +72,21 @@ Root collections:
 
 Playlist IDs are encoded as `playlist:<url-encoded-name>`.
 
-## iOS Companion — code only, never run on a device
+## Native iOS companion
 
 The native iOS client lives in [`ios/`](../ios) and is documented in
-[IOS.md](IOS.md). Its code is intended to implement the following; none has
-been validated on a device:
+[IOS.md](IOS.md).
 
 - Pairs through the existing flow and keeps the paired-device token in the Keychain.
-- Browses `/api/car/home` and `/api/car/items/<item_id>`.
-- Plays `stream_url` through `AVPlayer`, with background audio enabled.
+- Browses content through Pages and the account's collection through Sync.
+- Plays station Media URLs through `AVPlayer`, with background audio enabled.
 - Publishes `MPNowPlayingInfoCenter` and handles `MPRemoteCommandCenter`.
 - Registers as `device_type: "ios"` and publishes state to `/api/playback/state`.
 
 Two things the original sketch did not say, and both matter:
 
-**`AVPlayer` cannot carry an `Authorization` header** through any public API. The
-app routes authenticated streams through an `AVAssetResourceLoaderDelegate` on a
-custom scheme, which forwards byte ranges to `URLSession` where headers are
-ordinary. The private `AVURLAssetHTTPHeaderFieldsKey` is not used.
+`AVPlayer` opens a stable Media URL with the paired device's read-only media
+key. The engine resolves audio and serves byte ranges when the player opens it.
 
 **Now Playing is not a formality.** A head unit's progress bar only moves if
 `MPNowPlayingInfoPropertyElapsedPlaybackTime` and

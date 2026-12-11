@@ -3,9 +3,9 @@ import json
 
 import pytest
 
-from shared.main import saved_entities as store
-from shared.library_lifecycle import LibraryPersistenceError
-from shared.user_context import user_context, user_config_dir
+from shared.main.collection import saved_entities as store
+from shared.collection.library_lifecycle import LibraryPersistenceError
+from shared.identity.user_context import user_context, user_config_dir
 
 
 def album(identity='42', name='Greatest Hits'):
@@ -89,15 +89,15 @@ def test_api_persists_before_notifying_and_rejects_invalid_data(isolated_runtime
     from flask import Flask
     from shared.main.routes.library import library_bp
     from shared.api.errors import register_error_handlers
-    import shared.realtime
-    import shared.hardening
+    import shared.presence.realtime
+    import shared.identity.hardening
 
     app = Flask(__name__)
     app.register_blueprint(library_bp)
     register_error_handlers(app)
-    monkeypatch.setattr(shared.hardening, 'get_request_auth_context', lambda **kw: {'kind': 'owner'})
+    monkeypatch.setattr(shared.identity.hardening, 'get_request_auth_context', lambda **kw: {'kind': 'owner'})
     events = []
-    monkeypatch.setattr(shared.realtime, 'emit_to_user', lambda event: events.append((event, store.get_entries())))
+    monkeypatch.setattr(shared.presence.realtime, 'emit_to_user', lambda event: events.append((event, store.get_entries())))
     client = app.test_client()
     endpoint = '/api/library/saved-entities'
     assert client.get(endpoint).json == {'entities': []}
@@ -111,7 +111,7 @@ def test_api_persists_before_notifying_and_rejects_invalid_data(isolated_runtime
     assert client.put(endpoint, json={'entry': album(), 'saved': False}).status_code == 503
     assert len(events) == 1
     assert len(client.get(endpoint).json['entities']) == 1
-    monkeypatch.setattr(shared.hardening, 'get_request_auth_context', lambda **kw: {'kind': 'agent', 'scopes': []})
+    monkeypatch.setattr(shared.identity.hardening, 'get_request_auth_context', lambda **kw: {'kind': 'agent', 'scopes': []})
     assert client.put(endpoint, json={'entry': album(), 'saved': False}).status_code == 403
 
 

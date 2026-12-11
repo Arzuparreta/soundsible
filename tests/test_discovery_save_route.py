@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-import shared.main.music_candidates as _music_candidates
+import shared.main.listening.music_candidates as _music_candidates
 import shared.main.dj.planning as _dj_planning
 import importlib
 import importlib.util
@@ -27,7 +27,7 @@ def _load_module(name: str, rel_path: str):
     spec.loader.exec_module(mod)
     return mod
 
-_dq = _load_module("download_queue_under_test", "shared/download_queue.py")
+_dq = _load_module("download_queue_under_test", "shared/acquisition/download_queue.py")
 parse_intake_item = _dq.parse_intake_item
 
 # Imported normally: the route modules no longer drag `shared.api` in at import
@@ -37,7 +37,7 @@ import shared.main.routes.discovery as _disc_routes
 import shared.main.routes.auto_mode as _auto_mode
 from shared import deezer_catalog
 from shared.main.dj.contracts import analysis_summary
-import shared.main.routes.discovery_feed as _disc_feed
+import shared.main.listening.discovery_feed as _disc_feed
 discovery_bp = _disc_routes.discovery_bp
 
 import json
@@ -78,7 +78,7 @@ def _fake_parse_intake(item: dict):
     }, None
 from shared.database import instance_db
 from shared.providers import deezer
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 from shared.telemetry import init_telemetry, reset_telemetry
 from test_dj_sections import measured as _measured_grid
@@ -93,7 +93,7 @@ def _pulsed(features):
 def isolated_request_budgets():
     # Every test creates its own runtime, but HTTP budgets live in process
     # memory. The compatibility matrix must not spend later tests' budgets.
-    from shared.hardening import _reset_rate_limits_for_tests
+    from shared.identity.hardening import _reset_rate_limits_for_tests
 
     _reset_rate_limits_for_tests()
     yield
@@ -104,7 +104,7 @@ def isolated_request_budgets():
 def no_speculative_network(monkeypatch):
     # Route tests isolate providers. Acquisition itself has integration coverage
     # in test_dj_pool; no daemon may outlive this test's disposable runtime.
-    monkeypatch.setattr("shared.preview_cache.request_prefetch", lambda *a, **kw: [])
+    monkeypatch.setattr("shared.media.preview_cache.request_prefetch", lambda *a, **kw: [])
 
 
 # ─── Fixtures ────────────────────────────────────────────────────────────────
@@ -458,7 +458,7 @@ def test_music_plan_returns_server_ordered_playable_radio_items(tmp_path):
     with (
         patch.object(_music_candidates, "engine_api", return_value=mock_api),
         patch.object(
-            _auto_mode,
+            _disc_feed,
             "_build_discovery_feed_body",
             side_effect=RuntimeError("discovery unavailable"),
         ),
@@ -593,7 +593,7 @@ def test_music_feed_uses_taste_artist_before_generic_external(tmp_path):
         "Related Cut 2",
     ]
 
-    from shared.main.discovery_intelligence import compose_discovery_feed
+    from shared.main.listening.discovery_intelligence import compose_discovery_feed
 
     composed = compose_discovery_feed(body, max_sections=6, section_size=10)
     composed_more_like = next(s for s in composed["sections"] if s["id"] == "because_you_listen_taste_artist")
@@ -1228,7 +1228,7 @@ def test_discovery_feed_ranks_server_sections_and_reuses_fresh_cache(tmp_path):
 
 def test_discovery_feed_refresh_rotates_seeds_and_emits_ready_after_clearing_inflight(tmp_path):
     from concurrent.futures import Future
-    from shared.main.discovery_seeds import clear_recent_seeds
+    from shared.main.listening.discovery_seeds import clear_recent_seeds
 
     _make_runtime(tmp_path)
     _disc_routes._DISCOVERY_FEED_CACHE.clear()
@@ -1270,7 +1270,7 @@ def test_discovery_feed_refresh_rotates_seeds_and_emits_ready_after_clearing_inf
     try:
         with patch.object(_disc_feed, "_get_api", return_value=api), \
              patch.object(_disc_feed.deezer, "get", side_effect=fake_deezer_json), \
-             patch("shared.main.discovery_browse.build_browse_sections", return_value={"browse_sections": [], "browse_error": False}), \
+             patch("shared.main.listening.discovery_browse.build_browse_sections", return_value={"browse_sections": [], "browse_error": False}), \
              patch.object(_disc_feed, "_DISCOVERY_FEED_EXECUTOR", _SyncExecutor()):
             client = _make_app().test_client()
             first = client.get("/api/discovery/music/feed?limit=6")
@@ -1586,7 +1586,7 @@ def test_dj_plan_v6_reorders_decoded_audio_and_returns_chained_plans(tmp_path):
     """Known WAVs -> FFmpeg -> real SQLite cache -> HTTP, without a provider."""
     import wave
     from docs.internal.dj.key_probe import cadence
-    from shared.main.dj_engine import analyse_audio, analysis_identity, plan_transition
+    from shared.main.listening.dj_engine import analyse_audio, analysis_identity, plan_transition
 
     _make_runtime(tmp_path)
     api = _mock_api()
@@ -1752,7 +1752,7 @@ def test_generated_plan_keeps_resolution_provenance_on_the_wire(tmp_path):
     with (
         patch.object(_music_candidates, "engine_api", return_value=api),
         patch("shared.catalog_resolution.resolve_candidates", return_value=(best, [best])),
-        patch.object(_auto_mode, "_build_discovery_feed_body", return_value={"items": []}),
+        patch.object(_disc_feed, "_build_discovery_feed_body", return_value={"items": []}),
     ):
         response = _make_app().test_client().post("/api/discovery/music/plan", json={
             "intent": "autoplay", "seed": {"youtube_id": seed, "title": "Seed", "artist": "Listener"},
@@ -2063,8 +2063,8 @@ def test_measured_audio_sections_reach_route_and_refinement_without_client_repla
     """Synthetic AAC -> real analysis/cache -> the common web/Android HTTP plan."""
     outro, long, phase = case == "outro", case == "long", case == "phase"
     import subprocess
-    from shared.main import dj_engine
-    from shared.ffmpeg_runtime import ffmpeg_executable
+    from shared.main.listening import dj_engine
+    from shared.media.ffmpeg_runtime import ffmpeg_executable
     from test_dj_sections import section_song
 
     _make_runtime(tmp_path)
@@ -2644,9 +2644,9 @@ def test_committed_preview_is_analysed_before_refinement_and_serving_ranges_keep
     """Real AAC -> cache commit -> analyser -> SQLite -> HTTP measured plan."""
     import os
     import subprocess
-    from shared import preview_cache
-    from shared.main import dj_engine
-    from shared.ffmpeg_runtime import ffmpeg_executable
+    from shared.media import preview_cache
+    from shared.main.listening import dj_engine
+    from shared.media.ffmpeg_runtime import ffmpeg_executable
 
     runtime = _make_runtime(tmp_path)
     api = _mock_api()
@@ -2682,7 +2682,7 @@ def test_committed_preview_is_analysed_before_refinement_and_serving_ranges_keep
 
 
 def test_dj_preparation_queues_only_the_frozen_previews_and_keeps_refresh_contract(tmp_path):
-    from shared import preview_cache
+    from shared.media import preview_cache
     from shared.api.routes import playback
     _make_runtime(tmp_path)
     api = _mock_api()
@@ -2730,8 +2730,8 @@ def test_v6_analysis_summary_keeps_sixteen_fast_long_starts_within_native_respon
 def test_measured_aac_echo_period_survives_route_and_refinement(tmp_path, bpm):
     """Known pulse -> AAC -> SQLite -> the common plan for web and Android."""
     import subprocess
-    from shared.main import dj_engine
-    from shared.ffmpeg_runtime import ffmpeg_executable
+    from shared.main.listening import dj_engine
+    from shared.media.ffmpeg_runtime import ffmpeg_executable
     from test_dj_beat_grid import song
 
     _make_runtime(tmp_path)
@@ -2784,8 +2784,8 @@ def test_metric_aac_cache_upgrade_cold_warm_and_all_http_entry_points(tmp_path, 
     from shared.main.dj import store
     from shared.main.dj.contracts import ANALYSER_VERSION
     from shared.main.dj.timing import BEATMATCH_TECHNIQUES
-    from shared.main import dj_engine
-    from shared.ffmpeg_runtime import ffmpeg_executable
+    from shared.main.listening import dj_engine
+    from shared.media.ffmpeg_runtime import ffmpeg_executable
     from test_dj_metre import metric_signal
 
     rate = 22050

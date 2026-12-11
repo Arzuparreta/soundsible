@@ -1,7 +1,7 @@
 import json
 
 from shared.desktop_bootstrap import ensure_consumer_config
-from shared.models import PlayerConfig, StorageProvider
+from shared.collection.models import PlayerConfig, StorageProvider
 from shared.runtime import get_config_dir, load_persisted_music_dir, reset_runtime
 
 

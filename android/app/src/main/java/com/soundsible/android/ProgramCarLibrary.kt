@@ -19,9 +19,15 @@ import java.util.concurrent.TimeUnit
 
 /** Scoped Core tree; head units never supply stream addresses or credentials. */
 @UnstableApi
-internal class ProgramCarLibrary(private val connection: EngineConnection, private val main: Handler, private val offlineTitle: String) : AutoCloseable {
-    companion object { const val ROOT = "soundsible:car"; const val OFFLINE = "soundsible:offline"; private const val SEARCH = "soundsible:search:" }
+internal class ProgramCarLibrary(
+    private val connection: EngineConnection,
+    private val main: Handler,
+    private val offlineTitle: String,
+    private val compatibilityMessage: (String) -> String,
+) : AutoCloseable {
+    companion object { const val ROOT = "soundsible:car"; const val OFFLINE = "soundsible:offline"; const val SEARCH = "soundsible:search:" }
     private val worker = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue<Runnable>(16))
+    private val station = CarStationContract(connection)
     private val rows = linkedMapOf<String, JSONObject>()
     private val counts = linkedMapOf<String, Int>()
     private val requests = mutableSetOf<String>()
@@ -73,6 +79,7 @@ internal class ProgramCarLibrary(private val connection: EngineConnection, priva
         try {
             worker.execute {
                 var answer: JSONObject? = null; var code = 0
+                var incompatible: String? = null
                 var copies = org.json.JSONArray()
                 try {
                     // Initial integrity checks can hash large files; keep them
@@ -92,43 +99,55 @@ internal class ProgramCarLibrary(private val connection: EngineConnection, priva
                     } else if (parent == OFFLINE) {
                         code = 200; answer = JSONObject().put("items", copies)
                     } else {
-                    val path = when {
-                        parent == ROOT -> "/api/car/home"
-                        parent.startsWith(SEARCH) -> "/api/car/search?q=" + Uri.encode(parent.removePrefix(SEARCH))
-                        else -> "/api/car/items/" + Uri.encode(parent) + if (collectionPage) "?page=$page&page_size=${minOf(pageSize, 200)}" else ""
-                    }
-                    connection.execute(path, "GET", null, emptyMap(), epoch, id, 10000).use {
-                        code = it.code
-                        if (it.isSuccessful) {
-                            val raw = it.peekBody(262145).string(); require(raw.toByteArray().size <= 262144)
-                            answer = JSONObject(raw)
+                    val contract = station.browse(parent, page, pageSize, epoch, identity, id)
+                    if (contract != null) {
+                        code = contract.code
+                        answer = contract.json
+                        incompatible = contract.compatibility
+                    } else {
+                        val path = when {
+                            parent == ROOT -> "/api/car/home"
+                            parent.startsWith(SEARCH) -> "/api/car/search?q=" + Uri.encode(parent.removePrefix(SEARCH))
+                            else -> "/api/car/items/" + Uri.encode(parent) + if (collectionPage) "?page=$page&page_size=${minOf(pageSize, 200)}" else ""
                         }
-                    }
-                    // The legacy bridge requests an unpaged tree. Fetch bounded server
-                    // pages up to our existing 1000-row cap, preserving that contract.
-                    if (collectionPage && unpaginated && code == 200 && answer!!.has("total")) {
-                        val collected = answer!!.getJSONArray("items")
-                        val total = answer!!.getInt("total")
-                        var nextPage = 1
-                        while (collected.length() < minOf(total, 1000)) {
-                            connection.execute("/api/car/items/" + Uri.encode(parent) + "?page=$nextPage&page_size=200",
-                                "GET", null, emptyMap(), epoch, id, 10000).use {
-                                code = it.code
-                                require(it.isSuccessful)
+                        connection.execute(path, "GET", null, emptyMap(), epoch, id, 10000).use {
+                            code = it.code
+                            if (it.isSuccessful) {
                                 val raw = it.peekBody(262145).string(); require(raw.toByteArray().size <= 262144)
-                                val rows = JSONObject(raw).getJSONArray("items")
-                                require(rows.length() in 1..200)
-                                for (index in 0 until rows.length()) if (collected.length() < 1000) collected.put(rows.getJSONObject(index))
+                                answer = JSONObject(raw)
                             }
-                            nextPage++
                         }
-                    }
+                        // The legacy bridge requests an unpaged tree. Fetch bounded server
+                        // pages up to our existing 1000-row cap, preserving that contract.
+                        if (collectionPage && unpaginated && code == 200 && answer!!.has("total")) {
+                            val collected = answer!!.getJSONArray("items")
+                            val total = answer!!.getInt("total")
+                            var nextPage = 1
+                            while (collected.length() < minOf(total, 1000)) {
+                                connection.execute("/api/car/items/" + Uri.encode(parent) + "?page=$nextPage&page_size=200",
+                                    "GET", null, emptyMap(), epoch, id, 10000).use {
+                                    code = it.code
+                                    require(it.isSuccessful)
+                                    val raw = it.peekBody(262145).string(); require(raw.toByteArray().size <= 262144)
+                                    val rows = JSONObject(raw).getJSONArray("items")
+                                    require(rows.length() in 1..200)
+                                    for (index in 0 until rows.length()) if (collected.length() < 1000) collected.put(rows.getJSONObject(index))
+                                }
+                                nextPage++
+                            }
+                        }
+                        }
                     }
                 } catch (_: Exception) { answer = null }
                 main.post {
                     requests.remove(id); pending.remove(id)
                     if (closed || epoch != connection.generation || identity(epoch) != identity) {
                         future.set(LibraryResult.ofError(SessionError.ERROR_SESSION_DISCONNECTED)); return@post
+                    }
+                    val verdict = incompatible
+                    if (verdict != null && (parent != ROOT || copies.length() == 0)) {
+                        future.set(LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED, compatibilityMessage(verdict))))
+                        return@post
                     }
                     if (code == 401 || code == 403) {
                         future.set(LibraryResult.ofError(if (code == 401) SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED else SessionError.ERROR_PERMISSION_DENIED))
@@ -145,9 +164,10 @@ internal class ProgramCarLibrary(private val connection: EngineConnection, priva
                             future.set(LibraryResult.ofError(SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED)); return@post
                         }
                         val items = answer?.getJSONArray("items") ?: if (parent == ROOT && code !in listOf(401, 403) && copies.length() > 0) org.json.JSONArray() else throw IllegalArgumentException()
-                        require(items.length() <= if (parent == OFFLINE || (collectionPage && (unpaginated || answer?.has("total") != true))) 1000 else 200)
+                        val total = answer?.optInt("total", -1)?.takeIf { it >= 0 }
+                        require(items.length() <= if (parent == OFFLINE || unpaginated || (collectionPage && total == null)) 1000 else 200)
                         if (parent == ROOT && copies.length() > 0) items.put(JSONObject().put("id", OFFLINE).put("title", offlineTitle).put("is_browsable", true).put("is_playable", false))
-                        complete(parent, items, page, pageSize, params, future, if (collectionPage && answer?.has("total") == true) answer?.getInt("total") else null)
+                        complete(parent, items, page, pageSize, params, future, total)
                     } catch (_: Exception) { future.set(LibraryResult.ofError(if (code == 404) SessionError.ERROR_BAD_VALUE else SessionError.ERROR_IO)) }
                 }
             }
@@ -191,7 +211,12 @@ internal class ProgramCarLibrary(private val connection: EngineConnection, priva
     private fun mediaItem(row: JSONObject): MediaItem {
         val id = row.getString("id")
         val playable = row.optBoolean("is_playable")
-        val key = if (!playable) id else (if (row.optString("kind") == "radio_seed") "soundsible:radio:" else "soundsible:track:") + Uri.encode(id)
+        val key = when {
+            !playable -> id
+            row.optBoolean("exact_file") -> "soundsible:track:file:" + Uri.encode(id)
+            row.optString("kind") == "radio_seed" -> "soundsible:radio:" + Uri.encode(id)
+            else -> "soundsible:track:" + Uri.encode(id)
+        }
         return MediaItem.Builder().setMediaId(key).setMediaMetadata(MediaMetadata.Builder()
             .setTitle(row.optString("title")).setSubtitle(row.optString("subtitle"))
             .setArtist(row.optString("artist")).setAlbumTitle(row.optString("album"))
@@ -243,7 +268,16 @@ internal class ProgramCarLibrary(private val connection: EngineConnection, priva
                     }
                 })
         }
-        return Selection(ProgramQueue.items(connection, decoded), generation, cacheIdentity!!, radio)
+        val items = ProgramQueue.items(connection, decoded).zip(selected) { item, row ->
+            val ref = row.optString("media_ref")
+            if (!Regex("(?:item|file|catalog_track):[A-Za-z0-9._~-]{1,2048}").matches(ref)) return@zip item
+            val current = checkNotNull(item.localConfiguration).uri
+            val url = Uri.parse(connection.origin + "/api/v1/media/" + ref).buildUpon()
+            for (name in current.queryParameterNames) url.appendQueryParameter(name, current.getQueryParameter(name))
+            if (row.optString("source") != "preview") url.appendQueryParameter("android_file_source", row.getString("track_id"))
+            item.buildUpon().setUri(url.build()).build()
+        }
+        return Selection(items, generation, cacheIdentity!!, radio)
     }
     fun reset(reason: Int = SessionError.ERROR_SESSION_DISCONNECTED) {
         requests.forEach(connection::cancel); requests.clear()

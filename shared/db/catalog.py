@@ -8,7 +8,7 @@ import sqlite3
 import json
 import logging
 from typing import List, Dict, Any, Optional
-from shared.models import Track
+from shared.collection.models import Track
 
 
 logger = logging.getLogger(__name__)
@@ -249,7 +249,7 @@ class CatalogQueries:
 
     def search_albums(self, query: str, *, count: int = 20, offset: int = 0) -> List[Dict[str, Any]]:
         """Albums matching a query, compared on the folded keys the catalog stores."""
-        from shared.library_catalog import entity_key
+        from shared.collection.library_catalog import entity_key
 
         like = f"%{entity_key(query)}%"
         return self._albums_query(
@@ -259,7 +259,7 @@ class CatalogQueries:
         )
 
     def search_artists(self, query: str, *, count: int = 20, offset: int = 0) -> List[Dict[str, Any]]:
-        from shared.library_catalog import entity_key
+        from shared.collection.library_catalog import entity_key
 
         like = f"%{entity_key(query)}%"
         return self._artists_query(
@@ -420,7 +420,7 @@ class CatalogQueries:
 
     def _rows_to_tracks(self, conn, rows: list[sqlite3.Row]) -> List[Track]:
         artists = self._artist_names_by_track(conn, [str(row["id"]) for row in rows])
-        from shared.collection import attach_ids
+        from shared.collection.items import attach_ids
         return attach_ids(conn, [self._row_to_track(row, artists.get(str(row["id"]))) for row in rows])
 
     def _row_to_track(self, row: sqlite3.Row, artists: Optional[List[str]] = None) -> Track:

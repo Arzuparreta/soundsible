@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from shared.main.dj_engine import plan_transition
+from shared.main.listening.dj_engine import plan_transition
 from test_dj_sections import measured
 
 

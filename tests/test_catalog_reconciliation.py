@@ -1,4 +1,4 @@
-import shared.main.catalog_search as _catalog_search
+import shared.main.catalog.search as _catalog_search
 from copy import deepcopy
 from dataclasses import replace
 from unittest.mock import Mock
@@ -7,12 +7,14 @@ import pytest
 from flask import Flask
 
 from player.library import LibraryManager
+from shared import deezer_catalog
+from shared.main.catalog import profiles as catalog_profiles
 from shared.main.routes import catalog
-from shared.main.catalog_reconciliation import annotate_owned_recordings, reconcile_album, recording_match
+from shared.main.catalog.reconciliation import annotate_owned_recordings, reconcile_album, recording_match
 from shared.database import StaleLibraryWrite, instance_db
-from shared.library_lifecycle import LibraryPersistenceError
-from shared.models import LibraryMetadata, Track
-from shared.user_context import user_context
+from shared.collection.library_lifecycle import LibraryPersistenceError
+from shared.collection.models import LibraryMetadata, Track
+from shared.identity.user_context import user_context
 
 
 def song(**changes):
@@ -81,7 +83,7 @@ def test_name_and_duration_alone_do_not_certify_a_recording():
 
 
 def test_deezer_short_title_does_not_erase_a_live_version(cached):
-    item = catalog.deezer_catalog.track_to_catalog_item({
+    item = deezer_catalog.track_to_catalog_item({
         'id': 1, 'title': 'Contra Todos (Directo Mérida, Teatro Romano)', 'title_short': 'Contra Todos',
         'duration': 427, 'artist': {'name': 'Robe'}, 'album': {'title': 'Live'},
     })
@@ -179,9 +181,9 @@ def test_other_accounts_do_not_receive_the_repair(lib, cached):
 def test_album_route_read_then_authenticated_repair(lib, cached, monkeypatch):
     import shared.api as api
     monkeypatch.setattr(_catalog_search, 'engine_api', lambda: {'get_library': lambda: lib})
-    monkeypatch.setattr(catalog, '_deezer_album_profile', lambda *args: profile())
+    monkeypatch.setattr(catalog_profiles, '_deezer_album_profile', lambda *args: profile())
     emit = Mock()
-    monkeypatch.setattr("shared.realtime.emit_to_user", emit)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", emit)
     _catalog_search.album_memo.clear()
     app = Flask(__name__)
     app.register_blueprint(catalog.catalog_bp)
@@ -199,7 +201,7 @@ def test_album_route_read_then_authenticated_repair(lib, cached, monkeypatch):
 
 
 def test_read_only_client_cannot_repair(lib, cached, monkeypatch):
-    from shared import hardening
+    from shared.identity import hardening
     monkeypatch.setattr(hardening, 'get_request_auth_context', lambda **kw: {
         'kind': 'agent', 'scopes': {'library:read'},
     })

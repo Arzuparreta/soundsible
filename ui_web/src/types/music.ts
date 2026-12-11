@@ -42,6 +42,7 @@ export interface Track {
   podcast_episode_guid?: string | null;
   /** Original enclosure URL retained only for token refresh during recovery. */
   podcast_enclosure_url?: string | null;
+  podcast_media_path?: string;
   podcast_feed_id?: string | null;
   podcast_rss_url?: string | null;
   isrc?: string | null;

@@ -7,8 +7,8 @@ from typing import Any, Callable, Optional
 
 from socketio.exceptions import DisconnectedError, TimeoutError as SocketIOTimeoutError
 
-from shared.playback_state import get_device_target, get_state
-from shared.realtime import socketio
+from shared.presence.playback_state import get_device_target, get_state
+from shared.presence.realtime import socketio
 from shared.remote.validator import validate_command
 
 logger = logging.getLogger(__name__)

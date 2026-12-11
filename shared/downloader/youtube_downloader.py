@@ -11,11 +11,11 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from shared.constants import DEFAULT_CONFIG_DIR
-from shared.models import Track
-from shared.stream_resolution import ResolvedStream
+from shared.collection.models import Track
+from shared.media.stream_resolution import ResolvedStream
 from shared.process_runner import media_budget
 
-from shared.audio_files import AudioProcessor
+from shared.media.audio_files import AudioProcessor
 from .config import DEFAULT_OUTPUT_DIR, DEFAULT_QUALITY, TRACKS_DIR
 from .youtube import download, search, streams
 from .youtube.ids import video_id_from_url, watch_url

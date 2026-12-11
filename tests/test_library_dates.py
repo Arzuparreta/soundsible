@@ -1,6 +1,6 @@
 """A song's library date is claimed once and then left alone.
 
-The rule lives in `shared/library_dates.py`: a song's `added_at` is the moment
+The rule lives in `shared/collection/library_dates.py`: a song's `added_at` is the moment
 this account first took hold of it, and every other form the same song later
 takes — a file for a saved song, an entry for a downloaded one — adopts that
 date instead of minting a new one. These tests pin the rule itself and every
@@ -13,10 +13,11 @@ from types import SimpleNamespace
 import pytest
 
 from player.favourites_manager import FavouritesManager, library_key
-from shared import library_dates
-from shared.models import Track
+from shared.collection import library_dates
+from shared.collection.models import Track
 from tests.conftest import TEST_USER_ID
-from shared import download_pump, library_intake, user_cores
+from shared.acquisition import download_pump, library_intake
+from shared.collection import user_cores
 
 SAVED_ON = "2026-07-02T10:00:00"
 POOL_STAMP = "2026-09-28T11:00:00"
@@ -44,7 +45,7 @@ def _track(track_id: str, video_id: str | None = None, **overrides) -> Track:
 def api(monkeypatch):
     import shared.api as api_mod
 
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: None)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
     return api_mod
 
 
@@ -152,9 +153,9 @@ def test_a_download_through_the_queue_keeps_the_day_the_song_was_saved(isolated_
     sends its identity, the pool stamps the new file, and the file joins the
     account's library as the song it already had."""
     import shared.api as api
-    from shared.download_queue import DownloadQueueManager, parse_intake_item
-    from shared.multiuser_migration import ensure_multiuser_layout
-    from shared.user_context import user_context
+    from shared.acquisition.download_queue import DownloadQueueManager, parse_intake_item
+    from shared.identity.multiuser_migration import ensure_multiuser_layout
+    from shared.identity.user_context import user_context
 
     uid = ensure_multiuser_layout()["user_id"]
     with user_context(uid):
@@ -177,11 +178,11 @@ def test_a_download_through_the_queue_keeps_the_day_the_song_was_saved(isolated_
         downloader=SimpleNamespace(process_video=lambda *a, **k: downloaded),
     )
     queue = DownloadQueueManager(isolated_runtime.config_dir / "dates.json")
-    monkeypatch.setattr("shared.download_pump.queue_manager_dl", queue)
-    monkeypatch.setattr("shared.download_pump.get_downloader", lambda *a, **k: fake)
-    monkeypatch.setattr("shared.realtime.emit_to_user", lambda *a, **k: None)
-    monkeypatch.setattr("shared.loudness.get_loudness_service", lambda: SimpleNamespace(measure_now=lambda _: None))
-    monkeypatch.setattr("shared.audio_files.AudioProcessor.extract_cover_art", lambda _: None)
+    monkeypatch.setattr("shared.acquisition.download_pump.queue_manager_dl", queue)
+    monkeypatch.setattr("shared.acquisition.download_pump.get_downloader", lambda *a, **k: fake)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", lambda *a, **k: None)
+    monkeypatch.setattr("shared.media.loudness.get_loudness_service", lambda: SimpleNamespace(measure_now=lambda _: None))
+    monkeypatch.setattr("shared.media.audio_files.AudioProcessor.extract_cover_art", lambda _: None)
 
     parsed, error = parse_intake_item({
         "source_type": "youtube_url",
@@ -200,7 +201,7 @@ def test_a_download_through_the_queue_keeps_the_day_the_song_was_saved(isolated_
 
 
 def test_intake_keeps_only_what_can_be_an_identity():
-    from shared.download_queue import parse_intake_item
+    from shared.acquisition.download_queue import parse_intake_item
 
     parsed, _ = parse_intake_item({
         "source_type": "youtube_url",
@@ -327,7 +328,7 @@ def test_a_scanned_file_of_a_saved_song_keeps_the_save(tmp_path):
     from setup_tool.scanner import ScanResult, ScannedFile
     from shared.api.library_scan import LibraryScanService
     from shared.database import DatabaseManager
-    from shared.models import LibraryMetadata
+    from shared.collection.models import LibraryMetadata
 
     song = tmp_path / "rivers.m4a"
     song.write_bytes(b"bytes")

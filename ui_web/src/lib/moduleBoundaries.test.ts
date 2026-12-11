@@ -21,6 +21,14 @@ function reachable(entry: string, seen = new Set<string>()): Set<string> {
 }
 
 describe('client module boundaries', () => {
+  it.each(['Search', 'Album', 'Artist', 'PodcastShow'])('%s keeps requests in its screen model', name => {
+    const view = readFileSync(resolve(root, `main/routes/${name}.tsx`), 'utf8');
+    const model = readFileSync(resolve(root, `main/routes/${name}Screen.ts`), 'utf8');
+    expect(view).toContain(`./${name}Screen`);
+    expect(view).not.toMatch(/from\s+['"][^'"]*\/lib\/(?:api|http)['"]|\bfetch\s*\(/);
+    expect(model).not.toMatch(/<\/?[A-Z][\w.]*[\s/>][^\n]*\/?>\s*$/m);
+  });
+
   it.each(['main/main.tsx', 'stores/core.ts', 'stores/visualPreferences.ts', 'shell/DisplayPreferences.tsx', 'shell/bootstrap.tsx'])('%s does not initialize playback or sockets', entry => {
     const graph = reachable(entry);
     for (const forbidden of ['stores/index.ts', 'lib/audio.ts', 'lib/socket.ts', 'main/AuthenticatedPlayer.tsx']) {

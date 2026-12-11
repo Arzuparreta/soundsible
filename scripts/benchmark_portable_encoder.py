@@ -17,10 +17,10 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from shared import models
+from shared.collection import models
 from shared.atomic_file import publish, text_pieces, copy_of, replace_contents
-from shared.models import LibraryMetadata, Track
-from shared.library_json import encode_track_block
+from shared.collection.models import LibraryMetadata, Track
+from shared.collection.library_json import encode_track_block
 
 
 def functions():
@@ -72,7 +72,7 @@ if __name__ == '__main__':
     with args.output.open('w') as output:
         output.write(json.dumps({'python': sys.version, 'scope': __doc__,
                                  'source_sha256': {name: sha256((ROOT / name).read_bytes()).hexdigest() for name in
-                                                   ['shared/models.py', 'shared/library_json.py', 'scripts/benchmark_portable_encoder.py']}}) + '\n')
+                                                   ['shared/collection/models.py', 'shared/collection/library_json.py', 'scripts/benchmark_portable_encoder.py']}}) + '\n')
         for size in args.sizes:
             row = run(size, args.repeats)
             output.write(json.dumps(row) + '\n')

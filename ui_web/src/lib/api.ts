@@ -1,5 +1,7 @@
 import type { SavedEntity } from './savedEntities';
 import { ApiError, request } from './http';
+import { contractHeaders } from './contract';
+import type { SyncDocument } from './generated/syncContract';
 import type { WorkReference } from './http';
 import type { DownloadEvidence } from './track';
 export { request, setUnauthorizedHandler, ApiError } from './http';
@@ -748,6 +750,13 @@ export const api = {
     });
     return snapshot ? { ...snapshot, etag } : null;
   },
+  /** The account's collection in one document (contract v1). Null when it has
+   * not changed since `cursor`. Past the default deadline for the same reason
+   * as `getCollection`. */
+  getSync: (cursor?: string): Promise<SyncDocument | null> =>
+    request<SyncDocument | null>('/api/v1/sync', {
+      headers: contractHeaders, cache: 'no-store', timeoutMs: 30000, ifNoneMatch: cursor && `W/"${cursor}"`,
+    }),
   getLibrary: async (revision?: string): Promise<LibrarySnapshot | LibraryDelta | null> => {
     let nextRevision: string | undefined;
     let collection = false;
@@ -1225,9 +1234,7 @@ export const api = {
     );
     if (!profile.reconciliation_needed || !profile.deezer_id) return profile;
     try {
-      return await request<AlbumProfile>('/api/catalog/album/reconcile', {
-        method: 'POST', body: { deezer_id: profile.deezer_id }, signal, timeoutMs: 15000,
-      });
+      return await api.reconcileAlbum(profile.deezer_id, signal);
     } catch (error) {
       // Read-only clients can browse the same album without acquiring write
       // permission. Failed commits remain visible and can be retried.
@@ -1235,6 +1242,10 @@ export const api = {
       throw error;
     }
   },
+  reconcileAlbum: (id: string, signal?: AbortSignal): Promise<AlbumProfile> =>
+    request<AlbumProfile>('/api/catalog/album/reconcile', {
+      method: 'POST', body: { deezer_id: id }, signal, timeoutMs: 15000,
+    }),
 
   // ── Podcasts ──
   /** `next` when the show's feed goes on past `episodes`: hand it to

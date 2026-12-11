@@ -1,4 +1,4 @@
-"""Unit coverage for shared.preview_cache: the tee-through disk cache and the
+"""Unit coverage for shared.media.preview_cache: the tee-through disk cache and the
 background prefetch worker that make preview playback start fast.
 
 The contract that matters for playback UX:
@@ -19,9 +19,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from shared import preview_cache
+from shared.media import preview_cache
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
-from shared.ffmpeg_runtime import ffmpeg_executable
+from shared.media.ffmpeg_runtime import ffmpeg_executable
 
 VID = "dQw4w9WgXcQ"
 
@@ -759,7 +759,7 @@ def test_prefetch_jobs_resolve_as_the_user_who_queued_them(runtime, monkeypatch)
     request after each restart, until some ordinary request happened to build
     the downloader first.
     """
-    from shared.user_context import require_user_id, user_context
+    from shared.identity.user_context import require_user_id, user_context
 
     _patch_upstream(monkeypatch, lambda url, **kw: _FakeResponse(b"next-song"))
     seen = {}
@@ -780,7 +780,7 @@ def test_prefetch_jobs_resolve_as_the_user_who_queued_them(runtime, monkeypatch)
 
 
 def test_a_prefetch_queued_with_nobody_bound_runs_with_nobody_bound(runtime):
-    from shared.user_context import current_user_id, user_context
+    from shared.identity.user_context import current_user_id, user_context
 
     seen = {}
     with user_context("alice"):
@@ -798,7 +798,7 @@ def test_a_prefetch_queued_with_nobody_bound_runs_with_nobody_bound(runtime):
 
 
 def test_progressive_fill_refreshes_a_rejected_url_as_the_listener(runtime, monkeypatch):
-    from shared.user_context import require_user_id, user_context
+    from shared.identity.user_context import require_user_id, user_context
 
     def fake_get(url, **kwargs):
         if url.endswith("/rejected"):

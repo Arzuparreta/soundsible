@@ -7,12 +7,12 @@ from copy import deepcopy
 from dataclasses import replace
 from typing import Any
 
-from shared.library_lifecycle import after_release, serialized
+from shared.collection.library_lifecycle import after_release, serialized
 from shared.main.migration.match import AUTO_ACCEPT_THRESHOLD, LibraryMatcher
 from shared.main.migration.models import SourceTrack
 from shared.main.migration.store import MigrationStore
 from shared.resolution_confidence import classify_confidence
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +138,7 @@ class MigrationRunner:
         self._sync_playlists()
 
     def _library(self):
-        from shared.user_cores import get_user_core
+        from shared.collection.user_cores import get_user_core
 
         core = get_user_core(self.user_id)
         lib = core.library
@@ -200,7 +200,7 @@ class MigrationRunner:
         else:
             shared_track = self._match_shared_pool(source)
             if shared_track is not None:
-                from shared.library_intake import add_tracks_to_user_library
+                from shared.acquisition.library_intake import add_tracks_to_user_library
 
                 add_tracks_to_user_library(
                     [shared_track], user_id=self.user_id, song_keys=source.identity_keys,
@@ -256,7 +256,7 @@ class MigrationRunner:
 
     def _match_shared_pool(self, source: SourceTrack):
         try:
-            from shared.download_pump import get_downloader
+            from shared.acquisition.download_pump import get_downloader
 
             pool = get_downloader(open_browser=False).library.tracks
             result = LibraryMatcher(pool).match(source)
@@ -268,7 +268,8 @@ class MigrationRunner:
 
     @staticmethod
     def _resolve(source: SourceTrack) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
-        from shared import catalog_resolution, download_pump
+        from shared import catalog_resolution
+        from shared.acquisition import download_pump
 
         ids = catalog_resolution.recording_ids_from_keys(source.identity_keys)
         if source.isrc:
@@ -284,8 +285,8 @@ class MigrationRunner:
         return candidate, alternatives[:5]
 
     def _download(self, candidate: dict[str, Any], source: SourceTrack) -> tuple[str | None, str | None]:
-        from shared import download_pump
-        from shared.download_queue import parse_intake_item
+        from shared.acquisition import download_pump
+        from shared.acquisition.download_queue import parse_intake_item
 
         video_id = str(candidate.get("video_id") or "").strip()
         raw = {
@@ -311,7 +312,7 @@ class MigrationRunner:
         item, error = parse_intake_item(raw)
         if error or not item:
             return None, error or "Invalid download candidate"
-        from shared.library_lifecycle import coordinated
+        from shared.collection.library_lifecycle import coordinated
         with coordinated():
             item = download_pump.queue_manager_dl.add(item, user_id=self.user_id)
             item = download_pump.queue_manager_dl.claim(item['id'])
@@ -344,14 +345,14 @@ class MigrationRunner:
             # the album around it, say the song is here.
             try:
                 from player.favourites_manager import library_key
-                from shared.user_cores import get_favourites_manager
+                from shared.collection.user_cores import get_favourites_manager
 
                 get_favourites_manager(self.user_id).update_keys(source.identity_keys, [library_key(track_id)])
             except Exception as exc:
                 logger.warning("Could not link saved song to track %s: %s", track_id, exc)
         if source_key in set(self.manifest.favourite_keys):
             try:
-                from shared.user_cores import get_favourites_manager
+                from shared.collection.user_cores import get_favourites_manager
 
                 get_favourites_manager(self.user_id).add(track_id)
             except Exception as exc:
@@ -388,7 +389,7 @@ class MigrationRunner:
 
     def _emit_library_updated(self) -> None:
         try:
-            from shared.realtime import emit_to_user
+            from shared.presence.realtime import emit_to_user
 
             emit_to_user("library_updated", user_id=self.user_id)
         except Exception:

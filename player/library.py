@@ -13,9 +13,16 @@ from typing import Callable, Dict, List, Optional
 from contextlib import nullcontext
 from copy import deepcopy
 from dataclasses import replace
-from shared.library_lifecycle import after_release, coordinated, serialized, retire, drain
+from shared.collection.library_lifecycle import after_release, coordinated, serialized, retire, drain
 from shared.atomic_file import copy_of, publish, text_pieces
-from shared.models import LibraryMetadata, Track, PlayerConfig, StorageProvider, merge_playlist_maps, merge_podcast_subscriptions
+from shared.collection.models import (
+    LibraryMetadata,
+    Track,
+    PlayerConfig,
+    StorageProvider,
+    merge_playlist_maps,
+    merge_podcast_subscriptions,
+)
 from shared.constants import LIBRARY_METADATA_FILENAME
 from shared.path_resolver import resolve_local_track_path, track_storage_key
 from shared.app_config import get_output_dir
@@ -56,13 +63,13 @@ def _music_dir_manifest_is_shared() -> bool:
     account tables.
     """
     try:
-        from shared.users import instance_has_multiple_users
+        from shared.identity.users import instance_has_multiple_users
 
         return instance_has_multiple_users()
     except Exception:
         return False
 from shared.database import USER_DB_FILENAME, DatabaseManager, StaleLibraryWrite
-from shared.user_context import user_config_dir
+from shared.identity.user_context import user_config_dir
 import shutil
 
 
@@ -338,8 +345,8 @@ class LibraryManager:
     @serialized
     def patch_track_metadata(self, track_id: str, changes: dict) -> bool:
         """Apply only declared fields; publish a detached snapshot after durable commit."""
-        from shared.library_fingerprint import fingerprint
-        from shared.library_lifecycle import LibraryPersistenceError
+        from shared.collection.library_fingerprint import fingerprint
+        from shared.collection.library_lifecycle import LibraryPersistenceError
         allowed = {'title', 'artist', 'album', 'album_artist', 'cover_source', 'metadata_modified_by_user'}
         if not changes or not set(changes) <= allowed:
             raise ValueError('Unsupported track metadata edit')
@@ -409,7 +416,7 @@ class LibraryManager:
 
     def require_saved(self, **kwargs):
         if not self._save_metadata(**kwargs):
-            from shared.library_lifecycle import LibraryPersistenceError
+            from shared.collection.library_lifecycle import LibraryPersistenceError
             raise LibraryPersistenceError(getattr(self, 'last_save_error', None))
 
     def _publish_snapshot(self, metadata: LibraryMetadata, revision: int, *, allow_equal: bool = False) -> bool:
@@ -659,7 +666,7 @@ class LibraryManager:
         from player.cover_manager import CoverFetchManager
         manager = CoverFetchManager.get_instance()
         
-        from shared.artwork import artwork_store
+        from shared.media.artwork import artwork_store
         store = artwork_store()
         ref = store.effective_ref(track.id)
         if getattr(track, "cover_source", None) == "none" or (ref and ref["source"] == "none"):
@@ -774,9 +781,9 @@ class LibraryManager:
     @serialized
     def remove_collection_item(self, item_id: str, *, keep_saved: bool) -> list[str] | None:
         """Remove every acquired file for an item, with explicit membership intent."""
-        from shared.collection import Collection
-        from shared.library_dates import now
-        from shared.library_lifecycle import LibraryPersistenceError
+        from shared.collection.items import Collection
+        from shared.collection.library_dates import now
+        from shared.collection.library_lifecycle import LibraryPersistenceError
         self.refresh_if_stale()
         target = Collection(self.db).removal_target(item_id)
         if target is None:

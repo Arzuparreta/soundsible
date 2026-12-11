@@ -1,0 +1,464 @@
+"""Soundsible's commands: what each verb does to each kind of Ref (`shared.commands`).
+
+| Verb | Ref kinds | Service |
+| --- | --- | --- |
+| save, unsave | item, catalog_track | `saved_songs` (the collection) |
+| save, unsave | catalog_artist, catalog_album | `saved_entities` (the bookmarks) |
+| favourite, unfavourite | item, catalog_track | `saved_songs` |
+| download | item, catalog_track | `download_pump.enqueue`, `catalog_acquisition.save_recording` |
+| download | catalog_album | `catalog_acquisition.download_album` |
+| download | episode | `download_pump.enqueue`, described from its feed |
+| subscribe, unsubscribe | show | `podcast_subscriptions` |
+| add_to_playlist | item, catalog_track | `playlists` |
+| plan | item, catalog_track | `music_plan`, each song given its playable |
+
+Everything a handler acts on comes from the Ref and the engine's own records:
+a song's title and identifiers from its `catalog_track` id, an episode's from
+its feed, an album's tracklist from the catalog. Nothing else a client sends
+is trusted.
+"""
+
+from __future__ import annotations
+
+import unicodedata
+from typing import Any, Callable, Optional
+from urllib.parse import quote, urlencode
+
+from shared import commands, pages
+from shared.collection.refs import item_id_from_ref, item_ref
+from shared.commands import CommandError, result
+from shared.media.media_paths import catalog_recording_ref, catalog_track_ref, catalog_track_source
+from shared.music_identity import recording_ids
+from shared.refs import Ref
+from shared.url_utils import validate_youtube_video_id
+
+PlanBuilder = Callable[[dict], tuple[dict, int]]
+
+# What `encodeURIComponent` leaves alone, so a bookmark's destination is the
+# path the web would have written for it (`ui_web/src/lib/artistRoute.ts`).
+_URI_COMPONENT_SAFE = "!~*'()"
+
+
+# --- Songs ---------------------------------------------------------------------
+
+
+def _song_source(ref: Ref) -> dict:
+    source = catalog_track_source(ref.id)
+    if source is None:
+        raise CommandError("Unknown song", 404, "unknown_ref")
+    return source
+
+
+def _collection_id(ref: Ref) -> str:
+    ident = item_id_from_ref(ref.id)
+    if ident is None:
+        raise CommandError("Unknown song", 404, "unknown_ref")
+    return ident
+
+
+def _song_entry(ref: Ref) -> dict[str, Any]:
+    """The saved-song entry (`saved_songs`) a song Ref names."""
+    if ref.kind == "item":
+        return {"item_id": _collection_id(ref)}
+    source = _song_source(ref)
+    if "video_id" in source:
+        if not validate_youtube_video_id(source["video_id"]):
+            raise CommandError("Unknown song", 404, "unknown_ref")
+        keys = [f"yt:{source['video_id']}"]
+    else:
+        from shared.collection.items import recording_collection_keys
+
+        keys = recording_collection_keys({"external_ids": source["evidence"]})
+        if not keys:
+            raise CommandError("This song has no identity to save", 422, "command_not_applicable")
+    entry: dict[str, Any] = {"keys": keys, "title": source["title"], "artist": source["artist"]}
+    if source["duration"]:
+        entry["duration"] = source["duration"]
+    return entry
+
+
+def _entry_keys(entry: dict) -> list[str]:
+    return ([f"item:{entry['item_id']}"] if entry.get("item_id") else []) + list(entry.get("keys") or [])
+
+
+def _item_of(entry: dict) -> Optional[str]:
+    from shared.collection.items import Collection
+
+    return Collection().identify(_entry_keys(entry))
+
+
+def _set_saved(saved: bool) -> commands.Handler:
+    def handler(ref: Ref, args: commands.Args) -> dict:
+        from shared.main.collection import saved_songs
+
+        entry = _song_entry(ref)
+        changed = saved_songs.set_saved([entry], saved)
+        item = _item_of(entry) if saved else None
+        return result("done" if changed else "unchanged", item=_item_ref(item, ref))
+    return handler
+
+
+def _set_favourite(marked: bool) -> commands.Handler:
+    def handler(ref: Ref, args: commands.Args) -> dict:
+        from shared.main.collection import saved_songs
+
+        from shared.collection.user_cores import get_favourites_manager
+
+        entry = _song_entry(ref)
+        before = get_favourites_manager().is_favourite_keys(_entry_keys(entry))
+        if before is marked:
+            return result("unchanged", item=_item_ref(_item_of(entry), ref))
+        try:
+            saved_songs.set_favourite(entry, marked, save_if_missing=marked)
+        except ValueError as exc:
+            raise CommandError(str(exc), 422, "command_not_applicable") from exc
+        return result("done", item=_item_ref(_item_of(entry), ref))
+    return handler
+
+
+def _item_ref(item_id: Optional[str], ref: Ref) -> Optional[str]:
+    converted = item_ref(item_id) if item_id else None
+    return str(converted) if converted and converted != ref else None
+
+
+def _download_song(ref: Ref, args: commands.Args) -> dict:
+    from shared.acquisition.download_pump import enqueue
+    from shared.identity.user_context import current_user_id
+
+    if ref.kind == "item":
+        from shared.collection.items import Collection
+        from shared.collection.user_cores import get_item_track, get_library
+
+        item_id = _collection_id(ref)
+        if get_item_track(get_library(), item_id) is not None:
+            return result("unchanged")
+        keys = Collection().keys_of(item_id)
+        video = _video_of(keys)
+        if video is None:
+            raise CommandError("This song has no audio to download yet", 409, "no_audio_source")
+        accepted, rejected = enqueue([{"source_type": "youtube_url", "video_id": video,
+                                       "identity_keys": [f"item:{item_id}", *keys]}], current_user_id())
+        if not accepted:
+            raise CommandError(rejected[0]["reason"] if rejected else "Not queued", 422, "download_rejected")
+        return result("queued")
+
+    from shared.main.catalog import acquisition as catalog_acquisition
+
+    source = _song_source(ref)
+    request = {"title": source["title"], "artist": source["artist"], "duration": source["duration"]}
+    if "video_id" in source:
+        request["confirm_video_id"] = source["video_id"]
+        request["identity_keys"] = [f"yt:{source['video_id']}"]
+    else:
+        request["external_ids"] = source["evidence"]
+        if source.get("ambiguous"):
+            request["recording_ambiguous"] = True
+    answer, status = catalog_acquisition.save_recording(request)
+    if answer.get("status") == "queued":
+        return result("queued")
+    if answer.get("status") == "needs_review":
+        return result("needs_review")
+    if status == 404:
+        raise CommandError("No audio was found for this song", 404, "recording_not_found")
+    raise CommandError(answer.get("error") or answer.get("reason") or "The download was not queued",
+                       502 if status >= 500 else 422, "download_failed")
+
+
+def _add_to_playlist(ref: Ref, args: commands.Args) -> dict:
+    from shared.main.collection import playlists
+    from shared.collection.user_cores import get_library
+
+    target = args.get("playlist")
+    if not isinstance(target, Ref) or target.kind != "playlist":
+        raise CommandError("add_to_playlist needs a playlist", 400, "invalid_command")
+    lib = get_library()
+    lib.refresh_if_stale()
+    name = lib.metadata.playlist_named_by(target.id) if lib.metadata else None
+    if name is None:
+        raise CommandError("Unknown playlist", 404, "unknown_ref")
+    try:
+        if ref.kind == "item":
+            _, item_id, _ = playlists.add_to_playlist(name, item_id=_collection_id(ref))
+        else:
+            _, item_id, _ = playlists.add_to_playlist(name, entry=_song_entry(ref))
+    except playlists.PlaylistError as exc:
+        raise CommandError(str(exc), exc.status, "unknown_ref" if exc.status == 404 else "invalid_command") from exc
+    return result("done", item=_item_ref(item_id, ref))
+
+
+# --- Plans ---------------------------------------------------------------------
+
+
+def _seed(ref: Ref) -> tuple[dict, list[str]]:
+    """The plan seed a song Ref names, and the identities that exclude it."""
+    if ref.kind == "item":
+        from shared.collection.items import Collection
+        from shared.collection.user_cores import get_item_track, get_library
+
+        item_id = _collection_id(ref)
+        identities = _item_identities(item_id)
+        track = get_item_track(get_library(), item_id)
+        if track is not None:
+            return {"track_id": track.id, "title": track.title, "artist": track.artist}, [track.id, *identities]
+        video = _video_of(Collection().keys_of(item_id))
+        if video is None:
+            raise CommandError("Unknown song", 404, "unknown_ref")
+        return {"youtube_id": video, "source": "preview", "id": video}, identities
+    source = _song_source(ref)
+    seed = {"title": source["title"], "artist": source["artist"], "duration": source["duration"]}
+    if "video_id" in source:
+        return {**seed, "youtube_id": source["video_id"]}, [source["video_id"]]
+    return seed, _evidence_identities(source["evidence"])
+
+
+def _video_of(keys: list[str]) -> Optional[str]:
+    return next((key[3:] for key in keys if key.startswith("yt:") and validate_youtube_video_id(key[3:])), None)
+
+
+def _evidence_identities(evidence: dict) -> list[str]:
+    """A recording's identifiers as the planner excludes them (`music_identity.candidate_keys`)."""
+    return [f"music:{field.removesuffix('_id')}:{value}"
+            for field, value in recording_ids({"external_ids": evidence}).items()]
+
+
+# Collection key namespaces (`collection.recording_collection_keys`) and the
+# recording identifier each one holds.
+_KEY_FIELDS = {"deezer": "deezer_id", "isrc": "isrc", "mb": "musicbrainz_id"}
+
+
+def _item_identities(item_id: str) -> list[str]:
+    """Everything the planner could know a collection item by: its files, its video, its recording."""
+    from shared.collection.items import Collection
+
+    collection = Collection()
+    keys = collection.keys_of(item_id)
+    evidence = {_KEY_FIELDS[space]: value for space, _, value in (key.partition(":") for key in keys)
+                if space in _KEY_FIELDS}
+    return [item_id, *collection.files_of(item_id),
+            *(key[3:] for key in keys if key.startswith("yt:")), *_evidence_identities(evidence)]
+
+
+def _exclusions(refs: list) -> list[str]:
+    identities: list[str] = []
+    for ref in refs:
+        if ref.kind == "item":
+            if item_id := item_id_from_ref(ref.id):
+                identities += _item_identities(item_id)
+        elif ref.kind == "catalog_track" and (source := catalog_track_source(ref.id)):
+            identities += [source["video_id"]] if "video_id" in source else _evidence_identities(source["evidence"])
+    return identities
+
+
+def plan_playable(item: dict) -> Optional[dict]:
+    """The playable of one plan item: the collection item it is, its preview, or its description."""
+    duration = item.get("duration") if isinstance(item.get("duration"), (int, float)) else None
+    if item.get("item_id") or item.get("track_id"):
+        item_id = str(item.get("item_id") or item.get("track_id"))
+        ref = item_ref(item_id)
+        return pages.playable(ref, duration, item_id=item_id) if ref else None
+    elif validate_youtube_video_id(str(item.get("youtube_id") or "")):
+        ref = catalog_track_ref(item["youtube_id"], str(item.get("title") or ""), str(item.get("artist") or ""),
+                                duration)
+    elif item.get("title") and item.get("artist"):
+        evidence = {field: value for field, value in (item.get("external_ids") or {}).items()
+                    if field in ("deezer_id", "isrc", "musicbrainz_id") and isinstance(value, str)}
+        ref = catalog_recording_ref(str(item["title"]), str(item["artist"]), duration, evidence,
+                                    ambiguous=item.get("recording_ambiguous") is True)
+    else:
+        return None
+    return pages.playable(ref, duration)
+
+
+def _planner(build: PlanBuilder) -> commands.Handler:
+    def handler(ref: Ref, args: commands.Args) -> dict:
+        seed, identities = _seed(ref)
+        data = {"intent": args.get("intent") or "radio", "seed": seed, "limit": args.get("limit") or 8,
+                "exclude": [*identities, *_exclusions(list(args.get("exclude") or []))]}
+        plan, status = build(data)
+        if status != 200:
+            raise CommandError(plan.get("error") or "No plan", status if status < 500 else 502, "plan_failed")
+        for item in plan.get("items") or []:
+            if (playable := plan_playable(item)) is not None:
+                item["playable"] = playable
+        return result("done", plan=plan)
+    return handler
+
+
+# --- Artists and albums -----------------------------------------------------------
+
+
+def _bookmark(ref: Ref) -> dict:
+    """The saved-entity record (`saved_entities`) of a catalog artist or album."""
+    from shared.main.refs import catalog_album, catalog_artist
+
+    if ref.kind == "catalog_artist":
+        named = catalog_artist(ref.id)
+        if named is None:
+            raise CommandError("Unknown artist", 404, "unknown_ref")
+        params = [("view", "discover")] + ([("deezer_id", named["provider_id"])] if named["provider_id"] else [])
+        return {"kind": "artist", "name": named["name"], "artist": "", "cover": "",
+                "destination": f"/artist/{_segment(named['name'])}?{urlencode(params)}"}
+    named = catalog_album(ref.id)
+    if named is None:
+        raise CommandError("Unknown album", 404, "unknown_ref")
+    params = [("artist", named["artist"] or ""), ("view", "discover")]
+    if named["provider_id"]:
+        params.append(("deezer_id", named["provider_id"]))
+    return {"kind": "album", "name": named["title"], "artist": named["artist"] or "", "cover": "",
+            "destination": f"/album/{_segment(named['title'])}?{urlencode(params)}"}
+
+
+def _segment(name: str) -> str:
+    return quote(unicodedata.normalize("NFC", name), safe=_URI_COMPONENT_SAFE)
+
+
+def _set_bookmark(saved: bool) -> commands.Handler:
+    def handler(ref: Ref, args: commands.Args) -> dict:
+        from shared.main.collection import saved_entities
+        from shared.presence.realtime import emit_to_user
+
+        record = _bookmark(ref)
+        try:
+            keys = set(saved_entities.normalise(record)["keys"])
+        except ValueError as exc:
+            raise CommandError(str(exc), 422, "command_not_applicable") from exc
+        held = any(set(entry["keys"]) & keys for entry in saved_entities.get_entries())
+        if held is saved:
+            return result("unchanged")
+        try:
+            saved_entities.set_saved(record, saved)
+        except ValueError as exc:
+            raise CommandError(str(exc), 422, "command_not_applicable") from exc
+        emit_to_user("saved_entities_updated")
+        return result("done")
+    return handler
+
+
+def _download_album(ref: Ref, args: commands.Args) -> dict:
+    from shared.main.catalog import acquisition as catalog_acquisition, profiles as catalog_profiles
+    from shared.main.refs import catalog_album
+    from shared.identity.user_context import require_user_id
+
+    named = catalog_album(ref.id)
+    if named is None:
+        raise CommandError("Unknown album", 404, "unknown_ref")
+    deezer_id = named["provider_id"]
+    if not deezer_id:
+        profile, _ = catalog_profiles.album_profile(named["title"], named["artist"], None,
+                                                    named["artist_provider_id"] or "")
+        deezer_id = profile.get("deezer_id")
+    if not deezer_id:
+        raise CommandError("The catalog does not know this album", 404, "recording_not_found")
+    try:
+        catalog_acquisition.download_album(str(deezer_id), require_user_id())
+    except catalog_acquisition.AcquisitionError as exc:
+        raise CommandError(str(exc), exc.status if exc.status < 500 else 502, "download_failed") from exc
+    return result("queued")
+
+
+# --- Podcasts --------------------------------------------------------------------------
+
+
+def _feed_of(ref: Ref) -> str:
+    from shared.main.refs import show_feed
+
+    feed = show_feed(ref.id)
+    if feed is None:
+        raise CommandError("Unknown show", 404, "unknown_ref")
+    return feed
+
+
+def _subscribe(ref: Ref, args: commands.Args) -> dict:
+    from shared.main.podcasts import subscriptions
+    from shared.collection.user_cores import ensure_library_metadata
+
+    feed = _feed_of(ref)
+    _, metadata = ensure_library_metadata()
+    if metadata and subscriptions.subscription_for_feed(metadata, feed):
+        return result("unchanged")
+    try:
+        subscriptions.subscribe(feed)
+    except subscriptions.SubscriptionError as exc:
+        raise CommandError(str(exc), 502 if exc.status == 400 else exc.status, "feed_unavailable") from exc
+    return result("done")
+
+
+def _unsubscribe(ref: Ref, args: commands.Args) -> dict:
+    from shared.main.podcasts import subscriptions
+    from shared.collection.user_cores import ensure_library_metadata
+
+    feed = _feed_of(ref)
+    _, metadata = ensure_library_metadata()
+    sub = subscriptions.subscription_for_feed(metadata, feed) if metadata else None
+    if sub is None:
+        return result("unchanged")
+    try:
+        subscriptions.unsubscribe(sub["id"])
+    except subscriptions.SubscriptionError:
+        return result("unchanged")
+    return result("done")
+
+
+def _episode_record(enclosure: str, feed: Optional[str]) -> tuple[dict, dict, Optional[dict]]:
+    """``(episode, show, subscription)`` as the feed describes them: what a followed show kept, else the feed's first page."""
+    from shared.main.podcasts import subscriptions
+    from shared.main.podcasts.rss import fetch_feed_body, parse_feed
+    from shared.collection.user_cores import ensure_library_metadata
+
+    _, metadata = ensure_library_metadata()
+    sub = subscriptions.subscription_for_feed(metadata, feed) if metadata and feed else None
+    show = {"title": (sub or {}).get("title") or "", "image_url": (sub or {}).get("image_url") or ""}
+    kept = ((metadata.podcast_episode_cache or {}).get(sub["id"]) or {}).get("episodes") if sub else None
+    episode = next((row for row in kept or [] if row.get("enclosure_url") == enclosure), None)
+    if episode is None and feed:
+        try:
+            show, episodes = parse_feed(fetch_feed_body(feed).xml, feed)
+            episode = next((row for row in episodes if row.get("enclosure_url") == enclosure), None)
+        except Exception:
+            episode = None
+    return episode or {}, show, sub
+
+
+def _download_episode(ref: Ref, args: commands.Args) -> dict:
+    from shared.acquisition.download_pump import enqueue
+    from shared.main.refs import episode_source
+    from shared.identity.user_context import current_user_id
+
+    source = episode_source(ref.id)
+    if source is None:
+        raise CommandError("Unknown episode", 404, "unknown_ref")
+    enclosure, feed = source
+    episode, show, sub = _episode_record(enclosure, feed)
+    accepted, rejected = enqueue([{
+        "source_type": "podcast_enclosure",
+        "enclosure_url": enclosure,
+        "guid": episode.get("guid") or "",
+        "title": episode.get("title") or "",
+        "show_title": show.get("title") or "",
+        "thumbnail_url": episode.get("image") or show.get("image_url") or "",
+        "duration_sec": episode.get("duration_sec") or 0,
+        "podcast_feed_id": (sub or {}).get("id") or "",
+        "podcast_rss_url": feed or "",
+    }], current_user_id())
+    if not accepted:
+        raise CommandError(rejected[0]["reason"] if rejected else "Not queued", 422, "download_rejected")
+    return result("queued")
+
+
+def register(plan: PlanBuilder) -> None:
+    """Install Soundsible's handlers; ``plan`` builds a listening plan (`music_plan.build_music_plan`)."""
+    for kind in ("item", "catalog_track"):
+        commands.register("save", kind, _set_saved(True))
+        commands.register("unsave", kind, _set_saved(False))
+        commands.register("favourite", kind, _set_favourite(True))
+        commands.register("unfavourite", kind, _set_favourite(False))
+        commands.register("download", kind, _download_song)
+        commands.register("add_to_playlist", kind, _add_to_playlist)
+        commands.register("plan", kind, _planner(plan))
+    for kind in ("catalog_artist", "catalog_album"):
+        commands.register("save", kind, _set_bookmark(True))
+        commands.register("unsave", kind, _set_bookmark(False))
+    commands.register("download", "catalog_album", _download_album)
+    commands.register("download", "episode", _download_episode)
+    commands.register("subscribe", "show", _subscribe)
+    commands.register("unsubscribe", "show", _unsubscribe)

@@ -17,7 +17,7 @@ import threading
 import time
 
 from shared.runtime import get_cache_dir
-from shared.user_context import current_user_id, user_context
+from shared.identity.user_context import current_user_id, user_context
 
 logger = logging.getLogger(__name__)
 _current: ContextVar[Owner | None] = ContextVar("work_owner", default=None)

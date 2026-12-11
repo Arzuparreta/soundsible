@@ -66,16 +66,55 @@ def _preview_ready(video_id, path) -> None:
 
 
 def _rank(rows, *, source):
-    from shared.main.discovery_intelligence import rank_recommendation_rows
+    from shared.main.listening.discovery_intelligence import rank_recommendation_rows
 
     return rank_recommendation_rows(rows, source=source)
+
+
+def _episode_audio(ident):
+    from shared.main.routes.podcasts import episode_audio
+
+    return episode_audio(ident)
+
+
+def _remote_image(url):
+    from shared.main.routes.podcasts import draw_remote_artwork
+
+    return draw_remote_artwork(url)
+
+
+def _music_plan(data):
+    from shared.main.listening.music_plan import station_plan
+
+    return station_plan(data, resolved_exclusions=True)
+
+
+def _sync_cursor():
+    from shared.main.collection import sync
+    from shared.collection.user_cores import get_library
+
+    return sync.cursor(get_library())
+
+
+def _sync_document(cursor):
+    from shared.main.collection import sync
+    from shared.collection.user_cores import get_library
+
+    return sync.document(get_library(), cursor)
 
 
 def register() -> components.ComponentSpec:
     """Register `soundsible-main` with the base component registry."""
     product_hooks.register_request_context(_request_rates)
+    product_hooks.register_media("episode", audio=_episode_audio)
+    product_hooks.register_media_image(_remote_image)
     product_hooks.register_preview_ready(_preview_ready)
     product_hooks.register_recommendation_ranker(_rank)
+    product_hooks.register_sync(cursor=_sync_cursor, document=_sync_document)
+    from shared.main import commands, pages
+
+    pages.register()
+    commands.register(plan=_music_plan)
     return components.register_component(
         components.ComponentSpec(
             id=components.MAIN_COMPONENT,
@@ -87,5 +126,6 @@ def register() -> components.ComponentSpec:
             blueprints=_blueprints,
             on_start=_start,
             on_stop=_stop,
+            capabilities=("search", "discover", "radio", "autoplay", "dj", "podcasts", "live", "lyrics"),
         )
     )

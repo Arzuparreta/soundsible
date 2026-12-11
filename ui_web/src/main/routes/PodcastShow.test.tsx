@@ -33,6 +33,7 @@ vi.mock('@solidjs/router', () => ({
   useNavigate: () => routerMock.navigate,
 }));
 vi.mock('../../lib/api', () => ({ api: apiMock }));
+vi.mock('../../lib/contract', () => ({ servesContract: () => false }));
 vi.mock('../../stores', () => ({
   state: storeMock.state,
   actions: { syncLibrary: storeMock.syncLibrary, playTrack: storeMock.playTrack, playEpisode: vi.fn(), downloadEpisode: vi.fn() },

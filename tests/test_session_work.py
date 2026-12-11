@@ -1,7 +1,7 @@
 """Demand lifetime through queues, shared consumers, HTTP and real worker death."""
 
 import shared.main.dj.planning as _dj_planning
-import shared.main.music_candidates as _music_candidates
+import shared.main.listening.music_candidates as _music_candidates
 from concurrent.futures import CancelledError
 import json
 from pathlib import Path
@@ -13,9 +13,11 @@ from unittest.mock import Mock
 import pytest
 from flask import Flask
 
-from shared import work, preview_cache, work_scope
+from shared import work
+from shared.media import preview_cache
+from shared import work_scope
 from shared.main.dj import session as dj_session
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 
 def test_last_owner_cancels_queued_work_and_reclaims_capacity():

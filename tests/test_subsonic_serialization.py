@@ -160,7 +160,7 @@ def test_unreadable_measurements_do_not_break_a_listing(tmp_path, monkeypatch):
     def explode():
         raise RuntimeError("no store")
 
-    monkeypatch.setattr("shared.loudness.LoudnessStore", explode)
+    monkeypatch.setattr("shared.media.loudness.LoudnessStore", explode)
     assert harness.ok("getSong", id="tr-t1")["song"]["id"] == "tr-t1"
 
 

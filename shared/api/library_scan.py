@@ -12,12 +12,12 @@ from pathlib import Path
 from typing import Any, Optional
 
 from setup_tool.scanner import LibraryScanner, ScanResult
-from shared import library_dates
-from shared.library_lifecycle import after_release, coordinated
-from shared.orchestrator import orchestrator
-from shared.models import LibraryMetadata, Track
+from shared.collection import library_dates
+from shared.collection.library_lifecycle import after_release, coordinated
+from shared.acquisition.orchestrator import orchestrator
+from shared.collection.models import LibraryMetadata, Track
 from shared.path_resolver import configured_scan_roots, path_within_roots, register_scan_roots
-from shared.user_context import user_context
+from shared.identity.user_context import user_context
 
 logger = logging.getLogger(__name__)
 
@@ -124,8 +124,8 @@ class LibraryScanService:
         self._update(user_id, scan_id, state="scanning", started_at=_now())
         try:
             with user_context(user_id):
-                from shared.realtime import emit_to_user
-                from shared.user_cores import get_user_core
+                from shared.presence.realtime import emit_to_user
+                from shared.collection.user_cores import get_user_core
 
                 core = get_user_core(user_id)
                 library = core.library

@@ -13,8 +13,8 @@ from shared.main.routes.library import library_bp
 from shared.api.routes.playback import playback_bp
 from shared.api.routes.downloader import downloader_bp
 from shared.database import DatabaseManager, instance_db
-from shared.hardening import ALL_SCOPES
-from shared.models import LibraryMetadata, Track
+from shared.identity.hardening import ALL_SCOPES
+from shared.collection.models import LibraryMetadata, Track
 from tests.conftest import TEST_USER_ID
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
@@ -184,6 +184,9 @@ def _favourites_client(monkeypatch, metadata, fav, library_ids=None):
         "emit_to_user": emit,
         "is_trusted_network": lambda: True,
     })
+    # Saving goes through `shared.main.collection.saved_songs`, which reads the same two.
+    monkeypatch.setattr("shared.collection.user_cores.get_favourites_manager", lambda *args, **kwargs: fav)
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", emit)
 
     app = Flask(__name__)
     app.register_blueprint(library_bp)
@@ -337,7 +340,9 @@ def _patch_playback_api(monkeypatch, *, playback_state=None):
     _devices = {}
 
     def fake_register_device(scope, device_id, device_name, device_type, form_factor=None):
-        dev = {"device_id": device_id, "device_name": device_name, "device_type": device_type, "form_factor": form_factor}
+        # The row `playback_state` answers (events.Device): the route emits it as device_updated.
+        dev = {"device_id": device_id, "device_name": device_name, "device_type": device_type, "form_factor": form_factor,
+               "online": False, "socket_active": False, "protocol": None, "commands": [], "playing": None}
         _devices.setdefault(scope, {})[device_id] = dev
         return dev
 
@@ -410,6 +415,8 @@ def _patch_downloader_api(monkeypatch):
         "queue_manager_dl": fake_svc,
         "start_downloader_pump": lambda: None,
         "parse_intake_item": lambda item: (item, None),
+        "enqueue": lambda items, user_id: ([{"index": n, "id": row["id"], "source_type": None}
+                                             for n, row in enumerate(fake_svc.add_many(items, user_id=user_id))], []),
         "is_trusted_network": lambda: True,
         "downloader_service": fake_svc,
     })

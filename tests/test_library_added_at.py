@@ -17,7 +17,7 @@ import os
 import time
 
 from shared.database import DatabaseManager
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 
 
 def _track(track_id: str, **overrides) -> Track:

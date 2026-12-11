@@ -7,8 +7,8 @@ from unittest.mock import patch
 import pytest
 
 from shared.main.dj.contracts import fallback_analysis as _fallback
-from shared.main.dj_engine import analysis_identity, order_continuous_route, plan_transition
-from shared.main.dj_pool import add_measured_bridges
+from shared.main.listening.dj_engine import analysis_identity, order_continuous_route, plan_transition
+from shared.main.listening.dj_pool import add_measured_bridges
 
 from shared.main.dj.timing import BEATMATCH_TECHNIQUES
 

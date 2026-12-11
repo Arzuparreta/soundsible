@@ -76,7 +76,7 @@ Medium risk due to concurrency and transactions. First recommended intervention.
 **Confirmed in code and partially measured.**
 [get_library](../../../shared/main/routes/library.py) converts the model to indented
 JSON, parses it again, adds annotations and serializes it again.
-[models.py](../../../shared/models.py) uses `asdict` for each track.
+[models.py](../../../shared/collection/models.py) uses `asdict` for each track.
 [stores/library.ts](../../../ui_web/src/stores/library.ts) replaces the whole library
 and requests the catalog again; the 1.5 s debounce groups bursts, but does not prevent
 full refreshes during a long download with spaced-out completions.

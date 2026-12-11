@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from flask import Flask
 import pytest
 
-from shared.models import LibraryMetadata, Track
+from shared.collection.models import LibraryMetadata, Track
 
 
 def metadata():
@@ -74,7 +74,7 @@ def test_public_snapshot_cannot_mutate_canonical_metadata():
 
 def test_endpoint_uses_fresh_direct_snapshot_and_annotations(monkeypatch):
     from shared.main.routes import library
-    from shared.artwork import artwork_store
+    from shared.media.artwork import artwork_store
 
     model = metadata()
     expected = legacy_payload(model)
@@ -114,7 +114,7 @@ def test_endpoint_uses_fresh_direct_snapshot_and_annotations(monkeypatch):
 @pytest.fixture
 def revision_endpoint(monkeypatch):
     from shared.main.routes import library
-    from shared.artwork import artwork_store
+    from shared.media.artwork import artwork_store
 
     lib = SimpleNamespace(metadata=metadata(), refresh_if_stale=lambda: None)
     annotations = {"gain": -2}
@@ -131,7 +131,7 @@ def revision_endpoint(monkeypatch):
 
 
 def test_revision_revalidates_without_body_and_is_account_scoped(revision_endpoint):
-    from shared.user_context import user_context
+    from shared.identity.user_context import user_context
 
     client, _, _, _ = revision_endpoint
     with user_context("alice"):

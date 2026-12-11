@@ -32,7 +32,7 @@ def test_on_socket_connect_returns_its_pool_connection():
 def test_playback_registration_uses_socket_account_and_restores_context():
     from flask import request
     from shared.api import on_playback_register
-    from shared.user_context import current_user_id
+    from shared.identity.user_context import current_user_id
 
     previous_user = current_user_id()
     fake_row = {"device_id": "android-device", "device_type": "android", "online": True}
