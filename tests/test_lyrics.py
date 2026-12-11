@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from flask import Flask
+from flask import Flask, g
 
 import shared.main.lyrics as lyrics_module
 from shared.database import instance_db
@@ -44,9 +44,13 @@ def _make_runtime(tmp_path) -> RuntimeConfig:
     return runtime
 
 
-def _make_app():
+def _make_app(*, lyrics_read=False):
     app = Flask(__name__)
     app.register_blueprint(library_bp)
+    if lyrics_read:
+        @app.before_request
+        def bind_account():
+            g.request_user_id = "lyrics-test"
     return app
 
 
@@ -1226,3 +1230,118 @@ def test_library_lyrics_name_lrc_red_for_its_credit(monkeypatch):
     assert _get_until_ready(client, "/api/library/tracks/track-1/lyrics").get_json()["provider"] == "lrc.red"
     # And once cached.
     assert client.get("/api/library/tracks/track-1/lyrics").get_json()["provider"] == "lrc.red"
+
+
+def test_v1_lyrics_uses_exact_file_and_returns_calibrated_rich_lines(monkeypatch):
+    from shared.collection.refs import file_ref
+    from scripts.api_contract import validate_response
+
+    track = _track()
+    track.id = "legacy file/+"
+    monkeypatch.setattr(library_routes, "_get_api", lambda: _fake_api(track))
+    db = instance_db()
+    db.set_lyrics_offset(lyrics_module.audio_key(track.youtube_id, track.id), -1500)
+    rich = {"dur": 197, "lines": [{"t": 1250, "s": [{"x": "Hel"}, {"x": "lo "}, {"x": "world"}]}]}
+    monkeypatch.setattr(lyrics_module, "cached", lambda *_: {
+        "synced": "[00:02.00]Original", "plain": "Hello world", "rich_synced": rich,
+        "rich_source": lyrics_module.RICH_LRC_RED_SOURCE, "source": lyrics_module.LRC_RED_SOURCE,
+        "instrumental": False, "synced_duration": 197,
+    })
+    monkeypatch.setattr(library_routes, "_kick_enrichment", lambda *args, **kwargs: (args[-1], False))
+    response = _make_app(lyrics_read=True).test_client().get(f"/api/v1/lyrics/{file_ref(track.id)}")
+    assert response.status_code == 200
+    payload = response.get_json()
+    validate_response("lyrics.LyricsReadResponse", payload)
+    assert payload["lines"] == [{"time": 1.25, "text": "Hello world"}]
+    assert payload["offset_ms"] == -1500
+    assert payload["synced_duration"] == 197
+    assert payload["credit"] == "lrc.red"
+
+
+def test_v1_preview_uses_known_video_offset_and_source_gate(monkeypatch):
+    from shared.media.media_paths import catalog_recording_ref, catalog_track_ref
+
+    video_id = "dQw4w9WgXcQ"
+    calls = []
+
+    def poll(*args, **kwargs):
+        calls.append(args)
+        return ("complete", {"synced": "[00:02.00]Song", "plain": "Song", "synced_duration": 200})
+
+    monkeypatch.setattr(lyrics_module, "poll_lyrics", poll)
+    monkeypatch.setattr(library_routes, "_kick_enrichment", lambda *args, **kwargs: (args[-1], False))
+    instance_db().set_lyrics_offset(lyrics_module.audio_key(video_id), 1200)
+    client = _make_app(lyrics_read=True).test_client()
+
+    approved = catalog_track_ref(video_id, "Song", "Artist", 200, source_kind="official_audio")
+    payload = client.get(f"/api/v1/lyrics/{approved}").get_json()
+    assert payload["offset_ms"] == 1200
+    assert payload["lines"] == [{"time": 2, "text": "Song"}]
+
+    video = catalog_track_ref(video_id, "Song", "Artist", 200, source_kind="official_video")
+    described = catalog_recording_ref("Song", "Artist", 200)
+    for ref, offset in ((video, 1200), (described, None)):
+        payload = client.get(f"/api/v1/lyrics/{ref}").get_json()
+        assert payload["plain"] == "Song"
+        assert payload["lines"] == []
+        assert payload["timing_safe"] is False
+        assert payload["offset_ms"] == offset
+    assert calls == [("Artist", "Song", None, 200)] * 3
+
+
+def test_v1_lyrics_pending_and_unsupported_ref(monkeypatch):
+    from shared.media.media_paths import catalog_track_ref
+
+    monkeypatch.setattr(lyrics_module, "poll_lyrics", lambda *args: ("pending", None))
+    ref = catalog_track_ref("dQw4w9WgXcQ", "Song", "Artist")
+    client = _make_app(lyrics_read=True).test_client()
+    response = client.get(f"/api/v1/lyrics/{ref}")
+    assert response.status_code == 202
+    assert response.get_json()["status"] == "pending"
+    assert client.get("/api/v1/lyrics/episode:opaque").get_json()["status"] == "unavailable"
+    assert client.get("/api/v1/lyrics/malformed").status_code == 400
+
+
+
+def test_v1_lyrics_requires_library_read():
+    response = _make_app().test_client().get("/api/v1/lyrics/file:track-1")
+    assert response.status_code == 403
+    assert response.get_json()["required_scopes"] == ["library:read"]
+
+
+
+def test_v1_lyrics_distinguishes_no_match_from_outage(monkeypatch):
+    from shared.media.media_paths import catalog_track_ref
+
+    replies = iter([
+        ("complete", {"synced": None, "plain": None, "instrumental": False}),
+        ("complete", None),
+    ])
+    monkeypatch.setattr(lyrics_module, "poll_lyrics", lambda *args: next(replies))
+    ref = catalog_track_ref("dQw4w9WgXcQ", "Song", "Artist", source_kind="unverified")
+    client = _make_app(lyrics_read=True).test_client()
+    assert client.get(f"/api/v1/lyrics/{ref}").get_json()["status"] == "not_found"
+    assert client.get(f"/api/v1/lyrics/{ref}").get_json()["status"] == "unavailable"
+
+
+def test_v1_lyrics_uses_saved_items_playable_preview(monkeypatch):
+    from shared.collection.items import Collection
+    from shared.collection.refs import item_ref
+
+    db = instance_db()
+    video_id = "dQw4w9WgXcQ"
+    entry = {"title": "Song", "artist": "Artist", "keys": [f"yt:{video_id}"], "duration": 200}
+    Collection(db).write_saved([entry])
+    lib = MagicMock(db=db, metadata=None)
+    monkeypatch.setattr(library_routes, "_get_api", lambda: {"get_library": lambda: lib})
+    record = {
+        "synced": "[00:02.00]Song", "plain": "Song", "instrumental": False,
+        "synced_duration": 200, "source": lyrics_module.RESOLVER_SOURCE,
+    }
+    monkeypatch.setattr(lyrics_module, "poll_lyrics", lambda *args: ("complete", record))
+    monkeypatch.setattr(library_routes, "_kick_enrichment", lambda *args, **kwargs: (record, False))
+    db.set_lyrics_offset(lyrics_module.audio_key(video_id), -500)
+    response = _make_app(lyrics_read=True).test_client().get(f"/api/v1/lyrics/{item_ref(entry['item_id'])}")
+    assert response.status_code == 200
+    assert response.get_json()["lines"] == [{"time": 2, "text": "Song"}]
+    assert response.get_json()["offset_ms"] == -500

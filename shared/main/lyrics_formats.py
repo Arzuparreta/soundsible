@@ -38,6 +38,25 @@ def parse_lrc(text: str) -> list[tuple[int, str]]:
     return sorted(lines, key=lambda entry: entry[0])
 
 
+def display_lyric_lines(rich: Optional[dict], synced: Optional[str]) -> list[dict]:
+    """Project rich timing to line text, with line LRC as the fallback."""
+    lines = []
+    for line in rich["lines"] if rich else ():
+        if not isinstance(line, dict) or not isinstance(line.get("s"), list):
+            continue
+        start = line.get("t")
+        if not isinstance(start, (int, float)) or not math.isfinite(start) or start < 0:
+            continue
+        text = _SPACE_RE.sub(" ", "".join(
+            seg["x"] for seg in line["s"] if isinstance(seg, dict) and isinstance(seg.get("x"), str)
+        )).strip()
+        if text:
+            lines.append({"time": start / 1000, "text": text})
+    return sorted(lines, key=lambda line: line["time"]) if lines else [
+        {"time": millis / 1000, "text": text} for millis, text in parse_lrc(synced or "")
+    ]
+
+
 def parse_rich_synced(value: Any) -> Optional[Dict[str, Any]]:
     """Decode a stored ``rich_synced`` JSON string or pass through a valid dict."""
     if not value:

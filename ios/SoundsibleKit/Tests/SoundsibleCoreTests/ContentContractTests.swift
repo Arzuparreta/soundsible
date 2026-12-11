@@ -45,6 +45,59 @@ final class ContentContractTests: XCTestCase {
         XCTAssertEqual(page.podcasts?.unavailable, ["top_episodes"])
     }
 
+    func testLyricsUsesExactRefAndDecodesStoredTiming() async throws {
+        let transport = StubTransport(json: """
+        {"status":"ready","lines":[{"time":2,"text":"First"},{"time":4,"text":"Second"}],
+         "plain":"First\\nSecond","instrumental":false,"credit":"lrc.red",
+         "timing_safe":false,"synced_duration":100,"offset_ms":1500}
+        """)
+        let document = try await client(transport).lyrics(ref: "file:~escaped")
+        XCTAssertEqual(transport.requests.first?.url?.path, "/api/v1/lyrics/file:~escaped")
+        XCTAssertEqual(transport.requests.first?.value(forHTTPHeaderField: "Authorization"), "Bearer session")
+        XCTAssertEqual(document.status, .ready)
+        XCTAssertEqual(document.credit, "lrc.red")
+        XCTAssertEqual(document.plain, "First\nSecond")
+        XCTAssertNil(document.activeLineIndex(at: 3.49, mediaDuration: 120))
+        XCTAssertEqual(document.activeLineIndex(at: 3.5, mediaDuration: 120), 0)
+        XCTAssertEqual(document.activeLineIndex(at: 5.5, mediaDuration: 120), 1)
+        XCTAssertEqual(document.seekTime(forLineAt: 1, mediaDuration: 120), 5.5)
+        XCTAssertNil(document.seekTime(forLineAt: 2, mediaDuration: nil))
+    }
+
+    func testLyricsPendingResponseUsesStationContract() async throws {
+        let transport = StubTransport(status: 202, json: """
+        {"status":"pending","lines":[],"plain":null,"instrumental":false,"credit":null,
+         "timing_safe":true,"synced_duration":null,"offset_ms":null}
+        """)
+        let document = try await client(transport).lyrics(ref: "catalog_track:preview")
+        XCTAssertEqual(document.status, .pending)
+        XCTAssertTrue(document.lines.isEmpty)
+        XCTAssertNil(document.activeLineIndex(at: 0, mediaDuration: nil))
+    }
+
+    func testLyricsNoMatchDecodesSeparatelyFromOutage() async throws {
+        let transport = StubTransport(json: """
+        {"status":"not_found","lines":[],"plain":null,"instrumental":false,"credit":null,
+         "timing_safe":true,"synced_duration":null,"offset_ms":null}
+        """)
+        let document = try await client(transport).lyrics(ref: "file:unmatched")
+        XCTAssertEqual(document.status, .notFound)
+    }
+
+    func testLyricsTimingUsesMeasuredDurationAndClampsNegativeSeek() {
+        let line = LyricsLine(time: 1, text: "First")
+        let original = LyricsDocument(.init(status: .ready, lines: [line], instrumental: false,
+                                           timingSafe: true, syncedDuration: 100))
+        XCTAssertEqual(original.activeLineIndex(at: 1, mediaDuration: 103), 0)
+        XCTAssertNil(original.activeLineIndex(at: 1, mediaDuration: 103.01))
+        XCTAssertNil(original.seekTime(forLineAt: 0, mediaDuration: 103.01))
+        XCTAssertEqual(original.seekTime(forLineAt: 0, mediaDuration: nil), 1)
+        let calibrated = LyricsDocument(.init(status: .ready, lines: [line], instrumental: false,
+                                             timingSafe: false, syncedDuration: 100, offsetMs: -1500))
+        XCTAssertEqual(calibrated.seekTime(forLineAt: 0, mediaDuration: 120), 0)
+        XCTAssertEqual(calibrated.activeLineIndex(at: 0, mediaDuration: 120), 0)
+    }
+
     func testPodcastCardsKeepPodcastControlsAndDoNotSeedRadio() throws {
         let ref = "episode:token"
         let card = Card(ref: ref, title: "Episode", playable: Playable(ref: ref, media: MediaAccess.prefix + ref),

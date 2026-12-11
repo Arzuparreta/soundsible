@@ -18,6 +18,7 @@
         "podcast_directory",
         "live",
         "lyrics",
+        "lyrics_read",
         "classic",
         "playlist_editing"
       ]

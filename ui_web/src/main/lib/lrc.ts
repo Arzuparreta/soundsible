@@ -106,24 +106,3 @@ export function segmentFill(seg: RichLyricSegment, posMs: number): number {
   if (posMs >= seg.e || seg.e <= seg.t) return 1;
   return Math.min(1, Math.max(0, (posMs - seg.t) / (seg.e - seg.t)));
 }
-
-/** Index of the line currently being sung, or -1 before the first line. */
-export function activeLineIndex(lines: Array<{ time: number }>, positionSec: number): number {
-  let idx = -1;
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].time <= positionSec) idx = i;
-    else break;
-  }
-  return idx;
-}
-
-/** Seconds a recording may differ from the one its lyrics were timed for
- * (the engine's `TIMING_TOLERANCE_SEC`). */
-const TIMING_TOLERANCE_SEC = 3;
-
-/** Whether timed lines can follow a recording of this length. Unknown on
- * either side is not evidence of a mismatch. */
-export function timingFits(audioSec: number | null | undefined, syncedSec: number | null | undefined): boolean {
-  if (!audioSec || !syncedSec || !Number.isFinite(audioSec) || !Number.isFinite(syncedSec)) return true;
-  return Math.abs(audioSec - syncedSec) <= TIMING_TOLERANCE_SEC;
-}

@@ -57,7 +57,7 @@ def test_a_signed_in_account_gets_its_scopes_products_and_capabilities(client):
     assert {product["id"] for product in body["products"]} == {
         spec.id for spec in components.enabled_specs() if spec.id != components.BASE_COMPONENT}
     assert body["capabilities"] == capabilities.allowed(capabilities.offered(), set(body["account"]["scopes"]))
-    assert {"search", "radio", "podcasts"} <= set(body["capabilities"])
+    assert {"search", "radio", "podcasts", "lyrics_read"} <= set(body["capabilities"])
 
 
 def test_scopes_remove_the_capabilities_they_do_not_allow(client):
@@ -68,6 +68,7 @@ def test_scopes_remove_the_capabilities_they_do_not_allow(client):
     assert body["capabilities"] == ["remote"]
     assert client.get("/api/v1/sync", headers=headers).status_code == 403
     assert client.get("/api/v1/pages/home", headers=headers).status_code == 403
+    assert client.get("/api/v1/lyrics/file:track-1", headers=headers).status_code == 403
 
 
 def test_a_single_passwordless_account_reads_without_a_credential(client):

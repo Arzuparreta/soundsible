@@ -481,6 +481,12 @@ class Collection:
         with self.db._get_connection() as conn:
             return item_for_keys(conn, keys)
 
+    def item_description(self, item_id):
+        """The stored labels and saved state for one collection item."""
+        with self.db._get_connection() as conn:
+            row = conn.execute('SELECT snapshot,saved FROM collection_items WHERE id=?', (item_id,)).fetchone()
+        return (json.loads(row[0]), bool(row[1])) if row else ({}, False)
+
     def files_of(self, item_id):
         """The library files that hold ``item_id``, oldest binding first."""
         with self.db._get_connection() as conn:

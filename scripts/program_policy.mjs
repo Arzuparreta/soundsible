@@ -48,7 +48,93 @@ const swiftRules = rules => rules.map(([test, value]) =>
   `        if ${test.replace(/finite\((\w+)\)/g, '$1.isFinite')} { return ${value.replace('empty', 'nil')} }`
 ).join('\n');
 
+// The station also checks the duration its resolver knows. A device can
+// additionally check the duration its player measured, and a stored offset
+// overrides both duration checks.
+const durationTolerance = 3;
+const millisecondsPerSecond = 1000;
+const lyricsTimingRules = [
+  ['hasOffset', 'true'],
+  ['!timingSafe', 'false'],
+  ['!durationKnown', 'true'],
+];
+const durationMatches = 'abs(audio - synced) <= ' + durationTolerance;
+const shift = 'offsetMs / ' + millisecondsPerSecond;
+const elapsed = 'position - lyricShift(offsetMs)';
+const seekTarget = 'max(0, lineTime + lyricShift(offsetMs))';
+const lineReached = 'lineTimes[index] <= time';
+
 const outputs = {
+  'ui_web/src/main/lib/lyricsPolicy.generated.ts': header + `
+export function lyricsTimingTrusted(
+  timingSafe: boolean,
+  audio: number | null | undefined,
+  synced: number | null | undefined,
+  offsetMs: number | null,
+): boolean {
+  const hasOffset = offsetMs !== null;
+  const durationKnown = !!audio && !!synced && Number.isFinite(audio) && Number.isFinite(synced);
+${webRules(lyricsTimingRules)}
+  return Math.${durationMatches};
+}
+
+function lyricShift(offsetMs: number): number {
+  return ${shift};
+}
+
+export function lyricPosition(position: number, offsetMs: number): number {
+  return ${elapsed};
+}
+
+export function lyricSeekTime(lineTime: number, offsetMs: number): number {
+  return Math.${seekTarget};
+}
+
+export function lyricActiveLineIndex(lineTimes: readonly number[], time: number): number {
+  let active = -1;
+  for (let index = 0; index < lineTimes.length; index++) {
+    if (!(${lineReached})) break;
+    active = index;
+  }
+  return active;
+}
+`,
+  'ios/SoundsibleKit/Sources/SoundsibleContract/LyricsTimingPolicy.swift': header + `
+public enum LyricsTimingPolicy {
+    public static func lyricsTimingTrusted(
+        timingSafe: Bool, audio: Double?, synced: Double?, offsetMs: Int?
+    ) -> Bool {
+        let hasOffset = offsetMs != nil
+        let audio = audio ?? 0
+        let synced = synced ?? 0
+        let durationKnown = audio != 0 && synced != 0 && audio.isFinite && synced.isFinite
+${swiftRules(lyricsTimingRules)}
+        return ${durationMatches}
+    }
+
+    private static func lyricShift(_ offsetMs: Double) -> Double {
+        return ${shift}
+    }
+
+    public static func lyricPosition(_ position: Double, offsetMs: Double) -> Double {
+        ${elapsed}
+    }
+
+    public static func lyricSeekTime(_ lineTime: Double, offsetMs: Double) -> Double {
+        ${seekTarget}
+    }
+
+    public static func lyricActiveLineIndex(_ lineTimes: [Double], time: Double) -> Int {
+        var active = -1
+        for index in lineTimes.indices {
+            if !(${lineReached}) { break }
+            active = index
+        }
+        return active
+    }
+}
+`,
+
   'ui_web/src/lib/podcastPolicy.generated.ts': header + `
 const finite = Number.isFinite;
 const min = Math.min;

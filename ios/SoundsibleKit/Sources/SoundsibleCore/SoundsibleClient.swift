@@ -139,6 +139,17 @@ public actor SoundsibleClient {
         return try await page(path: "/api/v1/pages/\(encoded)", query: query)
     }
 
+    public func lyrics(ref: String, using station: ServerConnection? = nil) async throws -> LyricsDocument {
+        guard let encoded = ref.addingPercentEncoding(withAllowedCharacters: .soundsibleRefSegment) else {
+            throw SoundsibleError.transport("Could not encode the content reference.")
+        }
+        if let station, station != connection { throw CancellationError() }
+        let (data, _) = try await perform("GET", "/api/v1/lyrics/\(encoded)", body: nil, using: station)
+        try Task.checkCancellation()
+        if let station, station != connection { throw CancellationError() }
+        return LyricsDocument(try decode(LyricsReadResponse.self, from: data))
+    }
+
     private func page(path: String, query: [URLQueryItem], using station: ServerConnection? = nil) async throws -> Page {
         var target = URLComponents()
         target.percentEncodedPath = path

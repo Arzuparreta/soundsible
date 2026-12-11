@@ -9,7 +9,9 @@ from urllib.parse import unquote
 
 from flask import Blueprint, request, jsonify
 from shared.main.collection import saved_songs, sync
-from shared.identity.hardening import SCOPE_ADMIN_DANGEROUS, SCOPE_LIBRARY_WRITE, rate_limit, require_scope
+from shared.identity.hardening import (
+    SCOPE_ADMIN_DANGEROUS, SCOPE_LIBRARY_WRITE, rate_limit, require_library_read, require_scope,
+)
 from shared.identity.user_context import require_user_id
 
 from shared.media.loudness import annotate_tracks
@@ -514,23 +516,28 @@ def get_track_lyrics(track_id):
     """Lyrics for a library track: served from the local cache when present,
     otherwise fetched (LRCLIB, then lrc.red, then NetEase) and cached, with
     non-blocking Phase 2 syllable/word enrichment."""
-    from shared.database import instance_db
-    from shared.main.lyrics import audio_key, poll_lyrics, settle_upgrade, store, worth_looking_up_again
-    from shared.main.lyrics import cached as lyrics_cached
-
     api = _get_api()
     lib = api["get_library"]()
     track = api["get_track_by_id"](lib, track_id)
     if not track:
         return jsonify({"error": "Track not found"}), 404
 
+    return _track_lyrics(track, refresh=request.args.get("refresh") in ("1", "true"))
+
+
+def _track_lyrics(track, *, refresh=False):
+    from shared.database import instance_db
+    from shared.main.lyrics import audio_key, poll_lyrics, settle_upgrade, store, worth_looking_up_again
+    from shared.main.lyrics import cached as lyrics_cached
+
+    track_id = track.id
     db = instance_db()
     offset_ms = db.get_lyrics_offset(audio_key(getattr(track, "youtube_id", None), track.id))
 
     def payload(record, cached=False, enriching=False):
-        return jsonify(_lyrics_payload(
+        return _lyrics_payload(
             record, cached=cached, audio_duration=track.duration, offset_ms=offset_ms, enriching=enriching,
-        ))
+        ), 200
 
     def serve_with_enrichment(record, cached=False):
         updated, enriching = _kick_enrichment(
@@ -538,7 +545,6 @@ def get_track_lyrics(track_id):
         )
         return payload(updated, cached=cached, enriching=enriching)
 
-    refresh = request.args.get("refresh") in ("1", "true")
     cached = None if refresh else lyrics_cached(db, track_id)
     if cached and not worth_looking_up_again(cached, track.duration):
         return serve_with_enrichment(cached, cached=True)
@@ -565,12 +571,12 @@ def get_track_lyrics(track_id):
     if lookup_status != "complete":
         if cached:
             return payload(cached, cached=True)
-        return jsonify(_lyrics_payload(status="pending")), 202
+        return _lyrics_payload(status="pending"), 202
     if record is None:
         if cached:
             return payload(cached, cached=True)
         # Provider unreachable: don't cache, let a later request retry.
-        return jsonify(_lyrics_payload(status="unavailable"))
+        return _lyrics_payload(status="unavailable"), 200
     if cached:
         served = settle_upgrade(db, track_id, cached, record)
         return serve_with_enrichment(served, cached=served is not record)
@@ -584,11 +590,6 @@ def get_lyrics_by_metadata():
     """Lyrics lookup by metadata, for tracks not in the library (previews).
     Saved previews may opt into a persistent cache keyed by their normalized
     metadata; cold provider work runs through the bounded coordinator."""
-    from shared.database import instance_db
-    from shared.main.lyrics import audio_key, metadata_cache_key, poll_lyrics, store
-    from shared.main.lyrics import cached as lyrics_cached
-    from shared.music_identity import synced_lyrics_safe
-
     artist = (request.args.get("artist") or "").strip()
     title = (request.args.get("title") or "").strip()
     album = (request.args.get("album") or "").strip() or None
@@ -601,21 +602,32 @@ def get_lyrics_by_metadata():
     if not artist or not title:
         return jsonify({"error": "artist and title are required"}), 400
 
-    persist = request.args.get("persist") in ("1", "true")
-    refresh = request.args.get("refresh") in ("1", "true")
+    return _metadata_lyrics(
+        artist, title, album, duration, source_kind, youtube_id,
+        persist=request.args.get("persist") in ("1", "true"),
+        refresh=request.args.get("refresh") in ("1", "true"),
+    )
+
+
+def _metadata_lyrics(artist, title, album, duration, source_kind, youtube_id, *, persist=False, refresh=False):
+    from shared.database import instance_db
+    from shared.main.lyrics import audio_key, metadata_cache_key, poll_lyrics, store
+    from shared.main.lyrics import cached as lyrics_cached
+    from shared.music_identity import synced_lyrics_safe
+
     db = instance_db()
     offset_ms = db.get_lyrics_offset(audio_key(youtube_id))
     vouched = source_kind is None or synced_lyrics_safe(str(source_kind))
 
     def payload(record, cached=False, enriching=False):
-        return jsonify(_lyrics_payload(
+        return _lyrics_payload(
             record,
             cached=cached,
             source_kind=source_kind,
             audio_duration=duration,
             offset_ms=offset_ms,
             enriching=enriching,
-        ))
+        ), 200
 
     cache_key = metadata_cache_key(artist, title, album, duration)
 
@@ -634,12 +646,88 @@ def get_lyrics_by_metadata():
 
     lookup_status, record = poll_lyrics(artist, title, album, duration)
     if lookup_status != "complete":
-        return jsonify(_lyrics_payload(status="pending")), 202
+        return _lyrics_payload(status="pending"), 202
     if record is None:
-        return jsonify(_lyrics_payload(status="unavailable"))
+        return _lyrics_payload(status="unavailable"), 200
     if persist:
         store(db, cache_key, record)
     return serve_with_enrichment(record, cached=False)
+
+
+@library_bp.route("/api/v1/lyrics/<ref>", methods=["GET"])
+@require_library_read
+@rate_limit("lyrics_by_ref", limit=60, window_sec=60)
+def lyrics_by_ref(ref: str):
+    """The lyrics document for the recording named by a Playable Ref."""
+    from shared.main.lyrics_formats import display_lyric_lines
+    from shared.refs import Ref
+
+    try:
+        parsed = Ref.parse(ref)
+    except ValueError:
+        return jsonify(error="Invalid lyrics reference", code="invalid_ref"), 400
+
+    payload, status = _ref_lyrics(parsed)
+    result = jsonify({
+        "status": payload["status"],
+        "lines": display_lyric_lines(payload["rich_synced"], payload["synced"]),
+        "plain": payload["plain"],
+        "instrumental": payload["instrumental"],
+        "credit": payload["provider"],
+        "timing_safe": payload["timing_safe"],
+        "synced_duration": payload["synced_duration"],
+        "offset_ms": payload["offset_ms"],
+    })
+    result.status_code = status
+    result.headers["Cache-Control"] = "private, no-store"
+    result.vary.update(("Cookie", "Authorization", "X-Soundsible-Admin-Token"))
+    return result
+
+
+def _ref_lyrics(ref):
+    from shared.api.v1.media import _preview_source
+    from shared.collection.items import Collection
+    from shared.collection.refs import storage_id_from_ref
+    from shared.collection.user_cores import get_item_track
+    from shared.deezer_catalog import duration_seconds
+    from shared.media.media_paths import catalog_track_source
+    from shared.url_utils import validate_youtube_video_id
+
+    unavailable = _lyrics_payload(status="unavailable"), 200
+    source, video_id, persist = None, None, False
+    if ref.kind in ("file", "item"):
+        ident = storage_id_from_ref(ref.kind, ref.id)
+        if not ident:
+            return unavailable
+        api = _get_api()
+        lib = api["get_library"]()
+        track = api["get_track_by_id"](lib, ident) if ref.kind == "file" else get_item_track(lib, ident)
+        if track is not None:
+            if track.media_kind == "podcast_episode" or not track.artist or not track.title:
+                return unavailable
+            return _track_lyrics(track)
+        if ref.kind == "item" and lib.db and (video_id := _preview_source(lib, ident)):
+            source, persist = Collection(lib.db).item_description(ident)
+    elif ref.kind == "catalog_track":
+        source = catalog_track_source(ref.id)
+        if source:
+            video_id = source.get("video_id")
+            if video_id is not None and not validate_youtube_video_id(video_id):
+                return unavailable
+
+    if not source or source.get("media_kind") == "podcast_episode":
+        return unavailable
+    artist, title = str(source.get("artist") or "").strip(), str(source.get("title") or "").strip()
+    if not artist or not title:
+        return unavailable
+    try:
+        duration = duration_seconds(source.get("duration"))
+    except OverflowError:
+        duration = None
+    # A description can find the song's text even when the audio rendition is
+    # selected later by Media. It cannot certify timing or name an offset.
+    source_kind = source.get("playback_source_kind") if video_id else "unverified"
+    return _metadata_lyrics(artist, title, source.get("album"), duration, source_kind, video_id, persist=persist)
 
 
 #: Further than any intro or coda a cut adds; anything beyond is a typo.

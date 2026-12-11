@@ -18,6 +18,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
     case podcastDirectory
     case live
     case lyrics
+    case lyricsRead
     case classic
     case playlistEditing
     /// A value a newer engine sent that this build does not know.
@@ -38,6 +39,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case "podcast_directory": self = .podcastDirectory
         case "live": self = .live
         case "lyrics": self = .lyrics
+        case "lyrics_read": self = .lyricsRead
         case "classic": self = .classic
         case "playlist_editing": self = .playlistEditing
         default: self = .unknown(rawValue)
@@ -59,6 +61,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case .podcastDirectory: "podcast_directory"
         case .live: "live"
         case .lyrics: "lyrics"
+        case .lyricsRead: "lyrics_read"
         case .classic: "classic"
         case .playlistEditing: "playlist_editing"
         case let .unknown(value): value
