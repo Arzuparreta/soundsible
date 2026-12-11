@@ -73,7 +73,11 @@ public class OfflineRemovalTest {
                 assertEquals("Removing a copy must preserve the engine file", 206, response.code()); assertEquals(32, response.body().bytes().length);
             }
             // A local deletion refusal never took the connected library away: its saved stream is still listed.
-            ui.dismiss(); ui.go("/songs"); ui.reveal("member saved song");
+            // The station may offer to resume another device's session independently
+            // of the offline manager. Only this panel needs to close.
+            ui.eval("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+            ui.waitFor("!__ui.visible(" + MANAGER + ")");
+            ui.go("/songs"); ui.reveal("member saved song");
             assertEquals("false", ui.eval("Array.from(document.querySelectorAll('audio')).some(a=>!a.paused)"));
         } finally {
             if (held != null) held.delete(); if (partial != null) partial.delete();
