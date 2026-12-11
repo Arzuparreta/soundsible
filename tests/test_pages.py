@@ -408,3 +408,136 @@ def test_every_page_kind_is_registered():
 
     kinds = set(registry().definition("pages.PageKind")[1]["enum"])
     assert kinds == set(pages._named) | set(pages._by_kind)
+
+
+def _discovery_release(album_id="21", **fields):
+    return {
+        "id": f"deezer:album:{album_id}", "type": "album", "source": "deezer", "title": f"Release {album_id}",
+        "artist": "Queen", "release_date": "2026-12-01", "record_type": "single", "is_new": True,
+        "external_ids": {"deezer_album_id": album_id, "deezer_artist_id": "1"},
+        **fields,
+    }
+
+
+def test_discover_projects_ordered_shelves_with_existing_refs_and_feedback(client, monkeypatch):
+    from shared.identity.user_context import current_user_id
+    from shared.main.listening import discovery_feed
+
+    user_id = _seed(tracks=[], playlists={})
+    calls = []
+    video_row = {
+        "id": "youtube:dQw4w9WgXcQ", "source": "youtube_related", "title": "Related song", "artist": "Queen",
+        "artists": ["Queen", "Guest"], "external_ids": {"youtube_id": "dQw4w9WgXcQ"},
+        "recommendation_identity": "music:youtube:dQw4w9WgXcQ",
+    }
+    deezer_row = {
+        "id": "deezer:9", "source": "taste_artist_seed", "title": "Another song", "artist": "Queen",
+        "deezer_id": "9", "recommendation_identity": "music:deezer:9",
+        "external_ids": {"deezer_artist_id": "1"},
+    }
+    artist_row = {
+        "id": "deezer:artist:1", "type": "artist", "source": "deezer", "title": "Queen",
+        "external_ids": {"deezer_artist_id": "1"},
+    }
+    body = {
+        "generated_at": 123, "revalidating": True, "browse_error": True,
+        "items": [deezer_row, video_row],
+        "sections": [
+            {"id": "taste", "title_key": "more_like", "title_params": {"artist": "Bowie"},
+             "reason_key": "because_listen", "reason_params": {"artist": "Bowie"},
+             "item_ids": [video_row["id"], deezer_row["id"]]},
+        ],
+        "browse_sections": [
+            {"id": "release_radar", "popular": False, "items": [_discovery_release(reason_artist="Bowie")]},
+            {"id": "artists", "popular": False, "items": [artist_row]},
+        ],
+    }
+
+    def read_feed(limit, *, refresh_requested):
+        calls.append((current_user_id(), limit, refresh_requested))
+        return body, 200
+
+    monkeypatch.setattr(discovery_feed, "read_feed", read_feed)
+    response = client.get("/api/v1/pages/discover?refresh=1&limit=100")
+    page = response.get_json()
+    assert calls == [(user_id, 16, True)]
+    assert response.status_code == 200 and response.cache_control.private and response.cache_control.no_cache
+    assert "Authorization" in response.vary
+    assert (page["kind"], page["generated_at"], page["revalidating"], page["partial"]) == ("discover", 123, True, True)
+    assert [section["id"] for section in page["sections"]] == ["release_radar", "artists", "taste"]
+    radar, artists, taste = page["sections"]
+    assert taste["title"] == pages.message("shell", "searchHome.moreLike", artist="Bowie")
+    assert taste["note"] == pages.message("shell", "searchHome.reasonMoreLike")
+    first, second = taste["cards"]
+    assert [first["title"], second["title"]] == ["Related song", "Another song"]
+    assert media_paths.catalog_track_source(Ref.parse(first["ref"]).id)["video_id"] == "dQw4w9WgXcQ"
+    assert media_paths.catalog_track_source(Ref.parse(second["ref"]).id)["evidence"] == {"deezer_id": "9"}
+    assert {"not_interested", "less_from_artist"} <= set(first["actions"])
+    assert first["feedback_ref"] != second["feedback_ref"]
+    release = radar["cards"][0]
+    assert release["badges"] == ["new"] and release["date"] == "2026-12-01"
+    assert release["note"] == pages.message("shell", "searchHome.similarTo", artist="Bowie")
+    assert main_refs.catalog_album(Ref.parse(release["ref"]).id)["provider_id"] == "21"
+    assert main_refs.catalog_artist(Ref.parse(artists["cards"][0]["ref"]).id)["provider_id"] == "1"
+    assert first["feedback_artist_ref"] == second["feedback_artist_ref"] == release["feedback_artist_ref"]
+    assert release["feedback_artist_ref"] == artists["cards"][0]["feedback_artist_ref"]
+    assert "item_id" not in video_row and "deezer_id" not in deezer_row["external_ids"]
+
+
+def test_discover_cold_and_unavailable_states(client, monkeypatch):
+    from shared.main.listening import discovery_feed
+
+    body = {"needs_seed": True, "browse_sections": [
+        {"id": "albums", "popular": True, "items": [_discovery_release()]},
+    ], "profile": {"learning_enabled": False}}
+
+    def read_feed(limit, *, refresh_requested):
+        assert (limit, refresh_requested) == (10, False)
+        return body, 502 if body.get("error") else 200
+
+    monkeypatch.setattr(discovery_feed, "read_feed", read_feed)
+    page = client.get("/api/v1/pages/discover?limit=invalid&refresh=true").get_json()
+    assert page["notice"] == pages.message("main", "searchHome.coldHint")
+    assert page["sections"][0]["title"] == pages.message("shell", "searchHome.popularAlbums")
+    assert "feedback_artist_ref" not in page["sections"][0]["cards"][0]
+    body["browse_sections"] = []
+    assert client.get("/api/v1/pages/discover").get_json()["notice"] == pages.message("main", "searchHome.empty")
+    body["revalidating"] = True
+    assert "notice" not in client.get("/api/v1/pages/discover").get_json()
+    body["error"] = "Discovery feed unavailable"
+    response = client.get("/api/v1/pages/discover")
+    assert response.status_code == 502 and response.get_json()["code"] == "page_unavailable"
+
+
+def test_new_releases_is_independent_of_home_and_keeps_legacy_limits(client, monkeypatch):
+    from shared.main.listening import discovery_feed
+
+    _seed(tracks=[], playlists={})
+    calls = []
+
+    def build_releases(*, limit, refresh):
+        calls.append((limit, refresh))
+        return {"generated_at": 456, "items": [_discovery_release("22"), _discovery_release()], "revalidating": True}
+
+    monkeypatch.setattr(discovery_feed, "build_home_new_releases", build_releases)
+    assert client.get("/api/v1/pages/home").status_code == 200
+    assert calls == []
+    response = client.get("/api/v1/pages/new_releases?limit=0&refresh=1")
+    page = response.get_json()
+    assert (page["kind"], page["generated_at"], page["revalidating"]) == ("new_releases", 456, True)
+    assert [card["title"] for card in _cards(page, "new_releases")] == ["Release 22", "Release 21"]
+    assert all("feedback_artist_ref" not in card for card in _cards(page, "new_releases"))
+    client.get("/api/v1/pages/new_releases?limit=100")
+    client.get("/api/v1/pages/new_releases?limit=-1")
+    assert calls == [(12, True), (24, False), (4, False)]
+    assert "discovery_pages" in client.get("/api/session").get_json()["capabilities"]
+
+
+def test_discovery_pages_require_library_read(client, monkeypatch):
+    from shared.identity import hardening
+
+    monkeypatch.setattr(hardening, "request_account_scopes", lambda: {hardening.SCOPE_PLAYBACK_CONTROL})
+    for name in ("discover", "new_releases"):
+        response = client.get(f"/api/v1/pages/{name}")
+        assert response.status_code == 403
+        assert response.get_json()["required_scopes"] == [hardening.SCOPE_LIBRARY_READ]
