@@ -445,7 +445,7 @@ def test_discover_projects_ordered_shelves_with_existing_refs_and_feedback(clien
         "sections": [
             {"id": "taste", "title_key": "more_like", "title_params": {"artist": "Bowie"},
              "reason_key": "because_listen", "reason_params": {"artist": "Bowie"},
-             "item_ids": [video_row["id"], deezer_row["id"]]},
+             "item_ids": [video_row["id"], deezer_row["id"], video_row["id"]]},
         ],
         "browse_sections": [
             {"id": "release_radar", "popular": False, "items": [_discovery_release(reason_artist="Bowie")]},

@@ -132,7 +132,7 @@ def _track_section(spec: dict, by_id: dict[str, dict]) -> dict | None:
     note_key = {"because_listen": "reasonMoreLike", "explore_connections": "reasonExploreFrom"}.get(
         spec.get("reason_key")
     ) or {"more_like": "reasonMoreLike", "explore_from": "reasonExploreFrom"}.get(title_key)
-    members = [by_id[key] for key in spec["item_ids"] if key in by_id]
+    members = [by_id[key] for key in dict.fromkeys(spec["item_ids"]) if key in by_id]
     return pages.section(spec["id"], "rows", members, title=title, note=_message(note_key) if note_key else None)
 
 

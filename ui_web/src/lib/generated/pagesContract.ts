@@ -14,13 +14,13 @@ export interface Message {
   params: Record<string, string | undefined>;
 }
 
-export type PageKind = "home" | "search" | "catalog_artist" | "catalog_album" | "artist" | "album" | "show";
+export type PageKind = "home" | "discover" | "new_releases" | "search" | "catalog_artist" | "catalog_album" | "artist" | "album" | "show";
 
 /** rows: a vertical list; rail: one horizontal line; grid: square tiles; grid_round: round tiles (people); hero: one large card. */
 export type SectionLayout = "rows" | "rail" | "grid" | "grid_round" | "hero";
 
-/** A verb that applies to the card's Ref. The engine says which apply; the client owns the label, icon and gesture. */
-export type Action = "open" | "play" | "play_next" | "add_to_queue" | "start_radio" | "start_dj" | "save" | "unsave" | "favourite" | "unfavourite" | "download" | "keep_offline" | "add_to_playlist" | "subscribe" | "unsubscribe" | "share";
+/** A verb that applies to a card. Feedback actions use their corresponding feedback Ref. The engine says which apply; the client owns the label, icon and gesture. */
+export type Action = "open" | "play" | "play_next" | "add_to_queue" | "start_radio" | "start_dj" | "save" | "unsave" | "favourite" | "unfavourite" | "download" | "keep_offline" | "add_to_playlist" | "subscribe" | "unsubscribe" | "share" | "not_interested" | "less_from_artist";
 
 export type Badge = "in_library" | "downloaded" | "explicit" | "lossless" | "new";
 
@@ -50,6 +50,12 @@ export interface Card {
   catalog?: CatalogCardDetails;
   /** Bookmark identities in the same form as Sync saved entity keys. */
   collection_keys?: string[];
+  /** Additional context for the card, such as a recommendation reason. */
+  note?: Message;
+  /** Target for not_interested. */
+  feedback_ref?: Ref;
+  /** Target for less_from_artist. */
+  feedback_artist_ref?: Ref;
   episode?: EpisodeDetails;
 }
 
@@ -88,6 +94,10 @@ export interface Page {
   cursor?: string | null;
   /** A source did not answer; the page shows what the others gave. */
   partial: boolean;
+  /** The station is refreshing this page's content in the background. */
+  revalidating?: boolean;
+  /** A message about the current page state. */
+  notice?: Message;
   generated_at: number;
   catalog?: CatalogPageDetails;
   show?: ShowDetails;

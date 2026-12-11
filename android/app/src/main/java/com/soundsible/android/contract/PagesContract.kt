@@ -61,6 +61,9 @@ internal data class Card(
     val actions: List<Action>,
     val catalog: CatalogCardDetails?,
     val collectionKeys: List<String>?,
+    val note: Message?,
+    val feedbackRef: Ref?,
+    val feedbackArtistRef: Ref?,
     val episode: EpisodeDetails?,
 ) {
     companion object {
@@ -76,6 +79,9 @@ internal data class Card(
             actions = decodeArray(json.get("actions") as JSONArray) { entry -> entry as String },
             catalog = json.optional("catalog")?.let { value -> CatalogCardDetails.decode(value as JSONObject) },
             collectionKeys = json.optional("collection_keys")?.let { value -> decodeArray(value as JSONArray) { entry -> entry as String } },
+            note = json.optional("note")?.let { value -> Message.decode(value as JSONObject) },
+            feedbackRef = json.optional("feedback_ref")?.let { value -> value as String },
+            feedbackArtistRef = json.optional("feedback_artist_ref")?.let { value -> value as String },
             episode = json.optional("episode")?.let { value -> EpisodeDetails.decode(value as JSONObject) },
         )
     }
@@ -131,6 +137,8 @@ internal data class Page(
     val sections: List<PageSection>,
     val cursor: String?,
     val partial: Boolean,
+    val revalidating: Boolean?,
+    val notice: Message?,
     val generatedAt: Long,
     val catalog: CatalogPageDetails?,
     val show: ShowDetails?,
@@ -144,6 +152,8 @@ internal data class Page(
             sections = decodeArray(json.get("sections") as JSONArray) { entry -> PageSection.decode(entry as JSONObject) },
             cursor = json.optional("cursor")?.let { value -> value as String },
             partial = json.get("partial") as Boolean,
+            revalidating = json.optional("revalidating")?.let { value -> value as Boolean },
+            notice = json.optional("notice")?.let { value -> Message.decode(value as JSONObject) },
             generatedAt = (json.get("generated_at") as Number).toLong(),
             catalog = json.optional("catalog")?.let { value -> CatalogPageDetails.decode(value as JSONObject) },
             show = json.optional("show")?.let { value -> ShowDetails.decode(value as JSONObject) },

@@ -29,6 +29,7 @@ ACTION_COMMANDS = {
     "save": "save", "unsave": "unsave", "favourite": "favourite", "unfavourite": "unfavourite",
     "download": "download", "subscribe": "subscribe", "unsubscribe": "unsubscribe",
     "add_to_playlist": "add_to_playlist", "start_radio": "plan",
+    "not_interested": "not_interested", "less_from_artist": "less_from_artist",
 }
 
 #: The scope an account needs for each verb (`shared/identity/hardening.py`).

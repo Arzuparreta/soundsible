@@ -30,6 +30,8 @@ public struct Message: Codable, Equatable, Sendable {
 
 public enum PageKind: Codable, Equatable, Hashable, Sendable {
     case home
+    case discover
+    case newReleases
     case search
     case catalogArtist
     case catalogAlbum
@@ -42,6 +44,8 @@ public enum PageKind: Codable, Equatable, Hashable, Sendable {
     public init(rawValue: String) {
         switch rawValue {
         case "home": self = .home
+        case "discover": self = .discover
+        case "new_releases": self = .newReleases
         case "search": self = .search
         case "catalog_artist": self = .catalogArtist
         case "catalog_album": self = .catalogAlbum
@@ -55,6 +59,8 @@ public enum PageKind: Codable, Equatable, Hashable, Sendable {
     public var rawValue: String {
         switch self {
         case .home: "home"
+        case .discover: "discover"
+        case .newReleases: "new_releases"
         case .search: "search"
         case .catalogArtist: "catalog_artist"
         case .catalogAlbum: "catalog_album"
@@ -117,7 +123,7 @@ public enum SectionLayout: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-/// A verb that applies to the card's Ref. The engine says which apply; the client owns the label, icon and gesture.
+/// A verb that applies to a card. Feedback actions use their corresponding feedback Ref. The engine says which apply; the client owns the label, icon and gesture.
 public enum Action: Codable, Equatable, Hashable, Sendable {
     case `open`
     case play
@@ -135,6 +141,8 @@ public enum Action: Codable, Equatable, Hashable, Sendable {
     case subscribe
     case unsubscribe
     case share
+    case notInterested
+    case lessFromArtist
     /// A value a newer engine sent that this build does not know.
     case unknown(String)
 
@@ -156,6 +164,8 @@ public enum Action: Codable, Equatable, Hashable, Sendable {
         case "subscribe": self = .subscribe
         case "unsubscribe": self = .unsubscribe
         case "share": self = .share
+        case "not_interested": self = .notInterested
+        case "less_from_artist": self = .lessFromArtist
         default: self = .unknown(rawValue)
         }
     }
@@ -178,6 +188,8 @@ public enum Action: Codable, Equatable, Hashable, Sendable {
         case .subscribe: "subscribe"
         case .unsubscribe: "unsubscribe"
         case .share: "share"
+        case .notInterested: "not_interested"
+        case .lessFromArtist: "less_from_artist"
         case let .unknown(value): value
         }
     }
@@ -275,9 +287,15 @@ public struct Card: Codable, Equatable, Sendable {
     public var catalog: CatalogCardDetails?
     /// Bookmark identities in the same form as Sync saved entity keys.
     public var collectionKeys: [String]?
+    /// Additional context for the card, such as a recommendation reason.
+    public var note: Message?
+    /// Target for not_interested.
+    public var feedbackRef: Ref?
+    /// Target for less_from_artist.
+    public var feedbackArtistRef: Ref?
     public var episode: EpisodeDetails?
 
-    public init(ref: Ref, title: String, subtitle: String? = nil, artwork: MediaPath? = nil, date: String? = nil, index: Int? = nil, badges: [Badge]? = nil, playable: Playable? = nil, actions: [Action], catalog: CatalogCardDetails? = nil, collectionKeys: [String]? = nil, episode: EpisodeDetails? = nil) {
+    public init(ref: Ref, title: String, subtitle: String? = nil, artwork: MediaPath? = nil, date: String? = nil, index: Int? = nil, badges: [Badge]? = nil, playable: Playable? = nil, actions: [Action], catalog: CatalogCardDetails? = nil, collectionKeys: [String]? = nil, note: Message? = nil, feedbackRef: Ref? = nil, feedbackArtistRef: Ref? = nil, episode: EpisodeDetails? = nil) {
         self.ref = ref
         self.title = title
         self.subtitle = subtitle
@@ -289,6 +307,9 @@ public struct Card: Codable, Equatable, Sendable {
         self.actions = actions
         self.catalog = catalog
         self.collectionKeys = collectionKeys
+        self.note = note
+        self.feedbackRef = feedbackRef
+        self.feedbackArtistRef = feedbackArtistRef
         self.episode = episode
     }
 
@@ -304,6 +325,9 @@ public struct Card: Codable, Equatable, Sendable {
         case actions
         case catalog
         case collectionKeys = "collection_keys"
+        case note
+        case feedbackRef = "feedback_ref"
+        case feedbackArtistRef = "feedback_artist_ref"
         case episode
     }
 }
@@ -381,11 +405,15 @@ public struct Page: Codable, Equatable, Sendable {
     public var cursor: String?
     /// A source did not answer; the page shows what the others gave.
     public var partial: Bool
+    /// The station is refreshing this page's content in the background.
+    public var revalidating: Bool?
+    /// A message about the current page state.
+    public var notice: Message?
     public var generatedAt: Int
     public var catalog: CatalogPageDetails?
     public var show: ShowDetails?
 
-    public init(kind: PageKind, ref: Ref? = nil, title: String? = nil, header: PageHeader? = nil, sections: [PageSection], cursor: String? = nil, partial: Bool, generatedAt: Int, catalog: CatalogPageDetails? = nil, show: ShowDetails? = nil) {
+    public init(kind: PageKind, ref: Ref? = nil, title: String? = nil, header: PageHeader? = nil, sections: [PageSection], cursor: String? = nil, partial: Bool, revalidating: Bool? = nil, notice: Message? = nil, generatedAt: Int, catalog: CatalogPageDetails? = nil, show: ShowDetails? = nil) {
         self.kind = kind
         self.ref = ref
         self.title = title
@@ -393,6 +421,8 @@ public struct Page: Codable, Equatable, Sendable {
         self.sections = sections
         self.cursor = cursor
         self.partial = partial
+        self.revalidating = revalidating
+        self.notice = notice
         self.generatedAt = generatedAt
         self.catalog = catalog
         self.show = show
@@ -406,6 +436,8 @@ public struct Page: Codable, Equatable, Sendable {
         case sections
         case cursor
         case partial
+        case revalidating
+        case notice
         case generatedAt = "generated_at"
         case catalog
         case show
