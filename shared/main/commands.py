@@ -13,6 +13,7 @@
 | create_playlist | station:collection | `playlists` |
 | update_playlist, delete_playlist | playlist | `playlists` |
 | plan | item, catalog_track | `music_plan`, each song given its playable |
+| not_interested, less_from_artist, undo_discovery_feedback | discovery_song, discovery_artist, discovery_feedback_undo | `discovery_feedback` |
 
 Everything a handler acts on comes from the Ref and the engine's own records:
 a song's title and identifiers from its `catalog_track` id, an episode's from
@@ -437,6 +438,9 @@ def _download_episode(ref: Ref, args: commands.Args) -> dict:
 
 def register(plan: PlanBuilder) -> None:
     """Install Soundsible's handlers; ``plan`` builds a listening plan (`music_plan.build_music_plan`)."""
+    from shared.main.listening import discovery_feedback
+
+    discovery_feedback.register()
     for kind in ("item", "catalog_track"):
         commands.register("save", kind, _set_saved(True))
         commands.register("unsave", kind, _set_saved(False))

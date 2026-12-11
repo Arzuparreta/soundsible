@@ -570,3 +570,91 @@ def test_an_episode_download_is_described_by_its_feed(client, monkeypatch):
         "show_title": "The Show", "thumbnail_url": "https://img.example.com/show.jpg", "duration_sec": 600,
         "podcast_feed_id": "", "podcast_rss_url": FEED,
     }]
+
+
+def test_discovery_feedback_uses_recording_aliases_and_replays_undo_target(client, contract):
+    from shared.database import user_db
+    from shared.main.listening.discovery_feedback import feedback_ref
+    from shared.main.listening.discovery_intelligence import recommendation_multiplier
+
+    user = _seed()
+    song = {"title": "Été", "artist": "Artist", "external_ids": {"deezer_id": "100", "isrc": "US-AAA-00-00001"}}
+    ref = feedback_ref(song)
+    other_song = {**song, "external_ids": {"deezer_id": "101", "isrc": "USAAA0000002"}}
+    assert ref == feedback_ref(song) and ref != feedback_ref(other_song)
+    body = {"ref": str(ref)}
+    first = _send(client, "not_interested", body, key="song-feedback")
+    retry = _send(client, "not_interested", body, key="song-feedback")
+    assert first.status_code == retry.status_code == 200
+    assert retry.headers["Idempotent-Replayed"] == "true"
+    answer = first.get_json()
+    assert answer == retry.get_json() and answer["status"] == "done"
+    undo_ref = answer["undo_ref"]
+    assert Ref.parse(undo_ref).kind == "discovery_feedback_undo"
+
+    with user_context(user):
+        assert len(user_db().get_discovery_events()) == 1
+        assert recommendation_multiplier("music:deezer:100") < 1
+        assert recommendation_multiplier("music:isrc:usaaa0000001") < 1
+        assert recommendation_multiplier("music:deezer:101", other_song) == 1
+
+    undone = _send(client, "undo_discovery_feedback", {"ref": undo_ref}, key="song-feedback-undo")
+    repeated = _send(client, "undo_discovery_feedback", {"ref": undo_ref}, key="song-feedback-undo")
+    assert undone.status_code == repeated.status_code == 200
+    assert repeated.headers["Idempotent-Replayed"] == "true"
+    with user_context(user):
+        assert recommendation_multiplier("music:deezer:100") == 1
+
+
+def test_discovery_artist_feedback_is_account_scoped_and_respects_learning(client):
+    from shared.database import user_db
+    from shared.identity.users import create_user
+    from shared.main.listening.discovery_feedback import feedback_ref
+    from shared.main.listening.discovery_intelligence import artist_recommendation_multiplier, save_discovery_settings
+
+    user = _seed()
+    other = create_user("listener", password="listener-password")["id"]
+    owner_headers = {"Authorization": f"Bearer {_token(user, ['library:write'])}"}
+    other_headers = {"Authorization": f"Bearer {_token(other, ['library:write'])}"}
+    reader_headers = {"Authorization": f"Bearer {_token(user, ['library:read'])}"}
+    row = {"artists": ["Café Tacvba", "Guest"], "external_ids": {"deezer_artist_id": 42}}
+    ref = feedback_ref(row, artist=True)
+    assert ref == feedback_ref({"artist": "Cafe Tacvba", "deezer_artist_id": "42"}, artist=True)
+    assert ref != feedback_ref({"artist": "Cafe Tacvba", "deezer_artist_id": "99"}, artist=True)
+    assert feedback_ref({"artist": "Cafe Tacvba"}, artist=True)
+    assert feedback_ref({"title": "Song"}, artist=True) is None
+    body = {"ref": str(ref)}
+
+    assert _send(client, "less_from_artist", body, **reader_headers).status_code == 403
+    result = _send(client, "less_from_artist", body, **owner_headers)
+    assert result.status_code == 200 and result.get_json()["status"] == "done"
+    undo = {"ref": result.get_json()["undo_ref"]}
+    assert _send(client, "undo_discovery_feedback", undo, **other_headers).status_code == 404
+    with user_context(other):
+        assert user_db().get_discovery_events() == []
+    with user_context(user):
+        assert artist_recommendation_multiplier("", deezer_artist_id="42") < 1
+        assert artist_recommendation_multiplier("Cafe Tacvba") < 1
+        assert artist_recommendation_multiplier("Guest") == 1
+
+    assert _send(client, "undo_discovery_feedback", undo, **owner_headers).status_code == 200
+    with user_context(user):
+        assert artist_recommendation_multiplier("Cafe Tacvba") == 1
+        save_discovery_settings({"learning_enabled": False})
+    disabled = _send(client, "less_from_artist", body, **owner_headers)
+    assert disabled.status_code == 200 and disabled.get_json()["status"] == "unchanged"
+    assert "undo_ref" not in disabled.get_json()
+    with user_context(user):
+        assert len(user_db().get_discovery_events()) == 1
+
+
+def test_discovery_feedback_rejects_malformed_and_wrong_kind_refs(client):
+    from shared.main.listening.discovery_feedback import feedback_ref
+
+    _seed()
+    song_ref = feedback_ref({"title": "Song", "artist": "Artist"})
+    assert _send(client, "less_from_artist", {"ref": str(song_ref)}).status_code == 422
+    forged = str(song_ref).rsplit(".", 1)[0] + ".forged"
+    assert _send(client, "not_interested", {"ref": forged}).status_code == 404
+    assert _send(client, "undo_discovery_feedback", {"ref": "discovery_feedback_undo:bogus"}).status_code == 404
+    assert feedback_ref({"title": "曲" * 400, "artist": "歌" * 220}) is None
