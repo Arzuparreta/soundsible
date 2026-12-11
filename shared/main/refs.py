@@ -79,3 +79,16 @@ def episode_source(ident: str) -> Optional[tuple[str, Optional[str]]]:
 def episode_enclosure(ident: str) -> Optional[str]:
     source = episode_source(ident)
     return source[0] if source else None
+
+
+def podcast_chart_episode_ref(country: str, show_id: str, episode_id: str) -> Ref:
+    kind = "podcast_chart_episode"
+    return Ref(kind, signed_id(kind, f"{country}:{show_id}:{episode_id}"))
+
+
+def podcast_chart_episode(ident: str) -> tuple[str, str, str] | None:
+    value = signed_value("podcast_chart_episode", ident)
+    if value is None or value.count(":") != 2:
+        return None
+    country, show_id, episode_id = value.split(":")
+    return country, show_id, episode_id

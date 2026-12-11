@@ -7,6 +7,7 @@ struct ContentPageScreen: View {
     enum Destination: Hashable {
         case home
         case search
+        case podcasts
         case entity(Ref, title: String)
     }
 
@@ -27,6 +28,7 @@ struct ContentPageScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(PlayerModel.self) private var player
     @Environment(OfflineStore.self) private var offline
+    @Environment(\.locale) private var locale
     @State private var query = ""
     @State private var page: Page?
     @State private var loadedSearchTerm: String?
@@ -43,6 +45,26 @@ struct ContentPageScreen: View {
     @State private var consumedRefresh: UUID?
 
     var body: some View {
+        Group {
+            if destination == .podcasts {
+                PodcastsView { page in renderPage(page) }
+                    .id(model.podcastDirectoryOwner)
+            } else {
+                contentPage
+            }
+        }
+        .collectionPresentation(collectionControls)
+        .alert("Could not complete the action", isPresented: Binding(
+            get: { actionFailure != nil },
+            set: { if !$0 { actionFailure = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(actionFailure ?? "")
+        }
+    }
+
+    private var contentPage: some View {
         Group {
             if destination == .search {
                 results.searchable(text: $query, prompt: "Songs, artists, albums")
@@ -85,7 +107,7 @@ struct ContentPageScreen: View {
             if showsDiscover {
                 await loadDiscovery(refresh: true)
             } else {
-                async let primary: Void = load()
+                async let primary: Void = load(refresh: page?.kind == .show)
                 async let releases: Void = loadDiscovery(refresh: true)
                 _ = await (primary, releases)
             }
@@ -93,15 +115,6 @@ struct ContentPageScreen: View {
         }
         .safeAreaInset(edge: .bottom) {
             if showsDiscover { feedbackUndo }
-        }
-        .collectionPresentation(collectionControls)
-        .alert("Could not complete the action", isPresented: Binding(
-            get: { actionFailure != nil },
-            set: { if !$0 { actionFailure = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(actionFailure ?? "")
         }
     }
 
@@ -131,6 +144,7 @@ struct ContentPageScreen: View {
         switch destination {
         case .home: StationMessages.shell("nav.home")
         case .search: showsDiscover ? StationMessages.shell("nav.search") : "Search"
+        case .podcasts: StationMessages.main("nav.podcasts")
         case let .entity(_, fallback): page?.title ?? fallback
         }
     }
@@ -154,13 +168,18 @@ struct ContentPageScreen: View {
         if let page, destination != .search || loadedSearchTerm == searchTerm,
            page.sections.contains(where: { !$0.cards.isEmpty }) || page.header != nil {
             renderPage(page)
+            if page.kind == .show, page.sections.allSatisfy({ $0.cards.isEmpty }) {
+                ContentUnavailableView(StationMessages.main("podcastShow.empty"), systemImage: "headphones")
+            }
             if page.partial {
                 Label("Some results are unavailable", systemImage: "exclamationmark.circle")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             if page.cursor != nil {
-                Button("Load more") { Task { await loadNextPage() } }
+                Button(page.kind == .show ? StationMessages.main("podcastShow.loadMore") : String(localized: "Load more")) {
+                    Task { await loadNextPage() }
+                }
                     .disabled(nextPageLoading)
                     .padding()
             }
@@ -243,7 +262,14 @@ struct ContentPageScreen: View {
     }
 
     private func renderPage(_ page: Page, expandable: Set<String> = []) -> some View {
-        PageView(page: page, message: StationMessages.text, sectionAction: { section in
+        PageView(page: page, message: { message in
+            guard page.kind == .podcasts, let country = message.params["country"] else {
+                return StationMessages.text(message)
+            }
+            var localized = message
+            localized.params["country"] = locale.localizedString(forRegionCode: country.uppercased()) ?? country.uppercased()
+            return StationMessages.text(localized)
+        }, sectionAction: { section in
             guard expandable.contains(section.id) else { return nil }
             let title = section.title.map(StationMessages.text) ?? ""
             let seeAll = StationMessages.shell("searchHome.seeAll")
@@ -271,39 +297,40 @@ struct ContentPageScreen: View {
                 NavigationLink {
                     BrowseView(itemID: value.ref, title: value.title)
                 } label: {
-                    cardLabel(value, large: large, round: section.layout == .gridRound)
+                    cardLabel(value, large: large, round: section.layout == .gridRound, podcastShow: page.show)
                 }
                 .buttonStyle(.plain)
             } else {
                 NavigationLink(value: Destination.entity(value.ref, title: value.title)) {
-                    cardLabel(value, large: large, round: section.layout == .gridRound)
+                    cardLabel(value, large: large, round: section.layout == .gridRound, podcastShow: page.show)
                 }
                 .buttonStyle(.plain)
                 .contextMenu { cardCommands(value) }
             }
-        } else if let item = value.playbackItem, value.actions.contains(.play) {
+        } else if let item = value.playbackItem(podcastShow: page.show), value.actions.contains(.play) {
             Button {
                 Task {
                     do {
                         if ([.catalogAlbum, .album, .artist].contains(page.kind) && section.id == "tracks")
-                            || (page.kind == .show && section.id == "episodes") {
-                            try await player.play(cards: section.cards, startingAt: index, title: page.title)
+                            || ([.show, .podcastChartEpisode].contains(page.kind) && section.id == "episodes") {
+                            try await player.play(
+                                cards: section.cards, startingAt: index, title: page.title, podcastShow: page.show
+                            )
                         } else {
                             try await player.playCollection([item], startingAt: 0)
                         }
                     } catch { actionFailure = error.localizedDescription }
                 }
             } label: {
-                cardLabel(value, large: large, round: section.layout == .gridRound)
+                cardLabel(value, large: large, round: section.layout == .gridRound, podcastShow: page.show)
             }
             .buttonStyle(.plain)
             .contextMenu {
                 PlaybackRequestActions(item: item, actions: value.actions)
-                if model.capabilities.contains(.radio), value.actions.contains(.startRadio),
-                   let seed = value.playbackItem, seed.radioRef != nil {
+                if model.capabilities.contains(.radio), value.actions.contains(.startRadio), item.radioRef != nil {
                     Button("Start Radio", systemImage: "dot.radiowaves.left.and.right") {
                         Task {
-                            do { try await player.startRadio(from: seed) }
+                            do { try await player.startRadio(from: item) }
                             catch { actionFailure = error.localizedDescription }
                         }
                     }
@@ -311,13 +338,13 @@ struct ContentPageScreen: View {
                 cardCommands(value)
             }
         } else {
-            cardLabel(value, large: large, round: section.layout == .gridRound)
+            cardLabel(value, large: large, round: section.layout == .gridRound, podcastShow: page.show)
                 .contextMenu { cardCommands(value) }
         }
     }
 
     @ViewBuilder
-    private func cardLabel(_ card: Card, large: Bool, round: Bool) -> some View {
+    private func cardLabel(_ card: Card, large: Bool, round: Bool, podcastShow: ShowDetails?) -> some View {
         if large {
             MediaCard(
                 title: card.title, subtitle: card.subtitle, round: round,
@@ -328,7 +355,7 @@ struct ContentPageScreen: View {
                 MediaArtwork(path: card.artwork)
             }
         } else {
-            let item = card.playbackItem
+            let item = card.playbackItem(podcastShow: podcastShow)
             ArtworkMediaRow(
                 title: card.title, subtitle: card.subtitle ?? "", artwork: card.artwork,
                 duration: item?.durationSec, isDownloaded: item.map(offline.isAvailableOffline) ?? false
@@ -439,31 +466,37 @@ struct ContentPageScreen: View {
         CollectionActionButtons(ref: ref, title: title, actions: actions, controls: collectionControls, keys: keys)
         if model.capabilities.contains(.podcasts), model.canWriteLibrary {
             if actions.contains(.subscribe) {
-                commandButton("Follow show", symbol: "plus", verb: .subscribe, ref: ref)
+                commandButton(StationMessages.main("podcasts.subscribe"), symbol: "plus", verb: .subscribe, ref: ref)
             } else if actions.contains(.unsubscribe) {
-                commandButton("Unfollow show", symbol: "minus", verb: .unsubscribe, ref: ref)
+                commandButton(StationMessages.main("podcastShow.unsubscribe"), symbol: "minus", verb: .unsubscribe, ref: ref)
             }
         }
         if model.capabilities.contains(.downloads), actions.contains(.download) {
-            commandButton("Download to station", symbol: "arrow.down.circle", verb: .download, ref: ref)
+            commandButton(String(localized: "Download to station"), symbol: "arrow.down.circle", verb: .download, ref: ref)
         }
     }
 
     private func commandButton(
-        _ title: LocalizedStringKey, symbol: String, verb: CommandVerb, ref: Ref
+        _ title: String, symbol: String, verb: CommandVerb, ref: Ref
     ) -> some View {
         Button {
             Task {
                 guard pendingCommands.insert(ref).inserted else { return }
                 defer { pendingCommands.remove(ref) }
                 do {
-                    let result = try await model.client.sendCommand(verb, CommandRequest(ref: ref))
-                    if result.status == .needsReview {
-                        actionFailure = "The station needs you to choose a recording."
-                    }
                     if verb == .subscribe || verb == .unsubscribe {
-                        await load()
+                        let result = try await model.changePodcastSubscription(verb, ref: ref)
+                        if destination != .podcasts, result.status == .done || result.status == .unchanged {
+                            await load()
+                        }
+                    } else {
+                        let result = try await model.client.sendCommand(verb, CommandRequest(ref: ref))
+                        if result.status == .needsReview {
+                            actionFailure = "The station needs you to choose a recording."
+                        }
                     }
+                } catch is CancellationError {
+                    return
                 } catch {
                     actionFailure = error.localizedDescription
                 }
@@ -474,7 +507,7 @@ struct ContentPageScreen: View {
         .disabled(pendingCommands.contains(ref))
     }
 
-    private func load(debounced: Bool = false) async {
+    private func load(debounced: Bool = false, refresh: Bool = false) async {
         let term = searchTerm
         let currentRequest = UUID()
         requestID = currentRequest
@@ -492,13 +525,15 @@ struct ContentPageScreen: View {
         do {
             let response: Page
             switch destination {
+            case .podcasts:
+                return
             case .home:
                 response = try await model.client.homePage()
             case .search:
                 if debounced { try await Task.sleep(for: .milliseconds(300)) }
                 response = try await model.client.searchPage(term)
             case let .entity(ref, _):
-                response = try await model.client.page(ref: ref)
+                response = try await model.client.page(ref: ref, refresh: refresh)
             }
             guard !Task.isCancelled, requestID == currentRequest, term == searchTerm else { return }
             page = response

@@ -9,6 +9,7 @@
 | download | catalog_album | `catalog_acquisition.download_album` |
 | download | episode | `download_pump.enqueue`, described from its feed |
 | subscribe, unsubscribe | show | `podcast_subscriptions` |
+| set_podcast_country | station:podcasts | `discovery_intelligence` |
 | add_to_playlist | item, catalog_track | `playlists` |
 | create_playlist | station:collection | `playlists` |
 | update_playlist, delete_playlist | playlist | `playlists` |
@@ -350,6 +351,19 @@ def _download_album(ref: Ref, args: commands.Args) -> dict:
 # --- Podcasts --------------------------------------------------------------------------
 
 
+def _set_podcast_country(ref: Ref, args: commands.Args) -> dict:
+    from shared.main.listening.discovery_intelligence import save_discovery_settings
+    from shared.main.podcasts.regions import valid_podcast_country
+
+    if ref.id != "podcasts":
+        raise CommandError("Use station:podcasts to save a storefront", 422, "command_not_applicable")
+    country = args.get("country")
+    if not valid_podcast_country(country):
+        raise CommandError("Unsupported podcast country", 400, "invalid_command")
+    save_discovery_settings({"podcast_country": country})
+    return result("done")
+
+
 def _feed_of(ref: Ref) -> str:
     from shared.main.refs import show_feed
 
@@ -481,5 +495,6 @@ def register(plan: PlanBuilder) -> None:
         commands.register("unsave", kind, _set_bookmark(False))
     commands.register("download", "catalog_album", _download_album)
     commands.register("download", "episode", _download_episode)
+    commands.register("set_podcast_country", "station", _set_podcast_country)
     commands.register("subscribe", "show", _subscribe)
     commands.register("unsubscribe", "show", _unsubscribe)

@@ -282,6 +282,26 @@ def test_a_song_is_added_to_a_playlist_named_by_its_ref(client):
     assert no_playlist.status_code == 400
 
 
+def test_podcast_country_command_validates_target_country_and_scope(client, monkeypatch):
+    from shared.main.podcasts import directory
+
+    user = _seed()
+    reader = {"Authorization": f"Bearer {_token(user, ['library:read'])}"}
+    writer = {"Authorization": f"Bearer {_token(user, ['library:read', 'library:write'])}"}
+    body = {"ref": "station:podcasts", "country": "ES"}
+    assert _send(client, "set_podcast_country", body, **reader).status_code == 403
+    assert _send(client, "set_podcast_country", {**body, "country": "../gb"}, **writer).status_code == 400
+    assert _send(client, "set_podcast_country", {**body, "ref": "station:collection"}, **writer).status_code == 422
+
+    assert _send(client, "set_podcast_country", body, **writer).get_json()["status"] == "done"
+    monkeypatch.setattr(directory, "top_shows", lambda *_: [])
+    monkeypatch.setattr(directory, "top_episodes", lambda *_: [])
+    assert client.get("/api/v1/pages/podcasts?country=mx", headers=reader).get_json()["podcasts"]["country"] == "mx"
+    assert client.get("/api/v1/pages/podcasts", headers=reader).get_json()["podcasts"]["country"] == "es"
+    download_only = {"Authorization": f"Bearer {_token(user, ['download:add'])}"}
+    assert client.get("/api/v1/pages/podcasts", headers=download_only).status_code == 403
+
+
 def test_playlist_editing_capability_and_commands_require_write_scope(client):
     user = _seed()
     verbs = {

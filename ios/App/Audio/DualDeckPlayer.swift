@@ -51,6 +51,8 @@ final class DualDeckPlayer {
         return item.status != .failed
     }
 
+    private var pendingSeek: UUID?
+
     /// The current deck played its item to the end.
     var hasReachedEnd: Bool { Self.hasEnded(active) }
 
@@ -85,6 +87,7 @@ final class DualDeckPlayer {
     /// instead threw the preload away and fetched the same file twice.
     func play(asset: AVAsset, startAt positionSec: Double = 0) {
         cancelFade()
+        pendingSeek = nil
         if let staged = idle.currentItem,
            staged.status != .failed,
            Self.sameAsset(staged.asset, asset) {
@@ -101,7 +104,7 @@ final class DualDeckPlayer {
         }
         active.volume = 1
         if positionSec > 0 {
-            active.seek(to: CMTime(seconds: positionSec, preferredTimescale: 600))
+            performSeek(to: positionSec, tolerance: .positiveInfinity)
         }
         active.play()
     }
@@ -221,6 +224,7 @@ final class DualDeckPlayer {
     }
 
     func stop() {
+        pendingSeek = nil
         cancelFade()
         for player in players {
             player.pause()
@@ -231,11 +235,23 @@ final class DualDeckPlayer {
     }
 
     func seek(to seconds: Double) {
+        performSeek(to: seconds, tolerance: .zero)
+    }
+
+    private func performSeek(to seconds: Double, tolerance: CMTime) {
+        guard active.currentItem != nil else { return }
+        let seek = UUID()
+        pendingSeek = seek
         active.seek(
             to: CMTime(seconds: max(0, seconds), preferredTimescale: 600),
-            toleranceBefore: .zero,
-            toleranceAfter: .zero
-        )
+            toleranceBefore: tolerance,
+            toleranceAfter: tolerance
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.pendingSeek == seek else { return }
+                self.pendingSeek = nil
+            }
+        }
     }
 
     /// Preload the next track so its first bytes are already in flight.
@@ -377,12 +393,16 @@ final class DualDeckPlayer {
             timeObservers[index] = player.addPeriodicTimeObserver(
                 forInterval: interval,
                 queue: .main
-            ) { [weak self] time in
+            ) { [weak self] _ in
                 // The queue is `.main`, so this genuinely is the main actor —
                 // `assumeIsolated` states that rather than hopping and losing
                 // the ordering the caller relies on.
                 MainActor.assumeIsolated {
-                    guard let self, self.players[self.activeIndex] === player else { return }
+                    guard let self, self.players[self.activeIndex] === player, self.pendingSeek == nil,
+                          player.currentItem != nil else { return }
+                    // Read the active item's clock, even if a callback from
+                    // the item previously on this deck was already queued.
+                    let time = player.currentTime()
                     guard time.isNumeric else { return }
                     self.onProgress?(time.seconds)
                 }

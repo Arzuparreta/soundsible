@@ -21,6 +21,7 @@ final class AppModel {
     private(set) var collection: SyncCollection?
     private(set) var collectionFailure: String?
     private var pairingGeneration = UUID()
+    private(set) var podcastDirectoryRevision = UUID()
 
     let tokenStore: TokenStore
     let client: SoundsibleClient
@@ -36,7 +37,31 @@ final class AppModel {
     var capabilities: Set<Capability> {
         stationSession?.capabilities(implemented: [
             .search, .podcasts, .downloads, .radio, .remote, .playlistEditing, .discoveryPages,
+            .podcastDirectory,
         ]) ?? []
+    }
+
+    var podcastDirectoryOwner: String? {
+        guard case let .compatible(session) = stationSession,
+              capabilities.contains(.podcastDirectory) else { return nil }
+        return "\(pairingGeneration.uuidString):\(session.account?.id ?? "")"
+    }
+
+    func changePodcastSubscription(_ verb: CommandVerb, ref: Ref) async throws -> CommandResult {
+        guard case let .paired(connection) = phase else { throw SoundsibleError.notConfigured }
+        let generation = pairingGeneration
+        let owner = podcastDirectoryOwner
+        guard canWriteLibrary, capabilities.contains(.podcasts) else {
+            throw SoundsibleError.http(status: 403, message: "This account cannot change podcast subscriptions.")
+        }
+        let result = try await client.sendCommand(verb, CommandRequest(ref: ref), using: connection)
+        guard isCurrentPairing(connection, generation: generation), podcastDirectoryOwner == owner else {
+            throw CancellationError()
+        }
+        if result.status == .done || result.status == .unchanged {
+            podcastDirectoryRevision = UUID()
+        }
+        return result
     }
 
     var canWriteLibrary: Bool {
@@ -111,6 +136,9 @@ final class AppModel {
             guard isCurrentPairing(connection, generation: generation) else { return }
             stationSession = session
             stationFailure = nil
+            if case let .compatible(response) = session {
+                player.setPodcastProgressAccount(response.account?.id ?? (response.requiresLogin ? nil : "anonymous"))
+            }
             player.setRemoteEnabled(capabilities.contains(.remote))
             if !session.requiresUpdate { await refreshCollection() }
         } catch SoundsibleError.unauthorized {

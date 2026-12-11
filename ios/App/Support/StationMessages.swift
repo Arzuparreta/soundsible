@@ -14,4 +14,8 @@ nonisolated enum StationMessages {
     static func shell(_ key: String) -> String {
         Bundle.main.localizedString(forKey: "shell.\(key)", value: nil, table: "Station")
     }
+
+    static func main(_ key: String) -> String {
+        Bundle.main.localizedString(forKey: "main.\(key)", value: nil, table: "Station")
+    }
 }

@@ -15,7 +15,9 @@ public extension CarItem {
 
 public extension Card {
     /// Convert a Page card to the native player's input, preserving collection identity.
-    var playbackItem: CarItem? {
+    var playbackItem: CarItem? { playbackItem(podcastShow: nil) }
+
+    func playbackItem(podcastShow: ShowDetails?) -> CarItem? {
         guard let playable else { return nil }
         let isPodcast = episode != nil || playable.ref.hasPrefix("episode:")
         // Early Pages used a bare collection ID for addressable items.
@@ -33,6 +35,12 @@ public extension Card {
             artworkURL: artwork,
             streamURL: playable.media,
             collectionKeys: playable.collectionKeys,
+            podcastProgressKeys: episode.map {
+                PodcastProgressStore.episodeKeys(
+                    enclosure: $0.enclosure, feed: podcastShow?.feed,
+                    subscription: podcastShow?.subscriptionId, guid: $0.guid
+                )
+            },
             isPlayable: true
         )
     }

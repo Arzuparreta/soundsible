@@ -13,7 +13,7 @@ is, not which feature it serves.
 | --- | --- | --- |
 | `session` | sign-in, pairing, tokens, the handshake | REST |
 | `sync` | the account's own collection and state | REST, cursor |
-| `pages` | content the engine composes: search, catalog artist and album, podcast show, Home | REST |
+| `pages` | content the engine composes: search, catalog artist and album, podcast directory and show, Home | REST |
 | `commands` | mutations and plan requests | REST `POST`/`PUT`/`PATCH`/`DELETE` |
 | `media` | audio bytes and artwork | HTTP with `Range` |
 | events | changes and live state | Socket.IO (not routes; see [events](#events)) |
@@ -76,7 +76,7 @@ client reads it when it connects.
 A capability is a named feature; the vocabulary is the enum
 `session.Capability`. Each component declares what it offers in its
 `ComponentSpec.capabilities`: the base `remote`, `downloads`, `offline`;
-Soundsible `search`, `discover`, `discovery_pages`, `radio`, `autoplay`, `dj`, `podcasts`, `live`,
+Soundsible `search`, `discover`, `discovery_pages`, `radio`, `autoplay`, `dj`, `podcasts`, `podcast_directory`, `live`,
 `lyrics`, `playlist_editing`; Classic `classic`. The handshake lists those of the enabled
 components that the caller's scopes allow (`shared/capabilities.py`: `remote`
 needs `playback:control`, `downloads` needs `download:add`, `playlist_editing`
@@ -246,7 +246,8 @@ are native.
 | `GET /api/v1/pages/search?q=` | `search`: the catalog search's top result and sections; under two characters, no sections |
 | `GET /api/v1/pages/discover` | `discover`: the account's zero-query music recommendations and Release Radar |
 | `GET /api/v1/pages/new_releases` | `new_releases`: releases from the listener's Taste Profile, loaded independently of Home |
-| `GET /api/v1/pages/<ref>` | the page about a Ref: `catalog_artist`, `catalog_album`, `show` (`?cursor=` for the next part of a long feed) |
+| `GET /api/v1/pages/podcasts` | `podcasts`: followed shows and directory charts, optionally filtered by `country` and `genre`, or searched by `q` |
+| `GET /api/v1/pages/<ref>` | the page about a Ref: `catalog_artist`, `catalog_album`, `show` (`?cursor=` for the next part of a long feed), `podcast_chart_episode` |
 | `GET /api/v1/pages/catalog_artist`, `catalog_album`, `show` | compatibility reads for links that already carry a name, provider ID, feed URL or subscription ID |
 
 A Page is a title, an optional header and Sections of Cards:
@@ -362,6 +363,7 @@ Idempotency-Key: 6f1c0e3a-…
 | `favourite`, `unfavourite` | `item`, `catalog_track` | the mark on a song; favouriting saves it first, unfavouriting keeps it | `library:write` |
 | `download` | `item`, `catalog_track`, `catalog_album`, `episode` | queue the audio: a song, every song of an album the library lacks, an episode | `download:add` |
 | `subscribe`, `unsubscribe` | `show` | follow or stop following a show | `library:write` |
+| `set_podcast_country` | `station:podcasts` | save the account's directory market from `country` | `library:write` |
 | `add_to_playlist` | `item`, `catalog_track` | append the song to the playlist in `playlist` (a `playlist` Ref) | `library:write` |
 | `create_playlist` | `station:collection` | create the playlist with `name` and return its Ref in `item` | `library:write` |
 | `update_playlist` | `playlist` | rename with `name`, reorder or remove occurrences with `track_ids`, or apply both in one edit | `library:write` |

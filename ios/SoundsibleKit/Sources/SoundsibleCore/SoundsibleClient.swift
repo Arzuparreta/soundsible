@@ -111,31 +111,48 @@ public actor SoundsibleClient {
     }
 
     public func searchPage(_ query: String) async throws -> Page {
-        try await page(path: "/api/v1/pages/search", query: URLQueryItem(name: "q", value: query))
+        try await page(path: "/api/v1/pages/search", query: [URLQueryItem(name: "q", value: query)])
     }
 
-    public func page(ref: Ref, cursor: String? = nil) async throws -> Page {
+    public func podcastsPage(
+        query: String = "",
+        country: String? = nil,
+        genre: String? = nil,
+        using station: ServerConnection? = nil
+    ) async throws -> Page {
+        try Task.checkCancellation()
+        if let station, station != connection { throw CancellationError() }
+        var params: [URLQueryItem] = []
+        if !query.isEmpty { params.append(URLQueryItem(name: "q", value: query)) }
+        if let country { params.append(URLQueryItem(name: "country", value: country)) }
+        if let genre { params.append(URLQueryItem(name: "genre", value: genre)) }
+        return try await page(path: "/api/v1/pages/podcasts", query: params, using: station)
+    }
+
+    public func page(ref: Ref, cursor: String? = nil, refresh: Bool = false) async throws -> Page {
         guard let encoded = ref.addingPercentEncoding(withAllowedCharacters: .soundsibleRefSegment) else {
             throw SoundsibleError.transport("Could not encode the content reference.")
         }
-        return try await page(
-            path: "/api/v1/pages/\(encoded)",
-            query: cursor.map { URLQueryItem(name: "cursor", value: $0) }
-        )
+        var query: [URLQueryItem] = []
+        if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
+        if refresh { query.append(URLQueryItem(name: "refresh", value: "1")) }
+        return try await page(path: "/api/v1/pages/\(encoded)", query: query)
     }
 
-    private func page(path: String, query: URLQueryItem?) async throws -> Page {
+    private func page(path: String, query: [URLQueryItem], using station: ServerConnection? = nil) async throws -> Page {
         var target = URLComponents()
         target.percentEncodedPath = path
-        if let query {
-            target.queryItems = [query]
+        if !query.isEmpty {
+            target.queryItems = query
             // Flask parses query parameters as form data, where a bare plus is a space.
             target.percentEncodedQuery = target.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         }
         guard let targetPath = target.string else {
             throw SoundsibleError.transport("Could not build the page URL.")
         }
-        return try await get(targetPath)
+        let (data, _) = try await perform("GET", targetPath, body: nil, using: station)
+        try Task.checkCancellation()
+        return try decode(Page.self, from: data)
     }
 
     public func sendCommand(

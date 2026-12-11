@@ -16,6 +16,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
     public let artworkURL: String?
     public let streamURL: String?
     public let collectionKeys: [String]?
+    public let podcastProgressKeys: [[String]]?
     public let isBrowsable: Bool
     public let isPlayable: Bool
 
@@ -32,6 +33,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         case artworkURL = "artwork_url"
         case streamURL = "stream_url"
         case collectionKeys = "collection_keys"
+        case podcastProgressKeys = "podcast_progress_keys"
         case isBrowsable = "is_browsable"
         case isPlayable = "is_playable"
     }
@@ -49,6 +51,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         artworkURL: String? = nil,
         streamURL: String? = nil,
         collectionKeys: [String]? = nil,
+        podcastProgressKeys: [[String]]? = nil,
         isBrowsable: Bool = false,
         isPlayable: Bool = false
     ) {
@@ -64,6 +67,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         self.artworkURL = artworkURL
         self.streamURL = streamURL
         self.collectionKeys = collectionKeys
+        self.podcastProgressKeys = podcastProgressKeys
         self.isBrowsable = isBrowsable
         self.isPlayable = isPlayable
     }
@@ -82,6 +86,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         artworkURL = try container.decodeIfPresent(String.self, forKey: .artworkURL)
         streamURL = try container.decodeIfPresent(String.self, forKey: .streamURL)
         collectionKeys = try container.decodeIfPresent([String].self, forKey: .collectionKeys)
+        podcastProgressKeys = try container.decodeIfPresent([[String]].self, forKey: .podcastProgressKeys)
         isBrowsable = try container.decodeIfPresent(Bool.self, forKey: .isBrowsable) ?? false
         isPlayable = try container.decodeIfPresent(Bool.self, forKey: .isPlayable) ?? false
     }

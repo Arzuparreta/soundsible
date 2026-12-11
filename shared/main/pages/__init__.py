@@ -10,9 +10,12 @@ from __future__ import annotations
 
 
 def register() -> None:
-    from shared import pages
-    from shared.main.pages import catalog, discovery, home, library_entities, podcasts, search
+    from shared import components, pages, refs
+    from shared.main.pages import catalog, discovery, home, library_entities, podcast_directory, podcasts, search
 
+    refs.register_kinds(components.MAIN_COMPONENT, "podcast_chart_episode")
+    pages.register_named("podcasts", podcast_directory.build)
+    pages.register_kind("podcast_chart_episode", podcast_directory.episode)
     pages.register_named("home", home.build)
     pages.register_named("discover", discovery.discover)
     pages.register_named("new_releases", discovery.new_releases)

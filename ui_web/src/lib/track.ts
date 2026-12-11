@@ -3,7 +3,7 @@ import type { PodcastEpisode } from '../types/podcast';
 import { podcastArtworkPath } from './podcastArtwork';
 
 /** Podcast skip-forward / skip-back interval in seconds across all transport controls. */
-export const PODCAST_SKIP_SECONDS = 15;
+export { PODCAST_SKIP_SECONDS } from './podcastPolicy.generated';
 
 /**
  * A track is a podcast episode when it carries podcast provenance — either the

@@ -4,7 +4,7 @@ import SwiftUI
 
 struct RootView: View {
     private enum Destination: Hashable {
-        case home, library, search
+        case home, library, podcasts, search
     }
 
     @Environment(AppModel.self) private var model
@@ -20,6 +20,7 @@ struct RootView: View {
     private var selectedTab: Binding<Destination> {
         Binding {
             if let selection, (selection != .home || hasHome),
+               (selection != .podcasts || model.podcastDirectoryOwner != nil),
                (selection != .search || model.capabilities.contains(.search)) {
                 return selection
             }
@@ -74,6 +75,11 @@ struct RootView: View {
                         .navigationDestination(for: ContentPageScreen.Destination.self) {
                             ContentPageScreen(destination: $0)
                         }
+                }
+            }
+            if let owner = model.podcastDirectoryOwner {
+                Tab(StationMessages.main("nav.podcasts"), systemImage: "mic", value: .podcasts) {
+                    contentTab(.podcasts).id(owner)
                 }
             }
             if model.capabilities.contains(.search) {

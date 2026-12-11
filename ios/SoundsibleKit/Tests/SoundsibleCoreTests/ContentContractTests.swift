@@ -28,6 +28,23 @@ final class ContentContractTests: XCTestCase {
         XCTAssertEqual(page.sections.first?.cards.first?.playbackItem?.itemID, "recording")
     }
 
+    func testPodcastsPageEncodesFiltersAndDecodesPartialResults() async throws {
+        let transport = StubTransport(json: """
+        {"kind":"podcasts","sections":[],"partial":true,"generated_at":1,
+         "podcasts":{"country":"es","countries":["es","us"],"genres":[{"id":"123","name":"History"}],
+                     "unavailable":["top_episodes"]}}
+        """)
+
+        let page = try await client(transport).podcastsPage(query: "A+B", country: "es", genre: "123")
+
+        XCTAssertEqual(transport.requests.first?.url?.absoluteString,
+                       "https://station.example/api/v1/pages/podcasts?q=A%2BB&country=es&genre=123")
+        XCTAssertEqual(page.kind, .podcasts)
+        XCTAssertEqual(page.podcasts?.country, "es")
+        XCTAssertEqual(page.podcasts?.genres.first?.name, "History")
+        XCTAssertEqual(page.podcasts?.unavailable, ["top_episodes"])
+    }
+
     func testPodcastCardsKeepPodcastControlsAndDoNotSeedRadio() throws {
         let ref = "episode:token"
         let card = Card(ref: ref, title: "Episode", playable: Playable(ref: ref, media: MediaAccess.prefix + ref),

@@ -123,21 +123,35 @@ struct NowPlayingView: View {
             scrubber
 
             HStack(spacing: 44) {
-                Button { player.previous() } label: {
-                    Image(systemName: "backward.fill").font(.title)
+                if player.isPodcast {
+                    Button { player.skipPodcast(by: -PodcastPolicy.skipSeconds) } label: {
+                        Image(systemName: "gobackward.15").font(.title)
+                    }
+                    .accessibilityLabel(Text("shell.podcasts.skipBack", tableName: "Station"))
+                } else {
+                    Button { player.previous() } label: {
+                        Image(systemName: "backward.fill").font(.title)
+                    }
+                    .accessibilityLabel("Previous Track")
                 }
-                .accessibilityLabel("Previous Track")
                 Button { player.toggle() } label: {
                     Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                         .font(.system(size: 64))
                         .foregroundStyle(accent)
                 }
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-                Button { player.next() } label: {
-                    Image(systemName: "forward.fill").font(.title)
+                if player.isPodcast {
+                    Button { player.skipPodcast(by: PodcastPolicy.skipSeconds) } label: {
+                        Image(systemName: "goforward.15").font(.title)
+                    }
+                    .accessibilityLabel(Text("shell.podcasts.skipForward", tableName: "Station"))
+                } else {
+                    Button { player.next() } label: {
+                        Image(systemName: "forward.fill").font(.title)
+                    }
+                    .accessibilityLabel("Next Track")
+                    .disabled(player.queue.upNext == nil)
                 }
-                .accessibilityLabel("Next Track")
-                .disabled(player.queue.upNext == nil)
             }
             .buttonStyle(.plain)
 

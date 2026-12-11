@@ -413,12 +413,12 @@ struct BrowseView: View {
 
     /// "Resume the latest Soundsible session" means from where it stopped,
     /// not from the top of the track.
-    private func resumePosition(for item: CarItem) -> Double {
+    private func resumePosition(for item: CarItem) -> Double? {
         guard let state = resumeState,
               let trackID = state.trackID,
               trackID == item.trackID || trackID == item.id,
-              let position = state.positionSec, position > 0
-        else { return 0 }
+              let position = state.positionSec, position.isFinite, position >= 0
+        else { return nil }
         return position
     }
 

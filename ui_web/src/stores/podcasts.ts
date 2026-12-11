@@ -37,6 +37,7 @@ export function createPodcasts(ports: PodcastsPorts, lifetime: RuntimeLifetime) 
   let podcastProgressSavedAt = 0;
   let podcastProgressOwner: string | undefined;
   let podcastSourcePending = false;
+  let finished: { generation: number; position: number } | undefined;
   function savePodcastProgress(completed = false, position?: number): void {
     const track = state.playback.currentTrack;
     if (!track || !isPodcastTrack(track) || podcastSourcePending || user()?.id !== podcastProgressOwner) return;
@@ -44,7 +45,16 @@ export function createPodcasts(ports: PodcastsPorts, lifetime: RuntimeLifetime) 
     const snapshot = audioService.snapshot();
     if (position === undefined && snapshot.readyState < 1) return;
     if (position === undefined && ports.activeAttempt && ports.activeAttempt.audibleAt === null && state.playback.isLoading) return;
-    podcastProgress.save(track, user()?.id, position ?? snapshot.position, snapshot.duration || state.playback.duration, completed);
+    const duration = snapshot.duration || state.playback.duration;
+    if (completed) {
+      finished = { generation: ports.loadGeneration, position: position ?? snapshot.position };
+    } else if (finished?.generation === ports.loadGeneration) {
+      // The next load can checkpoint the outgoing deck while it still holds
+      // the finished item. A deliberate seek or restarted playback can reset it.
+      if (position === undefined && (!state.playback.isPlaying || snapshot.position >= finished.position)) return;
+      finished = undefined;
+    }
+    podcastProgress.save(track, user()?.id, position ?? snapshot.position, duration, completed);
     podcastProgressSavedAt = Date.now();
   }
   const domainActions = {

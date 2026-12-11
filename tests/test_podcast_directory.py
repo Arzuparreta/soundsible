@@ -5,7 +5,8 @@ import pytest
 from flask import Flask
 import requests
 
-from shared.main.routes import podcasts_directory as directory
+from shared.main.podcasts import directory
+from shared.main.routes import podcasts_directory as routes
 from shared.main.routes import discovery
 from shared.collection.models import LibraryMetadata
 
@@ -13,7 +14,7 @@ from shared.collection.models import LibraryMetadata
 @pytest.fixture
 def client():
     app = Flask(__name__)
-    app.register_blueprint(directory.discovery_bp)
+    app.register_blueprint(routes.discovery_bp)
     directory._podcast_top_memo.clear()
     directory._episode_chart_memo.clear()
     directory._episode_lookup_memo.clear()
@@ -57,9 +58,9 @@ def test_failed_chart_never_masquerades_as_search_ranking(client):
 
 def test_recommendation_exploration_uses_saved_country(client):
     lib = MagicMock(metadata=LibraryMetadata(version=1, tracks=[], playlists={}, settings={}))
-    with patch.object(directory, '_get_api', return_value={'get_library': lambda: lib}), \
-            patch.object(directory, '_podcast_top_results', return_value=[]) as top, \
-            patch.object(directory, 'build_podcast_recommendations', return_value={'items': []}):
+    with patch.object(routes, '_get_api', return_value={'get_library': lambda: lib}), \
+            patch.object(directory, 'exploration', return_value=[]) as top, \
+            patch.object(routes, 'build_podcast_recommendations', return_value={'items': []}):
         assert client.get('/api/discovery/podcasts/recommendations?limit=5').status_code == 200
     top.assert_called_once_with('es', 5, 'explicit')
 
@@ -104,6 +105,15 @@ def test_episode_resolution_plays_only_exact_audio_match(client):
         assert client.get('/api/discovery/podcasts/episode?show_id=123&episode_id=901').status_code == 404
         assert get.call_count == 1  # Same show's lookup is cached.
         assert client.get('/api/discovery/podcasts/episode?show_id=invalid&episode_id=900').status_code == 400
+
+
+def test_legacy_search_and_episode_errors_keep_their_response_shapes(client):
+    with patch.object(directory.requests, "get", side_effect=requests.RequestException("offline")):
+        search = client.get("/api/discovery/podcasts/search?q=historia")
+        episode = client.get("/api/discovery/podcasts/episode?show_id=123&episode_id=900")
+    assert search.status_code == episode.status_code == 502
+    assert search.get_json() == {"error": "Directory unreachable", "results": []}
+    assert episode.get_json() == {"error": "Directory unreachable"}
 
 
 @pytest.mark.parametrize('country', ['xx', '', 123, None, 'es/../../us'])

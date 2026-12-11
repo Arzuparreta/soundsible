@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref.
+/// The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref. set_podcast_country: save the account’s podcast storefront on station:podcasts.
 public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
     case save
     case unsave
@@ -20,6 +20,7 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
     case notInterested
     case lessFromArtist
     case undoDiscoveryFeedback
+    case setPodcastCountry
     /// A value a newer engine sent that this build does not know.
     case unknown(String)
 
@@ -40,6 +41,7 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
         case "not_interested": self = .notInterested
         case "less_from_artist": self = .lessFromArtist
         case "undo_discovery_feedback": self = .undoDiscoveryFeedback
+        case "set_podcast_country": self = .setPodcastCountry
         default: self = .unknown(rawValue)
         }
     }
@@ -61,6 +63,7 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
         case .notInterested: "not_interested"
         case .lessFromArtist: "less_from_artist"
         case .undoDiscoveryFeedback: "undo_discovery_feedback"
+        case .setPodcastCountry: "set_podcast_country"
         case let .unknown(value): value
         }
     }
@@ -123,8 +126,10 @@ public struct CommandRequest: Codable, Equatable, Sendable {
     public var exclude: [Ref]?
     /// plan: how many songs, 1 to 24.
     public var limit: Int?
+    /// set_podcast_country: the supported podcast storefront to save.
+    public var country: String?
 
-    public init(ref: Ref, playlist: Ref? = nil, name: String? = nil, expectedTrackIds: [String]? = nil, trackIds: [String]? = nil, intent: PlanIntent? = nil, exclude: [Ref]? = nil, limit: Int? = nil) {
+    public init(ref: Ref, playlist: Ref? = nil, name: String? = nil, expectedTrackIds: [String]? = nil, trackIds: [String]? = nil, intent: PlanIntent? = nil, exclude: [Ref]? = nil, limit: Int? = nil, country: String? = nil) {
         self.ref = ref
         self.playlist = playlist
         self.name = name
@@ -133,6 +138,7 @@ public struct CommandRequest: Codable, Equatable, Sendable {
         self.intent = intent
         self.exclude = exclude
         self.limit = limit
+        self.country = country
     }
 
     enum CodingKeys: String, CodingKey {
@@ -144,6 +150,7 @@ public struct CommandRequest: Codable, Equatable, Sendable {
         case intent
         case exclude
         case limit
+        case country
     }
 }
 

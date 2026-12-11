@@ -42,6 +42,10 @@ def _arguments(verb: str, body: dict) -> tuple[Ref, dict] | Response:
         ref = Ref.parse(body.get("ref") if isinstance(body.get("ref"), str) else "")
     except ValueError:
         return _error("ref must be a reference", "invalid_command")
+    if verb == "set_podcast_country":
+        if body.keys() != {"ref", "country"} or not isinstance(body["country"], str):
+            return _error("country must be a storefront code", "invalid_command")
+        return ref, {"country": body["country"]}
     args: dict = {}
     if "playlist" in body:
         try:
