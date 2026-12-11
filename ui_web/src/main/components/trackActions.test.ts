@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildTrackMenu } from './trackActions';
+import { setState, state } from '../../stores';
+import { savedFromTrack } from '../../lib/saved';
 import { albumMenuOptions } from './albumActions';
 import { artistMenuOptions } from './artistActions';
 import { playlistMenuOptions } from './playlistActions';
@@ -99,6 +101,24 @@ describe('buildTrackMenu — podcast coherence', () => {
     // …and a downloaded song, which is in the library by definition, has it.
     const owned: Track = { id: 'lib1', title: 'Song', artist: 'A' };
     expect(labels(owned, ctx)).toContain('Add to favourites');
+  });
+
+  it('uses the removal verb for a marked preview and keeps the separate playlist affordance', () => {
+    const preview: Track = { id: 'dQw4w9WgXcQ', title: 'Song', artist: 'A', source: 'preview' };
+    const previous = state.saved;
+    try {
+      setState('saved', [{ ...savedFromTrack(preview), favourite: true }]);
+      const full = labels(preview, ctx);
+      expect(full).toContain('Remove from favourites');
+      expect(full).not.toContain('Save to your library');
+      expect(full).toContain('Add to playlist');
+
+      const nested = labels(preview, { ...ctx, collection: false });
+      expect(nested).not.toContain('Remove from favourites');
+      expect(nested).toContain('Add to playlist');
+    } finally {
+      setState('saved', previous);
+    }
   });
 });
 

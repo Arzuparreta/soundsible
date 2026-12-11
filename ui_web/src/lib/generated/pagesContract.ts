@@ -14,7 +14,7 @@ export interface Message {
   params: Record<string, string | undefined>;
 }
 
-export type PageKind = "home" | "search" | "catalog_artist" | "catalog_album" | "show";
+export type PageKind = "home" | "search" | "catalog_artist" | "catalog_album" | "artist" | "album" | "show";
 
 /** rows: a vertical list; rail: one horizontal line; grid: square tiles; grid_round: round tiles (people); hero: one large card. */
 export type SectionLayout = "rows" | "rail" | "grid" | "grid_round" | "hero";
@@ -29,6 +29,8 @@ export interface Playable {
   media: MediaPath;
   /** Collection identity used to find an existing local copy. Refs remain opaque. */
   item_id?: string;
+  /** Song identities in the same form as Sync saved keys. A client can match them against its current collection without inspecting the Ref. */
+  collection_keys?: string[];
   /** Seconds. */
   duration?: number | null;
 }
@@ -46,6 +48,8 @@ export interface Card {
   playable?: Playable | null;
   actions: Action[];
   catalog?: CatalogCardDetails;
+  /** Bookmark identities in the same form as Sync saved entity keys. */
+  collection_keys?: string[];
   episode?: EpisodeDetails;
 }
 
@@ -68,6 +72,8 @@ export interface PageHeader {
   /** As Card.date. */
   date?: string | null;
   actions: Action[];
+  /** Bookmark identities in the same form as Sync saved entity keys. */
+  collection_keys?: string[];
 }
 
 export interface Page {

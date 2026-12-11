@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from shared import pages
 from shared.main.catalog import profiles as catalog_profiles, search as catalog_search
+from shared.main.collection.saved_entities import catalog_bookmark
 from shared.main.pages import cards
 from shared.main.refs import catalog_album, catalog_album_ref, catalog_artist, catalog_artist_ref
 from shared.refs import Ref
@@ -86,7 +87,7 @@ def artist_page(ref: Ref, params: pages.Params) -> dict:
                       title=pages.message("main", "artist.related")),
     ]
     head = pages.header(name, artwork=cards.remote_artwork((profile.get("metadata") or {}).get("picture")),
-                        actions=cards.ARTIST[1:])
+                        actions=cards.ARTIST[1:], collection_keys=catalog_bookmark(ref)["keys"])
     return {**pages.page("catalog_artist", name, sections, ref=ref, header=head,
                          partial=bool(profile.get("partial_failures"))),
             "catalog": {**_profile_facts(profile, cached), "candidates": artists("candidates")}}
@@ -118,7 +119,8 @@ def album_page(ref: Ref, params: pages.Params) -> dict:
     title = profile.get("title") or named["title"]
     head = pages.header(title, subtitle=artist_name or None, description=profile.get("label") or None,
                         artwork=cards.remote_artwork(profile.get("cover")),
-                        date=profile.get("release_date") or profile.get("year"), actions=cards.ALBUM[1:])
+                        date=profile.get("release_date") or profile.get("year"), actions=cards.ALBUM[1:],
+                        collection_keys=catalog_bookmark(ref)["keys"])
     return {**pages.page("catalog_album", title, sections, ref=ref, header=head,
                          partial=bool(profile.get("partial_failures"))),
             "catalog": _profile_facts(profile, cached)}

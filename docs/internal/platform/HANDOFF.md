@@ -49,6 +49,7 @@ The [iPhone walkthrough](#native-player-product-primitives) records its own base
 | I9 | iOS native surfaces backlog, each mapped to a channel | done 2026-12-10 — [native surfaces backlog](#native-ios-surfaces-backlog) records ownership, channel and remaining evidence. |
 | I10 | Find something, play it, and return on iOS | implemented 2026-12-11. The [iPhone acceptance](#first-slice-and-acceptance) covers the online flow and playback from the cached collection after a disconnected launch. |
 | I11 | Request, inspect and edit upcoming playback on iOS | implemented 2026-12-11 over the existing Program, with shared queue section policy. [Queue acceptance](#ios-queue-acceptance) records the remaining device checks. |
+| I12 | Manage songs, favourites, bookmarks and playlists on iOS | implemented 2026-12-11 through Pages, Sync and Commands. [Collection acceptance](#ios-collection-acceptance) records the device checks. |
 | W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | done 2026-12-10 — the four screen models read typed Pages on v1 stations and adapt them to the shared web views. The previous major remains available to older clients. Direct Page rendering and the remaining TV reads are tracked below. |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
@@ -625,10 +626,10 @@ Use the same ownership boundary across flows:
 Converge existing clients at these boundaries when a flow changes. Shared
 behaviour runs as product code in each applicable surface. Use shared cases
 to verify both that implementation and its adapters. TV and car consume
-the decisions relevant to their browse and controls. The ordered queue
-projection is the first migration; the client routers, action policy,
-Program transitions and offline source selection still have separate
-implementations.
+the decisions relevant to their browse and controls. The queue projection and
+the collection action policy now generate executable code for Solid and
+SwiftUI. Client routing, Program transitions and offline source selection
+still have separate implementations.
 
 #### iOS queue acceptance
 
@@ -657,6 +658,32 @@ shuffle, repeat and the shared Program vectors. On the iPhone, verify that:
 
 Physical acceptance and screenshots are pending. The development workstation
 had no iPhone on USB or access to an iOS Simulator during implementation.
+
+#### iOS collection acceptance
+
+Library, Pages and Now Playing share an account-scoped Sync snapshot. The
+station supplies collection identities. The generated policy chooses the
+action from membership, favourite state, permissions and surface support.
+SwiftUI sends explicit commands and refreshes the snapshot after writes.
+Playlist editing uses stable references and checks ordered membership before
+committing edits. The editing controls depend on the session's
+`playlist_editing` capability.
+
+- Start a catalog preview, favourite it from Now Playing and open Favourites
+  in Library. Unfavourite it and verify playback continues and the song stays
+  saved. Remove an online-only song from the collection and verify the change
+  is visible in the web library.
+- Bookmark a catalog artist and album. Open each from Library, then open a
+  library album bookmarked on the web and play from its local track order.
+- Create a list from the song picker, add two songs, reorder and remove tracks,
+  rename the list and delete it. Change a playlist on the web while the iOS
+  track editor holds its earlier order and confirm the iOS action reports the
+  conflict and preserves the web edit.
+- Verify Library and existing offline copies are available while disconnected
+  and that read-only accounts can browse without mutation controls.
+
+Physical acceptance and screenshots are pending. The workstation had no
+connected iPhone or iOS Simulator.
 
 ### Android, the phone library and the desktop engine fit the same model
 
@@ -793,6 +820,7 @@ pull request, one impact label, all checks green on the latest head.
 | 2026-12-11 | Q12, I10 | A flow owns its destination, scope and return behaviour. Refs, media presentation and Program semantics carry through its entry points. Pages and Sync supply its data. | This clarifies Q3 and Q10. The first implementation slice is find, play and return on iOS. Validate it as a product flow on the physical phone. |
 | 2026-12-11 | Q13, I11 | Keep SwiftUI and share executable product rules across clients. Generate the ordered queue sections from one source as the first application. | Clients adapt facts, capabilities and effects to their platform. Shared behaviour applies across product flows. |
 | 2026-12-11 | I11 | The native queue sheet projects the local Program. Request actions reuse Page and Sync playback inputs, and row edits use occurrence IDs. SwiftUI owns presentation and the audio adapter reconciles the staged successor. | The shared queue contract and labels apply to iOS without a station queue or a separate view-owned play order. |
+| 2026-12-11 | I12 | The app projects collection actions from one account-scoped Sync snapshot. Station Pages supply collection keys for catalog aliases. Playlist edits name the list by Ref and carry the ordered membership the editor opened with. | Both clients use the same action rules, playlist persistence and collection events. The iOS editor detects concurrent membership edits and keeps playback independent of library changes. |
 | 2026-12-09 | X1 | `/api/discover/feed`, `/api/discover/warm` and `tests/test_discover_feed_route.py` are deleted. | Done in E1's pull request; the expansion functions the Discover feed uses stay. |
 
 ### Q8 analysis: Android's packaged web bundle
@@ -1040,6 +1068,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-11 | Implemented I10 and checked the native navigation and playback paths on the iPhone. |
 | 2026-12-11 | Added I11 queue editing, reused the shared request verbs and labels, and covered occurrence edits and shuffle with Swift tests. |
 | 2026-12-11 | Made queue section order and visibility executable from the same rule source for Solid and SwiftUI. |
+| 2026-12-11 | Added I12 collection actions and native playlist editing. Pages expose canonical collection keys, and Commands share playlist persistence and events with the web routes. |
 
 ## Sources
 

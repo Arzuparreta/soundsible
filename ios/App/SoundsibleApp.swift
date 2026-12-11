@@ -28,6 +28,9 @@ struct SoundsibleApp: App {
         // thing anyone debugging it needs to know.
         .onChange(of: scenePhase) { _, phase in
             Log.lifecycle.notice("Scene phase: \(String(describing: phase), privacy: .public)")
+            if phase == .active {
+                Task { await model.refreshSession() }
+            }
         }
     }
 }

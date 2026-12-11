@@ -39,6 +39,7 @@ struct NowPlayingView: View {
 
     @State private var scrubbing: Double?
     @State private var showsQueue = false
+    @State private var collectionControls = CollectionControls()
     @State private var radioError: String?
     @State private var artworkSeed: (path: String, color: SRGBColor)?
     private let design = DesignAppearance()
@@ -59,6 +60,7 @@ struct NowPlayingView: View {
             }
         }
         .presentationDragIndicator(.visible)
+        .collectionPresentation(collectionControls)
         .sheet(isPresented: $showsQueue) {
             PlaybackQueueView()
         }
@@ -87,6 +89,7 @@ struct NowPlayingView: View {
                 }
                 .accessibilityLabel("Close Now Playing")
                 Spacer()
+                collectionTools
                 Button { showsQueue = true } label: {
                     Image(systemName: "list.bullet")
                         .frame(width: 44, height: 44)
@@ -185,6 +188,45 @@ struct NowPlayingView: View {
 
         }
         .padding(.vertical, 16)
+    }
+
+    @ViewBuilder
+    private var collectionTools: some View {
+        if let item = player.current, let ref = model.collection?.itemRef(for: item) {
+            let keys = item.collectionKeys ?? []
+            let actions = model.collectionActions(for: ref, declared: [], keys: keys, favouriteCanSave: true)
+            if actions.contains(.favourite) || actions.contains(.unfavourite) {
+                let marked = actions.contains(.unfavourite)
+                Button {
+                    Task {
+                        await collectionControls.perform(
+                            marked ? .unfavourite : .favourite, CommandRequest(ref: ref), on: model
+                        )
+                    }
+                } label: {
+                    Image(systemName: marked ? "heart.fill" : "heart")
+                        .foregroundStyle(marked ? accent : Color.primary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .disabled(collectionControls.busy)
+                .accessibilityLabel(collectionText(marked ? "trackActions.removeFav" : "trackActions.addFav"))
+                .accessibilityAddTraits(marked ? .isSelected : [])
+            }
+            if actions.contains(where: { $0 == .save || $0 == .unsave || $0 == .addToPlaylist }) {
+                Menu {
+                    CollectionActionButtons(
+                        ref: ref, title: item.title, actions: [], controls: collectionControls,
+                        keys: keys, includesFavourite: false
+                    )
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(StationMessages.shell("common.more"))
+            }
+        }
     }
 
     private var scrubber: some View {

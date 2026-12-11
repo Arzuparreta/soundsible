@@ -282,6 +282,110 @@ def test_a_song_is_added_to_a_playlist_named_by_its_ref(client):
     assert no_playlist.status_code == 400
 
 
+def test_playlist_editing_capability_and_commands_require_write_scope(client):
+    user = _seed()
+    verbs = {
+        "create_playlist": {"ref": "station:collection", "name": "New"},
+        "update_playlist": {"ref": "playlist:missing", "expected_track_ids": [], "name": "Rename"},
+        "delete_playlist": {"ref": "playlist:missing", "expected_track_ids": []},
+    }
+    reader = {"Authorization": f"Bearer {_token(user, ['library:read'])}"}
+    assert "playlist_editing" not in client.get("/api/session", headers=reader).get_json()["capabilities"]
+    for verb, body in verbs.items():
+        assert _send(client, verb, body, **reader).status_code == 403
+    writer = {"Authorization": f"Bearer {_token(user, ['library:write'])}"}
+    assert "playlist_editing" in client.get("/api/session", headers=writer).get_json()["capabilities"]
+    assert _send(client, "create_playlist", verbs["create_playlist"], **writer).status_code == 200
+
+
+def test_playlist_editing_is_unavailable_without_main(client, monkeypatch):
+    from shared import components
+
+    _seed()
+    original = components.is_component_enabled
+    monkeypatch.setattr(components, "is_component_enabled",
+                        lambda component: component != components.MAIN_COMPONENT and original(component))
+    assert "playlist_editing" not in client.get("/api/session").get_json()["capabilities"]
+    response = _send(client, "create_playlist", {"ref": "station:collection", "name": "New"})
+    assert response.status_code == 422
+    assert response.get_json()["code"] == "command_not_applicable"
+
+
+def test_playlist_commands_share_the_stable_ref_with_legacy_edits(client):
+    _seed()
+    collection = {"ref": "station:collection", "name": " Road "}
+    created = _send(client, "create_playlist", collection)
+    assert created.status_code == 200
+    result = created.get_json()
+    ref = result["item"]
+    assert Ref.parse(ref).kind == "playlist"
+    assert _send(client, "create_playlist", collection).status_code == 409
+
+    assert _send(client, "update_playlist", {
+        "ref": ref, "expected_track_ids": [], "name": "Travel",
+    }).status_code == 200
+    legacy = client.patch("/api/library/playlists/Travel", json={"name": "Trip"}).get_json()
+    assert legacy["settings"][PLAYLIST_IDS]["Trip"] == Ref.parse(ref).id
+
+    delete = {"ref": ref, "expected_track_ids": []}
+    assert _send(client, "delete_playlist", delete).status_code == 200
+    replacement = _send(client, "create_playlist", {**collection, "name": "Trip"}).get_json()
+    assert replacement["item"] != ref
+    assert _send(client, "delete_playlist", delete).status_code == 404
+    assert _send(client, "update_playlist", {**delete, "name": "Old"}).status_code == 404
+
+
+def test_playlist_updates_use_the_exact_order_and_occurrence_count(client):
+    original = ["old id", "raw:legacy", "old id"]
+    _seed(playlists={"Road": original})
+    document = client.get("/api/v1/sync").get_json()
+    playlist, = document["playlists"]
+    ref = playlist["ref"]
+    item_ids_by_ref = {row["ref"]: row["item_id"] for row in document["items"]}
+    snapshot = playlist.get("item_ids")
+    if snapshot is None:
+        snapshot = [item_ids_by_ref[item] for item in playlist["items"]]
+    assert snapshot == original
+    expected = {"ref": ref, "expected_track_ids": snapshot}
+
+    for invalid in (["old id"] * 3, ["new id"]):
+        response = _send(client, "update_playlist", {
+            **expected, "track_ids": invalid, "name": "Invalid",
+        })
+        assert response.status_code == 400
+    assert _send(client, "update_playlist", {"ref": ref, "track_ids": []}).status_code == 400
+    assert _send(client, "delete_playlist", {"ref": ref, "expected_track_ids": [1]}).status_code == 400
+    assert _send(client, "delete_playlist", {
+        **expected, "expected_track_ids": ["old id", "old id", "raw:legacy"],
+    }).status_code == 409
+    assert client.get("/api/library").get_json()["playlists"] == {"Road": original}
+
+    reordered = ["raw:legacy", "old id"]
+    assert _send(client, "update_playlist", {**expected, "track_ids": reordered}).status_code == 200
+    assert _send(client, "update_playlist", {**expected, "name": "Stale"}).status_code == 409
+    assert _send(client, "delete_playlist", expected).status_code == 409
+    assert client.get("/api/library").get_json()["playlists"] == {"Road": reordered}
+
+
+def test_failed_playlist_edit_preserves_the_previous_snapshot(client, monkeypatch):
+    user = _seed(playlists={"Road": ["legacy"], "Existing": []})
+    with user_context(user):
+        library = get_user_core(user).library
+    ref = f"playlist:{library.metadata.playlist_id('Road')}"
+    body = {"ref": ref, "expected_track_ids": ["legacy"], "track_ids": []}
+    assert _send(client, "update_playlist", {**body, "name": "Existing"}).status_code == 409
+    calls = []
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", calls.append)
+    monkeypatch.setattr(library, "_save_metadata", lambda **kwargs: False)
+    library.last_save_error = "library_conflict"
+    response = _send(client, "update_playlist", {**body, "name": "Lost"})
+    assert response.status_code == 409
+    assert response.get_json()["code"] == "library_conflict"
+    assert calls == []
+    assert library.metadata.playlists == {"Road": ["legacy"], "Existing": []}
+    assert library.metadata.playlist_id("Road") == Ref.parse(ref).id
+
+
 @pytest.mark.parametrize("answer, status, expected", [
     ({"status": "queued", "queue_id": "q1"}, 200, (200, "queued")),
     ({"status": "needs_review", "candidates": []}, 200, (200, "needs_review")),

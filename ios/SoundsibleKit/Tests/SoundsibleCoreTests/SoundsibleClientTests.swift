@@ -135,6 +135,26 @@ final class SoundsibleClientTests: XCTestCase {
 
     // MARK: - Writes
 
+    func testExplicitCommandContextRejectsAnOldPairing() async throws {
+        let transport = StubTransport(json: #"{"verb":"save","ref":"item:song","status":"done"}"#)
+        let store = makeStore()
+        let current = try XCTUnwrap(store.load())
+        let old = ServerConnection(baseURL: current.baseURL, token: "former-token")
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+        let request = CommandRequest(ref: "item:song")
+
+        do {
+            _ = try await client.sendCommand(.save, request, using: old)
+            XCTFail("Expected stale pairing to be rejected")
+        } catch is CancellationError {
+            XCTAssertTrue(transport.requests.isEmpty)
+        }
+
+        let result = try await client.sendCommand(.save, request, using: current)
+        XCTAssertEqual(result.status, .done)
+        XCTAssertEqual(transport.requests.first?.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
+    }
+
     func testDeviceRegistrationAnnouncesItselfAsIOS() async throws {
         let transport = StubTransport(json: "{}")
         let client = SoundsibleClient(transport: transport, tokenStore: makeStore())

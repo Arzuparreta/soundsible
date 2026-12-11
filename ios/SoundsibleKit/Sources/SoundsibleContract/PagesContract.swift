@@ -33,6 +33,8 @@ public enum PageKind: Codable, Equatable, Hashable, Sendable {
     case search
     case catalogArtist
     case catalogAlbum
+    case artist
+    case album
     case show
     /// A value a newer engine sent that this build does not know.
     case unknown(String)
@@ -43,6 +45,8 @@ public enum PageKind: Codable, Equatable, Hashable, Sendable {
         case "search": self = .search
         case "catalog_artist": self = .catalogArtist
         case "catalog_album": self = .catalogAlbum
+        case "artist": self = .artist
+        case "album": self = .album
         case "show": self = .show
         default: self = .unknown(rawValue)
         }
@@ -54,6 +58,8 @@ public enum PageKind: Codable, Equatable, Hashable, Sendable {
         case .search: "search"
         case .catalogArtist: "catalog_artist"
         case .catalogAlbum: "catalog_album"
+        case .artist: "artist"
+        case .album: "album"
         case .show: "show"
         case let .unknown(value): value
         }
@@ -232,13 +238,16 @@ public struct Playable: Codable, Equatable, Sendable {
     public var media: MediaPath
     /// Collection identity used to find an existing local copy. Refs remain opaque.
     public var itemId: String?
+    /// Song identities in the same form as Sync saved keys. A client can match them against its current collection without inspecting the Ref.
+    public var collectionKeys: [String]?
     /// Seconds.
     public var duration: Double?
 
-    public init(ref: Ref, media: MediaPath, itemId: String? = nil, duration: Double? = nil) {
+    public init(ref: Ref, media: MediaPath, itemId: String? = nil, collectionKeys: [String]? = nil, duration: Double? = nil) {
         self.ref = ref
         self.media = media
         self.itemId = itemId
+        self.collectionKeys = collectionKeys
         self.duration = duration
     }
 
@@ -246,6 +255,7 @@ public struct Playable: Codable, Equatable, Sendable {
         case ref
         case media
         case itemId = "item_id"
+        case collectionKeys = "collection_keys"
         case duration
     }
 }
@@ -263,9 +273,11 @@ public struct Card: Codable, Equatable, Sendable {
     public var playable: Playable?
     public var actions: [Action]
     public var catalog: CatalogCardDetails?
+    /// Bookmark identities in the same form as Sync saved entity keys.
+    public var collectionKeys: [String]?
     public var episode: EpisodeDetails?
 
-    public init(ref: Ref, title: String, subtitle: String? = nil, artwork: MediaPath? = nil, date: String? = nil, index: Int? = nil, badges: [Badge]? = nil, playable: Playable? = nil, actions: [Action], catalog: CatalogCardDetails? = nil, episode: EpisodeDetails? = nil) {
+    public init(ref: Ref, title: String, subtitle: String? = nil, artwork: MediaPath? = nil, date: String? = nil, index: Int? = nil, badges: [Badge]? = nil, playable: Playable? = nil, actions: [Action], catalog: CatalogCardDetails? = nil, collectionKeys: [String]? = nil, episode: EpisodeDetails? = nil) {
         self.ref = ref
         self.title = title
         self.subtitle = subtitle
@@ -276,6 +288,7 @@ public struct Card: Codable, Equatable, Sendable {
         self.playable = playable
         self.actions = actions
         self.catalog = catalog
+        self.collectionKeys = collectionKeys
         self.episode = episode
     }
 
@@ -290,6 +303,7 @@ public struct Card: Codable, Equatable, Sendable {
         case playable
         case actions
         case catalog
+        case collectionKeys = "collection_keys"
         case episode
     }
 }
@@ -331,14 +345,17 @@ public struct PageHeader: Codable, Equatable, Sendable {
     /// As Card.date.
     public var date: String?
     public var actions: [Action]
+    /// Bookmark identities in the same form as Sync saved entity keys.
+    public var collectionKeys: [String]?
 
-    public init(title: String, subtitle: String? = nil, description: String? = nil, artwork: MediaPath? = nil, date: String? = nil, actions: [Action]) {
+    public init(title: String, subtitle: String? = nil, description: String? = nil, artwork: MediaPath? = nil, date: String? = nil, actions: [Action], collectionKeys: [String]? = nil) {
         self.title = title
         self.subtitle = subtitle
         self.description = description
         self.artwork = artwork
         self.date = date
         self.actions = actions
+        self.collectionKeys = collectionKeys
     }
 
     enum CodingKeys: String, CodingKey {
@@ -348,6 +365,7 @@ public struct PageHeader: Codable, Equatable, Sendable {
         case artwork
         case date
         case actions
+        case collectionKeys = "collection_keys"
     }
 }
 

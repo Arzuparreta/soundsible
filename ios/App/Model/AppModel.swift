@@ -18,6 +18,9 @@ final class AppModel {
     private(set) var stationSession: StationSession?
     private(set) var stationFailure: String?
     var lastError: String?
+    private(set) var collection: SyncCollection?
+    private(set) var collectionFailure: String?
+    private var pairingGeneration = UUID()
 
     let tokenStore: TokenStore
     let client: SoundsibleClient
@@ -31,7 +34,7 @@ final class AppModel {
     }
 
     var capabilities: Set<Capability> {
-        stationSession?.capabilities(implemented: [.search, .podcasts, .downloads, .radio, .remote]) ?? []
+        stationSession?.capabilities(implemented: [.search, .podcasts, .downloads, .radio, .remote, .playlistEditing]) ?? []
     }
 
     var canWriteLibrary: Bool {
@@ -90,31 +93,98 @@ final class AppModel {
             UserDefaults.standard.set(cacheOwner(for: connection), forKey: "browse-cache-owner")
         }
         adopt(connection)
-
+        await loadCachedCollection(using: connection, generation: pairingGeneration)
         await refreshSession()
     }
 
     func refreshSession() async {
-        guard let connection = tokenStore.load() else { return }
+        guard case let .paired(connection) = phase else { return }
+        let generation = pairingGeneration
         do {
             let session = try await client.stationSession()
-            guard !Task.isCancelled, tokenStore.load() == connection else { return }
+            guard isCurrentPairing(connection, generation: generation) else { return }
             if !session.requiresUpdate {
                 guard try await client.verifyPairing() else { throw SoundsibleError.unauthorized }
             }
-            guard !Task.isCancelled, tokenStore.load() == connection else { return }
+            guard isCurrentPairing(connection, generation: generation) else { return }
             stationSession = session
             stationFailure = nil
             player.setRemoteEnabled(capabilities.contains(.remote))
+            if !session.requiresUpdate { await refreshCollection() }
         } catch SoundsibleError.unauthorized {
-            guard !Task.isCancelled, tokenStore.load() == connection else { return }
+            guard isCurrentPairing(connection, generation: generation) else { return }
             await unpair()
             lastError = "This device is no longer paired with your Soundsible."
         } catch {
-            guard !Task.isCancelled, tokenStore.load() == connection else { return }
+            guard isCurrentPairing(connection, generation: generation) else { return }
             stationFailure = error.localizedDescription
             Log.lifecycle.error("Station handshake failed: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    func refreshCollection() async {
+        guard case let .paired(connection) = phase else { return }
+        let generation = pairingGeneration
+        guard isCurrentPairing(connection, generation: generation) else { return }
+        if collection == nil {
+            await loadCachedCollection(using: connection, generation: generation)
+        }
+        guard isCurrentPairing(connection, generation: generation),
+              case .compatible = stationSession else { return }
+        do {
+            let refreshed = try await collectionCache.refresh(using: connection, owner: cacheOwner(for: connection))
+            guard isCurrentPairing(connection, generation: generation) else { return }
+            collection = refreshed
+            collectionFailure = nil
+        } catch {
+            guard isCurrentPairing(connection, generation: generation) else { return }
+            collectionFailure = error.localizedDescription
+            Log.network.error("Collection refresh failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    @discardableResult
+    func performCollectionCommand(_ verb: CommandVerb, _ request: CommandRequest) async throws -> CommandResult {
+        guard case let .paired(connection) = phase else { throw SoundsibleError.notConfigured }
+        let generation = pairingGeneration
+        guard isCurrentPairing(connection, generation: generation) else { throw CancellationError() }
+        guard canWriteLibrary else {
+            throw SoundsibleError.http(status: 403, message: "This account cannot change the collection.")
+        }
+        switch verb {
+        case .createPlaylist, .updatePlaylist, .deletePlaylist:
+            guard capabilities.contains(.playlistEditing) else {
+                throw SoundsibleError.http(status: 422, message: "This station does not support playlist editing.")
+            }
+        default:
+            break
+        }
+        let result: CommandResult
+        do {
+            result = try await client.sendCommand(verb, request, using: connection)
+        } catch {
+            guard isCurrentPairing(connection, generation: generation) else { throw CancellationError() }
+            if case SoundsibleError.http(status: 409, message: _) = error {
+                await refreshCollection()
+                guard isCurrentPairing(connection, generation: generation) else { throw CancellationError() }
+            }
+            throw error
+        }
+        guard isCurrentPairing(connection, generation: generation) else { throw CancellationError() }
+        await refreshCollection()
+        guard isCurrentPairing(connection, generation: generation) else { throw CancellationError() }
+        return result
+    }
+
+    private func loadCachedCollection(using connection: ServerConnection, generation: UUID) async {
+        let cached = await collectionCache.cached(owner: cacheOwner(for: connection))
+        guard isCurrentPairing(connection, generation: generation), collection == nil else { return }
+        collection = cached
+    }
+
+    private func isCurrentPairing(_ connection: ServerConnection, generation: UUID) -> Bool {
+        !Task.isCancelled && pairingGeneration == generation
+            && phase == .paired(connection) && tokenStore.load() == connection
     }
 
     func pair(baseURL: URL, code: String) async -> Bool {
@@ -142,9 +212,12 @@ final class AppModel {
         if case let .paired(connection) = phase { recentBrowseCache(for: cacheOwner(for: connection)).removeAll() }
         useLegacyBrowseCache = false
         browseCache.removeAll()
+        pairingGeneration = UUID()
+        collection = nil
+        collectionFailure = nil
+        phase = .unpaired
         try? tokenStore.clear()
         await collectionCache.remove()
-        phase = .unpaired
     }
 
     private func attempt(_ work: () async throws -> PairingOutcome) async -> Bool {
@@ -176,6 +249,11 @@ final class AppModel {
     }
 
     private func adopt(_ connection: ServerConnection) {
+        pairingGeneration = UUID()
+        collection = nil
+        collectionFailure = nil
+        stationSession = nil
+        stationFailure = nil
         phase = .paired(connection)
         player.attach(connection: connection, client: client)
     }

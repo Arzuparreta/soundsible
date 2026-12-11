@@ -22,6 +22,7 @@ struct ContentPageScreen: View {
     @State private var loading = false
     @State private var nextPageLoading = false
     @State private var requestID = UUID()
+    @State private var collectionControls = CollectionControls()
     @State private var pendingCommands: Set<Ref> = []
 
     var body: some View {
@@ -35,7 +36,11 @@ struct ContentPageScreen: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: searchTerm) { await load(debounced: destination == .search) }
-        .refreshable { await load() }
+        .refreshable {
+            await load()
+            await model.refreshCollection()
+        }
+        .collectionPresentation(collectionControls)
         .alert("Could not complete the action", isPresented: Binding(
             get: { actionFailure != nil },
             set: { if !$0 { actionFailure = nil } }
@@ -65,7 +70,7 @@ struct ContentPageScreen: View {
                     card(section, index: index, large: large)
                 } headerActions: { header in
                     if let ref = page.ref {
-                        commandButtons(header.actions, ref: ref)
+                        commandButtons(header.actions, ref: ref, title: header.title, keys: header.collectionKeys ?? [])
                     }
                 }
                 if page.partial {
@@ -109,13 +114,13 @@ struct ContentPageScreen: View {
                     cardLabel(value, large: large, round: section.layout == .gridRound)
                 }
                 .buttonStyle(.plain)
-                .contextMenu { commandButtons(value.actions, ref: value.ref) }
+                .contextMenu { cardCommands(value) }
             }
         } else if let item = value.playbackItem, value.actions.contains(.play) {
             Button {
                 Task {
                     do {
-                        if (page?.kind == .catalogAlbum && section.id == "tracks")
+                        if ([.catalogAlbum, .album, .artist].contains(page?.kind) && section.id == "tracks")
                             || (page?.kind == .show && section.id == "episodes") {
                             try await player.play(cards: section.cards, startingAt: index, title: page?.title)
                         } else {
@@ -138,10 +143,11 @@ struct ContentPageScreen: View {
                         }
                     }
                 }
-                commandButtons(value.actions, ref: value.ref)
+                cardCommands(value)
             }
         } else {
             cardLabel(value, large: large, round: section.layout == .gridRound)
+                .contextMenu { cardCommands(value) }
         }
     }
 
@@ -160,8 +166,16 @@ struct ContentPageScreen: View {
         }
     }
 
+    private func cardCommands(_ card: Card) -> some View {
+        commandButtons(
+            card.actions, ref: card.ref, title: card.title,
+            keys: card.collectionKeys ?? card.playable?.collectionKeys ?? []
+        )
+    }
+
     @ViewBuilder
-    private func commandButtons(_ actions: [Action], ref: Ref) -> some View {
+    private func commandButtons(_ actions: [Action], ref: Ref, title: String, keys: [String]) -> some View {
+        CollectionActionButtons(ref: ref, title: title, actions: actions, controls: collectionControls, keys: keys)
         if model.capabilities.contains(.podcasts), model.canWriteLibrary {
             if actions.contains(.subscribe) {
                 commandButton("Follow show", symbol: "plus", verb: .subscribe, ref: ref)

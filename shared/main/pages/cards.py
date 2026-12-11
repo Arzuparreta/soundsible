@@ -24,14 +24,18 @@ from typing import Any, Mapping, Optional
 from urllib.parse import unquote
 
 from shared import pages
+from shared.collection.items import recording_collection_keys
 from shared.collection.refs import file_ref, item_ref
 from shared.media.media_paths import artwork_path, catalog_recording_ref, catalog_track_ref, image_path
+from shared.main.collection.saved_entities import catalog_bookmark
 from shared.main.refs import catalog_album_ref, catalog_artist_ref, episode_ref, show_ref
 from shared.refs import Ref
 from shared.url_utils import validate_youtube_video_id
 
-OWNED_SONG = ("play", "play_next", "add_to_queue", "start_radio", "add_to_playlist", "share")
-CATALOG_SONG = ("play", "play_next", "add_to_queue", "start_radio", "save", "download", "share")
+SONG_PLAYBACK = ("play", "play_next", "add_to_queue", "start_radio", "share")
+SONG_COLLECTION = ("save", "favourite", "add_to_playlist")
+OWNED_SONG = SONG_PLAYBACK + SONG_COLLECTION
+CATALOG_SONG = SONG_PLAYBACK + ("download",) + SONG_COLLECTION
 ARTIST = ("open", "save")
 ALBUM = ("open", "save", "download")
 PLAYLIST = ("open", "play")
@@ -116,17 +120,21 @@ def song(row: Mapping[str, Any], *, index: Optional[int] = None) -> Optional[dic
     try:
         if row.get("source") == "youtube" and isinstance(video, str) and validate_youtube_video_id(video):
             ref = catalog_track_ref(video, title, str(row.get("artist") or ""), duration)
+            keys = [f"yt:{video}"]
         else:
             artist = str(row.get("artist") or "").strip()
             if not artist:
                 return None
-            ref = catalog_recording_ref(title, artist, duration, _evidence(row),
+            evidence = _evidence(row)
+            ref = catalog_recording_ref(title, artist, duration, evidence,
                                         ambiguous=row.get("recording_ambiguous") is True)
+            keys = recording_collection_keys({"external_ids": evidence})
     except ValueError:
         return None
     return _catalog(pages.card(ref, title, subtitle=row.get("artist") or row.get("subtitle"),
                                artwork=remote_artwork(row.get("cover")), index=index, badges=badges,
-                               playable=pages.playable(ref, duration), actions=CATALOG_SONG), row)
+                               playable=pages.playable(ref, duration, collection_keys=keys),
+                               actions=CATALOG_SONG if keys else SONG_PLAYBACK + ("download",)), row)
 
 
 def artist(name: str, *, provider_id: Optional[str] = None, picture: object = None,
@@ -139,7 +147,8 @@ def artist(name: str, *, provider_id: Optional[str] = None, picture: object = No
     except ValueError:
         return None
     card = pages.card(ref, name, artwork=_catalog_artwork(picture),
-                      badges=["in_library"] if in_library else [], actions=ARTIST)
+                      badges=["in_library"] if in_library else [], actions=ARTIST,
+                      collection_keys=catalog_bookmark(ref)["keys"])
     facts = facts or {}
     return _catalog(card, facts, provider_id=str(provider_id) if provider_id else None,
                     fans=facts.get("nb_fans") if isinstance(facts.get("nb_fans"), (int, float)) else None)
@@ -156,7 +165,8 @@ def album(title: str, *, artist_name: str = "", provider_id: Optional[str] = Non
     except ValueError:
         return None
     card = pages.card(ref, title, subtitle=artist_name or None, artwork=_catalog_artwork(cover), date=date,
-                      badges=["in_library"] if in_library else [], actions=ALBUM)
+                      badges=["in_library"] if in_library else [], actions=ALBUM,
+                      collection_keys=catalog_bookmark(ref)["keys"])
     facts = facts or {}
     return _catalog(card, facts, provider_id=str(provider_id) if provider_id else None,
                     record_type=str(facts["record_type"]) if facts.get("record_type") else None)

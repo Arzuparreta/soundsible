@@ -43,6 +43,8 @@
         "search",
         "catalog_artist",
         "catalog_album",
+        "artist",
+        "album",
         "show"
       ]
     },
@@ -103,6 +105,11 @@
         "item_id": {
           "type": "string",
           "description": "Collection identity used to find an existing local copy. Refs remain opaque."
+        },
+        "collection_keys": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Song identities in the same form as Sync saved keys. A client can match them against its current collection without inspecting the Ref."
         },
         "duration": {
           "type": [
@@ -183,6 +190,11 @@
         },
         "catalog": {
           "$ref": "#/$defs/CatalogCardDetails"
+        },
+        "collection_keys": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Bookmark identities in the same form as Sync saved entity keys."
         },
         "episode": {
           "$ref": "#/$defs/EpisodeDetails"
@@ -286,6 +298,11 @@
           "items": {
             "$ref": "#/$defs/Action"
           }
+        },
+        "collection_keys": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Bookmark identities in the same form as Sync saved entity keys."
         }
       }
     },

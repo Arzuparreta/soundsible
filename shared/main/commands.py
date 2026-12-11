@@ -3,13 +3,15 @@
 | Verb | Ref kinds | Service |
 | --- | --- | --- |
 | save, unsave | item, catalog_track | `saved_songs` (the collection) |
-| save, unsave | catalog_artist, catalog_album | `saved_entities` (the bookmarks) |
+| save, unsave | artist, album, catalog_artist, catalog_album | `saved_entities` (the bookmarks) |
 | favourite, unfavourite | item, catalog_track | `saved_songs` |
 | download | item, catalog_track | `download_pump.enqueue`, `catalog_acquisition.save_recording` |
 | download | catalog_album | `catalog_acquisition.download_album` |
 | download | episode | `download_pump.enqueue`, described from its feed |
 | subscribe, unsubscribe | show | `podcast_subscriptions` |
 | add_to_playlist | item, catalog_track | `playlists` |
+| create_playlist | station:collection | `playlists` |
+| update_playlist, delete_playlist | playlist | `playlists` |
 | plan | item, catalog_track | `music_plan`, each song given its playable |
 
 Everything a handler acts on comes from the Ref and the engine's own records:
@@ -20,11 +22,10 @@ is trusted.
 
 from __future__ import annotations
 
-import unicodedata
 from typing import Any, Callable, Optional
-from urllib.parse import quote, urlencode
 
 from shared import commands, pages
+from shared.collection.items import recording_collection_keys
 from shared.collection.refs import item_id_from_ref, item_ref
 from shared.commands import CommandError, result
 from shared.media.media_paths import catalog_recording_ref, catalog_track_ref, catalog_track_source
@@ -33,11 +34,6 @@ from shared.refs import Ref
 from shared.url_utils import validate_youtube_video_id
 
 PlanBuilder = Callable[[dict], tuple[dict, int]]
-
-# What `encodeURIComponent` leaves alone, so a bookmark's destination is the
-# path the web would have written for it (`ui_web/src/lib/artistRoute.ts`).
-_URI_COMPONENT_SAFE = "!~*'()"
-
 
 # --- Songs ---------------------------------------------------------------------
 
@@ -66,8 +62,6 @@ def _song_entry(ref: Ref) -> dict[str, Any]:
             raise CommandError("Unknown song", 404, "unknown_ref")
         keys = [f"yt:{source['video_id']}"]
     else:
-        from shared.collection.items import recording_collection_keys
-
         keys = recording_collection_keys({"external_ids": source["evidence"]})
         if not keys:
             raise CommandError("This song has no identity to save", 422, "command_not_applicable")
@@ -166,24 +160,43 @@ def _download_song(ref: Ref, args: commands.Args) -> dict:
 
 def _add_to_playlist(ref: Ref, args: commands.Args) -> dict:
     from shared.main.collection import playlists
-    from shared.collection.user_cores import get_library
 
     target = args.get("playlist")
     if not isinstance(target, Ref) or target.kind != "playlist":
         raise CommandError("add_to_playlist needs a playlist", 400, "invalid_command")
-    lib = get_library()
-    lib.refresh_if_stale()
-    name = lib.metadata.playlist_named_by(target.id) if lib.metadata else None
-    if name is None:
-        raise CommandError("Unknown playlist", 404, "unknown_ref")
     try:
         if ref.kind == "item":
-            _, item_id, _ = playlists.add_to_playlist(name, item_id=_collection_id(ref))
+            _, item_id, _ = playlists.add_to_playlist(target, item_id=_collection_id(ref))
         else:
-            _, item_id, _ = playlists.add_to_playlist(name, entry=_song_entry(ref))
+            _, item_id, _ = playlists.add_to_playlist(target, entry=_song_entry(ref))
     except playlists.PlaylistError as exc:
         raise CommandError(str(exc), exc.status, "unknown_ref" if exc.status == 404 else "invalid_command") from exc
     return result("done", item=_item_ref(item_id, ref))
+
+
+def _edit_playlist(verb: str) -> commands.Handler:
+    from shared import components
+    from shared.main.collection import playlists
+
+    def handler(ref: Ref, args: commands.Args) -> dict:
+        if not components.is_component_enabled(components.MAIN_COMPONENT):
+            raise CommandError("Playlist editing is unavailable", 422, "command_not_applicable")
+        if verb == "create_playlist" and ref.id != "collection":
+            raise CommandError("Unknown collection", 404, "unknown_ref")
+        try:
+            if verb == "create_playlist":
+                _, playlist_id = playlists.create_playlist(args)
+                return result("done", item=str(Ref("playlist", playlist_id)))
+            if verb == "update_playlist":
+                playlists.update_playlist(ref, args)
+            else:
+                playlists.delete_playlist(ref, args)
+        except playlists.PlaylistError as exc:
+            code = {404: "unknown_ref", 409: "playlist_conflict"}.get(exc.status, "invalid_command")
+            raise CommandError(str(exc), exc.status, code) from exc
+        return result("done")
+
+    return handler
 
 
 # --- Plans ---------------------------------------------------------------------
@@ -257,16 +270,18 @@ def plan_playable(item: dict) -> Optional[dict]:
         ref = item_ref(item_id)
         return pages.playable(ref, duration, item_id=item_id) if ref else None
     elif validate_youtube_video_id(str(item.get("youtube_id") or "")):
+        keys = [f"yt:{item['youtube_id']}"]
         ref = catalog_track_ref(item["youtube_id"], str(item.get("title") or ""), str(item.get("artist") or ""),
                                 duration)
     elif item.get("title") and item.get("artist"):
         evidence = {field: value for field, value in (item.get("external_ids") or {}).items()
                     if field in ("deezer_id", "isrc", "musicbrainz_id") and isinstance(value, str)}
+        keys = recording_collection_keys({"external_ids": evidence})
         ref = catalog_recording_ref(str(item["title"]), str(item["artist"]), duration, evidence,
                                     ambiguous=item.get("recording_ambiguous") is True)
     else:
         return None
-    return pages.playable(ref, duration)
+    return pages.playable(ref, duration, collection_keys=keys)
 
 
 def _planner(build: PlanBuilder) -> commands.Handler:
@@ -287,41 +302,16 @@ def _planner(build: PlanBuilder) -> commands.Handler:
 # --- Artists and albums -----------------------------------------------------------
 
 
-def _bookmark(ref: Ref) -> dict:
-    """The saved-entity record (`saved_entities`) of a catalog artist or album."""
-    from shared.main.refs import catalog_album, catalog_artist
-
-    if ref.kind == "catalog_artist":
-        named = catalog_artist(ref.id)
-        if named is None:
-            raise CommandError("Unknown artist", 404, "unknown_ref")
-        params = [("view", "discover")] + ([("deezer_id", named["provider_id"])] if named["provider_id"] else [])
-        return {"kind": "artist", "name": named["name"], "artist": "", "cover": "",
-                "destination": f"/artist/{_segment(named['name'])}?{urlencode(params)}"}
-    named = catalog_album(ref.id)
-    if named is None:
-        raise CommandError("Unknown album", 404, "unknown_ref")
-    params = [("artist", named["artist"] or ""), ("view", "discover")]
-    if named["provider_id"]:
-        params.append(("deezer_id", named["provider_id"]))
-    return {"kind": "album", "name": named["title"], "artist": named["artist"] or "", "cover": "",
-            "destination": f"/album/{_segment(named['title'])}?{urlencode(params)}"}
-
-
-def _segment(name: str) -> str:
-    return quote(unicodedata.normalize("NFC", name), safe=_URI_COMPONENT_SAFE)
-
-
 def _set_bookmark(saved: bool) -> commands.Handler:
     def handler(ref: Ref, args: commands.Args) -> dict:
         from shared.main.collection import saved_entities
         from shared.presence.realtime import emit_to_user
 
-        record = _bookmark(ref)
         try:
-            keys = set(saved_entities.normalise(record)["keys"])
+            record = saved_entities.bookmark_for_reference(ref)
         except ValueError as exc:
-            raise CommandError(str(exc), 422, "command_not_applicable") from exc
+            raise CommandError(str(exc), 404, "unknown_ref") from exc
+        keys = set(record["keys"])
         held = any(set(entry["keys"]) & keys for entry in saved_entities.get_entries())
         if held is saved:
             return result("unchanged")
@@ -455,7 +445,10 @@ def register(plan: PlanBuilder) -> None:
         commands.register("download", kind, _download_song)
         commands.register("add_to_playlist", kind, _add_to_playlist)
         commands.register("plan", kind, _planner(plan))
-    for kind in ("catalog_artist", "catalog_album"):
+    commands.register("create_playlist", "station", _edit_playlist("create_playlist"))
+    commands.register("update_playlist", "playlist", _edit_playlist("update_playlist"))
+    commands.register("delete_playlist", "playlist", _edit_playlist("delete_playlist"))
+    for kind in ("artist", "album", "catalog_artist", "catalog_album"):
         commands.register("save", kind, _set_bookmark(True))
         commands.register("unsave", kind, _set_bookmark(False))
     commands.register("download", "catalog_album", _download_album)

@@ -12,9 +12,12 @@
         "subscribe",
         "unsubscribe",
         "add_to_playlist",
-        "plan"
+        "plan",
+        "create_playlist",
+        "update_playlist",
+        "delete_playlist"
       ],
-      "description": "The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio)."
+      "description": "The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref."
     },
     "PlanIntent": {
       "enum": [
@@ -35,6 +38,24 @@
         "playlist": {
           "$ref": "pages.schema.json#/$defs/Ref",
           "description": "add_to_playlist: the playlist."
+        },
+        "name": {
+          "type": "string",
+          "description": "Required for create_playlist. Optional replacement name for update_playlist."
+        },
+        "expected_track_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Required for update_playlist and delete_playlist. Exact ordered playlist membership, including legacy IDs and duplicate occurrences."
+        },
+        "track_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Optional replacement order for update_playlist. May reorder or omit existing occurrences."
         },
         "intent": {
           "$ref": "#/$defs/PlanIntent",
@@ -89,7 +110,7 @@
               "type": "null"
             }
           ],
-          "description": "The collection item the command made or touched, when it differs from ref (a catalog song saved or added to a playlist)."
+          "description": "The collection item the command made or touched, when it differs from ref (a catalog song saved or added to a playlist, or the stable playlist Ref returned by create_playlist)."
         },
         "plan": {
           "anyOf": [

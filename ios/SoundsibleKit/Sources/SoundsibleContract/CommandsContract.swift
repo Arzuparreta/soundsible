@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio).
+/// The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref.
 public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
     case save
     case unsave
@@ -14,6 +14,9 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
     case unsubscribe
     case addToPlaylist
     case plan
+    case createPlaylist
+    case updatePlaylist
+    case deletePlaylist
     /// A value a newer engine sent that this build does not know.
     case unknown(String)
 
@@ -28,6 +31,9 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
         case "unsubscribe": self = .unsubscribe
         case "add_to_playlist": self = .addToPlaylist
         case "plan": self = .plan
+        case "create_playlist": self = .createPlaylist
+        case "update_playlist": self = .updatePlaylist
+        case "delete_playlist": self = .deletePlaylist
         default: self = .unknown(rawValue)
         }
     }
@@ -43,6 +49,9 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
         case .unsubscribe: "unsubscribe"
         case .addToPlaylist: "add_to_playlist"
         case .plan: "plan"
+        case .createPlaylist: "create_playlist"
+        case .updatePlaylist: "update_playlist"
+        case .deletePlaylist: "delete_playlist"
         case let .unknown(value): value
         }
     }
@@ -93,6 +102,12 @@ public struct CommandRequest: Codable, Equatable, Sendable {
     public var ref: Ref
     /// add_to_playlist: the playlist.
     public var playlist: Ref?
+    /// Required for create_playlist. Optional replacement name for update_playlist.
+    public var name: String?
+    /// Required for update_playlist and delete_playlist. Exact ordered playlist membership, including legacy IDs and duplicate occurrences.
+    public var expectedTrackIds: [String]?
+    /// Optional replacement order for update_playlist. May reorder or omit existing occurrences.
+    public var trackIds: [String]?
     /// plan: radio (the default) or autoplay.
     public var intent: PlanIntent?
     /// plan: what is already queued or was just played; at most 200.
@@ -100,9 +115,12 @@ public struct CommandRequest: Codable, Equatable, Sendable {
     /// plan: how many songs, 1 to 24.
     public var limit: Int?
 
-    public init(ref: Ref, playlist: Ref? = nil, intent: PlanIntent? = nil, exclude: [Ref]? = nil, limit: Int? = nil) {
+    public init(ref: Ref, playlist: Ref? = nil, name: String? = nil, expectedTrackIds: [String]? = nil, trackIds: [String]? = nil, intent: PlanIntent? = nil, exclude: [Ref]? = nil, limit: Int? = nil) {
         self.ref = ref
         self.playlist = playlist
+        self.name = name
+        self.expectedTrackIds = expectedTrackIds
+        self.trackIds = trackIds
         self.intent = intent
         self.exclude = exclude
         self.limit = limit
@@ -111,6 +129,9 @@ public struct CommandRequest: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case ref
         case playlist
+        case name
+        case expectedTrackIds = "expected_track_ids"
+        case trackIds = "track_ids"
         case intent
         case exclude
         case limit
@@ -160,7 +181,7 @@ public struct CommandResult: Codable, Equatable, Sendable {
     public var verb: CommandVerb
     public var ref: Ref
     public var status: CommandStatus
-    /// The collection item the command made or touched, when it differs from ref (a catalog song saved or added to a playlist).
+    /// The collection item the command made or touched, when it differs from ref (a catalog song saved or added to a playlist, or the stable playlist Ref returned by create_playlist).
     public var item: Ref?
     /// plan: the songs, each with its playable.
     public var plan: ListeningPlanResponse?

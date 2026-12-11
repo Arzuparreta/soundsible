@@ -37,7 +37,7 @@ def _error(message: str, code: str, status: int = 400) -> Response:
     return _answer({"error": message, "code": code}, status)
 
 
-def _arguments(body: dict) -> tuple[Ref, dict] | Response:
+def _arguments(verb: str, body: dict) -> tuple[Ref, dict] | Response:
     try:
         ref = Ref.parse(body.get("ref") if isinstance(body.get("ref"), str) else "")
     except ValueError:
@@ -65,6 +65,15 @@ def _arguments(body: dict) -> tuple[Ref, dict] | Response:
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 24:
             return _error("limit must be an integer from 1 to 24", "invalid_command")
         args["limit"] = limit
+    fields = {
+        "create_playlist": ("name",),
+        "update_playlist": ("name", "track_ids", "expected_track_ids"),
+        "delete_playlist": ("expected_track_ids",),
+    }.get(verb)
+    if fields is not None:
+        if body.keys() - {"ref", *fields}:
+            return _error("Unexpected playlist command argument", "invalid_command")
+        args = {field: body[field] for field in fields if field in body}
     return ref, args
 
 
@@ -86,7 +95,7 @@ def _run(verb: str) -> Response:
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         return _error("The body must be a JSON object", "invalid_command")
-    parsed = _arguments(body)
+    parsed = _arguments(verb, body)
     if isinstance(parsed, Response):
         return parsed
     ref, args = parsed

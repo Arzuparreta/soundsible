@@ -19,7 +19,7 @@ from typing import Any, Callable, Mapping
 from shared.refs import Ref
 
 VERBS = ("save", "unsave", "favourite", "unfavourite", "download", "subscribe", "unsubscribe",
-         "add_to_playlist", "plan")
+         "add_to_playlist", "plan", "create_playlist", "update_playlist", "delete_playlist")
 
 #: Actions the device carries out with what it already holds (the Program, its navigation).
 DEVICE_ACTIONS = frozenset({"open", "play", "play_next", "add_to_queue", "share", "start_dj", "keep_offline"})

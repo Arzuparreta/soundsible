@@ -38,7 +38,7 @@ jobs:
       - name: Check strings exported from the web dictionaries
         run: node scripts/ios_strings.mjs --check
 
-      - name: Check shared Program policy
+      - name: Check shared client policies
         run: node scripts/program_policy.mjs --check
 
       - name: Unit tests (Linux)

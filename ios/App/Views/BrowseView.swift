@@ -1,3 +1,4 @@
+import SoundsibleContract
 import SoundsibleCore
 import SoundsibleDesign
 import SwiftUI
@@ -10,30 +11,61 @@ struct BrowseView: View {
     @Environment(AppModel.self) private var model
     @Environment(PlayerModel.self) private var player
     @Environment(OfflineStore.self) private var offline
+    @Environment(\.dismiss) private var dismiss
 
-    @State private var items: [CarItem] = []
+    @State private var cachedItems: [CarItem] = []
+    @State private var collectionControls = CollectionControls()
+    @State private var draft: PlaylistDraft?
     @State private var isLoading = true
     @State private var failure: String?
     /// Where the last session stopped; only `recently-played` carries it.
     @State private var resumeState: RemotePlaybackState?
 
+    private var collectionView: CarItemsResponse? {
+        guard itemID != "recently-played" else { return nil }
+        return model.collection?.items(for: itemID)
+    }
+
+    private var items: [CarItem] { collectionView?.items ?? cachedItems }
+    private var browseFailure: String? { failure ?? model.stationFailure ?? model.collectionFailure }
+    private var displayedTitle: String { collectionView?.title ?? title }
+    private var playlist: SyncPlaylist? { itemID.flatMap { model.collection?.playlist(ref: $0) } }
+
     var body: some View {
         List {
             collectionStatus
-            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                row(for: item, at: index)
+            if let draft {
+                ForEach(draft.entries) { entry in
+                    Group {
+                        if let item = entry.item {
+                            trackLabel(item)
+                        } else {
+                            Label("Unavailable track", systemImage: "music.note")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .deleteDisabled(entry.item == nil)
+                }
+                .onMove { draftMove(from: $0, to: $1) }
+                .onDelete { draftDelete(at: $0) }
+            } else {
+                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                    row(for: item, at: index)
+                }
             }
         }
         .listStyle(.plain)
-        .navigationTitle(title)
+        .navigationTitle(displayedTitle)
         .navigationBarTitleDisplayMode(itemID == nil ? .large : .inline)
+        .environment(\.editMode, .constant(draft == nil ? .inactive : .active))
         .toolbar { collectionToolbar }
+        .collectionPresentation(collectionControls)
         .overlay {
-            if model.stationSession?.requiresUpdate == true {
+            if model.stationSession?.requiresUpdate == true || draft != nil {
                 EmptyView()
-            } else if isLoading, items.isEmpty, failure == nil, model.stationFailure == nil {
+            } else if isLoading, items.isEmpty, browseFailure == nil {
                 ProgressView()
-            } else if !isLoading, items.isEmpty, failure == nil, model.stationFailure == nil {
+            } else if !isLoading, items.isEmpty, browseFailure == nil {
                 emptyState
             }
         }
@@ -42,6 +74,11 @@ struct BrowseView: View {
             await load()
         }
         .task(id: model.stationSession) { await load() }
+        .onChange(of: model.collection?.playlists, initial: true) { _, _ in
+            if let collection = model.collection, model.useLegacyBrowseCache {
+                offline.migratePins(collection.playlistPinAliases)
+            }
+        }
     }
 
     @ViewBuilder
@@ -57,13 +94,13 @@ struct BrowseView: View {
             } icon: {
                 Image(systemName: "arrow.trianglehead.clockwise")
             }
-        } else if let failure = failure ?? model.stationFailure, items.isEmpty {
+        } else if let failure = browseFailure, items.isEmpty {
             ContentUnavailableView(
                 "Could not reach your Soundsible",
                 systemImage: "wifi.exclamationmark",
                 description: Text(failure)
             )
-        } else if let failure = failure ?? model.stationFailure {
+        } else if let failure = browseFailure {
             // The saved copy is on screen; say it is one, and why.
             Label {
                 Text("Showing the last saved copy. \(failure)")
@@ -75,9 +112,21 @@ struct BrowseView: View {
         }
     }
 
+    @ToolbarContentBuilder
     private var collectionToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            collectionToolbarControl
+        if let draft {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(StationMessages.shell("common.cancel")) { self.draft = nil }
+                    .disabled(collectionControls.busy)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(StationMessages.shell("common.save")) { save(draft) }
+                    .disabled(collectionControls.busy || !model.canEditPlaylists)
+            }
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                collectionToolbarControl
+            }
         }
     }
 
@@ -95,23 +144,133 @@ struct BrowseView: View {
             } label: {
                 Label("Station downloads", systemImage: "arrow.down.circle")
             }
+        } else if itemID == "playlists", model.canEditPlaylists {
+            Button {
+                collectionControls.sheet = .createPlaylist
+            } label: {
+                Label(collectionText("playlists.new"), systemImage: "plus")
+            }
+            .disabled(collectionControls.busy)
+        } else if let playlist, model.canEditPlaylists {
+            Menu {
+                if let snapshot = playlistDraft(for: playlist), !snapshot.entries.isEmpty {
+                    Button("Edit tracks", systemImage: "pencil") { draft = snapshot }
+                }
+                playlistActions(playlist, dismissOnDelete: true)
+                offlineActions
+            } label: {
+                Label(collectionText("playlistDetail.ariaOptions"), systemImage: "ellipsis.circle")
+            }
+            .disabled(collectionControls.busy)
         } else if offline.isDownloading(itemID) {
             ProgressView().accessibilityLabel("Downloading")
         } else if !playableItems.isEmpty {
-            offlineMenu
+            Menu {
+                offlineActions
+            } label: {
+                Label(StationMessages.shell("common.more"), systemImage: "ellipsis.circle")
+            }
         }
     }
 
-    private var offlineMenu: some View {
-        Menu {
+    @ViewBuilder
+    private var offlineActions: some View {
+        if offline.isDownloading(itemID) {
+            Text("Downloading")
+        } else if !playableItems.isEmpty {
             Button(action: pinForOffline) {
                 Label("Make available offline", systemImage: "arrow.down.circle")
             }
             Button(role: .destructive, action: removeDownloads) {
                 Label("Remove downloads", systemImage: "trash")
             }
-        } label: {
-            Image(systemName: "ellipsis.circle")
+        }
+    }
+
+    private struct PlaylistDraft {
+        nonisolated struct Entry: Identifiable {
+            let id: Int
+            let item: CarItem?
+            let itemID: String
+        }
+
+        let ref: Ref
+        let expectedIDs: [String]
+        var entries: [Entry]
+    }
+
+    private func playlistIDs(_ playlist: SyncPlaylist) -> [String]? {
+        if let ids = playlist.itemIds { return ids }
+        let rows = model.collection?.items(for: playlist.ref).items ?? []
+        let ids = rows.compactMap(\.itemID)
+        // The browse projection omits unresolved members. Require an exact snapshot.
+        return ids.count == playlist.items.count ? ids : nil
+    }
+
+    private func playlistDraft(for playlist: SyncPlaylist) -> PlaylistDraft? {
+        guard let ids = playlistIDs(playlist) else { return nil }
+        let rowsByID = Dictionary(items.compactMap { row in row.itemID.map { ($0, row) } },
+                                  uniquingKeysWith: { first, _ in first })
+        let entries = ids.enumerated().map { index, id in
+            PlaylistDraft.Entry(id: index, item: rowsByID[id], itemID: id)
+        }
+        return PlaylistDraft(ref: playlist.ref, expectedIDs: ids, entries: entries)
+    }
+
+    private func draftMove(from offsets: IndexSet, to index: Int) {
+        guard !collectionControls.busy else { return }
+        draft?.entries.move(fromOffsets: offsets, toOffset: index)
+    }
+
+    private func draftDelete(at offsets: IndexSet) {
+        guard !collectionControls.busy, let draft else { return }
+        let removable = IndexSet(offsets.filter { draft.entries[$0].item != nil })
+        self.draft?.entries.remove(atOffsets: removable)
+    }
+
+    private func save(_ draft: PlaylistDraft) {
+        let ids = draft.entries.map(\.itemID)
+        guard ids != draft.expectedIDs else {
+            self.draft = nil
+            return
+        }
+        Task {
+            await collectionControls.perform(
+                .updatePlaylist, CommandRequest(ref: draft.ref, expectedTrackIds: draft.expectedIDs, trackIds: ids),
+                on: model
+            ) { self.draft = nil }
+        }
+    }
+
+    @ViewBuilder
+    private func playlistActions(_ playlist: SyncPlaylist, dismissOnDelete: Bool = false) -> some View {
+        if let ids = playlistIDs(playlist) {
+            Button {
+                collectionControls.sheet = .renamePlaylist(playlist, expectedIDs: ids)
+            } label: {
+                Label(collectionText("playlistActions.renameTitle"), systemImage: "pencil")
+            }
+            .disabled(collectionControls.busy)
+            Button(role: .destructive) {
+                collectionControls.confirmation = CollectionControls.Confirmation(
+                    title: collectionText("playlistActions.deleteList"),
+                    message: collectionText("playlistActions.deleteMsg", ["name": playlist.name]),
+                    button: collectionText("playlistActions.deleteConfirm")
+                ) {
+                    Task {
+                        await collectionControls.perform(
+                            .deletePlaylist, CommandRequest(ref: playlist.ref, expectedTrackIds: ids), on: model
+                        ) {
+                            if dismissOnDelete { dismiss() }
+                        }
+                    }
+                }
+            } label: {
+                Label(collectionText("playlistActions.deleteList"), systemImage: "trash")
+            }
+            .disabled(collectionControls.busy)
+        } else {
+            Text("Playlist editing requires the full track list.")
         }
     }
 
@@ -133,6 +292,17 @@ struct BrowseView: View {
                 systemImage: "mic",
                 description: Text("Episodes you download in Soundsible appear here.")
             )
+        } else if itemID == "bookmarks" {
+            ContentUnavailableView(
+                collectionText("savedEntities.title"), systemImage: "bookmark",
+                description: Text(collectionText("savedEntities.empty"))
+            )
+        } else if itemID == "playlists" {
+            ContentUnavailableView(
+                collectionText("playlists.empty"), systemImage: "music.note.list"
+            )
+        } else if itemID?.hasPrefix("playlist:") == true {
+            ContentUnavailableView(collectionText("playlistDetail.empty"), systemImage: "music.note.list")
         } else {
             ContentUnavailableView("Nothing here yet", systemImage: "music.note.list")
         }
@@ -146,13 +316,24 @@ struct BrowseView: View {
     private func row(for item: CarItem, at index: Int) -> some View {
         if item.isBrowsable {
             NavigationLink {
-                if item.id.hasPrefix("show:") {
+                if item.id.hasPrefix("show:") || itemID == "bookmarks" {
                     ContentPageScreen(destination: .entity(item.id, title: item.title))
                 } else {
                     BrowseView(itemID: item.id, title: title(for: item))
                 }
             } label: {
-                MediaRow(title: item.title, subtitle: item.subtitle, duration: item.durationSec)
+                if itemID == "bookmarks" {
+                    trackLabel(item)
+                } else {
+                    MediaRow(title: item.id == "bookmarks" ? title(for: item) : item.title, subtitle: item.subtitle, duration: item.durationSec)
+                }
+            }
+            .contextMenu {
+                if itemID == "bookmarks" {
+                    CollectionActionButtons(ref: item.id, title: item.title, actions: [], controls: collectionControls)
+                } else if itemID == "playlists", model.canEditPlaylists, let list = model.collection?.playlist(ref: item.id) {
+                    playlistActions(list)
+                }
             }
         } else {
             Button {
@@ -163,16 +344,13 @@ struct BrowseView: View {
                     } else {
                         do {
                             try await player.playCollection(
-                                items, startingAt: index, title: title, from: resumePosition(for: item)
+                                items, startingAt: index, title: displayedTitle, from: resumePosition(for: item)
                             )
                         } catch { failure = error.localizedDescription }
                     }
                 }
             } label: {
-                ArtworkMediaRow(
-                    title: item.title, subtitle: item.subtitle, artwork: item.artworkURL,
-                    duration: item.durationSec, isDownloaded: offline.isAvailableOffline(item)
-                )
+                trackLabel(item)
             }
             .buttonStyle(.plain)
             .disabled(!item.isPlayable || (itemID == "radio" && !model.capabilities.contains(.radio)))
@@ -180,11 +358,24 @@ struct BrowseView: View {
                 if item.isPlayable, itemID != "radio" {
                     PlaybackRequestActions(item: item, actions: [.playNext, .addToQueue])
                 }
+                if itemID != "radio", let ref = model.collection?.itemRef(for: item) {
+                    CollectionActionButtons(
+                        ref: ref, title: item.title, actions: [], controls: collectionControls, keys: item.collectionKeys ?? []
+                    )
+                }
             }
         }
     }
 
+    private func trackLabel(_ item: CarItem) -> some View {
+        ArtworkMediaRow(
+            title: item.title, subtitle: item.subtitle, artwork: item.artworkURL,
+            duration: item.durationSec, isDownloaded: offline.isAvailableOffline(item)
+        )
+    }
+
     private func title(for item: CarItem) -> String {
+        if item.id == "bookmarks" { return collectionText("savedEntities.title") }
         if item.id.hasPrefix("podcast:") {
             return String(localized: "\(item.title) · Station downloads")
         }
@@ -198,30 +389,21 @@ struct BrowseView: View {
         failure = nil
         isLoading = true
         defer { isLoading = false }
-        // The saved copy goes up at once, so the screen is usable before the
-        // engine answers — and when it never does, which is the only way to
-        // reach downloaded music without a connection.
-        if items.isEmpty {
-            if itemID != "recently-played", let cached = await model.collectionCache.cached(owner: owner) {
-                guard !Task.isCancelled, model.phase == .paired(connection) else { return }
-                if model.useLegacyBrowseCache { offline.migratePins(cached.playlistPinAliases) }
-                items = cached.items(for: itemID).items
-            } else if let saved = recentCache.load(itemID) ?? (model.useLegacyBrowseCache ? model.browseCache.load(itemID) : nil) {
-                guard !Task.isCancelled, model.phase == .paired(connection) else { return }
-                items = saved.items
-                resumeState = saved.playbackState
-            }
+        if items.isEmpty,
+           let saved = recentCache.load(itemID) ?? (model.useLegacyBrowseCache ? model.browseCache.load(itemID) : nil) {
+            cachedItems = saved.items
+            resumeState = saved.playbackState
         }
-        guard case .compatible = model.stationSession, model.phase == .paired(connection) else { return }
+        guard itemID == "recently-played", case .compatible = model.stationSession else { return }
         do {
-            let collection = try await model.collectionCache.refresh(using: connection, owner: owner)
-            let resume = itemID == "recently-played" ? try await model.client.recentPlayback(using: connection) : nil
+            if model.collection == nil { await model.refreshCollection() }
+            guard let collection = model.collection else { return }
+            let resume = try await model.client.recentPlayback(using: connection)
             let response = collection.items(for: itemID, resume: resume)
             guard !Task.isCancelled, model.phase == .paired(connection) else { return }
-            if model.useLegacyBrowseCache { offline.migratePins(collection.playlistPinAliases) }
-            items = response.items
+            cachedItems = response.items
             resumeState = response.playbackState
-            if itemID == "recently-played" { recentCache.save(response, for: itemID) }
+            recentCache.save(response, for: itemID)
         } catch {
             guard !Task.isCancelled else { return }
             failure = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

@@ -134,6 +134,10 @@ def test_search_draws_the_search_services_sections_as_cards(client, monkeypatch)
     assert _cards(page, "songs")[0]["ref"] == "item:t1"
     assert _cards(page, "songs")[0]["playable"]["media"] == "/api/v1/media/item:t1"
     assert _cards(page, "songs")[0]["badges"] == ["in_library"]
+    assert all({"save", "favourite", "add_to_playlist"} <= set(card["actions"])
+               for card in _cards(page, "songs"))
+    assert _cards(page, "songs")[1]["playable"]["collection_keys"] == ["deezer:9", "isrc:GBUM71029604"]
+    assert _cards(page, "songs")[2]["playable"]["collection_keys"] == ["yt:dQw4w9WgXcQ"]
     deezer, preview = (Ref.parse(card["ref"]) for card in _cards(page, "songs")[1:])
     assert media_paths.catalog_track_source(deezer.id) == {
         "title": "Bohemian Rhapsody", "artist": "Queen", "duration": 354,
@@ -143,6 +147,7 @@ def test_search_draws_the_search_services_sections_as_cards(client, monkeypatch)
     assert next(s for s in page["sections"] if s["id"] == "songs")["total"] == 40
     artist = Ref.parse(_cards(page, "top")[0]["ref"])
     assert main_refs.catalog_artist(artist.id) == {"name": "Queen", "provider_id": "1"}
+    assert _cards(page, "top")[0]["collection_keys"] == ["artist:deezer:1"]
     assert _cards(page, "top")[0]["artwork"].startswith("/api/v1/media/image/")
     album = Ref.parse(_cards(page, "albums")[0]["ref"])
     assert main_refs.catalog_album(album.id) == {
@@ -154,6 +159,12 @@ def test_a_short_query_is_an_empty_search_page(client, monkeypatch):
     monkeypatch.setattr("shared.main.catalog.search.cached_search", pytest.fail)
     page = client.get("/api/v1/pages/search?q=q").get_json()
     assert page["sections"] == [] and page["title"] == "q"
+
+
+def test_a_catalog_song_without_identity_keeps_playback_without_collection_actions():
+    card = cards.song({"type": "track", "title": "Song", "artist": "Artist"})
+    assert "play" in card["actions"]
+    assert not {"save", "favourite", "add_to_playlist"}.intersection(card["actions"])
 
 
 def test_a_signed_in_account_sees_its_own_songs_as_collection_items(client, monkeypatch):
@@ -296,6 +307,28 @@ def test_a_show_the_engine_did_not_sign_is_never_fetched(client, monkeypatch):
 
 
 # --- Home --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind, library_path, title", [("artist", "artists", "Artist"), ("album", "albums", "Album")])
+def test_a_web_library_bookmark_opens_and_can_be_removed_via_its_ref(client, kind, library_path, title):
+    _seed(tracks=[_track("a", "First")], playlists={})
+    source = client.get(f"/api/library/{library_path}").get_json()[library_path][0]
+    entry = {"kind": kind, "name": title, "artist": "Artist" if kind == "album" else "",
+             "destination": f"/{kind}/{title}?view=library&{kind}_id={source['id']}"}
+    assert client.put("/api/library/saved-entities", json={"entry": entry, "saved": True}).status_code == 200
+
+    bookmark, = client.get("/api/v1/sync").get_json()["saved_entities"]
+    assert bookmark["ref"] == f"{kind}:{source['id']}"
+    page = client.get(f"/api/v1/pages/{bookmark['ref']}").get_json()
+    assert page["kind"] == kind and page["ref"] == bookmark["ref"]
+    assert page["header"]["collection_keys"] == bookmark["keys"]
+    track, = _cards(page, "tracks")
+    assert track["title"] == "First" and track["playable"]["ref"] == "file:a"
+
+    answer = client.post("/api/v1/commands/unsave", json={"ref": bookmark["ref"]},
+                         headers={"Idempotency-Key": "remove-bookmark"})
+    assert answer.status_code == 200 and answer.get_json()["status"] == "done"
+    assert client.get("/api/library/saved-entities").get_json()["entities"] == []
 
 
 def test_home_holds_what_the_car_home_browses(client):
