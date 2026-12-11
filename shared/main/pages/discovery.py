@@ -167,7 +167,7 @@ def discover(params: pages.Params) -> dict:
     entities = [_browse_section(spec, feedback=feedback, aliases=aliases) for spec in browse]
     page = _page("discover", body, [*entities, *shelves])
     if not page["revalidating"]:
-        if not page["sections"]:
+        if not page["sections"] and not page["partial"]:
             page["notice"] = pages.message("main", "searchHome.empty")
         elif body.get("needs_seed") and not any(shelves) and all(spec.get("popular") for spec in browse):
             page["notice"] = pages.message("main", "searchHome.coldHint")

@@ -74,7 +74,7 @@ final class DiscoveryPageState {
         do {
             // Ask for regeneration once. Ordinary follow-up reads observe it.
             for attempt in 0...4 {
-                if attempt > 0 { try await Task.sleep(for: .seconds(2)) }
+                if attempt > 0 { try await Task.sleep(for: .seconds(1 << attempt)) }
                 guard !Task.isCancelled, self.request == request, isCurrent() else { return }
                 let regenerate = refresh && attempt == 0
                 let response = switch context.surface {

@@ -50,6 +50,7 @@ The [iPhone walkthrough](#native-player-product-primitives) records its own base
 | I10 | Find something, play it, and return on iOS | implemented 2026-12-11. The [iPhone acceptance](#first-slice-and-acceptance) covers the online flow and playback from the cached collection after a disconnected launch. |
 | I11 | Request, inspect and edit upcoming playback on iOS | implemented 2026-12-11 over the existing Program, with shared queue section policy. [Queue acceptance](#ios-queue-acceptance) records the remaining device checks. |
 | I12 | Manage songs, favourites, bookmarks and playlists on iOS | implemented 2026-12-11 through Pages, Sync and Commands. [Collection acceptance](#ios-collection-acceptance) records the device checks. |
+| I13 | Discover music and new releases on iOS | implemented 2026-12-11. [Discovery acceptance](#ios-discovery-acceptance) covers recommendations, Release Radar, Home New Releases and undoable feedback. Physical verification is pending. |
 | W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | done 2026-12-10 — the four screen models read typed Pages on v1 stations and adapt them to the shared web views. The previous major remains available to older clients. Direct Page rendering and the remaining TV reads are tracked below. |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
@@ -685,6 +686,30 @@ committing edits. The editing controls depend on the session's
 Physical acceptance and screenshots are pending. The workstation had no
 connected iPhone or iOS Simulator.
 
+#### iOS discovery acceptance
+
+Discover uses the search tab before a query is entered. Browse its music
+shelves, open Release Radar and follow a result to the same album or artist
+Page used by Search. Home's New Releases shelf comes from the listener's
+Taste Profile and loads independently of the rest of Home. Both Pages use
+the engine services already used by web and Android.
+
+- Start a recommended full track, request another and start Radio from an
+  eligible song. Return from the player or an entity Page to the same shelf.
+- Enter a query and check that catalog results replace the recommendations.
+  Clear the query and confirm that the visit is restored. Refresh Discover
+  and check that the existing shelf stays usable while the station rebuilds.
+- Mark a song **Not interested**, choose **Less from this artist** on a song,
+  and undo each action. Confirm that the station applies feedback to the same
+  account in the web feed and never changes collection membership.
+- Check a station that lacks `discovery_pages` and a read-only account. The
+  former keeps normal Home and Search and the latter can browse recommendations.
+
+Engine tests exercise both feeds and the round trip from a Page card to the
+shared ranker and undo. Swift package tests cover the versioned transport.
+Physical interaction and screenshots are pending. The development workstation
+had no connected iPhone or available iOS Simulator.
+
 ### Android, the phone library and the desktop engine fit the same model
 
 Where the engine runs is a deployment detail once clients speak the channels:
@@ -821,6 +846,7 @@ pull request, one impact label, all checks green on the latest head.
 | 2026-12-11 | Q13, I11 | Keep SwiftUI and share executable product rules across clients. Generate the ordered queue sections from one source as the first application. | Clients adapt facts, capabilities and effects to their platform. Shared behaviour applies across product flows. |
 | 2026-12-11 | I11 | The native queue sheet projects the local Program. Request actions reuse Page and Sync playback inputs, and row edits use occurrence IDs. SwiftUI owns presentation and the audio adapter reconciles the staged successor. | The shared queue contract and labels apply to iOS without a station queue or a separate view-owned play order. |
 | 2026-12-11 | I12 | The app projects collection actions from one account-scoped Sync snapshot. Station Pages supply collection keys for catalog aliases. Playlist edits name the list by Ref and carry the ordered membership the editor opened with. | Both clients use the same action rules, playlist persistence and collection events. The iOS editor detects concurrent membership edits and keeps playback independent of library changes. |
+| 2026-12-11 | I13 | Serve Discover and New Releases as separate Pages over the existing recommendation services. Keep feedback targets separate from playback and collection identity. | Native discovery uses the same station ranking, cache and feedback operations as the v0 clients. New Releases can load without delaying Home. |
 | 2026-12-09 | X1 | `/api/discover/feed`, `/api/discover/warm` and `tests/test_discover_feed_route.py` are deleted. | Done in E1's pull request; the expansion functions the Discover feed uses stay. |
 
 ### Q8 analysis: Android's packaged web bundle
@@ -1069,6 +1095,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-11 | Added I11 queue editing, reused the shared request verbs and labels, and covered occurrence edits and shuffle with Swift tests. |
 | 2026-12-11 | Made queue section order and visibility executable from the same rule source for Solid and SwiftUI. |
 | 2026-12-11 | Added I12 collection actions and native playlist editing. Pages expose canonical collection keys, and Commands share playlist persistence and events with the web routes. |
+| 2026-12-11 | Added I13 music discovery and releases to the native search and Home flows. Versioned Pages and Commands reuse the v0 feed and feedback operations. |
 
 ## Sources
 

@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Optional
 
-from shared import commands, pages
+from shared import commands, components, pages, refs
 from shared.collection.items import recording_collection_keys
 from shared.collection.refs import item_id_from_ref, item_ref
 from shared.commands import CommandError, result
@@ -436,11 +436,35 @@ def _download_episode(ref: Ref, args: commands.Args) -> dict:
     return result("queued")
 
 
+def _feedback(verb: str) -> commands.Handler:
+    def handler(ref: Ref, _: commands.Args) -> dict:
+        from shared.main.listening import discovery_feedback
+
+        item = discovery_feedback.feedback_target(ref)
+        if item is None:
+            raise CommandError("Unknown discovery feedback reference", 404, "unknown_ref")
+        event_id = discovery_feedback.record_feedback(verb, item)
+        return result("done", undo_ref=str(discovery_feedback.undo_ref(event_id))) if event_id else result("unchanged")
+    return handler
+
+
+def _undo_feedback(ref: Ref, _: commands.Args) -> dict:
+    from shared.main.listening import discovery_feedback
+
+    if not discovery_feedback.undo_feedback_target(ref):
+        raise CommandError("Unknown discovery feedback event", 404, "unknown_ref")
+    return result("done")
+
+
 def register(plan: PlanBuilder) -> None:
     """Install Soundsible's handlers; ``plan`` builds a listening plan (`music_plan.build_music_plan`)."""
     from shared.main.listening import discovery_feedback
 
-    discovery_feedback.register()
+    refs.register_kinds(components.MAIN_COMPONENT, discovery_feedback.SONG_REF_KIND,
+                        discovery_feedback.ARTIST_REF_KIND, discovery_feedback.UNDO_REF_KIND)
+    commands.register("not_interested", discovery_feedback.SONG_REF_KIND, _feedback("not_interested"))
+    commands.register("less_from_artist", discovery_feedback.ARTIST_REF_KIND, _feedback("less_from_artist"))
+    commands.register("undo_discovery_feedback", discovery_feedback.UNDO_REF_KIND, _undo_feedback)
     for kind in ("item", "catalog_track"):
         commands.register("save", kind, _set_saved(True))
         commands.register("unsave", kind, _set_saved(False))

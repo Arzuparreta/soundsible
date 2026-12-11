@@ -20,7 +20,7 @@ struct ContentPageScreen: View {
         let title: String
     }
 
-    private let shelfPreviewCount = 6
+    private let shelfPreviewCount = 5
 
     let destination: Destination
 
@@ -68,7 +68,7 @@ struct ContentPageScreen: View {
             expandedDiscoveryShelf(shelf)
         }
         .task(id: searchTerm) {
-            if page == nil || (destination == .search && loadedSearchTerm != searchTerm) {
+            if destination != .search || page == nil || loadedSearchTerm != searchTerm {
                 await load(debounced: destination == .search)
             }
         }
@@ -184,20 +184,28 @@ struct ContentPageScreen: View {
             renderPage(preview(of: page), expandable: expandable)
             if let notice = page.notice.map(StationMessages.text), !notice.isEmpty {
                 Text(notice).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
-            } else if showsDiscover, !discovery.loading, page.sections.allSatisfy({ $0.cards.isEmpty }),
+            } else if showsDiscover, !page.partial, !discovery.loading, page.sections.allSatisfy({ $0.cards.isEmpty }),
                       discovery.failure == nil {
                 ContentUnavailableView(discoveryText("searchHome.empty"), systemImage: "sparkles")
             }
+            if page.partial, discovery.failure == nil {
+                discoveryRetry(discoveryText("searchHome.error"))
+            }
         }
         if discovery.loading, showsDiscover {
-            ProgressView().padding()
+            ProgressView(discoveryText("searchHome.preparing")).padding()
         } else if discoveryContext == discovery.context, let failure = discovery.failure {
-            VStack(spacing: 8) {
-                Text(failure).font(.footnote).foregroundStyle(.secondary)
-                Button(StationMessages.shell("common.retry")) { refreshTicket = UUID() }
-            }
-            .padding()
+            discoveryRetry(failure)
         }
+    }
+
+    private func discoveryRetry(_ message: String) -> some View {
+        VStack(spacing: 8) {
+            Text(message).font(.footnote).foregroundStyle(.secondary)
+            Button(StationMessages.shell("common.retry")) { refreshTicket = UUID() }
+                .disabled(discovery.loading)
+        }
+        .padding()
     }
 
     @ViewBuilder
@@ -311,7 +319,12 @@ struct ContentPageScreen: View {
     @ViewBuilder
     private func cardLabel(_ card: Card, large: Bool, round: Bool) -> some View {
         if large {
-            MediaCard(title: card.title, subtitle: card.subtitle, round: round) {
+            MediaCard(
+                title: card.title, subtitle: card.subtitle, round: round,
+                note: card.note.map(StationMessages.text),
+                detail: releaseDetail(card),
+                badge: card.badges?.contains(.new) == true ? discoveryText("searchHome.badgeNew") : nil
+            ) {
                 MediaArtwork(path: card.artwork)
             }
         } else {
@@ -323,13 +336,28 @@ struct ContentPageScreen: View {
         }
     }
 
+    private func releaseDetail(_ card: Card) -> String? {
+        guard let value = card.date, value.count == 10,
+              let date = try? Date.ISO8601FormatStyle().year().month().day().parse(value) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        var style = Date.FormatStyle(calendar: calendar, timeZone: .gmt).month(.abbreviated).day()
+        if !calendar.isDate(date, equalTo: .now, toGranularity: .year) { style = style.year() }
+        let recordType: String? = switch card.catalog?.recordType {
+        case "single": StationMessages.shell("searchHome.recordTypeSingle")
+        case "ep": StationMessages.shell("searchHome.recordTypeEp")
+        default: nil
+        }
+        return [recordType, date.formatted(style)].compactMap { $0 }.joined(separator: " · ")
+    }
+
     @ViewBuilder
     private func cardCommands(_ card: Card) -> some View {
         commandButtons(
             card.actions, ref: card.ref, title: card.title,
             keys: card.collectionKeys ?? card.playable?.collectionKeys ?? []
         )
-        if showsDiscover {
+        if showsDiscover, model.canWriteLibrary {
             if card.actions.contains(.notInterested), let ref = card.feedbackRef {
                 feedbackButton("trackActions.notInterested", symbol: "hand.thumbsdown", verb: .notInterested, ref: ref)
             }
@@ -354,7 +382,7 @@ struct ContentPageScreen: View {
 
     @ViewBuilder
     private var feedbackUndo: some View {
-        if showsDiscover, discovery.context == discoveryContext,
+        if showsDiscover, model.canWriteLibrary, discovery.context == discoveryContext,
            discovery.failedCommand != nil || discovery.pendingUndo != nil {
             HStack {
                 Text(discoveryText(discovery.failedCommand != nil ? "trackActions.feedbackFailed" : "trackActions.feedbackSaved"))
@@ -383,12 +411,12 @@ struct ContentPageScreen: View {
     }
 
     private func sendFeedback(_ verb: CommandVerb, ref: Ref) async {
-        guard showsDiscover, let context = discoveryContext, discovery.context == context,
+        guard showsDiscover, model.canWriteLibrary, let context = discoveryContext, discovery.context == context,
               case let .paired(station) = model.phase else { return }
         func isCurrent() -> Bool {
             // Finishing while text search is active updates the same cached Discover visit.
             model.phase == .paired(station) && model.capabilities.contains(.discoveryPages)
-                && discovery.context == context
+                && model.canWriteLibrary && discovery.context == context
         }
         let command = DiscoveryPageState.Command(verb: verb, ref: ref)
         do {

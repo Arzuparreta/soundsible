@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from shared import commands, components, refs
+from shared import refs
 from shared.identity import signing
 from shared.identity.user_context import require_user_id
 from shared.main.listening.discovery_common import _invalidate_personalized_cache
@@ -16,9 +16,9 @@ from shared.music_identity import recording_ids
 from shared.refs import Ref
 from shared.text_utils import fold_text
 
-_SONG = "discovery_song"
-_ARTIST = "discovery_artist"
-_UNDO = "discovery_feedback_undo"
+SONG_REF_KIND = "discovery_song"
+ARTIST_REF_KIND = "discovery_artist"
+UNDO_REF_KIND = "discovery_feedback_undo"
 _SONG_FIELDS = ("track_id", "youtube_id", "isrc", "mbid", "deezer_id", "artist", "title")
 
 
@@ -57,7 +57,7 @@ def feedback_ref(item: dict, *, artist: bool = False) -> Ref | None:
         if artist:
             artist_id = artist_id.lower()
             if artist_id or name:
-                return _signed_ref(_ARTIST, refs.opaque(1, artist_id, name))
+                return _signed_ref(ARTIST_REF_KIND, refs.opaque(1, artist_id, name))
             return None
 
         external = item.get("external_ids")
@@ -69,47 +69,36 @@ def feedback_ref(item: dict, *, artist: bool = False) -> Ref | None:
         title = fold_text(raw_title[:400]) if isinstance(raw_title, str) else ""
         ids = (track_id, youtube_id, *(identifiers.get(key, "") for key in ("isrc", "mbid", "deezer_id")))
         if any(ids) or (name and title):
-            return _signed_ref(_SONG, refs.opaque(1, *ids, name, title))
+            return _signed_ref(SONG_REF_KIND, refs.opaque(1, *ids, name, title))
     except ValueError:
         # Even the longest catalog metadata must fit in a standard Ref.
         return None
     return None
 
 
-def _verified_token(ref: Ref, *, account: str = "") -> str:
+def _verified_token(ref: Ref, *, account: str = "") -> str | None:
     token, sep, signature = ref.id.rpartition(".")
-    if not sep or not signing.verify(f"{ref.kind}:{account}", token, signature):
-        raise commands.CommandError("Unknown discovery feedback reference", 404, "unknown_ref")
-    return token
+    return token if sep and signing.verify(f"{ref.kind}:{account}", token, signature) else None
 
 
-def _record_command(ref: Ref, _: commands.Args) -> dict:
+def feedback_target(ref: Ref) -> dict | None:
     token = _verified_token(ref)
-    fields = ("deezer_artist_id", "artist") if ref.kind == _ARTIST else _SONG_FIELDS
+    if token is None:
+        return None
+    fields = ("deezer_artist_id", "artist") if ref.kind == ARTIST_REF_KIND else _SONG_FIELDS
     try:
         version, *values = refs.unpack(token)
-        if version != 1 or len(values) != len(fields) or not all(isinstance(value, str) for value in values):
-            raise ValueError("Invalid discovery feedback payload")
-    except ValueError as exc:
-        raise commands.CommandError("Unknown discovery feedback reference", 404, "unknown_ref") from exc
-    account = require_user_id()
-    item = dict(zip(fields, values))
-    verb = "less_from_artist" if ref.kind == _ARTIST else "not_interested"
-    event_id = record_feedback(verb, item)
-    if not event_id:
-        return commands.result("unchanged")
-    return commands.result("done", undo_ref=str(_signed_ref(_UNDO, event_id, account=account)))
+    except ValueError:
+        return None
+    if version != 1 or len(values) != len(fields) or not all(isinstance(value, str) for value in values):
+        return None
+    return dict(zip(fields, values))
 
 
-def _undo_command(ref: Ref, _: commands.Args) -> dict:
+def undo_ref(event_id: str) -> Ref:
+    return _signed_ref(UNDO_REF_KIND, event_id, account=require_user_id())
+
+
+def undo_feedback_target(ref: Ref) -> bool:
     event_id = _verified_token(ref, account=require_user_id())
-    if not undo_feedback(event_id):
-        raise commands.CommandError("Unknown discovery feedback event", 404, "unknown_ref")
-    return commands.result("done")
-
-
-def register() -> None:
-    refs.register_kinds(components.MAIN_COMPONENT, _SONG, _ARTIST, _UNDO)
-    commands.register("not_interested", _SONG, _record_command)
-    commands.register("less_from_artist", _ARTIST, _record_command)
-    commands.register("undo_discovery_feedback", _UNDO, _undo_command)
+    return event_id is not None and undo_feedback(event_id)
