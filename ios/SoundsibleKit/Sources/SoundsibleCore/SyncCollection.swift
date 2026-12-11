@@ -42,6 +42,10 @@ public struct SyncCollection: Sendable {
         case "playlists":
             items = document.playlists.map { folder($0.ref, $0.name) }
         case "podcasts":
+            items = document.shows.compactMap { show in
+                show.ref.map { folder($0, show.title) }
+            }
+        case "station-podcasts":
             items = document.shows.map { folder("podcast:\($0.id)", $0.title) }
         case "radio":
             items = document.items.filter { $0.mediaKind != "podcast_episode" && $0.source != .preview }.map(playable)

@@ -35,6 +35,15 @@ public struct PlayQueue: Equatable, Sendable {
         self.repeatMode = repeatMode
     }
 
+    /// Select a new context while keeping the user's pending requests.
+    public mutating func replaceContext(with items: [CarItem], startingAt index: Int) {
+        let requests = upcoming.filter { $0.lane == .manual }
+        self = PlayQueue(items: items, startIndex: index, repeatMode: repeatMode)
+        if let currentIndex {
+            entries.insert(contentsOf: requests, at: currentIndex + 1)
+        }
+    }
+
     public var items: [CarItem] { entries.map(\.item) }
     public var isEmpty: Bool { entries.isEmpty }
     public var count: Int { entries.count }

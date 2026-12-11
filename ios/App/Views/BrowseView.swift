@@ -62,6 +62,14 @@ struct BrowseView: View {
                         Image(systemName: "gearshape")
                     }
                 }
+            } else if itemID == "podcasts" {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        BrowseView(itemID: "station-podcasts", title: String(localized: "Station downloads"))
+                    } label: {
+                        Label("Station downloads", systemImage: "arrow.down.circle")
+                    }
+                }
             } else if offline.isDownloading(itemID) {
                 ToolbarItem(placement: .topBarTrailing) {
                     ProgressView()
@@ -110,8 +118,6 @@ struct BrowseView: View {
     @ViewBuilder
     private var emptyState: some View {
         if itemID?.hasPrefix("podcast:") == true {
-            // The engine's car tree offers only episodes this account has
-            // downloaded; a followed show with none lists nothing.
             ContentUnavailableView(
                 "No downloaded episodes",
                 systemImage: "mic",
@@ -130,7 +136,11 @@ struct BrowseView: View {
     private func row(for item: CarItem, at index: Int) -> some View {
         if item.isBrowsable {
             NavigationLink {
-                BrowseView(itemID: item.id, title: item.title)
+                if item.id.hasPrefix("show:") {
+                    ContentPageScreen(destination: .entity(item.id, title: item.title))
+                } else {
+                    BrowseView(itemID: item.id, title: title(for: item))
+                }
             } label: {
                 MediaRow(title: item.title, subtitle: item.subtitle, duration: item.durationSec)
             }
@@ -147,16 +157,21 @@ struct BrowseView: View {
                     }
                 }
             } label: {
-                MediaRow(
-                    title: item.title,
-                    subtitle: item.subtitle,
-                    duration: item.durationSec,
-                    isDownloaded: offline.isAvailableOffline(item)
+                ArtworkMediaRow(
+                    title: item.title, subtitle: item.subtitle, artwork: item.artworkURL,
+                    duration: item.durationSec, isDownloaded: offline.isAvailableOffline(item)
                 )
             }
             .buttonStyle(.plain)
             .disabled(!item.isPlayable || (itemID == "radio" && !model.capabilities.contains(.radio)))
         }
+    }
+
+    private func title(for item: CarItem) -> String {
+        if item.id.hasPrefix("podcast:") {
+            return String(localized: "\(item.title) · Station downloads")
+        }
+        return item.title
     }
 
     private func load() async {

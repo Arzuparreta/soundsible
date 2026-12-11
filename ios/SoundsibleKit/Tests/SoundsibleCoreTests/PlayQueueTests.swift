@@ -38,6 +38,19 @@ final class PlayQueueTests: XCTestCase {
         XCTAssertEqual(queue.current?.id, "a")
     }
 
+    func testReplacingContextKeepsPendingRequestOccurrences() {
+        var queue = PlayQueue(items: [track("old"), track("old-next")])
+        queue.addRequests([track("request"), track("request")])
+        queue.appendGenerated([track("radio")])
+        let requests = queue.upcoming.filter { $0.lane == .manual }
+
+        queue.replaceContext(with: [track("before"), track("selected"), track("after")], startingAt: 1)
+
+        XCTAssertEqual(queue.current?.id, "selected")
+        XCTAssertEqual(queue.upcoming.filter { $0.lane == .manual }, requests)
+        XCTAssertEqual(queue.upcoming.map(\.item.id), ["request", "request", "after"])
+    }
+
     // MARK: - Advancing
 
     func testSkipForwardStopsAtTheEndWithoutRepeat() {

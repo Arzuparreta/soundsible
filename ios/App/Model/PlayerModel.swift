@@ -135,7 +135,7 @@ final class PlayerModel {
         // Resolve the selected occurrence by position, even when a playlist
         // contains the same musical item more than once.
         let playableIndex = items.prefix(index).filter(\.isPlayable).count
-        queue = PlayQueue(items: items, startIndex: playableIndex, repeatMode: queue.repeatMode)
+        queue.replaceContext(with: items, startingAt: playableIndex)
         startCurrent(fade: false, from: positionSec)
     }
 
