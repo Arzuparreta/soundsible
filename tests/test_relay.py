@@ -62,7 +62,7 @@ def test_systemd_unit_waits_for_tailscale_and_uses_repo_entrypoint():
     )
     assert "After=network-online.target tailscaled.service" in unit
     assert "WorkingDirectory=/opt/soundsible" in unit
-    assert "python3 -m shared.main.live.relay_cli serve" in unit
+    assert "python3 run.py --relay serve" in unit
     assert "--station 100.85.98.18" in unit
     assert "Restart=on-failure" in unit
 
@@ -116,7 +116,9 @@ def test_install_will_not_clobber_a_foreign_unit_file(install_env, capsys):
 def test_install_replaces_a_foreign_unit_file_with_force(install_env):
     install_env.write_text("[Service]\nExecStart=/usr/bin/true\n", encoding="utf-8")
     assert relay_cli._install(_install_args(install_env.parent, force=True)) == 0
-    assert "shared.main.live.relay_cli serve" in install_env.read_text(encoding="utf-8")
+    unit = install_env.read_text(encoding="utf-8")
+    assert "run.py --relay serve" in unit
+    assert f"WorkingDirectory={Path(relay_cli.__file__).resolve().parents[3]}\n" in unit
 
 
 def test_install_is_idempotent_when_the_unit_already_matches(install_env):
@@ -145,3 +147,36 @@ def test_installed_port_reads_the_unit_and_tolerates_a_missing_file(tmp_path):
     assert installed_port(unit) is None
     unit.write_text(_unit_text(repo_root=tmp_path, user="u", stations=["100.1.1.1"], port=9999))
     assert installed_port(unit) == 9999
+
+
+def test_station_probe_accepts_a_working_fallback_without_a_latency_gate(monkeypatch, capsys):
+    monkeypatch.setattr(relay_cli, "_relay_health", lambda proxy: {"status": "healthy", "version": 1})
+    monkeypatch.setattr(relay_cli, "_resolve_probe", lambda proxy, video: {
+        "status": "ok" if video == "fallback" else "failed",
+    })
+
+    def transfer(proxy, probe, *, require_range):
+        assert require_range
+        return {"status": "ok", "bytes": relay_cli.PROBE_BYTES, "first_headers_ms": 4000}
+
+    monkeypatch.setattr(relay_cli, "_transfer_probe", transfer)
+    assert relay_cli._probe(argparse.Namespace(proxy="http://100.64.0.1:8888", video_ids=["first", "fallback"])) == 0
+    assert "262144 media bytes" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("status_code", "size"), [(200, relay_cli.PROBE_BYTES), (206, 4096)])
+def test_trial_probe_rejects_non_range_or_short_media(monkeypatch, status_code, size):
+    from unittest.mock import MagicMock
+    import requests
+
+    factory = MagicMock()
+    session = factory.return_value.__enter__.return_value
+    response = session.get.return_value.__enter__.return_value
+    response.status_code = status_code
+    response.headers = {"Content-Range": f"bytes 0-{relay_cli.PROBE_BYTES - 1}/400000"}
+    response.iter_content.return_value = iter([bytes(size)])
+    monkeypatch.setattr(requests, "Session", factory)
+    probe = {"video_id": "test", "_stream_url": "https://media.example/audio", "resolve_ms": 500}
+    result = relay_cli._transfer_probe("http://100.64.0.1:8888", probe, require_range=True)
+    assert result["status"] == "failed"
+    assert session.trust_env is False

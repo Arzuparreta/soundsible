@@ -1,4 +1,4 @@
-# Verified VPS relay
+# Residential relay for a VPS
 
 [Back to guides](README.md)
 
@@ -19,7 +19,7 @@ browser -> Station Engine on VPS -> Tailscale -> Soundsible relay on home PC -> 
 The resolved Googlevideo URL and its bytes always use the same egress. Cached
 preview audio stays on the VPS and no longer needs the relay.
 
-Verified v1 requirements:
+Requirements:
 
 - Linux and systemd on the relay and Station machines.
 - Tailscale connected on both machines (signed into the same tailnet, with **key expiry disabled** on both machines in the Tailscale admin console so the VPS does not log out after 180 days).
@@ -35,33 +35,47 @@ Verified v1 requirements:
 
 2. **Install the relay on the home PC**
 
-   From the home PC's Soundsible checkout:
+   The Linux package runs on Python 3.11 or newer. It includes the restricted
+   relay and its systemd units. Install a current GitHub CLI with
+   `gh attestation verify` support to verify the package and future updates.
 
 ```bash
-sudo python3 run.py --relay install --station 100.x.y.z
-python3 run.py --relay status
+repo=Arzuparreta/soundsible
+tag=$(curl -fsS "https://api.github.com/repos/$repo/releases/latest" |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["tag_name"])')
+asset=soundsible-relay-linux.pyz
+curl -fLO "https://github.com/$repo/releases/download/$tag/$asset"
+curl -fLO "https://github.com/$repo/releases/download/$tag/$asset.sigstore.jsonl"
+gh attestation verify "$asset" --bundle "$asset.sigstore.jsonl" --repo "$repo" \
+  --signer-workflow "$repo/.github/workflows/release.yml" \
+  --source-ref "refs/tags/$tag" --deny-self-hosted-runners &&
+  sudo python3 -I "$asset" install --station 100.x.y.z
 ```
 
-Replace `100.x.y.z` with the VPS Tailscale IPv4. If the VPS ever gets a new Tailscale IP (for example after re-authenticating Tailscale), re-run the installer with `--force` and the new IP:
+Replace `100.x.y.z` with the VPS Tailscale IPv4. Repeat `--station` to admit
+more Stations, or set a different listen port with `--port`. The installer
+enables `soundsible-managed-relay.service` once the socket has bound. It
+installs the relay under `/opt/soundsible-managed-relay/` and keeps settings in
+`/etc/soundsible-relay/relay.json`. To change the Station addresses or port
+later, edit `stations` or `port` in that file and restart the service.
+
+An existing source installation uses `soundsible-relay.service`. To migrate
+on the same port, stop the source service before installing the package. Verify
+the package from the VPS, then disable the source service. If verification fails,
+stop and disable the packaged service and start the source service again.
 
 ```bash
-sudo python3 run.py --relay install --station 100.new.vps.ip --force
+sudo systemctl stop soundsible-relay.service
+# Install the package and verify it from the VPS before disabling the source unit.
+sudo systemctl disable soundsible-relay.service
 ```
 
-The installer creates and enables `soundsible-relay.service`. It waits for `tailscaled.service` and for a usable tailnet address instead of failing repeatedly during boot.
+For a source installation from a Soundsible checkout, run
+`sudo python3 run.py --relay install --station 100.x.y.z`. That service uses
+the checkout. To change its Station address, review the existing unit and
+rerun the source installer with the new address and `--force`.
 
-The installer inspects the machine before it writes anything, so it cannot take
-something another project already owns:
-
-- **The port is busy.** It refuses to install and names the process holding it.
-  Pass `--port` to pick a free one. A port held by an already-running relay on
-  the same port is a reinstall, not a clash, and proceeds normally.
-- **`/etc/systemd/system/soundsible-relay.service` already exists and differs**
-  — for instance because you edited it by hand. It stops rather than overwrite
-  your file; re-run with `--force` once you have reviewed it. An identical unit
-  is left alone, so repeat installs are idempotent.
-
-The command prints the value to configure on the VPS:
+The installer prints the value to configure on the VPS:
 
 ```bash
 SOUNDSIBLE_YT_PROXY=http://100.a.b.c:8888
@@ -92,10 +106,19 @@ internet firewall.
 
 ## Verify
 
-Run the verifier on the VPS, where the relay sees the expected Station IP (use the Station's virtualenv Python if Soundsible is installed in a venv, e.g. `/root/soundsible/venv/bin/python`):
+Run the availability probe on the VPS, using the Station's Python environment.
+It checks `/healthz` and then resolves and reads a 256 KiB range from YouTube.
+One working video is enough. Repeat `--video-id` to choose your own probes.
 
 ```bash
-python3 run.py --relay verify --proxy http://100.a.b.c:8888
+venv/bin/python run.py --relay probe --proxy http://100.a.b.c:8888
+```
+
+For timing and concurrent transfer measurements, run the benchmark on the
+VPS with the same Python environment.
+
+```bash
+venv/bin/python run.py --relay verify --proxy http://100.a.b.c:8888
 ```
 
 The verifier checks relay health, resolves multiple videos, fetches the first
@@ -116,6 +139,58 @@ Use the local playback report for real listening data:
 python3 scripts/playback_report.py \
   ~/.local/share/soundsible/users/USER_ID/telemetry/play-timing.jsonl
 ```
+
+## Automatic updates
+
+The package installs an update timer that you can enable after configuring a
+probe on the Station. Each run looks for a newer stable release and verifies
+the package against the Soundsible release workflow and the exact tag. The
+Station must successfully transfer media before and after the relay restarts.
+A failed candidate start or post-update probe restores the confirmed package.
+The confirmed version is also the one loaded after a reboot during a trial.
+
+On the VPS, choose an unprivileged account that can run the probe using a
+Soundsible installation with `yt-dlp`, `requests` and an available JS runtime.
+For example, give that account a dedicated SSH key from the home PC and wrap
+the probe in a forced command in the VPS account's `authorized_keys`:
+
+```text
+restrict,command="/srv/soundsible/venv/bin/python /srv/soundsible/run.py --relay probe --proxy http://100.a.b.c:8888" ssh-ed25519 YOUR_PROBE_PUBLIC_KEY
+```
+
+On the home PC, give the corresponding local account the private key and
+the VPS host key. Add `probe_user` and `probe_command` to
+`/etc/soundsible-relay/relay.json`, using your own local account, SSH key path
+and VPS tailnet address:
+
+```json
+{
+  "stations": ["100.x.y.z"],
+  "port": 8888,
+  "probe_user": "relay-check",
+  "probe_command": ["/usr/bin/ssh", "-T", "-o", "BatchMode=yes",
+                    "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes",
+                    "-i", "/home/relay-check/.ssh/soundsible_probe",
+                    "relay-check@100.x.y.z"]
+}
+```
+
+The updater runs this argument list as `probe_user`, without a shell on the
+home PC. You can use any command that runs the Station-side probe and returns
+its exit status. Test the command as that account before enabling the timer.
+
+```bash
+sudo systemctl enable --now soundsible-managed-relay-update.timer
+sudo systemctl start soundsible-managed-relay-update.service
+journalctl -u soundsible-managed-relay-update.service -n 50 --no-pager
+```
+
+The timer checks daily. If the current relay fails the initial probe, the
+updater leaves it running and will try again at the next check. A candidate
+that fails after activation is skipped on subsequent checks. If you have fixed
+the reason for the failure, remove `/opt/soundsible-managed-relay/rejected` and
+start the update service again. The timer updates the relay runtime. The
+installed launcher, updater and systemd units stay at their bootstrap version.
 
 ## Security contract
 
@@ -140,8 +215,8 @@ Check both ends separately:
 tailscale status
 
 # On the home PC:
-systemctl status soundsible-relay.service
-journalctl -u soundsible-relay.service -n 100 --no-pager
+systemctl status soundsible-managed-relay.service
+journalctl -u soundsible-managed-relay.service -n 100 --no-pager
 
 # On the VPS:
 tailscale ping 100.a.b.c
@@ -151,7 +226,10 @@ python3 run.py --relay verify --proxy http://100.a.b.c:8888
 
 Common causes:
 
-- **Tailscale `NeedsLogin` / key expired on the VPS:** Run `sudo tailscale up` on the VPS, complete login in the same tailnet, disable key expiry in the Tailscale console, and if the VPS received a new `100.x.y.z` IP, re-run `sudo python3 run.py --relay install --station <new-vps-ip> --force` on the home PC.
+- **Tailscale `NeedsLogin` / key expired on the VPS:** Run `sudo tailscale up`
+  on the VPS and complete login in the same tailnet. If it receives a new
+  Tailscale IP, update the relay's `stations` and the SSH probe destination
+  if you enabled updates. Restart the managed service after changing settings.
 - **Slow stream resolution or muxed 360p fallback:** Confirm `node --version` or `deno --version` succeeds on the VPS. Soundsible automatically passes installed JS runtimes (`deno`, `node`, `bun`, `quickjs`) to `yt-dlp` so it can resolve audio-only streams quickly.
 
 If an upgrade fails, restore the previous relay service or remove
