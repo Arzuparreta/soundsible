@@ -3,108 +3,90 @@
 
 import Foundation
 
-public enum ListeningPlanIntent: Codable, Equatable, Hashable, Sendable {
-    case autoplay
-    case radio
-    case autoMode
-    /// A value a newer engine sent that this build does not know.
-    case unknown(String)
+/// The client view of a song's measurement (`shared.main.dj.contracts.analysis_summary`): the
+/// fields both clients read, plus any other scalar the analyser adds. Grids stay on the server.
+public struct DjAnalysis: Codable, Equatable, Sendable {
+    public var duration: Double
+    public var bpm: Double
+    public var key: String?
+    public var mode: String?
+    /// Notes per second of sounding music; null until measured.
+    public var noteRate: Double?
+    /// EBU R128 integrated loudness.
+    public var loudnessLufs: Double?
+    /// 0 for a pure tone, about 0.56 for white noise.
+    public var spectralFlatness: Double?
+    public var confidence: Double
+    public var analysed: Bool
+    public var barSeconds: Double?
 
-    public init(rawValue: String) {
-        switch rawValue {
-        case "autoplay": self = .autoplay
-        case "radio": self = .radio
-        case "auto_mode": self = .autoMode
-        default: self = .unknown(rawValue)
-        }
+    public init(duration: Double, bpm: Double, key: String? = nil, mode: String? = nil, noteRate: Double? = nil, loudnessLufs: Double? = nil, spectralFlatness: Double? = nil, confidence: Double, analysed: Bool, barSeconds: Double? = nil) {
+        self.duration = duration
+        self.bpm = bpm
+        self.key = key
+        self.mode = mode
+        self.noteRate = noteRate
+        self.loudnessLufs = loudnessLufs
+        self.spectralFlatness = spectralFlatness
+        self.confidence = confidence
+        self.analysed = analysed
+        self.barSeconds = barSeconds
     }
 
-    public var rawValue: String {
-        switch self {
-        case .autoplay: "autoplay"
-        case .radio: "radio"
-        case .autoMode: "auto_mode"
-        case let .unknown(value): value
-        }
-    }
-
-    public init(from decoder: Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
-}
-
-public enum ListeningPlanProfile: Codable, Equatable, Hashable, Sendable {
-    case familiar
-    case balanced
-    case explore
-    /// A value a newer engine sent that this build does not know.
-    case unknown(String)
-
-    public init(rawValue: String) {
-        switch rawValue {
-        case "familiar": self = .familiar
-        case "balanced": self = .balanced
-        case "explore": self = .explore
-        default: self = .unknown(rawValue)
-        }
-    }
-
-    public var rawValue: String {
-        switch self {
-        case .familiar: "familiar"
-        case .balanced: "balanced"
-        case .explore: "explore"
-        case let .unknown(value): value
-        }
-    }
-
-    public init(from decoder: Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
+    enum CodingKeys: String, CodingKey {
+        case duration
+        case bpm
+        case key
+        case mode
+        case noteRate = "note_rate"
+        case loudnessLufs = "loudness_lufs"
+        case spectralFlatness = "spectral_flatness"
+        case confidence
+        case analysed
+        case barSeconds = "bar_seconds"
     }
 }
 
-public enum DjRouteKind: Codable, Equatable, Hashable, Sendable {
-    case user
-    case generated
-    case bridge
-    /// A value a newer engine sent that this build does not know.
-    case unknown(String)
+/// `DjAnalysis` with every property optional, where the contract allows part of one.
+public struct DjAnalysisPartial: Codable, Equatable, Sendable {
+    public var duration: Double?
+    public var bpm: Double?
+    public var key: String?
+    public var mode: String?
+    /// Notes per second of sounding music; null until measured.
+    public var noteRate: Double?
+    /// EBU R128 integrated loudness.
+    public var loudnessLufs: Double?
+    /// 0 for a pure tone, about 0.56 for white noise.
+    public var spectralFlatness: Double?
+    public var confidence: Double?
+    public var analysed: Bool?
+    public var barSeconds: Double?
 
-    public init(rawValue: String) {
-        switch rawValue {
-        case "user": self = .user
-        case "generated": self = .generated
-        case "bridge": self = .bridge
-        default: self = .unknown(rawValue)
-        }
+    public init(duration: Double? = nil, bpm: Double? = nil, key: String? = nil, mode: String? = nil, noteRate: Double? = nil, loudnessLufs: Double? = nil, spectralFlatness: Double? = nil, confidence: Double? = nil, analysed: Bool? = nil, barSeconds: Double? = nil) {
+        self.duration = duration
+        self.bpm = bpm
+        self.key = key
+        self.mode = mode
+        self.noteRate = noteRate
+        self.loudnessLufs = loudnessLufs
+        self.spectralFlatness = spectralFlatness
+        self.confidence = confidence
+        self.analysed = analysed
+        self.barSeconds = barSeconds
     }
 
-    public var rawValue: String {
-        switch self {
-        case .user: "user"
-        case .generated: "generated"
-        case .bridge: "bridge"
-        case let .unknown(value): value
-        }
-    }
-
-    public init(from decoder: Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
+    enum CodingKeys: String, CodingKey {
+        case duration
+        case bpm
+        case key
+        case mode
+        case noteRate = "note_rate"
+        case loudnessLufs = "loudness_lufs"
+        case spectralFlatness = "spectral_flatness"
+        case confidence
+        case analysed
+        case barSeconds = "bar_seconds"
     }
 }
 
@@ -173,6 +155,41 @@ public struct DjMetricCoverage: Codable, Equatable, Sendable {
             var container = encoder.singleValueContainer()
             try container.encode(rawValue)
         }
+    }
+}
+
+public enum DjRouteKind: Codable, Equatable, Hashable, Sendable {
+    case user
+    case generated
+    case bridge
+    /// A value a newer engine sent that this build does not know.
+    case unknown(String)
+
+    public init(rawValue: String) {
+        switch rawValue {
+        case "user": self = .user
+        case "generated": self = .generated
+        case "bridge": self = .bridge
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public var rawValue: String {
+        switch self {
+        case .user: "user"
+        case .generated: "generated"
+        case .bridge: "bridge"
+        case let .unknown(value): value
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
     }
 }
 
@@ -405,90 +422,38 @@ public struct DjTransitionPlan: Codable, Equatable, Sendable {
     }
 }
 
-/// The client view of a song's measurement (`shared.main.dj.contracts.analysis_summary`): the
-/// fields both clients read, plus any other scalar the analyser adds. Grids stay on the server.
-public struct DjAnalysis: Codable, Equatable, Sendable {
-    public var duration: Double
-    public var bpm: Double
-    public var key: String?
-    public var mode: String?
-    /// Notes per second of sounding music; null until measured.
-    public var noteRate: Double?
-    /// EBU R128 integrated loudness.
-    public var loudnessLufs: Double?
-    /// 0 for a pure tone, about 0.56 for white noise.
-    public var spectralFlatness: Double?
-    public var confidence: Double
-    public var analysed: Bool
-    public var barSeconds: Double?
+public enum ListeningPlanIntent: Codable, Equatable, Hashable, Sendable {
+    case autoplay
+    case radio
+    case autoMode
+    /// A value a newer engine sent that this build does not know.
+    case unknown(String)
 
-    public init(duration: Double, bpm: Double, key: String? = nil, mode: String? = nil, noteRate: Double? = nil, loudnessLufs: Double? = nil, spectralFlatness: Double? = nil, confidence: Double, analysed: Bool, barSeconds: Double? = nil) {
-        self.duration = duration
-        self.bpm = bpm
-        self.key = key
-        self.mode = mode
-        self.noteRate = noteRate
-        self.loudnessLufs = loudnessLufs
-        self.spectralFlatness = spectralFlatness
-        self.confidence = confidence
-        self.analysed = analysed
-        self.barSeconds = barSeconds
+    public init(rawValue: String) {
+        switch rawValue {
+        case "autoplay": self = .autoplay
+        case "radio": self = .radio
+        case "auto_mode": self = .autoMode
+        default: self = .unknown(rawValue)
+        }
     }
 
-    enum CodingKeys: String, CodingKey {
-        case duration
-        case bpm
-        case key
-        case mode
-        case noteRate = "note_rate"
-        case loudnessLufs = "loudness_lufs"
-        case spectralFlatness = "spectral_flatness"
-        case confidence
-        case analysed
-        case barSeconds = "bar_seconds"
-    }
-}
-
-/// `DjAnalysis` with every property optional, where the contract allows part of one.
-public struct DjAnalysisPartial: Codable, Equatable, Sendable {
-    public var duration: Double?
-    public var bpm: Double?
-    public var key: String?
-    public var mode: String?
-    /// Notes per second of sounding music; null until measured.
-    public var noteRate: Double?
-    /// EBU R128 integrated loudness.
-    public var loudnessLufs: Double?
-    /// 0 for a pure tone, about 0.56 for white noise.
-    public var spectralFlatness: Double?
-    public var confidence: Double?
-    public var analysed: Bool?
-    public var barSeconds: Double?
-
-    public init(duration: Double? = nil, bpm: Double? = nil, key: String? = nil, mode: String? = nil, noteRate: Double? = nil, loudnessLufs: Double? = nil, spectralFlatness: Double? = nil, confidence: Double? = nil, analysed: Bool? = nil, barSeconds: Double? = nil) {
-        self.duration = duration
-        self.bpm = bpm
-        self.key = key
-        self.mode = mode
-        self.noteRate = noteRate
-        self.loudnessLufs = loudnessLufs
-        self.spectralFlatness = spectralFlatness
-        self.confidence = confidence
-        self.analysed = analysed
-        self.barSeconds = barSeconds
+    public var rawValue: String {
+        switch self {
+        case .autoplay: "autoplay"
+        case .radio: "radio"
+        case .autoMode: "auto_mode"
+        case let .unknown(value): value
+        }
     }
 
-    enum CodingKeys: String, CodingKey {
-        case duration
-        case bpm
-        case key
-        case mode
-        case noteRate = "note_rate"
-        case loudnessLufs = "loudness_lufs"
-        case spectralFlatness = "spectral_flatness"
-        case confidence
-        case analysed
-        case barSeconds = "bar_seconds"
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
     }
 }
 
@@ -742,6 +707,41 @@ public struct ListeningPlanItem: Codable, Equatable, Sendable {
     }
 }
 
+public enum ListeningPlanProfile: Codable, Equatable, Hashable, Sendable {
+    case familiar
+    case balanced
+    case explore
+    /// A value a newer engine sent that this build does not know.
+    case unknown(String)
+
+    public init(rawValue: String) {
+        switch rawValue {
+        case "familiar": self = .familiar
+        case "balanced": self = .balanced
+        case "explore": self = .explore
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public var rawValue: String {
+        switch self {
+        case .familiar: "familiar"
+        case .balanced: "balanced"
+        case .explore: "explore"
+        case let .unknown(value): value
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
 public struct ListeningPlanResponse: Codable, Equatable, Sendable {
     public var v: Int
     public var planId: String
@@ -869,1511 +869,6 @@ public struct ListeningPlanResponse: Codable, Equatable, Sendable {
             case .local: "local"
             case .related: "related"
             case .discovery: "discovery"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-}
-
-public struct DjAnalysisCoverage: Codable, Equatable, Sendable {
-    public var candidates: Double
-    public var analysed: Double
-    public var cohort: Double
-    public var cohortAnalysed: Double
-    public var bridges: Double
-
-    public init(candidates: Double, analysed: Double, cohort: Double, cohortAnalysed: Double, bridges: Double) {
-        self.candidates = candidates
-        self.analysed = analysed
-        self.cohort = cohort
-        self.cohortAnalysed = cohortAnalysed
-        self.bridges = bridges
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case candidates
-        case analysed
-        case cohort
-        case cohortAnalysed = "cohort_analysed"
-        case bridges
-    }
-}
-
-public struct DjPlanBase: Codable, Equatable, Sendable {
-    public var v: Int
-    public var planId: String
-    public var intent: ListeningPlanIntent
-    public var profile: ListeningPlanProfile
-    public var seedIdentity: String
-    public var items: [ListeningPlanItem]
-    public var degraded: Bool
-    public var warming: Bool?
-    public var retryAfter: Double?
-    public var emptyReason: EmptyReason?
-    public var directionRevision: Double?
-    public var poolCounts: PoolCounts
-    public var generatedAt: Double
-    public var sessionId: String?
-    public var segmentIndex: Double?
-    public var sourceSequence: [SourceSequenceItem]?
-    public var sourceProfile: ListeningPlanProfile
-    /// Features of the track the route continues from — the only reading the
-    /// player has for a song it did not plan itself.
-    public var seedAnalysis: DjAnalysisPartial?
-    public var analysisCoverage: DjAnalysisCoverage?
-    /// Present only when a source-only DJ session asked the server to choose its
-    /// opening. It is not repeated in `items`; those are the route after it.
-    public var opening: ListeningPlanItem?
-    public var requests: [DjRequestStatus]?
-
-    public init(v: Int, planId: String, intent: ListeningPlanIntent, profile: ListeningPlanProfile, seedIdentity: String, items: [ListeningPlanItem], degraded: Bool, warming: Bool? = nil, retryAfter: Double? = nil, emptyReason: EmptyReason? = nil, directionRevision: Double? = nil, poolCounts: PoolCounts, generatedAt: Double, sessionId: String? = nil, segmentIndex: Double? = nil, sourceSequence: [SourceSequenceItem]? = nil, sourceProfile: ListeningPlanProfile, seedAnalysis: DjAnalysisPartial? = nil, analysisCoverage: DjAnalysisCoverage? = nil, opening: ListeningPlanItem? = nil, requests: [DjRequestStatus]? = nil) {
-        self.v = v
-        self.planId = planId
-        self.intent = intent
-        self.profile = profile
-        self.seedIdentity = seedIdentity
-        self.items = items
-        self.degraded = degraded
-        self.warming = warming
-        self.retryAfter = retryAfter
-        self.emptyReason = emptyReason
-        self.directionRevision = directionRevision
-        self.poolCounts = poolCounts
-        self.generatedAt = generatedAt
-        self.sessionId = sessionId
-        self.segmentIndex = segmentIndex
-        self.sourceSequence = sourceSequence
-        self.sourceProfile = sourceProfile
-        self.seedAnalysis = seedAnalysis
-        self.analysisCoverage = analysisCoverage
-        self.opening = opening
-        self.requests = requests
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case v
-        case planId = "plan_id"
-        case intent
-        case profile
-        case seedIdentity = "seed_identity"
-        case items
-        case degraded
-        case warming
-        case retryAfter = "retry_after"
-        case emptyReason = "empty_reason"
-        case directionRevision = "direction_revision"
-        case poolCounts = "pool_counts"
-        case generatedAt = "generated_at"
-        case sessionId = "session_id"
-        case segmentIndex = "segment_index"
-        case sourceSequence = "source_sequence"
-        case sourceProfile = "source_profile"
-        case seedAnalysis = "seed_analysis"
-        case analysisCoverage = "analysis_coverage"
-        case opening
-        case requests
-    }
-
-    public enum EmptyReason: Codable, Equatable, Hashable, Sendable {
-        case exhausted
-        case temporaryFailure
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "exhausted": self = .exhausted
-            case "temporary_failure": self = .temporaryFailure
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .exhausted: "exhausted"
-            case .temporaryFailure: "temporary_failure"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-
-    public struct PoolCounts: Codable, Equatable, Sendable {
-        public var local: Double
-        public var related: Double
-        public var discovery: Double
-
-        public init(local: Double, related: Double, discovery: Double) {
-            self.local = local
-            self.related = related
-            self.discovery = discovery
-        }
-
-        enum CodingKeys: String, CodingKey {
-            case local
-            case related
-            case discovery
-        }
-    }
-
-    public enum SourceSequenceItem: Codable, Equatable, Hashable, Sendable {
-        case local
-        case related
-        case discovery
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "local": self = .local
-            case "related": self = .related
-            case "discovery": self = .discovery
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .local: "local"
-            case .related: "related"
-            case .discovery: "discovery"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-}
-
-public struct DjLegacyPlanResponse: Codable, Equatable, Sendable {
-    public var v: Int
-    public var planId: String
-    public var intent: ListeningPlanIntent
-    public var profile: ListeningPlanProfile
-    public var seedIdentity: String
-    public var items: [ListeningPlanItem]
-    public var degraded: Bool
-    public var warming: Bool?
-    public var retryAfter: Double?
-    public var emptyReason: EmptyReason?
-    public var directionRevision: Double?
-    public var poolCounts: PoolCounts
-    public var generatedAt: Double
-    public var sessionId: String?
-    public var segmentIndex: Double?
-    public var sourceSequence: [SourceSequenceItem]?
-    public var sourceProfile: ListeningPlanProfile
-    /// Features of the track the route continues from — the only reading the
-    /// player has for a song it did not plan itself.
-    public var seedAnalysis: DjAnalysisPartial?
-    public var analysisCoverage: DjAnalysisCoverage?
-    /// Present only when a source-only DJ session asked the server to choose its
-    /// opening. It is not repeated in `items`; those are the route after it.
-    public var opening: ListeningPlanItem?
-    public var requests: [DjRequestStatus]?
-
-    public init(v: Int, planId: String, intent: ListeningPlanIntent, profile: ListeningPlanProfile, seedIdentity: String, items: [ListeningPlanItem], degraded: Bool, warming: Bool? = nil, retryAfter: Double? = nil, emptyReason: EmptyReason? = nil, directionRevision: Double? = nil, poolCounts: PoolCounts, generatedAt: Double, sessionId: String? = nil, segmentIndex: Double? = nil, sourceSequence: [SourceSequenceItem]? = nil, sourceProfile: ListeningPlanProfile, seedAnalysis: DjAnalysisPartial? = nil, analysisCoverage: DjAnalysisCoverage? = nil, opening: ListeningPlanItem? = nil, requests: [DjRequestStatus]? = nil) {
-        self.v = v
-        self.planId = planId
-        self.intent = intent
-        self.profile = profile
-        self.seedIdentity = seedIdentity
-        self.items = items
-        self.degraded = degraded
-        self.warming = warming
-        self.retryAfter = retryAfter
-        self.emptyReason = emptyReason
-        self.directionRevision = directionRevision
-        self.poolCounts = poolCounts
-        self.generatedAt = generatedAt
-        self.sessionId = sessionId
-        self.segmentIndex = segmentIndex
-        self.sourceSequence = sourceSequence
-        self.sourceProfile = sourceProfile
-        self.seedAnalysis = seedAnalysis
-        self.analysisCoverage = analysisCoverage
-        self.opening = opening
-        self.requests = requests
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case v
-        case planId = "plan_id"
-        case intent
-        case profile
-        case seedIdentity = "seed_identity"
-        case items
-        case degraded
-        case warming
-        case retryAfter = "retry_after"
-        case emptyReason = "empty_reason"
-        case directionRevision = "direction_revision"
-        case poolCounts = "pool_counts"
-        case generatedAt = "generated_at"
-        case sessionId = "session_id"
-        case segmentIndex = "segment_index"
-        case sourceSequence = "source_sequence"
-        case sourceProfile = "source_profile"
-        case seedAnalysis = "seed_analysis"
-        case analysisCoverage = "analysis_coverage"
-        case opening
-        case requests
-    }
-
-    public enum EmptyReason: Codable, Equatable, Hashable, Sendable {
-        case exhausted
-        case temporaryFailure
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "exhausted": self = .exhausted
-            case "temporary_failure": self = .temporaryFailure
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .exhausted: "exhausted"
-            case .temporaryFailure: "temporary_failure"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-
-    public struct PoolCounts: Codable, Equatable, Sendable {
-        public var local: Double
-        public var related: Double
-        public var discovery: Double
-
-        public init(local: Double, related: Double, discovery: Double) {
-            self.local = local
-            self.related = related
-            self.discovery = discovery
-        }
-
-        enum CodingKeys: String, CodingKey {
-            case local
-            case related
-            case discovery
-        }
-    }
-
-    public enum SourceSequenceItem: Codable, Equatable, Hashable, Sendable {
-        case local
-        case related
-        case discovery
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "local": self = .local
-            case "related": self = .related
-            case "discovery": self = .discovery
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .local: "local"
-            case .related: "related"
-            case .discovery: "discovery"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-}
-
-public struct DjRouteItem: Codable, Equatable, Sendable {
-    public var itemId: String?
-    public var id: String
-    public var trackId: String?
-    public var youtubeId: String?
-    public var discoveryYoutubeId: String?
-    public var playbackSourceKind: String?
-    public var canonicalIdentity: String?
-    public var title: String
-    public var artist: String
-    /// `artist` is only the uploading channel's name, not a known performer.
-    public var artistIsChannel: Bool?
-    /// The extractor named the performer itself (`shared.music_identity`).
-    public var artistMetadataExplicit: Bool?
-    public var artists: [String]?
-    public var deezerArtistId: String?
-    public var deezerAlbumId: String?
-    /// The upload as YouTube names it, kept as provenance.
-    public var sourceTitle: String?
-    public var sourceArtist: String?
-    public var album: String?
-    public var duration: Double?
-    public var cover: String?
-    public var source: Source
-    public var sourcePool: SourcePool
-    public var reason: String?
-    public var reasonCode: String?
-    public var recommendationIdentity: String
-    public var recommendationSource: ListeningPlanIntent
-    public var score: Double?
-    public var externalIds: [String: JSONValue?]?
-    public var transition: DjTransitionPlan
-    public var analysis: DjAnalysis
-    public var requestId: String?
-    /// On a dj-plan item placed for an explicit request: what was requested.
-    public var kind: Kind?
-    /// On a dj-plan item placed for an explicit request: the request's label.
-    public var label: String?
-    public var sourceSetId: String?
-    public var sourceSetLabel: String?
-    public var lineage: [String]?
-    /// The source's weight in the planner's draw; provenance, not read by clients.
-    public var sourceWeight: Double?
-    /// The library match score that admitted the song; provenance, not read by clients.
-    public var semanticScore: Double?
-    /// Set on dj-plan items the DJ added as bridges.
-    public var routeKind: DjRouteKind?
-    public var semanticBasis: String?
-    public var personalScore: Double?
-    public var loudnessLufs: Double?
-    public var loudnessPeakDbtp: Double?
-    public var resolutionCandidates: Int?
-    /// What plays it through the media channel; set by the plan command (contract v1).
-    public var playable: Playable?
-
-    public init(itemId: String? = nil, id: String, trackId: String? = nil, youtubeId: String? = nil, discoveryYoutubeId: String? = nil, playbackSourceKind: String? = nil, canonicalIdentity: String? = nil, title: String, artist: String, artistIsChannel: Bool? = nil, artistMetadataExplicit: Bool? = nil, artists: [String]? = nil, deezerArtistId: String? = nil, deezerAlbumId: String? = nil, sourceTitle: String? = nil, sourceArtist: String? = nil, album: String? = nil, duration: Double? = nil, cover: String? = nil, source: Source, sourcePool: SourcePool, reason: String? = nil, reasonCode: String? = nil, recommendationIdentity: String, recommendationSource: ListeningPlanIntent, score: Double? = nil, externalIds: [String: JSONValue?]? = nil, transition: DjTransitionPlan, analysis: DjAnalysis, requestId: String? = nil, kind: Kind? = nil, label: String? = nil, sourceSetId: String? = nil, sourceSetLabel: String? = nil, lineage: [String]? = nil, sourceWeight: Double? = nil, semanticScore: Double? = nil, routeKind: DjRouteKind? = nil, semanticBasis: String? = nil, personalScore: Double? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, resolutionCandidates: Int? = nil, playable: Playable? = nil) {
-        self.itemId = itemId
-        self.id = id
-        self.trackId = trackId
-        self.youtubeId = youtubeId
-        self.discoveryYoutubeId = discoveryYoutubeId
-        self.playbackSourceKind = playbackSourceKind
-        self.canonicalIdentity = canonicalIdentity
-        self.title = title
-        self.artist = artist
-        self.artistIsChannel = artistIsChannel
-        self.artistMetadataExplicit = artistMetadataExplicit
-        self.artists = artists
-        self.deezerArtistId = deezerArtistId
-        self.deezerAlbumId = deezerAlbumId
-        self.sourceTitle = sourceTitle
-        self.sourceArtist = sourceArtist
-        self.album = album
-        self.duration = duration
-        self.cover = cover
-        self.source = source
-        self.sourcePool = sourcePool
-        self.reason = reason
-        self.reasonCode = reasonCode
-        self.recommendationIdentity = recommendationIdentity
-        self.recommendationSource = recommendationSource
-        self.score = score
-        self.externalIds = externalIds
-        self.transition = transition
-        self.analysis = analysis
-        self.requestId = requestId
-        self.kind = kind
-        self.label = label
-        self.sourceSetId = sourceSetId
-        self.sourceSetLabel = sourceSetLabel
-        self.lineage = lineage
-        self.sourceWeight = sourceWeight
-        self.semanticScore = semanticScore
-        self.routeKind = routeKind
-        self.semanticBasis = semanticBasis
-        self.personalScore = personalScore
-        self.loudnessLufs = loudnessLufs
-        self.loudnessPeakDbtp = loudnessPeakDbtp
-        self.resolutionCandidates = resolutionCandidates
-        self.playable = playable
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case itemId = "item_id"
-        case id
-        case trackId = "track_id"
-        case youtubeId = "youtube_id"
-        case discoveryYoutubeId = "discovery_youtube_id"
-        case playbackSourceKind = "playback_source_kind"
-        case canonicalIdentity = "canonical_identity"
-        case title
-        case artist
-        case artistIsChannel = "artist_is_channel"
-        case artistMetadataExplicit = "artist_metadata_explicit"
-        case artists
-        case deezerArtistId = "deezer_artist_id"
-        case deezerAlbumId = "deezer_album_id"
-        case sourceTitle = "source_title"
-        case sourceArtist = "source_artist"
-        case album
-        case duration
-        case cover
-        case source
-        case sourcePool = "source_pool"
-        case reason
-        case reasonCode = "reason_code"
-        case recommendationIdentity = "recommendation_identity"
-        case recommendationSource = "recommendation_source"
-        case score
-        case externalIds = "external_ids"
-        case transition
-        case analysis
-        case requestId = "request_id"
-        case kind
-        case label
-        case sourceSetId = "source_set_id"
-        case sourceSetLabel = "source_set_label"
-        case lineage
-        case sourceWeight = "source_weight"
-        case semanticScore = "semantic_score"
-        case routeKind = "route_kind"
-        case semanticBasis = "semantic_basis"
-        case personalScore = "personal_score"
-        case loudnessLufs = "loudness_lufs"
-        case loudnessPeakDbtp = "loudness_peak_dbtp"
-        case resolutionCandidates = "resolution_candidates"
-        case playable
-    }
-
-    public enum Source: Codable, Equatable, Hashable, Sendable {
-        case library
-        case preview
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "library": self = .library
-            case "preview": self = .preview
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .library: "library"
-            case .preview: "preview"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-
-    public enum SourcePool: Codable, Equatable, Hashable, Sendable {
-        case local
-        case related
-        case discovery
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "local": self = .local
-            case "related": self = .related
-            case "discovery": self = .discovery
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .local: "local"
-            case .related: "related"
-            case .discovery: "discovery"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-
-    /// On a dj-plan item placed for an explicit request: what was requested.
-    public enum Kind: Codable, Equatable, Hashable, Sendable {
-        case track
-        case artist
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "track": self = .track
-            case "artist": self = .artist
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .track: "track"
-            case .artist: "artist"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-}
-
-public struct DjRouteResponse: Codable, Equatable, Sendable {
-    public var v: Int
-    public var planId: String
-    public var intent: ListeningPlanIntent
-    public var profile: ListeningPlanProfile
-    public var seedIdentity: String
-    public var items: [DjRouteItem]
-    public var degraded: Bool
-    public var warming: Bool?
-    public var retryAfter: Double?
-    public var emptyReason: EmptyReason?
-    public var directionRevision: Double?
-    public var poolCounts: PoolCounts
-    public var generatedAt: Double
-    public var sessionId: String?
-    public var segmentIndex: Double?
-    public var sourceSequence: [SourceSequenceItem]?
-    public var sourceProfile: ListeningPlanProfile
-    /// Features of the track the route continues from — the only reading the
-    /// player has for a song it did not plan itself.
-    public var seedAnalysis: DjAnalysisPartial
-    public var analysisCoverage: DjAnalysisCoverage
-    /// Present only when a source-only DJ session asked the server to choose its
-    /// opening. It is not repeated in `items`; those are the route after it.
-    public var opening: ListeningPlanItem?
-    public var requests: [DjRequestStatus]?
-
-    public init(v: Int, planId: String, intent: ListeningPlanIntent, profile: ListeningPlanProfile, seedIdentity: String, items: [DjRouteItem], degraded: Bool, warming: Bool? = nil, retryAfter: Double? = nil, emptyReason: EmptyReason? = nil, directionRevision: Double? = nil, poolCounts: PoolCounts, generatedAt: Double, sessionId: String? = nil, segmentIndex: Double? = nil, sourceSequence: [SourceSequenceItem]? = nil, sourceProfile: ListeningPlanProfile, seedAnalysis: DjAnalysisPartial, analysisCoverage: DjAnalysisCoverage, opening: ListeningPlanItem? = nil, requests: [DjRequestStatus]? = nil) {
-        self.v = v
-        self.planId = planId
-        self.intent = intent
-        self.profile = profile
-        self.seedIdentity = seedIdentity
-        self.items = items
-        self.degraded = degraded
-        self.warming = warming
-        self.retryAfter = retryAfter
-        self.emptyReason = emptyReason
-        self.directionRevision = directionRevision
-        self.poolCounts = poolCounts
-        self.generatedAt = generatedAt
-        self.sessionId = sessionId
-        self.segmentIndex = segmentIndex
-        self.sourceSequence = sourceSequence
-        self.sourceProfile = sourceProfile
-        self.seedAnalysis = seedAnalysis
-        self.analysisCoverage = analysisCoverage
-        self.opening = opening
-        self.requests = requests
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case v
-        case planId = "plan_id"
-        case intent
-        case profile
-        case seedIdentity = "seed_identity"
-        case items
-        case degraded
-        case warming
-        case retryAfter = "retry_after"
-        case emptyReason = "empty_reason"
-        case directionRevision = "direction_revision"
-        case poolCounts = "pool_counts"
-        case generatedAt = "generated_at"
-        case sessionId = "session_id"
-        case segmentIndex = "segment_index"
-        case sourceSequence = "source_sequence"
-        case sourceProfile = "source_profile"
-        case seedAnalysis = "seed_analysis"
-        case analysisCoverage = "analysis_coverage"
-        case opening
-        case requests
-    }
-
-    public enum EmptyReason: Codable, Equatable, Hashable, Sendable {
-        case exhausted
-        case temporaryFailure
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "exhausted": self = .exhausted
-            case "temporary_failure": self = .temporaryFailure
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .exhausted: "exhausted"
-            case .temporaryFailure: "temporary_failure"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-
-    public struct PoolCounts: Codable, Equatable, Sendable {
-        public var local: Double
-        public var related: Double
-        public var discovery: Double
-
-        public init(local: Double, related: Double, discovery: Double) {
-            self.local = local
-            self.related = related
-            self.discovery = discovery
-        }
-
-        enum CodingKeys: String, CodingKey {
-            case local
-            case related
-            case discovery
-        }
-    }
-
-    public enum SourceSequenceItem: Codable, Equatable, Hashable, Sendable {
-        case local
-        case related
-        case discovery
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "local": self = .local
-            case "related": self = .related
-            case "discovery": self = .discovery
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .local: "local"
-            case .related: "related"
-            case .discovery: "discovery"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-}
-
-public enum DjPlanResponse: Codable, Equatable, Sendable {
-    case djRouteResponse(DjRouteResponse)
-    case djLegacyPlanResponse(DjLegacyPlanResponse)
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if let value = try? container.decode(DjRouteResponse.self) {
-            self = .djRouteResponse(value)
-            return
-        }
-        if let value = try? container.decode(DjLegacyPlanResponse.self) {
-            self = .djLegacyPlanResponse(value)
-            return
-        }
-        throw DecodingError.dataCorruptedError(
-            in: container, debugDescription: "Matches no option of DjPlanResponse"
-        )
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch self {
-        case let .djRouteResponse(value): try container.encode(value)
-        case let .djLegacyPlanResponse(value): try container.encode(value)
-        }
-    }
-}
-
-public struct DjPlacementItem: Codable, Equatable, Sendable {
-    public var itemId: String?
-    public var id: String
-    public var trackId: String?
-    public var youtubeId: String?
-    public var discoveryYoutubeId: String?
-    public var playbackSourceKind: String?
-    public var canonicalIdentity: String?
-    public var title: String
-    public var artist: String
-    /// `artist` is only the uploading channel's name, not a known performer.
-    public var artistIsChannel: Bool?
-    /// The extractor named the performer itself (`shared.music_identity`).
-    public var artistMetadataExplicit: Bool?
-    public var artists: [String]?
-    public var deezerArtistId: String?
-    public var deezerAlbumId: String?
-    /// The upload as YouTube names it, kept as provenance.
-    public var sourceTitle: String?
-    public var sourceArtist: String?
-    public var album: String?
-    public var duration: Double?
-    public var cover: String?
-    public var source: Source
-    public var sourcePool: SourcePool
-    public var reason: String?
-    public var reasonCode: String?
-    public var recommendationIdentity: String
-    public var recommendationSource: ListeningPlanIntent
-    public var score: Double?
-    public var externalIds: [String: JSONValue?]?
-    public var transition: DjTransitionPlan
-    public var analysis: DjAnalysis
-    public var requestId: String?
-    /// On a dj-plan item placed for an explicit request: what was requested.
-    public var kind: Kind?
-    /// On a dj-plan item placed for an explicit request: the request's label.
-    public var label: String?
-    public var sourceSetId: String?
-    public var sourceSetLabel: String?
-    public var lineage: [String]?
-    /// The source's weight in the planner's draw; provenance, not read by clients.
-    public var sourceWeight: Double?
-    /// The library match score that admitted the song; provenance, not read by clients.
-    public var semanticScore: Double?
-    public var routeKind: RouteKind
-    public var semanticBasis: String?
-    public var personalScore: Double?
-    public var loudnessLufs: Double?
-    public var loudnessPeakDbtp: Double?
-    public var resolutionCandidates: Int?
-    /// What plays it through the media channel; set by the plan command (contract v1).
-    public var playable: Playable?
-    public var ownerQueueId: String?
-    /// A collection placement names the occurrence each item becomes.
-    public var queueId: String?
-
-    public init(itemId: String? = nil, id: String, trackId: String? = nil, youtubeId: String? = nil, discoveryYoutubeId: String? = nil, playbackSourceKind: String? = nil, canonicalIdentity: String? = nil, title: String, artist: String, artistIsChannel: Bool? = nil, artistMetadataExplicit: Bool? = nil, artists: [String]? = nil, deezerArtistId: String? = nil, deezerAlbumId: String? = nil, sourceTitle: String? = nil, sourceArtist: String? = nil, album: String? = nil, duration: Double? = nil, cover: String? = nil, source: Source, sourcePool: SourcePool, reason: String? = nil, reasonCode: String? = nil, recommendationIdentity: String, recommendationSource: ListeningPlanIntent, score: Double? = nil, externalIds: [String: JSONValue?]? = nil, transition: DjTransitionPlan, analysis: DjAnalysis, requestId: String? = nil, kind: Kind? = nil, label: String? = nil, sourceSetId: String? = nil, sourceSetLabel: String? = nil, lineage: [String]? = nil, sourceWeight: Double? = nil, semanticScore: Double? = nil, routeKind: RouteKind, semanticBasis: String? = nil, personalScore: Double? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, resolutionCandidates: Int? = nil, playable: Playable? = nil, ownerQueueId: String? = nil, queueId: String? = nil) {
-        self.itemId = itemId
-        self.id = id
-        self.trackId = trackId
-        self.youtubeId = youtubeId
-        self.discoveryYoutubeId = discoveryYoutubeId
-        self.playbackSourceKind = playbackSourceKind
-        self.canonicalIdentity = canonicalIdentity
-        self.title = title
-        self.artist = artist
-        self.artistIsChannel = artistIsChannel
-        self.artistMetadataExplicit = artistMetadataExplicit
-        self.artists = artists
-        self.deezerArtistId = deezerArtistId
-        self.deezerAlbumId = deezerAlbumId
-        self.sourceTitle = sourceTitle
-        self.sourceArtist = sourceArtist
-        self.album = album
-        self.duration = duration
-        self.cover = cover
-        self.source = source
-        self.sourcePool = sourcePool
-        self.reason = reason
-        self.reasonCode = reasonCode
-        self.recommendationIdentity = recommendationIdentity
-        self.recommendationSource = recommendationSource
-        self.score = score
-        self.externalIds = externalIds
-        self.transition = transition
-        self.analysis = analysis
-        self.requestId = requestId
-        self.kind = kind
-        self.label = label
-        self.sourceSetId = sourceSetId
-        self.sourceSetLabel = sourceSetLabel
-        self.lineage = lineage
-        self.sourceWeight = sourceWeight
-        self.semanticScore = semanticScore
-        self.routeKind = routeKind
-        self.semanticBasis = semanticBasis
-        self.personalScore = personalScore
-        self.loudnessLufs = loudnessLufs
-        self.loudnessPeakDbtp = loudnessPeakDbtp
-        self.resolutionCandidates = resolutionCandidates
-        self.playable = playable
-        self.ownerQueueId = ownerQueueId
-        self.queueId = queueId
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case itemId = "item_id"
-        case id
-        case trackId = "track_id"
-        case youtubeId = "youtube_id"
-        case discoveryYoutubeId = "discovery_youtube_id"
-        case playbackSourceKind = "playback_source_kind"
-        case canonicalIdentity = "canonical_identity"
-        case title
-        case artist
-        case artistIsChannel = "artist_is_channel"
-        case artistMetadataExplicit = "artist_metadata_explicit"
-        case artists
-        case deezerArtistId = "deezer_artist_id"
-        case deezerAlbumId = "deezer_album_id"
-        case sourceTitle = "source_title"
-        case sourceArtist = "source_artist"
-        case album
-        case duration
-        case cover
-        case source
-        case sourcePool = "source_pool"
-        case reason
-        case reasonCode = "reason_code"
-        case recommendationIdentity = "recommendation_identity"
-        case recommendationSource = "recommendation_source"
-        case score
-        case externalIds = "external_ids"
-        case transition
-        case analysis
-        case requestId = "request_id"
-        case kind
-        case label
-        case sourceSetId = "source_set_id"
-        case sourceSetLabel = "source_set_label"
-        case lineage
-        case sourceWeight = "source_weight"
-        case semanticScore = "semantic_score"
-        case routeKind = "route_kind"
-        case semanticBasis = "semantic_basis"
-        case personalScore = "personal_score"
-        case loudnessLufs = "loudness_lufs"
-        case loudnessPeakDbtp = "loudness_peak_dbtp"
-        case resolutionCandidates = "resolution_candidates"
-        case playable
-        case ownerQueueId = "owner_queue_id"
-        case queueId = "queue_id"
-    }
-
-    public enum Source: Codable, Equatable, Hashable, Sendable {
-        case library
-        case preview
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "library": self = .library
-            case "preview": self = .preview
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .library: "library"
-            case .preview: "preview"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-
-    public enum SourcePool: Codable, Equatable, Hashable, Sendable {
-        case local
-        case related
-        case discovery
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "local": self = .local
-            case "related": self = .related
-            case "discovery": self = .discovery
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .local: "local"
-            case .related: "related"
-            case .discovery: "discovery"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-
-    /// On a dj-plan item placed for an explicit request: what was requested.
-    public enum Kind: Codable, Equatable, Hashable, Sendable {
-        case track
-        case artist
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "track": self = .track
-            case "artist": self = .artist
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .track: "track"
-            case .artist: "artist"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-
-    public enum RouteKind: Codable, Equatable, Hashable, Sendable {
-        case user
-        case bridge
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "user": self = .user
-            case "bridge": self = .bridge
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .user: "user"
-            case .bridge: "bridge"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-}
-
-public struct DjPlacementResponse: Codable, Equatable, Sendable {
-    public var v: Int
-    public var insertAt: Int
-    public var beforeQueueId: String?
-    public var requestedQueueId: String
-    public var items: [DjPlacementItem]
-    public var followingTransition: DjTransitionPlan?
-    public var degraded: Bool
-
-    public init(v: Int, insertAt: Int, beforeQueueId: String? = nil, requestedQueueId: String, items: [DjPlacementItem], followingTransition: DjTransitionPlan? = nil, degraded: Bool) {
-        self.v = v
-        self.insertAt = insertAt
-        self.beforeQueueId = beforeQueueId
-        self.requestedQueueId = requestedQueueId
-        self.items = items
-        self.followingTransition = followingTransition
-        self.degraded = degraded
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case v
-        case insertAt = "insert_at"
-        case beforeQueueId = "before_queue_id"
-        case requestedQueueId = "requested_queue_id"
-        case items
-        case followingTransition = "following_transition"
-        case degraded
-    }
-}
-
-public struct DjPlacementsResponse: Codable, Equatable, Sendable {
-    public var placements: [DjPlacementResponse]
-
-    public init(placements: [DjPlacementResponse]) {
-        self.placements = placements
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case placements
-    }
-}
-
-public struct DjRepairItem: Codable, Equatable, Sendable {
-    public var itemId: String?
-    public var id: String
-    public var trackId: String?
-    public var youtubeId: String?
-    public var discoveryYoutubeId: String?
-    public var playbackSourceKind: String?
-    public var canonicalIdentity: String?
-    public var title: String
-    public var artist: String
-    /// `artist` is only the uploading channel's name, not a known performer.
-    public var artistIsChannel: Bool?
-    /// The extractor named the performer itself (`shared.music_identity`).
-    public var artistMetadataExplicit: Bool?
-    public var artists: [String]?
-    public var deezerArtistId: String?
-    public var deezerAlbumId: String?
-    /// The upload as YouTube names it, kept as provenance.
-    public var sourceTitle: String?
-    public var sourceArtist: String?
-    public var album: String?
-    public var duration: Double?
-    public var cover: String?
-    public var source: Source
-    public var sourcePool: SourcePool
-    public var reason: String?
-    public var reasonCode: String?
-    public var recommendationIdentity: String
-    public var recommendationSource: ListeningPlanIntent
-    public var score: Double?
-    public var externalIds: [String: JSONValue?]?
-    public var transition: DjTransitionPlan
-    public var analysis: DjAnalysis
-    public var requestId: String?
-    /// On a dj-plan item placed for an explicit request: what was requested.
-    public var kind: Kind?
-    /// On a dj-plan item placed for an explicit request: the request's label.
-    public var label: String?
-    public var sourceSetId: String?
-    public var sourceSetLabel: String?
-    public var lineage: [String]?
-    /// The source's weight in the planner's draw; provenance, not read by clients.
-    public var sourceWeight: Double?
-    /// The library match score that admitted the song; provenance, not read by clients.
-    public var semanticScore: Double?
-    public var routeKind: DjRouteKind
-    public var semanticBasis: String?
-    public var personalScore: Double?
-    public var loudnessLufs: Double?
-    public var loudnessPeakDbtp: Double?
-    public var resolutionCandidates: Int?
-    /// What plays it through the media channel; set by the plan command (contract v1).
-    public var playable: Playable?
-    public var queueId: String?
-    public var ownerQueueId: String?
-
-    public init(itemId: String? = nil, id: String, trackId: String? = nil, youtubeId: String? = nil, discoveryYoutubeId: String? = nil, playbackSourceKind: String? = nil, canonicalIdentity: String? = nil, title: String, artist: String, artistIsChannel: Bool? = nil, artistMetadataExplicit: Bool? = nil, artists: [String]? = nil, deezerArtistId: String? = nil, deezerAlbumId: String? = nil, sourceTitle: String? = nil, sourceArtist: String? = nil, album: String? = nil, duration: Double? = nil, cover: String? = nil, source: Source, sourcePool: SourcePool, reason: String? = nil, reasonCode: String? = nil, recommendationIdentity: String, recommendationSource: ListeningPlanIntent, score: Double? = nil, externalIds: [String: JSONValue?]? = nil, transition: DjTransitionPlan, analysis: DjAnalysis, requestId: String? = nil, kind: Kind? = nil, label: String? = nil, sourceSetId: String? = nil, sourceSetLabel: String? = nil, lineage: [String]? = nil, sourceWeight: Double? = nil, semanticScore: Double? = nil, routeKind: DjRouteKind, semanticBasis: String? = nil, personalScore: Double? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, resolutionCandidates: Int? = nil, playable: Playable? = nil, queueId: String? = nil, ownerQueueId: String? = nil) {
-        self.itemId = itemId
-        self.id = id
-        self.trackId = trackId
-        self.youtubeId = youtubeId
-        self.discoveryYoutubeId = discoveryYoutubeId
-        self.playbackSourceKind = playbackSourceKind
-        self.canonicalIdentity = canonicalIdentity
-        self.title = title
-        self.artist = artist
-        self.artistIsChannel = artistIsChannel
-        self.artistMetadataExplicit = artistMetadataExplicit
-        self.artists = artists
-        self.deezerArtistId = deezerArtistId
-        self.deezerAlbumId = deezerAlbumId
-        self.sourceTitle = sourceTitle
-        self.sourceArtist = sourceArtist
-        self.album = album
-        self.duration = duration
-        self.cover = cover
-        self.source = source
-        self.sourcePool = sourcePool
-        self.reason = reason
-        self.reasonCode = reasonCode
-        self.recommendationIdentity = recommendationIdentity
-        self.recommendationSource = recommendationSource
-        self.score = score
-        self.externalIds = externalIds
-        self.transition = transition
-        self.analysis = analysis
-        self.requestId = requestId
-        self.kind = kind
-        self.label = label
-        self.sourceSetId = sourceSetId
-        self.sourceSetLabel = sourceSetLabel
-        self.lineage = lineage
-        self.sourceWeight = sourceWeight
-        self.semanticScore = semanticScore
-        self.routeKind = routeKind
-        self.semanticBasis = semanticBasis
-        self.personalScore = personalScore
-        self.loudnessLufs = loudnessLufs
-        self.loudnessPeakDbtp = loudnessPeakDbtp
-        self.resolutionCandidates = resolutionCandidates
-        self.playable = playable
-        self.queueId = queueId
-        self.ownerQueueId = ownerQueueId
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case itemId = "item_id"
-        case id
-        case trackId = "track_id"
-        case youtubeId = "youtube_id"
-        case discoveryYoutubeId = "discovery_youtube_id"
-        case playbackSourceKind = "playback_source_kind"
-        case canonicalIdentity = "canonical_identity"
-        case title
-        case artist
-        case artistIsChannel = "artist_is_channel"
-        case artistMetadataExplicit = "artist_metadata_explicit"
-        case artists
-        case deezerArtistId = "deezer_artist_id"
-        case deezerAlbumId = "deezer_album_id"
-        case sourceTitle = "source_title"
-        case sourceArtist = "source_artist"
-        case album
-        case duration
-        case cover
-        case source
-        case sourcePool = "source_pool"
-        case reason
-        case reasonCode = "reason_code"
-        case recommendationIdentity = "recommendation_identity"
-        case recommendationSource = "recommendation_source"
-        case score
-        case externalIds = "external_ids"
-        case transition
-        case analysis
-        case requestId = "request_id"
-        case kind
-        case label
-        case sourceSetId = "source_set_id"
-        case sourceSetLabel = "source_set_label"
-        case lineage
-        case sourceWeight = "source_weight"
-        case semanticScore = "semantic_score"
-        case routeKind = "route_kind"
-        case semanticBasis = "semantic_basis"
-        case personalScore = "personal_score"
-        case loudnessLufs = "loudness_lufs"
-        case loudnessPeakDbtp = "loudness_peak_dbtp"
-        case resolutionCandidates = "resolution_candidates"
-        case playable
-        case queueId = "queue_id"
-        case ownerQueueId = "owner_queue_id"
-    }
-
-    public enum Source: Codable, Equatable, Hashable, Sendable {
-        case library
-        case preview
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "library": self = .library
-            case "preview": self = .preview
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .library: "library"
-            case .preview: "preview"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-
-    public enum SourcePool: Codable, Equatable, Hashable, Sendable {
-        case local
-        case related
-        case discovery
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "local": self = .local
-            case "related": self = .related
-            case "discovery": self = .discovery
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .local: "local"
-            case .related: "related"
-            case .discovery: "discovery"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-
-    /// On a dj-plan item placed for an explicit request: what was requested.
-    public enum Kind: Codable, Equatable, Hashable, Sendable {
-        case track
-        case artist
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "track": self = .track
-            case "artist": self = .artist
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .track: "track"
-            case .artist: "artist"
-            case let .unknown(value): value
-            }
-        }
-
-        public init(from decoder: Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
-    }
-}
-
-/// The whole route, re-seamed around the songs the listener pinned.
-///
-/// `items[i].transition` is always planned out of `items[i-1]`, and `items[0]`
-/// out of the seed — the same chain `dj-plan` guarantees. A non-null `queue_id`
-/// names an occurrence that already exists and should be kept rather than
-/// recreated.
-public struct DjRepairResponse: Codable, Equatable, Sendable {
-    public var v: Int
-    public var seedAnalysis: DjAnalysisPartial?
-    public var items: [DjRepairItem]
-    public var dropped: [String]
-    public var degraded: Bool
-
-    public init(v: Int, seedAnalysis: DjAnalysisPartial? = nil, items: [DjRepairItem], dropped: [String], degraded: Bool) {
-        self.v = v
-        self.seedAnalysis = seedAnalysis
-        self.items = items
-        self.dropped = dropped
-        self.degraded = degraded
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case v
-        case seedAnalysis = "seed_analysis"
-        case items
-        case dropped
-        case degraded
-    }
-}
-
-public struct DjTransitionResponse: Codable, Equatable, Sendable {
-    public var transition: DjTransitionPlan
-    public var measured: Bool
-    public var analysis: Analysis
-
-    public init(transition: DjTransitionPlan, measured: Bool, analysis: Analysis) {
-        self.transition = transition
-        self.measured = measured
-        self.analysis = analysis
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case transition
-        case measured
-        case analysis
-    }
-
-    public struct Analysis: Codable, Equatable, Sendable {
-        public var from: DjAnalysis
-        public var to: DjAnalysis
-
-        public init(from: DjAnalysis, to: DjAnalysis) {
-            self.from = from
-            self.to = to
-        }
-
-        enum CodingKeys: String, CodingKey {
-            case from
-            case to
-        }
-    }
-}
-
-/// What became of one explicit request the dj-plan body carried.
-public struct DjRequestStatus: Codable, Equatable, Sendable {
-    public var id: String
-    public var kind: String
-    public var label: String
-    public var status: Status
-    public var trackIdentity: String?
-    public var etaTracks: Double?
-    public var scheduledPosition: Double?
-    public var failureCode: String?
-    public var maxPosition: Double?
-    public var preferredPosition: Double?
-
-    public init(id: String, kind: String, label: String, status: Status, trackIdentity: String? = nil, etaTracks: Double? = nil, scheduledPosition: Double? = nil, failureCode: String? = nil, maxPosition: Double? = nil, preferredPosition: Double? = nil) {
-        self.id = id
-        self.kind = kind
-        self.label = label
-        self.status = status
-        self.trackIdentity = trackIdentity
-        self.etaTracks = etaTracks
-        self.scheduledPosition = scheduledPosition
-        self.failureCode = failureCode
-        self.maxPosition = maxPosition
-        self.preferredPosition = preferredPosition
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case kind
-        case label
-        case status
-        case trackIdentity = "track_identity"
-        case etaTracks = "eta_tracks"
-        case scheduledPosition = "scheduled_position"
-        case failureCode = "failure_code"
-        case maxPosition = "max_position"
-        case preferredPosition = "preferred_position"
-    }
-
-    public enum Status: Codable, Equatable, Hashable, Sendable {
-        case planned
-        case failed
-        /// A value a newer engine sent that this build does not know.
-        case unknown(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "planned": self = .planned
-            case "failed": self = .failed
-            default: self = .unknown(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .planned: "planned"
-            case .failed: "failed"
             case let .unknown(value): value
             }
         }

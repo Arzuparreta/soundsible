@@ -18,20 +18,6 @@ func contractExample(_ name: String) throws -> Data {
 /// The examples the engine's tests hold to the schema decode into the generated
 /// types: the Swift side of the same contract.
 final class ContractDecodingTests: XCTestCase {
-    func testThePlanExampleDecodes() throws {
-        let response = try JSONDecoder().decode(DjPlanResponse.self, from: contractExample("dj-plan.json"))
-        guard case let .djRouteResponse(route) = response else {
-            return XCTFail("The v6 plan example is a route response")
-        }
-        XCTAssertFalse(route.items.isEmpty)
-    }
-
-    func testThePlacementRepairAndTransitionExamplesDecode() throws {
-        _ = try JSONDecoder().decode(DjPlacementResponse.self, from: contractExample("dj-place.json"))
-        _ = try JSONDecoder().decode(DjRepairResponse.self, from: contractExample("dj-repair.json"))
-        _ = try JSONDecoder().decode(DjTransitionResponse.self, from: contractExample("dj-transition.json"))
-    }
-
     func testTheSessionExampleDecodes() throws {
         let session = try JSONDecoder().decode(SessionResponse.self, from: contractExample("session.json"))
         XCTAssertEqual(session.contract.verdict, .ok)

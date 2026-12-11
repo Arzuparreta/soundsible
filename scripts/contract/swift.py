@@ -347,10 +347,13 @@ class _Emitter:
                 + "".join("\n" + declaration for declaration in nested))
 
 
-def render(owner: Schema, partials: set[tuple[str, str]]) -> str:
+def render(owner: Schema, partials: set[tuple[str, str]],
+           definitions: tuple[str, ...] | None = None) -> str:
     emitter = _Emitter(owner)
     out = [HEADER.format(path=owner.relative_path)]
-    for name, schema in owner.defs.items():
+    names = owner.defs if definitions is None else definitions
+    for name in names:
+        schema = owner.defs[name]
         out.append("\n" + emitter.declaration(name, schema))
         if (owner.namespace, name) in partials:
             doc = f"`{name}` with every property optional, where the contract allows part of one."

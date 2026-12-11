@@ -39,6 +39,17 @@ TARGETS = {
 }
 
 
+SWIFT_DEFINITIONS = {
+    # Commands return a listening plan for Radio. Its wire types are shared
+    # with DJ, including the optional analysis and transition fields.
+    "dj": (
+        "DjAnalysis", "DjMetricCoverage", "DjRouteKind", "DjTransitionPlan",
+        "ListeningPlanIntent", "ListeningPlanItem", "ListeningPlanProfile", "ListeningPlanResponse",
+    ),
+    "events": ("DeviceCommand", "PlaybackRegistration"),
+}
+
+
 def outputs(contracts: Registry | None = None) -> dict[Path, str]:
     """Every generated file, with the text it should hold."""
     contracts = contracts or Registry()
@@ -51,7 +62,9 @@ def outputs(contracts: Registry | None = None) -> dict[Path, str]:
             files[TYPESCRIPT_DIR / f"{typescript.module_name(namespace)}.ts"] = typescript.render(owner)
         if "swift" in languages:
             swift_any = True
-            files[SWIFT_DIR / f"{swift.pascal(namespace)}Contract.swift"] = swift.render(owner, partials)
+            files[SWIFT_DIR / f"{swift.pascal(namespace)}Contract.swift"] = swift.render(
+                owner, partials, SWIFT_DEFINITIONS.get(namespace),
+            )
         if "kotlin" in languages:
             files[KOTLIN_DIR / f"{swift.pascal(namespace)}Contract.kt"] = kotlin.render(owner)
             files[KOTLIN_DIR / "WireJSON.kt"] = kotlin.SUPPORT
