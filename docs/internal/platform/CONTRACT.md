@@ -76,7 +76,7 @@ client reads it when it connects.
 A capability is a named feature; the vocabulary is the enum
 `session.Capability`. Each component declares what it offers in its
 `ComponentSpec.capabilities`: the base `remote`, `downloads`, `offline`;
-Soundsible `search`, `discover`, `radio`, `autoplay`, `dj`, `podcasts`, `live`,
+Soundsible `search`, `discover`, `discovery_pages`, `radio`, `autoplay`, `dj`, `podcasts`, `live`,
 `lyrics`, `playlist_editing`; Classic `classic`. The handshake lists those of the enabled
 components that the caller's scopes allow (`shared/capabilities.py`: `remote`
 needs `playback:control`, `downloads` needs `download:add`, `playlist_editing`
@@ -84,6 +84,9 @@ needs `library:write`, and the other capabilities need `library:read`). A client
 implements, and ignores names it does not know. A test fails when a declared
 capability is missing from the schema or a word in the schema is declared by
 nobody; adding one is an additive change.
+
+`discovery_pages` advertises the versioned Discover and New Releases Pages.
+`discover` also appears on stations that serve Discover through the v0 feed.
 
 ## The route catalog
 
@@ -241,6 +244,8 @@ are native.
 | --- | --- |
 | `GET /api/v1/pages/home` | `home`: the songs added last, the playlists, the shows followed |
 | `GET /api/v1/pages/search?q=` | `search`: the catalog search's top result and sections; under two characters, no sections |
+| `GET /api/v1/pages/discover` | `discover`: the account's zero-query music recommendations and Release Radar |
+| `GET /api/v1/pages/new_releases` | `new_releases`: releases from the listener's Taste Profile, loaded independently of Home |
 | `GET /api/v1/pages/<ref>` | the page about a Ref: `catalog_artist`, `catalog_album`, `show` (`?cursor=` for the next part of a long feed) |
 | `GET /api/v1/pages/catalog_artist`, `catalog_album`, `show` | compatibility reads for links that already carry a name, provider ID, feed URL or subscription ID |
 
@@ -253,7 +258,8 @@ A Page is a title, an optional header and Sections of Cards:
 - **Card**: a Ref, a title and subtitle (data, such as a song and its
   artist), `artwork` and `playable.media` as media paths, a `date` for the
   client to format, an `index` (a track number), `badges`, and the `actions`
-  that apply to its Ref. Collection playables include `item_id` for locating an
+  that apply to its Ref. A recommendation may carry a `note` Message describing
+  why it was included. Collection playables include `item_id` for locating an
   existing local copy. Catalog details preserve source attribution and evidence
   used by the existing search and acquisition controls.
 - **Messages, not text.** A section's `title` and `note` are Messages:
@@ -266,6 +272,13 @@ A Page is a title, an optional header and Sections of Cards:
   and gesture, and draws only the ones it implements.
 - **Partial.** `partial: true` says a source did not answer and the page shows
   what the others gave.
+
+Discover and New Releases use the same station services as the v0 feeds.
+`refresh=1` requests revalidation. A response with `revalidating: true` can
+still contain usable shelves. Clients can reread without `refresh=1` for the
+result of that build. A recommendation's optional `feedback_ref` and
+`feedback_artist_ref` identify targets for feedback independently of the
+Card's browse or playback Ref.
 
 Which Ref a card carries: a song the account holds is its collection item
 (`item`); a song the catalog lists is a `catalog_track`, either a
@@ -354,6 +367,9 @@ Idempotency-Key: 6f1c0e3a-…
 | `update_playlist` | `playlist` | rename with `name`, reorder or remove occurrences with `track_ids`, or apply both in one edit | `library:write` |
 | `delete_playlist` | `playlist` | delete the playlist | `library:write` |
 | `plan` | `item`, `catalog_track` | the songs that continue from the Ref (`intent`: `radio`, the default, or `autoplay`; `exclude`: up to 200 Refs already queued or played; `limit`: 1 to 24) | `library:read` |
+| `not_interested` | `discovery_song` | record negative feedback for the song | `library:write` |
+| `less_from_artist` | `discovery_artist` | record negative feedback for the artist | `library:write` |
+| `undo_discovery_feedback` | `discovery_feedback_undo` | undo the feedback identified by the command's `undo_ref` | `library:write` |
 
 The answer is `commands.CommandResult`: the verb and Ref, a `status`
 (`done`, `unchanged` when it already was so, `queued` for work that runs in
@@ -368,6 +384,11 @@ status; `code` is one of `invalid_command`, `unknown_command`, `unknown_ref`,
 `idempotency_key_reused`, `command_in_progress`, `recording_not_found`,
 `no_audio_source`, `download_rejected`, `download_failed`, `feed_unavailable`,
 `plan_failed`, `playlist_conflict`.
+
+When discovery feedback is recorded, the result gives an opaque `undo_ref`.
+Send it as the Ref of `undo_discovery_feedback` on the same account. Feedback
+returns `unchanged` when learning is disabled. The v0 routes and Commands
+share the same account feedback store and invalidation.
 
 Playlist updates and deletes carry the exact ordered membership in
 `expected_track_ids`. Read `item_ids` when Sync supplies it and otherwise

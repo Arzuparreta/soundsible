@@ -10,6 +10,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
     case offline
     case search
     case discover
+    case discoveryPages
     case radio
     case autoplay
     case dj
@@ -28,6 +29,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case "offline": self = .offline
         case "search": self = .search
         case "discover": self = .discover
+        case "discovery_pages": self = .discoveryPages
         case "radio": self = .radio
         case "autoplay": self = .autoplay
         case "dj": self = .dj
@@ -47,6 +49,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case .offline: "offline"
         case .search: "search"
         case .discover: "discover"
+        case .discoveryPages: "discovery_pages"
         case .radio: "radio"
         case .autoplay: "autoplay"
         case .dj: "dj"

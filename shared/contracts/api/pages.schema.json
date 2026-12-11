@@ -1,6 +1,6 @@
 {
   "title": "Pages",
-  "description": "What the pages channel answers: GET /api/v1/pages/home, /api/v1/pages/search?q= and /api/v1/pages/<ref>. A Page is a content screen composed by the engine; every client draws it with its own components. Within a major, new page kinds, section layouts, badges and actions may appear: a client draws what it knows and skips the rest.",
+  "description": "What the pages channel answers: GET /api/v1/pages/home, /api/v1/pages/discover, /api/v1/pages/new_releases, /api/v1/pages/search?q= and /api/v1/pages/<ref>. A Page is a content screen composed by the engine; every client draws it with its own components. Within a major, new page kinds, section layouts, badges and actions may appear: a client draws what it knows and skips the rest.",
   "$defs": {
     "Ref": {
       "type": "string",
@@ -40,6 +40,8 @@
     "PageKind": {
       "enum": [
         "home",
+        "discover",
+        "new_releases",
         "search",
         "catalog_artist",
         "catalog_album",
@@ -75,9 +77,11 @@
         "add_to_playlist",
         "subscribe",
         "unsubscribe",
-        "share"
+        "share",
+        "not_interested",
+        "less_from_artist"
       ],
-      "description": "A verb that applies to the card's Ref. The engine says which apply; the client owns the label, icon and gesture."
+      "description": "A verb that applies to a card. Feedback actions use their corresponding feedback Ref. The engine says which apply; the client owns the label, icon and gesture."
     },
     "Badge": {
       "enum": [
@@ -195,6 +199,18 @@
           "type": "array",
           "items": {"type": "string"},
           "description": "Bookmark identities in the same form as Sync saved entity keys."
+        },
+        "note": {
+          "$ref": "#/$defs/Message",
+          "description": "Additional context for the card, such as a recommendation reason."
+        },
+        "feedback_ref": {
+          "$ref": "#/$defs/Ref",
+          "description": "Target for not_interested."
+        },
+        "feedback_artist_ref": {
+          "$ref": "#/$defs/Ref",
+          "description": "Target for less_from_artist."
         },
         "episode": {
           "$ref": "#/$defs/EpisodeDetails"
@@ -365,6 +381,14 @@
         "partial": {
           "type": "boolean",
           "description": "A source did not answer; the page shows what the others gave."
+        },
+        "revalidating": {
+          "type": "boolean",
+          "description": "The station is refreshing this page's content in the background."
+        },
+        "notice": {
+          "$ref": "#/$defs/Message",
+          "description": "A message about the current page state."
         },
         "generated_at": {
           "type": "integer"

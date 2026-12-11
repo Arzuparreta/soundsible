@@ -10,6 +10,18 @@ struct ContentPageScreen: View {
         case entity(Ref, title: String)
     }
 
+    private struct DiscoveryLoadID: Equatable {
+        let context: DiscoveryPageState.Context?
+        let refresh: UUID?
+    }
+
+    private struct DiscoveryShelf: Hashable {
+        let id: String
+        let title: String
+    }
+
+    private let shelfPreviewCount = 5
+
     let destination: Destination
 
     @Environment(AppModel.self) private var model
@@ -17,6 +29,7 @@ struct ContentPageScreen: View {
     @Environment(OfflineStore.self) private var offline
     @State private var query = ""
     @State private var page: Page?
+    @State private var loadedSearchTerm: String?
     @State private var failure: String?
     @State private var actionFailure: String?
     @State private var loading = false
@@ -24,6 +37,10 @@ struct ContentPageScreen: View {
     @State private var requestID = UUID()
     @State private var collectionControls = CollectionControls()
     @State private var pendingCommands: Set<Ref> = []
+    @State private var discovery = DiscoveryPageState()
+    @State private var expandedShelf: DiscoveryShelf?
+    @State private var refreshTicket: UUID?
+    @State private var consumedRefresh: UUID?
 
     var body: some View {
         Group {
@@ -35,10 +52,47 @@ struct ContentPageScreen: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: searchTerm) { await load(debounced: destination == .search) }
+        .toolbar {
+            if showsDiscover {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        refreshTicket = UUID()
+                    } label: {
+                        Label(discoveryText("searchHome.refresh"), systemImage: "arrow.clockwise")
+                    }
+                    .disabled(discovery.loading)
+                }
+            }
+        }
+        .navigationDestination(item: $expandedShelf) { shelf in
+            expandedDiscoveryShelf(shelf)
+        }
+        .task(id: searchTerm) {
+            if destination != .search || page == nil || loadedSearchTerm != searchTerm {
+                await load(debounced: destination == .search)
+            }
+        }
+        .task(id: DiscoveryLoadID(context: discoveryContext, refresh: refreshTicket)) {
+            guard let context = discoveryContext else { return }
+            let refresh = refreshTicket != consumedRefresh
+            consumedRefresh = refreshTicket
+            if refresh || discovery.context != context || discovery.page == nil
+                || discovery.page?.revalidating == true {
+                await loadDiscovery(refresh: refresh)
+            }
+        }
         .refreshable {
-            await load()
+            if showsDiscover {
+                await loadDiscovery(refresh: true)
+            } else {
+                async let primary: Void = load()
+                async let releases: Void = loadDiscovery(refresh: true)
+                _ = await (primary, releases)
+            }
             await model.refreshCollection()
+        }
+        .safeAreaInset(edge: .bottom) {
+            if showsDiscover { feedbackUndo }
         }
         .collectionPresentation(collectionControls)
         .alert("Could not complete the action", isPresented: Binding(
@@ -52,54 +106,165 @@ struct ContentPageScreen: View {
     }
 
     private var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var showsDiscover: Bool {
+        destination == .search && searchTerm.isEmpty && model.capabilities.contains(.discoveryPages)
+    }
+
+    private var discoveryContext: DiscoveryPageState.Context? {
+        guard model.capabilities.contains(.discoveryPages),
+              case let .paired(station) = model.phase else { return nil }
+        if showsDiscover {
+            return .init(surface: .discover, owner: model.cacheOwner(for: station))
+        }
+        if destination == .home {
+            return .init(surface: .newReleases, owner: model.cacheOwner(for: station))
+        }
+        return nil
+    }
+
+    private var discoveryPage: Page? {
+        guard let context = discoveryContext, discovery.context == context else { return nil }
+        return discovery.visiblePage
+    }
 
     private var title: String {
         switch destination {
         case .home: StationMessages.shell("nav.home")
-        case .search: "Search"
+        case .search: showsDiscover ? StationMessages.shell("nav.search") : "Search"
         case let .entity(_, fallback): page?.title ?? fallback
         }
     }
 
     private var results: some View {
         ScrollView {
-            if let page, page.sections.contains(where: { !$0.cards.isEmpty }) || page.header != nil {
-                PageView(page: page, message: StationMessages.text) { path in
-                    MediaArtwork(path: path)
-                } content: { section, index, large in
-                    card(section, index: index, large: large)
-                } headerActions: { header in
-                    if let ref = page.ref {
-                        commandButtons(header.actions, ref: ref, title: header.title, keys: header.collectionKeys ?? [])
-                    }
+            if showsDiscover {
+                discoveryResults
+            } else {
+                primaryResults
+                if destination == .home, discoveryContext != nil {
+                    discoveryResults
                 }
-                if page.partial {
-                    Label("Some results are unavailable", systemImage: "exclamationmark.circle")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                if page.cursor != nil {
-                    Button("Load more") { Task { await loadNextPage() } }
-                        .disabled(nextPageLoading)
-                        .padding()
-                }
-            } else if loading {
-                ProgressView().padding()
-            } else if let failure {
-                ContentUnavailableView(
-                    StationMessages.shell("common.loadFailed"), systemImage: "wifi.exclamationmark",
-                    description: Text(failure)
-                )
-                Button(StationMessages.shell("common.retry")) { Task { await load() } }
-            } else if destination == .search, searchTerm.count >= 2 {
-                ContentUnavailableView.search(text: searchTerm)
             }
         }
         .padding(.top, 12)
     }
 
     @ViewBuilder
-    private func card(_ section: PageSection, index: Int, large: Bool) -> some View {
+    private var primaryResults: some View {
+        if let page, destination != .search || loadedSearchTerm == searchTerm,
+           page.sections.contains(where: { !$0.cards.isEmpty }) || page.header != nil {
+            renderPage(page)
+            if page.partial {
+                Label("Some results are unavailable", systemImage: "exclamationmark.circle")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if page.cursor != nil {
+                Button("Load more") { Task { await loadNextPage() } }
+                    .disabled(nextPageLoading)
+                    .padding()
+            }
+        } else if loading {
+            ProgressView().padding()
+        } else if let failure {
+            ContentUnavailableView(
+                StationMessages.shell("common.loadFailed"), systemImage: "wifi.exclamationmark",
+                description: Text(failure)
+            )
+            Button(StationMessages.shell("common.retry")) { Task { await load() } }
+        } else if destination == .search, searchTerm.count >= 2, loadedSearchTerm == searchTerm {
+            ContentUnavailableView.search(text: searchTerm)
+        }
+    }
+
+    @ViewBuilder
+    private var discoveryResults: some View {
+        if let page = discoveryPage {
+            let expandable = Set(page.sections.filter { $0.cards.count > shelfPreviewCount }.map(\.id))
+            renderPage(preview(of: page), expandable: expandable)
+            if let notice = page.notice.map(StationMessages.text), !notice.isEmpty {
+                Text(notice).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+            } else if showsDiscover, !page.partial, !discovery.loading, page.sections.allSatisfy({ $0.cards.isEmpty }),
+                      discovery.failure == nil {
+                ContentUnavailableView(discoveryText("searchHome.empty"), systemImage: "sparkles")
+            }
+            if page.partial, discovery.failure == nil {
+                discoveryRetry(discoveryText("searchHome.error"))
+            }
+        }
+        if discovery.loading, showsDiscover {
+            ProgressView(discoveryText("searchHome.preparing")).padding()
+        } else if discoveryContext == discovery.context, let failure = discovery.failure {
+            discoveryRetry(failure)
+        }
+    }
+
+    private func discoveryRetry(_ message: String) -> some View {
+        VStack(spacing: 8) {
+            Text(message).font(.footnote).foregroundStyle(.secondary)
+            Button(StationMessages.shell("common.retry")) { refreshTicket = UUID() }
+                .disabled(discovery.loading)
+        }
+        .padding()
+    }
+
+    @ViewBuilder
+    private func expandedDiscoveryShelf(_ shelf: DiscoveryShelf) -> some View {
+        let section = discoveryPage?.sections.first(where: { $0.id == shelf.id })
+        ScrollView {
+            if let page = discoveryPage, let section, !section.cards.isEmpty {
+                renderPage(expansion(of: section, in: page))
+            } else {
+                ContentUnavailableView(discoveryText("searchHome.sectionEmpty"), systemImage: "music.note.list")
+            }
+        }
+        .padding(.top, 12)
+        .navigationTitle(shelf.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) { feedbackUndo }
+        .collectionPresentation(collectionControls)
+    }
+
+    private func preview(of page: Page) -> Page {
+        var preview = page
+        for index in preview.sections.indices {
+            preview.sections[index].cards = Array(page.sections[index].cards.prefix(shelfPreviewCount))
+        }
+        return preview
+    }
+
+    private func expansion(of section: PageSection, in page: Page) -> Page {
+        var expansion = page
+        var section = section
+        section.title = nil
+        if section.layout == .rail { section.layout = .grid }
+        expansion.sections = [section]
+        return expansion
+    }
+
+    private func renderPage(_ page: Page, expandable: Set<String> = []) -> some View {
+        PageView(page: page, message: StationMessages.text, sectionAction: { section in
+            guard expandable.contains(section.id) else { return nil }
+            let title = section.title.map(StationMessages.text) ?? ""
+            let seeAll = StationMessages.shell("searchHome.seeAll")
+            return AnyView(Button(seeAll) {
+                expandedShelf = DiscoveryShelf(id: section.id, title: title)
+            }
+            .font(.subheadline)
+            .accessibilityLabel("\(seeAll) \(title)"))
+        }) { path in
+            MediaArtwork(path: path)
+        } content: { section, index, large in
+            card(section, index: index, large: large, page: page)
+        } headerActions: { header in
+            if let ref = page.ref {
+                commandButtons(header.actions, ref: ref, title: header.title, keys: header.collectionKeys ?? [])
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func card(_ section: PageSection, index: Int, large: Bool, page: Page) -> some View {
         let value = section.cards[index]
         if value.actions.contains(.open) {
             if value.ref.hasPrefix("playlist:") {
@@ -120,9 +285,9 @@ struct ContentPageScreen: View {
             Button {
                 Task {
                     do {
-                        if ([.catalogAlbum, .album, .artist].contains(page?.kind) && section.id == "tracks")
-                            || (page?.kind == .show && section.id == "episodes") {
-                            try await player.play(cards: section.cards, startingAt: index, title: page?.title)
+                        if ([.catalogAlbum, .album, .artist].contains(page.kind) && section.id == "tracks")
+                            || (page.kind == .show && section.id == "episodes") {
+                            try await player.play(cards: section.cards, startingAt: index, title: page.title)
                         } else {
                             try await player.playCollection([item], startingAt: 0)
                         }
@@ -154,7 +319,12 @@ struct ContentPageScreen: View {
     @ViewBuilder
     private func cardLabel(_ card: Card, large: Bool, round: Bool) -> some View {
         if large {
-            MediaCard(title: card.title, subtitle: card.subtitle, round: round) {
+            MediaCard(
+                title: card.title, subtitle: card.subtitle, round: round,
+                note: card.note.map(StationMessages.text),
+                detail: releaseDetail(card),
+                badge: card.badges?.contains(.new) == true ? discoveryText("searchHome.badgeNew") : nil
+            ) {
                 MediaArtwork(path: card.artwork)
             }
         } else {
@@ -166,11 +336,102 @@ struct ContentPageScreen: View {
         }
     }
 
+    private func releaseDetail(_ card: Card) -> String? {
+        guard let value = card.date, value.count == 10,
+              let date = try? Date.ISO8601FormatStyle().year().month().day().parse(value) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        var style = Date.FormatStyle(calendar: calendar, timeZone: .gmt).month(.abbreviated).day()
+        if !calendar.isDate(date, equalTo: .now, toGranularity: .year) { style = style.year() }
+        let recordType: String? = switch card.catalog?.recordType {
+        case "single": StationMessages.shell("searchHome.recordTypeSingle")
+        case "ep": StationMessages.shell("searchHome.recordTypeEp")
+        default: nil
+        }
+        return [recordType, date.formatted(style)].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    @ViewBuilder
     private func cardCommands(_ card: Card) -> some View {
         commandButtons(
             card.actions, ref: card.ref, title: card.title,
             keys: card.collectionKeys ?? card.playable?.collectionKeys ?? []
         )
+        if showsDiscover, model.canWriteLibrary {
+            if card.actions.contains(.notInterested), let ref = card.feedbackRef {
+                feedbackButton("trackActions.notInterested", symbol: "hand.thumbsdown", verb: .notInterested, ref: ref)
+            }
+            if card.actions.contains(.lessFromArtist), let ref = card.feedbackArtistRef {
+                feedbackButton("trackActions.lessFromArtist", symbol: "person.crop.circle.badge.minus", verb: .lessFromArtist, ref: ref)
+            }
+        }
+    }
+
+    private func discoveryText(_ key: String) -> String {
+        StationMessages.text(Message(catalogue: "main", key: key, params: [:]))
+    }
+
+    private func feedbackButton(_ key: String, symbol: String, verb: CommandVerb, ref: Ref) -> some View {
+        Button {
+            Task { await sendFeedback(verb, ref: ref) }
+        } label: {
+            Label(discoveryText(key), systemImage: symbol)
+        }
+        .disabled(discovery.feedbackBusy)
+    }
+
+    @ViewBuilder
+    private var feedbackUndo: some View {
+        if showsDiscover, model.canWriteLibrary, discovery.context == discoveryContext,
+           discovery.failedCommand != nil || discovery.pendingUndo != nil {
+            HStack {
+                Text(discoveryText(discovery.failedCommand != nil ? "trackActions.feedbackFailed" : "trackActions.feedbackSaved"))
+                    .font(.footnote)
+                Spacer()
+                if let command = discovery.failedCommand {
+                    Button(StationMessages.shell("common.retry")) {
+                        Task { await sendFeedback(command.verb, ref: command.ref) }
+                    }
+                    .disabled(discovery.feedbackBusy)
+                    Button(StationMessages.shell("common.cancel"), systemImage: "xmark") {
+                        discovery.failedCommand = nil
+                    }
+                    .labelStyle(.iconOnly)
+                } else if let undo = discovery.pendingUndo {
+                    Button(StationMessages.shell("common.undo")) {
+                        Task { await sendFeedback(.undoDiscoveryFeedback, ref: undo) }
+                    }
+                    .disabled(discovery.feedbackBusy)
+                }
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            .background(.regularMaterial)
+        }
+    }
+
+    private func sendFeedback(_ verb: CommandVerb, ref: Ref) async {
+        guard showsDiscover, model.canWriteLibrary, let context = discoveryContext, discovery.context == context,
+              case let .paired(station) = model.phase else { return }
+        func isCurrent() -> Bool {
+            // Finishing while text search is active updates the same cached Discover visit.
+            model.phase == .paired(station) && model.capabilities.contains(.discoveryPages)
+                && model.canWriteLibrary && discovery.context == context
+        }
+        let command = DiscoveryPageState.Command(verb: verb, ref: ref)
+        do {
+            try await discovery.send(command, client: model.client, station: station, isCurrent: isCurrent)
+        } catch {
+            guard !Task.isCancelled, isCurrent() else { return }
+            discovery.failedCommand = command
+        }
+    }
+
+    private func loadDiscovery(refresh: Bool) async {
+        guard let context = discoveryContext, case let .paired(station) = model.phase else { return }
+        await discovery.load(context, client: model.client, station: station, refresh: refresh) {
+            discoveryContext == context
+        }
     }
 
     @ViewBuilder
@@ -217,8 +478,9 @@ struct ContentPageScreen: View {
         let term = searchTerm
         let currentRequest = UUID()
         requestID = currentRequest
-        if destination == .search {
+        if destination == .search, loadedSearchTerm != term {
             page = nil
+            loadedSearchTerm = nil
         }
         failure = nil
         guard destination != .search || term.count >= 2 else {
@@ -240,6 +502,7 @@ struct ContentPageScreen: View {
             }
             guard !Task.isCancelled, requestID == currentRequest, term == searchTerm else { return }
             page = response
+            if destination == .search { loadedSearchTerm = term }
         } catch {
             guard !Task.isCancelled, requestID == currentRequest, term == searchTerm else { return }
             failure = error.localizedDescription

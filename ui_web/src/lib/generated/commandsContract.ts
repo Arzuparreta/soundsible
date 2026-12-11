@@ -4,8 +4,8 @@
 import type { ListeningPlanResponse } from './djContract';
 import type { Ref } from './pagesContract';
 
-/** The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. */
-export type CommandVerb = "save" | "unsave" | "favourite" | "unfavourite" | "download" | "subscribe" | "unsubscribe" | "add_to_playlist" | "plan" | "create_playlist" | "update_playlist" | "delete_playlist";
+/** The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref. */
+export type CommandVerb = "save" | "unsave" | "favourite" | "unfavourite" | "download" | "subscribe" | "unsubscribe" | "add_to_playlist" | "plan" | "create_playlist" | "update_playlist" | "delete_playlist" | "not_interested" | "less_from_artist" | "undo_discovery_feedback";
 
 export type PlanIntent = "radio" | "autoplay";
 
@@ -36,6 +36,8 @@ export interface CommandResult {
   status: CommandStatus;
   /** The collection item the command made or touched, when it differs from ref (a catalog song saved or added to a playlist, or the stable playlist Ref returned by create_playlist). */
   item?: Ref | null;
+  /** Undo target returned when a Discovery feedback command records a signal. */
+  undo_ref?: Ref;
   /** plan: the songs, each with its playable. */
   plan?: ListeningPlanResponse | null;
 }

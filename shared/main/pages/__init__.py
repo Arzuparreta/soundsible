@@ -11,9 +11,11 @@ from __future__ import annotations
 
 def register() -> None:
     from shared import pages
-    from shared.main.pages import catalog, home, library_entities, podcasts, search
+    from shared.main.pages import catalog, discovery, home, library_entities, podcasts, search
 
     pages.register_named("home", home.build)
+    pages.register_named("discover", discovery.discover)
+    pages.register_named("new_releases", discovery.new_releases)
     pages.register_named("search", search.build)
     pages.register_named("catalog_artist", catalog.named_artist)
     pages.register_named("catalog_album", catalog.named_album)

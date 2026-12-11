@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref.
+/// The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref.
 public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
     case save
     case unsave
@@ -17,6 +17,9 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
     case createPlaylist
     case updatePlaylist
     case deletePlaylist
+    case notInterested
+    case lessFromArtist
+    case undoDiscoveryFeedback
     /// A value a newer engine sent that this build does not know.
     case unknown(String)
 
@@ -34,6 +37,9 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
         case "create_playlist": self = .createPlaylist
         case "update_playlist": self = .updatePlaylist
         case "delete_playlist": self = .deletePlaylist
+        case "not_interested": self = .notInterested
+        case "less_from_artist": self = .lessFromArtist
+        case "undo_discovery_feedback": self = .undoDiscoveryFeedback
         default: self = .unknown(rawValue)
         }
     }
@@ -52,6 +58,9 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
         case .createPlaylist: "create_playlist"
         case .updatePlaylist: "update_playlist"
         case .deletePlaylist: "delete_playlist"
+        case .notInterested: "not_interested"
+        case .lessFromArtist: "less_from_artist"
+        case .undoDiscoveryFeedback: "undo_discovery_feedback"
         case let .unknown(value): value
         }
     }
@@ -183,14 +192,17 @@ public struct CommandResult: Codable, Equatable, Sendable {
     public var status: CommandStatus
     /// The collection item the command made or touched, when it differs from ref (a catalog song saved or added to a playlist, or the stable playlist Ref returned by create_playlist).
     public var item: Ref?
+    /// Undo target returned when a Discovery feedback command records a signal.
+    public var undoRef: Ref?
     /// plan: the songs, each with its playable.
     public var plan: ListeningPlanResponse?
 
-    public init(verb: CommandVerb, ref: Ref, status: CommandStatus, item: Ref? = nil, plan: ListeningPlanResponse? = nil) {
+    public init(verb: CommandVerb, ref: Ref, status: CommandStatus, item: Ref? = nil, undoRef: Ref? = nil, plan: ListeningPlanResponse? = nil) {
         self.verb = verb
         self.ref = ref
         self.status = status
         self.item = item
+        self.undoRef = undoRef
         self.plan = plan
     }
 
@@ -199,6 +211,7 @@ public struct CommandResult: Codable, Equatable, Sendable {
         case ref
         case status
         case item
+        case undoRef = "undo_ref"
         case plan
     }
 }

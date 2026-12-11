@@ -19,6 +19,7 @@ from flask import Response, jsonify, request
 from shared.main.podcasts.regions import valid_podcast_country
 from shared.identity.hardening import rate_limit
 from shared.providers import deezer
+from shared.main.listening.discovery_feedback import record_feedback, undo_feedback
 from shared.main.listening.discovery_intelligence import (
     POSITIVE_LISTENING_EVENTS,
     artist_identity,
@@ -26,11 +27,8 @@ from shared.main.listening.discovery_intelligence import (
     emit_discovery_event,
     load_discovery_settings,
     load_recently_saved_tracks,
-    record_less_from_artist,
-    record_not_interested,
     reset_discovery_profile,
     save_discovery_settings,
-    undo_discovery_feedback,
 )
 
 from .discovery_bp import discovery_bp
@@ -128,14 +126,9 @@ def discovery_feedback_post():
     if feedback not in ("not_interested", "less_from_artist"):
         return jsonify({"error": "Unsupported feedback"}), 400
     item = data.get("item") if isinstance(data.get("item"), dict) else {}
-    if feedback == "less_from_artist":
-        if not artist_identity(item)[0]:
-            return jsonify({"error": "artist is required"}), 400
-        event_id = record_less_from_artist(item)
-    else:
-        event_id = record_not_interested(item)
-    if event_id:
-        _invalidate_personalized_cache()
+    if feedback == "less_from_artist" and not artist_identity(item)[0]:
+        return jsonify({"error": "artist is required"}), 400
+    event_id = record_feedback(feedback, item)
     return jsonify({
         "status": "recorded" if event_id else "disabled",
         "recorded": bool(event_id),
@@ -146,9 +139,7 @@ def discovery_feedback_post():
 @discovery_bp.route("/api/discovery/feedback/<event_id>", methods=["DELETE"])
 @rate_limit("discovery_feedback_undo", limit=120, window_sec=60)
 def discovery_feedback_undo(event_id: str):
-    undone = undo_discovery_feedback(event_id)
-    if undone:
-        _invalidate_personalized_cache()
+    undone = undo_feedback(event_id)
     return jsonify({"status": "undone" if undone else "not_found", "undone": undone}), (200 if undone else 404)
 
 

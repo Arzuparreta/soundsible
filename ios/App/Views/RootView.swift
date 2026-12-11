@@ -77,7 +77,8 @@ struct RootView: View {
                 }
             }
             if model.capabilities.contains(.search) {
-                Tab("Search", systemImage: "magnifyingglass", value: .search) {
+                Tab(model.capabilities.contains(.discoveryPages) ? StationMessages.shell("nav.search") : "Search",
+                    systemImage: "magnifyingglass", value: .search) {
                     contentTab(.search)
                 }
             }

@@ -1,8 +1,7 @@
 """The pages channel of contract v1: content screens the engine composes (`pages.Page`).
 
-`GET /api/v1/pages/home`, `GET /api/v1/pages/search?q=` and
-`GET /api/v1/pages/<ref>` for a page about one thing (a catalog artist or
-album, a podcast show). This module only translates HTTP: which builders
+Named routes serve Home, Discover, New Releases and Search.
+`GET /api/v1/pages/<ref>` serves a page about a single entity. This module only translates HTTP: which builders
 exist is decided by the installed products (`shared.pages`).
 """
 
@@ -34,6 +33,20 @@ def _answer(build):
 @rate_limit("pages_home", limit=120, window_sec=60)
 def home():
     return _answer(lambda: pages.build_named("home", request.args))
+
+
+@pages_bp.route("/api/v1/pages/discover", methods=["GET"])
+@require_library_read
+@rate_limit("pages_discover", limit=120, window_sec=60)
+def discover():
+    return _answer(lambda: pages.build_named("discover", request.args))
+
+
+@pages_bp.route("/api/v1/pages/new_releases", methods=["GET"])
+@require_library_read
+@rate_limit("pages_new_releases", limit=120, window_sec=60)
+def new_releases():
+    return _answer(lambda: pages.build_named("new_releases", request.args))
 
 
 @pages_bp.route("/api/v1/pages/search", methods=["GET"])
