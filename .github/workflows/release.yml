@@ -119,8 +119,49 @@ jobs:
           path: apps.json
           if-no-files-found: error
 
+  residential_relay:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.11"
+      - name: Build standalone relay
+        run: |
+          python scripts/build_relay_package.py --out dist/soundsible-relay-linux.pyz
+          test "$(python -I dist/soundsible-relay-linux.pyz --version)" = "$GITHUB_REF_NAME"
+      - name: Attest the stable release package
+        id: relay_attestation
+        if: ${{ !contains(github.ref_name, '-rc.') }}
+        uses: ./.github/actions/attest-with-retry
+        with:
+          subject-path: dist/soundsible-relay-linux.pyz
+      - name: Include and verify the attestation bundle
+        if: ${{ !contains(github.ref_name, '-rc.') }}
+        env:
+          BUNDLE: ${{ steps.relay_attestation.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" dist/soundsible-relay-linux.pyz.sigstore.jsonl
+          gh attestation verify dist/soundsible-relay-linux.pyz \
+            --bundle dist/soundsible-relay-linux.pyz.sigstore.jsonl \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+            --source-ref "$GITHUB_REF" --deny-self-hosted-runners
+      - uses: actions/upload-artifact@v7.0.2
+        if: ${{ !contains(github.ref_name, '-rc.') }}
+        with:
+          name: soundsible-residential-relay
+          path: dist/soundsible-relay-linux.pyz*
+          if-no-files-found: error
+
   publish:
-    needs: [installers, attest_installers, altstore_source, android]
+    needs: [installers, attest_installers, altstore_source, android, residential_relay]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -181,6 +222,11 @@ jobs:
             ```
             docker pull ${{ steps.image.outputs.name }}:${{ steps.image.outputs.tag }}
             ```
+
+            **Residential YouTube relay (Linux)** — stable releases include
+            a standalone relay and its provenance bundle. See
+            [VPS relay](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/VPS_RELAY.md)
+            for installation and automatic updates.
 
             **Windows desktop app (beta)** — one machine, no terminal: the
             installers attached below run a station on this PC and its player.

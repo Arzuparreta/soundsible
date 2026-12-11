@@ -1,0 +1,23 @@
+[Unit]
+Description=Soundsible managed residential YouTube relay
+Wants=network-online.target tailscaled.service
+After=network-online.target tailscaled.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/python3 -I /opt/soundsible-managed-relay/manager.pyz launch
+TimeoutStartSec=45s
+TimeoutStopSec=15s
+Restart=on-failure
+RestartSec=10s
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+UMask=0077
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target

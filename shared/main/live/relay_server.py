@@ -16,7 +16,7 @@ import socketserver
 import subprocess
 import threading
 import time
-from typing import Iterable
+from typing import Callable, Iterable
 from urllib.parse import urlsplit
 
 LOGGER = logging.getLogger("soundsible-relay")
@@ -277,7 +277,14 @@ class RelayTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
         super().__init__(address, handler)
 
 
-def serve(*, bind: str, port: int, stations: Iterable[str], wait_sec: float = 120.0) -> None:
+def serve(
+    *,
+    bind: str,
+    port: int,
+    stations: Iterable[str],
+    wait_sec: float = 120.0,
+    on_listening: Callable[[], None] | None = None,
+) -> None:
     bind_ip = wait_for_tailscale_ipv4(wait_sec) if bind == "auto" else bind
     if not is_tailscale_ipv4(bind_ip):
         raise ValueError("relay bind must be a Tailscale IPv4 address")
@@ -291,4 +298,6 @@ def serve(*, bind: str, port: int, stations: Iterable[str], wait_sec: float = 12
             port,
             ",".join(sorted(allowed)),
         )
+        if on_listening is not None:
+            on_listening()
         server.serve_forever(poll_interval=0.5)

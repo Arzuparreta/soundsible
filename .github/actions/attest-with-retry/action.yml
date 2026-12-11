@@ -14,6 +14,14 @@ inputs:
     description: Also publish the attestation to the image registry.
     default: 'false'
     required: false
+outputs:
+  bundle-path:
+    description: Path to the bundle produced by the successful attempt.
+    value: >-
+      ${{ (steps.attempt_1.outcome == 'success' && steps.attempt_1.outputs.bundle-path)
+      || (steps.attempt_2.outcome == 'success' && steps.attempt_2.outputs.bundle-path)
+      || (steps.attempt_3.outcome == 'success' && steps.attempt_3.outputs.bundle-path)
+      || steps.attempt_4.outputs.bundle-path }}
 runs:
   using: composite
   steps:

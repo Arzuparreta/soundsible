@@ -15,7 +15,7 @@ import statistics
 import subprocess
 import sys
 import time
-from urllib.request import urlopen
+from urllib.request import ProxyHandler, build_opener
 
 from shared.main.live.relay_server import is_tailscale_ipv4, serve, wait_for_tailscale_ipv4
 
@@ -29,6 +29,7 @@ DEFAULT_PROBES = (
     "fJ9rUzIMcZQ",
     "CevxZvSJLk8",
 )
+PROBE_BYTES = 256 * 1024
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -59,13 +60,18 @@ def _parser() -> argparse.ArgumentParser:
     verify.add_argument("--video-id", action="append", dest="video_ids")
     verify.add_argument("--json", action="store_true")
     verify.add_argument("--concurrency", type=int, default=4)
+
+    probe = sub.add_parser("probe", help="Check relay health and transfer fresh media from a Station")
+    probe.add_argument("--proxy", default=os.environ.get("SOUNDSIBLE_YT_PROXY"),
+                       required=not os.environ.get("SOUNDSIBLE_YT_PROXY"))
+    probe.add_argument("--video-id", action="append", dest="video_ids")
     return parser
 
 
 def _unit_text(*, repo_root: Path, user: str, stations: list[str], port: int) -> str:
     station_args = " ".join(f"--station {station}" for station in stations)
     command = (
-        f"/usr/bin/python3 -m shared.main.live.relay_cli serve {station_args} "
+        f"/usr/bin/python3 run.py --relay serve {station_args} "
         f"--bind auto --port {port} --wait-seconds 120"
     )
     return f"""[Unit]
@@ -152,7 +158,7 @@ def _install(args: argparse.Namespace) -> int:
         print("Relay port must be between 1024 and 65535.", file=sys.stderr)
         return 2
     user = args.user or os.getenv("SUDO_USER") or getpass.getuser()
-    repo_root = Path(__file__).resolve().parents[2]
+    repo_root = Path(__file__).resolve().parents[3]
     unit_text = _unit_text(repo_root=repo_root, user=user, stations=stations, port=args.port)
 
     # Everything below inspects the machine before we write to it: a relay that
@@ -240,25 +246,34 @@ def _resolve_probe(proxy: str, video_id: str) -> dict:
         }
 
 
-def _transfer_probe(proxy: str, probe: dict) -> dict:
+def _transfer_probe(proxy: str, probe: dict, *, require_range: bool = False) -> dict:
     import requests
 
     started = time.monotonic()
     received = 0
     try:
-        with requests.get(
-            probe["_stream_url"],
-            stream=True,
-            headers={"Range": "bytes=0-262143"},
-            proxies={"http": proxy, "https": proxy},
-            timeout=(5, 20),
-        ) as response:
-            headers_at = time.monotonic()
-            response.raise_for_status()
-            for chunk in response.iter_content(65536):
-                received += len(chunk)
-                if received >= 262144:
-                    break
+        with requests.Session() as session:
+            session.trust_env = False
+            with session.get(
+                probe["_stream_url"],
+                stream=True,
+                headers={"Range": f"bytes=0-{PROBE_BYTES - 1}"},
+                proxies={"http": proxy, "https": proxy},
+                timeout=(5, 20),
+            ) as response:
+                headers_at = time.monotonic()
+                response.raise_for_status()
+                if require_range and (
+                    response.status_code != 206
+                    or not response.headers.get("Content-Range", "").startswith(f"bytes 0-{PROBE_BYTES - 1}/")
+                ):
+                    raise ValueError("unexpected media Range response")
+                for chunk in response.iter_content(65536):
+                    received += len(chunk)
+                    if received >= PROBE_BYTES:
+                        break
+                if require_range and received != PROBE_BYTES:
+                    raise ValueError("incomplete media Range response")
         ended = time.monotonic()
         return {
             **probe,
@@ -283,12 +298,36 @@ def _percentile(values: list[int], ratio: float) -> int | None:
     return ordered[min(len(ordered) - 1, round((len(ordered) - 1) * ratio))]
 
 
+def _relay_health(proxy: str) -> dict:
+    with build_opener(ProxyHandler({})).open(f"{proxy}/healthz", timeout=5) as response:
+        health = json.load(response)
+    if not isinstance(health, dict) or health.get("status") != "healthy" or health.get("version") != 1:
+        raise ValueError("unsupported relay health response")
+    return health
+
+
+def _probe(args: argparse.Namespace) -> int:
+    proxy = args.proxy.rstrip("/")
+    try:
+        _relay_health(proxy)
+    except (OSError, ValueError) as exc:
+        print(f"Relay health failed: {type(exc).__name__}", file=sys.stderr)
+        return 1
+    for video_id in args.video_ids or (DEFAULT_PROBES[0], DEFAULT_PROBES[3]):
+        resolved = _resolve_probe(proxy, video_id)
+        if resolved["status"] == "ok":
+            result = _transfer_probe(proxy, resolved, require_range=True)
+            if result["status"] == "ok":
+                print(f"Relay healthy; transferred {result['bytes']} media bytes")
+                return 0
+    print("Relay responded but no media probe succeeded", file=sys.stderr)
+    return 1
+
+
 def _verify(args: argparse.Namespace) -> int:
     proxy = args.proxy.rstrip("/")
-    health_url = f"{proxy}/healthz"
     try:
-        with urlopen(health_url, timeout=5) as response:
-            health = json.loads(response.read())
+        health = _relay_health(proxy)
     except Exception as exc:
         report = {"status": "failed", "health": {"status": "failed", "error": type(exc).__name__}}
         print(json.dumps(report, indent=2) if args.json else f"Relay health failed: {type(exc).__name__}")
@@ -368,6 +407,8 @@ def main(argv: list[str] | None = None) -> int:
         return _status()
     if args.command == "verify":
         return _verify(args)
+    if args.command == "probe":
+        return _probe(args)
     return 2
 
 

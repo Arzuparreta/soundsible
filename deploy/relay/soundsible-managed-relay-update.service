@@ -1,0 +1,12 @@
+[Unit]
+Description=Update the Soundsible residential relay
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/soundsible-managed-relay/manager.pyz update
+ExecStopPost=/usr/bin/python3 -I /opt/soundsible-managed-relay/manager.pyz recover
+TimeoutStartSec=12min
+TimeoutStopSec=75s
+UMask=0022

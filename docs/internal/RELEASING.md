@@ -54,7 +54,10 @@ statement about the desktop shell's maturity, not a separate number.
 `shared/version.py` declares it. That is the only place it is decided.
 
 The engine imports it. The container image gets it as a build argument from
-the tag. The desktop shell is the awkward case: Cargo, npm and Tauri each read
+the tag. The standalone residential relay embeds it when the release workflow
+builds the package. Stable releases include the zipapp and its Sigstore bundle.
+The relay updater verifies both the release workflow identity and the tag
+before staging the zipapp. The desktop shell is the awkward case: Cargo, npm and Tauri each read
 their own manifest at build time and none of them can read Python, so the
 number is copied into five places by `scripts/version_sync.py`:
 
