@@ -8,6 +8,8 @@
  * talks to.
  */
 import { request } from './http';
+import { randomId } from './randomId';
+import type { CommandRequest, CommandResult, CommandVerb } from './generated/commandsContract';
 import type { SessionResponse } from './generated/sessionContract';
 
 /** The contract major this bundle is built for. */
@@ -48,4 +50,14 @@ export function forgetHandshake(): void {
   asked += 1;
   handshake = undefined;
   served = undefined;
+}
+
+/** Send a command for a Ref supplied by a v1 station. */
+export function sendStationCommand(verb: CommandVerb, body: CommandRequest): Promise<CommandResult> {
+  return request<CommandResult>(`/api/v1/commands/${verb}`, {
+    method: 'POST',
+    headers: { ...contractHeaders, 'Idempotency-Key': randomId() },
+    body,
+    timeoutMs: 30000,
+  });
 }

@@ -2,6 +2,8 @@ import type { RuntimeLifetime } from '../lib/runtimeLifetime';
 import { PodcastProgress } from "../lib/podcastProgress";
 import { user } from "../lib/session";
 import { api } from "../lib/api";
+import { sendStationCommand } from "../lib/contract";
+import { syncLibrarySoon } from "./library";
 import { audioService } from "../lib/audio";
 import { type MediaSessionSyncReason } from "../lib/mediaSession";
 import { podcastStreamUrl } from "../lib/media";
@@ -110,6 +112,14 @@ export function createPodcasts(ports: PodcastsPorts, lifetime: RuntimeLifetime) 
       await withDownloadRequest([`url:${ep.enclosure_url}`], async current => {
         const t = toast.loading(tr('toast.addingDownloads'));
         try {
+          if (ep.download_ref) {
+            await sendStationCommand('download', { ref: ep.download_ref });
+            if (!current()) return;
+            t.update('success', tr('toast.episodeInDownloads'));
+            await ports.actions.loadDownloads();
+            if (current()) await syncLibrarySoon();
+            return;
+          }
           const { ids } = await api.enqueuePodcastEpisode({
             enclosure_url: ep.enclosure_url,
             guid: ep.guid,

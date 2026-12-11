@@ -1,4 +1,4 @@
-import { podcastPage, type ShowFeed } from '../lib/contentPages';
+import { leavePodcast, podcastPage, type ShowFeed } from '../lib/contentPages';
 import { createCollectionSearch } from '../components/CollectionSearch';
 import { openContextMenu } from '../../lib/contextMenu';
 import { openPlayOnDevice } from '../../shell/DeviceSheet';
@@ -6,7 +6,6 @@ import { podcastEpisodeToTrack, withPodcastEnclosure } from '../../lib/track';
 import { menuIcons } from '../../design/icons';
 import { createEffect, createMemo, createResource, createSignal, on, onCleanup } from 'solid-js';
 import { useParams, useNavigate, useSearchParams } from '@solidjs/router';
-import { api } from '../../lib/api';
 import { state, actions } from '../../stores';
 import { episodeStatus } from '../lib/songStatus';
 import { player } from '../../stores/player';
@@ -205,7 +204,7 @@ export function createPodcastShowScreen() {
     if (!id || leaving()) return;
     setLeaving(true);
     try {
-      await api.unsubscribePodcast(id);
+      await leavePodcast(id, data.latest);
     } catch {
       toast.error(t('podcastShow.unsubscribeFailed'));
       setLeaving(false);

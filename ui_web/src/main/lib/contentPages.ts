@@ -1,5 +1,5 @@
 import { api } from '../../lib/api';
-import { contractHeaders, servesContract } from '../../lib/contract';
+import { contractHeaders, sendStationCommand, servesContract } from '../../lib/contract';
 import { ApiError, request } from '../../lib/http';
 import type { Card, Page } from '../../lib/generated/pagesContract';
 import type {
@@ -151,7 +151,16 @@ export async function albumPage(name: string, artist: string, id?: string, signa
   };
 }
 
+export async function leavePodcast(id: string, page: ShowFeed | null | undefined): Promise<void> {
+  if (page?.subscription?.id !== id || !page.showRef) {
+    await api.unsubscribePodcast(id);
+    return;
+  }
+  await sendStationCommand('unsubscribe', { ref: page.showRef });
+}
+
 export interface ShowFeed {
+  showRef?: string;
   subscription?: PodcastSubscription;
   feed?: Partial<Pick<PodcastShowInfo, 'title' | 'author' | 'image_url'>>;
   episodes?: PodcastEpisode[];
@@ -176,12 +185,14 @@ export async function podcastPage(source: ShowSource, mode?: 'cached' | 'refresh
   const details = page.show;
   return {
     feed,
+    showRef: page.ref ?? undefined,
     subscription: details?.subscription_id && details.feed ? {
       ...feed, id: details.subscription_id, rss_url: details.feed, itunes_collection_id: details.directory_id,
     } : undefined,
     episodes: members(page, 'episodes').flatMap(card => card.episode?.guid && card.episode.enclosure ? [{
       guid: card.episode.guid, title: card.title, enclosure_url: card.episode.enclosure,
       media_path: card.playable?.media,
+      download_ref: card.actions?.includes('download') ? card.ref : undefined,
       duration_sec: card.playable?.duration ?? undefined, image: card.artwork ?? undefined,
       published: card.episode.published ?? undefined,
     }] : []),
