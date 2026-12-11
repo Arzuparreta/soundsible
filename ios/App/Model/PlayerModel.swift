@@ -41,7 +41,7 @@ final class PlayerModel {
     var lyricsRef: Ref? {
         guard let current, !isPodcast, let path = mediaPath(for: current) else { return nil }
         let ref = String(path.dropFirst(MediaAccess.prefix.count))
-        guard ref.hasPrefix("item:") || ref.hasPrefix("catalog_track:") else { return nil }
+        guard ref.hasPrefix("item:") || ref.hasPrefix("file:") || ref.hasPrefix("catalog_track:") else { return nil }
         return ref
     }
 

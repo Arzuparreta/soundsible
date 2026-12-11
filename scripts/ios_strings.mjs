@@ -71,6 +71,7 @@ const catalogues = {
       'lyricsPanel.noTrack',
       'lyricsPanel.notFound',
       'lyricsPanel.retry',
+      'lyricsPanel.source',
       'lyricsPanel.unavailable',
       'nav.podcasts',
       'nowPlaying.lyricsLabel',

@@ -15,7 +15,7 @@ struct NowPlayingLyricsView: View {
     }
 
     private var sourceID: SourceID? {
-        guard model.capabilities.contains(.lyrics),
+        guard model.capabilities.contains(.lyricsRead),
               case .paired = model.phase, let ref = player.lyricsRef else { return nil }
         return SourceID(
             pairing: model.pairingGeneration, account: model.lyricsAccountID,
@@ -274,10 +274,21 @@ private struct LyricsCredit: View {
     let credit: String?
 
     var body: some View {
-        if let credit, !credit.isEmpty {
-            Text(credit)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        if let credit {
+            let name = switch credit {
+            case "lrclib": "LRCLIB"
+            case "netease": "NetEase"
+            default: credit
+            }
+            let label = StationMessages.text(Message(catalogue: "main", key: "lyricsPanel.source", params: ["name": name]))
+            if credit == "lrc.red", let url = URL(string: "https://lrc.red") {
+                Link(label, destination: url)
+                    .font(.caption)
+            } else {
+                Text(label)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }

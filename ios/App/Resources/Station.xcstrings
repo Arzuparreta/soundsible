@@ -1741,6 +1741,35 @@
         }
       }
     },
+    "main.lyricsPanel.source": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics via %1$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letra vía %1$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paroles via %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歌词来源：%1$@"
+          }
+        }
+      }
+    },
     "main.lyricsPanel.unavailable": {
       "extractionState": "manual",
       "localizations": {

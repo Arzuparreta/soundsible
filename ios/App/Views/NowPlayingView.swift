@@ -94,7 +94,7 @@ struct NowPlayingView: View {
                 .accessibilityLabel("Close Now Playing")
                 Spacer()
                 collectionTools
-                if model.capabilities.contains(.lyrics), player.lyricsRef != nil {
+                if model.capabilities.contains(.lyricsRead), player.lyricsRef != nil {
                     Button { showsLyrics = true } label: {
                         Image(systemName: "quote.bubble")
                             .frame(width: 44, height: 44)
