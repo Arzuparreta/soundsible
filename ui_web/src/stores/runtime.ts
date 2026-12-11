@@ -1,3 +1,4 @@
+import { PODCAST_CHECKPOINT_MS } from "../lib/podcastPolicy.generated";
 import { installAppearanceAutomation } from '../lib/colorPreferences';
 import { preferenceActions, setDeviceNameChangeListener } from './preferences';
 import { isAppleMobile } from '../lib/audio/appleMobile';
@@ -368,7 +369,7 @@ export function createRuntime(ports: RuntimePorts, lifetime: RuntimeLifetime) {
     a.addEventListener('timeupdate', snapshot => {
       const position = snapshot.position;
       setState('playback', 'currentTime', position);
-      if (Date.now() - ports.podcastProgressSavedAt >= 5000) ports.savePodcastProgress();
+      if (Date.now() - ports.podcastProgressSavedAt >= PODCAST_CHECKPOINT_MS) ports.savePodcastProgress();
       ports.listeningLearning.update(state.playback.currentTrack, position, snapshot.playing);
       if (snapshot.playing) ports.rememberDjExploration();
       ports.evaluateDjRunway();

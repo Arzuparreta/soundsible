@@ -1,6 +1,6 @@
 """The pages channel of contract v1: content screens the engine composes (`pages.Page`).
 
-Named routes serve Home, Discover, New Releases and Search.
+Named routes serve Home, Discover, New Releases, Search and Podcasts.
 `GET /api/v1/pages/<ref>` serves a page about a single entity. This module only translates HTTP: which builders
 exist is decided by the installed products (`shared.pages`).
 """
@@ -54,6 +54,13 @@ def new_releases():
 @rate_limit("pages_search", limit=120, window_sec=60)
 def search():
     return _answer(lambda: pages.build_named("search", request.args))
+
+
+@pages_bp.route("/api/v1/pages/podcasts", methods=["GET"])
+@require_library_read
+@rate_limit("pages_podcasts", limit=60, window_sec=60)
+def podcasts():
+    return _answer(lambda: pages.build_named("podcasts", request.args))
 
 
 @pages_bp.route("/api/v1/pages/<ref>", methods=["GET"])

@@ -38,6 +38,8 @@ public enum PageKind: Codable, Equatable, Hashable, Sendable {
     case artist
     case album
     case show
+    case podcasts
+    case podcastChartEpisode
     /// A value a newer engine sent that this build does not know.
     case unknown(String)
 
@@ -52,6 +54,8 @@ public enum PageKind: Codable, Equatable, Hashable, Sendable {
         case "artist": self = .artist
         case "album": self = .album
         case "show": self = .show
+        case "podcasts": self = .podcasts
+        case "podcast_chart_episode": self = .podcastChartEpisode
         default: self = .unknown(rawValue)
         }
     }
@@ -67,6 +71,8 @@ public enum PageKind: Codable, Equatable, Hashable, Sendable {
         case .artist: "artist"
         case .album: "album"
         case .show: "show"
+        case .podcasts: "podcasts"
+        case .podcastChartEpisode: "podcast_chart_episode"
         case let .unknown(value): value
         }
     }
@@ -412,8 +418,9 @@ public struct Page: Codable, Equatable, Sendable {
     public var generatedAt: Int
     public var catalog: CatalogPageDetails?
     public var show: ShowDetails?
+    public var podcasts: PodcastsDetails?
 
-    public init(kind: PageKind, ref: Ref? = nil, title: String? = nil, header: PageHeader? = nil, sections: [PageSection], cursor: String? = nil, partial: Bool, revalidating: Bool? = nil, notice: Message? = nil, generatedAt: Int, catalog: CatalogPageDetails? = nil, show: ShowDetails? = nil) {
+    public init(kind: PageKind, ref: Ref? = nil, title: String? = nil, header: PageHeader? = nil, sections: [PageSection], cursor: String? = nil, partial: Bool, revalidating: Bool? = nil, notice: Message? = nil, generatedAt: Int, catalog: CatalogPageDetails? = nil, show: ShowDetails? = nil, podcasts: PodcastsDetails? = nil) {
         self.kind = kind
         self.ref = ref
         self.title = title
@@ -426,6 +433,7 @@ public struct Page: Codable, Equatable, Sendable {
         self.generatedAt = generatedAt
         self.catalog = catalog
         self.show = show
+        self.podcasts = podcasts
     }
 
     enum CodingKeys: String, CodingKey {
@@ -441,6 +449,44 @@ public struct Page: Codable, Equatable, Sendable {
         case generatedAt = "generated_at"
         case catalog
         case show
+        case podcasts
+    }
+}
+
+public struct PodcastsDetails: Codable, Equatable, Sendable {
+    public var country: String
+    public var countries: [String]
+    public var genres: [PodcastGenre]
+    /// Section IDs whose source did not answer.
+    public var unavailable: [String]
+
+    public init(country: String, countries: [String], genres: [PodcastGenre], unavailable: [String]) {
+        self.country = country
+        self.countries = countries
+        self.genres = genres
+        self.unavailable = unavailable
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case country
+        case countries
+        case genres
+        case unavailable
+    }
+}
+
+public struct PodcastGenre: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
     }
 }
 

@@ -142,6 +142,7 @@ internal data class Page(
     val generatedAt: Long,
     val catalog: CatalogPageDetails?,
     val show: ShowDetails?,
+    val podcasts: PodcastsDetails?,
 ) {
     companion object {
         fun decode(json: JSONObject): Page = Page(
@@ -157,6 +158,35 @@ internal data class Page(
             generatedAt = (json.get("generated_at") as Number).toLong(),
             catalog = json.optional("catalog")?.let { value -> CatalogPageDetails.decode(value as JSONObject) },
             show = json.optional("show")?.let { value -> ShowDetails.decode(value as JSONObject) },
+            podcasts = json.optional("podcasts")?.let { value -> PodcastsDetails.decode(value as JSONObject) },
+        )
+    }
+}
+
+internal data class PodcastsDetails(
+    val country: String,
+    val countries: List<String>,
+    val genres: List<PodcastGenre>,
+    val unavailable: List<String>,
+) {
+    companion object {
+        fun decode(json: JSONObject): PodcastsDetails = PodcastsDetails(
+            country = json.get("country") as String,
+            countries = decodeArray(json.get("countries") as JSONArray) { entry -> entry as String },
+            genres = decodeArray(json.get("genres") as JSONArray) { entry -> PodcastGenre.decode(entry as JSONObject) },
+            unavailable = decodeArray(json.get("unavailable") as JSONArray) { entry -> entry as String },
+        )
+    }
+}
+
+internal data class PodcastGenre(
+    val id: String,
+    val name: String,
+) {
+    companion object {
+        fun decode(json: JSONObject): PodcastGenre = PodcastGenre(
+            id = json.get("id") as String,
+            name = json.get("name") as String,
         )
     }
 }

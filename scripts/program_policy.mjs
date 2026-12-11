@@ -30,7 +30,67 @@ const collectionFacts = ['canWrite', ...collectionRules.flatMap(([, allowed, sta
 const collectionActions = collectionRules.flatMap(([, , , ...actions]) => actions);
 const swiftAction = action => action === 'add_to_playlist' ? 'addToPlaylist' : action;
 
+const podcast = { skipSeconds: 15, checkpointSeconds: 5, maxRecords: 500 };
+// A completion is an event. A seek or checkpoint at the same position is still progress.
+const progressRules = [
+  ['!finite(position) || position < 0', 'empty'],
+  ['finite(duration) && duration > 0', 'min(position, duration)'],
+];
+const completionRule = 'completed || (duration > 0 && position >= duration)';
+const resumeRules = [
+  ['completed || !finite(position) || position < 0', '0'],
+];
+
+const webRules = rules => rules.map(([test, value]) =>
+  `  if (${test}) return ${value.replace('empty', 'null')};`
+).join('\n');
+const swiftRules = rules => rules.map(([test, value]) =>
+  `        if ${test.replace(/finite\((\w+)\)/g, '$1.isFinite')} { return ${value.replace('empty', 'nil')} }`
+).join('\n');
+
 const outputs = {
+  'ui_web/src/lib/podcastPolicy.generated.ts': header + `
+const finite = Number.isFinite;
+const min = Math.min;
+export const PODCAST_SKIP_SECONDS = ${podcast.skipSeconds};
+export const PODCAST_CHECKPOINT_MS = ${podcast.checkpointSeconds * 1000};
+export const PODCAST_MAX_RECORDS = ${podcast.maxRecords};
+
+export function podcastProgressPosition(position: number, duration: number): number | null {
+${webRules(progressRules)}
+  return position;
+}
+
+export function podcastProgressCompleted(position: number, duration: number, completed: boolean): boolean {
+  return ${completionRule};
+}
+
+export function podcastResumePosition(position: number, completed: boolean): number {
+${webRules(resumeRules)}
+  return position;
+}
+`,
+  'ios/SoundsibleKit/Sources/SoundsibleCore/PodcastPolicy.swift': header + `
+public enum PodcastPolicy {
+    public static let skipSeconds: Double = ${podcast.skipSeconds}
+    public static let checkpointSeconds: Double = ${podcast.checkpointSeconds}
+    static let maxRecords = ${podcast.maxRecords}
+
+    public static func progressPosition(_ position: Double, duration: Double) -> Double? {
+${swiftRules(progressRules)}
+        return position
+    }
+
+    static func progressCompleted(_ position: Double, duration: Double, completed: Bool) -> Bool {
+        ${completionRule}
+    }
+
+    public static func resumePosition(_ position: Double, completed: Bool) -> Double {
+${swiftRules(resumeRules)}
+        return position
+    }
+}
+`,
   'ui_web/src/lib/programPolicy.generated.ts': header + `
 export type QueueSection = ${kinds.map(JSON.stringify).join(' | ')};
 

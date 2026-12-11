@@ -1,5 +1,6 @@
 import Foundation
 import MediaPlayer
+import SoundsibleCore
 
 /// Wires the steering wheel, the dashboard, the lock screen and the headphone
 /// button to the player.
@@ -45,10 +46,9 @@ final class RemoteCommandBridge {
             if let position { handlers.seek(position) }
         }
 
-        // Podcasts want a 30-second jump; music wants track skips. Both are
-        // offered and the model decides which is meaningful for what is playing.
-        center.skipForwardCommand.preferredIntervals = [30]
-        center.skipBackwardCommand.preferredIntervals = [15]
+        let interval = NSNumber(value: PodcastPolicy.skipSeconds)
+        center.skipForwardCommand.preferredIntervals = [interval]
+        center.skipBackwardCommand.preferredIntervals = [interval]
         Self.addTarget(
             center.skipForwardCommand,
             value: { ($0 as? MPSkipIntervalCommandEvent)?.interval }
@@ -80,7 +80,7 @@ final class RemoteCommandBridge {
     /// Reflect what the queue can currently do.
     ///
     /// A single track sitting alone in the queue must not show a next button on
-    /// a car screen, and an episode of a podcast should offer a 30-second jump
+    /// a car screen, and an episode of a podcast should offer a time jump
     /// instead of a track skip.
     func updateAvailability(hasNext: Bool, hasPrevious: Bool, isPodcast: Bool) {
         center.nextTrackCommand.isEnabled = hasNext && !isPodcast

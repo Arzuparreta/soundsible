@@ -31,6 +31,9 @@ struct SoundsibleApp: App {
             if phase == .active {
                 Task { await model.refreshSession() }
             }
+            if phase == .background {
+                model.player.flushPodcastProgress()
+            }
         }
     }
 }

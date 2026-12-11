@@ -47,7 +47,9 @@
         "catalog_album",
         "artist",
         "album",
-        "show"
+        "show",
+        "podcasts",
+        "podcast_chart_episode"
       ]
     },
     "SectionLayout": {
@@ -398,7 +400,42 @@
         },
         "show": {
           "$ref": "#/$defs/ShowDetails"
+        },
+        "podcasts": {
+          "$ref": "#/$defs/PodcastsDetails"
         }
+      }
+    },
+    "PodcastsDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["country", "countries", "genres", "unavailable"],
+      "properties": {
+        "country": {
+          "type": "string"
+        },
+        "countries": {
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "genres": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/PodcastGenre"}
+        },
+        "unavailable": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Section IDs whose source did not answer."
+        }
+      }
+    },
+    "PodcastGenre": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": {"type": "string"},
+        "name": {"type": "string"}
       }
     },
     "CatalogCardDetails": {

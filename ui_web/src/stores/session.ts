@@ -4,7 +4,7 @@ import { user } from "../lib/session";
 import { api, type LiveDjState, type LivePlaybackPhase, type LivePlaybackState, type RemotePlaybackState } from "../lib/api";
 import { audioService } from "../lib/audio";
 import { ProgramMediaSession, type MediaSessionSyncReason } from "../lib/mediaSession";
-import { isPodcastTrack } from "../lib/track";
+import { isPodcastTrack, PODCAST_SKIP_SECONDS } from "../lib/track";
 import { GeneratedQueueController } from "../lib/generatedQueue";
 import { createQueueEntry, futureEntries, isPendingEntry, type PlaybackQueueEntry } from "../lib/playbackQueue";
 import { buildPlaybackSession, readPlaybackSession, type PlaybackSessionSnapshot } from "../lib/playbackSession";
@@ -53,7 +53,7 @@ export function createSession(ports: SessionPorts, lifetime: RuntimeLifetime) {
   }
   function osSeekStep(): number {
     const track = state.playback.currentTrack;
-    if (track && isPodcastTrack(track)) return 15;
+    if (track && isPodcastTrack(track)) return PODCAST_SKIP_SECONDS;
     return 10;
   }
   function sessionSnapshot(): PlaybackSessionSnapshot | null {

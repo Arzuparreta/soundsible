@@ -14,7 +14,7 @@ export interface Message {
   params: Record<string, string | undefined>;
 }
 
-export type PageKind = "home" | "discover" | "new_releases" | "search" | "catalog_artist" | "catalog_album" | "artist" | "album" | "show";
+export type PageKind = "home" | "discover" | "new_releases" | "search" | "catalog_artist" | "catalog_album" | "artist" | "album" | "show" | "podcasts" | "podcast_chart_episode";
 
 /** rows: a vertical list; rail: one horizontal line; grid: square tiles; grid_round: round tiles (people); hero: one large card. */
 export type SectionLayout = "rows" | "rail" | "grid" | "grid_round" | "hero";
@@ -101,6 +101,20 @@ export interface Page {
   generated_at: number;
   catalog?: CatalogPageDetails;
   show?: ShowDetails;
+  podcasts?: PodcastsDetails;
+}
+
+export interface PodcastsDetails {
+  country: string;
+  countries: string[];
+  genres: PodcastGenre[];
+  /** Section IDs whose source did not answer. */
+  unavailable: string[];
+}
+
+export interface PodcastGenre {
+  id: string;
+  name: string;
 }
 
 /** Identifiers and recording or release facts used by catalog actions and links. Display order, title and artwork belong to the Card. */

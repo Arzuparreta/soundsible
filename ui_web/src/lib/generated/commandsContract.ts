@@ -4,8 +4,8 @@
 import type { ListeningPlanResponse } from './djContract';
 import type { Ref } from './pagesContract';
 
-/** The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref. */
-export type CommandVerb = "save" | "unsave" | "favourite" | "unfavourite" | "download" | "subscribe" | "unsubscribe" | "add_to_playlist" | "plan" | "create_playlist" | "update_playlist" | "delete_playlist" | "not_interested" | "less_from_artist" | "undo_discovery_feedback";
+/** The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref. set_podcast_country: save the account’s podcast storefront on station:podcasts. */
+export type CommandVerb = "save" | "unsave" | "favourite" | "unfavourite" | "download" | "subscribe" | "unsubscribe" | "add_to_playlist" | "plan" | "create_playlist" | "update_playlist" | "delete_playlist" | "not_interested" | "less_from_artist" | "undo_discovery_feedback" | "set_podcast_country";
 
 export type PlanIntent = "radio" | "autoplay";
 
@@ -25,6 +25,8 @@ export interface CommandRequest {
   exclude?: Ref[];
   /** plan: how many songs, 1 to 24. */
   limit?: number;
+  /** set_podcast_country: the supported podcast storefront to save. */
+  country?: string;
 }
 
 /** done: the change is made. unchanged: it already was so. queued: the work runs in the background (a download). needs_review: the engine is not certain which audio is the song, and did nothing. */

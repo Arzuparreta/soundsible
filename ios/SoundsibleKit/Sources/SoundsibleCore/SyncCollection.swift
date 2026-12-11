@@ -184,13 +184,17 @@ public struct SyncCollection: Sendable {
     private func playable(_ song: CollectionSong, exactFile: Bool) -> CarItem {
         let itemID = song.itemId ?? song.id
         let ref = (exactFile ? song.fileRef : nil) ?? song.ref
+        let podcastKeys = song.mediaKind == "podcast_episode" ? PodcastProgressStore.episodeKeys(
+            enclosure: nil, feed: song.podcastRssUrl, subscription: song.podcastFeedId, guid: song.podcastEpisodeGuid
+        ) : nil
         return CarItem(
             id: itemID, kind: song.mediaKind ?? "track", trackID: song.id, itemID: itemID,
             title: song.title, subtitle: [song.artist, song.album ?? ""].filter { !$0.isEmpty }.joined(separator: " - "),
             artist: song.artist, album: song.album ?? "",
             durationSec: song.duration.flatMap { Int(exactly: $0.rounded(.towardZero)) },
             artworkURL: ref.map { "\(MediaAccess.prefix)\($0)/artwork" },
-            streamURL: ref.map { MediaAccess.prefix + $0 }, isPlayable: song.unavailable != true
+            streamURL: ref.map { MediaAccess.prefix + $0 }, podcastProgressKeys: podcastKeys,
+            isPlayable: song.unavailable != true
         )
     }
 }

@@ -306,6 +306,107 @@ def test_a_show_the_engine_did_not_sign_is_never_fetched(client, monkeypatch):
     assert read == []
 
 
+def test_podcast_page_keeps_followed_shows_when_one_chart_fails(client, monkeypatch):
+    from shared.main.podcasts import directory
+
+    _seed(tracks=[], playlists={}, podcast_subscriptions=[{"id": "p1", "title": "The Show", "rss_url": FEED}])
+    monkeypatch.setattr(directory, "load_discovery_settings", lambda: {"podcast_country": "es"})
+
+    def unavailable(country, limit):
+        assert (country, limit) == ("es", 20)
+        raise directory.DirectoryUnavailable
+
+    monkeypatch.setattr(directory, "top_episodes", unavailable)
+    monkeypatch.setattr(directory, "top_shows", lambda country, limit: [
+        {"feed_url": "https://example.com/chart.rss", "title": "In the charts",
+         "genres": [{"id": "1", "name": "History"}]},
+        {"feed_url": "https://example.com/other.rss", "title": "Other",
+         "genres": [{"id": "2", "name": "Arts"}]},
+    ])
+    page = client.get("/api/v1/pages/podcasts?genre=1").get_json()
+
+    assert "podcast_directory" in client.get("/api/session").get_json()["capabilities"]
+    assert page["kind"] == "podcasts" and page["partial"]
+    assert page["podcasts"] == {
+        "country": "es", "countries": sorted(directory.PODCAST_COUNTRIES),
+        "genres": [{"id": "2", "name": "Arts"}, {"id": "1", "name": "History"}],
+        "unavailable": ["top_episodes"],
+    }
+    assert _cards(page, "followed")[0]["actions"] == ["open", "unsubscribe"]
+    assert [row["title"] for row in _cards(page, "top_shows")] == ["In the charts"]
+
+
+def test_podcast_search_prefers_followed_shows_and_deduplicates_both_ids(client, monkeypatch):
+    from shared.main.podcasts import directory
+
+    local_feed = "https://example.com/local.rss"
+    new_feed = "https://example.com/new.rss"
+    _seed(tracks=[], playlists={}, podcast_subscriptions=[
+        {"id": "local", "title": "Local", "author": "Björk", "rss_url": local_feed, "itunes_collection_id": "11"},
+        {"id": "remote", "title": "Already followed", "rss_url": FEED, "itunes_collection_id": "22"},
+    ])
+
+    def search(query, country, limit):
+        assert (query, country, limit) == ("bjork", "mx", 20)
+        return [{"feed_url": feed, "itunes_collection_id": directory_id, "title": title} for feed, directory_id, title in (
+            (local_feed, "11", "Local from directory"),
+            ("https://example.com/redirected.rss", "22", "Followed from directory"),
+            (new_feed, "33", "New"),
+            (new_feed, "34", "Same feed"),
+            ("https://example.com/new-copy.rss", "33", "Same directory ID"),
+        )]
+
+    monkeypatch.setattr(directory, "search", search)
+    page = client.get("/api/v1/pages/podcasts?q=bjork&country=mx").get_json()
+    assert [card["title"] for card in _cards(page, "search")] == ["Local", "Already followed", "New"]
+    assert _cards(page, "search")[1]["ref"] == str(main_refs.show_ref(FEED))
+
+    def unavailable(*_):
+        raise directory.DirectoryUnavailable
+
+    monkeypatch.setattr(directory, "search", unavailable)
+    degraded = client.get("/api/v1/pages/podcasts?q=bjork&country=mx").get_json()
+    assert [card["title"] for card in _cards(degraded, "search")] == ["Local"]
+    assert degraded["partial"] and degraded["podcasts"]["unavailable"] == ["search"]
+
+
+def test_podcast_chart_episode_resolves_to_media_only_when_opened(client, monkeypatch):
+    from shared.main.podcasts import directory
+
+    monkeypatch.setattr(directory, "top_shows", lambda *_: [])
+    monkeypatch.setattr(directory, "top_episodes", lambda *_: [
+        {"episode_id": "900", "itunes_collection_id": "123", "title": "Chapter"},
+    ])
+    lookups = []
+
+    def lookup(country, show_id, episode_id):
+        lookups.append((country, show_id, episode_id))
+        return {"show_title": "The Show", "feed_url": FEED,
+                "episode": {"guid": "g900", "enclosure_url": "https://cdn.example/e900.mp3"}}
+
+    monkeypatch.setattr(directory, "lookup_episode", lookup)
+    page = client.get("/api/v1/pages/podcasts?country=es").get_json()
+    chart = _cards(page, "top_episodes")[0]
+    assert chart["playable"] is None and lookups == []
+    ref = Ref.parse(chart["ref"])
+    assert ref.kind == "podcast_chart_episode"
+    assert client.get("/api/v1/pages/podcast_chart_episode:unsigned").status_code == 404
+    assert lookups == []
+
+    result = client.get(f"/api/v1/pages/{ref}").get_json()
+    assert lookups == [("es", "123", "900")]
+    card = _cards(result, "episodes")[0]
+    assert result["kind"] == "podcast_chart_episode" and card["subtitle"] == "The Show"
+    episode_ref = Ref.parse(card["ref"])
+    assert main_refs.episode_source(episode_ref.id) == ("https://cdn.example/e900.mp3", FEED)
+    assert card["playable"]["media"] == f"/api/v1/media/{episode_ref}"
+
+    monkeypatch.setattr(directory, "lookup_episode", lambda *_: {
+        "show_title": "Unsafe", "feed_url": FEED, "episode": {"enclosure_url": "http://127.0.0.1/audio"},
+    })
+    assert client.get(f"/api/v1/pages/{ref}").status_code == 404
+
+
 # --- Home --------------------------------------------------------------------------
 
 

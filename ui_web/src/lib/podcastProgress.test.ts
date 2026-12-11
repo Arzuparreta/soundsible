@@ -24,6 +24,20 @@ describe('durable episode progress', () => {
     expect(new PodcastProgress().position(track, 'alice')).toBe(150);
   });
 
+  it('preserves the stored enclosure format and replays after reaching the duration', () => {
+    const key = JSON.stringify(['enclosure', track.podcast_enclosure_url]);
+    localStorage.setItem('podcast-progress:alice', JSON.stringify({
+      [key]: { position: 72, completed: false, updated: 1 },
+    }));
+
+    const progress = new PodcastProgress();
+    expect(progress.position(track, 'alice')).toBe(72);
+    progress.save(track, 'alice', 230, 200);
+    expect(new PodcastProgress().position(track, 'alice')).toBe(0);
+    expect(JSON.parse(localStorage.getItem('podcast-progress:alice')!)[key])
+      .toMatchObject({ position: 200, completed: true });
+  });
+
   it('ignores malformed storage and invalid positions without preventing playback', () => {
     localStorage.setItem('podcast-progress:alice', '{broken');
     const progress = new PodcastProgress();

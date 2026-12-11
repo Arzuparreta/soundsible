@@ -51,6 +51,7 @@ The [iPhone walkthrough](#native-player-product-primitives) records its own base
 | I11 | Request, inspect and edit upcoming playback on iOS | implemented 2026-12-11 over the existing Program, with shared queue section policy. [Queue acceptance](#ios-queue-acceptance) records the remaining device checks. |
 | I12 | Manage songs, favourites, bookmarks and playlists on iOS | implemented 2026-12-11 through Pages, Sync and Commands. [Collection acceptance](#ios-collection-acceptance) records the device checks. |
 | I13 | Discover music and new releases on iOS | implemented 2026-12-11. [Discovery acceptance](#ios-discovery-acceptance) covers recommendations, Release Radar, Home New Releases and undoable feedback. Physical verification is pending. |
+| I14 | Find, follow and resume podcasts on iOS | [Podcast acceptance](#ios-podcast-acceptance) covers the directory, charts, show actions and local listening progress. |
 | W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | done 2026-12-10 — the four screen models read typed Pages on v1 stations and adapt them to the shared web views. The previous major remains available to older clients. Direct Page rendering and the remaining TV reads are tracked below. |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
@@ -710,6 +711,31 @@ shared ranker and undo. Swift package tests cover the versioned transport.
 Physical interaction and screenshots are pending. The development workstation
 had no connected iPhone or available iOS Simulator.
 
+#### iOS podcast acceptance
+
+Podcasts has its own native tab on stations that advertise `podcast_directory`.
+It shows followed shows, Apple directory search and the popular show and
+episode charts. The directory uses the same provider services as web and
+Android. The station returns market and category options and identifies a
+shelf that failed independently of the rest of the Page. Show actions use
+Commands and playback uses the Program and Media channels.
+
+- Search by a followed show's title or host and keep one result when the
+  directory returns an alias. Open an unfollowed show, follow it explicitly,
+  return to your shows and unfollow it. Check the same subscription in web.
+- Select a market and a category, open a popular episode and start playback.
+  Retry a failing chart while keeping followed shows usable. Verify a read-only
+  account can browse and an older station can still open shows from Home.
+- Play an episode, skip in both directions, switch to another item and reopen
+  the episode. Repeat after relaunch and with a downloaded copy of the same
+  episode. Complete it and check that selecting it again starts at zero.
+  Use the lock screen to verify the skip intervals and switch back to music.
+
+Listening progress belongs to the device, station and account. A new install,
+another station or another account starts with its own progress. The shared web and
+Swift policy covers checkpoint cadence, position bounds and replay after
+completion. Each runtime supplies its own storage and player callbacks.
+
 ### Android, the phone library and the desktop engine fit the same model
 
 Where the engine runs is a deployment detail once clients speak the channels:
@@ -847,6 +873,7 @@ pull request, one impact label, all checks green on the latest head.
 | 2026-12-11 | I11 | The native queue sheet projects the local Program. Request actions reuse Page and Sync playback inputs, and row edits use occurrence IDs. SwiftUI owns presentation and the audio adapter reconciles the staged successor. | The shared queue contract and labels apply to iOS without a station queue or a separate view-owned play order. |
 | 2026-12-11 | I12 | The app projects collection actions from one account-scoped Sync snapshot. Station Pages supply collection keys for catalog aliases. Playlist edits name the list by Ref and carry the ordered membership the editor opened with. | Both clients use the same action rules, playlist persistence and collection events. The iOS editor detects concurrent membership edits and keeps playback independent of library changes. |
 | 2026-12-11 | I13 | Serve Discover and New Releases as separate Pages over the existing recommendation services. Keep feedback targets separate from playback and collection identity. | Native discovery uses the same station ranking, cache and feedback operations as the v0 clients. New Releases can load without delaying Home. |
+| 2026-12-11 | I14 | Give podcasts a dedicated content Page and tab. Resolve popular episodes when opened, and keep progress on the listening device. | v0 and v1 share directory services and the station's market preference. SwiftUI uses the same show Refs and local Program for followed, search and chart entries. |
 | 2026-12-09 | X1 | `/api/discover/feed`, `/api/discover/warm` and `tests/test_discover_feed_route.py` are deleted. | Done in E1's pull request; the expansion functions the Discover feed uses stay. |
 
 ### Q8 analysis: Android's packaged web bundle
@@ -1096,6 +1123,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-11 | Made queue section order and visibility executable from the same rule source for Solid and SwiftUI. |
 | 2026-12-11 | Added I12 collection actions and native playlist editing. Pages expose canonical collection keys, and Commands share playlist persistence and events with the web routes. |
 | 2026-12-11 | Added I13 music discovery and releases to the native search and Home flows. Versioned Pages and Commands reuse the v0 feed and feedback operations. |
+| 2026-12-11 | Added I14 podcast browsing and resume on iOS. The directory shares provider services with v0, and a generated policy supplies the position rules to Swift and web. |
 
 ## Sources
 
