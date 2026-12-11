@@ -68,7 +68,7 @@ final class AppModel {
                 .appendingPathComponent("Collection", isDirectory: true),
             client: client
         )
-        let offline = OfflineStore()
+        let offline = OfflineStore.shared
         self.offline = offline
         self.player = PlayerModel(offline: offline)
     }
@@ -134,6 +134,7 @@ final class AppModel {
     }
 
     func unpair() async {
+        offline.discardPendingDownloads()
         player.detach()
         stationSession = nil
         stationFailure = nil

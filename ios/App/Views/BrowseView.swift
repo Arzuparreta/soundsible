@@ -14,7 +14,6 @@ struct BrowseView: View {
     @State private var items: [CarItem] = []
     @State private var isLoading = true
     @State private var failure: String?
-    @State private var isPinning = false
     /// Where the last session stopped; only `recently-played` carries it.
     @State private var resumeState: RemotePlaybackState?
 
@@ -63,9 +62,7 @@ struct BrowseView: View {
                         Image(systemName: "gearshape")
                     }
                 }
-            } else if isPinning {
-                // Downloads run one track at a time and can take minutes; the
-                // menu came back at once and nothing said they had started.
+            } else if offline.isDownloading(itemID) {
                 ToolbarItem(placement: .topBarTrailing) {
                     ProgressView()
                         .accessibilityLabel("Downloading")
@@ -74,7 +71,7 @@ struct BrowseView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
-                            Task { await pinForOffline() }
+                            pinForOffline()
                         } label: {
                             Label("Make available offline", systemImage: "arrow.down.circle")
                         }
@@ -211,11 +208,9 @@ struct BrowseView: View {
         return position
     }
 
-    private func pinForOffline() async {
+    private func pinForOffline() {
         guard let itemID, case let .paired(connection) = model.phase else { return }
-        isPinning = true
-        defer { isPinning = false }
-        await offline.pin(
+        offline.pin(
             collectionID: itemID,
             items: playableItems,
             connection: connection

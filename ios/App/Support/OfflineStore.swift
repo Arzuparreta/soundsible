@@ -11,18 +11,35 @@ import SoundsibleCore
 @Observable
 final class OfflineStore {
     private(set) var library: OfflineLibrary
-    private(set) var inFlight: Set<String> = []
+    static let shared = OfflineStore()
+    static let sessionIdentifier = "com.soundsible.player.offline"
 
+    private struct Download: Codable {
+        let trackID: String
+        let itemID: String?
+        var collections: Set<String>
+    }
+
+    private var pending: [String: Download]
     private let directory: URL
     private let indexURL: URL
-    private let session: URLSession
+    private let pendingURL: URL
     private let log = Logger(subsystem: "com.soundsible.player", category: "offline")
+    private var backgroundCompletion: (() -> Void)?
+    @ObservationIgnored private lazy var session: URLSession = {
+        let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
+        config.httpShouldSetCookies = false
+        return URLSession(configuration: config, delegate: OfflineSessionDelegate(store: self), delegateQueue: .main)
+    }()
 
-    init(session: URLSession = .shared) {
-        self.session = session
+    private var restored = false
+
+    private init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         directory = base.appendingPathComponent("Offline", isDirectory: true)
         indexURL = base.appendingPathComponent("offline-index.json")
+        pendingURL = base.appendingPathComponent("offline-pending.json")
+        pending = (try? JSONDecoder().decode([String: Download].self, from: Data(contentsOf: pendingURL))) ?? [:]
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
         if let data = try? Data(contentsOf: indexURL),
@@ -68,11 +85,54 @@ final class OfflineStore {
 
     // MARK: - Downloading
 
-    /// Make a collection available offline, fetching only what is missing.
-    func pin(collectionID: String, items: [CarItem], connection: ServerConnection) async {
+    func isDownloading(_ collectionID: String?) -> Bool {
+        guard let collectionID else { return false }
+        return pending.values.contains { $0.collections.contains(collectionID) }
+    }
+
+    func restoreDownloads() {
+        guard !restored else { return }
+        restored = true
+        let known = Set(pending.keys)
+        session.getAllTasks { tasks in
+            // Resume tasks saved just before termination, and cancel any
+            // orphaned tasks left behind by a clear or an unpair.
+            Task { @MainActor in
+                let attached = Set(tasks.compactMap(\.taskDescription))
+                for id in known.subtracting(attached) {
+                    self.pending.removeValue(forKey: id)
+                }
+                _ = self.persistPending()
+                for task in tasks {
+                    if let id = task.taskDescription, self.pending[id] != nil {
+                        if task.state == .suspended { task.resume() }
+                    } else {
+                        task.cancel()
+                    }
+                }
+            }
+        }
+    }
+
+    func handleBackgroundEvents(_ completion: @escaping () -> Void) {
+        backgroundCompletion = completion
+        restoreDownloads()
+    }
+
+    fileprivate func finishBackgroundEvents() {
+        let completion = backgroundCompletion
+        backgroundCompletion = nil
+        completion?()
+    }
+
+    /// Enqueue the entire collection while the app is active. The system can
+    /// finish every task after suspension without waking us to queue the next.
+    func pin(collectionID: String, items: [CarItem], connection: ServerConnection) {
         let missing = library.pin(collectionID: collectionID, items: items)
         persist()
-
+        let previous = pending
+        var tasks: [URLSessionDownloadTask] = []
+        var byTrack = Dictionary(pending.map { ($0.value.trackID, $0.key) }, uniquingKeysWith: { first, _ in first })
         for item in missing {
             guard let trackID = item.trackID ?? (item.kind == "track" ? item.id : nil),
                   let path = item.streamURL,
@@ -81,14 +141,25 @@ final class OfflineStore {
                     baseURL: connection.baseURL
                   )
             else { continue }
-            await download(
-                trackID: trackID,
-                itemID: item.itemID,
-                from: url,
-                token: connection.token,
-                collectionID: collectionID
-            )
+            if let id = byTrack[trackID] {
+                pending[id]?.collections.insert(collectionID)
+                continue
+            }
+            var request = URLRequest(url: url)
+            request.setValue("Bearer \(connection.token)", forHTTPHeaderField: "Authorization")
+            let task = session.downloadTask(with: request)
+            let id = UUID().uuidString
+            task.taskDescription = id
+            byTrack[trackID] = id
+            pending[id] = Download(trackID: trackID, itemID: item.itemID, collections: [collectionID])
+            tasks.append(task)
         }
+        guard persistPending() else {
+            pending = previous
+            tasks.forEach { $0.cancel() }
+            return
+        }
+        tasks.forEach { $0.resume() }
         applyBudget()
     }
 
@@ -98,9 +169,30 @@ final class OfflineStore {
             if library.migratePin(from: legacy, to: current) { changed = true }
         }
         if changed { persist() }
+        for (legacy, current) in aliases where legacy != current {
+            for (id, var download) in pending where download.collections.contains(legacy) {
+                download.collections.remove(legacy)
+                download.collections.insert(current)
+                pending[id] = download
+            }
+        }
+        _ = persistPending()
     }
 
     func unpin(collectionID: String) {
+        var cancelled = Set<String>()
+        for (id, var download) in pending where download.collections.contains(collectionID) {
+            download.collections.remove(collectionID)
+            if download.collections.isEmpty {
+                pending.removeValue(forKey: id)
+                cancelled.insert(id)
+            } else {
+                pending[id] = download
+            }
+        }
+        _ = persistPending()
+        cancelTasks(cancelled)
+
         let orphaned = library.unpin(collectionID: collectionID)
         for track in orphaned {
             try? FileManager.default.removeItem(
@@ -115,49 +207,63 @@ final class OfflineStore {
         persist()
     }
 
-    private func download(
-        trackID: String,
-        itemID: String?,
-        from url: URL,
-        token: String,
-        collectionID: String
-    ) async {
-        guard !inFlight.contains(trackID) else { return }
-        inFlight.insert(trackID)
-        defer { inFlight.remove(trackID) }
-
-        var request = URLRequest(url: url)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-
+    fileprivate func finishDownload(_ task: URLSessionDownloadTask, at temporary: URL) {
+        guard let id = task.taskDescription, let download = pending[id],
+              let response = task.response as? HTTPURLResponse,
+              (200..<300).contains(response.statusCode) else { return }
+        // AVFoundation picks a parser from the extension when reading from disk.
+        let ext = Self.fileExtension(for: response, fallback: "")
+        let filename = "\(id).\(ext)"
+        let destination = directory.appendingPathComponent(filename)
         do {
-            let (temporary, response) = try await session.download(for: request)
-            guard let http = response as? HTTPURLResponse,
-                  (200..<300).contains(http.statusCode)
-            else {
-                log.error("Download of \(trackID, privacy: .public) returned a failure status")
-                try? FileManager.default.removeItem(at: temporary)
+            if let stored = library.tracks[download.trackID], localURL(for: download.trackID) != nil {
+                for collection in download.collections {
+                    library.store(trackID: stored.trackID, itemID: stored.itemID, filename: stored.filename,
+                                  byteSize: stored.byteSize, collectionID: collection)
+                }
+                persist()
                 return
             }
-            // The extension has to survive: AVFoundation picks a parser from it
-            // when the file is played back from disk.
-            let ext = Self.fileExtension(for: http, fallback: url.pathExtension)
-            let filename = "\(trackID).\(ext)"
-            let destination = directory.appendingPathComponent(filename)
+            // The same task may redeliver after termination between the move
+            // and the index write.
             try? FileManager.default.removeItem(at: destination)
             try FileManager.default.moveItem(at: temporary, to: destination)
-
-            let attributes = try? FileManager.default.attributesOfItem(atPath: destination.path)
-            let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
-            library.store(
-                trackID: trackID,
-                itemID: itemID,
-                filename: filename,
-                byteSize: size,
-                collectionID: collectionID
-            )
+            let attributes = try FileManager.default.attributesOfItem(atPath: destination.path)
+            let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+            for collection in download.collections {
+                library.store(trackID: download.trackID, itemID: download.itemID, filename: filename,
+                              byteSize: size, collectionID: collection)
+            }
             persist()
+            applyBudget()
         } catch {
-            log.error("Download of \(trackID, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            try? FileManager.default.removeItem(at: destination)
+            log.error("Could not store offline audio (error \((error as NSError).code))")
+        }
+    }
+
+    fileprivate func completeDownload(_ task: URLSessionTask, error: (any Error)?) {
+        guard let id = task.taskDescription, pending.removeValue(forKey: id) != nil else { return }
+        if let error { log.error("Offline transfer failed (error \((error as NSError).code))") }
+        _ = persistPending()
+    }
+
+    private func persistPending() -> Bool {
+        do {
+            try JSONEncoder().encode(pending).write(to: pendingURL, options: .atomic)
+            return true
+        } catch {
+            log.error("Could not persist offline transfers (error \((error as NSError).code))")
+            return false
+        }
+    }
+
+    private func cancelTasks(_ ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        session.getAllTasks { tasks in
+            for task in tasks where task.taskDescription.map(ids.contains) == true {
+                task.cancel()
+            }
         }
     }
 
@@ -173,7 +279,15 @@ final class OfflineStore {
         if !evicted.isEmpty { persist() }
     }
 
+    func discardPendingDownloads() {
+        let ids = Set(pending.keys)
+        pending.removeAll()
+        _ = persistPending()
+        cancelTasks(ids)
+    }
+
     func removeEverything() {
+        discardPendingDownloads()
         try? FileManager.default.removeItem(at: directory)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         library = OfflineLibrary(byteBudget: library.byteBudget)
@@ -214,5 +328,29 @@ final class OfflineStore {
         case "audio/ogg": return "ogg"
         default: return fallback.isEmpty ? "mp3" : fallback
         }
+    }
+}
+
+@MainActor
+private final class OfflineSessionDelegate: NSObject, URLSessionDownloadDelegate {
+    private let store: OfflineStore
+
+    init(store: OfflineStore) {
+        self.store = store
+    }
+
+    nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                                didFinishDownloadingTo location: URL) {
+        // The session uses OperationQueue.main. Move the temporary file
+        // synchronously, before Foundation removes it on return.
+        MainActor.assumeIsolated { store.finishDownload(downloadTask, at: location) }
+    }
+
+    nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+        MainActor.assumeIsolated { store.completeDownload(task, error: error) }
+    }
+
+    nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        MainActor.assumeIsolated { store.finishBackgroundEvents() }
     }
 }
