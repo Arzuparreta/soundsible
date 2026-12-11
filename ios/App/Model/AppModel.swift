@@ -20,7 +20,7 @@ final class AppModel {
     var lastError: String?
     private(set) var collection: SyncCollection?
     private(set) var collectionFailure: String?
-    private var pairingGeneration = UUID()
+    private(set) var pairingGeneration = UUID()
     private(set) var podcastDirectoryRevision = UUID()
 
     let tokenStore: TokenStore
@@ -37,8 +37,13 @@ final class AppModel {
     var capabilities: Set<Capability> {
         stationSession?.capabilities(implemented: [
             .search, .podcasts, .downloads, .radio, .remote, .playlistEditing, .discoveryPages,
-            .podcastDirectory,
+            .podcastDirectory, .lyrics,
         ]) ?? []
+    }
+
+    var lyricsAccountID: String? {
+        guard case let .compatible(session) = stationSession else { return nil }
+        return session.account?.id
     }
 
     var podcastDirectoryOwner: String? {

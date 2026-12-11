@@ -39,6 +39,7 @@ struct NowPlayingView: View {
 
     @State private var scrubbing: Double?
     @State private var showsQueue = false
+    @State private var showsLyrics = false
     @State private var collectionControls = CollectionControls()
     @State private var radioError: String?
     @State private var artworkSeed: (path: String, color: SRGBColor)?
@@ -63,6 +64,9 @@ struct NowPlayingView: View {
         .collectionPresentation(collectionControls)
         .sheet(isPresented: $showsQueue) {
             PlaybackQueueView()
+        }
+        .sheet(isPresented: $showsLyrics) {
+            NowPlayingLyricsView()
         }
         .task(id: player.current?.artworkURL) {
             guard let path = player.current?.artworkURL,
@@ -90,6 +94,14 @@ struct NowPlayingView: View {
                 .accessibilityLabel("Close Now Playing")
                 Spacer()
                 collectionTools
+                if model.capabilities.contains(.lyrics), player.lyricsRef != nil {
+                    Button { showsLyrics = true } label: {
+                        Image(systemName: "quote.bubble")
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(StationMessages.main("nowPlaying.lyricsLabel"))
+                }
                 Button { showsQueue = true } label: {
                     Image(systemName: "list.bullet")
                         .frame(width: 44, height: 44)

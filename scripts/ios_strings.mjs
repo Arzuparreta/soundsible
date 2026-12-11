@@ -7,6 +7,7 @@ const catalogues = {
     directory: '../ui_web/src/lib/i18n/shell/',
     keys: [
       'common.cancel',
+      'common.close',
       'common.loadFailed',
       'common.more',
       'common.retry',
@@ -64,7 +65,15 @@ const catalogues = {
       'collection.unsave',
       'library.albumSort.newest',
       'library.playlists',
+      'lyricsPanel.error',
+      'lyricsPanel.instrumental',
+      'lyricsPanel.loading',
+      'lyricsPanel.noTrack',
+      'lyricsPanel.notFound',
+      'lyricsPanel.retry',
+      'lyricsPanel.unavailable',
       'nav.podcasts',
+      'nowPlaying.lyricsLabel',
       'playlistActions.deleteConfirm',
       'playlistActions.deleteList',
       'playlistActions.deleteMsg',
@@ -122,6 +131,24 @@ const catalogues = {
 };
 
 const locales = { en: 'en', es: 'es', fr: 'fr', zh: 'zh-Hans' };
+const nativeStrings = {
+  'native.lyrics.followPlayback': {
+    en: 'Follow playback', es: 'Seguir la reproducción',
+    fr: 'Suivre la lecture', zh: '跟随播放',
+  },
+  'native.lyrics.ineligible': {
+    en: 'Lyrics are unavailable for this playback.',
+    es: 'La letra no está disponible para esta reproducción.',
+    fr: 'Les paroles ne sont pas disponibles pour cette lecture.',
+    zh: '当前播放内容没有可用歌词。',
+  },
+  'native.lyrics.timingUnavailable': {
+    en: 'These lyrics may be timed for another version of this song.',
+    es: 'Puede que esta letra esté sincronizada con otra versión de la canción.',
+    fr: 'Ces paroles peuvent être synchronisées avec une autre version du morceau.',
+    zh: '此歌词的时间可能对应歌曲的其他版本。',
+  },
+};
 const strings = {};
 const placeholder = /\{([a-zA-Z][a-zA-Z0-9_]*)\}/g;
 const names = (value) => [...new Set([...value.matchAll(placeholder)].map((match) => match[1]))].sort();
@@ -150,6 +177,13 @@ for (const [catalogue, { directory, keys }] of Object.entries(catalogues)) {
     }
     strings[`${catalogue}.${key}`] = { extractionState: 'manual', localizations };
   }
+}
+
+for (const [key, translations] of Object.entries(nativeStrings)) {
+  const localizations = Object.fromEntries(Object.entries(locales).map(([code, locale]) => [
+    locale, { stringUnit: { state: 'translated', value: translations[code] } },
+  ]));
+  strings[key] = { extractionState: 'manual', localizations };
 }
 
 const path = new URL('../ios/App/Resources/Station.xcstrings', import.meta.url);
