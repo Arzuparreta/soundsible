@@ -77,6 +77,23 @@ public actor SoundsibleClient {
         try await get("/api/v1/pages/home")
     }
 
+    public func discoverPage(refresh: Bool = false, using station: ServerConnection? = nil) async throws -> Page {
+        try await discoveryPage(path: "/api/v1/pages/discover", refresh: refresh, using: station)
+    }
+
+    public func newReleasesPage(refresh: Bool = false, using station: ServerConnection? = nil) async throws -> Page {
+        try await discoveryPage(path: "/api/v1/pages/new_releases", refresh: refresh, using: station)
+    }
+
+    private func discoveryPage(path: String, refresh: Bool, using station: ServerConnection?) async throws -> Page {
+        try Task.checkCancellation()
+        if let station, station != connection { throw CancellationError() }
+        let target = refresh ? "\(path)?refresh=1" : path
+        let (data, _) = try await perform("GET", target, body: nil, using: station)
+        try Task.checkCancellation()
+        return try decode(Page.self, from: data)
+    }
+
     public func syncCollection(cursor: String?, using station: ServerConnection) async throws -> SyncDocument? {
         var target = URLComponents()
         target.path = "/api/v1/sync"

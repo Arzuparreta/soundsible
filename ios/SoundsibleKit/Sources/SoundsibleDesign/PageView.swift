@@ -10,17 +10,20 @@ public struct PageView<CardContent: View, HeaderActions: View, ImageContent: Vie
     private let content: (PageSection, Int, Bool) -> CardContent
     private let headerActions: (PageHeader) -> HeaderActions
     private let artwork: (MediaPath?) -> ImageContent
+    private let sectionAction: ((PageSection) -> AnyView?)?
     private let design = DesignAppearance()
 
     public init(
         page: Page,
         message: @escaping (Message) -> String,
+        sectionAction: ((PageSection) -> AnyView?)? = nil,
         @ViewBuilder artwork: @escaping (MediaPath?) -> ImageContent,
         @ViewBuilder content: @escaping (PageSection, Int, Bool) -> CardContent,
         @ViewBuilder headerActions: @escaping (PageHeader) -> HeaderActions
     ) {
         self.page = page
         self.message = message
+        self.sectionAction = sectionAction
         self.artwork = artwork
         self.content = content
         self.headerActions = headerActions
@@ -46,9 +49,19 @@ public struct PageView<CardContent: View, HeaderActions: View, ImageContent: Vie
                 }
             }
             ForEach(page.sections.filter { !$0.cards.isEmpty }, id: \.id) { section in
+                let title = section.title.map(message) ?? ""
+                let action = sectionAction?(section)
                 VStack(alignment: .leading, spacing: design.density.spaceSm) {
-                    if let title = section.title.map(message), !title.isEmpty {
-                        Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                    if !title.isEmpty || action != nil {
+                        HStack {
+                            if !title.isEmpty {
+                                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                            }
+                            if let action {
+                                Spacer()
+                                action
+                            }
+                        }
                     }
                     if let note = section.note.map(message), !note.isEmpty {
                         Text(note).font(.caption).foregroundStyle(.secondary)

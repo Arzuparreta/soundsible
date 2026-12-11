@@ -54,6 +54,70 @@ private func makeStore(
 }
 
 final class SoundsibleClientTests: XCTestCase {
+    func testDiscoveryReadsUseIndependentRoutesAndOptInToRefresh() async throws {
+        let transport = StubTransport([
+            .init(status: 200, body: Data("""
+            {"kind":"discover","partial":false,"generated_at":1,"revalidating":true,
+             "notice":{"catalogue":"main","key":"searchHome.preparing","params":{}},
+             "sections":[{"id":"songs","layout":"rows","cards":[
+               {"ref":"catalog_track:recording","title":"Song","actions":["play","not_interested","less_from_artist"],
+                "playable":{"ref":"catalog_track:recording","media":"/api/v1/media/catalog_track:recording"},
+                "feedback_ref":"discovery_feedback:recording","feedback_artist_ref":"discovery_artist:artist"}
+             ]}]}
+            """.utf8)),
+            .init(status: 200, body: Data("""
+            {"kind":"new_releases","partial":false,"generated_at":1,"sections":[]}
+            """.utf8)),
+        ])
+        let client = SoundsibleClient(transport: transport, tokenStore: makeStore())
+
+        let discover = try await client.discoverPage(refresh: true)
+        let releases = try await client.newReleasesPage()
+
+        XCTAssertEqual(discover.kind, .discover)
+        XCTAssertEqual(discover.revalidating, true)
+        XCTAssertEqual(discover.notice?.key, "searchHome.preparing")
+        let card = try XCTUnwrap(discover.sections.first?.cards.first)
+        XCTAssertEqual(card.feedbackRef, "discovery_feedback:recording")
+        XCTAssertEqual(card.feedbackArtistRef, "discovery_artist:artist")
+        XCTAssertTrue(card.actions.contains(.lessFromArtist))
+        XCTAssertEqual(card.playbackItem?.streamURL, "/api/v1/media/catalog_track:recording")
+        XCTAssertEqual(card.playbackItem?.radioRef, "catalog_track:recording")
+        XCTAssertEqual(releases.kind, .newReleases)
+        XCTAssertNil(releases.revalidating)
+        XCTAssertEqual(transport.requests.map(\.httpMethod), ["GET", "GET"])
+        XCTAssertEqual(transport.requests[0].url?.path, "/api/v1/pages/discover")
+        XCTAssertEqual(transport.requests[0].url?.query, "refresh=1")
+        XCTAssertEqual(transport.requests[1].url?.path, "/api/v1/pages/new_releases")
+        XCTAssertNil(transport.requests[1].url?.query)
+    }
+
+    func testDiscoveryFeedbackCommandsSendOpaqueReferences() async throws {
+        let transport = StubTransport([
+            .init(status: 200, body: Data("""
+            {"verb":"not_interested","ref":"discovery_feedback:recording","status":"done","undo_ref":"undo:event"}
+            """.utf8)),
+            .init(status: 200, body: Data("""
+            {"verb":"undo_discovery_feedback","ref":"undo:event","status":"done"}
+            """.utf8)),
+        ])
+        let client = SoundsibleClient(transport: transport, tokenStore: makeStore())
+        let key = UUID()
+
+        let feedback = try await client.sendCommand(
+            .notInterested, CommandRequest(ref: "discovery_feedback:recording"), idempotencyKey: key
+        )
+        let undoRef = try XCTUnwrap(feedback.undoRef)
+        let undo = try await client.sendCommand(.undoDiscoveryFeedback, CommandRequest(ref: undoRef))
+
+        XCTAssertEqual(undo.status, .done)
+        XCTAssertEqual(transport.requests[0].url?.path, "/api/v1/commands/not_interested")
+        XCTAssertEqual(transport.requests[0].value(forHTTPHeaderField: "Idempotency-Key"), key.uuidString)
+        XCTAssertEqual(transport.requests[1].url?.path, "/api/v1/commands/undo_discovery_feedback")
+        let body = try XCTUnwrap(transport.requests[1].httpBody)
+        XCTAssertEqual(try JSONDecoder().decode(CommandRequest.self, from: body).ref, "undo:event")
+    }
+
     func testHandshakeDeclaresTheContractAndIntersectsCapabilities() async throws {
         let transport = StubTransport(json: """
         {"engine_version":"test","contract":{"current":1,"served":[0,1],"client":1,"verdict":"ok"},
