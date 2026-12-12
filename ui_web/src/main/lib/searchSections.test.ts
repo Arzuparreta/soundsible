@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   bodySections,
-  itemsForTypes,
   resolveSections,
   topResultItem,
 } from './searchSections';
+import { matchesMusicSearchCategory } from './musicSearchPolicy.generated';
 import type { CatalogItem, CatalogSection } from '../../types/music';
 
 function item(id: string, type: string, title = id): CatalogItem {
@@ -94,11 +94,15 @@ describe('topResultItem', () => {
   });
 });
 
-describe('itemsForTypes', () => {
+describe('music search categories', () => {
   it('slices the one response a tab is a view of', () => {
-    const items = [item('t1', 'track'), item('l1', 'library_track'), item('ar1', 'artist')];
+    const items = [item('t1', 'track'), item('l1', 'library_track'), item('ar1', 'artist'), item('al1', 'album')];
+    const matches = (category: Parameters<typeof matchesMusicSearchCategory>[0]) =>
+      items.filter(({ type }) => matchesMusicSearchCategory(category, type)).map(({ id }) => id);
 
-    expect(itemsForTypes(items, ['track', 'library_track']).map((i) => i.id)).toEqual(['t1', 'l1']);
-    expect(itemsForTypes(items, ['artist']).map((i) => i.id)).toEqual(['ar1']);
+    expect(matches('all')).toEqual(['t1', 'l1', 'ar1', 'al1']);
+    expect(matches('track,library_track')).toEqual(['t1', 'l1']);
+    expect(matches('artist')).toEqual(['ar1']);
+    expect(matches('album')).toEqual(['al1']);
   });
 });
