@@ -282,6 +282,42 @@ def test_a_song_is_added_to_a_playlist_named_by_its_ref(client):
     assert no_playlist.status_code == 400
 
 
+def test_autoplay_default_command_shares_web_settings_and_is_account_scoped(client, monkeypatch):
+    from shared.identity.user_context import current_user_id
+    from shared.identity.users import create_user
+    from shared.main.listening import discovery_common
+
+    user = _seed()
+    other = create_user("autoplay-listener", password="listener-password")["id"]
+    reader = {"Authorization": f"Bearer {_token(user, ['library:read'])}"}
+    companion = {"Authorization": f"Bearer {_token(other, ['library:read'])}"}
+    download_only = {"Authorization": f"Bearer {_token(user, ['download:add'])}"}
+    invalidated = []
+    monkeypatch.setattr(discovery_common, "_invalidate_personalized_cache", lambda: invalidated.append(current_user_id()))
+    endpoint = "/api/discovery/settings"
+    verb = "set_autoplay_default"
+    body = {"ref": "station:playback", "enabled": False}
+
+    assert "autoplay_settings" in client.get("/api/session", headers=reader).get_json()["capabilities"]
+    assert "autoplay_settings" not in client.get("/api/session", headers=download_only).get_json()["capabilities"]
+    assert _send(client, verb, body).status_code == 401
+    assert _send(client, verb, body, **download_only).status_code == 403
+    for invalid in ({"ref": body["ref"]}, {**body, "enabled": 0}, {**body, "enabled": None}, {**body, "limit": 1}):
+        assert _send(client, verb, invalid, **reader).status_code == 400
+    assert _send(client, verb, {**body, "ref": "station:collection"}, **reader).status_code == 422
+    assert invalidated == []
+
+    key = uuid.uuid4().hex
+    response = _send(client, verb, body, key, **reader)
+    assert response.status_code == 200 and response.get_json()["status"] == "done"
+    assert client.get(endpoint, headers=reader).get_json()["autoplay_enabled"] is False
+    assert client.get(endpoint, headers=companion).get_json()["autoplay_enabled"] is True
+    assert client.patch(endpoint, json={"autoplay_enabled": True}, headers=reader).status_code == 200
+    assert _send(client, verb, body, key, **reader).headers["Idempotent-Replayed"] == "true"
+    assert client.get(endpoint, headers=reader).get_json()["autoplay_enabled"] is True
+    assert invalidated == [user, user]
+
+
 def test_podcast_country_command_validates_target_country_and_scope(client, monkeypatch):
     from shared.main.podcasts import directory
 

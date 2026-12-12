@@ -2,7 +2,7 @@
 // Do not edit: change the schema and run `python scripts/api_contract.py --write`.
 
 /** A named feature. The engine lists those its enabled products and configuration offer and the account's scopes allow; a client shows a control only for a capability that is listed and that it implements. Clients ignore names they do not know. */
-export type Capability = "remote" | "downloads" | "download_queue" | "offline" | "search" | "discover" | "discovery_pages" | "radio" | "autoplay" | "dj" | "podcasts" | "podcast_directory" | "live" | "lyrics" | "lyrics_read" | "classic" | "playlist_editing";
+export type Capability = "remote" | "downloads" | "download_queue" | "offline" | "search" | "discover" | "discovery_pages" | "radio" | "autoplay" | "autoplay_settings" | "dj" | "podcasts" | "podcast_directory" | "live" | "lyrics" | "lyrics_read" | "classic" | "playlist_editing";
 
 /** ok: the engine serves the client's major. update_app: the client's major is older than every major served. update_engine: the client's major is newer than the engine's current one. */
 export type ContractVerdict = "ok" | "update_app" | "update_engine";

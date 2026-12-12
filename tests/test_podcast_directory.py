@@ -124,10 +124,10 @@ def test_settings_reject_unsupported_country_without_writing(client, country):
 
 
 def test_country_only_patch_does_not_invalidate_music_recommendations(client):
-    with patch.object(discovery, 'save_discovery_settings', return_value={'podcast_country': 'mx'}) as save, \
-            patch.object(discovery, '_invalidate_personalized_cache') as invalidate:
+    from shared.main.listening import discovery_common
+
+    with patch.object(discovery_common, '_invalidate_personalized_cache') as invalidate:
         assert client.patch('/api/discovery/settings', json={'podcast_country': 'mx'}).get_json()['podcast_country'] == 'mx'
-        save.assert_called_once_with({'podcast_country': 'mx'})
         invalidate.assert_not_called()
 
 

@@ -15,10 +15,12 @@ final class StubTransport: HTTPTransport, @unchecked Sendable {
 
     private let lock = NSLock()
     private var queued: [Exchange]
+    private let onSend: @Sendable () throws -> Void
     private(set) var requests: [URLRequest] = []
 
-    init(_ queued: [Exchange]) {
+    init(_ queued: [Exchange], onSend: @escaping @Sendable () throws -> Void = {}) {
         self.queued = queued
+        self.onSend = onSend
     }
 
     convenience init(status: Int = 200, json: String) {
@@ -34,6 +36,7 @@ final class StubTransport: HTTPTransport, @unchecked Sendable {
             return queued.isEmpty ? Exchange(status: 500, body: Data()) : queued.removeFirst()
         }
 
+        try onSend()
         let response = HTTPURLResponse(
             url: request.url!,
             statusCode: exchange.status,
@@ -66,6 +69,71 @@ final class SoundsibleClientTests: XCTestCase {
         XCTAssertEqual(request.url?.path, "/api/discovery/settings")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
         XCTAssertNil(request.httpBody)
+    }
+
+    func testAutoplayDefaultWritesBooleanThroughThePairedCommandChannel() async throws {
+        let transport = StubTransport(json: """
+        {"verb":"set_autoplay_default","ref":"station:playback","status":"done"}
+        """)
+        let store = makeStore()
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+
+        try await client.setAutoplayDefault(false, using: XCTUnwrap(store.load()))
+
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.url?.path, "/api/v1/commands/set_autoplay_default")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Soundsible-Contract"), "1")
+        XCTAssertNotNil(request.value(forHTTPHeaderField: "Idempotency-Key"))
+        let body = try JSONDecoder().decode(CommandRequest.self, from: XCTUnwrap(request.httpBody))
+        XCTAssertEqual(body, CommandRequest(ref: "station:playback", enabled: false))
+    }
+
+    func testAutoplayDefaultDoesNotWriteToAnOldPairing() async throws {
+        let transport = StubTransport(json: "{}")
+        let store = makeStore()
+        let previous = try XCTUnwrap(makeStore(token: "previous").load())
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+
+        do {
+            try await client.setAutoplayDefault(true, using: previous)
+            XCTFail("The old pairing should have been rejected")
+        } catch is CancellationError {
+            XCTAssertTrue(transport.requests.isEmpty)
+        }
+    }
+
+    func testAutoplayDefaultRejectsAReadFromAReplacedPairing() async throws {
+        let store = makeStore()
+        let previous = try XCTUnwrap(store.load())
+        let replacement = try XCTUnwrap(makeStore(token: "replacement").load())
+        let transport = StubTransport([
+            .init(status: 200, body: Data(#"{"autoplay_enabled":false}"#.utf8)),
+        ], onSend: { try store.save(replacement) })
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+
+        do {
+            _ = try await client.autoplayDefault(using: previous)
+            XCTFail("The response belongs to the old pairing")
+        } catch is CancellationError {
+            XCTAssertEqual(transport.requests.count, 1)
+        }
+    }
+
+    func testAutoplayDefaultRequiresACompletedCommand() async throws {
+        let transport = StubTransport(json: """
+        {"verb":"set_autoplay_default","ref":"station:playback","status":"queued"}
+        """)
+        let store = makeStore()
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+
+        do {
+            try await client.setAutoplayDefault(true, using: XCTUnwrap(store.load()))
+            XCTFail("A pending command should fail the save")
+        } catch SoundsibleError.transport {
+            XCTAssertEqual(transport.requests.count, 1)
+        }
     }
 
     func testStationDownloadQueueUsesPairedConnectionAndTypedActions() async throws {

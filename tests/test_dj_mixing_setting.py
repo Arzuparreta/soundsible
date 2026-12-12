@@ -52,10 +52,10 @@ def test_a_non_boolean_is_rejected(client):
 
 def test_switching_it_keeps_the_personalized_feed(client, monkeypatch):
     # How songs meet has nothing to do with what gets recommended.
-    from shared.main.routes import discovery
+    from shared.main.listening import discovery_common
 
     invalidated: list[bool] = []
-    monkeypatch.setattr(discovery, "_invalidate_personalized_cache", lambda: invalidated.append(True))
+    monkeypatch.setattr(discovery_common, "_invalidate_personalized_cache", lambda: invalidated.append(True))
 
     assert client.patch("/api/discovery/settings", json={"dj_mixing": False}).status_code == 200
     assert invalidated == []

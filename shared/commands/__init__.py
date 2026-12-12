@@ -21,7 +21,7 @@ from shared.refs import Ref
 VERBS = ("save", "unsave", "favourite", "unfavourite", "download", "subscribe", "unsubscribe",
          "add_to_playlist", "plan", "create_playlist", "update_playlist", "delete_playlist",
          "not_interested", "less_from_artist", "undo_discovery_feedback", "set_podcast_country",
-         "cancel_download_job", "retry_download_job")
+         "cancel_download_job", "retry_download_job", "set_autoplay_default")
 
 #: Actions the device carries out with what it already holds (the Program, its navigation).
 DEVICE_ACTIONS = frozenset({"open", "play", "play_next", "add_to_queue", "share", "start_dj", "keep_offline"})
@@ -39,6 +39,7 @@ SCOPES = {verb: "library:write" for verb in VERBS} | {
     "cancel_download_job": "download:add",
     "retry_download_job": "download:add",
     "plan": "library:read",
+    "set_autoplay_default": "library:read",
 }
 
 Args = Mapping[str, Any]

@@ -82,13 +82,7 @@ def discovery_settings_patch():
         return jsonify({"error": "dj_mixing must be boolean"}), 400
     if "podcast_country" in data and not valid_podcast_country(data["podcast_country"]):
         return jsonify({"error": "Unsupported podcast country"}), 400
-    saved = save_discovery_settings(data)
-    # Volume levelling and DJ mixing have nothing to do with what gets
-    # recommended, so a patch that only touches them must not throw away a warm
-    # personalized feed.
-    if set(data) - {"volume_leveling", "dj_mixing", "podcast_country"}:
-        _invalidate_personalized_cache()
-    return jsonify(saved)
+    return jsonify(save_discovery_settings(data))
 
 
 @discovery_bp.route("/api/discovery/profile", methods=["DELETE"])

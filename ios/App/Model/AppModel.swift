@@ -47,7 +47,7 @@ final class AppModel {
     var capabilities: Set<Capability> {
         stationSession?.capabilities(implemented: [
             .search, .podcasts, .downloads, .radio, .remote, .playlistEditing, .discoveryPages,
-            .podcastDirectory, .lyricsRead, .autoplay, .downloadQueue,
+            .podcastDirectory, .lyricsRead, .autoplay, .autoplaySettings, .downloadQueue,
         ]) ?? []
     }
 
@@ -156,7 +156,10 @@ final class AppModel {
                 player.setPodcastProgressAccount(response.account?.id ?? (response.requiresLogin ? nil : "anonymous"))
             }
             player.setRemoteEnabled(capabilities.contains(.remote))
-            player.configureAutoplay(supported: capabilities.contains(.autoplay))
+            player.configureAutoplay(
+                supported: capabilities.contains(.autoplay),
+                canEditDefault: capabilities.contains(.autoplaySettings)
+            )
             if !session.requiresUpdate { await refreshCollection() }
         } catch SoundsibleError.unauthorized {
             guard isCurrentPairing(connection, generation: generation) else { return }
