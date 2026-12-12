@@ -388,11 +388,11 @@ def test_paired_device_tokens_carry_the_account_that_paired_them():
     with user_context(ana["id"]):
         _, record = _mint_paired_device_token(
             session={
-                "granted_scopes": ["library:read"],
                 "device_name": "Movil de Ana",
                 "device_type": "phone",
                 "user_id": ana["id"],
-            }
+            },
+            scopes=["library:read"],
         )
 
     assert record["user_id"] == ana["id"]
