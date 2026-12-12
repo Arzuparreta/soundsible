@@ -9,6 +9,7 @@ import {
   type AlbumSort,
 } from './albumBrowse';
 import { t as tr } from './i18n';
+import { orderLibrarySongs, showsLibrarySong } from './librarySongsPolicy.generated';
 
 function persisted(key: string, def: string) {
   const [get, set] = createSignal(localStorage.getItem(key) ?? def);
@@ -50,19 +51,15 @@ export const setAlbumFilter = (next: AlbumFilter): void =>
  * song still falls back to recency.
  */
 export function sortTracks(tracks: Track[], mode: string, favSet: Set<string>): Track[] {
-  if (mode === 'az') return [...tracks].sort((a, b) => (a.title ?? '').localeCompare(b.title ?? ''));
-  if (mode === 'fav') {
-    return [...tracks].sort((a, b) => (favSet.has(b.id) ? 1 : 0) - (favSet.has(a.id) ? 1 : 0));
-  }
-  return [...tracks];
+  return orderLibrarySongs(tracks, mode, (track) => track.title ?? '',
+    (track) => favSet.has(track.id), (a, b) => a.localeCompare(b));
 }
 
 /** Narrow a track list to what the chosen filter allows. 'downloaded' keeps
  * only songs that own a file — `source: 'preview'` is a saved song still
  * streaming, the same test `identity.ts` uses to split files from streaming. */
 export function filterTracks(tracks: Track[], filter: string): Track[] {
-  if (filter === 'downloaded') return tracks.filter((t) => t.source !== 'preview');
-  return tracks;
+  return tracks.filter((track) => showsLibrarySong(filter, track.source !== 'preview'));
 }
 
 export interface ArtistEntry {

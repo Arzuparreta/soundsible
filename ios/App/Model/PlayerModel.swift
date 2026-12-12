@@ -259,7 +259,9 @@ final class PlayerModel {
 
     /// Play a list from a given position in it, the first track from
     /// `positionSec`.
-    private func play(items: [CarItem], startingAt index: Int, title: String? = nil, from positionSec: Double? = nil) {
+    private func play(
+        items: [CarItem], startingAt index: Int, title: String? = nil, from positionSec: Double? = nil, shuffled: Bool = false
+    ) {
         pendingPagePlayback = nil
         guard items.indices.contains(index), items[index].isPlayable else { return }
         clearRadio()
@@ -267,7 +269,7 @@ final class PlayerModel {
         // Resolve the selected occurrence by position, even when a playlist
         // contains the same musical item more than once.
         let playableIndex = items.prefix(index).filter(\.isPlayable).count
-        queue.replaceContext(with: items, startingAt: playableIndex, title: title)
+        queue.replaceContext(with: items, startingAt: playableIndex, title: title, shuffled: shuffled)
         startCurrent(fade: false, from: positionSec)
     }
 
@@ -279,7 +281,7 @@ final class PlayerModel {
     }
 
     func playCollection(
-        _ items: [CarItem], startingAt index: Int, title: String? = nil, from positionSec: Double? = nil
+        _ items: [CarItem], startingAt index: Int, title: String? = nil, from positionSec: Double? = nil, shuffled: Bool = false
     ) async throws {
         guard items.indices.contains(index), let client else { return }
         let intent = UUID()
@@ -290,7 +292,7 @@ final class PlayerModel {
             guard !Task.isCancelled, pendingPagePlayback == intent else { return }
             mediaAccess = access
         }
-        play(items: items, startingAt: index, title: title, from: positionSec)
+        play(items: items, startingAt: index, title: title, from: positionSec, shuffled: shuffled)
     }
 
     func contentArtwork(_ path: MediaPath?) async -> UIImage? {

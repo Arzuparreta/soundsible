@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sortTracks, catalogArtists } from './libraryView';
+import { sortTracks, filterTracks, catalogArtists } from './libraryView';
 import type { CatalogArtist, Track } from '../types/music';
 
 const t = (id: string, over: Partial<Track> = {}): Track => ({
@@ -38,6 +38,14 @@ describe('sortTracks', () => {
   it("'fav' floats favourited tracks to the top", () => {
     const out = sortTracks(tracks, 'fav', new Set(['3']));
     expect(out[0].id).toBe('3');
+  });
+});
+
+describe('filterTracks', () => {
+  it('keeps station files in their input order when downloaded-only is active', () => {
+    const tracks = [t('newer-file'), t('saved', { source: 'preview' }), t('older-file')];
+    expect(filterTracks(tracks, 'downloaded').map((track) => track.id)).toEqual(['newer-file', 'older-file']);
+    expect(filterTracks(tracks, 'all')).toEqual(tracks);
   });
 });
 

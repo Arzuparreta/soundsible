@@ -305,6 +305,18 @@ final class PlayQueueTests: XCTestCase {
 
     // MARK: - Shuffle
 
+    func testShuffledContextStartsAtSelectedSongAndKeepsEveryDisplayedCandidate() {
+        var queue = PlayQueue(items: [track("previous")])
+        queue.addRequests([track("request")])
+        queue.replaceContext(with: [track("first"), track("chosen"), track("last")], startingAt: 1, shuffled: true)
+
+        XCTAssertTrue(queue.isShuffled)
+        XCTAssertEqual(queue.current?.id, "chosen")
+        XCTAssertEqual(queue.upNext?.id, "request")
+        XCTAssertEqual(Set(queue.upcoming.dropFirst().map { $0.item.id }), ["first", "last"])
+        XCTAssertEqual(queue.entries.filter { $0.lane == .context }.map { $0.item.id }, ["first", "chosen", "last"])
+    }
+
     func testShuffleKeepsTheVisibleOrderAndTheCurrentTrack() {
         var queue = PlayQueue(items: (0..<25).map { track("t\($0)") })
         queue.jump(to: 7)

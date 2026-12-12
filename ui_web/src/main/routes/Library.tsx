@@ -43,6 +43,7 @@ import { DownloadIcon, PlusIcon, SortIcon } from '../../design/icons';
 import type { AppBarAction } from '../../lib/appBar';
 import { PageCommands } from '../../shell/PageCommands';
 import { reselectPrimaryTab } from '../../lib/tabNavigation';
+import { downloadedLibrarySongFilter } from '../../lib/librarySongsPolicy.generated';
 import { libraryContext } from '../../lib/playbackContext';
 import { hasPlayerFeature, playerPlatform } from '../../lib/playerPlatform';
 import { PageView, PrimaryScroll } from '../../shell/Page';
@@ -57,6 +58,7 @@ export default function Library(props: { view: LibraryCollectionView }) {
   // Keyed off the resolved rows rather than library ids, so "favourites first"
   // also lifts the marked songs that have no file — they are in this list too.
   const favSet = createMemo(() => new Set(favouriteRows().map((row) => row.track.id)));
+  const downloadedOnly = () => libraryFilter() === downloadedLibrarySongFilter;
   const songs = createMemo(() => filterTracks(musicLibrary(), hasPlayerFeature('stationCatalog') ? libraryFilter() : 'all'));
   const sorted = createMemo(() => sortTracks(songs(), librarySort(), favSet()));
   const artists = createMemo(() => catalogArtists(state.catalog.artists));
@@ -157,8 +159,8 @@ export default function Library(props: { view: LibraryCollectionView }) {
           label: t('library.filterTitle'),
           actions: [
             {
-              label: `${libraryFilter() === 'downloaded' ? '✓  ' : ''}${t('library.filterDownloaded')}`,
-              onSelect: () => setLibraryFilter(libraryFilter() === 'downloaded' ? 'all' : 'downloaded'),
+              label: `${downloadedOnly() ? '✓  ' : ''}${t('library.filterDownloaded')}`,
+              onSelect: () => setLibraryFilter(downloadedOnly() ? 'all' : downloadedLibrarySongFilter),
             },
           ],
         }] : []),
@@ -218,7 +220,7 @@ export default function Library(props: { view: LibraryCollectionView }) {
         }
       />
 
-      <Show when={!searching() && view() === 'songs' && hasPlayerFeature('stationCatalog') && libraryFilter() === 'downloaded'}>
+      <Show when={!searching() && view() === 'songs' && hasPlayerFeature('stationCatalog') && downloadedOnly()}>
         <div class={styles.filterChips}>
           <button class={styles.chip} type="button" onClick={() => setLibraryFilter('all')} data-pressable>
             {t('library.filterDownloaded')} <span aria-hidden="true">×</span>
