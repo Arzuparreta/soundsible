@@ -6,6 +6,7 @@ struct RecommendationSettingsSection: View {
 
     @Environment(AppModel.self) private var model
     @State private var learning: Bool?
+    @State private var pendingLearning: Bool?
     @State private var loading = false
     @State private var loadAttempt = 0
     @State private var loadFailed = false
@@ -20,7 +21,7 @@ struct RecommendationSettingsSection: View {
         Section {
             if let learning {
                 Toggle(StationMessages.shell("settings.learnActivity"), isOn: Binding(
-                    get: { self.learning ?? learning },
+                    get: { pendingLearning ?? self.learning ?? learning },
                     set: { updateLearning($0) }
                 ))
                 .disabled(disabled)
@@ -90,9 +91,11 @@ struct RecommendationSettingsSection: View {
         guard !disabled, enabled == nil || enabled != learning else { return }
         let key = enabled == nil ? (pendingResetKey ?? UUID()) : UUID()
         if enabled == nil { pendingResetKey = key }
+        pendingLearning = enabled
         writeFailed = false
         resetDone = false
         Task {
+            defer { pendingLearning = nil }
             do {
                 try await model.updateDiscoveryLearning(enabled, owner: owner, key: key)
                 if let enabled {
