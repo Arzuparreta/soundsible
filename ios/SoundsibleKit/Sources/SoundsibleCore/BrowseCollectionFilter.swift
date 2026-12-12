@@ -1,15 +1,16 @@
 /// The search fields available in the existing Sync and cached browse projections.
 public enum BrowseCollectionFilter: Equatable {
-    case tracks, names, bookmarks, shows, episodes
+    case tracks, names, albums, bookmarks, shows, episodes
 
     public init?(destination: String?) {
         guard let destination else { return nil }
         switch destination {
         case "all-tracks", "favourites": self = .tracks
-        case "playlists": self = .names
+        case "playlists", "artists": self = .names
+        case "albums": self = .albums
         case "bookmarks": self = .bookmarks
         case "podcasts", "station-podcasts": self = .shows
-        case _ where destination.hasPrefix("playlist:"): self = .tracks
+        case _ where ["playlist:", "album:", "artist:"].contains(where: destination.hasPrefix): self = .tracks
         case _ where destination.hasPrefix("podcast:"): self = .episodes
         default: return nil
         }
@@ -45,7 +46,7 @@ public enum BrowseCollectionFilter: Equatable {
         switch self {
         case .tracks: [item.title, item.artist, item.album, item.albumArtist]
         case .names, .episodes: [item.title]
-        case .bookmarks: ["\(item.title) \(item.subtitle)"]
+        case .albums, .bookmarks: ["\(item.title) \(item.subtitle)"]
         case .shows: [item.title, item.subtitle]
         }
     }

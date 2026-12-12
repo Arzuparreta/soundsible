@@ -16,7 +16,7 @@ from flask import Blueprint, Response, request
 from shared import commands
 from shared.commands import receipts
 from shared.database import instance_db
-from shared.identity.hardening import rate_limit, require_scope
+from shared.identity.hardening import rate_limit, require_library_read, require_scope
 from shared.refs import Ref
 
 commands_bp = Blueprint("commands_v1", __name__)
@@ -42,6 +42,10 @@ def _arguments(verb: str, body: dict) -> tuple[Ref, dict] | Response:
         ref = Ref.parse(body.get("ref") if isinstance(body.get("ref"), str) else "")
     except ValueError:
         return _error("ref must be a reference", "invalid_command")
+    if verb == "set_autoplay_default":
+        if body.keys() != {"ref", "enabled"} or not isinstance(body["enabled"], bool):
+            return _error("enabled must be boolean", "invalid_command")
+        return ref, {"enabled": body["enabled"]}
     if verb == "set_podcast_country":
         if body.keys() != {"ref", "country"} or not isinstance(body["country"], str):
             return _error("country must be a storefront code", "invalid_command")
@@ -90,6 +94,9 @@ def _arguments(verb: str, body: dict) -> tuple[Ref, dict] | Response:
 def command(verb: str):
     if verb not in commands.VERBS:
         return _error(f"No command named {verb}", "unknown_command", 404)
+    if verb == "set_autoplay_default":
+        # A personal playback preference belongs to the account that can listen.
+        return require_library_read(lambda: _run(verb))()
     return require_scope(commands.SCOPES[verb], allow_trusted_network=True)(lambda: _run(verb))()
 
 

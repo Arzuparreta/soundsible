@@ -3,10 +3,12 @@ import type { Plugin } from 'vite';
 
 import { THEME_COLORS, THEMES } from './themes';
 
-const appearanceModules = ['colorMode.js', 'customColors.js'];
+const appearanceModules = ['appearancePolicy.js', 'colorMode.js', 'customColors.js'];
 const read = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
 const colorExports = (source: string) =>
   Array.from(source.matchAll(/^export (?:const|function) (\w+)/gm), ([, name]) => name).join(', ');
+const inlineAppearance = () => appearanceModules.map(name => read('./' + name)).join('\n')
+  .replace(/^import .* from '\.\/appearancePolicy\.js';\n/gm, '');
 const colorRuntime = 'window.soundsibleBootColors';
 
 /** Both HTML and the application use the same implementation. The generated
@@ -18,7 +20,7 @@ export function bootColorModule(source: string): string {
 /** The pre-paint theme script, with the one palette table inlined into it.
  *  Exported so the store's tests can run the very script the page gets. */
 export function themeBootScript(): string {
-  const colorModule = appearanceModules.map(name => read('./' + name)).join('\n');
+  const colorModule = inlineAppearance();
   return read('./theme.js')
     .replace('__CUSTOM_COLORS__', () => `${colorModule.replace(/^export /gm, '')}
   ${colorRuntime} = { ${colorExports(colorModule)} };`)
@@ -28,7 +30,7 @@ export function themeBootScript(): string {
 
 /** Populate window.soundsibleBootColors for secondary surfaces such as /tv/ without loading player boot splash. */
 export function tvColorBootScript(): string {
-  const colorModule = appearanceModules.map(name => read('./' + name)).join('\n');
+  const colorModule = inlineAppearance();
   return `(function () {\n${colorModule.replace(/^export /gm, '')}\n  ${colorRuntime} = { ${colorExports(colorModule)} };\n})();`;
 }
 

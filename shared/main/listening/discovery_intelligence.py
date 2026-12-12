@@ -380,6 +380,12 @@ def save_discovery_settings(patch: dict[str, Any]) -> dict[str, Any]:
     request_scope.invalidate("discovery_settings:")
     request_scope.invalidate("listening_rollup:")
     request_scope.invalidate("discovery_signal_index:")
+    # These settings do not affect recommendations, so leave a warm feed alone
+    # when the patch only changes them.
+    if set(patch) - {"volume_leveling", "dj_mixing", "podcast_country"}:
+        from shared.main.listening.discovery_common import _invalidate_personalized_cache
+
+        _invalidate_personalized_cache()
     return current
 
 

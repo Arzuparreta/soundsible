@@ -207,6 +207,22 @@ internal data class Bookmark(
     }
 }
 
+internal data class SyncLibraryGroup(
+    val ref: Ref,
+    val name: String,
+    val subtitle: String?,
+    val fileIds: List<String>,
+) {
+    companion object {
+        fun decode(json: JSONObject): SyncLibraryGroup = SyncLibraryGroup(
+            ref = json.get("ref") as String,
+            name = json.get("name") as String,
+            subtitle = json.optional("subtitle")?.let { value -> value as String },
+            fileIds = decodeArray(json.get("file_ids") as JSONArray) { entry -> entry as String },
+        )
+    }
+}
+
 internal data class SyncDocument(
     val v: Long,
     val cursor: String,
@@ -218,6 +234,8 @@ internal data class SyncDocument(
     val playlists: List<SyncPlaylist>,
     val shows: List<FollowedShow>,
     val savedEntities: List<Bookmark>,
+    val albums: List<SyncLibraryGroup>?,
+    val artists: List<SyncLibraryGroup>?,
     val settings: JSONObject,
 ) {
     companion object {
@@ -232,6 +250,8 @@ internal data class SyncDocument(
             playlists = decodeArray(json.get("playlists") as JSONArray) { entry -> SyncPlaylist.decode(entry as JSONObject) },
             shows = decodeArray(json.get("shows") as JSONArray) { entry -> FollowedShow.decode(entry as JSONObject) },
             savedEntities = decodeArray(json.get("saved_entities") as JSONArray) { entry -> Bookmark.decode(entry as JSONObject) },
+            albums = json.optional("albums")?.let { value -> decodeArray(value as JSONArray) { entry -> SyncLibraryGroup.decode(entry as JSONObject) } },
+            artists = json.optional("artists")?.let { value -> decodeArray(value as JSONArray) { entry -> SyncLibraryGroup.decode(entry as JSONObject) } },
             settings = json.get("settings") as JSONObject,
         )
     }

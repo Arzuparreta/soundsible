@@ -18,10 +18,14 @@ import logging
 from hashlib import sha256
 from typing import Any, Optional
 
+from shared.collection.library_catalog import PROJECTION_VERSION
 from shared.collection.refs import file_ref, item_ref
 from shared.refs import Ref
 
 logger = logging.getLogger(__name__)
+
+# Invalidate persisted cursors when the Sync document gains a projection.
+_SYNC_PROJECTION_REVISION = 1
 
 
 def annotation_revisions(artwork) -> tuple:
@@ -54,17 +58,17 @@ def cursor(lib) -> str:
     from shared.identity.user_context import require_user_id
 
     state = (require_user_id(), Collection(lib.db).revisions(), annotation_revisions(artwork_store()),
-             _bookmarks_stamp())
+             _bookmarks_stamp(), _SYNC_PROJECTION_REVISION, PROJECTION_VERSION)
     return sha256(repr(state).encode()).hexdigest()
 
 
-def collection_payload(lib) -> dict[str, Any]:
+def collection_payload(lib, *, include_catalog: bool = False) -> dict[str, Any]:
     """The collection snapshot, its songs annotated (contract v0's shape)."""
     from shared.media.artwork import artwork_store
     from shared.collection.items import Collection
     from shared.media.loudness import annotate_tracks
 
-    payload = Collection(lib.db).snapshot()
+    payload = Collection(lib.db).snapshot(include_catalog=include_catalog)
     rows = [*payload["files"], *(row for row in payload["items"] if row.get("source") == "preview")]
     annotate_tracks(rows)
     artwork_store().annotate(rows)
@@ -127,7 +131,7 @@ def document(lib, cursor_value: str) -> dict[str, Any]:
     """The collection as contract v1 sends it (`sync.SyncDocument`)."""
     from shared.collection.models import PLAYLIST_IDS
 
-    payload = collection_payload(lib)
+    payload = collection_payload(lib, include_catalog=True)
     playlist_ids = (payload["settings"] or {}).get(PLAYLIST_IDS) or {}
     refs = {row["item_id"]: item_ref(row["item_id"]) for row in payload["items"]}
     playlists = []
@@ -165,5 +169,7 @@ def document(lib, cursor_value: str) -> dict[str, Any]:
         "playlists": playlists,
         "shows": _shows(payload["podcast_subscriptions"]),
         "saved_entities": _bookmarks(),
+        "albums": payload["albums"],
+        "artists": payload["artists"],
         "settings": payload["settings"],
     }

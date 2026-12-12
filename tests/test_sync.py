@@ -149,3 +149,40 @@ def test_the_document_is_gzipped_for_a_client_that_accepts_it(client, account):
     assert "Content-Encoding" not in plain.headers
     assert packed.headers["Content-Encoding"] == "gzip" and "Accept-Encoding" in packed.headers["Vary"]
     assert json.loads(gzip.decompress(packed.data)) == plain.get_json()
+
+
+def test_sync_projects_local_catalog_identities_and_order(client, account):
+    from dataclasses import replace
+
+    from shared.collection.library_catalog import album_id, artist_id
+
+    disc_two = replace(_track("disc-two", "First alphabetically"), disc_number=2, track_number=1)
+    disc_one = replace(_track("disc-one", "Second alphabetically"), disc_number=1, track_number=3,
+                       artists=["Artist", "Guest"])
+    compilation = replace(_track("compilation", "Compilation"), is_compilation=True)
+    episode = replace(_track("episode", "Episode"), artist="Host", album="Show", media_kind="podcast_episode")
+    other_record = replace(_track("other", "Other"), artist="Other artist")
+    with user_context(account):
+        library = get_user_core(account).library
+        library.metadata.tracks = [disc_two, compilation, episode, disc_one, other_record]
+        assert library._save_metadata()
+
+    _command(client, "save", str(media_paths.catalog_track_ref(VIDEO, "Online", "Preview Artist", 180)))
+    _command(client, "save", str(main_refs.catalog_artist_ref("Bookmark Artist", "42")))
+    doc = client.get("/api/v1/sync").get_json()
+
+    albums = doc["albums"]
+    artists = doc["artists"]
+    assert [group["ref"] for group in albums] == [
+        f"album:{album_id('Album', credit)}" for credit in ["Artist", "Other artist", "Various Artists"]
+    ]
+    assert [group["file_ids"] for group in albums] == [["disc-one", "disc-two"], ["other"], ["compilation"]]
+    assert [group["name"] for group in artists] == ["Artist", "Guest", "Other artist"]
+    assert artists[1]["ref"] == f"artist:{artist_id('Guest')}"
+    assert artists[1]["file_ids"] == ["disc-one"]
+    for path, groups in [("albums", albums), ("artists", artists)]:
+        for group in groups:
+            ident = Ref.parse(group["ref"]).id
+            detail = client.get(f"/api/library/{path}/{ident}").get_json()
+            assert group["file_ids"] == detail["track_ids"]
+            assert set(group["file_ids"]) <= {row["id"] for row in doc["files"]}

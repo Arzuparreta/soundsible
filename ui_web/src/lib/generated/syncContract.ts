@@ -127,6 +127,17 @@ export interface Bookmark {
   added_at: string;
 }
 
+/** A local music catalog album or performer. */
+export interface SyncLibraryGroup {
+  /** The library catalog's album or artist Ref. */
+  ref: Ref;
+  name: string;
+  /** The album artist, when this group is an album. */
+  subtitle?: string;
+  /** IDs in files, in the catalog's detail and playback order. */
+  file_ids: string[];
+}
+
 export interface SyncDocument {
   v: 1;
   /** Send it back as `?cursor=` (or `If-None-Match`): an unchanged collection answers 304. The collection events (`events.CollectionChanged`) carry the cursor after their change, so a client holding it skips the pull. */
@@ -146,6 +157,10 @@ export interface SyncDocument {
   shows: FollowedShow[];
   /** Newest first. */
   saved_entities: Bookmark[];
+  /** Local albums in catalog title order. Absent on older stations. */
+  albums?: SyncLibraryGroup[];
+  /** Local artists with performance credits, in catalog name order. Absent on older stations. */
+  artists?: SyncLibraryGroup[];
   /** The library's settings (playlist order and covers, …), as the web keeps them. */
   settings: Record<string, unknown | undefined>;
 }

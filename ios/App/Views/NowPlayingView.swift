@@ -36,6 +36,8 @@ struct NowPlayingView: View {
     @Environment(PlayerModel.self) private var player
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorSchemeContrast) private var contrast
+    @AppStorage(AppearanceStorage.accentSource) private var accentSource = AccentSource.builtInDefault
 
     @State private var scrubbing: Double?
     @State private var showsQueue = false
@@ -45,8 +47,12 @@ struct NowPlayingView: View {
     @State private var artworkSeed: (path: String, color: SRGBColor)?
     private let design = DesignAppearance()
 
+    private var artworkPath: String? {
+        accentSource.usesArtwork(highContrast: contrast == .increased) ? player.current?.artworkURL : nil
+    }
+
     private var accent: Color {
-        guard let artworkSeed, artworkSeed.path == player.current?.artworkURL else { return design.palette.accentInk.swiftUIColor }
+        guard let artworkSeed, artworkSeed.path == artworkPath else { return design.palette.accentInk.swiftUIColor }
         return ArtworkAccent(seed: artworkSeed.color, canvas: design.palette.bgBase, isDark: design.isDark).accentInk.swiftUIColor
     }
 
@@ -68,9 +74,10 @@ struct NowPlayingView: View {
         .sheet(isPresented: $showsLyrics) {
             NowPlayingLyricsView()
         }
-        .task(id: player.current?.artworkURL) {
-            guard let path = player.current?.artworkURL,
-                  let seed = await player.currentArtworkSeed(), !Task.isCancelled else { return }
+        .task(id: artworkPath) { [path = artworkPath] in
+            artworkSeed = nil
+            guard let path,
+                  let seed = await player.artworkSeed(for: path), !Task.isCancelled else { return }
             artworkSeed = (path, seed)
         }
         .alert("Could not start Radio", isPresented: Binding(

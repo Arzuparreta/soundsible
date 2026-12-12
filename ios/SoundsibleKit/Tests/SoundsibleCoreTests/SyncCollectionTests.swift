@@ -21,6 +21,59 @@ final class SyncCollectionTests: XCTestCase {
         XCTAssertEqual(SyncCollection.legacyPlaylistID(name: "Road Mix / É"), "playlist:Road%20Mix%20%2F%20%C3%89")
     }
 
+    func testLibraryGroupsUseOrderedFilesAndKeepBookmarkScopeIndependent() throws {
+        var document = try JSONDecoder().decode(SyncDocument.self, from: data())
+        let oldCollection = SyncCollection(document)
+        XCTAssertFalse(oldCollection.items(for: nil).items.contains { ["albums", "artists"].contains($0.id) })
+
+        let opening = CollectionSong(ref: "item:one", fileRef: "file:opening", id: "opening",
+                                     itemId: "one", title: "Opening", artist: "Lead", album: "Record")
+        let alternate = CollectionSong(ref: "item:one", fileRef: "file:alternate", id: "alternate",
+                                       itemId: "one", title: "Alternate", artist: "Lead", album: "Record")
+        let ending = CollectionSong(ref: "item:two", fileRef: "file:ending", id: "ending",
+                                    itemId: "two", title: "Ending", artist: "Guest", album: "Record")
+        document.files = [ending, alternate, opening]
+        document.items = [alternate, ending]
+        document.albums = [SyncLibraryGroup(ref: "album:local", name: "Record", subtitle: "Lead",
+                                            fileIds: ["opening", "ending"])]
+        document.artists = [SyncLibraryGroup(ref: "artist:guest", name: "Guest", fileIds: ["ending"])]
+        let restored = try JSONDecoder().decode(SyncDocument.self, from: JSONEncoder().encode(document))
+        let collection = SyncCollection(restored)
+        let albums = collection.items(for: "albums").items
+        XCTAssertEqual(albums.map(\.id), ["album:local"])
+        XCTAssertEqual(albums.map(\.subtitle), ["Lead"])
+        XCTAssertEqual(collection.items(for: "bookmarks"), oldCollection.items(for: "bookmarks"))
+        XCTAssertEqual(collection.items(for: "artists").items.map(\.id), ["artist:guest"])
+
+        let detail = collection.items(for: "album:local")
+        let rows = detail.items
+        XCTAssertEqual(detail.title, "Record")
+        XCTAssertEqual(rows.map(\.trackID), ["opening", "ending"])
+        XCTAssertEqual(rows.map(\.streamURL), ["file:opening", "file:ending"].map { MediaAccess.prefix + $0 })
+        XCTAssertEqual(collection.itemRef(for: rows[0]), "item:one")
+        XCTAssertEqual(collection.items(for: "artist:guest").items, [rows[1]])
+
+        let filter = BrowseCollectionFilter(destination: "album:local")
+        let filtered = BrowseCollectionFilter.rows(rows, filter: filter, text: "guest")
+        XCTAssertEqual(filtered.map(\.item), [rows[1]])
+        XCTAssertEqual(filtered.map(\.playbackIndex), [0])
+        let queue = PlayQueue(items: rows)
+        XCTAssertEqual(queue.current?.trackID, "opening")
+        XCTAssertEqual(queue.upNext?.trackID, "ending")
+        XCTAssertEqual(BrowseCollectionFilter.rows(albums, filter: .albums, text: "Record Lead").count, 1)
+
+        var offline = OfflineLibrary(tracks: [
+            OfflineTrack(trackID: "alternate", itemID: "one", filename: "alternate.m4a",
+                         byteSize: 1, downloadedAt: .distantPast),
+            OfflineTrack(trackID: "ending", itemID: "two", filename: "ending.m4a",
+                         byteSize: 1, downloadedAt: .distantPast),
+        ])
+        XCTAssertNil(offline.heldTrackID(for: rows[0]))
+        XCTAssertEqual(offline.heldTrackID(for: rows[1]), "ending")
+        XCTAssertEqual(offline.pin(collectionID: "album:local", items: rows), [rows[0]])
+        XCTAssertEqual(offline.tracks["ending"]?.pinnedBy, ["album:local"])
+    }
+
     func testFollowedShowUsesItsPageReferenceAndKeepsStationDownloadsSeparate() throws {
         var document = try JSONDecoder().decode(SyncDocument.self, from: data())
         document.shows = [

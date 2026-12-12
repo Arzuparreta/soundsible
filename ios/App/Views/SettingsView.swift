@@ -1,4 +1,5 @@
 import SoundsibleCore
+import SoundsibleDesign
 import SwiftUI
 
 struct SettingsView: View {
@@ -16,6 +17,9 @@ struct SettingsView: View {
         @Bindable var player = player
 
         Form {
+            AppearanceSettingsSection()
+            StationAutoplaySettingsSection()
+
             Section {
                 if case let .paired(connection) = model.phase {
                     LabeledContent("Address", value: connection.baseURL.absoluteString)
@@ -145,5 +149,33 @@ struct SettingsView: View {
 
     static func bytes(_ value: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
+    }
+}
+
+private struct AppearanceSettingsSection: View {
+    @AppStorage(AppearanceStorage.colorMode) private var colorMode = BuiltInColorMode.defaultMode
+    @AppStorage(AppearanceStorage.accentSource) private var accentSource = AccentSource.builtInDefault
+
+    var body: some View {
+        Section(StationMessages.shell("settings.appearance")) {
+            Picker(StationMessages.shell("settings.theme"), selection: $colorMode) {
+                ForEach(BuiltInColorMode.allCases, id: \.self) { mode in
+                    Text(StationMessages.shell(themeLabel(mode))).tag(mode)
+                }
+            }
+
+            Toggle(StationMessages.shell("settings.accentSource"), isOn: Binding(
+                get: { accentSource == .artwork },
+                set: { accentSource = $0 ? .artwork : .fixed }
+            ))
+        }
+    }
+
+    private func themeLabel(_ mode: BuiltInColorMode) -> String {
+        switch mode {
+        case .system: "settings.themeSystem"
+        case .light: "settings.themeLight"
+        case .dark: "settings.themeDark"
+        }
     }
 }

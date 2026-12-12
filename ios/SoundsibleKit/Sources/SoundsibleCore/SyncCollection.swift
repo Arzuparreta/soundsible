@@ -7,6 +7,8 @@ public struct SyncCollection: Sendable {
     private let document: SyncDocument
     private let byRef: [Ref: CollectionSong]
     private let byItem: [String: CollectionSong]
+    private let filesByID: [String: CollectionSong]
+    private let libraryGroups: [Ref: SyncLibraryGroup]
     private let byFileRef: [Ref: CollectionSong]
     private let savedByItem: [String: SavedSong]
     private let itemsByKey: [String: Set<String>]
@@ -17,6 +19,11 @@ public struct SyncCollection: Sendable {
         byRef = Dictionary(document.items.compactMap { song in song.ref.map { ($0, song) } }, uniquingKeysWith: { first, _ in first })
         byItem = Dictionary(document.items.map { ($0.itemId ?? $0.id, $0) }, uniquingKeysWith: { first, _ in first })
         bySource = Dictionary(document.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        filesByID = Dictionary(document.files.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        libraryGroups = Dictionary(
+            ((document.albums ?? []) + (document.artists ?? [])).map { ($0.ref, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         byFileRef = Dictionary(document.files.compactMap { song in song.fileRef.map { ($0, song) } }, uniquingKeysWith: { first, _ in first })
         savedByItem = Dictionary(document.saved.map { ($0.itemId, $0) }, uniquingKeysWith: { first, _ in first })
         var itemsByKey: [String: Set<String>] = [:]
@@ -117,7 +124,14 @@ public struct SyncCollection: Sendable {
                 folder("playlists", "Playlists"), folder("podcasts", "Podcasts"),
                 folder("radio", "Radio Seeds"), folder("all-tracks", "All Tracks"),
                 folder("bookmarks", "Bookmarks"),
-            ]
+            ] + [
+                document.albums.map { _ in folder("albums", "Albums") },
+                document.artists.map { _ in folder("artists", "Artists") },
+            ].compactMap { $0 }
+        case "albums":
+            items = (document.albums ?? []).map(libraryFolder)
+        case "artists":
+            items = (document.artists ?? []).map(libraryFolder)
         case "all-tracks":
             items = document.items.filter { $0.inLibrary != false }.map(playable)
         case "favourites":
@@ -159,13 +173,21 @@ public struct SyncCollection: Sendable {
             items = document.files.filter { $0.mediaKind == "podcast_episode" && $0.podcastFeedId == feed }
                 .map { playable($0, exactFile: true) }
         default:
-            items = []
+            let group = destination.flatMap { libraryGroups[$0] }
+            title = group?.name
+            items = group?.fileIds.compactMap { filesByID[$0] }.map { playable($0, exactFile: true) } ?? []
         }
         return CarItemsResponse(id: destination, title: title, items: items, status: "ok", playbackState: resume, total: items.count)
     }
 
     private func folder(_ id: String, _ title: String, subtitle: String = "") -> CarItem {
         CarItem(id: id, kind: "collection", title: title, subtitle: subtitle, isBrowsable: true)
+    }
+
+    private func libraryFolder(_ group: SyncLibraryGroup) -> CarItem {
+        let artwork = group.fileIds.first.flatMap { filesByID[$0]?.fileRef }
+        return CarItem(id: group.ref, kind: "collection", title: group.name, subtitle: group.subtitle ?? "",
+                       artworkURL: artwork.map { MediaAccess.prefix + $0 + "/artwork" }, isBrowsable: true)
     }
 
     private func previewResume(_ state: RemotePlaybackState?) -> [CarItem] {

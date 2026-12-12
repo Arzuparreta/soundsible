@@ -9,6 +9,7 @@
 | download | catalog_album | `catalog_acquisition.download_album` |
 | download | episode | `download_pump.enqueue`, described from its feed |
 | subscribe, unsubscribe | show | `podcast_subscriptions` |
+| set_autoplay_default | station:playback | `discovery_intelligence` |
 | set_podcast_country | station:podcasts | `discovery_intelligence` |
 | add_to_playlist | item, catalog_track | `playlists` |
 | create_playlist | station:collection | `playlists` |
@@ -349,6 +350,18 @@ def _download_album(ref: Ref, args: commands.Args) -> dict:
     return result("queued")
 
 
+# --- Playback preferences --------------------------------------------------------------
+
+
+def _set_autoplay_default(ref: Ref, args: commands.Args) -> dict:
+    from shared.main.listening.discovery_intelligence import save_discovery_settings
+
+    if ref.id != "playback":
+        raise CommandError("Use station:playback to save the Autoplay default", 422, "command_not_applicable")
+    save_discovery_settings({"autoplay_enabled": args["enabled"]})
+    return result("done")
+
+
 # --- Podcasts --------------------------------------------------------------------------
 
 
@@ -496,6 +509,7 @@ def register(plan: PlanBuilder) -> None:
         commands.register("unsave", kind, _set_bookmark(False))
     commands.register("download", "catalog_album", _download_album)
     commands.register("download", "episode", _download_episode)
+    commands.register("set_autoplay_default", "station", _set_autoplay_default)
     commands.register("set_podcast_country", "station", _set_podcast_country)
     commands.register("subscribe", "show", _subscribe)
     commands.register("unsubscribe", "show", _unsubscribe)

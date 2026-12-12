@@ -58,6 +58,11 @@ The [iPhone walkthrough](#native-player-product-primitives) records its own base
 | I18 | Manage station download jobs on iOS | Implemented in Settings. The [parity acceptance](#ios-autoplay-downloads-and-search-acceptance) covers the account queue, job actions and refresh recovery. |
 | I19 | Reopen and remove recent music searches on iOS | Implemented. The [parity acceptance](#ios-autoplay-downloads-and-search-acceptance) covers submission, recall, privacy controls and offline access. |
 | I20 | Filter locally projected collections on iOS | Implemented. The [parity acceptance](#ios-autoplay-downloads-and-search-acceptance) covers offline matching and playback from the filtered list. |
+| I21 | Browse library albums on iOS | Implemented from the account's Sync snapshot. See [Library and Settings acceptance](#ios-library-and-settings-acceptance). |
+| I22 | Browse library artists on iOS | Implemented from the account's Sync snapshot, including credited performers. See [Library and Settings acceptance](#ios-library-and-settings-acceptance). |
+| I23 | Choose the built-in appearance on iOS | Implemented with native System, Light and Dark settings. See [Library and Settings acceptance](#ios-library-and-settings-acceptance). |
+| I24 | Choose the Now Playing accent source on iOS | Implemented with the shared artwork accent policy. See [Library and Settings acceptance](#ios-library-and-settings-acceptance). |
+| I25 | Set the account's default Autoplay on iOS | Implemented with a typed station command. See [Library and Settings acceptance](#ios-library-and-settings-acceptance). |
 | W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | done 2026-12-10 — the four screen models read typed Pages on v1 stations and adapt them to the shared web views. The previous major remains available to older clients. Direct Page rendering and the remaining TV reads are tracked below. |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
@@ -790,6 +795,26 @@ Per-syllable rendering remains a follow-up.
   Play a repeated occurrence in a filtered playlist and verify the filtered
   result order becomes the playback source.
 
+#### iOS Library and Settings acceptance
+
+- Open Library → Albums or Artists, search, open a result and go back. Check
+  that albums with the same title remain distinct, collaborations appear
+  under each credited performer, and albums play in disc and track order.
+  Update from an older station and verify the new destinations appear when
+  Sync supplies their membership. Reopen a downloaded album offline.
+- In Settings, choose System, Light and Dark. Check tabs, Now Playing and
+  sheets in the chosen scheme. Open the same song with artwork accent on
+  and off. Check the fixed accent with unavailable artwork and Increase
+  Contrast, then relaunch to verify the preferences persist. Custom theme
+  editing remains a follow-up.
+- In Discover, compare a Release Radar card with a two-line title with a
+  neighbouring one-line card. Their artwork edges should line up while the
+  text below takes the height it needs.
+- Compare Settings on iOS and web while paired to the same account. Change
+  the Autoplay default during playback and verify that the active queue
+  keeps its setting and a fresh selection takes the new default. Check
+  that a failed write retains the last confirmed value.
+
 ### Android, the phone library and the desktop engine fit the same model
 
 Where the engine runs is a deployment detail once clients speak the channels:
@@ -929,6 +954,9 @@ pull request, one impact label, all checks green on the latest head.
 | 2026-12-11 | I13 | Serve Discover and New Releases as separate Pages over the existing recommendation services. Keep feedback targets separate from playback and collection identity. | Native discovery uses the same station ranking, cache and feedback operations as the v0 clients. New Releases can load without delaying Home. |
 | 2026-12-11 | I14 | Give podcasts a dedicated content Page and tab. Resolve popular episodes when opened, and keep progress on the listening device. | v0 and v1 share directory services and the station's market preference. SwiftUI uses the same show Refs and local Program for followed, search and chart entries. |
 | 2026-12-11 | I15 | Read lyrics through a typed station endpoint keyed by the playable Ref. | A separate handshake capability distinguishes stations with the new route. Device timing uses the same rules as web. |
+| 2026-12-12 | I21, I22 | Include ordered album and artist membership in Sync from the same catalog used by web. | iOS projects native, offline collection screens. Each item in the detail retains the exact file Ref and station order. |
+| 2026-12-12 | I23, I24 | Generate the built-in scheme mapping and artwork accent rules for Swift and web. | iOS stores the choices on the device. Native system appearance, contrast and the shared palette supply the default and fallbacks. |
+| 2026-12-12 | I25 | Store the default Autoplay with the account, and keep the active Program's choice on the device. | Native Settings is gated by `autoplay_settings`. The command and web Settings share preference persistence and cache effects. |
 | 2026-12-09 | X1 | `/api/discover/feed`, `/api/discover/warm` and `tests/test_discover_feed_route.py` are deleted. | Done in E1's pull request; the expansion functions the Discover feed uses stay. |
 
 ### Q8 analysis: Android's packaged web bundle
@@ -1181,6 +1209,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-11 | Added I14 podcast browsing and resume on iOS. The directory shares provider services with v0, and a generated policy supplies the position rules to Swift and web. |
 | 2026-12-11 | Added I15 Now Playing lyrics on iOS. Exact-file and item Refs resolve through the existing library lookup, and catalog lyrics use the existing metadata lookup. |
 | 2026-12-12 | Added I16–I20. Autoplay reads the existing account preference and plans through Commands. Lyrics offset reads and writes resolve the same recording. Station downloads expose typed rows and reuse the acquisition queue. Search history and collection filtering apply shared policies on the device. |
+| 2026-12-12 | Added I21–I25. Library exposes albums and artists over cached Sync membership. Device appearance uses shared colour rules. Native Settings writes the account's Autoplay default for future playback. |
 
 ## Sources
 

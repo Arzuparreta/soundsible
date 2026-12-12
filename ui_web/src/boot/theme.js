@@ -5,7 +5,7 @@
   var colors = __THEME_COLORS__;
   var stored;
   try { stored = localStorage.getItem('theme'); } catch (e) {}
-  var preference = themes.indexOf(stored) === -1 ? 'system' : stored;
+  var preference = themes.indexOf(stored) === -1 ? DEFAULT_COLOR_MODE : stored;
   var savedColors = preference === 'custom' ? readSavedCustomColors() : null;
   var mode = selectedColorMode(preference, customColorMode(readCustomScheme(), !!savedColors));
   var scheme = resolveColorMode(mode);

@@ -14,6 +14,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
     case discoveryPages
     case radio
     case autoplay
+    case autoplaySettings
     case dj
     case podcasts
     case podcastDirectory
@@ -36,6 +37,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case "discovery_pages": self = .discoveryPages
         case "radio": self = .radio
         case "autoplay": self = .autoplay
+        case "autoplay_settings": self = .autoplaySettings
         case "dj": self = .dj
         case "podcasts": self = .podcasts
         case "podcast_directory": self = .podcastDirectory
@@ -59,6 +61,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case .discoveryPages: "discovery_pages"
         case .radio: "radio"
         case .autoplay: "autoplay"
+        case .autoplaySettings: "autoplay_settings"
         case .dj: "dj"
         case .podcasts: "podcasts"
         case .podcastDirectory: "podcast_directory"

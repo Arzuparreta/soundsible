@@ -190,7 +190,20 @@ public actor SoundsibleClient {
         try Task.checkCancellation()
         guard station == connection else { throw CancellationError() }
         let (data, _) = try await perform("GET", "/api/discovery/settings", body: nil, using: station)
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
         return try decode(DiscoverySettings.self, from: data).autoplayEnabled
+    }
+
+    public func setAutoplayDefault(_ enabled: Bool, using station: ServerConnection) async throws {
+        let ref: Ref = "station:playback"
+        let result = try await sendCommand(.setAutoplayDefault, CommandRequest(ref: ref, enabled: enabled), using: station)
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        guard result.verb == .setAutoplayDefault, result.ref == ref,
+              result.status == .done || result.status == .unchanged else {
+            throw SoundsibleError.transport("The station did not save the Autoplay default.")
+        }
     }
 
     public func sendCommand(

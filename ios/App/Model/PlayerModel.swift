@@ -84,38 +84,87 @@ final class PlayerModel {
     private var waitingForRadio = false
     var isPlanningRadio: Bool { radioRefillTask != nil }
     private(set) var supportsAutoplay = false
-    private var autoplayDefault: Bool?
-    private var autoplayOverride: Bool?
+    private var autoplayPreference = AutoplayPreference()
+    private(set) var canEditAutoplayDefault = false
+    private(set) var autoplaySettingsError: String?
     private var autoplaySettingsTask: Task<Void, Never>?
+    private var autoplaySaveTask: Task<Void, Never>?
     private var autoplayRefillTask: Task<Void, Never>?
     private var autoplayPlanningRef: Ref?
     private var exhaustedAutoplayRequest: CommandRequest?
     private var waitingForAutoplay = false
 
-    var autoplayEnabled: Bool { autoplayOverride ?? autoplayDefault ?? false }
+    var autoplayEnabled: Bool { autoplayPreference.isEnabled }
     var isPlanningAutoplay: Bool { autoplayRefillTask != nil }
+    var autoplayDefault: Bool? { autoplayPreference.accountDefault }
+    var isLoadingAutoplayDefault: Bool { autoplaySettingsTask != nil }
+    var isSavingAutoplayDefault: Bool { autoplaySaveTask != nil }
 
-    func configureAutoplay(supported: Bool) {
+    func configureAutoplay(supported: Bool, canEditDefault: Bool = false) {
         supportsAutoplay = supported
-        autoplaySettingsTask?.cancel()
-        autoplaySettingsTask = nil
-        guard supported, let client, let station = connection else {
-            autoplayDefault = nil
+        canEditAutoplayDefault = supported && canEditDefault
+        if !canEditAutoplayDefault {
+            autoplaySaveTask?.cancel()
+            autoplaySaveTask = nil
+        }
+        guard supported else {
+            autoplaySettingsTask?.cancel()
+            autoplaySettingsTask = nil
+            autoplaySettingsError = nil
+            autoplayPreference = AutoplayPreference()
             queueDidChange()
             return
         }
-        exhaustedAutoplayRequest = nil
+        refreshAutoplayDefault()
+    }
+
+    func refreshAutoplayDefault() {
+        guard supportsAutoplay, autoplaySettingsTask == nil, autoplaySaveTask == nil,
+              let client, let station = connection else { return }
+        autoplaySettingsError = nil
         autoplaySettingsTask = Task { [weak self] in
-            let enabled = try? await client.autoplayDefault(using: station)
-            guard let self, !Task.isCancelled, self.connection == station else { return }
-            if let enabled { self.autoplayDefault = enabled }
-            self.queueDidChange()
+            do {
+                let enabled = try await client.autoplayDefault(using: station)
+                guard let self, !Task.isCancelled, self.connection == station else { return }
+                self.autoplaySettingsTask = nil
+                let wasEnabled = self.autoplayEnabled
+                self.autoplayPreference.loadDefault(enabled, hasPlayback: self.queue.current != nil)
+                if self.autoplayEnabled != wasEnabled {
+                    self.exhaustedAutoplayRequest = nil
+                    self.queueDidChange()
+                }
+            } catch {
+                guard let self, !Task.isCancelled, self.connection == station else { return }
+                self.autoplaySettingsTask = nil
+                self.autoplaySettingsError = "common.loadFailed"
+            }
+        }
+    }
+
+    func setAutoplayDefault(_ enabled: Bool) {
+        guard canEditAutoplayDefault, autoplaySaveTask == nil,
+              let previous = autoplayDefault, previous != enabled,
+              let client, let station = connection else { return }
+        autoplaySettingsTask?.cancel()
+        autoplaySettingsTask = nil
+        autoplaySettingsError = nil
+        autoplaySaveTask = Task { [weak self] in
+            do {
+                try await client.setAutoplayDefault(enabled, using: station)
+                guard let self, !Task.isCancelled, self.connection == station else { return }
+                self.autoplaySaveTask = nil
+                self.autoplayPreference.saveDefault(enabled, hasPlayback: self.queue.current != nil)
+            } catch {
+                guard let self, !Task.isCancelled, self.connection == station else { return }
+                self.autoplaySaveTask = nil
+                self.autoplaySettingsError = "settings.toast.notSaved"
+            }
         }
     }
 
     func setAutoplay(_ enabled: Bool) {
         guard supportsAutoplay, radioSeed == nil else { return }
-        autoplayOverride = enabled
+        autoplayPreference.setOverride(enabled)
         exhaustedAutoplayRequest = nil
         queueDidChange()
     }
@@ -129,9 +178,9 @@ final class PlayerModel {
 
     /// Point the player at a server. Called once pairing has produced a token.
     func attach(connection: ServerConnection, client: SoundsibleClient) {
-        if let previous = self.connection, previous != connection {
+        if let previous = self.connection {
             configureAutoplay(supported: false)
-            stop()
+            if previous != connection { stop() }
         }
         self.connection = connection
         self.client = client
@@ -251,8 +300,10 @@ final class PlayerModel {
         return await artwork?.image(at: url)
     }
 
-    func currentArtworkSeed() async -> SRGBColor? {
-        guard let path = current?.artworkURL, let connection, let url = connection.resolve(path) else { return nil }
+    func artworkSeed(for path: MediaPath) async -> SRGBColor? {
+        guard let connection,
+              let url = MediaAccess.stationURL(for: path, baseURL: connection.baseURL)
+        else { return nil }
         return await artwork?.seed(at: url)
     }
 
@@ -437,7 +488,7 @@ final class PlayerModel {
             clearRadio()
         }
         resetAutoplay()
-        autoplayOverride = false
+        autoplayPreference.setOverride(false)
         queue.replaceGenerated(with: [])
         queue.removeContext()
         radioSeed = seed
@@ -494,7 +545,7 @@ final class PlayerModel {
     }
 
     private func resetAutoplay() {
-        autoplayOverride = nil
+        autoplayPreference.beginPlayback()
         exhaustedAutoplayRequest = nil
         waitingForAutoplay = false
         cancelAutoplayPlan()

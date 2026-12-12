@@ -1,4 +1,4 @@
-import { COLOR_MODES, COLOR_SCHEMES } from './colorMode.js';
+import { COLOR_MODES, COLOR_SCHEMES, DEFAULT_COLOR_MODE } from './appearancePolicy.js';
 
 export type ColorMode = (typeof COLOR_MODES)[number];
 
@@ -22,5 +22,5 @@ export function loadTheme(): Theme {
     const stored = localStorage.getItem('theme');
     if (isTheme(stored)) return stored;
   } catch { /* Storage may be unavailable before the app starts. */ }
-  return 'system';
+  return DEFAULT_COLOR_MODE;
 }
