@@ -48,6 +48,9 @@ public struct MediaCard<Artwork: View>: View {
                 Text(note).font(.caption).foregroundStyle(.secondary)
             }
         }
+        // The column width determines the square artwork. Let the card grow
+        // vertically when its title wraps or it has additional metadata.
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
