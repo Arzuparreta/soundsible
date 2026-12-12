@@ -65,6 +65,7 @@ The [iPhone walkthrough](#native-player-product-primitives) records its own base
 | I25 | Set the account's default Autoplay on iOS | Implemented with a typed station command. See [Library and Settings acceptance](#ios-library-and-settings-acceptance). |
 | I26 | Sort and filter Library Songs on iOS | Implemented with the shared song-order policy and station file filter. See [Library and Settings acceptance](#ios-library-and-settings-acceptance). |
 | I27 | Reorder library playlists on iOS | Implemented over Sync and a typed command with an expected order. See [Library and Settings acceptance](#ios-library-and-settings-acceptance). |
+| I28 | Manage recommendation learning on iOS | Implemented with a typed account settings read and Commands. See [Library and Settings acceptance](#ios-library-and-settings-acceptance). |
 | W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | done 2026-12-10 — the four screen models read typed Pages on v1 stations and adapt them to the shared web views. The previous major remains available to older clients. Direct Page rendering and the remaining TV reads are tracked below. |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
@@ -828,6 +829,11 @@ Per-syllable rendering remains a follow-up.
   saved order. Change the order on web while an iOS draft is open, then save
   the draft. The station should reject the stale edit and iOS should refresh
   Sync. Check that editing tracks inside a playlist still works.
+- In Settings → Recommendations, toggle learning and compare the setting on
+  web for the same account. Cancel a reset, then confirm one on a test account.
+  Verify the profile clears, the switch keeps its value and Discover and New
+  Releases refresh on their next visit. Check that a failed write preserves
+  the confirmed setting and that an older station omits the controls.
 
 ### Android, the phone library and the desktop engine fit the same model
 
@@ -970,6 +976,7 @@ pull request, one impact label, all checks green on the latest head.
 | 2026-12-11 | I15 | Read lyrics through a typed station endpoint keyed by the playable Ref. | A separate handshake capability distinguishes stations with the new route. Device timing uses the same rules as web. |
 | 2026-12-12 | I26 | Apply the same song ordering and station file filter in web and Swift, with collation supplied by the device locale. | Ties keep recency order. SwiftUI uses the same visible rows for search results, playback and shuffle. |
 | 2026-12-12 | I27 | Send the playlist order the iOS editor opened with and save through the same operation as the web route. | Sync supplies the account order and a stale draft cannot overwrite a concurrent edit. |
+| 2026-12-12 | I28 | Expose the account's learning preference and profile reset through the versioned session read and Commands. | Web and iOS use the same account operations. A confirmed write refreshes native Discover and New Releases. |
 | 2026-12-12 | I21, I22 | Include ordered album and artist membership in Sync from the same catalog used by web. | iOS projects native, offline collection screens. Each item in the detail retains the exact file Ref and station order. |
 | 2026-12-12 | I23, I24 | Generate the built-in scheme mapping and artwork accent rules for Swift and web. | iOS stores the choices on the device. Native system appearance, contrast and the shared palette supply the default and fallbacks. |
 | 2026-12-12 | I25 | Store the default Autoplay with the account, and keep the active Program's choice on the device. | Native Settings is gated by `autoplay_settings`. The command and web Settings share preference persistence and cache effects. |
@@ -1226,6 +1233,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-11 | Added I15 Now Playing lyrics on iOS. Exact-file and item Refs resolve through the existing library lookup, and catalog lyrics use the existing metadata lookup. |
 | 2026-12-12 | Added I16–I20. Autoplay reads the existing account preference and plans through Commands. Lyrics offset reads and writes resolve the same recording. Station downloads expose typed rows and reuse the acquisition queue. Search history and collection filtering apply shared policies on the device. |
 | 2026-12-12 | Added I21–I25. Library exposes albums and artists over cached Sync membership. Device appearance uses shared colour rules. Native Settings writes the account's Autoplay default for future playback. |
+| 2026-12-12 | Added I26–I28. Songs use shared sort and file-filter rules, playlist order writes use Sync snapshots, and native Settings can change recommendation learning or clear the account's profile. |
 
 ## Sources
 

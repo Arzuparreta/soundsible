@@ -87,6 +87,9 @@ nobody; adding one is an additive change.
 
 `discovery_pages` advertises the versioned Discover and New Releases Pages.
 `discover` also appears on stations that serve Discover through the v0 feed.
+`discovery_settings` advertises `GET /api/v1/session/discovery-settings` and
+the learning Commands. The read returns the account's `learning_enabled`
+setting and requires `library:read`.
 `playlist_reordering` advertises the collection-wide ordering command to
 callers with `library:write`.
 `autoplay_settings` advertises the command for saving the caller's personal
@@ -370,6 +373,8 @@ Idempotency-Key: 6f1c0e3a-…
 | `subscribe`, `unsubscribe` | `show` | follow or stop following a show | `library:write` |
 | `set_podcast_country` | `station:podcasts` | save the account's directory market from `country` | `library:write` |
 | `set_autoplay_default` | `station:playback` | save the account's Autoplay default from boolean `enabled` | `library:read` |
+| `set_discovery_learning` | `station:discover` | save whether recommendations learn from the account's activity, from boolean `enabled` | `library:read` |
+| `reset_discovery_profile` | `station:discover` | clear the account's recommendation history and profile | `library:read` |
 | `add_to_playlist` | `item`, `catalog_track` | append the song to the playlist in `playlist` (a `playlist` Ref) | `library:write` |
 | `create_playlist` | `station:collection` | create the playlist with `name` and return its Ref in `item` | `library:write` |
 | `update_playlist` | `playlist` | rename with `name`, reorder or remove occurrences with `track_ids`, or apply both in one edit | `library:write` |
@@ -398,6 +403,10 @@ When discovery feedback is recorded, the result gives an opaque `undo_ref`.
 Send it as the Ref of `undo_discovery_feedback` on the same account. Feedback
 returns `unchanged` when learning is disabled. The v0 routes and Commands
 share the same account feedback store and invalidation.
+
+Learning Commands use the same account operations as the v0 discovery
+settings and profile routes. Reset preserves the learning preference and
+invalidates recommendation caches for that account.
 
 Playlist updates and deletes carry the exact ordered membership in
 `expected_track_ids`. Read `item_ids` when Sync supplies it and otherwise
