@@ -413,6 +413,7 @@ def prepare_smoke_environment(
 ) -> tuple[dict[str, str], Path, Path | None]:
     """Prepare environment variables and target config directories for the UI smoke."""
     environment = dict(base_env)
+    environment["SOUNDSIBLE_WINDOWS_SMOKE"] = "1"
     # Hosted runners have no dependable GPU. Use WebView2's software renderer
     # for this smoke, including the returning-user launch, without changing the
     # installed application's normal rendering configuration.

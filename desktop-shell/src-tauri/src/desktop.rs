@@ -297,7 +297,15 @@ fn open_player_at(app: &AppHandle, url: url::Url, generation: u64) -> Result<(),
     .map_err(|e| e.to_string())?;
     let script = include_str!("bridge-init.js")
         .replace("__ORIGIN__", &serde_json::to_string(&origin).unwrap())
-        .replace("__GENERATION__", &generation.to_string());
+        .replace("__GENERATION__", &generation.to_string())
+        .replace(
+            "__CAPTURE_STARTUP_ERROR__",
+            if std::env::var("SOUNDSIBLE_WINDOWS_SMOKE").as_deref() == Ok("1") {
+                "true"
+            } else {
+                "false"
+            },
+        );
     {
         let mut guard = state.session.lock().map_err(|e| e.to_string())?;
         if !state.intent.is_current(generation) {
