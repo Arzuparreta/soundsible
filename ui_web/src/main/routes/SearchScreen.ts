@@ -19,24 +19,20 @@ import type { CatalogItem,CatalogSection,SearchResult } from '../../types/music'
 import { coverStyle } from '../../lib/cover';
 import { sharedCapsuleFromHash, type TrackShareCapsuleV1 } from '../../lib/trackShare';
 import { readSearchCache, writeSearchCache } from '../lib/searchCache';
-import { bodySections, itemsForTypes, resolveSections, topResultItem, CATALOG_CACHE_NS, type CachedCatalog, type ResolvedSection,  } from '../lib/searchSections';
+import { bodySections, resolveSections, topResultItem, CATALOG_CACHE_NS, type CachedCatalog, type ResolvedSection,  } from '../lib/searchSections';
+
+import {
+  matchesMusicSearchCategory, musicSearchCategories, musicSearchCategory,
+  musicSearchSongsPreview, type SearchTab,
+} from '../lib/musicSearchPolicy.generated';
 
 type SearchDomain = 'music' | 'youtube';
-export type SearchTab = 'all' | 'track,library_track' | 'artist' | 'album';
+export type { SearchTab };
 
-export const tabs: Array<{ id: SearchTab; label: () => string }> = [
-  { id: 'all', label: () => tr('search.tabAll') },
-  { id: 'track,library_track', label: () => tr('search.tabSongs') },
-  { id: 'artist', label: () => tr('search.tabArtists') },
-  { id: 'album', label: () => tr('search.tabAlbums') },
-];
-
-export const TAB_SECTION_ID: Record<SearchTab, string> = {
-  all: 'songs',
-  'track,library_track': 'songs',
-  artist: 'artists',
-  album: 'albums',
-};
+export const tabs = musicSearchCategories.map(({ id, label }) => ({ id, label: () => tr(label) }));
+export const TAB_SECTION_ID = Object.fromEntries(
+  musicSearchCategories.map(({ id, section }) => [id, section]),
+) as Record<SearchTab, string>;
 
 /** Section headings, by the server's stable ids — never its English strings. */
 const SECTION_TITLE: Record<string, () => string> = {
@@ -46,14 +42,6 @@ const SECTION_TITLE: Record<string, () => string> = {
   albums: () => tr('search.tabAlbums'),
   playlists: () => tr('search.labelPlaylist'),
 };
-
-/**
- * How many songs the All tab shows before handing off to the Songs tab.
- *
- * It used to show every one of them, which is what buried the artist and album
- * rails under a wall of tracks.
- */
-const SONGS_PREVIEW = 5;
 
 // Power-user escape hatch: prefixing a query with `yt:` forces the plain-YouTube
 // engine (e.g. `yt: some rare bootleg`). Invisible to everyone else.
@@ -123,9 +111,9 @@ export function createSearchScreen() {
   // fan-out just to filter what `type=all` already had.
   const resolved = createMemo(() => resolveSections(items(), sections()));
   const topResult = createMemo(() => topResultItem(resolved()));
-  const songs = createMemo(() => itemsForTypes(items(), ['track', 'library_track']));
+  const songs = createMemo(() => items().filter(item => matchesMusicSearchCategory('track,library_track', item.type)));
   const songsSection = createMemo(() => resolved().find((section) => section.id === 'songs'));
-  const songsPreview = createMemo(() => (songsSection()?.items ?? []).slice(0, SONGS_PREVIEW));
+  const songsPreview = createMemo(() => (songsSection()?.items ?? []).slice(0, musicSearchSongsPreview));
   const songsTotal = createMemo(() => songsSection()?.total ?? songs().length);
 
   /** The sections rendered below the hero + songs block, for the active tab. */
@@ -135,11 +123,10 @@ export function createSearchScreen() {
       // Songs already appear in the pinned block above.
       return bodySections(resolved()).filter((section) => section.id !== 'songs');
     }
-    const members = itemsForTypes(items(), active.split(','));
+    const members = items().filter(item => matchesMusicSearchCategory(active, item.type));
     if (!members.length) return [];
-    const layout: ResolvedSection['layout'] =
-      active === 'artist' ? 'grid_round' : active === 'album' ? 'grid' : 'rows';
-    return [{ id: TAB_SECTION_ID[active], layout, items: members, total: members.length }];
+    const { section: id, layout } = musicSearchCategory(active);
+    return [{ id, layout, items: members, total: members.length }];
   });
 
   /** Whether the active filter draws anything, judged on its own content. */

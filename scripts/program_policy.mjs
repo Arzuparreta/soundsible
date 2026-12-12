@@ -77,6 +77,14 @@ const searchFoldPattern = `[${Object.keys(searchFolds).join('')}]`;
 
 const searchHistory = { limit: 8, minimumQueryLength: 2, enabledByDefault: true };
 
+const musicSearchCategories = [
+  ['all', 'all', 'search.tabAll', 'songs', 'rows', []],
+  ['songs', 'track,library_track', 'search.tabSongs', 'songs', 'rows', ['track', 'library_track']],
+  ['artists', 'artist', 'search.tabArtists', 'artists', 'grid_round', ['artist']],
+  ['albums', 'album', 'search.tabAlbums', 'albums', 'grid', ['album']],
+];
+const musicSearchSongsPreview = 5;
+
 // Both clients receive the collection in recency order. Other modes keep that
 // order on ties, using the surface's locale for title collation.
 const songSorts = [
@@ -213,6 +221,55 @@ public enum CollectionSearchPolicy {
     }
 }
 `,
+  'ui_web/src/main/lib/musicSearchPolicy.generated.ts': header + `
+export const musicSearchCategories = ${JSON.stringify(musicSearchCategories.map(
+  ([, id, label, section, layout, types]) => ({ id, label, section, layout, types }),
+), null, 2)} as const;
+export type SearchTab = typeof musicSearchCategories[number]['id'];
+export const musicSearchSongsPreview = ${musicSearchSongsPreview};
+
+export function musicSearchCategory(tab: SearchTab) {
+  return musicSearchCategories.find(category => category.id === tab)!;
+}
+
+export function matchesMusicSearchCategory(tab: SearchTab, type: string): boolean {
+  const { types } = musicSearchCategory(tab);
+  return types.length === 0 || (types as readonly string[]).includes(type);
+}
+`.trimStart(),
+  'ios/SoundsibleKit/Sources/SoundsibleCore/MusicSearchCategory.swift': header + `
+import SoundsibleContract
+
+public enum MusicSearchCategory: CaseIterable, Hashable, Sendable {
+${musicSearchCategories.map(([name]) => `    case ${name}`).join('\n')}
+
+    public static let songsPreview = ${musicSearchSongsPreview}
+
+    public var labelKey: String {
+        switch self {
+${musicSearchCategories.map(([name, , label]) => `        case .${name}: "${label}"`).join('\n')}
+        }
+    }
+
+    public var sectionID: String {
+        switch self {
+${musicSearchCategories.map(([name, , , section]) => `        case .${name}: "${section}"`).join('\n')}
+        }
+    }
+
+    var layout: SectionLayout {
+        switch self {
+${musicSearchCategories.map(([name, , , , layout]) => `        case .${name}: .${layout === 'grid_round' ? 'gridRound' : layout}`).join('\n')}
+        }
+    }
+
+    public func matches(_ type: String) -> Bool {
+        switch self {
+${musicSearchCategories.map(([name, , , , , types]) => `        case .${name}: ${types.map(type => `type == "${type}"`).join(' || ') || 'true'}`).join('\n')}
+        }
+    }
+}
+`.trimStart(),
   'ui_web/src/lib/searchHistoryPolicy.generated.ts': header + `
 export const searchHistoryLimit = ${searchHistory.limit};
 export const searchHistoryEnabledByDefault = ${searchHistory.enabledByDefault};

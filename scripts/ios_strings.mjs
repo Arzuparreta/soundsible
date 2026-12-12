@@ -163,6 +163,8 @@ const catalogues = {
       'savedEntities.save',
       'savedEntities.title',
       'search.removeRecent',
+      'search.seeAllSongs',
+      'search.tabAll',
       'search.tabAlbums',
       'search.tabArtists',
       'search.tabSongs',
