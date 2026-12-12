@@ -46,7 +46,7 @@ final class AppModel {
 
     var capabilities: Set<Capability> {
         stationSession?.capabilities(implemented: [
-            .search, .podcasts, .downloads, .radio, .remote, .playlistEditing, .discoveryPages,
+            .search, .podcasts, .downloads, .radio, .remote, .playlistEditing, .playlistReordering, .discoveryPages,
             .podcastDirectory, .lyricsRead, .autoplay, .autoplaySettings, .downloadQueue,
         ]) ?? []
     }
