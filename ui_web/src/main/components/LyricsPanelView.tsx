@@ -2,13 +2,12 @@ import { createEffect, createMemo, createResource, createSignal, For, on, onClea
 import { api } from '../../lib/api';
 import { pageVisible } from '../../lib/pageVisibility';
 import {
-  activeLineIndex,
   parseLrc,
   richToDisplayLines,
   segmentFill,
-  timingFits,
   type DisplayLyricLine,
 } from '../lib/lrc';
+import { lyricActiveLineIndex, lyricPosition, lyricSeekTime, lyricsTimingTrusted } from '../lib/lyricsPolicy.generated';
 import { lookupLyrics } from '../lib/lyricsLookup';
 import { isPodcastTrack } from '../../lib/track';
 import { prefersReducedMotion } from '../../design/motion/preferences';
@@ -158,14 +157,16 @@ export function LyricsPanelView(props: {
     if (next !== undefined) setOffsetMs(next ?? null);
   }));
   const timingTrusted = createMemo(() => {
-    if (offsetMs() !== null) return true;
     const res = lyrics();
-    if (!res || res.timing_safe === false) return false;
-    return timingFits(props.playback.mediaDuration?.(), res.rich_synced?.dur ?? res.synced_duration);
+    return lyricsTimingTrusted(
+      !!res && res.timing_safe !== false,
+      props.playback.mediaDuration?.(),
+      res?.rich_synced?.dur ?? res?.synced_duration,
+      offsetMs(),
+    );
   });
   const aligning = createMemo(() => parsed().length > 0 && (adjusting() || !timingTrusted()));
-  /** Seconds the lines sit later in this recording than their timing says. */
-  const shift = () => (offsetMs() ?? 0) / 1000;
+  const lineTimes = createMemo(() => parsed().map(line => line.time));
 
   // 60 fps interpolated playback clock, active ONLY while rich syllable/word
   // lines are visible and actively playing. Zero rAF cost for line-only lyrics,
@@ -228,9 +229,11 @@ export function LyricsPanelView(props: {
   const alignTo = (lineTime: number) =>
     saveOffset(Math.round((props.playback.currentTime() - lineTime) * 1000) - TAP_REACTION_MS);
 
-  const effectiveTime = () => (richLines().length > 0 ? smoothTime() : props.playback.currentTime()) - shift();
+  const effectiveTime = () => lyricPosition(
+    richLines().length > 0 ? smoothTime() : props.playback.currentTime(), offsetMs() ?? 0,
+  );
   const activeIdx = createMemo<number>((previous) => aligning() ? -1 : pageVisible()
-    ? activeLineIndex(parsed(), effectiveTime()) : previous ?? -1);
+    ? lyricActiveLineIndex(lineTimes(), effectiveTime()) : previous ?? -1);
 
   // ── Auto-scroll: keep the active line centred, but yield to the user ──
   //
@@ -405,7 +408,7 @@ export function LyricsPanelView(props: {
                                 // so the view follows the new position immediately.
                                 holdUntil = 0;
                                 if (aligning()) void alignTo(line.time);
-                                else props.playback.seek(line.time + shift());
+                                else props.playback.seek(lyricSeekTime(line.time, offsetMs() ?? 0));
                               },
                             });
                             const isPrimaryActive = () => i() === activeIdx();

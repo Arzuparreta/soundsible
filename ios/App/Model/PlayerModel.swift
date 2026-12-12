@@ -38,6 +38,13 @@ final class PlayerModel {
     var isShuffled: Bool { queue.isShuffled }
     var isPodcast: Bool { current?.kind == "podcast_episode" }
 
+    var lyricsRef: Ref? {
+        guard let current, !isPodcast, let path = mediaPath(for: current) else { return nil }
+        let ref = String(path.dropFirst(MediaAccess.prefix.count))
+        guard ref.hasPrefix("item:") || ref.hasPrefix("file:") || ref.hasPrefix("catalog_track:") else { return nil }
+        return ref
+    }
+
     private let podcastProgress = PodcastProgressStore()
     private var podcastProgressOwner: String?
     private var podcastPairingKey: String?

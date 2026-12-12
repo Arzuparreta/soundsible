@@ -1,0 +1,85 @@
+{
+  "title": "Lyrics",
+  "description": "Read-only lyrics for a Playable Ref in station contract v1.",
+  "$defs": {
+    "LyricsReadStatus": {
+      "enum": [
+        "ready",
+        "pending",
+        "not_found",
+        "unavailable"
+      ]
+    },
+    "LyricsReadLine": {
+      "type": "object",
+      "required": [
+        "time",
+        "text"
+      ],
+      "properties": {
+        "time": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Seconds on the lyrics timeline."
+        },
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "LyricsReadResponse": {
+      "type": "object",
+      "required": [
+        "status",
+        "lines",
+        "plain",
+        "instrumental",
+        "credit",
+        "timing_safe",
+        "synced_duration",
+        "offset_ms"
+      ],
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/LyricsReadStatus"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LyricsReadLine"
+          }
+        },
+        "plain": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "instrumental": {
+          "type": "boolean"
+        },
+        "credit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timing_safe": {
+          "type": "boolean"
+        },
+        "synced_duration": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "offset_ms": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

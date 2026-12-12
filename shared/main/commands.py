@@ -273,8 +273,9 @@ def plan_playable(item: dict) -> Optional[dict]:
         return pages.playable(ref, duration, item_id=item_id) if ref else None
     elif validate_youtube_video_id(str(item.get("youtube_id") or "")):
         keys = [f"yt:{item['youtube_id']}"]
+        source_kind = item.get("playback_source_kind")
         ref = catalog_track_ref(item["youtube_id"], str(item.get("title") or ""), str(item.get("artist") or ""),
-                                duration)
+                                duration, source_kind=source_kind if isinstance(source_kind, str) else None)
     elif item.get("title") and item.get("artist"):
         evidence = {field: value for field, value in (item.get("external_ids") or {}).items()
                     if field in ("deezer_id", "isrc", "musicbrainz_id") and isinstance(value, str)}

@@ -17,11 +17,12 @@ PREFIX = "/api/v1/media/"
 
 # Layouts of the ids below; a new layout gets a new number. A signed id is
 # layout 1. A catalog_track is either a known preview (1) or a recording
-# described by the catalog (2).
+# described by the catalog (2), with additional layouts below.
 _SIGNED = 1
 _PREVIEW = 1
 _RECORDING = 2
 _AMBIGUOUS_RECORDING = 3
+_CLASSIFIED_PREVIEW = 4
 
 
 def audio_path(ref: Ref | str) -> str:
@@ -53,8 +54,11 @@ def image_path(url: str) -> str:
     return f"{PREFIX}image/{signed_id('image', url)}"
 
 
-def catalog_track_ref(video_id: str, title: str = "", artist: str = "", duration: Optional[float] = None) -> Ref:
+def catalog_track_ref(video_id: str, title: str = "", artist: str = "", duration: Optional[float] = None,
+                      *, source_kind: Optional[str] = None) -> Ref:
     """A recording the catalog knows by its preview (a search row, a Radio item), outside the collection."""
+    if source_kind:
+        return Ref("catalog_track", opaque(_CLASSIFIED_PREVIEW, video_id, title, artist, duration, source_kind))
     return Ref("catalog_track", opaque(_PREVIEW, video_id, title, artist, duration))
 
 
@@ -85,13 +89,16 @@ def catalog_track_source(ident: str) -> Optional[dict]:
         parts = unpack(ident)
     except ValueError:
         return None
-    if len(parts) != 5:
+    if not parts:
         return None
-    if parts[0] == _PREVIEW:
-        _, video_id, title, artist, duration = parts
-        if all(isinstance(text, str) for text in (video_id, title, artist)) and _seconds(duration):
-            return {"video_id": video_id, "title": title, "artist": artist, "duration": duration}
-    elif parts[0] in (_RECORDING, _AMBIGUOUS_RECORDING):
+    if (parts[0], len(parts)) in ((_PREVIEW, 5), (_CLASSIFIED_PREVIEW, 6)):
+        _, video_id, title, artist, duration, *classification = parts
+        if all(isinstance(text, str) for text in (video_id, title, artist, *classification)) and _seconds(duration):
+            source = {"video_id": video_id, "title": title, "artist": artist, "duration": duration}
+            if classification:
+                source["playback_source_kind"] = classification[0]
+            return source
+    elif len(parts) == 5 and parts[0] in (_RECORDING, _AMBIGUOUS_RECORDING):
         layout, title, artist, duration, evidence = parts
         if isinstance(title, str) and isinstance(artist, str) and _seconds(duration) and isinstance(evidence, dict):
             source = {"title": title, "artist": artist, "duration": duration,

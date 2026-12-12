@@ -119,7 +119,9 @@ def song(row: Mapping[str, Any], *, index: Optional[int] = None) -> Optional[dic
     video = (row.get("external_ids") or {}).get("youtube_id")
     try:
         if row.get("source") == "youtube" and isinstance(video, str) and validate_youtube_video_id(video):
-            ref = catalog_track_ref(video, title, str(row.get("artist") or ""), duration)
+            source_kind = (row.get("raw") or {}).get("playback_source_kind")
+            ref = catalog_track_ref(video, title, str(row.get("artist") or ""), duration,
+                                    source_kind=source_kind if isinstance(source_kind, str) else None)
             keys = [f"yt:{video}"]
         else:
             artist = str(row.get("artist") or "").strip()

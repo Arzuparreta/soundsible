@@ -52,6 +52,7 @@ The [iPhone walkthrough](#native-player-product-primitives) records its own base
 | I12 | Manage songs, favourites, bookmarks and playlists on iOS | implemented 2026-12-11 through Pages, Sync and Commands. [Collection acceptance](#ios-collection-acceptance) records the device checks. |
 | I13 | Discover music and new releases on iOS | implemented 2026-12-11. [Discovery acceptance](#ios-discovery-acceptance) covers recommendations, Release Radar, Home New Releases and undoable feedback. Physical verification is pending. |
 | I14 | Find, follow and resume podcasts on iOS | [Podcast acceptance](#ios-podcast-acceptance) covers the directory, charts, show actions and local listening progress. |
+| I15 | Read and navigate Now Playing lyrics on iOS | [Lyrics acceptance](#ios-lyrics-acceptance) covers timed and plain lyrics, seeking and station compatibility. |
 | W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | done 2026-12-10 — the four screen models read typed Pages on v1 stations and adapt them to the shared web views. The previous major remains available to older clients. Direct Page rendering and the remaining TV reads are tracked below. |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
@@ -736,6 +737,28 @@ another station or another account starts with its own progress. The shared web 
 Swift policy covers checkpoint cadence, position bounds and replay after
 completion. Each runtime supplies its own storage and player callbacks.
 
+#### iOS lyrics acceptance
+
+Now Playing opens a native lyrics sheet for songs on stations that advertise
+`lyrics_read`. The app requests the same playable Ref used by Media. The
+station resolves lyrics using the existing cache and provider selection, and
+returns the line timing and saved offset for the rendition when available.
+Swift and web use generated functions for timing confidence, highlighting and
+seeking. AVFoundation remains the source of playback position on iOS.
+
+- Open Lyrics while a downloaded or streamed library song is playing. Check
+  that the highlighted line advances, scroll away and resume following,
+  then tap a later line and check the seek position includes the saved offset.
+  Close the sheet and confirm the song and Now Playing stay open.
+- Switch songs while lyrics are loading. Check that the first response cannot
+  replace the second song's lyrics. Verify plain text, instrumental, no
+  match and provider failure independently.
+- Check an exact file, a catalog preview, a podcast and an older station.
+  An unverified rendition can show words with timing disabled. The lyrics
+  control is hidden for podcasts and stations without the versioned read.
+
+Timing calibration and per-syllable rendering remain separate follow-ups.
+
 ### Android, the phone library and the desktop engine fit the same model
 
 Where the engine runs is a deployment detail once clients speak the channels:
@@ -874,6 +897,7 @@ pull request, one impact label, all checks green on the latest head.
 | 2026-12-11 | I12 | The app projects collection actions from one account-scoped Sync snapshot. Station Pages supply collection keys for catalog aliases. Playlist edits name the list by Ref and carry the ordered membership the editor opened with. | Both clients use the same action rules, playlist persistence and collection events. The iOS editor detects concurrent membership edits and keeps playback independent of library changes. |
 | 2026-12-11 | I13 | Serve Discover and New Releases as separate Pages over the existing recommendation services. Keep feedback targets separate from playback and collection identity. | Native discovery uses the same station ranking, cache and feedback operations as the v0 clients. New Releases can load without delaying Home. |
 | 2026-12-11 | I14 | Give podcasts a dedicated content Page and tab. Resolve popular episodes when opened, and keep progress on the listening device. | v0 and v1 share directory services and the station's market preference. SwiftUI uses the same show Refs and local Program for followed, search and chart entries. |
+| 2026-12-11 | I15 | Read lyrics through a typed station endpoint keyed by the playable Ref. | A separate handshake capability distinguishes stations with the new route. Device timing uses the same rules as web. |
 | 2026-12-09 | X1 | `/api/discover/feed`, `/api/discover/warm` and `tests/test_discover_feed_route.py` are deleted. | Done in E1's pull request; the expansion functions the Discover feed uses stay. |
 
 ### Q8 analysis: Android's packaged web bundle
@@ -1124,6 +1148,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-11 | Added I12 collection actions and native playlist editing. Pages expose canonical collection keys, and Commands share playlist persistence and events with the web routes. |
 | 2026-12-11 | Added I13 music discovery and releases to the native search and Home flows. Versioned Pages and Commands reuse the v0 feed and feedback operations. |
 | 2026-12-11 | Added I14 podcast browsing and resume on iOS. The directory shares provider services with v0, and a generated policy supplies the position rules to Swift and web. |
+| 2026-12-11 | Added I15 Now Playing lyrics on iOS. Exact-file and item Refs resolve through the existing library lookup, and catalog lyrics use the existing metadata lookup. |
 
 ## Sources
 

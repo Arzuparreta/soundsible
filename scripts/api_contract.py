@@ -33,6 +33,7 @@ TARGETS = {
     "commands": ("typescript", "swift"),
     "dj": ("typescript", "swift"),
     "events": ("typescript", "swift"),
+    "lyrics": ("typescript", "swift"),
     "pages": ("typescript", "swift", "kotlin"),
     "session": ("typescript", "swift", "kotlin"),
     "sync": ("typescript", "swift", "kotlin"),
