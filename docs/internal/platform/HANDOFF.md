@@ -809,7 +809,8 @@ Per-syllable rendering remains a follow-up.
   editing remains a follow-up.
 - In Discover, compare a Release Radar card with a two-line title with a
   neighbouring one-line card. Their artwork edges should line up while the
-  text below takes the height it needs.
+  rail shows the full credit, date and reason. Check that artwork aligns in
+  the expanded grid and loads as the listener scrolls through the rail.
 - Compare Settings on iOS and web while paired to the same account. Change
   the Autoplay default during playback and verify that the active queue
   keeps its setting and a fresh selection takes the new default. Check

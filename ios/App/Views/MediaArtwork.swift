@@ -6,8 +6,14 @@ import UIKit
 struct MediaArtwork: View {
     let path: MediaPath?
     @Environment(PlayerModel.self) private var player
+    @Environment(\.loadsRailArtworkOnVisibility) private var loadsOnVisibility
     @State private var loaded: (path: MediaPath, image: UIImage)?
+    @State private var hasBeenVisible = false
     private let design = DesignAppearance()
+
+    private var requestPath: MediaPath? {
+        loadsOnVisibility && !hasBeenVisible ? nil : path
+    }
 
     var body: some View {
         Rectangle()
@@ -21,8 +27,12 @@ struct MediaArtwork: View {
             }
             .clipped()
             .accessibilityHidden(true)
-            .task(id: path) {
-                guard let path, let image = await player.contentArtwork(path), !Task.isCancelled else { return }
+            .onScrollVisibilityChange(threshold: 0.1) { visible in
+                if loadsOnVisibility && visible { hasBeenVisible = true }
+            }
+            .task(id: requestPath) { [requestPath] in
+                guard let path = requestPath,
+                      let image = await player.contentArtwork(path), !Task.isCancelled else { return }
                 loaded = (path, image)
             }
     }
