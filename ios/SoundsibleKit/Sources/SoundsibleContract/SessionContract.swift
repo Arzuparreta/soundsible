@@ -25,6 +25,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
     case lyricsRead
     case classic
     case playlistEditing
+    case playlistDuplication
     case playlistReordering
     case playlistArtwork
     /// A value a newer engine sent that this build does not know.
@@ -52,6 +53,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case "lyrics_read": self = .lyricsRead
         case "classic": self = .classic
         case "playlist_editing": self = .playlistEditing
+        case "playlist_duplication": self = .playlistDuplication
         case "playlist_reordering": self = .playlistReordering
         case "playlist_artwork": self = .playlistArtwork
         default: self = .unknown(rawValue)
@@ -80,6 +82,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case .lyricsRead: "lyrics_read"
         case .classic: "classic"
         case .playlistEditing: "playlist_editing"
+        case .playlistDuplication: "playlist_duplication"
         case .playlistReordering: "playlist_reordering"
         case .playlistArtwork: "playlist_artwork"
         case let .unknown(value): value

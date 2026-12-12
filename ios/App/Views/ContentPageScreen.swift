@@ -303,6 +303,7 @@ struct ContentPageScreen: View {
                     cardLabel(playlistCard, large: large, round: section.layout == .gridRound, podcastShow: page.show)
                 }
                 .buttonStyle(.plain)
+                .contextMenu { DuplicatePlaylistButton(ref: value.ref, controls: collectionControls) }
             } else {
                 NavigationLink(value: Destination.entity(value.ref, title: value.title)) {
                     cardLabel(value, large: large, round: section.layout == .gridRound, podcastShow: page.show)

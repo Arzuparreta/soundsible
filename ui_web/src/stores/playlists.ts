@@ -5,7 +5,8 @@ import { savedFromTrack } from "../lib/saved";
 import { trackKeys } from "../lib/playbackIdentity";
 import { t as tr } from "../lib/i18n";
 import type { Track, PlaylistMap, LibrarySettings } from "../types/music";
-import { endLibraryEdit } from "./library";
+import { readHandshake, sendStationCommand } from "../lib/contract";
+import { endLibraryEdit, syncLibrary } from "./library";
 import { isSavedKeys } from "./identity";
 import { state, setState } from "./core";
 import type { PlayerActions } from "./contracts";
@@ -91,18 +92,40 @@ export function createPlaylists(ports: PlaylistsPorts, lifetime: RuntimeLifetime
     },
     async duplicatePlaylist(name: string): Promise<void> {
       const isCurrent = lifetime.capture();
-      const ids = state.playlists[name] ?? [];
-      let copy = `${name}${tr('toast.playlistDuplicateSuffix')}`;
-      let n = 2;
-      while (state.playlists[copy]) copy = `${name}${tr('toast.playlistDuplicateSuffixN', {
-        n: n++
-      })}`;
       try {
-        await api.createPlaylist(copy);
-        if (!isCurrent()) {
-          return;
+        const session = await readHandshake();
+        if (!isCurrent()) return;
+        const copySuffix = tr('toast.playlistDuplicateSuffix');
+        const numberedCopySuffix = tr('toast.playlistDuplicateSuffixN');
+        if (session?.account && !session.account.scopes.includes('library:write')) {
+          throw new Error('Playlist duplication requires library write access');
         }
-        applyPlaylistMutation(await api.setPlaylistTracks(copy, ids));
+        if (session?.capabilities.includes('playlist_duplication')) {
+          const id = state.librarySettings.playlist_ids?.[name];
+          if (!id) throw new Error('Playlist reference unavailable');
+          const result = await sendStationCommand('duplicate_playlist', {
+            ref: `playlist:${id}`,
+            copy_suffix: copySuffix,
+            numbered_copy_suffix: numberedCopySuffix,
+          });
+          if (!isCurrent()) return;
+          if (result.status !== 'done') throw new Error('Playlist duplication did not complete');
+          endLibraryEdit();
+          await syncLibrary();
+        } else {
+          const ids = state.playlists[name];
+          if (!Object.hasOwn(state.playlists, name)) throw new Error('Playlist not found');
+          let copy = name + copySuffix;
+          let n = 2;
+          while (Object.hasOwn(state.playlists, copy)) {
+            copy = name + numberedCopySuffix.replace('{n}', String(n++));
+          }
+          await api.createPlaylist(copy);
+          if (!isCurrent()) return;
+          const result = await api.setPlaylistTracks(copy, ids);
+          if (!isCurrent()) return;
+          applyPlaylistMutation(result);
+        }
         if (!isCurrent()) {
           return;
         }

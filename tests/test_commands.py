@@ -406,18 +406,20 @@ def test_playlist_editing_capability_and_commands_require_write_scope(client):
     user = _seed()
     verbs = {
         "create_playlist": {"ref": "station:collection", "name": "New"},
+        "duplicate_playlist": {"ref": "playlist:missing", "copy_suffix": " (copy)",
+                               "numbered_copy_suffix": " (copy {n})"},
         "update_playlist": {"ref": "playlist:missing", "expected_track_ids": [], "name": "Rename"},
         "delete_playlist": {"ref": "playlist:missing", "expected_track_ids": []},
         "reorder_playlists": {"ref": "station:collection", "expected_order": [], "order": []},
     }
     reader = {"Authorization": f"Bearer {_token(user, ['library:read'])}"}
-    assert {"playlist_editing", "playlist_reordering"}.isdisjoint(
+    assert {"playlist_editing", "playlist_reordering", "playlist_duplication"}.isdisjoint(
         client.get("/api/session", headers=reader).get_json()["capabilities"]
     )
     for verb, body in verbs.items():
         assert _send(client, verb, body, **reader).status_code == 403
     writer = {"Authorization": f"Bearer {_token(user, ['library:write'])}"}
-    assert {"playlist_editing", "playlist_reordering"}.issubset(
+    assert {"playlist_editing", "playlist_reordering", "playlist_duplication"}.issubset(
         client.get("/api/session", headers=writer).get_json()["capabilities"]
     )
     assert _send(client, "create_playlist", verbs["create_playlist"], **writer).status_code == 200
@@ -430,7 +432,7 @@ def test_playlist_editing_is_unavailable_without_main(client, monkeypatch):
     original = components.is_component_enabled
     monkeypatch.setattr(components, "is_component_enabled",
                         lambda component: component != components.MAIN_COMPONENT and original(component))
-    assert {"playlist_editing", "playlist_reordering"}.isdisjoint(
+    assert {"playlist_editing", "playlist_reordering", "playlist_duplication"}.isdisjoint(
         client.get("/api/session").get_json()["capabilities"]
     )
     response = _send(client, "create_playlist", {"ref": "station:collection", "name": "New"})
@@ -547,6 +549,64 @@ def test_playlist_updates_use_the_exact_order_and_occurrence_count(client):
     assert _send(client, "update_playlist", {**expected, "name": "Stale"}).status_code == 409
     assert _send(client, "delete_playlist", expected).status_code == 409
     assert client.get("/api/library").get_json()["playlists"] == {"Road": reordered}
+
+
+def test_duplicate_playlist_copies_current_canonical_members_and_allocates_names(client):
+    _seed(tracks=[_track("a", "One"), _track("b", "Two")],
+          playlists={"Road": ["a", "b", "a", "legacy"], "Route (copie 2)": []})
+    snapshot = client.get("/api/v1/sync").get_json()
+    source = next(playlist for playlist in snapshot["playlists"] if playlist["name"] == "Road")
+    members = client.get("/api/library").get_json()["playlists"]["Road"]
+    reordered = [members[1], members[0], members[2], members[3]]
+    renamed = client.patch("/api/library/playlists/Road", json={"name": "Route", "track_ids": reordered})
+    assert renamed.status_code == 200, renamed.get_json()
+    body = {"ref": source["ref"], "copy_suffix": " (copie)", "numbered_copy_suffix": " (copie {n})"}
+    assert _send(client, "duplicate_playlist", {**body, "track_ids": []}).status_code == 400
+    assert _send(client, "duplicate_playlist", {**body, "numbered_copy_suffix": " (copie)"}).status_code == 400
+    assert _send(client, "duplicate_playlist", {**body, "ref": "playlist:missing"}).status_code == 404
+
+    key = uuid.uuid4().hex
+    first = _send(client, "duplicate_playlist", body, key)
+    assert first.status_code == 200, first.get_json()
+    replay = _send(client, "duplicate_playlist", body, key)
+    assert replay.headers["Idempotent-Replayed"] == "true"
+    assert replay.get_json() == first.get_json()
+    second = _send(client, "duplicate_playlist", body)
+    assert second.status_code == 200, second.get_json()
+
+    current = client.get("/api/v1/sync", query_string={"cursor": snapshot["cursor"]}).get_json()
+    lists = {playlist["name"]: playlist for playlist in current["playlists"]}
+    assert set(lists) == {"Route", "Route (copie 2)", "Route (copie)", "Route (copie 3)"}
+    for name, response in [("Route (copie)", first), ("Route (copie 3)", second)]:
+        copy = lists[name]
+        assert copy["ref"] == response.get_json()["item"]
+        assert copy["ref"] != source["ref"]
+        assert copy["items"] == [source["items"][i] for i in (1, 0, 2, 3)]
+    legacy = client.get("/api/library").get_json()["playlists"]
+    assert legacy["Route"] == legacy["Route (copie)"] == legacy["Route (copie 3)"] == reordered
+    assert first.get_json()["item"] != second.get_json()["item"]
+
+
+def test_duplicate_playlist_rolls_back_name_and_members_on_persistence_failure(client, monkeypatch):
+    user = _seed(tracks=[_track("a", "One")], playlists={"Road": ["a"]})
+    before = client.get("/api/v1/sync").get_json()
+    source, = before["playlists"]
+    emitted = []
+    monkeypatch.setattr("shared.presence.realtime.emit_to_user", emitted.append)
+
+    def fail_write(*args):
+        raise RuntimeError("disk failed")
+
+    monkeypatch.setattr("shared.collection.library_changes.sync_source", fail_write)
+    response = _send(client, "duplicate_playlist", {
+        "ref": source["ref"], "copy_suffix": " (copy)", "numbered_copy_suffix": " (copy {n})",
+    })
+    assert response.status_code == 503, response.get_json()
+    assert emitted == []
+    with user_context(user):
+        assert list(get_user_core(user).library.metadata.playlists) == ["Road"]
+    reset_user_cores()
+    assert client.get("/api/v1/sync").get_json() == before
 
 
 def test_failed_playlist_edit_preserves_the_previous_snapshot(client, monkeypatch):

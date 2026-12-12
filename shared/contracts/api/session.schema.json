@@ -25,6 +25,7 @@
         "lyrics_read",
         "classic",
         "playlist_editing",
+        "playlist_duplication",
         "playlist_reordering",
         "playlist_artwork"
       ]

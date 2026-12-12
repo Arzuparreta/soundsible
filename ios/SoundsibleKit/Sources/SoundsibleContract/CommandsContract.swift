@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. reorder_playlists: replace the collection playlist order on station:collection. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref. set_podcast_country: save the account’s podcast storefront on station:podcasts. cancel_download_job and retry_download_job: manage a station download job by Ref. set_autoplay_default: save the account’s Autoplay default on station:playback. set_discovery_learning and reset_discovery_profile: change whether recommendations learn from activity or clear the account's learned history on station:discover.
+/// The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. duplicate_playlist: copy the current ordered members of a playlist Ref into a new playlist. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. reorder_playlists: replace the collection playlist order on station:collection. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref. set_podcast_country: save the account’s podcast storefront on station:podcasts. cancel_download_job and retry_download_job: manage a station download job by Ref. set_autoplay_default: save the account’s Autoplay default on station:playback. set_discovery_learning and reset_discovery_profile: change whether recommendations learn from activity or clear the account's learned history on station:discover.
 public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
     case save
     case unsave
@@ -15,6 +15,7 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
     case addToPlaylist
     case plan
     case createPlaylist
+    case duplicatePlaylist
     case updatePlaylist
     case deletePlaylist
     case reorderPlaylists
@@ -42,6 +43,7 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
         case "add_to_playlist": self = .addToPlaylist
         case "plan": self = .plan
         case "create_playlist": self = .createPlaylist
+        case "duplicate_playlist": self = .duplicatePlaylist
         case "update_playlist": self = .updatePlaylist
         case "delete_playlist": self = .deletePlaylist
         case "reorder_playlists": self = .reorderPlaylists
@@ -70,6 +72,7 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
         case .addToPlaylist: "add_to_playlist"
         case .plan: "plan"
         case .createPlaylist: "create_playlist"
+        case .duplicatePlaylist: "duplicate_playlist"
         case .updatePlaylist: "update_playlist"
         case .deletePlaylist: "delete_playlist"
         case .reorderPlaylists: "reorder_playlists"
@@ -132,6 +135,10 @@ public struct CommandRequest: Codable, Equatable, Sendable {
     public var ref: Ref
     /// add_to_playlist: the playlist.
     public var playlist: Ref?
+    /// Required for duplicate_playlist. Localized suffix appended to the source name for the first copy.
+    public var copySuffix: String?
+    /// Required for duplicate_playlist. Localized suffix with one {n} placeholder for successive copies, starting at 2.
+    public var numberedCopySuffix: String?
     /// Required for create_playlist. Optional replacement name for update_playlist.
     public var name: String?
     /// Required for update_playlist and delete_playlist. Exact ordered playlist membership, including legacy IDs and duplicate occurrences.
@@ -155,9 +162,11 @@ public struct CommandRequest: Codable, Equatable, Sendable {
     /// Required for reorder_playlists. Replacement order containing every playlist name once.
     public var order: [String]?
 
-    public init(ref: Ref, playlist: Ref? = nil, name: String? = nil, expectedTrackIds: [String]? = nil, trackIds: [String]? = nil, coverTrackId: String? = nil, intent: PlanIntent? = nil, exclude: [Ref]? = nil, limit: Int? = nil, country: String? = nil, enabled: Bool? = nil, expectedOrder: [String]? = nil, order: [String]? = nil) {
+    public init(ref: Ref, playlist: Ref? = nil, copySuffix: String? = nil, numberedCopySuffix: String? = nil, name: String? = nil, expectedTrackIds: [String]? = nil, trackIds: [String]? = nil, coverTrackId: String? = nil, intent: PlanIntent? = nil, exclude: [Ref]? = nil, limit: Int? = nil, country: String? = nil, enabled: Bool? = nil, expectedOrder: [String]? = nil, order: [String]? = nil) {
         self.ref = ref
         self.playlist = playlist
+        self.copySuffix = copySuffix
+        self.numberedCopySuffix = numberedCopySuffix
         self.name = name
         self.expectedTrackIds = expectedTrackIds
         self.trackIds = trackIds
@@ -174,6 +183,8 @@ public struct CommandRequest: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case ref
         case playlist
+        case copySuffix = "copy_suffix"
+        case numberedCopySuffix = "numbered_copy_suffix"
         case name
         case expectedTrackIds = "expected_track_ids"
         case trackIds = "track_ids"
@@ -231,7 +242,7 @@ public struct CommandResult: Codable, Equatable, Sendable {
     public var verb: CommandVerb
     public var ref: Ref
     public var status: CommandStatus
-    /// The collection item the command made or touched, when it differs from ref (a catalog song saved or added to a playlist, or the stable playlist Ref returned by create_playlist).
+    /// The collection item the command made or touched, when it differs from ref (a catalog song saved or added to a playlist, or the stable playlist Ref returned by create_playlist or duplicate_playlist).
     public var item: Ref?
     /// Undo target returned when a Discovery feedback command records a signal.
     public var undoRef: Ref?

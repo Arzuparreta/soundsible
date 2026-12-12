@@ -259,9 +259,9 @@ struct BrowseView: View {
                 Label(collectionText("playlists.new"), systemImage: "plus")
             }
             .disabled(collectionControls.busy)
-        } else if let playlist, model.canEditPlaylists {
+        } else if let playlist, model.canEditPlaylists || model.canDuplicatePlaylists {
             Menu {
-                if let snapshot = playlistDraft(for: playlist), !snapshot.entries.isEmpty {
+                if model.canEditPlaylists, let snapshot = playlistDraft(for: playlist), !snapshot.entries.isEmpty {
                     Button("Edit tracks", systemImage: "pencil") { draft = snapshot }
                 }
                 playlistActions(playlist, dismissOnDelete: true)
@@ -401,7 +401,8 @@ struct BrowseView: View {
 
     @ViewBuilder
     private func playlistActions(_ playlist: SyncPlaylist, dismissOnDelete: Bool = false) -> some View {
-        if let ids = playlistIDs(playlist) {
+        DuplicatePlaylistButton(ref: playlist.ref, controls: collectionControls)
+        if model.canEditPlaylists, let ids = playlistIDs(playlist) {
             if model.capabilities.contains(.playlistArtwork) {
                 Button {
                     collectionControls.sheet = .playlistArtwork(playlist.ref)
@@ -433,7 +434,7 @@ struct BrowseView: View {
                 Label(collectionText("playlistActions.deleteList"), systemImage: "trash")
             }
             .disabled(collectionControls.busy)
-        } else {
+        } else if model.canEditPlaylists {
             Text("Playlist editing requires the full track list.")
         }
     }
@@ -496,7 +497,7 @@ struct BrowseView: View {
             .contextMenu {
                 if itemID == "bookmarks" {
                     CollectionActionButtons(ref: item.id, title: item.title, actions: [], controls: collectionControls)
-                } else if itemID == "playlists", model.canEditPlaylists, let list = model.collection?.playlist(ref: item.id) {
+                } else if itemID == "playlists", let list = model.collection?.playlist(ref: item.id) {
                     playlistActions(list)
                 }
             }

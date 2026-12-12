@@ -271,6 +271,7 @@ export interface CatalogSaveResponse {
 export type PlaylistMap = Record<string, string[]>;
 
 export interface LibrarySettings {
+  playlist_ids?: Record<string, string>;
   playlist_order?: string[];
   playlist_covers?: Record<string, string>;
 }
