@@ -64,7 +64,61 @@ const elapsed = 'position - lyricShift(offsetMs)';
 const seekTarget = 'max(0, lineTime + lyricShift(offsetMs))';
 const lineReached = 'lineTimes[index] <= time';
 
+// Use the web's whitespace set in both runtimes. After NFKD, remove accents
+// following Latin or Greek bases while retaining signs in other scripts.
+const searchAccents = String.raw`([A-Za-z\u0370-\u03ff])[\u0300-\u036f]+`;
+const searchSpace = String.raw`[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]`;
+const searchFolds = { ø: 'o', ł: 'l', đ: 'd', æ: 'ae', œ: 'oe', ß: 'ss', ς: 'σ' };
+const searchFoldPattern = `[${Object.keys(searchFolds).join('')}]`;
+
 const outputs = {
+  'ui_web/src/lib/collectionSearchPolicy.generated.ts': header + `
+const folds: Record<string, string> = ${JSON.stringify(searchFolds)};
+
+export function foldSearchText(value: string): string {
+  return value
+    .normalize('NFKD')
+    .replace(/${searchAccents}/g, '$1')
+    .toLowerCase()
+    .replace(/${searchFoldPattern}/g, letter => folds[letter]);
+}
+
+export function normalizeLibraryQuery(value: string): string {
+  return foldSearchText(value).replace(/${searchSpace}+/g, ' ').trim();
+}
+
+export function matchedField(field: string | null | undefined, query: string): string | undefined {
+  if (!field) return undefined;
+  const value = normalizeLibraryQuery(field);
+  return value.includes(query) ? value : undefined;
+}
+`,
+  'ios/SoundsibleKit/Sources/SoundsibleCore/CollectionSearchPolicy.swift': header + `
+import Foundation
+
+public enum CollectionSearchPolicy {
+    private static let accents = try! NSRegularExpression(pattern: #"${searchAccents}"#)
+    private static let whitespace = try! NSRegularExpression(pattern: #"${searchSpace}+"#)
+    private static let folds: [Unicode.Scalar: String] = [${Object.entries(searchFolds).map(([key, value]) => `"${key}": "${value}"`).join(', ')}]
+
+    public static func normalize(_ value: String) -> String {
+        let decomposed = value.decomposedStringWithCompatibilityMapping
+        let unaccented = accents.stringByReplacingMatches(
+            in: decomposed, range: NSRange(decomposed.startIndex..., in: decomposed), withTemplate: "$1"
+        )
+        let folded = unaccented.lowercased().unicodeScalars.map { folds[$0] ?? String($0) }.joined()
+        return whitespace.stringByReplacingMatches(
+            in: folded, range: NSRange(folded.startIndex..., in: folded), withTemplate: " "
+        ).trimmingCharacters(in: CharacterSet(charactersIn: " "))
+    }
+
+    public static func matches(_ query: String, fields: [String?]) -> Bool {
+        query.isEmpty || fields.compactMap { $0 }.contains { field in
+            !field.isEmpty && (normalize(field) as NSString).range(of: query, options: .literal).location != NSNotFound
+        }
+    }
+}
+`,
   'ui_web/src/main/lib/lyricsPolicy.generated.ts': header + `
 export function lyricsTimingTrusted(
   timingSafe: boolean,

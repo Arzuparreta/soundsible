@@ -195,6 +195,7 @@ jobs:
               - 'scripts/ios_strings.mjs'
               - 'scripts/program_policy.mjs'
               - 'ui_web/src/lib/programPolicy.generated.ts'
+              - 'ui_web/src/lib/collectionSearchPolicy.generated.ts'
               - 'ui_web/src/main/lib/collectionPolicy.generated.ts'
               - 'ui_web/src/lib/i18n/shell/**'
               - 'ui_web/src/main/i18n/**'

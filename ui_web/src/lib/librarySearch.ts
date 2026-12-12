@@ -1,3 +1,4 @@
+import { matchedField, normalizeLibraryQuery } from './collectionSearchPolicy.generated';
 import type { ArtistEntry } from './libraryView';
 import type { SavedEntity } from './savedEntityIdentity';
 import type { Track } from '../types/music';
@@ -6,40 +7,9 @@ export type LibrarySearchResult =
   | { kind: 'track'; track: Track; score: number; order: number }
   | { kind: 'artist'; artist: ArtistEntry; score: number; order: number };
 
-/** Latin letters drawn with a stroke or as a ligature do not decompose, and
- * Greek final sigma (ς) must match medial sigma (σ) while typing prefixes. */
-const CHAR_FOLDS: Record<string, string> = { ø: 'o', ł: 'l', đ: 'd', æ: 'ae', œ: 'oe', ß: 'ss', ς: 'σ' };
-
-/**
- * NFKD folds compatibility forms (the `ﬃ` ligature, full-width letters) and
- * splits accented letters into a base and its marks. Marks are dropped only
- * after a Latin or Greek base, where they are accents: `bjork` finds `Björk`.
- * Everywhere else they are part of the letter, so Cyrillic `й` stays apart
- * from `и`, and Thai tone marks, Devanagari signs and kana voicing marks still
- * tell words apart.
- */
-export function foldSearchText(value: string): string {
-  return value
-    .normalize('NFKD')
-    .replace(/([A-Za-z\u0370-\u03ff])[\u0300-\u036f]+/g, '$1')
-    // Not toLocaleLowerCase: under a Turkish locale `I` would become `ı` and
-    // `imagine` would stop finding `Imagine Dragons`.
-    .toLowerCase()
-    .replace(/[øłđæœßς]/g, letter => CHAR_FOLDS[letter]);
-}
-
-/** `foldSearchText` with outer space trimmed and inner runs collapsed. */
-export function normalizeLibraryQuery(value: string): string {
-  return foldSearchText(value).trim().replace(/\s+/g, ' ');
-}
+export { foldSearchText, normalizeLibraryQuery } from './collectionSearchPolicy.generated';
 
 export type SearchFieldValue = string | null | undefined;
-
-function matchedField(field: SearchFieldValue, query: string): string | undefined {
-  if (!field) return undefined;
-  const value = normalizeLibraryQuery(field);
-  return value.includes(query) ? value : undefined;
-}
 
 function matchesLocalQuery(query: string, fields: readonly SearchFieldValue[]): boolean {
   return !query || fields.some(field => matchedField(field, query) !== undefined);

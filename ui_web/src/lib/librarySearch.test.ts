@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeLibraryQuery, searchLibrary } from './librarySearch';
+import { filterLocalCollection, normalizeLibraryQuery, searchLibrary } from './librarySearch';
 import type { Track } from '../types/music';
 
 const tracks: Track[] = [
@@ -47,4 +47,13 @@ it('folds accents and compatibility forms but keeps vowel signs that tell words 
   expect(normalizeLibraryQuery('ΑΣΤΕΡΙΑ').includes(normalizeLibraryQuery('ΑΣ'))).toBe(true);
   expect(normalizeLibraryQuery('Røyksopp')).toBe('royksopp');
   expect(normalizeLibraryQuery('Łódź')).toBe('lodz');
+});
+
+it('matches normalized substrings within one field and preserves source occurrences', () => {
+  const hidden = { id: 'hidden', fields: ['Bjö', 'rk'] };
+  const visible = { id: 'visible', fields: ['\uFEFFＢｊöｒｋ\u00A0Ø ß ς ﬃ\u2029'] };
+  const source = [visible, hidden, visible];
+  expect(filterLocalCollection(source, normalizeLibraryQuery('bjork o ss σ ffi'), row => row.fields))
+    .toEqual([visible, visible]);
+  expect(filterLocalCollection(source, '', row => row.fields)).toBe(source);
 });
