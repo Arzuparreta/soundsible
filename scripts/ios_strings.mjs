@@ -112,6 +112,7 @@ const catalogues = {
       'lyricsPanel.retry',
       'lyricsPanel.source',
       'lyricsPanel.unavailable',
+      'musicExplorer.edit',
       'nav.podcasts',
       'nowPlaying.lyricsLabel',
       'playlistActions.deleteConfirm',

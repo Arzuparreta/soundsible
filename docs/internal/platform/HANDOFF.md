@@ -63,6 +63,8 @@ The [iPhone walkthrough](#native-player-product-primitives) records its own base
 | I23 | Choose the built-in appearance on iOS | Implemented with native System, Light and Dark settings. See [Library and Settings acceptance](#ios-library-and-settings-acceptance). |
 | I24 | Choose the Now Playing accent source on iOS | Implemented with the shared artwork accent policy. See [Library and Settings acceptance](#ios-library-and-settings-acceptance). |
 | I25 | Set the account's default Autoplay on iOS | Implemented with a typed station command. See [Library and Settings acceptance](#ios-library-and-settings-acceptance). |
+| I26 | Sort and filter Library Songs on iOS | Implemented with the shared song-order policy and station file filter. See [Library and Settings acceptance](#ios-library-and-settings-acceptance). |
+| I27 | Reorder library playlists on iOS | Implemented over Sync and a typed command with an expected order. See [Library and Settings acceptance](#ios-library-and-settings-acceptance). |
 | W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | done 2026-12-10 — the four screen models read typed Pages on v1 stations and adapt them to the shared web views. The previous major remains available to older clients. Direct Page rendering and the remaining TV reads are tracked below. |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
@@ -642,7 +644,8 @@ to verify both that implementation and its adapters. TV and car consume
 the decisions relevant to their browse and controls. The queue projection and
 the collection action policy generate executable code for Solid and SwiftUI.
 The same generator defines the Autoplay runway thresholds, lyrics timing,
-music search history rules and collection query matching. Client routing,
+music search history rules, collection query matching and the Songs order and
+file filter. Client routing,
 Program transitions and offline source selection still have separate implementations.
 
 #### iOS queue acceptance
@@ -815,6 +818,16 @@ Per-syllable rendering remains a follow-up.
   the Autoplay default during playback and verify that the active queue
   keeps its setting and a fresh selection takes the new default. Check
   that a failed write retains the last confirmed value.
+- In Library → Songs, switch between Recently added, A–Z and Favourites
+  first, then enable Downloaded. Search inside the result and play or shuffle
+  it. Check the queue against the visible rows and relaunch offline to check
+  that sorting and filtering still work. Downloaded refers to files the
+  station holds. The offline actions manage copies on the phone.
+- In Library → Playlists, move a playlist and save. Web and iOS should see
+  the same account order after refreshing. Cancel a second edit and check the
+  saved order. Change the order on web while an iOS draft is open, then save
+  the draft. The station should reject the stale edit and iOS should refresh
+  Sync. Check that editing tracks inside a playlist still works.
 
 ### Android, the phone library and the desktop engine fit the same model
 
@@ -955,6 +968,8 @@ pull request, one impact label, all checks green on the latest head.
 | 2026-12-11 | I13 | Serve Discover and New Releases as separate Pages over the existing recommendation services. Keep feedback targets separate from playback and collection identity. | Native discovery uses the same station ranking, cache and feedback operations as the v0 clients. New Releases can load without delaying Home. |
 | 2026-12-11 | I14 | Give podcasts a dedicated content Page and tab. Resolve popular episodes when opened, and keep progress on the listening device. | v0 and v1 share directory services and the station's market preference. SwiftUI uses the same show Refs and local Program for followed, search and chart entries. |
 | 2026-12-11 | I15 | Read lyrics through a typed station endpoint keyed by the playable Ref. | A separate handshake capability distinguishes stations with the new route. Device timing uses the same rules as web. |
+| 2026-12-12 | I26 | Apply the same song ordering and station file filter in web and Swift, with collation supplied by the device locale. | Ties keep recency order. SwiftUI uses the same visible rows for search results, playback and shuffle. |
+| 2026-12-12 | I27 | Send the playlist order the iOS editor opened with and save through the same operation as the web route. | Sync supplies the account order and a stale draft cannot overwrite a concurrent edit. |
 | 2026-12-12 | I21, I22 | Include ordered album and artist membership in Sync from the same catalog used by web. | iOS projects native, offline collection screens. Each item in the detail retains the exact file Ref and station order. |
 | 2026-12-12 | I23, I24 | Generate the built-in scheme mapping and artwork accent rules for Swift and web. | iOS stores the choices on the device. Native system appearance, contrast and the shared palette supply the default and fallbacks. |
 | 2026-12-12 | I25 | Store the default Autoplay with the account, and keep the active Program's choice on the device. | Native Settings is gated by `autoplay_settings`. The command and web Settings share preference persistence and cache effects. |

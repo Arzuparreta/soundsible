@@ -87,6 +87,8 @@ nobody; adding one is an additive change.
 
 `discovery_pages` advertises the versioned Discover and New Releases Pages.
 `discover` also appears on stations that serve Discover through the v0 feed.
+`playlist_reordering` advertises the collection-wide ordering command to
+callers with `library:write`.
 `autoplay_settings` advertises the command for saving the caller's personal
 Autoplay default and requires `library:read`.
 
@@ -372,6 +374,7 @@ Idempotency-Key: 6f1c0e3a-…
 | `create_playlist` | `station:collection` | create the playlist with `name` and return its Ref in `item` | `library:write` |
 | `update_playlist` | `playlist` | rename with `name`, reorder or remove occurrences with `track_ids`, or apply both in one edit | `library:write` |
 | `delete_playlist` | `playlist` | delete the playlist | `library:write` |
+| `reorder_playlists` | `station:collection` | replace the account's playlist order with `order` | `library:write` |
 | `plan` | `item`, `catalog_track` | the songs that continue from the Ref (`intent`: `radio`, the default, or `autoplay`; `exclude`: up to 200 Refs already queued or played; `limit`: 1 to 24) | `library:read` |
 | `not_interested` | `discovery_song` | record negative feedback for the song | `library:write` |
 | `less_from_artist` | `discovery_artist` | record negative feedback for the artist | `library:write` |
@@ -403,6 +406,12 @@ membership mismatch returns `409 playlist_conflict`. Updated membership can
 only reorder or remove existing occurrences. Add songs using
 `add_to_playlist`. The stable playlist Ref survives a rename, and the same
 service backs the web's existing edit routes.
+
+Reordering the collection carries the complete list of names in `order` and
+the ordered playlist names from the editor's Sync snapshot in `expected_order`.
+The station checks the expected order under the playlist write lock and
+returns `409 playlist_conflict` when the collection changed. The web edit
+route and Commands use the same check and persist the same account order.
 
 Pages supply optional `collection_keys` on song Playables and bookmark Cards
 and headers. Compare these with the account's Sync keys to project actions

@@ -218,8 +218,10 @@ struct BrowseView: View {
             if itemID == "playlists", model.canReorderPlaylists,
                let playlists = model.collection?.playlists, playlists.count > 1 {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Reorder playlists", systemImage: "arrow.up.arrow.down") {
+                    Button {
                         playlistOrderDraft = PlaylistOrderDraft(playlists: playlists)
+                    } label: {
+                        Label(collectionText("musicExplorer.edit"), systemImage: "arrow.up.arrow.down")
                     }
                     .disabled(collectionControls.busy)
                 }
