@@ -461,6 +461,30 @@
         }
       }
     },
+    "SyncLibraryGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "name", "file_ids"],
+      "description": "A local music catalog album or performer.",
+      "properties": {
+        "ref": {
+          "$ref": "pages.schema.json#/$defs/Ref",
+          "description": "The library catalog's album or artist Ref."
+        },
+        "name": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "The album artist, when this group is an album."
+        },
+        "file_ids": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "IDs in files, in the catalog's detail and playback order."
+        }
+      }
+    },
     "SyncDocument": {
       "type": "object",
       "additionalProperties": false,
@@ -533,6 +557,16 @@
             "$ref": "#/$defs/Bookmark"
           },
           "description": "Newest first."
+        },
+        "albums": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/SyncLibraryGroup"},
+          "description": "Local albums in catalog title order. Absent on older stations."
+        },
+        "artists": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/SyncLibraryGroup"},
+          "description": "Local artists with performance credits, in catalog name order. Absent on older stations."
         },
         "settings": {
           "type": "object",

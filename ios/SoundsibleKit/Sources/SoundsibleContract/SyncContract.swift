@@ -416,6 +416,31 @@ public struct Bookmark: Codable, Equatable, Sendable {
     }
 }
 
+/// A local music catalog album or performer.
+public struct SyncLibraryGroup: Codable, Equatable, Sendable {
+    /// The library catalog's album or artist Ref.
+    public var ref: Ref
+    public var name: String
+    /// The album artist, when this group is an album.
+    public var subtitle: String?
+    /// IDs in files, in the catalog's detail and playback order.
+    public var fileIds: [String]
+
+    public init(ref: Ref, name: String, subtitle: String? = nil, fileIds: [String]) {
+        self.ref = ref
+        self.name = name
+        self.subtitle = subtitle
+        self.fileIds = fileIds
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case ref
+        case name
+        case subtitle
+        case fileIds = "file_ids"
+    }
+}
+
 public struct SyncDocument: Codable, Equatable, Sendable {
     public var v: Int
     /// Send it back as `?cursor=` (or `If-None-Match`): an unchanged collection answers 304. The collection events (`events.CollectionChanged`) carry the cursor after their change, so a client holding it skips the pull.
@@ -435,10 +460,14 @@ public struct SyncDocument: Codable, Equatable, Sendable {
     public var shows: [FollowedShow]
     /// Newest first.
     public var savedEntities: [Bookmark]
+    /// Local albums in catalog title order. Absent on older stations.
+    public var albums: [SyncLibraryGroup]?
+    /// Local artists with performance credits, in catalog name order. Absent on older stations.
+    public var artists: [SyncLibraryGroup]?
     /// The library's settings (playlist order and covers, …), as the web keeps them.
     public var settings: [String: JSONValue]
 
-    public init(v: Int, cursor: String, revision: Int, libraryRevision: Int, items: [CollectionSong], files: [CollectionSong], saved: [SavedSong], playlists: [SyncPlaylist], shows: [FollowedShow], savedEntities: [Bookmark], settings: [String: JSONValue]) {
+    public init(v: Int, cursor: String, revision: Int, libraryRevision: Int, items: [CollectionSong], files: [CollectionSong], saved: [SavedSong], playlists: [SyncPlaylist], shows: [FollowedShow], savedEntities: [Bookmark], albums: [SyncLibraryGroup]? = nil, artists: [SyncLibraryGroup]? = nil, settings: [String: JSONValue]) {
         self.v = v
         self.cursor = cursor
         self.revision = revision
@@ -449,6 +478,8 @@ public struct SyncDocument: Codable, Equatable, Sendable {
         self.playlists = playlists
         self.shows = shows
         self.savedEntities = savedEntities
+        self.albums = albums
+        self.artists = artists
         self.settings = settings
     }
 
@@ -463,6 +494,8 @@ public struct SyncDocument: Codable, Equatable, Sendable {
         case playlists
         case shows
         case savedEntities = "saved_entities"
+        case albums
+        case artists
         case settings
     }
 }

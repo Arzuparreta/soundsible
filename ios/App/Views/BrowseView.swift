@@ -32,6 +32,10 @@ struct BrowseView: View {
     private var displayedTitle: String { collectionView?.title ?? title }
     private var playlist: SyncPlaylist? { itemID.flatMap { model.collection?.playlist(ref: $0) } }
 
+    private var libraryDetail: Bool {
+        itemID?.hasPrefix("album:") == true || itemID?.hasPrefix("artist:") == true
+    }
+
     private var filter: BrowseCollectionFilter? { BrowseCollectionFilter(destination: itemID) }
 
     var body: some View {
@@ -96,6 +100,13 @@ struct BrowseView: View {
                 .onMove { draftMove(from: $0, to: $1) }
                 .onDelete { draftDelete(at: $0) }
             } else {
+                if libraryDetail, let first = playbackItems.firstIndex(where: \.isPlayable) {
+                    Button {
+                        play(playbackItems, startingAt: first)
+                    } label: {
+                        Label("Play", systemImage: "play.fill")
+                    }
+                }
                 if rows.isEmpty, !items.isEmpty, model.stationSession?.requiresUpdate != true {
                     ContentUnavailableView(collectionText("library.noCollectionMatches"), systemImage: "magnifyingglass")
                 }
@@ -348,10 +359,11 @@ struct BrowseView: View {
                     BrowseView(itemID: item.id, title: title(for: item))
                 }
             } label: {
-                if itemID == "bookmarks" {
+                if itemID == "bookmarks" || itemID == "albums" || itemID == "artists" {
                     trackLabel(item)
                 } else {
-                    MediaRow(title: item.id == "bookmarks" ? title(for: item) : item.title, subtitle: item.subtitle, duration: item.durationSec)
+                    MediaRow(title: itemID == nil ? title(for: item) : item.title,
+                             subtitle: item.subtitle, duration: item.durationSec)
                 }
             }
             .contextMenu {
@@ -363,18 +375,7 @@ struct BrowseView: View {
             }
         } else {
             Button {
-                Task {
-                    if itemID == "radio" {
-                        do { try await player.startRadio(from: item) }
-                        catch { failure = error.localizedDescription }
-                    } else {
-                        do {
-                            try await player.playCollection(
-                                playbackItems, startingAt: index, title: displayedTitle, from: resumePosition(for: item)
-                            )
-                        } catch { failure = error.localizedDescription }
-                    }
-                }
+                play(playbackItems, startingAt: index)
             } label: {
                 trackLabel(item)
             }
@@ -393,6 +394,23 @@ struct BrowseView: View {
         }
     }
 
+    private func play(_ items: [CarItem], startingAt index: Int) {
+        Task {
+            do {
+                let item = items[index]
+                if itemID == "radio" {
+                    try await player.startRadio(from: item)
+                } else {
+                    try await player.playCollection(
+                        items, startingAt: index, title: displayedTitle, from: resumePosition(for: item)
+                    )
+                }
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
+    }
+
     private func trackLabel(_ item: CarItem) -> some View {
         ArtworkMediaRow(
             title: item.title, subtitle: item.subtitle, artwork: item.artworkURL,
@@ -402,6 +420,8 @@ struct BrowseView: View {
 
     private func title(for item: CarItem) -> String {
         if item.id == "bookmarks" { return collectionText("savedEntities.title") }
+        if item.id == "albums" { return String(localized: "Albums") }
+        if item.id == "artists" { return String(localized: "Artists") }
         if item.id.hasPrefix("podcast:") {
             return String(localized: "\(item.title) · Station downloads")
         }

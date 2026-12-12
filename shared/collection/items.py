@@ -583,7 +583,7 @@ class Collection:
                 'SELECT file_id FROM collection_files WHERE item_id=?', (item_id,))}
             return files, bool(row[0]), bool(row[1])
 
-    def snapshot(self):
+    def snapshot(self, *, include_catalog: bool = False):
         """Materialize source descriptors by persisted relations, not guessing."""
         with self.db._get_connection() as conn:
             conn.row_factory = sqlite3.Row
@@ -643,10 +643,15 @@ class Collection:
                         playlists[name].append(track_id)
                 revision = conn.execute('SELECT revision FROM collection_state WHERE singleton=1').fetchone()
                 state = conn.execute('SELECT revision,settings_json,podcast_subscriptions_json FROM library_state WHERE singleton=1').fetchone()
-                return {'items': result, 'files': file_rows, 'saved': saved, 'playlists': playlists,
-                        'revision': revision[0] if revision else 0,
-                        'library_revision': state[0] if state else 0,
-                        'settings': json.loads(state[1]) if state else {},
-                        'podcast_subscriptions': json.loads(state[2]) if state else []}
+                snapshot = {
+                    'items': result, 'files': file_rows, 'saved': saved, 'playlists': playlists,
+                    'revision': revision[0] if revision else 0,
+                    'library_revision': state[0] if state else 0,
+                    'settings': json.loads(state[1]) if state else {},
+                    'podcast_subscriptions': json.loads(state[2]) if state else [],
+                }
+                if include_catalog:
+                    snapshot.update(self.db.collection_catalog(conn))
+                return snapshot
             finally:
                 conn.rollback()

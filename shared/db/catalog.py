@@ -7,6 +7,8 @@ and reaches SQLite through `self._get_connection()`.
 import sqlite3
 import json
 import logging
+from itertools import groupby
+from operator import itemgetter
 from typing import List, Dict, Any, Optional
 from shared.collection.models import Track
 
@@ -18,6 +20,12 @@ logger = logging.getLogger(__name__)
 # *music* library say so with this, rather than each one inventing its own idea
 # of what counts.
 MUSIC_ONLY = "(t.media_kind IS NULL OR t.media_kind != 'podcast_episode')"
+
+
+# Detail lists and the corresponding Sync membership share the same order.
+_ALBUM_TRACK_ORDER = "COALESCE(t.disc_number, 1), COALESCE(t.track_number, 0), t.title, t.id"
+_ARTIST_TRACK_ORDER = f"t.album, {_ALBUM_TRACK_ORDER}"
+_ARTIST_ORDER = "ar.name, ar.id"
 
 
 class CatalogQueries:
@@ -105,7 +113,7 @@ class CatalogQueries:
                        a.is_compilation,
                        (SELECT t2.id FROM tracks t2
                          WHERE t2.album_id = a.id
-                         ORDER BY COALESCE(t2.disc_number, 1), COALESCE(t2.track_number, 0), t2.title
+                         ORDER BY COALESCE(t2.disc_number, 1), COALESCE(t2.track_number, 0), t2.title, t2.id
                          LIMIT 1) AS cover_track_id,
                        COUNT(t.id) AS track_count,
                        COALESCE(SUM(t.duration), 0) AS duration,
@@ -131,7 +139,7 @@ class CatalogQueries:
         # been migrated once carries one identical timestamp on every track and
         # "newest" degenerates into "by title".
         "newest": "MAX(COALESCE(t.added_at, t.last_updated)) DESC, a.title",
-        "alphabeticalByName": "a.title_key, a.album_artist",
+        "alphabeticalByName": "a.title_key, a.album_artist, a.id",
         "alphabeticalByArtist": "a.album_artist, a.title_key",
         "byYear": "a.year, a.title_key",
         "byGenre": "a.album_artist, a.title_key",
@@ -210,7 +218,7 @@ class CatalogQueries:
 
     def get_artists(self) -> List[Dict[str, Any]]:
         """Fetch first-class artists with album and track counts."""
-        return self._artists_query("GROUP BY ar.id ORDER BY ar.name")
+        return self._artists_query(f"GROUP BY ar.id ORDER BY {_ARTIST_ORDER}")
 
     def get_artist(self, catalog_artist_id: str) -> Optional[Dict[str, Any]]:
         rows = self._artists_query("WHERE ar.id = ? GROUP BY ar.id", (catalog_artist_id,))
@@ -231,7 +239,7 @@ class CatalogQueries:
                          JOIN track_artists ta2 ON ta2.track_id = t2.id
                          WHERE ta2.artist_id = ar.id
                          ORDER BY t2.album, COALESCE(t2.disc_number, 1),
-                                  COALESCE(t2.track_number, 0), t2.title
+                                  COALESCE(t2.track_number, 0), t2.title, t2.id
                          LIMIT 1) AS cover_track_id
                 FROM artists ar
                 LEFT JOIN track_artists ta ON ta.artist_id = ar.id
@@ -380,24 +388,53 @@ class CatalogQueries:
     def get_tracks_by_album_id(self, catalog_album_id: str) -> List[Track]:
         with self._get_connection() as conn:
             conn.row_factory = sqlite3.Row
-            rows = conn.execute("""
-                SELECT * FROM tracks
-                WHERE album_id = ?
-                ORDER BY COALESCE(disc_number, 1), COALESCE(track_number, 0), title
+            rows = conn.execute(f"""
+                SELECT t.* FROM tracks t
+                WHERE t.album_id = ?
+                ORDER BY {_ALBUM_TRACK_ORDER}
             """, (catalog_album_id,)).fetchall()
             return self._rows_to_tracks(conn, rows)
 
     def get_tracks_by_artist_id(self, catalog_artist_id: str) -> List[Track]:
         with self._get_connection() as conn:
             conn.row_factory = sqlite3.Row
-            rows = conn.execute("""
+            rows = conn.execute(f"""
                 SELECT t.*
                 FROM tracks t
                 JOIN track_artists ta ON ta.track_id = t.id
                 WHERE ta.artist_id = ?
-                ORDER BY t.album, COALESCE(t.disc_number, 1), COALESCE(t.track_number, 0), t.title
+                ORDER BY {_ARTIST_TRACK_ORDER}
             """, (catalog_artist_id,)).fetchall()
             return self._rows_to_tracks(conn, rows)
+
+    def collection_catalog(self, conn: sqlite3.Connection) -> dict:
+        """Read ordered catalog membership in the transaction holding the Sync files."""
+        albums = conn.execute(f"""
+            SELECT a.id, a.title, a.album_artist, t.id
+            FROM albums a
+            JOIN tracks t ON t.album_id = a.id
+            JOIN library_tracks l ON l.track_id = t.id
+            ORDER BY {self.ALBUM_ORDERINGS["alphabeticalByName"]}, {_ALBUM_TRACK_ORDER}
+        """)
+        artists = conn.execute(f"""
+            SELECT ar.id, ar.name, '', t.id
+            FROM artists ar
+            JOIN track_artists ta ON ta.artist_id = ar.id
+            JOIN tracks t ON t.id = ta.track_id
+            JOIN library_tracks l ON l.track_id = t.id
+            ORDER BY {_ARTIST_ORDER}, {_ARTIST_TRACK_ORDER}
+        """)
+
+        def groups(kind, rows):
+            result = []
+            for (ident, name, subtitle), members in groupby(rows, key=itemgetter(0, 1, 2)):
+                group = {"ref": f"{kind}:{ident}", "name": name, "file_ids": [row[3] for row in members]}
+                if subtitle:
+                    group["subtitle"] = subtitle
+                result.append(group)
+            return result
+
+        return {"albums": groups("album", albums), "artists": groups("artist", artists)}
 
     @staticmethod
     def _artist_names_by_track(conn, track_ids: list[str]) -> Dict[str, List[str]]:
