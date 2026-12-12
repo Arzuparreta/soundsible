@@ -21,6 +21,29 @@ final class SyncCollectionTests: XCTestCase {
         XCTAssertEqual(SyncCollection.legacyPlaylistID(name: "Road Mix / É"), "playlist:Road%20Mix%20%2F%20%C3%89")
     }
 
+    func testPlaylistArtworkUsesCustomMemberOrFirstAvailableArtwork() throws {
+        var document = try JSONDecoder().decode(SyncDocument.self, from: data())
+        let playlist = SyncPlaylist(ref: "playlist:road", name: "Road", items: ["item:saved", "item:a", "item:b"])
+        document.playlists = [playlist]
+        document.items = [
+            CollectionSong(ref: "item:saved", id: "saved", title: "No picture", artist: "", source: .preview),
+            CollectionSong(ref: "item:a", id: "a", title: "A", artist: ""),
+            CollectionSong(ref: "item:b", id: "b", title: "B", artist: ""),
+        ]
+        XCTAssertEqual(SyncCollection(document).playlistArtwork(playlist), "/api/v1/media/item:a/artwork")
+
+        document.items[0].artwork = "/api/v1/media/image/preview"
+        XCTAssertEqual(SyncCollection(document).playlistArtwork(playlist), "/api/v1/media/image/preview")
+
+        document.settings["playlist_covers"] = .object(["Road": .string("b")])
+        let collection = SyncCollection(document)
+        XCTAssertEqual(collection.playlistArtwork(playlist), "/api/v1/media/item:b/artwork")
+        XCTAssertEqual(collection.items(for: "playlists").items.first?.artworkURL, collection.playlistArtwork(playlist))
+
+        document.settings["playlist_covers"] = .object(["Road": .string("removed")])
+        XCTAssertEqual(SyncCollection(document).playlistArtwork(playlist), "/api/v1/media/image/preview")
+    }
+
     func testLibrarySongsKeepsSyncOrderForTiesAndUsesAccountMarksAndStationFiles() throws {
         var document = try JSONDecoder().decode(SyncDocument.self, from: data())
         document.items = [

@@ -1,5 +1,6 @@
 import type { Track, LibrarySettings } from '../types/music';
 import { hasCoverArt } from './media';
+import { playlistArtwork } from './playlistArtworkPolicy.generated';
 
 /**
  * The track whose artwork stands for a playlist.
@@ -29,15 +30,5 @@ export function pickPlaylistCoverTrack(
   byId: ReadonlyMap<string, Track>,
   settings: LibrarySettings,
 ): Track | null {
-  if (!trackIds.length || byId.size === 0) return null;
-  const pref = settings.playlist_covers?.[name];
-  if (pref && trackIds.includes(pref)) {
-    const chosen = byId.get(pref);
-    if (chosen) return chosen;
-  }
-  for (const id of trackIds) {
-    const track = byId.get(id);
-    if (track && hasCoverArt(track)) return track;
-  }
-  return null;
+  return playlistArtwork(trackIds, settings.playlist_covers?.[name], id => byId.get(id), hasCoverArt);
 }

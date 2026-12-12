@@ -92,6 +92,12 @@ the learning Commands. The read returns the account's `learning_enabled`
 setting and requires `library:read`.
 `playlist_reordering` advertises the collection-wide ordering command to
 callers with `library:write`.
+`playlist_artwork` advertises the artwork argument on `update_playlist` to
+callers with `library:write`. Sync carries custom choices in
+`settings.playlist_covers` and provides station Media paths for preview art.
+`podcast_country_settings` advertises `GET /api/v1/session/podcast-country`
+to callers with `library:read`. It returns the account's current storefront
+and the supported storefront codes independently of directory-provider calls.
 `autoplay_settings` advertises the command for saving the caller's personal
 Autoplay default and requires `library:read`.
 
@@ -377,7 +383,7 @@ Idempotency-Key: 6f1c0e3a-…
 | `reset_discovery_profile` | `station:discover` | clear the account's recommendation history and profile | `library:read` |
 | `add_to_playlist` | `item`, `catalog_track` | append the song to the playlist in `playlist` (a `playlist` Ref) | `library:write` |
 | `create_playlist` | `station:collection` | create the playlist with `name` and return its Ref in `item` | `library:write` |
-| `update_playlist` | `playlist` | rename with `name`, reorder or remove occurrences with `track_ids`, or apply both in one edit | `library:write` |
+| `update_playlist` | `playlist` | rename with `name`, reorder or remove occurrences with `track_ids`, or choose a member's artwork with `cover_track_id`. An empty string or null clears the choice | `library:write` |
 | `delete_playlist` | `playlist` | delete the playlist | `library:write` |
 | `reorder_playlists` | `station:collection` | replace the account's playlist order with `order` | `library:write` |
 | `plan` | `item`, `catalog_track` | the songs that continue from the Ref (`intent`: `radio`, the default, or `autoplay`; `exclude`: up to 200 Refs already queued or played; `limit`: 1 to 24) | `library:read` |

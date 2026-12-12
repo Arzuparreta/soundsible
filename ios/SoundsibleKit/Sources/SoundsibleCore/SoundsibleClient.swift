@@ -130,6 +130,30 @@ public actor SoundsibleClient {
         return try await page(path: "/api/v1/pages/podcasts", query: params, using: station)
     }
 
+    public func podcastCountrySettings(using station: ServerConnection) async throws -> PodcastCountrySettingsResponse {
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        let (data, _) = try await perform("GET", "/api/v1/session/podcast-country", body: nil, using: station)
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        let settings = try decode(PodcastCountrySettingsResponse.self, from: data)
+        guard settings.countries.contains(settings.country) else {
+            throw SoundsibleError.transport("The station sent an unsupported podcast country.")
+        }
+        return settings
+    }
+
+    public func setPodcastCountry(_ country: String, using station: ServerConnection) async throws {
+        let ref: Ref = "station:podcasts"
+        let result = try await sendCommand(.setPodcastCountry, CommandRequest(ref: ref, country: country), using: station)
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        guard result.verb == .setPodcastCountry, result.ref == ref,
+              result.status == .done || result.status == .unchanged else {
+            throw SoundsibleError.transport("The station did not save the podcast country.")
+        }
+    }
+
     public func page(ref: Ref, cursor: String? = nil, refresh: Bool = false) async throws -> Page {
         guard let encoded = ref.addingPercentEncoding(withAllowedCharacters: .soundsibleRefSegment) else {
             throw SoundsibleError.transport("Could not encode the content reference.")

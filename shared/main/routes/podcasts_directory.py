@@ -6,7 +6,7 @@ import logging
 
 from flask import jsonify, request
 
-from shared.identity.hardening import rate_limit
+from shared.identity.hardening import rate_limit, require_library_read
 from shared.main.listening.discovery_common import _get_api
 from shared.main.listening.discovery_intelligence import build_podcast_recommendations
 from shared.main.podcasts import directory
@@ -64,6 +64,15 @@ def itunes_podcast_search():
 @discovery_bp.route("/api/discovery/podcasts/countries", methods=["GET"])
 def podcast_countries():
     return jsonify({"countries": sorted(PODCAST_COUNTRIES)})
+
+
+@discovery_bp.route("/api/v1/session/podcast-country", methods=["GET"])
+@rate_limit("podcast_country_settings", limit=60, window_sec=60)
+@require_library_read
+def session_podcast_country():
+    response = jsonify(country=directory.country_for(None), countries=sorted(PODCAST_COUNTRIES))
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def _explicit_segment_from_request() -> str:

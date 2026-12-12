@@ -19,12 +19,14 @@
         "dj",
         "podcasts",
         "podcast_directory",
+        "podcast_country_settings",
         "live",
         "lyrics",
         "lyrics_read",
         "classic",
         "playlist_editing",
-        "playlist_reordering"
+        "playlist_reordering",
+        "playlist_artwork"
       ]
     },
     "ContractVerdict": {
@@ -169,6 +171,15 @@
           "type": "boolean",
           "description": "Whether recommendations learn from this account's listening activity."
         }
+      }
+    },
+    "PodcastCountrySettingsResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["country", "countries"],
+      "properties": {
+        "country": {"type": "string", "description": "The account's saved Apple Podcasts storefront."},
+        "countries": {"type": "array", "items": {"type": "string"}, "description": "Supported storefront codes."}
       }
     },
     "MediaKeyResponse": {

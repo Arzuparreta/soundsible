@@ -243,6 +243,10 @@
           ],
           "description": "A preview's picture URL."
         },
+        "artwork": {
+          "$ref": "pages.schema.json#/$defs/MediaPath",
+          "description": "The preview picture served through the station's Media channel."
+        },
         "originKeys": {
           "type": "array",
           "items": {

@@ -85,6 +85,18 @@ internal data class DiscoverySettingsResponse(
     }
 }
 
+internal data class PodcastCountrySettingsResponse(
+    val country: String,
+    val countries: List<String>,
+) {
+    companion object {
+        fun decode(json: JSONObject): PodcastCountrySettingsResponse = PodcastCountrySettingsResponse(
+            country = json.get("country") as String,
+            countries = decodeArray(json.get("countries") as JSONArray) { entry -> entry as String },
+        )
+    }
+}
+
 internal data class MediaKeyResponse(
     val key: String,
 ) {

@@ -62,6 +62,8 @@ public struct CollectionSong: Codable, Equatable, Sendable {
     public var source: Source?
     /// A preview's picture URL.
     public var cover: String?
+    /// The preview picture served through the station's Media channel.
+    public var artwork: MediaPath?
     /// A preview's identity keys.
     public var originKeys: [String]?
     /// A saved song with no audio to stream yet.
@@ -69,7 +71,7 @@ public struct CollectionSong: Codable, Equatable, Sendable {
     /// Present (false) on an item held only by a playlist.
     public var inLibrary: Bool?
 
-    public init(ref: Ref? = nil, fileRef: Ref? = nil, id: String, itemId: String? = nil, title: String, artist: String, artists: [String]? = nil, album: String? = nil, albumArtist: String? = nil, year: Int? = nil, genre: String? = nil, trackNumber: Int? = nil, discNumber: Int? = nil, discTotal: Int? = nil, isCompilation: Bool? = nil, duration: Double? = nil, addedAt: String? = nil, fileHash: String? = nil, originalFilename: String? = nil, fileSize: Double? = nil, bitrate: Double? = nil, format: String? = nil, audioQuality: AudioQuality? = nil, isLocal: Bool? = nil, coverArtKey: String? = nil, coverSource: String? = nil, metadataModifiedByUser: Bool? = nil, musicbrainzId: String? = nil, isrc: String? = nil, youtubeId: String? = nil, mediaKind: String? = nil, podcastFeedId: String? = nil, podcastEpisodeGuid: String? = nil, podcastRssUrl: String? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, artworkScope: String? = nil, artworkRevision: String? = nil, artworkWidth: Double? = nil, artworkHeight: Double? = nil, canRemoveDownload: Bool? = nil, source: Source? = nil, cover: String? = nil, originKeys: [String]? = nil, unavailable: Bool? = nil, inLibrary: Bool? = nil) {
+    public init(ref: Ref? = nil, fileRef: Ref? = nil, id: String, itemId: String? = nil, title: String, artist: String, artists: [String]? = nil, album: String? = nil, albumArtist: String? = nil, year: Int? = nil, genre: String? = nil, trackNumber: Int? = nil, discNumber: Int? = nil, discTotal: Int? = nil, isCompilation: Bool? = nil, duration: Double? = nil, addedAt: String? = nil, fileHash: String? = nil, originalFilename: String? = nil, fileSize: Double? = nil, bitrate: Double? = nil, format: String? = nil, audioQuality: AudioQuality? = nil, isLocal: Bool? = nil, coverArtKey: String? = nil, coverSource: String? = nil, metadataModifiedByUser: Bool? = nil, musicbrainzId: String? = nil, isrc: String? = nil, youtubeId: String? = nil, mediaKind: String? = nil, podcastFeedId: String? = nil, podcastEpisodeGuid: String? = nil, podcastRssUrl: String? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, artworkScope: String? = nil, artworkRevision: String? = nil, artworkWidth: Double? = nil, artworkHeight: Double? = nil, canRemoveDownload: Bool? = nil, source: Source? = nil, cover: String? = nil, artwork: MediaPath? = nil, originKeys: [String]? = nil, unavailable: Bool? = nil, inLibrary: Bool? = nil) {
         self.ref = ref
         self.fileRef = fileRef
         self.id = id
@@ -113,6 +115,7 @@ public struct CollectionSong: Codable, Equatable, Sendable {
         self.canRemoveDownload = canRemoveDownload
         self.source = source
         self.cover = cover
+        self.artwork = artwork
         self.originKeys = originKeys
         self.unavailable = unavailable
         self.inLibrary = inLibrary
@@ -162,6 +165,7 @@ public struct CollectionSong: Codable, Equatable, Sendable {
         case canRemoveDownload = "can_remove_download"
         case source
         case cover
+        case artwork
         case originKeys
         case unavailable
         case inLibrary = "in_library"

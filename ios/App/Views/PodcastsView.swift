@@ -13,7 +13,6 @@ struct PodcastsView<Content: View>: View {
     }
 
     @Environment(AppModel.self) private var model
-    @Environment(\.locale) private var locale
     @State private var query = ""
     @State private var country: String?
     @State private var genre: String?
@@ -24,9 +23,7 @@ struct PodcastsView<Content: View>: View {
     @State private var pendingPage: Task<Page, Error>?
     @State private var loading = false
     @State private var failedRequest: Request?
-    @State private var savingCountry = false
     @State private var countryFailure: String?
-    @State private var countryRevision = UUID()
 
     @ViewBuilder let content: (Page) -> Content
 
@@ -35,14 +32,15 @@ struct PodcastsView<Content: View>: View {
         return Request(
             owner: owner, query: query.trimmingCharacters(in: .whitespacesAndNewlines),
             country: country, genre: genre, revision: model.podcastDirectoryRevision,
-            countryRevision: countryRevision
+            countryRevision: model.podcastCountryRevision
         )
     }
 
     private var currentPage: Page? {
         guard let request, let settledRequest,
               request.owner == settledRequest.owner, request.query == settledRequest.query,
-              request.country == settledRequest.country, request.genre == settledRequest.genre else { return nil }
+              request.country == settledRequest.country, request.genre == settledRequest.genre,
+              request.countryRevision == settledRequest.countryRevision else { return nil }
         return page
     }
 
@@ -80,6 +78,7 @@ struct PodcastsView<Content: View>: View {
         .navigationTitle(StationMessages.main("nav.podcasts"))
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: Text(StationMessages.main("podcasts.searchPlaceholder")))
+        .onChange(of: model.podcastCountryRevision) { genre = nil }
         .task(id: request) {
             guard let request, request != settledRequest else {
                 pendingPage?.cancel()
@@ -95,19 +94,14 @@ struct PodcastsView<Content: View>: View {
         if let details = page?.podcasts {
             HStack {
                 if !details.countries.isEmpty {
-                    Picker(StationMessages.shell("podcasts.country"), selection: Binding(
-                        get: { country ?? details.country },
+                    PodcastCountryPicker(countries: details.countries, country: Binding(
+                        get: { selectedCountry(from: details.country) },
                         set: { selected in Task { await chooseCountry(selected) } }
-                    )) {
-                        ForEach(details.countries, id: \.self) { code in
-                            Text(locale.localizedString(forRegionCode: code.uppercased()) ?? code.uppercased())
-                                .tag(code)
-                        }
-                    }
-                    .disabled(savingCountry)
+                    ))
+                    .disabled(model.isSavingPodcastCountry)
                 }
                 Spacer()
-                let genres = details.genres
+                let genres = currentPage?.podcasts?.genres ?? []
                 if request?.query.isEmpty == true, !genres.isEmpty || genre != nil {
                     Picker(StationMessages.main("podcasts.category"), selection: $genre) {
                         Text(StationMessages.main("podcasts.allCategories")).tag(nil as String?)
@@ -123,6 +117,13 @@ struct PodcastsView<Content: View>: View {
             .pickerStyle(.menu)
             .padding(.horizontal)
         }
+    }
+
+    private func selectedCountry(from pageCountry: String) -> String {
+        if let country { return country }
+        if settledRequest?.countryRevision != model.podcastCountryRevision,
+           let changed = model.changedPodcastCountry { return changed }
+        return pageCountry
     }
 
     @ViewBuilder
@@ -173,30 +174,22 @@ struct PodcastsView<Content: View>: View {
     }
 
     private func chooseCountry(_ selected: String) async {
-        guard !savingCountry, let request,
-              selected != (country ?? page?.podcasts?.country),
-              case let .paired(station) = model.phase else { return }
+        guard !model.isSavingPodcastCountry, let request, let details = page?.podcasts,
+              details.countries.contains(selected), selected != selectedCountry(from: details.country) else { return }
         countryFailure = nil
         if model.canWriteLibrary {
-            savingCountry = true
-            defer { savingCountry = false }
             do {
-                let result = try await model.client.sendCommand(
-                    .setPodcastCountry, CommandRequest(ref: "station:podcasts", country: selected), using: station
-                )
-                guard !Task.isCancelled, request.owner == model.podcastDirectoryOwner else { return }
-                guard result.status == .done || result.status == .unchanged else {
-                    countryFailure = StationMessages.shell("common.loadFailed")
-                    return
-                }
+                try await model.updatePodcastCountry(selected, owner: request.owner)
+            } catch is CancellationError {
+                return
             } catch {
                 if !Task.isCancelled, request.owner == model.podcastDirectoryOwner {
-                    countryFailure = error.localizedDescription
+                    Log.network.error("Podcast country save failed: \(error.localizedDescription, privacy: .public)")
+                    countryFailure = StationMessages.shell("settings.toast.notSaved")
                 }
                 return
             }
             country = nil
-            countryRevision = UUID()
         } else {
             country = selected
         }

@@ -20,12 +20,13 @@ from typing import Any, Optional
 
 from shared.collection.library_catalog import PROJECTION_VERSION
 from shared.collection.refs import file_ref, item_ref
+from shared.media.media_paths import remote_artwork
 from shared.refs import Ref
 
 logger = logging.getLogger(__name__)
 
 # Invalidate persisted cursors when the Sync document gains a projection.
-_SYNC_PROJECTION_REVISION = 1
+_SYNC_PROJECTION_REVISION = 2
 
 
 def annotation_revisions(artwork) -> tuple:
@@ -152,7 +153,10 @@ def document(lib, cursor_value: str) -> dict[str, Any]:
 
     def row_with_ref(row):
         ref = refs.get(row.get("item_id"))
-        return {**row, "ref": str(ref) if ref else None}
+        value = {**row, "ref": str(ref) if ref else None}
+        if row.get("source") == "preview" and (artwork := remote_artwork(row.get("cover"))):
+            value["artwork"] = artwork
+        return value
 
     def file_with_ref(row):
         value = row_with_ref(row)

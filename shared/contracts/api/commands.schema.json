@@ -67,6 +67,10 @@
           },
           "description": "Optional replacement order for update_playlist. May reorder or omit existing occurrences."
         },
+        "cover_track_id": {
+          "type": ["string", "null"],
+          "description": "Optional artwork choice for update_playlist. A playlist member ID chooses its artwork. An empty string or null restores automatic artwork. Omission preserves the choice."
+        },
         "intent": {
           "$ref": "#/$defs/PlanIntent",
           "description": "plan: radio (the default) or autoplay."
