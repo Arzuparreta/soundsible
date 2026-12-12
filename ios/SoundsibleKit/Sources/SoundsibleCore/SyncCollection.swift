@@ -38,6 +38,15 @@ public struct SyncCollection: Sendable {
         self.itemsByKey = itemsByKey
     }
 
+    /// The same GUID membership used by the web show against the station library.
+    public var stationPodcastEpisodeGUIDs: Set<String> {
+        Set(document.files.compactMap { song in
+            guard song.mediaKind == "podcast_episode",
+                  let guid = song.podcastEpisodeGuid, !guid.isEmpty else { return nil }
+            return guid
+        })
+    }
+
     public var playlists: [SyncPlaylist] { document.playlists }
 
     public func playlist(ref: Ref) -> SyncPlaylist? {

@@ -68,6 +68,9 @@ The [iPhone walkthrough](#native-player-product-primitives) records its own base
 | I28 | Manage recommendation learning on iOS | Implemented with a typed account settings read and Commands. See [Library and Settings acceptance](#ios-library-and-settings-acceptance). |
 | I29 | Choose playlist artwork on iOS | Implemented through Sync, Media and the existing playlist command. See [Library and Settings acceptance](#ios-library-and-settings-acceptance). |
 | I30 | Change the podcast directory country from iOS Settings | Implemented through the Session and Commands channels. See [Podcast acceptance](#ios-podcast-acceptance). |
+| I31 | Filter music search results by category on iOS | Implemented. See [search acceptance](#ios-search-episode-and-playlist-acceptance). |
+| I32 | Find episodes and filter station downloads within a podcast show on iOS | Implemented over Pages and Sync. See [podcast show acceptance](#ios-search-episode-and-playlist-acceptance). |
+| I33 | Duplicate station playlists on iOS | Implemented through a shared playlist Command. See [playlist acceptance](#ios-search-episode-and-playlist-acceptance). |
 | W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | done 2026-12-10 — the four screen models read typed Pages on v1 stations and adapt them to the shared web views. The previous major remains available to older clients. Direct Page rendering and the remaining TV reads are tracked below. |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
@@ -848,6 +851,22 @@ Per-syllable rendering remains a follow-up.
   Releases refresh on their next visit. Check that a failed write preserves
   the confirmed setting and that an older station omits the controls.
 
+#### iOS search, episode and playlist acceptance
+
+- Search for a query with songs, artists and albums. Switch between All and
+  each category, open a result and go back. Verify the category and query
+  still apply. Clear the query and reopen it from recent searches.
+- Open a followed podcast with several episodes and one station download.
+  Search the loaded episode titles, then filter to station downloads. Verify
+  that a copy saved on the iPhone alone does not count towards this filter.
+  Search for a title on a later page and load more while the current matches
+  are empty. Clear the filters and verify the full loaded list returns.
+- Duplicate a playlist from its detail and from a library card. Compare the
+  copies on web and iOS, including their names and ordered track membership.
+  Repeat with an empty playlist and with a playlist that includes the same
+  recording twice. Verify that a read-only account cannot duplicate and that
+  an older station omits the native action.
+
 ### Android, the phone library and the desktop engine fit the same model
 
 Where the engine runs is a deployment detail once clients speak the channels:
@@ -992,6 +1011,9 @@ pull request, one impact label, all checks green on the latest head.
 | 2026-12-12 | I28 | Expose the account's learning preference and profile reset through the versioned session read and Commands. | Web and iOS use the same account operations. A confirmed write refreshes native Discover and New Releases. |
 | 2026-12-12 | I29 | Send playlist artwork through the existing playlist edit and resolve the displayed cover using the same generated selection policy on web and iOS. | A choice identifies a playlist member, the edit carries the observed membership and saved-preview artwork uses the station Media channel. |
 | 2026-12-12 | I30 | Read available storefronts and the account country through Session. Both SwiftUI entry points use the existing country command. | Settings can load independently of the charts. A confirmed write invalidates the directory request so the active market and category refresh together. |
+| 2026-12-12 | I31 | Read one ranked Search Page and apply the generated category policy on the device. | Switching categories preserves the query and ranking and makes no additional station request. |
+| 2026-12-12 | I32 | Filter loaded episode titles with the shared collection search policy. Match downloaded episodes against the station files in Sync. | Pagination remains available while a filter is active. The playback context follows the visible episode order. |
+| 2026-12-12 | I33 | Duplicate station playlists with one Command that creates a name and copies the current membership in a single write. | Web and iOS pass localized name suffixes. The station resolves collisions and preserves ordered occurrences. |
 | 2026-12-12 | I21, I22 | Include ordered album and artist membership in Sync from the same catalog used by web. | iOS projects native, offline collection screens. Each item in the detail retains the exact file Ref and station order. |
 | 2026-12-12 | I23, I24 | Generate the built-in scheme mapping and artwork accent rules for Swift and web. | iOS stores the choices on the device. Native system appearance, contrast and the shared palette supply the default and fallbacks. |
 | 2026-12-12 | I25 | Store the default Autoplay with the account, and keep the active Program's choice on the device. | Native Settings is gated by `autoplay_settings`. The command and web Settings share preference persistence and cache effects. |
@@ -1250,6 +1272,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-12 | Added I21–I25. Library exposes albums and artists over cached Sync membership. Device appearance uses shared colour rules. Native Settings writes the account's Autoplay default for future playback. |
 | 2026-12-12 | Added I26–I28. Songs use shared sort and file-filter rules, playlist order writes use Sync snapshots, and native Settings can change recommendation learning or clear the account's profile. |
 | 2026-12-12 | Added I29 and I30. The native playlist picker reads member artwork through Media and saves the shared cover preference. Settings and Podcasts use the same account storefront write. |
+| 2026-12-12 | Added I31–I33. Native music search adds result categories, podcast show filtering reads episode titles from Pages and station files from Sync, and the station duplicates playlists in a single write. |
 
 ## Sources
 

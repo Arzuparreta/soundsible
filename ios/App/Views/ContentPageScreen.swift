@@ -30,6 +30,9 @@ struct ContentPageScreen: View {
     @Environment(OfflineStore.self) private var offline
     @Environment(\.locale) private var locale
     @State private var query = ""
+    @State private var searchCategory = MusicSearchCategory.all
+    @State private var episodeQuery = ""
+    @State private var stationDownloadsOnly = false
     @State private var page: Page?
     @State private var loadedSearchTerm: String?
     @State private var failure: String?
@@ -69,6 +72,8 @@ struct ContentPageScreen: View {
             if destination == .search, let owner = model.searchHistoryOwner {
                 SearchHistoryView(owner: owner, query: $query) { results }
                     .id(owner)
+            } else if page?.kind == .show {
+                podcastShowResults
             } else {
                 results
             }
@@ -76,6 +81,16 @@ struct ContentPageScreen: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if page?.kind == .show {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Toggle(StationMessages.main("podcastShow.downloadedOnStation"), isOn: $stationDownloadsOnly)
+                    } label: {
+                        Label(StationMessages.main("podcastShow.episodeFilters"), systemImage: stationDownloadsOnly
+                              ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                    }
+                }
+            }
             if showsDiscover {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -86,6 +101,9 @@ struct ContentPageScreen: View {
                     .disabled(discovery.loading)
                 }
             }
+        }
+        .task(id: stationDownloadsOnly) {
+            if stationDownloadsOnly { await model.refreshCollection() }
         }
         .navigationDestination(item: $expandedShelf) { shelf in
             expandedDiscoveryShelf(shelf)
@@ -154,6 +172,8 @@ struct ContentPageScreen: View {
         ScrollView {
             if showsDiscover {
                 discoveryResults
+            } else if destination == .search {
+                musicSearchResults
             } else {
                 primaryResults
                 if destination == .home, discoveryContext != nil {
@@ -161,21 +181,85 @@ struct ContentPageScreen: View {
                 }
             }
         }
+        .id(searchCategory)
         .padding(.top, 12)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if destination == .search, SearchHistoryPolicy.committedQuery(searchTerm) != nil {
+                MusicSearchCategoryPicker(selection: $searchCategory)
+                    .padding(.vertical, 8)
+                    .background(.bar)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var musicSearchResults: some View {
+        if SearchHistoryPolicy.committedQuery(searchTerm) != nil {
+            if loadedSearchTerm != searchTerm || loading {
+                ProgressView().padding()
+            } else if let failure {
+                loadFailure(failure)
+            } else if let page {
+                let filtered = searchCategory.project(page)
+                if filtered.sections.isEmpty {
+                    ContentUnavailableView.search(text: searchTerm)
+                } else {
+                    renderPage(filtered)
+                }
+                if filtered.partial {
+                    partialResults
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var podcastShowResults: some View {
+        if page?.sections.contains(where: { $0.id == "episodes" && !$0.cards.isEmpty }) == true {
+            results.searchable(
+                text: $episodeQuery, placement: .navigationBarDrawer(displayMode: .always),
+                prompt: Text(StationMessages.main("library.filterLoadedEpisodes"))
+            )
+        } else {
+            results
+        }
+    }
+
+    @ViewBuilder
+    private func podcastEpisodes(_ page: Page) -> some View {
+        let filtered = PodcastShowFilter(
+            page: page, query: episodeQuery, downloadedOnly: stationDownloadsOnly,
+            stationEpisodeGUIDs: stationDownloadsOnly ? (model.collection?.stationPodcastEpisodeGUIDs ?? []) : []
+        )
+        renderPage(filtered.page)
+        switch filtered.emptyState {
+        case .noEpisodes:
+            ContentUnavailableView(StationMessages.main("podcastShow.empty"), systemImage: "headphones")
+        case .noDownloads:
+            ContentUnavailableView {
+                Label(StationMessages.main("podcastShow.noDownloaded"), systemImage: "arrow.down.circle")
+            } description: {
+                EmptyView()
+            } actions: {
+                Button(StationMessages.main("podcastShow.showAll")) { stationDownloadsOnly = false }
+            }
+        case .noMatches:
+            ContentUnavailableView(StationMessages.main("library.noCollectionMatches"), systemImage: "magnifyingglass")
+        case nil:
+            EmptyView()
+        }
     }
 
     @ViewBuilder
     private var primaryResults: some View {
-        if let page, destination != .search || loadedSearchTerm == searchTerm,
-           page.sections.contains(where: { !$0.cards.isEmpty }) || page.header != nil {
-            renderPage(page)
-            if page.kind == .show, page.sections.allSatisfy({ $0.cards.isEmpty }) {
-                ContentUnavailableView(StationMessages.main("podcastShow.empty"), systemImage: "headphones")
+        if let page, page.kind == .show || page.sections.contains(where: { !$0.cards.isEmpty }) || page.header != nil {
+            if page.kind == .show {
+                podcastEpisodes(page)
+            } else {
+                renderPage(page)
             }
             if page.partial {
-                Label("Some results are unavailable", systemImage: "exclamationmark.circle")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                partialResults
             }
             if page.cursor != nil {
                 Button(page.kind == .show ? StationMessages.main("podcastShow.loadMore") : String(localized: "Load more")) {
@@ -187,15 +271,23 @@ struct ContentPageScreen: View {
         } else if loading {
             ProgressView().padding()
         } else if let failure {
-            ContentUnavailableView(
-                StationMessages.shell("common.loadFailed"), systemImage: "wifi.exclamationmark",
-                description: Text(failure)
-            )
-            Button(StationMessages.shell("common.retry")) { Task { await load() } }
-        } else if destination == .search, SearchHistoryPolicy.committedQuery(searchTerm) != nil,
-                  loadedSearchTerm == searchTerm {
-            ContentUnavailableView.search(text: searchTerm)
+            loadFailure(failure)
         }
+    }
+
+    private var partialResults: some View {
+        Label("Some results are unavailable", systemImage: "exclamationmark.circle")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private func loadFailure(_ failure: String) -> some View {
+        ContentUnavailableView(
+            StationMessages.shell("common.loadFailed"), systemImage: "wifi.exclamationmark",
+            description: Text(failure)
+        )
+        Button(StationMessages.shell("common.retry")) { Task { await load() } }
     }
 
     @ViewBuilder
@@ -272,6 +364,9 @@ struct ContentPageScreen: View {
             localized.params["country"] = locale.localizedString(forRegionCode: country.uppercased()) ?? country.uppercased()
             return StationMessages.text(localized)
         }, sectionAction: { section in
+            if page.kind == .search {
+                return AnyView(MusicSearchSectionAction(section: section, selection: $searchCategory))
+            }
             guard expandable.contains(section.id) else { return nil }
             let title = section.title.map(StationMessages.text) ?? ""
             let seeAll = StationMessages.shell("searchHome.seeAll")
@@ -303,6 +398,7 @@ struct ContentPageScreen: View {
                     cardLabel(playlistCard, large: large, round: section.layout == .gridRound, podcastShow: page.show)
                 }
                 .buttonStyle(.plain)
+                .contextMenu { DuplicatePlaylistButton(ref: value.ref, controls: collectionControls) }
             } else {
                 NavigationLink(value: Destination.entity(value.ref, title: value.title)) {
                     cardLabel(value, large: large, round: section.layout == .gridRound, podcastShow: page.show)
@@ -551,6 +647,7 @@ struct ContentPageScreen: View {
         } catch {
             guard !Task.isCancelled, requestID == currentRequest, term == searchTerm else { return }
             failure = error.localizedDescription
+            if destination == .search { loadedSearchTerm = term }
         }
     }
 

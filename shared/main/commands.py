@@ -14,7 +14,7 @@
 | set_podcast_country | station:podcasts | `discovery_intelligence` |
 | add_to_playlist | item, catalog_track | `playlists` |
 | create_playlist | station:collection | `playlists` |
-| update_playlist, delete_playlist | playlist | `playlists` |
+| update_playlist, duplicate_playlist, delete_playlist | playlist | `playlists` |
 | reorder_playlists | station:collection | `playlists` |
 | plan | item, catalog_track | `music_plan`, each song given its playable |
 | not_interested, less_from_artist, undo_discovery_feedback | discovery_song, discovery_artist, discovery_feedback_undo | `discovery_feedback` |
@@ -191,6 +191,9 @@ def _edit_playlist(verb: str) -> commands.Handler:
         try:
             if verb == "create_playlist":
                 _, playlist_id = playlists.create_playlist(args)
+                return result("done", item=str(Ref("playlist", playlist_id)))
+            if verb == "duplicate_playlist":
+                _, playlist_id = playlists.duplicate_playlist(ref, args)
                 return result("done", item=str(Ref("playlist", playlist_id)))
             if verb == "update_playlist":
                 playlists.update_playlist(ref, args)
@@ -524,6 +527,7 @@ def register(plan: PlanBuilder) -> None:
         commands.register("add_to_playlist", kind, _add_to_playlist)
         commands.register("plan", kind, _planner(plan))
     commands.register("create_playlist", "station", _edit_playlist("create_playlist"))
+    commands.register("duplicate_playlist", "playlist", _edit_playlist("duplicate_playlist"))
     commands.register("update_playlist", "playlist", _edit_playlist("update_playlist"))
     commands.register("delete_playlist", "playlist", _edit_playlist("delete_playlist"))
     commands.register("reorder_playlists", "station", _edit_playlist("reorder_playlists"))

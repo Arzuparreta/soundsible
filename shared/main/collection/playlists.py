@@ -77,6 +77,28 @@ def create_playlist(data: dict):
 
 
 @serialized
+def duplicate_playlist(target: Ref, data: dict):
+    lib, metadata = _load()
+    name = _resolve_name(metadata, target)
+    suffix = data.get("copy_suffix")
+    numbered = data.get("numbered_copy_suffix")
+    if not isinstance(suffix, str) or not suffix.strip():
+        raise PlaylistError("copy_suffix is required")
+    if not isinstance(numbered, str) or numbered.count("{n}") != 1:
+        raise PlaylistError("numbered_copy_suffix must contain one {n}")
+
+    copy_name = (name + suffix).strip()
+    number = 2
+    while copy_name in metadata.playlists:
+        copy_name = (name + numbered.replace("{n}", str(number))).strip()
+        number += 1
+
+    metadata = metadata.copy_for_playlist_edit()
+    metadata.create_playlist(copy_name, list(metadata.playlists[name]))
+    return _commit(lib, metadata), metadata.playlist_id(copy_name)
+
+
+@serialized
 def update_playlist(target: str | Ref, data: dict, *, require_snapshot: bool = False):
     lib, metadata = _load()
     name = _resolve_name(metadata, target)

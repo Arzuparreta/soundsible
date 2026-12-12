@@ -83,6 +83,7 @@ def _arguments(verb: str, body: dict) -> tuple[Ref, dict] | Response:
         args["limit"] = limit
     fields = {
         "create_playlist": ("name",),
+        "duplicate_playlist": ("copy_suffix", "numbered_copy_suffix"),
         "update_playlist": ("name", "track_ids", "expected_track_ids", "cover_track_id"),
         "delete_playlist": ("expected_track_ids",),
         "reorder_playlists": ("expected_order", "order"),

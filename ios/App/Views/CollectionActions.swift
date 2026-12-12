@@ -16,6 +16,10 @@ extension AppModel {
         canManageCollection && capabilities.contains(.playlistEditing)
     }
 
+    var canDuplicatePlaylists: Bool {
+        canManageCollection && capabilities.contains(.playlistDuplication)
+    }
+
     var canReorderPlaylists: Bool {
         canManageCollection && capabilities.contains(.playlistReordering)
     }
@@ -71,6 +75,8 @@ final class CollectionControls {
         switch verb {
         case .createPlaylist, .updatePlaylist, .deletePlaylist:
             guard model.canEditPlaylists else { throw CollectionActionError.unavailable }
+        case .duplicatePlaylist:
+            guard model.canDuplicatePlaylists else { throw CollectionActionError.unavailable }
         case .reorderPlaylists:
             guard model.canReorderPlaylists else { throw CollectionActionError.unavailable }
         default:
@@ -110,6 +116,30 @@ private nonisolated enum CollectionActionError: LocalizedError {
         case .unavailable: String(localized: "Collection changes are unavailable.")
         case .needsReview: String(localized: "The station needs you to choose a recording.")
         case .incomplete: String(localized: "The station did not confirm the change.")
+        }
+    }
+}
+
+struct DuplicatePlaylistButton: View {
+    @Environment(AppModel.self) private var model
+    let ref: Ref
+    let controls: CollectionControls
+
+    var body: some View {
+        if model.canDuplicatePlaylists {
+            Button {
+                let request = CommandRequest(
+                    ref: ref,
+                    copySuffix: StationMessages.shell("toast.playlistDuplicateSuffix"),
+                    numberedCopySuffix: StationMessages.text(Message(
+                        catalogue: "shell", key: "toast.playlistDuplicateSuffixN", params: ["n": "{n}"]
+                    ))
+                )
+                Task { await controls.perform(.duplicatePlaylist, request, on: model) }
+            } label: {
+                Label(collectionText("playlistActions.duplicate"), systemImage: "plus.square.on.square")
+            }
+            .disabled(controls.busy)
         }
     }
 }

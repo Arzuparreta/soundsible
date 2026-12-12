@@ -106,14 +106,3 @@ export function topResultItem(
 export function bodySections(sections: ResolvedSection[]): ResolvedSection[] {
   return sections.filter((section) => section.id !== 'top');
 }
-
-/**
- * The rows a type-filtered tab shows.
- *
- * Tabs filter the one `type=all` response instead of asking for their own.
- * Switching tabs used to fire a whole new provider fan-out for a strictly
- * smaller answer, and the two rankings could disagree.
- */
-export function itemsForTypes(items: CatalogItem[], types: string[]): CatalogItem[] {
-  return items.filter((item) => types.includes(item.type));
-}

@@ -76,7 +76,7 @@ final class AppModel {
 
     var capabilities: Set<Capability> {
         stationSession?.capabilities(implemented: [
-            .search, .podcasts, .downloads, .radio, .remote, .playlistEditing, .playlistReordering,
+            .search, .podcasts, .downloads, .radio, .remote, .playlistEditing, .playlistDuplication, .playlistReordering,
             .discoveryPages, .podcastDirectory, .lyricsRead, .autoplay, .autoplaySettings, .downloadQueue,
             .discoverySettings, .playlistArtwork, .podcastCountrySettings,
         ]) ?? []
@@ -260,6 +260,10 @@ final class AppModel {
         case .createPlaylist, .updatePlaylist, .deletePlaylist:
             guard capabilities.contains(.playlistEditing) else {
                 throw SoundsibleError.http(status: 422, message: "This station does not support playlist editing.")
+            }
+        case .duplicatePlaylist:
+            guard capabilities.contains(.playlistDuplication) else {
+                throw SoundsibleError.http(status: 422, message: "This station does not support playlist duplication.")
             }
         case .reorderPlaylists:
             guard capabilities.contains(.playlistReordering) else {
