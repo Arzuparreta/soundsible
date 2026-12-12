@@ -63,16 +63,19 @@ public struct LyricsReadResponse: Codable, Equatable, Sendable {
     public var plain: String?
     public var instrumental: Bool
     public var credit: String?
+    /// This station supports saving timing for this rendition and the account may write it.
+    public var timingEditable: Bool?
     public var timingSafe: Bool
     public var syncedDuration: Double?
     public var offsetMs: Int?
 
-    public init(status: LyricsReadStatus, lines: [LyricsReadLine], plain: String? = nil, instrumental: Bool, credit: String? = nil, timingSafe: Bool, syncedDuration: Double? = nil, offsetMs: Int? = nil) {
+    public init(status: LyricsReadStatus, lines: [LyricsReadLine], plain: String? = nil, instrumental: Bool, credit: String? = nil, timingEditable: Bool? = nil, timingSafe: Bool, syncedDuration: Double? = nil, offsetMs: Int? = nil) {
         self.status = status
         self.lines = lines
         self.plain = plain
         self.instrumental = instrumental
         self.credit = credit
+        self.timingEditable = timingEditable
         self.timingSafe = timingSafe
         self.syncedDuration = syncedDuration
         self.offsetMs = offsetMs
@@ -84,8 +87,21 @@ public struct LyricsReadResponse: Codable, Equatable, Sendable {
         case plain
         case instrumental
         case credit
+        case timingEditable = "timing_editable"
         case timingSafe = "timing_safe"
         case syncedDuration = "synced_duration"
+        case offsetMs = "offset_ms"
+    }
+}
+
+public struct LyricsOffset: Codable, Equatable, Sendable {
+    public var offsetMs: Int?
+
+    public init(offsetMs: Int? = nil) {
+        self.offsetMs = offsetMs
+    }
+
+    enum CodingKeys: String, CodingKey {
         case offsetMs = "offset_ms"
     }
 }

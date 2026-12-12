@@ -18,6 +18,10 @@ function lyricShift(offsetMs: number): number {
   return offsetMs / 1000;
 }
 
+export function lyricCalibrationOffset(position: number, lineTime: number): number {
+  return Math.round((position - lineTime) * 1000) - 250;
+}
+
 export function lyricPosition(position: number, offsetMs: number): number {
   return position - lyricShift(offsetMs);
 }

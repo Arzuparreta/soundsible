@@ -18,6 +18,13 @@ public enum LyricsTimingPolicy {
         return offsetMs / 1000
     }
 
+    public static func lyricCalibrationOffset(position: Double, lineTime: Double) -> Double {
+        // Match JavaScript's rounding of half-millisecond ties toward positive infinity.
+        let delta = (position - lineTime) * 1000
+        let lower = delta.rounded(.down)
+        return (delta - lower < 0.5 ? lower : lower + 1) - 250
+    }
+
     public static func lyricPosition(_ position: Double, offsetMs: Double) -> Double {
         position - lyricShift(offsetMs)
     }

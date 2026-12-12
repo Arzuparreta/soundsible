@@ -1345,3 +1345,40 @@ def test_v1_lyrics_uses_saved_items_playable_preview(monkeypatch):
     assert response.status_code == 200
     assert response.get_json()["lines"] == [{"time": 2, "text": "Song"}]
     assert response.get_json()["offset_ms"] == -500
+
+
+def test_v1_lyrics_calibration_persists_per_rendition_and_resets(monkeypatch):
+    from shared.collection.refs import file_ref
+    from shared.media.media_paths import catalog_recording_ref, catalog_track_ref
+
+    track = _music_video_track()
+    monkeypatch.setattr(library_routes, "_get_api", lambda: _fake_api(track))
+    monkeypatch.setattr(lyrics_module, "poll_lyrics", lambda *args, **kwargs: ("complete", _album_timed_record()))
+    monkeypatch.setattr(library_routes, "_kick_enrichment", lambda *args, **kwargs: (args[-1], False))
+
+    file = f"/api/v1/lyrics/{file_ref(track.id)}"
+    preview = f"/api/v1/lyrics/{catalog_track_ref(track.youtube_id, 'Song', 'Artist', source_kind='official_audio')}"
+    other = f"/api/v1/lyrics/{catalog_track_ref('dQw4w9WgXcQ', 'Song', 'Artist', source_kind='official_audio')}"
+    described = f"/api/v1/lyrics/{catalog_recording_ref('Song', 'Artist', 200)}"
+    client = _make_app(lyrics_read=True).test_client()
+
+    assert client.get(file).get_json()["timing_editable"] is False
+    assert client.put(f"{file}/offset", json={"offset_ms": 1}).status_code == 403
+    _as_owner(monkeypatch)
+
+    initial = client.get(file).get_json()
+    assert initial["timing_editable"] is True
+    assert initial["timing_safe"] is False
+    assert initial["lines"]
+    assert client.get(described).get_json()["timing_editable"] is False
+    assert client.put(f"{described}/offset", json={"offset_ms": 1}).status_code == 404
+
+    assert client.put(f"{preview}/offset", json={"offset_ms": -1500}).get_json() == {"offset_ms": -1500}
+    assert client.get(other).get_json()["offset_ms"] is None
+    assert client.get(file).get_json()["offset_ms"] == -1500
+    assert client.put(f"{file}/offset", json={}).status_code == 400
+    assert client.get(preview).get_json()["offset_ms"] == -1500
+    assert client.put(f"{file}/offset", json={"offset_ms": 0}).get_json() == {"offset_ms": 0}
+    assert client.get(preview).get_json()["offset_ms"] == 0
+    assert client.put(f"{file}/offset", json={"offset_ms": None}).get_json() == {"offset_ms": None}
+    assert client.get(preview).get_json()["offset_ms"] is None

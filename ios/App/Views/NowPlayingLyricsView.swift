@@ -43,6 +43,13 @@ struct NowPlayingLyricsView: View {
                 if let sourceID, case let .paired(connection) = model.phase {
                     LyricsReader(
                         load: { try await model.client.lyrics(ref: sourceID.ref, using: connection) },
+                        canWrite: model.canWriteLibrary,
+                        save: { offset in
+                            guard self.sourceID == sourceID, model.canWriteLibrary else { throw CancellationError() }
+                            let saved = try await model.client.setLyricsOffset(offset, ref: sourceID.ref, using: connection)
+                            guard self.sourceID == sourceID else { throw CancellationError() }
+                            return saved
+                        },
                         seek: { seconds in
                             guard self.sourceID == sourceID else { return }
                             player.seek(to: seconds)
@@ -89,6 +96,8 @@ private struct LyricsReader: View {
     }
 
     let load: () async throws -> LyricsDocument
+    let canWrite: Bool
+    let save: (Int?) async throws -> Int?
     let seek: (Double) -> Void
 
     @State private var state = LoadState.loading
@@ -111,7 +120,7 @@ private struct LyricsReader: View {
                 if document.instrumental {
                     status("main.lyricsPanel.instrumental", credit: document.credit)
                 } else if !document.lines.isEmpty {
-                    TimedLyricsView(document: document, seek: seek)
+                    TimedLyricsView(document: document, canWrite: canWrite, save: save, seek: seek)
                 } else if let plain = document.plain, !plain.isEmpty {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
@@ -187,13 +196,23 @@ private struct TimedLyricsView: View {
     @Environment(PlayerModel.self) private var player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    let document: LyricsDocument
+    @State var document: LyricsDocument
+    let canWrite: Bool
+    let save: (Int?) async throws -> Int?
     let seek: (Double) -> Void
 
     @State private var followsPlayback = true
+    @State private var adjusting = false
+    @State private var saving = false
+    @State private var saveFailed = false
+
+    private var canAdjust: Bool { canWrite && document.timingEditable }
+    private var timingTrusted: Bool { document.timingTrusted(player.durationSec) }
+    private var aligning: Bool { canAdjust && (adjusting || !timingTrusted) }
 
     private var activeLine: Int? {
-        document.activeLineIndex(at: player.positionSec, mediaDuration: player.durationSec)
+        guard !aligning else { return nil }
+        return document.activeLineIndex(at: player.positionSec, mediaDuration: player.durationSec)
     }
 
     var body: some View {
@@ -201,7 +220,7 @@ private struct TimedLyricsView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    if document.seekTime(forLineAt: 0, mediaDuration: player.durationSec) == nil {
+                    if !timingTrusted && !aligning {
                         Text("native.lyrics.timingUnavailable", tableName: "Station")
                             .font(.callout)
                             .foregroundStyle(.secondary)
@@ -209,6 +228,15 @@ private struct TimedLyricsView: View {
                     ForEach(document.lines.indices, id: \.self) { index in
                         lyricLine(at: index, isActive: index == active)
                             .id(index)
+                    }
+                    if canAdjust && !aligning {
+                        Button {
+                            adjusting = true
+                        } label: {
+                            Text("main.lyricsPanel.adjust", tableName: "Station")
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(saving)
                     }
                     LyricsCredit(credit: document.credit)
                 }
@@ -220,15 +248,16 @@ private struct TimedLyricsView: View {
                 if phase == .interacting { followsPlayback = false }
             }
             .onChange(of: active, initial: true) { previous, current in
-                guard followsPlayback else { return }
+                guard followsPlayback, !aligning else { return }
                 center(current, in: proxy, animated: previous != current)
             }
             .onChange(of: followsPlayback) { _, follows in
-                if follows { center(activeLine, in: proxy, animated: true) }
+                if follows && !aligning { center(activeLine, in: proxy, animated: true) }
             }
             .safeAreaInset(edge: .bottom) {
-                if !followsPlayback,
-                   document.seekTime(forLineAt: 0, mediaDuration: player.durationSec) != nil {
+                if aligning {
+                    calibrationControls
+                } else if !followsPlayback && timingTrusted {
                     Button {
                         followsPlayback = true
                     } label: {
@@ -243,6 +272,58 @@ private struct TimedLyricsView: View {
                 }
             }
         }
+        .alert(Text("main.lyricsPanel.timingSaveFailed", tableName: "Station"), isPresented: $saveFailed) {
+            Button(role: .cancel) { } label: {
+                Text("shell.common.close", tableName: "Station")
+            }
+        }
+    }
+
+    private var calibrationControls: some View {
+        VStack(spacing: 8) {
+            Text(timingTrusted ? "main.lyricsPanel.adjustHint" : "main.lyricsPanel.alignHint", tableName: "Station")
+                .font(.callout)
+                .multilineTextAlignment(.center)
+            HStack {
+                if adjusting {
+                    Button {
+                        adjusting = false
+                    } label: {
+                        Text("main.lyricsPanel.cancelAdjust", tableName: "Station")
+                    }
+                }
+                if document.offsetMs != nil {
+                    Button {
+                        saveOffset(nil)
+                    } label: {
+                        Text("main.lyricsPanel.resetTiming", tableName: "Station")
+                    }
+                }
+            }
+            .buttonStyle(.bordered)
+            .disabled(saving)
+            if saving { ProgressView() }
+        }
+        .frame(maxWidth: .infinity)
+        .padding()
+        .background(.regularMaterial)
+    }
+
+    private func saveOffset(_ offset: Int?) {
+        guard canAdjust, !saving else { return }
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                document.applySavedOffset(try await save(offset))
+                adjusting = false
+                followsPlayback = true
+            } catch is CancellationError {
+                return
+            } catch {
+                saveFailed = true
+            }
+        }
     }
 
     @ViewBuilder
@@ -254,15 +335,21 @@ private struct TimedLyricsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(minHeight: 44, alignment: .leading)
 
-        if document.seekTime(forLineAt: index, mediaDuration: player.durationSec) != nil {
+        if aligning || timingTrusted {
             Button {
-                guard let target = document.seekTime(forLineAt: index, mediaDuration: player.durationSec) else { return }
-                followsPlayback = true
-                seek(target)
+                if aligning {
+                    let offset = LyricsTimingPolicy.lyricCalibrationOffset(position: player.positionSec, lineTime: lyric.time)
+                    guard let milliseconds = Int(exactly: offset) else { return }
+                    saveOffset(milliseconds)
+                } else if let target = document.seekTime(forLineAt: index, mediaDuration: player.durationSec) {
+                    followsPlayback = true
+                    seek(target)
+                }
             } label: {
                 label.contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(saving)
             .accessibilityAddTraits(isActive ? .isSelected : [])
         } else {
             label

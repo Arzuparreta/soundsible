@@ -659,6 +659,7 @@ def _metadata_lyrics(artist, title, album, duration, source_kind, youtube_id, *,
 @rate_limit("lyrics_by_ref", limit=60, window_sec=60)
 def lyrics_by_ref(ref: str):
     """The lyrics document for the recording named by a Playable Ref."""
+    from shared.identity.hardening import request_account_scopes
     from shared.main.lyrics_formats import display_lyric_lines
     from shared.refs import Ref
 
@@ -667,7 +668,8 @@ def lyrics_by_ref(ref: str):
     except ValueError:
         return jsonify(error="Invalid lyrics reference", code="invalid_ref"), 400
 
-    payload, status = _ref_lyrics(parsed)
+    track, source, video_id, persist = _lyrics_rendition(parsed)
+    payload, status = _ref_lyrics(track, source, video_id, persist)
     result = jsonify({
         "status": payload["status"],
         "lines": display_lyric_lines(payload["rich_synced"], payload["synced"]),
@@ -677,6 +679,7 @@ def lyrics_by_ref(ref: str):
         "timing_safe": payload["timing_safe"],
         "synced_duration": payload["synced_duration"],
         "offset_ms": payload["offset_ms"],
+        "timing_editable": bool(track is not None or video_id) and SCOPE_LIBRARY_WRITE in request_account_scopes(),
     })
     result.status_code = status
     result.headers["Cache-Control"] = "private, no-store"
@@ -684,38 +687,45 @@ def lyrics_by_ref(ref: str):
     return result
 
 
-def _ref_lyrics(ref):
+def _lyrics_rendition(ref):
     from shared.api.v1.media import _preview_source
     from shared.collection.items import Collection
     from shared.collection.refs import storage_id_from_ref
     from shared.collection.user_cores import get_item_track
-    from shared.deezer_catalog import duration_seconds
     from shared.media.media_paths import catalog_track_source
     from shared.url_utils import validate_youtube_video_id
 
-    unavailable = _lyrics_payload(status="unavailable"), 200
-    source, video_id, persist = None, None, False
+    track, source, video_id, persist = None, None, None, False
     if ref.kind in ("file", "item"):
         ident = storage_id_from_ref(ref.kind, ref.id)
         if not ident:
-            return unavailable
+            return None, None, None, False
         api = _get_api()
         lib = api["get_library"]()
         track = api["get_track_by_id"](lib, ident) if ref.kind == "file" else get_item_track(lib, ident)
-        if track is not None:
-            if track.media_kind == "podcast_episode" or not track.artist or not track.title:
-                return unavailable
-            return _track_lyrics(track)
-        if ref.kind == "item" and lib.db and (video_id := _preview_source(lib, ident)):
+        if track is None and ref.kind == "item" and lib.db and (video_id := _preview_source(lib, ident)):
             source, persist = Collection(lib.db).item_description(ident)
     elif ref.kind == "catalog_track":
         source = catalog_track_source(ref.id)
         if source:
             video_id = source.get("video_id")
             if video_id is not None and not validate_youtube_video_id(video_id):
-                return unavailable
+                return None, None, None, False
 
+    if track is not None and (track.media_kind == "podcast_episode" or not track.artist or not track.title):
+        track = None
     if not source or source.get("media_kind") == "podcast_episode":
+        source, video_id = None, None
+    return track, source, video_id, persist
+
+
+def _ref_lyrics(track, source, video_id, persist):
+    from shared.deezer_catalog import duration_seconds
+
+    if track is not None:
+        return _track_lyrics(track)
+    unavailable = _lyrics_payload(status="unavailable"), 200
+    if not source:
         return unavailable
     artist, title = str(source.get("artist") or "").strip(), str(source.get("title") or "").strip()
     if not artist or not title:
@@ -734,6 +744,32 @@ def _ref_lyrics(ref):
 _MAX_LYRICS_OFFSET_MS = 10 * 60 * 1000
 
 
+@library_bp.route("/api/v1/lyrics/<ref>/offset", methods=["PUT"])
+@require_scope(SCOPE_LIBRARY_WRITE, allow_trusted_network=True)
+@rate_limit("lyrics_offset", limit=60, window_sec=60)
+def set_lyrics_offset_by_ref(ref: str):
+    from shared.main.lyrics import audio_key
+    from shared.refs import Ref
+
+    try:
+        parsed = Ref.parse(ref)
+    except ValueError:
+        return jsonify(error="Invalid lyrics reference", code="invalid_ref"), 400
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or "offset_ms" not in data:
+        return jsonify(error="offset_ms is required"), 400
+    offset = data["offset_ms"]
+    if offset is not None and (type(offset) is not int or abs(offset) > _MAX_LYRICS_OFFSET_MS):
+        return jsonify(error="offset_ms must be integer milliseconds within ten minutes, or null"), 400
+
+    track, _, video_id, _ = _lyrics_rendition(parsed)
+    key = audio_key(getattr(track, "youtube_id", video_id), track.id if track is not None else None)
+    if not key:
+        return jsonify(error="No writable lyrics timing for this recording", code="unavailable"), 404
+    return _save_lyrics_offset(key, offset)
+
+
 @library_bp.route("/api/lyrics/offset", methods=["PUT"])
 @require_scope(SCOPE_LIBRARY_WRITE, allow_trusted_network=True)
 @rate_limit("lyrics_offset", limit=60, window_sec=60)
@@ -745,7 +781,6 @@ def set_lyrics_offset():
     stream). The offset belongs to that audio for everyone on this engine:
     it is a fact about the recording, not a preference.
     """
-    from shared.database import instance_db
     from shared.main.lyrics import audio_key
 
     data = request.get_json(silent=True) or {}
@@ -769,6 +804,12 @@ def set_lyrics_offset():
         key = audio_key(str(data.get("youtube_id") or "").strip() or None)
     if not key:
         return jsonify({"error": "track_id or a valid youtube_id is required"}), 400
+
+    return _save_lyrics_offset(key, offset_ms)
+
+
+def _save_lyrics_offset(key, offset_ms):
+    from shared.database import instance_db
 
     instance_db().set_lyrics_offset(key, offset_ms)
     return jsonify({"offset_ms": offset_ms})

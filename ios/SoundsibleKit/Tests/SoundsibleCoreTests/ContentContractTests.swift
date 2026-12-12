@@ -56,6 +56,7 @@ final class ContentContractTests: XCTestCase {
         XCTAssertEqual(transport.requests.first?.value(forHTTPHeaderField: "Authorization"), "Bearer session")
         XCTAssertEqual(document.status, .ready)
         XCTAssertEqual(document.credit, "lrc.red")
+        XCTAssertFalse(document.timingEditable)
         XCTAssertEqual(document.plain, "First\nSecond")
         XCTAssertNil(document.activeLineIndex(at: 3.49, mediaDuration: 120))
         XCTAssertEqual(document.activeLineIndex(at: 3.5, mediaDuration: 120), 0)
@@ -96,6 +97,36 @@ final class ContentContractTests: XCTestCase {
                                              timingSafe: false, syncedDuration: 100, offsetMs: -1500))
         XCTAssertEqual(calibrated.seekTime(forLineAt: 0, mediaDuration: 120), 0)
         XCTAssertEqual(calibrated.activeLineIndex(at: 0, mediaDuration: 120), 0)
+    }
+
+    func testLyricsOffsetResetSendsExplicitNullForThePlaybackRef() async throws {
+        let transport = StubTransport(json: #"{"offset_ms":null}"#)
+        let station = ServerConnection(baseURL: origin, token: "session")
+        let saved = try await client(transport).setLyricsOffset(nil, ref: "file:~escaped", using: station)
+
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.httpMethod, "PUT")
+        XCTAssertEqual(request.url?.path, "/api/v1/lyrics/file:~escaped/offset")
+        let body = try XCTUnwrap(request.httpBody)
+        XCTAssertEqual(String(decoding: body, as: UTF8.self), #"{"offset_ms":null}"#)
+        XCTAssertNil(saved)
+    }
+
+    func testLyricsCalibrationAndResetChangeTimingTrust() {
+        let line = LyricsLine(time: 1, text: "First")
+        var document = LyricsDocument(.init(status: .ready, lines: [line], instrumental: false,
+                                            timingEditable: true, timingSafe: false, syncedDuration: 100))
+        XCTAssertTrue(document.timingEditable)
+        XCTAssertFalse(document.timingTrusted(120))
+        XCTAssertEqual(LyricsTimingPolicy.lyricCalibrationOffset(position: 2, lineTime: line.time), 750)
+        XCTAssertEqual(LyricsTimingPolicy.lyricCalibrationOffset(position: 0, lineTime: 0.0005), -250)
+
+        document.applySavedOffset(0)
+        XCTAssertTrue(document.timingTrusted(120))
+        XCTAssertEqual(document.seekTime(forLineAt: 0, mediaDuration: 120), 1)
+        document.applySavedOffset(nil)
+        XCTAssertFalse(document.timingTrusted(120))
+        XCTAssertNil(document.seekTime(forLineAt: 0, mediaDuration: 120))
     }
 
     func testPodcastCardsKeepPodcastControlsAndDoNotSeedRadio() throws {

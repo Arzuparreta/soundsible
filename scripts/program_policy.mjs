@@ -54,6 +54,9 @@ const swiftRules = rules => rules.map(([test, value]) =>
 // overrides both duration checks.
 const durationTolerance = 3;
 const millisecondsPerSecond = 1000;
+// Allow for the time it takes a listener to tap the line they hear begin.
+const tapReactionMs = 250;
+const tapDelta = `(position - lineTime) * ${millisecondsPerSecond}`;
 const lyricsTimingRules = [
   ['hasOffset', 'true'],
   ['!timingSafe', 'false'],
@@ -179,6 +182,10 @@ function lyricShift(offsetMs: number): number {
   return ${shift};
 }
 
+export function lyricCalibrationOffset(position: number, lineTime: number): number {
+  return Math.round(${tapDelta}) - ${tapReactionMs};
+}
+
 export function lyricPosition(position: number, offsetMs: number): number {
   return ${elapsed};
 }
@@ -211,6 +218,13 @@ ${swiftRules(lyricsTimingRules)}
 
     private static func lyricShift(_ offsetMs: Double) -> Double {
         return ${shift}
+    }
+
+    public static func lyricCalibrationOffset(position: Double, lineTime: Double) -> Double {
+        // Match JavaScript's rounding of half-millisecond ties toward positive infinity.
+        let delta = ${tapDelta}
+        let lower = delta.rounded(.down)
+        return (delta - lower < 0.5 ? lower : lower + 1) - ${tapReactionMs}
     }
 
     public static func lyricPosition(_ position: Double, offsetMs: Double) -> Double {

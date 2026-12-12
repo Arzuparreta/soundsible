@@ -241,6 +241,7 @@
     "POST /api/v1/commands/<verb>": {"channel": "commands", "audience": "public", "fate": "keep", "response": "commands.CommandResult", "consumers": ["android", "classic", "ios", "tv", "web"]},
     "GET /api/v1/downloads/queue": {"channel": "pages", "audience": "public", "fate": "keep", "response": "download_queue.DownloadQueueResponse", "consumers": ["ios"]},
     "GET /api/v1/lyrics/<ref>": {"channel": "pages", "audience": "public", "fate": "keep", "response": "lyrics.LyricsReadResponse", "consumers": ["ios"]},
+    "PUT /api/v1/lyrics/<ref>/offset": {"channel": "commands", "audience": "public", "fate": "keep", "response": "lyrics.LyricsOffset", "consumers": ["ios"]},
     "GET /api/v1/media/<ref>": {"channel": "media", "audience": "public", "fate": "keep", "consumers": ["android-native", "auto", "ios"]},
     "GET /api/v1/media/<ref>/artwork": {"channel": "media", "audience": "public", "fate": "keep", "consumers": ["auto", "ios"]},
     "GET /api/v1/media/image/<ident>": {"channel": "media", "audience": "public", "fate": "keep", "consumers": ["auto", "ios"]},
