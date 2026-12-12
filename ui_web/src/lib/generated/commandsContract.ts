@@ -4,8 +4,8 @@
 import type { ListeningPlanResponse } from './djContract';
 import type { Ref } from './pagesContract';
 
-/** The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref. set_podcast_country: save the account’s podcast storefront on station:podcasts. cancel_download_job and retry_download_job: manage a station download job by Ref. set_autoplay_default: save the account’s Autoplay default on station:playback. */
-export type CommandVerb = "save" | "unsave" | "favourite" | "unfavourite" | "download" | "subscribe" | "unsubscribe" | "add_to_playlist" | "plan" | "create_playlist" | "update_playlist" | "delete_playlist" | "not_interested" | "less_from_artist" | "undo_discovery_feedback" | "set_podcast_country" | "cancel_download_job" | "retry_download_job" | "set_autoplay_default";
+/** The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. reorder_playlists: replace the collection playlist order on station:collection. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref. set_podcast_country: save the account’s podcast storefront on station:podcasts. cancel_download_job and retry_download_job: manage a station download job by Ref. set_autoplay_default: save the account’s Autoplay default on station:playback. */
+export type CommandVerb = "save" | "unsave" | "favourite" | "unfavourite" | "download" | "subscribe" | "unsubscribe" | "add_to_playlist" | "plan" | "create_playlist" | "update_playlist" | "delete_playlist" | "reorder_playlists" | "not_interested" | "less_from_artist" | "undo_discovery_feedback" | "set_podcast_country" | "cancel_download_job" | "retry_download_job" | "set_autoplay_default";
 
 export type PlanIntent = "radio" | "autoplay";
 
@@ -29,6 +29,10 @@ export interface CommandRequest {
   country?: string;
   /** Required for set_autoplay_default. The default for fresh playback. */
   enabled?: boolean;
+  /** Required for reorder_playlists. Exact ordered playlist names from Sync. */
+  expected_order?: string[];
+  /** Required for reorder_playlists. Replacement order containing every playlist name once. */
+  order?: string[];
 }
 
 /** done: the change is made. unchanged: it already was so. queued: the work runs in the background (a download). needs_review: the engine is not certain which audio is the song, and did nothing. */

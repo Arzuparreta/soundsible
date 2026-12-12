@@ -81,6 +81,7 @@ def _arguments(verb: str, body: dict) -> tuple[Ref, dict] | Response:
         "create_playlist": ("name",),
         "update_playlist": ("name", "track_ids", "expected_track_ids"),
         "delete_playlist": ("expected_track_ids",),
+        "reorder_playlists": ("expected_order", "order"),
     }.get(verb)
     if fields is not None:
         if body.keys() - {"ref", *fields}:

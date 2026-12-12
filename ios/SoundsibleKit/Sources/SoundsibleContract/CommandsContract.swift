@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref. set_podcast_country: save the account’s podcast storefront on station:podcasts. cancel_download_job and retry_download_job: manage a station download job by Ref. set_autoplay_default: save the account’s Autoplay default on station:playback.
+/// The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. reorder_playlists: replace the collection playlist order on station:collection. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref. set_podcast_country: save the account’s podcast storefront on station:podcasts. cancel_download_job and retry_download_job: manage a station download job by Ref. set_autoplay_default: save the account’s Autoplay default on station:playback.
 public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
     case save
     case unsave
@@ -17,6 +17,7 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
     case createPlaylist
     case updatePlaylist
     case deletePlaylist
+    case reorderPlaylists
     case notInterested
     case lessFromArtist
     case undoDiscoveryFeedback
@@ -41,6 +42,7 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
         case "create_playlist": self = .createPlaylist
         case "update_playlist": self = .updatePlaylist
         case "delete_playlist": self = .deletePlaylist
+        case "reorder_playlists": self = .reorderPlaylists
         case "not_interested": self = .notInterested
         case "less_from_artist": self = .lessFromArtist
         case "undo_discovery_feedback": self = .undoDiscoveryFeedback
@@ -66,6 +68,7 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
         case .createPlaylist: "create_playlist"
         case .updatePlaylist: "update_playlist"
         case .deletePlaylist: "delete_playlist"
+        case .reorderPlaylists: "reorder_playlists"
         case .notInterested: "not_interested"
         case .lessFromArtist: "less_from_artist"
         case .undoDiscoveryFeedback: "undo_discovery_feedback"
@@ -139,8 +142,12 @@ public struct CommandRequest: Codable, Equatable, Sendable {
     public var country: String?
     /// Required for set_autoplay_default. The default for fresh playback.
     public var enabled: Bool?
+    /// Required for reorder_playlists. Exact ordered playlist names from Sync.
+    public var expectedOrder: [String]?
+    /// Required for reorder_playlists. Replacement order containing every playlist name once.
+    public var order: [String]?
 
-    public init(ref: Ref, playlist: Ref? = nil, name: String? = nil, expectedTrackIds: [String]? = nil, trackIds: [String]? = nil, intent: PlanIntent? = nil, exclude: [Ref]? = nil, limit: Int? = nil, country: String? = nil, enabled: Bool? = nil) {
+    public init(ref: Ref, playlist: Ref? = nil, name: String? = nil, expectedTrackIds: [String]? = nil, trackIds: [String]? = nil, intent: PlanIntent? = nil, exclude: [Ref]? = nil, limit: Int? = nil, country: String? = nil, enabled: Bool? = nil, expectedOrder: [String]? = nil, order: [String]? = nil) {
         self.ref = ref
         self.playlist = playlist
         self.name = name
@@ -151,6 +158,8 @@ public struct CommandRequest: Codable, Equatable, Sendable {
         self.limit = limit
         self.country = country
         self.enabled = enabled
+        self.expectedOrder = expectedOrder
+        self.order = order
     }
 
     enum CodingKeys: String, CodingKey {
@@ -164,6 +173,8 @@ public struct CommandRequest: Codable, Equatable, Sendable {
         case limit
         case country
         case enabled
+        case expectedOrder = "expected_order"
+        case order
     }
 }
 

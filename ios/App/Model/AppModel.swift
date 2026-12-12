@@ -206,6 +206,10 @@ final class AppModel {
             guard capabilities.contains(.playlistEditing) else {
                 throw SoundsibleError.http(status: 422, message: "This station does not support playlist editing.")
             }
+        case .reorderPlaylists:
+            guard capabilities.contains(.playlistReordering) else {
+                throw SoundsibleError.http(status: 422, message: "This station does not support playlist reordering.")
+            }
         default:
             break
         }

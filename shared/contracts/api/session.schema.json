@@ -22,7 +22,8 @@
         "lyrics",
         "lyrics_read",
         "classic",
-        "playlist_editing"
+        "playlist_editing",
+        "playlist_reordering"
       ]
     },
     "ContractVerdict": {

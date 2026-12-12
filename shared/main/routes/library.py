@@ -1055,30 +1055,16 @@ def create_playlist():
 @library_bp.route("/api/library/playlists", methods=["PATCH"])
 @require_scope(SCOPE_LIBRARY_WRITE, allow_trusted_network=True)
 @rate_limit("playlist_reorder", limit=60, window_sec=60)
-@serialized
 def reorder_playlists():
-    api = _get_api()
-    lib, metadata = api["ensure_library_metadata"]()
-    if not metadata:
-        return jsonify({"error": "Library not loaded"}), 404
-    data = request.json or {}
-    if not isinstance(data, dict):
-        return jsonify(error="object body required"), 400
-    if request.path.startswith("/api/library/playlist-edits") and "expected_order" not in data:
-        return jsonify(error="expected_order required"), 400
-    order = data.get("order")
-    if not isinstance(order, list):
-        return jsonify({"error": "order must be a list of playlist names"}), 400
-    if "expected_order" in data:
-        if not isinstance(data["expected_order"], list) or not all(isinstance(name, str) for name in data["expected_order"]):
-            return jsonify(error="expected_order must be a string list"), 400
-        if data["expected_order"] != metadata.ordered_playlist_names():
-            return jsonify(error="Playlist order changed; refresh before editing"), 409
-        if not all(isinstance(name, str) for name in order) or len(order) != len(set(order)) or set(order) != set(metadata.playlists):
-            return jsonify(error="order must contain every playlist once"), 400
-    metadata = metadata.copy_for_playlist_edit()
-    metadata.reorder_playlists(order)
-    return _commit_playlists(api, lib, metadata)
+    from shared.main.collection import playlists
+
+    try:
+        metadata = playlists.reorder_playlists(
+            request.json or {}, require_snapshot=request.path.startswith("/api/library/playlist-edits"),
+        )
+    except playlists.PlaylistError as exc:
+        return jsonify(error=str(exc)), exc.status
+    return _playlist_mutation_response(metadata)
 
 
 @library_bp.route("/api/library/playlists/<path:name>/tracks", methods=["POST"])

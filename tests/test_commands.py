@@ -344,13 +344,18 @@ def test_playlist_editing_capability_and_commands_require_write_scope(client):
         "create_playlist": {"ref": "station:collection", "name": "New"},
         "update_playlist": {"ref": "playlist:missing", "expected_track_ids": [], "name": "Rename"},
         "delete_playlist": {"ref": "playlist:missing", "expected_track_ids": []},
+        "reorder_playlists": {"ref": "station:collection", "expected_order": [], "order": []},
     }
     reader = {"Authorization": f"Bearer {_token(user, ['library:read'])}"}
-    assert "playlist_editing" not in client.get("/api/session", headers=reader).get_json()["capabilities"]
+    assert {"playlist_editing", "playlist_reordering"}.isdisjoint(
+        client.get("/api/session", headers=reader).get_json()["capabilities"]
+    )
     for verb, body in verbs.items():
         assert _send(client, verb, body, **reader).status_code == 403
     writer = {"Authorization": f"Bearer {_token(user, ['library:write'])}"}
-    assert "playlist_editing" in client.get("/api/session", headers=writer).get_json()["capabilities"]
+    assert {"playlist_editing", "playlist_reordering"}.issubset(
+        client.get("/api/session", headers=writer).get_json()["capabilities"]
+    )
     assert _send(client, "create_playlist", verbs["create_playlist"], **writer).status_code == 200
 
 
@@ -361,7 +366,9 @@ def test_playlist_editing_is_unavailable_without_main(client, monkeypatch):
     original = components.is_component_enabled
     monkeypatch.setattr(components, "is_component_enabled",
                         lambda component: component != components.MAIN_COMPONENT and original(component))
-    assert "playlist_editing" not in client.get("/api/session").get_json()["capabilities"]
+    assert {"playlist_editing", "playlist_reordering"}.isdisjoint(
+        client.get("/api/session").get_json()["capabilities"]
+    )
     response = _send(client, "create_playlist", {"ref": "station:collection", "name": "New"})
     assert response.status_code == 422
     assert response.get_json()["code"] == "command_not_applicable"
@@ -389,6 +396,35 @@ def test_playlist_commands_share_the_stable_ref_with_legacy_edits(client):
     assert replacement["item"] != ref
     assert _send(client, "delete_playlist", delete).status_code == 404
     assert _send(client, "update_playlist", {**delete, "name": "Old"}).status_code == 404
+
+
+def test_reorder_playlists_shares_sync_and_web_order_and_rejects_stale_edits(client):
+    _seed(playlists={"Road": ["old id", "old id"], "Home": [], "10": []})
+    sync = client.get("/api/v1/sync").get_json()
+    initial = [playlist["name"] for playlist in sync["playlists"]]
+    assert initial == ["10", "Home", "Road"]
+
+    reordered = ["Road", "10", "Home"]
+    request = {"ref": "station:collection", "expected_order": initial, "order": reordered}
+    assert _send(client, "reorder_playlists", {**request, "order": ["Road", "Road", "10"]}).status_code == 400
+    assert _send(client, "reorder_playlists", {"ref": request["ref"], "order": reordered}).status_code == 400
+    assert _send(client, "reorder_playlists", request).status_code == 200
+    updated = client.get("/api/v1/sync", query_string={"cursor": sync["cursor"]}).get_json()
+    assert [playlist["name"] for playlist in updated["playlists"]] == reordered
+    assert {playlist["name"]: playlist["ref"] for playlist in updated["playlists"]} == {
+        playlist["name"]: playlist["ref"] for playlist in sync["playlists"]
+    }
+    legacy = client.get("/api/library").get_json()
+    assert legacy["playlists"]["Road"] == ["old id", "old id"]
+    assert legacy["settings"]["playlist_order"] == reordered
+
+    web_request = {"expected_order": reordered, "order": initial}
+    assert client.patch("/api/library/playlist-edits", json=web_request).status_code == 200
+    assert client.patch("/api/library/playlist-edits", json=web_request).status_code == 409
+    stale = _send(client, "reorder_playlists", {**request, **web_request})
+    assert stale.status_code == 409
+    assert stale.get_json()["code"] == "playlist_conflict"
+    assert [playlist["name"] for playlist in client.get("/api/v1/sync").get_json()["playlists"]] == initial
 
 
 def test_playlist_updates_use_the_exact_order_and_occurrence_count(client):

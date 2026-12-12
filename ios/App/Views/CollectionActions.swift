@@ -16,6 +16,10 @@ extension AppModel {
         canManageCollection && capabilities.contains(.playlistEditing)
     }
 
+    var canReorderPlaylists: Bool {
+        canManageCollection && capabilities.contains(.playlistReordering)
+    }
+
     func collectionActions(
         for ref: Ref, declared: [Action], keys: [String] = [], favouriteCanSave: Bool = false
     ) -> [Action] {
@@ -65,6 +69,8 @@ final class CollectionControls {
         switch verb {
         case .createPlaylist, .updatePlaylist, .deletePlaylist:
             guard model.canEditPlaylists else { throw CollectionActionError.unavailable }
+        case .reorderPlaylists:
+            guard model.canReorderPlaylists else { throw CollectionActionError.unavailable }
         default:
             break
         }
@@ -78,6 +84,7 @@ final class CollectionControls {
 
     func perform(
         _ verb: CommandVerb, _ request: CommandRequest, on model: AppModel,
+        onFailure: @MainActor (Error) -> Void = { _ in },
         completion: @MainActor () -> Void = {}
     ) async {
         guard !busy else { return }
@@ -88,6 +95,7 @@ final class CollectionControls {
             completion()
         } catch {
             self.error = error.localizedDescription
+            onFailure(error)
         }
     }
 }

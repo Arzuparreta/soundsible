@@ -129,13 +129,15 @@ def _shows(subscriptions: list) -> list[dict]:
 
 def document(lib, cursor_value: str) -> dict[str, Any]:
     """The collection as contract v1 sends it (`sync.SyncDocument`)."""
-    from shared.collection.models import PLAYLIST_IDS
+    from shared.collection.models import PLAYLIST_IDS, ordered_playlist_names
 
     payload = collection_payload(lib, include_catalog=True)
-    playlist_ids = (payload["settings"] or {}).get(PLAYLIST_IDS) or {}
+    settings = payload["settings"] or {}
+    playlist_ids = settings.get(PLAYLIST_IDS) or {}
     refs = {row["item_id"]: item_ref(row["item_id"]) for row in payload["items"]}
     playlists = []
-    for name, items in payload["playlists"].items():
+    for name in ordered_playlist_names(payload["playlists"], settings):
+        items = payload["playlists"][name]
         ref = _ref("playlist", playlist_ids.get(name, ""))
         if ref is None:
             # Every playlist has an id (`LibraryMetadata` keeps the invariant);

@@ -19,7 +19,7 @@ from typing import Any, Callable, Mapping
 from shared.refs import Ref
 
 VERBS = ("save", "unsave", "favourite", "unfavourite", "download", "subscribe", "unsubscribe",
-         "add_to_playlist", "plan", "create_playlist", "update_playlist", "delete_playlist",
+         "add_to_playlist", "plan", "create_playlist", "update_playlist", "delete_playlist", "reorder_playlists",
          "not_interested", "less_from_artist", "undo_discovery_feedback", "set_podcast_country",
          "cancel_download_job", "retry_download_job", "set_autoplay_default")
 

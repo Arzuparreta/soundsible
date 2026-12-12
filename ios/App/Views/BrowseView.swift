@@ -17,6 +17,7 @@ struct BrowseView: View {
     @State private var cachedItems: [CarItem] = []
     @State private var collectionControls = CollectionControls()
     @State private var draft: PlaylistDraft?
+    @State private var playlistOrderDraft: PlaylistOrderDraft?
     @State private var isLoading = true
     @State private var failure: String?
     /// Where the last session stopped; only `recently-played` carries it.
@@ -36,6 +37,8 @@ struct BrowseView: View {
         itemID?.hasPrefix("album:") == true || itemID?.hasPrefix("artist:") == true
     }
 
+    private var isEditing: Bool { draft != nil || playlistOrderDraft != nil }
+
     private var filter: BrowseCollectionFilter? { BrowseCollectionFilter(destination: itemID) }
 
     var body: some View {
@@ -45,11 +48,11 @@ struct BrowseView: View {
         collectionList(rows: rows, playbackItems: playbackItems)
         .navigationTitle(displayedTitle)
         .navigationBarTitleDisplayMode(itemID == nil ? .large : .inline)
-        .environment(\.editMode, .constant(draft == nil ? .inactive : .active))
+        .environment(\.editMode, .constant(isEditing ? .active : .inactive))
         .toolbar { collectionToolbar }
         .collectionPresentation(collectionControls)
         .overlay {
-            if model.stationSession?.requiresUpdate == true || draft != nil {
+            if model.stationSession?.requiresUpdate == true || isEditing {
                 EmptyView()
             } else if isLoading, source.isEmpty, browseFailure == nil {
                 ProgressView()
@@ -71,7 +74,7 @@ struct BrowseView: View {
 
     @ViewBuilder
     private func collectionList(rows: [BrowseCollectionFilter.Row], playbackItems: [CarItem]) -> some View {
-        if let filter, draft == nil, model.stationSession?.requiresUpdate != true {
+        if let filter, !isEditing, model.stationSession?.requiresUpdate != true {
             list(rows: rows, playbackItems: playbackItems)
                 .searchable(
                     text: $filterText, placement: .navigationBarDrawer(displayMode: .always),
@@ -85,7 +88,16 @@ struct BrowseView: View {
     private func list(rows: [BrowseCollectionFilter.Row], playbackItems: [CarItem]) -> some View {
         List {
             collectionStatus
-            if let draft {
+            if let playlistOrderDraft {
+                ForEach(playlistOrderDraft.playlists, id: \.ref) { playlist in
+                    Label(playlist.name, systemImage: "music.note.list")
+                        .moveDisabled(collectionControls.busy)
+                }
+                .onMove { offsets, index in
+                    guard !collectionControls.busy else { return }
+                    self.playlistOrderDraft?.playlists.move(fromOffsets: offsets, toOffset: index)
+                }
+            } else if let draft {
                 ForEach(draft.entries) { entry in
                     Group {
                         if let item = entry.item {
@@ -151,7 +163,16 @@ struct BrowseView: View {
 
     @ToolbarContentBuilder
     private var collectionToolbar: some ToolbarContent {
-        if let draft {
+        if let playlistOrderDraft {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(StationMessages.shell("common.cancel")) { self.playlistOrderDraft = nil }
+                    .disabled(collectionControls.busy)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(StationMessages.shell("common.save")) { save(playlistOrderDraft) }
+                    .disabled(collectionControls.busy || !model.canReorderPlaylists)
+            }
+        } else if let draft {
             ToolbarItem(placement: .cancellationAction) {
                 Button(StationMessages.shell("common.cancel")) { self.draft = nil }
                     .disabled(collectionControls.busy)
@@ -163,6 +184,15 @@ struct BrowseView: View {
         } else {
             ToolbarItem(placement: .topBarTrailing) {
                 collectionToolbarControl
+            }
+            if itemID == "playlists", model.canReorderPlaylists,
+               let playlists = model.collection?.playlists, playlists.count > 1 {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Reorder playlists", systemImage: "arrow.up.arrow.down") {
+                        playlistOrderDraft = PlaylistOrderDraft(playlists: playlists)
+                    }
+                    .disabled(collectionControls.busy)
+                }
             }
         }
     }
@@ -221,6 +251,39 @@ struct BrowseView: View {
             Button(role: .destructive, action: removeDownloads) {
                 Label("Remove downloads", systemImage: "trash")
             }
+        }
+    }
+
+    private struct PlaylistOrderDraft {
+        let expectedOrder: [SyncPlaylist]
+        var playlists: [SyncPlaylist]
+
+        init(playlists: [SyncPlaylist]) {
+            expectedOrder = playlists
+            self.playlists = playlists
+        }
+    }
+
+    private func save(_ draft: PlaylistOrderDraft) {
+        guard draft.playlists.map(\.ref) != draft.expectedOrder.map(\.ref) else {
+            playlistOrderDraft = nil
+            return
+        }
+        Task {
+            await collectionControls.perform(
+                .reorderPlaylists,
+                CommandRequest(
+                    ref: "station:collection", expectedOrder: draft.expectedOrder.map(\.name),
+                    order: draft.playlists.map(\.name)
+                ),
+                on: model,
+                onFailure: { error in
+                    // The model has refreshed Sync. Start the next edit from its new order.
+                    if case SoundsibleError.http(status: 409, message: _) = error {
+                        playlistOrderDraft = nil
+                    }
+                }
+            ) { playlistOrderDraft = nil }
         }
     }
 
