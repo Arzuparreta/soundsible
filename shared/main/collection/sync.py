@@ -20,6 +20,7 @@ from typing import Any, Optional
 
 from shared.collection.library_catalog import PROJECTION_VERSION
 from shared.collection.refs import file_ref, item_ref
+from shared.media.media_paths import remote_artwork
 from shared.refs import Ref
 
 logger = logging.getLogger(__name__)
@@ -130,7 +131,6 @@ def _shows(subscriptions: list) -> list[dict]:
 def document(lib, cursor_value: str) -> dict[str, Any]:
     """The collection as contract v1 sends it (`sync.SyncDocument`)."""
     from shared.collection.models import PLAYLIST_IDS, ordered_playlist_names
-    from shared.main.pages.cards import remote_artwork
 
     payload = collection_payload(lib, include_catalog=True)
     settings = payload["settings"] or {}
