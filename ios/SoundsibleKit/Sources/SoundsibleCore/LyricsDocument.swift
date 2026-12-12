@@ -14,7 +14,8 @@ public struct LyricsDocument: Equatable, Sendable {
     public let credit: String?
 
     private let lineTimes: [Double]
-    private let offsetMs: Int?
+    public private(set) var offsetMs: Int?
+    public let timingEditable: Bool
     private let timingSafe: Bool
     private let syncedDuration: Double?
 
@@ -31,6 +32,7 @@ public struct LyricsDocument: Equatable, Sendable {
         instrumental = response.instrumental
         credit = response.credit
         offsetMs = response.offsetMs
+        timingEditable = response.timingEditable == true
         timingSafe = response.timingSafe
         syncedDuration = response.syncedDuration
     }
@@ -47,7 +49,11 @@ public struct LyricsDocument: Equatable, Sendable {
         return LyricsTimingPolicy.lyricSeekTime(lines[index].time, offsetMs: Double(offsetMs ?? 0))
     }
 
-    private func timingTrusted(_ mediaDuration: Double?) -> Bool {
+    public mutating func applySavedOffset(_ offsetMs: Int?) {
+        self.offsetMs = offsetMs
+    }
+
+    public func timingTrusted(_ mediaDuration: Double?) -> Bool {
         status == .ready && LyricsTimingPolicy.lyricsTimingTrusted(
             timingSafe: timingSafe, audio: mediaDuration, synced: syncedDuration, offsetMs: offsetMs
         )

@@ -46,6 +46,10 @@ def _arguments(verb: str, body: dict) -> tuple[Ref, dict] | Response:
         if body.keys() != {"ref", "country"} or not isinstance(body["country"], str):
             return _error("country must be a storefront code", "invalid_command")
         return ref, {"country": body["country"]}
+    if verb in ("cancel_download_job", "retry_download_job"):
+        if body.keys() != {"ref"}:
+            return _error("Unexpected download job command argument", "invalid_command")
+        return ref, {}
     args: dict = {}
     if "playlist" in body:
         try:

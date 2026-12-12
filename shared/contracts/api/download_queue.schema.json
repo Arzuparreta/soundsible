@@ -1,0 +1,73 @@
+{
+  "title": "Station download queue",
+  "description": "The signed-in account\u2019s active and unsuccessful station download jobs.",
+  "$defs": {
+    "DownloadJobStatus": {
+      "enum": [
+        "downloading",
+        "pending",
+        "failed",
+        "interrupted"
+      ]
+    },
+    "DownloadJob": {
+      "type": "object",
+      "required": [
+        "ref",
+        "title",
+        "status",
+        "actions"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "pages.schema.json#/$defs/Ref"
+        },
+        "title": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/DownloadJobStatus"
+        },
+        "progress_percent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "phase": {
+          "enum": [
+            "preparing",
+            "processing"
+          ]
+        },
+        "detail": {
+          "type": "string"
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "commands.schema.json#/$defs/CommandVerb"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "DownloadQueueResponse": {
+      "type": "object",
+      "required": [
+        "jobs"
+      ],
+      "properties": {
+        "jobs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DownloadJob"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

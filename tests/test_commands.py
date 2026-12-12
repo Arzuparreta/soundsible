@@ -678,3 +678,59 @@ def test_discovery_feedback_rejects_malformed_and_wrong_kind_refs(client):
     assert _send(client, "not_interested", {"ref": forged}).status_code == 404
     assert _send(client, "undo_discovery_feedback", {"ref": "discovery_feedback_undo:bogus"}).status_code == 404
     assert feedback_ref({"title": "曲" * 400, "artist": "歌" * 220}) is None
+
+
+def test_station_download_queue_shares_account_jobs_and_commands(client, contract, monkeypatch, tmp_path):
+    from shared.acquisition import download_pump
+    from shared.acquisition.download_queue import DownloadQueueManager
+    from shared.identity.users import create_user
+
+    user = _seed()
+    other = create_user("queue-listener", password="listener-password")["id"]
+    queue = DownloadQueueManager(tmp_path / "queue.json")
+    monkeypatch.setattr(download_pump, "queue_manager_dl", queue)
+    wakes = []
+    monkeypatch.setattr(download_pump, "start_downloader_pump", lambda: wakes.append(True))
+    reader = {"Authorization": f"Bearer {_token(user, ['library:read'])}"}
+    manager = {"Authorization": f"Bearer {_token(user, ['library:read', 'download:add'])}"}
+    stranger = {"Authorization": f"Bearer {_token(other, ['library:read', 'download:add'])}"}
+    endpoint = "/api/v1/downloads/queue"
+
+    pending = queue.add({"song_str": "Pending"}, user_id=user)
+    running = queue.add({"display_title": "Running", "display_artist": "Artist"}, user_id=user)
+    failed = queue.add({"podcast_title": "Interrupted episode", "podcast_show_title": "Show"}, user_id=user)
+    queue.add({"song_str": "Private job"}, user_id=other)
+    queue.update_status(running["id"], "downloading")
+    queue.update_progress(running["id"], percent=42.5, phase="preparing")
+    queue.update_status(failed["id"], "interrupted")
+    assert "download_queue" in client.get("/api/session", headers=reader).get_json()["capabilities"]
+    assert client.get(endpoint, headers={"Authorization": f"Bearer {_token(user, ['download:add'])}"}).status_code == 403
+
+    response = client.get(endpoint, headers=manager)
+    payload = response.get_json()
+    assert response.headers["Cache-Control"] == "no-store"
+    active, waiting, interrupted = payload["jobs"]
+    assert (active["title"], active["progress_percent"], active["phase"]) == ("Running", 42.5, "preparing")
+    assert waiting["title"] == "Pending"
+    assert interrupted["subtitle"] == "Show"
+    assert interrupted["actions"] == ["retry_download_job", "cancel_download_job"]
+    assert all(not job["actions"] for job in client.get(endpoint, headers=reader).get_json()["jobs"])
+    assert [job["title"] for job in client.get(endpoint, headers=stranger).get_json()["jobs"]] == ["Private job"]
+
+    cancel = {"ref": active["ref"]}
+    retry = {"ref": interrupted["ref"]}
+    assert _send(client, "cancel_download_job", cancel, **reader).status_code == 403
+    assert _send(client, "cancel_download_job", cancel, **stranger).status_code == 404
+    assert _send(client, "retry_download_job", retry, **stranger).status_code == 404
+    assert _send(client, "retry_download_job", {"ref": waiting["ref"]}, **manager).status_code == 404
+    key = uuid.uuid4().hex
+    retried = _send(client, "retry_download_job", retry, key=key, **manager).get_json()
+    assert retried["status"] == "queued"
+    assert _send(client, "retry_download_job", retry, key=key, **manager).get_json() == retried
+    assert wakes == [True]
+    cancelled = _send(client, "cancel_download_job", cancel, **manager).get_json()
+    assert cancelled["status"] == "done"
+    assert [(job["id"], job["status"]) for job in queue.list_items(user)] == [
+        (pending["id"], "pending"),
+        (failed["id"], "pending"),
+    ]

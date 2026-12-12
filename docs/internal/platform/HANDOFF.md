@@ -53,6 +53,11 @@ The [iPhone walkthrough](#native-player-product-primitives) records its own base
 | I13 | Discover music and new releases on iOS | implemented 2026-12-11. [Discovery acceptance](#ios-discovery-acceptance) covers recommendations, Release Radar, Home New Releases and undoable feedback. Physical verification is pending. |
 | I14 | Find, follow and resume podcasts on iOS | [Podcast acceptance](#ios-podcast-acceptance) covers the directory, charts, show actions and local listening progress. |
 | I15 | Read and navigate Now Playing lyrics on iOS | [Lyrics acceptance](#ios-lyrics-acceptance) covers timed and plain lyrics, seeking and station compatibility. |
+| I16 | Continue normal iOS playback with Autoplay | Implemented. The [parity acceptance](#ios-autoplay-downloads-and-search-acceptance) covers the contextual Up Next toggle, station planning and priority of queued tracks. |
+| I17 | Calibrate and reset lyrics timing on iOS | Implemented through a rendition-addressed write. [Lyrics acceptance](#ios-lyrics-acceptance) covers station compatibility, persistence and permissions. |
+| I18 | Manage station download jobs on iOS | Implemented in Settings. The [parity acceptance](#ios-autoplay-downloads-and-search-acceptance) covers the account queue, job actions and refresh recovery. |
+| I19 | Reopen and remove recent music searches on iOS | Implemented. The [parity acceptance](#ios-autoplay-downloads-and-search-acceptance) covers submission, recall, privacy controls and offline access. |
+| I20 | Filter locally projected collections on iOS | Implemented. The [parity acceptance](#ios-autoplay-downloads-and-search-acceptance) covers offline matching and playback from the filtered list. |
 | W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | done 2026-12-10 — the four screen models read typed Pages on v1 stations and adapt them to the shared web views. The previous major remains available to older clients. Direct Page rendering and the remaining TV reads are tracked below. |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
@@ -613,9 +618,9 @@ Sync and Commands. Clients declare capabilities at the runtime boundary.
 The first executable rule is the ordered queue section projection.
 `scripts/program_policy.mjs` generates the TypeScript and Swift functions
 from one ordered rule list. Browser, desktop and Android's packaged UI run
-the TypeScript output. SwiftUI runs the Swift output. iOS reports Autoplay
-as unavailable. CI checks both generated files. Queue mutations still live
-in the current playback runtimes.
+the TypeScript output. SwiftUI runs the Swift output. iOS declares Autoplay
+when the station supports planning. CI checks the generated files. Queue
+mutations still live in the current playback runtimes.
 
 Use the same ownership boundary across flows:
 
@@ -630,9 +635,10 @@ Converge existing clients at these boundaries when a flow changes. Shared
 behaviour runs as product code in each applicable surface. Use shared cases
 to verify both that implementation and its adapters. TV and car consume
 the decisions relevant to their browse and controls. The queue projection and
-the collection action policy now generate executable code for Solid and
-SwiftUI. Client routing, Program transitions and offline source selection
-still have separate implementations.
+the collection action policy generate executable code for Solid and SwiftUI.
+The same generator defines the Autoplay runway thresholds, lyrics timing,
+music search history rules and collection query matching. Client routing,
+Program transitions and offline source selection still have separate implementations.
 
 #### iOS queue acceptance
 
@@ -757,7 +763,32 @@ seeking. AVFoundation remains the source of playback position on iOS.
   An unverified rendition can show words with timing disabled. The lyrics
   control is hidden for podcasts and stations without the versioned read.
 
-Timing calibration and per-syllable rendering remain separate follow-ups.
+Open **Adjust timing** on a timed recording and tap the line that is starting.
+Leave and reopen Lyrics to verify the shift is stored for that recording.
+Reset timing and verify the stored offset clears. A station that serves the
+editable field grants it only to an account with library write access. Plain
+lyrics and read-only accounts keep their existing reading and seeking controls.
+Per-syllable rendering remains a follow-up.
+
+#### iOS Autoplay, downloads and search acceptance
+
+- Start a song, add a request and inspect Up Next. Autoplay uses the station
+  default for a fresh selection, with a temporary override in the current
+  queue. Requests and collection tracks play first. Turning Autoplay off
+  while a plan is loading or after it returns removes future suggestions.
+  Repeat, Radio and podcast playback suspend Autoplay.
+- Open Settings → Station Downloads and compare the rows with web Downloads.
+  Cancel a pending job and retry an interrupted or failed job. Check that the
+  station updates both clients. When the read fails, the last snapshot stays
+  visible with its actions disabled. Check a read-only account and a station
+  without `download_queue`. The Offline section still describes phone storage.
+- Submit two music queries, then return to the empty Search field. Reopen an
+  entry, remove one and check the clear and disable controls. Launch offline
+  and reopen the saved history. Unpairing clears it with the other paired data.
+- Filter a downloaded collection, try an unmatched query, and clear the
+  filter. Open and dismiss Now Playing and check the filter stays in place.
+  Play a repeated occurrence in a filtered playlist and verify the filtered
+  result order becomes the playback source.
 
 ### Android, the phone library and the desktop engine fit the same model
 
@@ -1149,6 +1180,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-11 | Added I13 music discovery and releases to the native search and Home flows. Versioned Pages and Commands reuse the v0 feed and feedback operations. |
 | 2026-12-11 | Added I14 podcast browsing and resume on iOS. The directory shares provider services with v0, and a generated policy supplies the position rules to Swift and web. |
 | 2026-12-11 | Added I15 Now Playing lyrics on iOS. Exact-file and item Refs resolve through the existing library lookup, and catalog lyrics use the existing metadata lookup. |
+| 2026-12-12 | Added I16–I20. Autoplay reads the existing account preference and plans through Commands. Lyrics offset reads and writes resolve the same recording. Station downloads expose typed rows and reuse the acquisition queue. Search history and collection filtering apply shared policies on the device. |
 
 ## Sources
 

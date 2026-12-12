@@ -54,6 +54,42 @@ private func makeStore(
 }
 
 final class SoundsibleClientTests: XCTestCase {
+    func testAutoplayReadsThePairedAccountDefaultWithoutWritingIt() async throws {
+        let transport = StubTransport(json: #"{"autoplay_enabled":false}"#)
+        let store = makeStore()
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+        let enabled = try await client.autoplayDefault(using: XCTUnwrap(store.load()))
+
+        XCTAssertFalse(enabled)
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertEqual(request.url?.path, "/api/discovery/settings")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
+        XCTAssertNil(request.httpBody)
+    }
+
+    func testStationDownloadQueueUsesPairedConnectionAndTypedActions() async throws {
+        let transport = StubTransport(json: """
+        {"jobs":[{"ref":"download_job:opaque","title":"Episode","status":"interrupted",
+                  "progress_percent":12.5,"actions":["retry_download_job","cancel_download_job"]}]}
+        """)
+        let store = makeStore()
+        let station = try XCTUnwrap(store.load())
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+
+        let queue = try await client.stationDownloadQueue(using: station)
+        let job = try XCTUnwrap(queue.jobs.first)
+        XCTAssertEqual(job.ref, "download_job:opaque")
+        XCTAssertEqual(job.status, .interrupted)
+        XCTAssertEqual(job.progressPercent, 12.5)
+        XCTAssertEqual(job.actions, [.retryDownloadJob, .cancelDownloadJob])
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertEqual(request.url?.path, "/api/v1/downloads/queue")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Soundsible-Contract"), "1")
+    }
+
     func testDiscoveryReadsUseIndependentRoutesAndOptInToRefresh() async throws {
         let transport = StubTransport([
             .init(status: 200, body: Data("""

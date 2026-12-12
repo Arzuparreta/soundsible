@@ -34,10 +34,20 @@ final class AppModel {
         return SHA256.hash(data: credential).map { String(format: "%02x", $0) }.joined()
     }
 
+    var searchHistoryOwner: String? {
+        guard case let .paired(connection) = phase else { return nil }
+        // Pairing credentials belong to one station and account and survive offline launches.
+        let owner = cacheOwner(for: connection)
+        let available = stationSession == nil
+            ? SearchHistoryStorage.supportsSearch(owner: owner)
+            : capabilities.contains(.search)
+        return available ? owner : nil
+    }
+
     var capabilities: Set<Capability> {
         stationSession?.capabilities(implemented: [
             .search, .podcasts, .downloads, .radio, .remote, .playlistEditing, .discoveryPages,
-            .podcastDirectory, .lyricsRead,
+            .podcastDirectory, .lyricsRead, .autoplay, .downloadQueue,
         ]) ?? []
     }
 
@@ -140,11 +150,13 @@ final class AppModel {
             }
             guard isCurrentPairing(connection, generation: generation) else { return }
             stationSession = session
+            SearchHistoryStorage.setSupportsSearch(capabilities.contains(.search), owner: cacheOwner(for: connection))
             stationFailure = nil
             if case let .compatible(response) = session {
                 player.setPodcastProgressAccount(response.account?.id ?? (response.requiresLogin ? nil : "anonymous"))
             }
             player.setRemoteEnabled(capabilities.contains(.remote))
+            player.configureAutoplay(supported: capabilities.contains(.autoplay))
             if !session.requiresUpdate { await refreshCollection() }
         } catch SoundsibleError.unauthorized {
             guard isCurrentPairing(connection, generation: generation) else { return }
@@ -244,7 +256,11 @@ final class AppModel {
         stationSession = nil
         stationFailure = nil
         // The saved tree belongs to that server; another one must not show it.
-        if case let .paired(connection) = phase { recentBrowseCache(for: cacheOwner(for: connection)).removeAll() }
+        if case let .paired(connection) = phase {
+            let owner = cacheOwner(for: connection)
+            recentBrowseCache(for: owner).removeAll()
+            SearchHistoryStorage.remove(owner: owner)
+        }
         useLegacyBrowseCache = false
         browseCache.removeAll()
         pairingGeneration = UUID()

@@ -7,6 +7,7 @@ import Foundation
 public enum Capability: Codable, Equatable, Hashable, Sendable {
     case remote
     case downloads
+    case downloadQueue
     case offline
     case search
     case discover
@@ -28,6 +29,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         switch rawValue {
         case "remote": self = .remote
         case "downloads": self = .downloads
+        case "download_queue": self = .downloadQueue
         case "offline": self = .offline
         case "search": self = .search
         case "discover": self = .discover
@@ -50,6 +52,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         switch self {
         case .remote: "remote"
         case .downloads: "downloads"
+        case .downloadQueue: "download_queue"
         case .offline: "offline"
         case .search: "search"
         case .discover: "discover"

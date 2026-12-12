@@ -7,7 +7,7 @@ import {
   segmentFill,
   type DisplayLyricLine,
 } from '../lib/lrc';
-import { lyricActiveLineIndex, lyricPosition, lyricSeekTime, lyricsTimingTrusted } from '../lib/lyricsPolicy.generated';
+import { lyricActiveLineIndex, lyricCalibrationOffset, lyricPosition, lyricSeekTime, lyricsTimingTrusted } from '../lib/lyricsPolicy.generated';
 import { lookupLyrics } from '../lib/lyricsLookup';
 import { isPodcastTrack } from '../../lib/track';
 import { prefersReducedMotion } from '../../design/motion/preferences';
@@ -46,8 +46,6 @@ export interface LyricsPlayback {
   mediaDuration?(): number | undefined;
 }
 
-/** How long a listener takes to tap the line they hear begin. */
-const TAP_REACTION_MS = 250;
 /** Gentle background polls while Phase 2 syllable enrichment runs server-side. */
 const ENRICH_POLL_DELAYS_MS = [1200, 2500, 4500];
 /** Maximum seconds the 60 fps clock may extrapolate past the last media tick. */
@@ -227,7 +225,7 @@ export function LyricsPanelView(props: {
     });
   };
   const alignTo = (lineTime: number) =>
-    saveOffset(Math.round((props.playback.currentTime() - lineTime) * 1000) - TAP_REACTION_MS);
+    saveOffset(lyricCalibrationOffset(props.playback.currentTime(), lineTime));
 
   const effectiveTime = () => lyricPosition(
     richLines().length > 0 ? smoothTime() : props.playback.currentTime(), offsetMs() ?? 0,

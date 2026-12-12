@@ -16,6 +16,7 @@ public actor SoundsibleClient {
     private let decoder: JSONDecoder
     private let encoder: JSONEncoder
     private var mediaCredential: (station: ServerConnection, id: UUID, task: Task<MediaAccess, Error>)?
+    private var lyricsWrite: (id: UUID, task: Task<Int?, Error>)?
 
     public init(transport: HTTPTransport, tokenStore: TokenStore) {
         self.transport = transport
@@ -139,10 +140,22 @@ public actor SoundsibleClient {
         return try await page(path: "/api/v1/pages/\(encoded)", query: query)
     }
 
+    public func stationDownloadQueue(using station: ServerConnection) async throws -> DownloadQueueResponse {
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        let (data, _) = try await perform("GET", "/api/v1/downloads/queue", body: nil, using: station)
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        return try decode(DownloadQueueResponse.self, from: data)
+    }
+
     public func lyrics(ref: String, using station: ServerConnection? = nil) async throws -> LyricsDocument {
         guard let encoded = ref.addingPercentEncoding(withAllowedCharacters: .soundsibleRefSegment) else {
             throw SoundsibleError.transport("Could not encode the content reference.")
         }
+        // A reopened reader should see any save still finishing from the previous view.
+        if let lyricsWrite { _ = await lyricsWrite.task.result }
+        try Task.checkCancellation()
         if let station, station != connection { throw CancellationError() }
         let (data, _) = try await perform("GET", "/api/v1/lyrics/\(encoded)", body: nil, using: station)
         try Task.checkCancellation()
@@ -164,6 +177,20 @@ public actor SoundsibleClient {
         let (data, _) = try await perform("GET", targetPath, body: nil, using: station)
         try Task.checkCancellation()
         return try decode(Page.self, from: data)
+    }
+
+    public func autoplayDefault(using station: ServerConnection) async throws -> Bool {
+        struct DiscoverySettings: Decodable {
+            let autoplayEnabled: Bool
+
+            enum CodingKeys: String, CodingKey {
+                case autoplayEnabled = "autoplay_enabled"
+            }
+        }
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        let (data, _) = try await perform("GET", "/api/discovery/settings", body: nil, using: station)
+        return try decode(DiscoverySettings.self, from: data).autoplayEnabled
     }
 
     public func sendCommand(
@@ -338,4 +365,24 @@ extension CharacterSet {
     static let soundsibleRefSegment = CharacterSet(
         charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:"
     )
+}
+
+extension SoundsibleClient {
+    public func setLyricsOffset(_ offsetMs: Int?, ref: Ref, using station: ServerConnection) async throws -> Int? {
+        guard let encoded = ref.addingPercentEncoding(withAllowedCharacters: .soundsibleRefSegment) else {
+            throw SoundsibleError.transport("Could not encode the content reference.")
+        }
+        let previous = lyricsWrite?.task
+        let id = UUID()
+        let task = Task {
+            if let previous { _ = await previous.result }
+            guard station == connection else { throw CancellationError() }
+            let body = try encoder.encode(["offset_ms": offsetMs])
+            let (data, _) = try await perform("PUT", "/api/v1/lyrics/\(encoded)/offset", body: body, using: station)
+            return try decode(LyricsOffset.self, from: data).offsetMs
+        }
+        lyricsWrite = (id, task)
+        defer { if lyricsWrite?.id == id { lyricsWrite = nil } }
+        return try await task.value
+    }
 }

@@ -20,7 +20,8 @@ from shared.refs import Ref
 
 VERBS = ("save", "unsave", "favourite", "unfavourite", "download", "subscribe", "unsubscribe",
          "add_to_playlist", "plan", "create_playlist", "update_playlist", "delete_playlist",
-         "not_interested", "less_from_artist", "undo_discovery_feedback", "set_podcast_country")
+         "not_interested", "less_from_artist", "undo_discovery_feedback", "set_podcast_country",
+         "cancel_download_job", "retry_download_job")
 
 #: Actions the device carries out with what it already holds (the Program, its navigation).
 DEVICE_ACTIONS = frozenset({"open", "play", "play_next", "add_to_queue", "share", "start_dj", "keep_offline"})
@@ -33,7 +34,12 @@ ACTION_COMMANDS = {
 }
 
 #: The scope an account needs for each verb (`shared/identity/hardening.py`).
-SCOPES = {verb: "library:write" for verb in VERBS} | {"download": "download:add", "plan": "library:read"}
+SCOPES = {verb: "library:write" for verb in VERBS} | {
+    "download": "download:add",
+    "cancel_download_job": "download:add",
+    "retry_download_job": "download:add",
+    "plan": "library:read",
+}
 
 Args = Mapping[str, Any]
 Handler = Callable[[Ref, Args], dict]

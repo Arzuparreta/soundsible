@@ -1,6 +1,6 @@
 {
   "title": "Lyrics",
-  "description": "Read-only lyrics for a Playable Ref in station contract v1.",
+  "description": "Lyrics and calibration for a Playable Ref in station contract v1.",
   "$defs": {
     "LyricsReadStatus": {
       "enum": [
@@ -64,6 +64,10 @@
             "null"
           ]
         },
+        "timing_editable": {
+          "type": "boolean",
+          "description": "This station supports saving timing for this rendition and the account may write it."
+        },
         "timing_safe": {
           "type": "boolean"
         },
@@ -78,6 +82,17 @@
             "integer",
             "null"
           ]
+        }
+      }
+    },
+    "LyricsOffset": {
+      "type": "object",
+      "required": ["offset_ms"],
+      "properties": {
+        "offset_ms": {
+          "type": ["integer", "null"],
+          "minimum": -600000,
+          "maximum": 600000
         }
       }
     }

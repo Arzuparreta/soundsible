@@ -32,6 +32,7 @@ KOTLIN_DIR = ROOT / "android/app/src/main/java/com/soundsible/android/contract"
 TARGETS = {
     "commands": ("typescript", "swift"),
     "dj": ("typescript", "swift"),
+    "download_queue": ("swift",),
     "events": ("typescript", "swift"),
     "lyrics": ("typescript", "swift"),
     "pages": ("typescript", "swift", "kotlin"),

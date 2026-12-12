@@ -13,7 +13,7 @@ struct PlaybackQueueView: View {
             hasRequests: upcoming[.requests] != nil,
             hasCollection: upcoming[.collection] != nil || player.queue.repeatsContext,
             hasRadio: upcoming[.radio] != nil || player.radioSeed != nil,
-            supportsAutoplay: false,
+            supportsAutoplay: player.supportsAutoplay,
             isMusic: player.queue.current.map { $0.kind != "podcast_episode" } ?? false,
             repeatOff: player.queue.repeatMode == .off
         )
@@ -37,7 +37,11 @@ struct PlaybackQueueView: View {
                     case .radio:
                         radioSection(upcoming[.radio] ?? [])
                     case .autoplay:
-                        EmptyView()
+                        autoplaySection(
+                            upcoming[.autoplay] ?? [],
+                            lastContext: upcoming[.collection]?.last,
+                            lastRequest: upcoming[.requests]?.last
+                        )
                     }
                 }
             }
@@ -103,6 +107,33 @@ struct PlaybackQueueView: View {
                     player.stopRadio()
                 }
                 .accessibilityLabel(StationMessages.shell("nowPlaying.stopRadio"))
+            }
+        }
+    }
+
+    private func autoplaySection(
+        _ entries: [QueueOccurrence], lastContext: QueueOccurrence?, lastRequest: QueueOccurrence?
+    ) -> some View {
+        let enabled = player.autoplayEnabled
+        let fallback = lastRequest?.item.title ?? player.queue.current?.title
+            ?? StationMessages.shell("nowPlaying.contextUntitled")
+        let after = lastContext.map { player.queue.contextTitle ?? $0.item.title } ?? fallback
+        return Section {
+            Text(message(enabled ? "nowPlaying.autoplayAfter" : "nowPlaying.autoplayStops", name: "name", value: after))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            if entries.isEmpty, player.isPlanningAutoplay {
+                ProgressView().accessibilityLabel(StationMessages.shell("nowPlaying.findingSimilar"))
+            }
+            rows(entries)
+        } header: {
+            sectionHeading("nowPlaying.autoplay") {
+                Button(StationMessages.shell(enabled ? "nowPlaying.turnOff" : "nowPlaying.turnOn")) {
+                    player.setAutoplay(!enabled)
+                }
+                .accessibilityLabel(StationMessages.shell(
+                    enabled ? "nowPlaying.autoplayTurnOff" : "nowPlaying.autoplayTurnOn"
+                ))
             }
         }
     }

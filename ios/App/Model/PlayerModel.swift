@@ -83,6 +83,42 @@ final class PlayerModel {
     private var radioRefillTask: Task<Void, Never>?
     private var waitingForRadio = false
     var isPlanningRadio: Bool { radioRefillTask != nil }
+    private(set) var supportsAutoplay = false
+    private var autoplayDefault: Bool?
+    private var autoplayOverride: Bool?
+    private var autoplaySettingsTask: Task<Void, Never>?
+    private var autoplayRefillTask: Task<Void, Never>?
+    private var autoplayPlanningRef: Ref?
+    private var exhaustedAutoplayRequest: CommandRequest?
+    private var waitingForAutoplay = false
+
+    var autoplayEnabled: Bool { autoplayOverride ?? autoplayDefault ?? false }
+    var isPlanningAutoplay: Bool { autoplayRefillTask != nil }
+
+    func configureAutoplay(supported: Bool) {
+        supportsAutoplay = supported
+        autoplaySettingsTask?.cancel()
+        autoplaySettingsTask = nil
+        guard supported, let client, let station = connection else {
+            autoplayDefault = nil
+            queueDidChange()
+            return
+        }
+        exhaustedAutoplayRequest = nil
+        autoplaySettingsTask = Task { [weak self] in
+            let enabled = try? await client.autoplayDefault(using: station)
+            guard let self, !Task.isCancelled, self.connection == station else { return }
+            if let enabled { self.autoplayDefault = enabled }
+            self.queueDidChange()
+        }
+    }
+
+    func setAutoplay(_ enabled: Bool) {
+        guard supportsAutoplay, radioSeed == nil else { return }
+        autoplayOverride = enabled
+        exhaustedAutoplayRequest = nil
+        queueDidChange()
+    }
 
     init(offline: OfflineStore) {
         self.offline = offline
@@ -93,7 +129,10 @@ final class PlayerModel {
 
     /// Point the player at a server. Called once pairing has produced a token.
     func attach(connection: ServerConnection, client: SoundsibleClient) {
-        if let previous = self.connection, previous != connection { stop() }
+        if let previous = self.connection, previous != connection {
+            configureAutoplay(supported: false)
+            stop()
+        }
         self.connection = connection
         self.client = client
         let pairing = Data("\(connection.baseURL.absoluteString)\n\(connection.token)".utf8)
@@ -118,7 +157,10 @@ final class PlayerModel {
             let stationAccount = Data("\(connection.baseURL.absoluteString)\n\(account)".utf8)
             return SHA256.hash(data: stationAccount).map { String(format: "%02x", $0) }.joined()
         }
-        if let previous = podcastProgressOwner, previous != owner { stop() }
+        if podcastProgressOwner != owner {
+            if podcastProgressOwner != nil { stop() }
+            configureAutoplay(supported: false)
+        }
         podcastProgressOwner = owner
         UserDefaults.standard.set(owner, forKey: podcastPairingKey)
     }
@@ -140,6 +182,7 @@ final class PlayerModel {
 
     func detach() {
         setRemoteEnabled(false)
+        configureAutoplay(supported: false)
         stop()
         session.deactivate()
         connection = nil
@@ -171,6 +214,7 @@ final class PlayerModel {
         pendingPagePlayback = nil
         guard items.indices.contains(index), items[index].isPlayable else { return }
         clearRadio()
+        resetAutoplay()
         // Resolve the selected occurrence by position, even when a playlist
         // contains the same musical item more than once.
         let playableIndex = items.prefix(index).filter(\.isPlayable).count
@@ -219,6 +263,7 @@ final class PlayerModel {
     func resume() {
         guard current != nil else { return }
         guard mediaTransition == nil else { return }
+        waitingForAutoplay = false
         // A track that failed to load has no item left to resume; play means
         // "try it again".
         guard decks.hasPlayableItem, !retryMediaAccess else {
@@ -248,6 +293,7 @@ final class PlayerModel {
         isCrossfading = false
         crossfadeOutgoingEnded = false
         waitingForRadio = false
+        waitingForAutoplay = false
         isPlaying = false
         publishProgress()
         publishStateToServer()
@@ -263,6 +309,7 @@ final class PlayerModel {
         mediaTransition = nil
         retryMediaAccess = false
         clearRadio()
+        resetAutoplay()
         queue = PlayQueue()
         decks.stop()
         pendingCrossfade = nil
@@ -388,8 +435,10 @@ final class PlayerModel {
             play(items: [seed], startingAt: 0)
         } else {
             clearRadio()
-            queue.replaceGenerated(with: [])
         }
+        resetAutoplay()
+        autoplayOverride = false
+        queue.replaceGenerated(with: [])
         queue.removeContext()
         radioSeed = seed
         queueDidChange()
@@ -397,6 +446,7 @@ final class PlayerModel {
     }
 
     func stopRadio() {
+        guard radioSeed != nil else { return }
         pendingPagePlayback = nil
         clearRadio()
         queue.replaceGenerated(with: [])
@@ -414,7 +464,7 @@ final class PlayerModel {
         guard radioRefillTask == nil, let client, let ref = radioSeed?.radioRef,
               queue.upcoming.count(where: { $0.lane == .generated }) < 3
         else { return }
-        let excluded = queue.entries.suffix(200).compactMap { $0.item.radioRef }
+        let excluded = queue.planningExclusions
         radioRefillTask = Task { [weak self] in
             do {
                 let result = try await client.sendCommand(
@@ -422,7 +472,7 @@ final class PlayerModel {
                 )
                 guard let self, !Task.isCancelled, self.radioSeed?.radioRef == ref else { return }
                 self.radioRefillTask = nil
-                var existing = Set(self.queue.entries.suffix(200).compactMap { $0.item.radioRef })
+                var existing = Set(self.queue.planningExclusions)
                 let runway = (result.plan?.items ?? []).compactMap(\.playbackItem).filter {
                     if let ref = $0.radioRef { return existing.insert(ref).inserted }
                     return false
@@ -443,7 +493,70 @@ final class PlayerModel {
         }
     }
 
+    private func resetAutoplay() {
+        autoplayOverride = nil
+        exhaustedAutoplayRequest = nil
+        waitingForAutoplay = false
+        cancelAutoplayPlan()
+    }
+
+    private func cancelAutoplayPlan() {
+        autoplayRefillTask?.cancel()
+        autoplayRefillTask = nil
+        autoplayPlanningRef = nil
+    }
+
+    private func refillAutoplayWhenNeeded() {
+        guard supportsAutoplay, autoplayEnabled, radioSeed == nil, repeatMode == .off,
+              queue.current?.kind != "podcast_episode",
+              let client, let station = connection else {
+            cancelAutoplayPlan()
+            queue.clearAutoplay()
+            waitingForAutoplay = false
+            return
+        }
+        let request = queue.autoplayPlanRequest
+        if autoplayPlanningRef != request?.ref { cancelAutoplayPlan() }
+        guard autoplayRefillTask == nil, let request, exhaustedAutoplayRequest != request else { return }
+
+        autoplayPlanningRef = request.ref
+        autoplayRefillTask = Task { [weak self] in
+            do {
+                var response = try await client.sendCommand(.plan, request, using: station)
+                if response.plan?.emptyReason == .temporaryFailure {
+                    let delay = min(max(response.plan?.retryAfter ?? 2, 1), 5)
+                    try await Task.sleep(for: .seconds(delay))
+                    response = try await client.sendCommand(.plan, request, using: station)
+                }
+                guard let self, !Task.isCancelled else { return }
+                self.autoplayRefillTask = nil
+                self.autoplayPlanningRef = nil
+                var existing = Set(self.queue.planningExclusions)
+                let runway = (response.plan?.items ?? []).compactMap(\.playbackItem).filter {
+                    guard let ref = $0.radioRef else { return false }
+                    return existing.insert(ref).inserted
+                }
+                if runway.isEmpty {
+                    self.exhaustedAutoplayRequest = request
+                    self.waitingForAutoplay = false
+                    return
+                }
+                self.exhaustedAutoplayRequest = nil
+                self.queue.appendGenerated(Array(runway.prefix(request.limit ?? autoplayRunwayTarget)), from: .autoplay)
+                self.queueDidChange()
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                self.autoplayRefillTask = nil
+                self.autoplayPlanningRef = nil
+                self.exhaustedAutoplayRequest = request
+                self.waitingForAutoplay = false
+                self.log.debug("Autoplay planning failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
     private func queueDidChange() {
+        refillAutoplayWhenNeeded()
         if let pendingCrossfade, repeatMode == .one || pendingCrossfade != queue.nextOccurrence?.id {
             decks.discardCrossfade()
             self.pendingCrossfade = nil
@@ -457,8 +570,9 @@ final class PlayerModel {
                 }
             }
         }
-        if waitingForRadio, queue.advanceAfterPlaybackEnded() != nil {
+        if (waitingForRadio || waitingForAutoplay), queue.advanceAfterPlaybackEnded() != nil {
             waitingForRadio = false
+            waitingForAutoplay = false
             startCurrent(fade: false)
             return
         }
@@ -484,6 +598,8 @@ final class PlayerModel {
             podcastProgress.position(for: item, owner: $0)
         } ?? 0
         current = item
+        waitingForAutoplay = false
+        refillAutoplayWhenNeeded()
         durationSec = item.durationSec.map(Double.init)
         positionSec = startSec
         playbackError = nil
@@ -743,7 +859,9 @@ final class PlayerModel {
             guard self.queue.advanceAfterPlaybackEnded() != nil else {
                 self.pause()
                 self.refillRadioWhenNeeded()
+                self.refillAutoplayWhenNeeded()
                 self.waitingForRadio = self.radioRefillTask != nil
+                self.waitingForAutoplay = self.autoplayRefillTask != nil
                 return
             }
             self.startCurrent(fade: false)
@@ -766,6 +884,7 @@ final class PlayerModel {
             if let trackID = self.offline.heldTrackID(for: item) { self.offline.markPlayed(trackID) }
             self.preloadUpNext()
             self.refillRadioWhenNeeded()
+            self.refillAutoplayWhenNeeded()
         }
         decks.onCrossfadeFailed = { [weak self] error in
             guard let self else { return }

@@ -131,10 +131,10 @@ public struct SyncCollection: Sendable {
             }
         case "podcasts":
             items = document.shows.compactMap { show in
-                show.ref.map { folder($0, show.title) }
+                show.ref.map { folder($0, show.title, subtitle: show.author ?? "") }
             }
         case "station-podcasts":
-            items = document.shows.map { folder("podcast:\($0.id)", $0.title) }
+            items = document.shows.map { folder("podcast:\($0.id)", $0.title, subtitle: $0.author ?? "") }
         case "radio":
             items = document.items.filter { $0.mediaKind != "podcast_episode" && $0.source != .preview }.map(playable)
         case "recently-played":
@@ -190,7 +190,7 @@ public struct SyncCollection: Sendable {
         return CarItem(
             id: itemID, kind: song.mediaKind ?? "track", trackID: song.id, itemID: itemID,
             title: song.title, subtitle: [song.artist, song.album ?? ""].filter { !$0.isEmpty }.joined(separator: " - "),
-            artist: song.artist, album: song.album ?? "",
+            artist: song.artist, album: song.album ?? "", albumArtist: song.albumArtist,
             durationSec: song.duration.flatMap { Int(exactly: $0.rounded(.towardZero)) },
             artworkURL: ref.map { "\(MediaAccess.prefix)\($0)/artwork" },
             streamURL: ref.map { MediaAccess.prefix + $0 }, podcastProgressKeys: podcastKeys,

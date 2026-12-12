@@ -66,8 +66,9 @@ struct ContentPageScreen: View {
 
     private var contentPage: some View {
         Group {
-            if destination == .search {
-                results.searchable(text: $query, prompt: "Songs, artists, albums")
+            if destination == .search, let owner = model.searchHistoryOwner {
+                SearchHistoryView(owner: owner, query: $query) { results }
+                    .id(owner)
             } else {
                 results
             }
@@ -118,7 +119,7 @@ struct ContentPageScreen: View {
         }
     }
 
-    private var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var searchTerm: String { SearchHistoryPolicy.trimmedQuery(query) }
     private var showsDiscover: Bool {
         destination == .search && searchTerm.isEmpty && model.capabilities.contains(.discoveryPages)
     }
@@ -191,7 +192,8 @@ struct ContentPageScreen: View {
                 description: Text(failure)
             )
             Button(StationMessages.shell("common.retry")) { Task { await load() } }
-        } else if destination == .search, searchTerm.count >= 2, loadedSearchTerm == searchTerm {
+        } else if destination == .search, SearchHistoryPolicy.committedQuery(searchTerm) != nil,
+                  loadedSearchTerm == searchTerm {
             ContentUnavailableView.search(text: searchTerm)
         }
     }
@@ -516,7 +518,7 @@ struct ContentPageScreen: View {
             loadedSearchTerm = nil
         }
         failure = nil
-        guard destination != .search || term.count >= 2 else {
+        guard destination != .search || SearchHistoryPolicy.committedQuery(term) != nil else {
             loading = false
             return
         }

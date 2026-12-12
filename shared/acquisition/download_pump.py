@@ -564,6 +564,17 @@ def start_downloader_pump() -> bool:
     return orchestrator.start_downloader_pump(process_queue_background)
 
 
+def retry_download_job(item_id: str, *, user_id: Optional[str]) -> Optional[dict]:
+    """Reset an unsuccessful job and wake the same pump that handles intake."""
+    item = queue_manager_dl.retry_failed(item_id, user_id=user_id)
+    if item is not None and not queue_manager_dl.is_processing:
+        try:
+            start_downloader_pump()
+        except Exception as exc:
+            logger.warning("API: Could not start downloader pump on retry: %s", exc)
+    return item
+
+
 def enqueue(raw_items: list, user_id: Optional[str]) -> tuple[list[dict], list[dict]]:
     """Validate download requests and queue the valid ones for ``user_id``; ``(accepted, rejected)``.
 

@@ -13,6 +13,7 @@ struct BrowseView: View {
     @Environment(OfflineStore.self) private var offline
     @Environment(\.dismiss) private var dismiss
 
+    @State private var filterText = ""
     @State private var cachedItems: [CarItem] = []
     @State private var collectionControls = CollectionControls()
     @State private var draft: PlaylistDraft?
@@ -31,7 +32,53 @@ struct BrowseView: View {
     private var displayedTitle: String { collectionView?.title ?? title }
     private var playlist: SyncPlaylist? { itemID.flatMap { model.collection?.playlist(ref: $0) } }
 
+    private var filter: BrowseCollectionFilter? { BrowseCollectionFilter(destination: itemID) }
+
     var body: some View {
+        let source = items
+        let rows = BrowseCollectionFilter.rows(source, filter: filter, text: filterText)
+        let playbackItems = rows.map(\.item)
+        collectionList(rows: rows, playbackItems: playbackItems)
+        .navigationTitle(displayedTitle)
+        .navigationBarTitleDisplayMode(itemID == nil ? .large : .inline)
+        .environment(\.editMode, .constant(draft == nil ? .inactive : .active))
+        .toolbar { collectionToolbar }
+        .collectionPresentation(collectionControls)
+        .overlay {
+            if model.stationSession?.requiresUpdate == true || draft != nil {
+                EmptyView()
+            } else if isLoading, source.isEmpty, browseFailure == nil {
+                ProgressView()
+            } else if !isLoading, source.isEmpty, browseFailure == nil {
+                emptyState
+            }
+        }
+        .refreshable {
+            await model.refreshSession()
+            await load()
+        }
+        .task(id: model.stationSession) { await load() }
+        .onChange(of: model.collection?.playlists, initial: true) { _, _ in
+            if let collection = model.collection, model.useLegacyBrowseCache {
+                offline.migratePins(collection.playlistPinAliases)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func collectionList(rows: [BrowseCollectionFilter.Row], playbackItems: [CarItem]) -> some View {
+        if let filter, draft == nil, model.stationSession?.requiresUpdate != true {
+            list(rows: rows, playbackItems: playbackItems)
+                .searchable(
+                    text: $filterText, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: Text(collectionText(filter == .episodes ? "library.filterLoadedEpisodes" : "library.filterCollection"))
+                )
+        } else {
+            list(rows: rows, playbackItems: playbackItems)
+        }
+    }
+
+    private func list(rows: [BrowseCollectionFilter.Row], playbackItems: [CarItem]) -> some View {
         List {
             collectionStatus
             if let draft {
@@ -49,36 +96,15 @@ struct BrowseView: View {
                 .onMove { draftMove(from: $0, to: $1) }
                 .onDelete { draftDelete(at: $0) }
             } else {
-                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                    row(for: item, at: index)
+                if rows.isEmpty, !items.isEmpty, model.stationSession?.requiresUpdate != true {
+                    ContentUnavailableView(collectionText("library.noCollectionMatches"), systemImage: "magnifyingglass")
+                }
+                ForEach(rows) { row in
+                    self.row(for: row.item, at: row.playbackIndex, playbackItems: playbackItems)
                 }
             }
         }
         .listStyle(.plain)
-        .navigationTitle(displayedTitle)
-        .navigationBarTitleDisplayMode(itemID == nil ? .large : .inline)
-        .environment(\.editMode, .constant(draft == nil ? .inactive : .active))
-        .toolbar { collectionToolbar }
-        .collectionPresentation(collectionControls)
-        .overlay {
-            if model.stationSession?.requiresUpdate == true || draft != nil {
-                EmptyView()
-            } else if isLoading, items.isEmpty, browseFailure == nil {
-                ProgressView()
-            } else if !isLoading, items.isEmpty, browseFailure == nil {
-                emptyState
-            }
-        }
-        .refreshable {
-            await model.refreshSession()
-            await load()
-        }
-        .task(id: model.stationSession) { await load() }
-        .onChange(of: model.collection?.playlists, initial: true) { _, _ in
-            if let collection = model.collection, model.useLegacyBrowseCache {
-                offline.migratePins(collection.playlistPinAliases)
-            }
-        }
     }
 
     @ViewBuilder
@@ -313,7 +339,7 @@ struct BrowseView: View {
     }
 
     @ViewBuilder
-    private func row(for item: CarItem, at index: Int) -> some View {
+    private func row(for item: CarItem, at index: Int, playbackItems: [CarItem]) -> some View {
         if item.isBrowsable {
             NavigationLink {
                 if item.id.hasPrefix("show:") || itemID == "bookmarks" {
@@ -344,7 +370,7 @@ struct BrowseView: View {
                     } else {
                         do {
                             try await player.playCollection(
-                                items, startingAt: index, title: displayedTitle, from: resumePosition(for: item)
+                                playbackItems, startingAt: index, title: displayedTitle, from: resumePosition(for: item)
                             )
                         } catch { failure = error.localizedDescription }
                     }

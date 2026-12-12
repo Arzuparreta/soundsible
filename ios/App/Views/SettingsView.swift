@@ -63,6 +63,16 @@ struct SettingsView: View {
                 )
             }
 
+            if model.capabilities.contains(.downloadQueue),
+               case let .paired(connection) = model.phase {
+                Section("Station") {
+                    NavigationLink("Station Downloads") {
+                        StationDownloadsView(connection: connection)
+                            .id(model.pairingGeneration)
+                    }
+                }
+            }
+
             Section {
                 LabeledContent("Downloaded", value: Self.bytes(offline.usedBytes))
                 Picker("Storage limit", selection: budgetBinding) {

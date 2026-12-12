@@ -15,9 +15,10 @@ public struct QueueOccurrence: Equatable, Identifiable, Sendable {
     public let id = UUID()
     public let item: CarItem
     public let lane: QueueLane
+    public let generatedBy: PlanIntent?
 
     public var section: QueueSection? {
-        queueSection(lane: lane.rawValue, source: lane == .generated ? "radio" : "")
+        queueSection(lane: lane.rawValue, source: generatedBy?.rawValue ?? "")
     }
 }
 
@@ -162,6 +163,35 @@ public struct PlayQueue: Equatable, Sendable {
         appendGenerated(newItems)
     }
 
+    public mutating func clearAutoplay() {
+        discard(Set(upcoming.lazy.filter { $0.generatedBy == .autoplay }.map(\.id)))
+    }
+
+    /// Build the same short following runway as NORMAL playback on the web.
+    /// The station owns candidate selection and order.
+    public var autoplayPlanRequest: CommandRequest? {
+        guard repeatMode == .off, let currentOccurrence, currentOccurrence.item.kind != "podcast_episode" else {
+            return nil
+        }
+        let future = upcoming
+        let generated = future.filter { $0.generatedBy == .autoplay }
+        guard !future.contains(where: { $0.item.kind == "podcast_episode" || $0.generatedBy == .radio }),
+              shouldPlanAutoplay(deterministic: future.count - generated.count, generated: generated.count)
+        else { return nil }
+        guard let ref = (future.last ?? currentOccurrence).item.radioRef else { return nil }
+        return CommandRequest(
+            ref: ref, intent: .autoplay, exclude: planningExclusions, limit: autoplayRunwayTarget - generated.count
+        )
+    }
+
+    public var planningExclusions: [Ref] {
+        let future = upcoming
+        let futureIDs = Set(future.map(\.id))
+        let recent = entries.lazy.filter { !futureIDs.contains($0.id) }.compactMap { $0.item.radioRef }
+        let queued = future.compactMap { $0.item.radioRef }
+        return Array((Array(recent.suffix(200)) + queued).suffix(200))
+    }
+
     public mutating func clearRequests() {
         discardUpcoming(in: .manual)
     }
@@ -235,8 +265,8 @@ public struct PlayQueue: Equatable, Sendable {
         currentIndex = currentID.flatMap { index(of: $0) }
     }
 
-    public mutating func appendGenerated(_ newItems: [CarItem]) {
-        let added = Self.occurrences(newItems, in: .generated)
+    public mutating func appendGenerated(_ newItems: [CarItem], from intent: PlanIntent = .radio) {
+        let added = Self.occurrences(newItems, in: .generated, generatedBy: intent)
         entries.append(contentsOf: added)
         if isShuffled { shuffleOrder.append(contentsOf: added.map(\.id)) }
         if currentIndex == nil { currentIndex = entries.indices.first }
@@ -275,8 +305,10 @@ public struct PlayQueue: Equatable, Sendable {
             + rest.filter { $0.lane == .generated }.map(\.id)
     }
 
-    private static func occurrences(_ items: [CarItem], in lane: QueueLane) -> [QueueOccurrence] {
-        items.filter(\.isPlayable).map { QueueOccurrence(item: $0, lane: lane) }
+    private static func occurrences(
+        _ items: [CarItem], in lane: QueueLane, generatedBy: PlanIntent? = nil
+    ) -> [QueueOccurrence] {
+        items.filter(\.isPlayable).map { QueueOccurrence(item: $0, lane: lane, generatedBy: generatedBy) }
     }
 
     private func index(of id: UUID) -> Int? {

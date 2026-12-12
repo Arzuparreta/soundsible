@@ -15,7 +15,13 @@ export interface LyricsReadResponse {
   plain: string | null;
   instrumental: boolean;
   credit: string | null;
+  /** This station supports saving timing for this rendition and the account may write it. */
+  timing_editable?: boolean;
   timing_safe: boolean;
   synced_duration: number | null;
+  offset_ms: number | null;
+}
+
+export interface LyricsOffset {
   offset_ms: number | null;
 }

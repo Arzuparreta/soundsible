@@ -12,6 +12,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
     public let subtitle: String
     public let artist: String
     public let album: String
+    public let albumArtist: String?
     public let durationSec: Int?
     public let artworkURL: String?
     public let streamURL: String?
@@ -29,6 +30,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         case subtitle
         case artist
         case album
+        case albumArtist = "album_artist"
         case durationSec = "duration_sec"
         case artworkURL = "artwork_url"
         case streamURL = "stream_url"
@@ -47,6 +49,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         subtitle: String = "",
         artist: String = "",
         album: String = "",
+        albumArtist: String? = nil,
         durationSec: Int? = nil,
         artworkURL: String? = nil,
         streamURL: String? = nil,
@@ -63,6 +66,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         self.subtitle = subtitle
         self.artist = artist
         self.album = album
+        self.albumArtist = albumArtist
         self.durationSec = durationSec
         self.artworkURL = artworkURL
         self.streamURL = streamURL
@@ -82,6 +86,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         subtitle = try container.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
         artist = try container.decodeIfPresent(String.self, forKey: .artist) ?? ""
         album = try container.decodeIfPresent(String.self, forKey: .album) ?? ""
+        albumArtist = try container.decodeIfPresent(String.self, forKey: .albumArtist)
         durationSec = try container.decodeIfPresent(Int.self, forKey: .durationSec)
         artworkURL = try container.decodeIfPresent(String.self, forKey: .artworkURL)
         streamURL = try container.decodeIfPresent(String.self, forKey: .streamURL)

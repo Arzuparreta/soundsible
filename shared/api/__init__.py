@@ -767,6 +767,7 @@ from shared.api.routes.scrobble import scrobble_bp
 from shared.api.routes.updates import updates_bp
 from shared.api.routes.components import components_bp
 from shared.api.routes.session import check_contract_header, session_bp
+from shared.api.v1.downloads import downloads_v1_bp
 from shared.api.v1.commands import commands_bp as commands_v1_bp
 from shared.api.v1.media import media_bp as media_v1_bp
 from shared.api.v1.pages import pages_bp as pages_v1_bp
@@ -778,6 +779,7 @@ from shared import components as _components_registry
 for _blueprint in (
     playback_bp,
     downloader_bp,
+    downloads_v1_bp,
     config_bp,
     agent_bp,
     pairing_bp,
