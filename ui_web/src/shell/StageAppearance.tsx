@@ -1,3 +1,4 @@
+import { usesArtworkAccent } from '../boot/appearancePolicy.js';
 import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { THEME_COLORS } from '../boot/themes';
 import { artworkAccent, sampleArtwork } from '../lib/artworkPalette';
@@ -12,7 +13,7 @@ const SAMPLE_LIMIT = 48;
 export default function StageAppearance() {
   const root = document.documentElement;
   const artwork = createMemo(currentStageArtwork, undefined, { equals: (a, b) => a?.key === b?.key });
-  const enabled = () => effectiveAccentSource(state.theme) === 'artwork' && !state.highContrast;
+  const enabled = () => usesArtworkAccent(effectiveAccentSource(state.theme), state.highContrast);
   const samples = new Map<string, string | null>();
   const [current, setCurrent] = createSignal<{ key: string; color: string | null }>();
 

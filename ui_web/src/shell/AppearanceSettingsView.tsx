@@ -1,5 +1,5 @@
 import { For, Show } from 'solid-js';
-import { COLOR_MODES } from '../boot/colorMode.js';
+import { COLOR_MODES } from '../boot/appearancePolicy.js';
 import { THEMES, type ColorMode, type Theme } from '../boot/themes';
 import { effectiveAccentSource, effectiveCustomScheme, saveAccentSource, saveCustomScheme, type CustomColors } from '../lib/colorPreferences';
 import { t, locale, setLocale, LOCALES, type Locale } from '../lib/i18n';

@@ -1,3 +1,4 @@
+import { resolveAccentSource } from '../boot/appearancePolicy.js';
 import { createSignal } from 'solid-js';
 import { CUSTOM_COLORS_KEY, deriveCustomColors, parseCustomColors, readCustomColors,
   readSavedCustomColors, stampCustomColors } from '../boot/customColors.js';
@@ -20,7 +21,7 @@ function readAccentSource(): AccentSource | undefined {
 const [preferredAccent, setPreferredAccent] = createSignal(readAccentSource());
 const [customScheme, setCustomScheme] = createSignal(readCustomScheme());
 export const effectiveAccentSource = (theme: Theme): AccentSource =>
-  preferredAccent() ?? (theme === 'custom' ? 'fixed' : 'artwork');
+  resolveAccentSource(preferredAccent(), theme === 'custom');
 
 const [staticAppearance, setStaticAppearance] = createSignal<{ scheme: ResolvedTheme; color: string }>();
 export { staticAppearance };

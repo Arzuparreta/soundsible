@@ -1,3 +1,4 @@
+import SoundsibleDesign
 import UIKit
 import SwiftUI
 
@@ -8,10 +9,20 @@ struct SoundsibleApp: App {
     @UIApplicationDelegateAdaptor(OfflineAppDelegate.self) private var appDelegate
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(AppearanceStorage.colorMode) private var colorMode = BuiltInColorMode.defaultMode
+
+    private var preferredScheme: ColorScheme? {
+        switch colorMode.forcedScheme {
+        case .dark: .dark
+        case .light: .light
+        case nil: nil
+        }
+    }
 
     var body: some Scene {
         WindowGroup {
             RootView()
+                .preferredColorScheme(preferredScheme)
                 .environment(model)
                 .environment(model.player)
                 .environment(model.offline)
@@ -36,6 +47,11 @@ struct SoundsibleApp: App {
             }
         }
     }
+}
+
+enum AppearanceStorage {
+    static let colorMode = "appearance.colorMode"
+    static let accentSource = "appearance.accentSource"
 }
 
 final class OfflineAppDelegate: NSObject, UIApplicationDelegate {

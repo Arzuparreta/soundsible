@@ -1,7 +1,6 @@
 // @ts-check
 // Shared by the first-paint script and the running player.
-export const COLOR_SCHEMES = /** @type {const} */ (['dark', 'light']);
-export const COLOR_MODES = /** @type {const} */ (['system', ...COLOR_SCHEMES]);
+import { COLOR_MODES, DEFAULT_COLOR_MODE, forcedColorScheme } from './appearancePolicy.js';
 export const COLOR_MODE_QUERY = '(prefers-color-scheme: dark)';
 export const CUSTOM_SCHEME_KEY = 'soundsible:custom-scheme';
 
@@ -17,7 +16,7 @@ export function readCustomScheme() {
 
 /** @param {ColorMode | undefined} mode @param {boolean} hasSavedColors */
 export function customColorMode(mode, hasSavedColors) {
-  return mode ?? (hasSavedColors ? undefined : 'system');
+  return mode ?? (hasSavedColors ? undefined : DEFAULT_COLOR_MODE);
 }
 
 /** @param {ColorMode | 'custom'} theme @param {ColorMode | undefined} custom */
@@ -31,5 +30,6 @@ export function systemPrefersDark() {
 
 /** @param {ColorMode | undefined} mode */
 export function resolveColorMode(mode) {
-  return mode === 'system' ? (systemPrefersDark() ? 'dark' : 'light') : mode;
+  if (mode === undefined) return undefined;
+  return forcedColorScheme(mode) ?? (systemPrefersDark() ? 'dark' : 'light');
 }

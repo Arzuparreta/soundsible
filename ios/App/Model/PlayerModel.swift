@@ -251,8 +251,8 @@ final class PlayerModel {
         return await artwork?.image(at: url)
     }
 
-    func currentArtworkSeed() async -> SRGBColor? {
-        guard let path = current?.artworkURL, let connection, let url = connection.resolve(path) else { return nil }
+    func artworkSeed(for path: String) async -> SRGBColor? {
+        guard let connection, let url = connection.resolve(path) else { return nil }
         return await artwork?.seed(at: url)
     }
 
