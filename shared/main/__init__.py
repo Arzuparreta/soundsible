@@ -131,6 +131,7 @@ def register() -> components.ComponentSpec:
                 "autoplay_settings", "dj", "podcasts", "podcast_directory", "podcast_country_settings",
                 "live", "lyrics", "lyrics_read", "playlist_editing", "playlist_reordering", "playlist_artwork",
                 "playlist_duplication",
+                "track_metadata_editing",
             ),
         )
     )

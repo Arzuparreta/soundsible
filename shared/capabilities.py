@@ -29,6 +29,7 @@ REQUIRED_SCOPE = {
     "playlist_duplication": SCOPE_LIBRARY_WRITE,
     "playlist_reordering": SCOPE_LIBRARY_WRITE,
     "playlist_artwork": SCOPE_LIBRARY_WRITE,
+    "track_metadata_editing": SCOPE_LIBRARY_WRITE,
 }
 
 

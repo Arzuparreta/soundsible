@@ -46,6 +46,7 @@ final class CollectionControls {
         case createPlaylist
         case renamePlaylist(SyncPlaylist, expectedIDs: [String])
         case playlistArtwork(Ref)
+        case trackMetadata(CollectionSong, generation: UUID)
 
         var id: String {
             switch self {
@@ -53,6 +54,7 @@ final class CollectionControls {
             case .createPlaylist: "create"
             case let .renamePlaylist(list, _): "rename:\(list.ref)"
             case let .playlistArtwork(ref): "artwork:\(ref)"
+            case let .trackMetadata(file, generation): "metadata:\(file.id):\(generation)"
             }
         }
     }
@@ -151,6 +153,8 @@ struct CollectionActionButtons: View {
     let controls: CollectionControls
     var keys: [String] = []
     var includesFavourite = true
+    var metadataRef: Ref? = nil
+    var trackID: String? = nil
 
     @Environment(AppModel.self) private var model
 
@@ -160,6 +164,15 @@ struct CollectionActionButtons: View {
 
     var body: some View {
         let available = model.collectionActions(for: ref, declared: actions, keys: keys)
+        if model.canEditTrackMetadata,
+           let file = model.collection?.editableMusicFile(ref: metadataRef ?? ref, trackID: trackID) {
+            Button {
+                controls.sheet = .trackMetadata(file, generation: model.pairingGeneration)
+            } label: {
+                Label(collectionText("trackActions.editData"), systemImage: "pencil")
+            }
+            .disabled(controls.busy)
+        }
         if available.contains(.save) {
             button(isBookmark ? "savedEntities.save" : "collection.save",
                    symbol: isBookmark ? "bookmark" : "plus.circle", verb: .save)
@@ -232,6 +245,8 @@ private struct CollectionPresentation: ViewModifier {
             .sheet(item: $controls.sheet) { destination in
                 if case let .playlistArtwork(ref) = destination {
                     PlaylistArtworkSheet(ref: ref, controls: controls)
+                } else if case let .trackMetadata(file, generation) = destination {
+                    TrackMetadataSheet(file: file, generation: generation)
                 } else {
                     PlaylistCommandSheet(destination: destination, controls: controls)
                 }

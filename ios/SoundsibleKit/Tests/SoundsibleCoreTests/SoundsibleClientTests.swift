@@ -76,6 +76,29 @@ final class SoundsibleClientTests: XCTestCase {
         XCTAssertEqual(payload["app_access"] as? Bool, true)
     }
 
+    func testTrackMetadataWritesUseExactRefAndPairedAuthorization() async throws {
+        let response = Data(#"{"status":"success","ref":"file:~encoded"}"#.utf8)
+        let transport = StubTransport(Array(repeating: .init(status: 200, body: response), count: 3))
+        let store = makeStore()
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+        let station = try XCTUnwrap(store.load())
+        let ref = "file:~encoded"
+
+        try await client.editTrackMetadata("New", artist: "Artist", album: "Album", albumArtist: nil, ref: ref, using: station)
+        try await client.uploadTrackArtwork(Data([1, 2, 3]), ref: ref, using: station)
+        try await client.removeTrackArtwork(ref: ref, using: station)
+
+        let requests = transport.requests
+        XCTAssertEqual(requests.map { $0.url?.path }, ["metadata", "cover", "cover/none"].map { "/api/v1/library/files/\(ref)/\($0)" })
+        XCTAssertTrue(requests.allSatisfy { $0.httpMethod == "POST" && $0.value(forHTTPHeaderField: "Authorization") == "Bearer tok" })
+        let json = try JSONSerialization.jsonObject(with: XCTUnwrap(requests[0].httpBody)) as? [String: Any]
+        XCTAssertEqual(json?["title"] as? String, "New")
+        XCTAssertTrue(json?["album_artist"] is NSNull)
+        XCTAssertTrue(requests[1].value(forHTTPHeaderField: "Content-Type")?.hasPrefix("multipart/form-data; boundary=") == true)
+        XCTAssertNotNil(requests[1].httpBody?.range(of: Data([1, 2, 3])))
+        XCTAssertNil(requests[2].httpBody)
+    }
+
     func testAutoplayReadsThePairedAccountDefaultWithoutWritingIt() async throws {
         let transport = StubTransport(json: #"{"autoplay_enabled":false}"#)
         let store = makeStore()

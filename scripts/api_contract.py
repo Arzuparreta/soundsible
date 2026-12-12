@@ -35,6 +35,7 @@ TARGETS = {
     "download_queue": ("swift",),
     "events": ("typescript", "swift"),
     "lyrics": ("typescript", "swift"),
+    "track_metadata": ("typescript", "swift"),
     "pages": ("typescript", "swift", "kotlin"),
     "session": ("typescript", "swift", "kotlin"),
     "sync": ("typescript", "swift", "kotlin"),

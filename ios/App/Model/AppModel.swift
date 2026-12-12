@@ -78,7 +78,7 @@ final class AppModel {
         stationSession?.capabilities(implemented: [
             .search, .podcasts, .downloads, .radio, .remote, .playlistEditing, .playlistDuplication, .playlistReordering,
             .discoveryPages, .podcastDirectory, .lyricsRead, .autoplay, .autoplaySettings, .downloadQueue,
-            .discoverySettings, .playlistArtwork, .podcastCountrySettings,
+            .discoverySettings, .playlistArtwork, .podcastCountrySettings, .trackMetadataEditing,
         ]) ?? []
     }
 
@@ -287,6 +287,25 @@ final class AppModel {
         await refreshCollection()
         guard isCurrentPairing(connection, generation: generation) else { throw CancellationError() }
         return result
+    }
+
+    var canEditTrackMetadata: Bool {
+        guard case .paired = phase else { return false }
+        return canManageCollection && capabilities.contains(.trackMetadataEditing)
+    }
+
+    func writeTrackMetadata(
+        ref: Ref, generation: UUID,
+        operation: (ServerConnection) async throws -> Void
+    ) async throws {
+        guard case let .paired(station) = phase, isCurrentPairing(station, generation: generation),
+              canEditTrackMetadata, collection?.editableMusicFile(ref: ref) != nil else {
+            throw SoundsibleError.notConfigured
+        }
+        try await operation(station)
+        guard isCurrentPairing(station, generation: generation) else { throw CancellationError() }
+        await refreshCollection()
+        guard isCurrentPairing(station, generation: generation) else { throw CancellationError() }
     }
 
     private func loadCachedCollection(using connection: ServerConnection, generation: UUID) async {

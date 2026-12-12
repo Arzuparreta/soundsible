@@ -1,0 +1,13 @@
+{
+  "title": "Station file metadata",
+  "$defs": {
+    "TrackMetadataResult": {
+      "type": "object",
+      "required": ["status", "ref"],
+      "properties": {
+        "status": {"const": "success"},
+        "ref": {"$ref": "pages.schema.json#/$defs/Ref"}
+      }
+    }
+  }
+}

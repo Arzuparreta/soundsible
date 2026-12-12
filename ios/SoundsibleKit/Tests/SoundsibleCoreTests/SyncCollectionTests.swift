@@ -9,6 +9,34 @@ final class SyncCollectionTests: XCTestCase {
         return try Data(contentsOf: root.appendingPathComponent("shared/contracts/api/examples/sync.json"))
     }
 
+    func testEditTargetsTheExactRenditionAndVersionsArtwork() throws {
+        var document = try JSONDecoder().decode(SyncDocument.self, from: data())
+        let primary = CollectionSong(ref: "item:song", fileRef: "file:primary", id: "primary", title: "Primary", artist: "")
+        let alternate = CollectionSong(
+            ref: "item:song", fileRef: "file:alternate", id: "alternate", title: "Alternate", artist: "",
+            artworkRevision: "new-2"
+        )
+        let episode = CollectionSong(
+            ref: "item:episode", fileRef: "file:episode", id: "episode", title: "Episode", artist: "", mediaKind: "podcast_episode"
+        )
+        document.items = [primary, episode]
+        document.files = [primary, alternate, episode]
+        let collection = SyncCollection(document)
+
+        XCTAssertEqual(collection.editableMusicFile(ref: "item:song"), primary)
+        XCTAssertEqual(collection.editableMusicFile(ref: "item:song", trackID: "alternate"), alternate)
+        XCTAssertEqual(collection.editableMusicFile(ref: "file:alternate"), alternate)
+        XCTAssertNil(collection.editableMusicFile(ref: "item:song", trackID: "episode"))
+        XCTAssertNil(collection.editableMusicFile(ref: "file:episode"))
+        XCTAssertNil(collection.editableMusicFile(ref: "catalog_track:song"))
+        let artwork = try XCTUnwrap(collection.fileArtwork(alternate))
+        let baseURL = try XCTUnwrap(URL(string: "https://station.example"))
+        XCTAssertEqual(artwork, "/api/v1/media/file:alternate/artwork?revision=new-2")
+        XCTAssertEqual(MediaAccess.stationArtworkURL(for: artwork, baseURL: baseURL)?.query, "revision=new-2")
+        XCTAssertNil(MediaAccess.stationArtworkURL(for: artwork + "&key=other", baseURL: baseURL))
+        XCTAssertNil(MediaAccess.stationURL(for: artwork, baseURL: baseURL))
+    }
+
     func testPlaylistFromSyncKeepsItemIdentityAndMediaReference() throws {
         let document = try JSONDecoder().decode(SyncDocument.self, from: data())
         let projected = SyncCollection(document)

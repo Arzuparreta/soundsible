@@ -482,3 +482,64 @@ def test_explicit_favourite_intention_and_invalid_payloads(tmp_path, monkeypatch
     emit.assert_called_with("favourites_updated")
     for payload in ([entry], {"entry": entry, "marked": "false"}, {"entry": entry}):
         assert client.put("/api/library/favourites", json=payload, headers=headers).status_code == 400
+
+
+def test_v1_track_metadata_uses_exact_file_and_existing_operations(tmp_path, monkeypatch):
+    from io import BytesIO
+
+    from PIL import Image
+
+    from scripts.api_contract import validate_response
+    from shared.collection.refs import file_ref
+    from shared.media.artwork import artwork_store
+
+    reset_runtime()
+    _make_runtime(tmp_path)
+    target = _track("legacy file", "Before")
+    other = _track("other", "Other")
+    podcast = _track("episode", "Episode")
+    podcast.media_kind = "podcast_episode"
+    metadata = LibraryMetadata(version=1, tracks=[target, other, podcast], playlists={}, settings={})
+    _patch_library_api(monkeypatch, metadata)
+    from shared.main.routes import library as routes
+
+    api = routes._get_api()
+    update = MagicMock(return_value=True)
+    api["mark_track_metadata_updated"] = update
+    monkeypatch.setattr(routes, "_get_api", lambda: api)
+    app = Flask(__name__)
+    app.register_blueprint(library_bp)
+    client = app.test_client()
+    db = instance_db()
+    owner = {"Authorization": f"Bearer {_owner_token(db)}"}
+    db.create_auth_token(
+        str(uuid.uuid4()), hashlib.sha256(b"read-token").hexdigest(),
+        kind="device", scopes=["library:read"], name="Reader", device_type="ios", user_id=TEST_USER_ID,
+    )
+    ref = str(file_ref(target.id))
+    base = f"/api/v1/library/files/{ref}"
+    fields = {"title": "After", "artist": "New artist", "album": "New album", "album_artist": None}
+    assert client.post(f"{base}/metadata", json=fields, headers={"Authorization": "Bearer read-token"}).status_code == 403
+    assert client.post("/api/v1/library/files/item:other/metadata", json=fields, headers=owner).status_code == 400
+    assert client.post("/api/v1/library/files/file:episode/metadata", json=fields, headers=owner).status_code == 404
+    assert client.post(f"{base}/metadata", json={"genre": "Jazz"}, headers=owner).status_code == 400
+    update.assert_not_called()
+
+    result = client.post(f"{base}/metadata", json=fields, headers=owner)
+    validate_response("track_metadata.TrackMetadataResult", result.get_json())
+    assert result.get_json() == {"status": "success", "ref": ref}
+    update.assert_called_once_with(api["get_library"](), target.id, changes=fields)
+
+    image = BytesIO()
+    Image.new("RGB", (4, 4), "blue").save(image, format="PNG")
+    image.seek(0)
+    result = client.post(f"{base}/cover", data={"file": (image, "cover.png")}, headers=owner)
+    assert result.get_json() == {"status": "success", "ref": ref}
+    update.assert_called_with(api["get_library"](), target.id, cover_source="manual")
+    assert artwork_store().effective_ref(target.id)["source"] == "manual"
+
+    result = client.post(f"{base}/cover/none", headers=owner)
+    assert result.get_json() == {"status": "success", "ref": ref}
+    update.assert_called_with(api["get_library"](), target.id, cover_source="none")
+    legacy = client.post("/api/library/track-labels/other/metadata", json=fields, headers=owner)
+    assert legacy.get_json() == {"status": "success", "storage": "library", "id": other.id}

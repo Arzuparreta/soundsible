@@ -594,7 +594,8 @@ struct BrowseView: View {
                 }
                 if itemID != "radio", let ref = model.collection?.itemRef(for: item) {
                     CollectionActionButtons(
-                        ref: ref, title: item.title, actions: [], controls: collectionControls, keys: item.collectionKeys ?? []
+                        ref: ref, title: item.title, actions: [], controls: collectionControls, keys: item.collectionKeys ?? [],
+                        metadataRef: item.stationFileRef, trackID: item.trackID
                     )
                 }
             }

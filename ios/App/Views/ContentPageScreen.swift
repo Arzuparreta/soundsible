@@ -450,7 +450,8 @@ struct ContentPageScreen: View {
     }
 
     @ViewBuilder
-    private func cardLabel(_ card: Card, large: Bool, round: Bool, podcastShow: ShowDetails?) -> some View {
+    private func cardLabel(_ original: Card, large: Bool, round: Bool, podcastShow: ShowDetails?) -> some View {
+        let card = withSyncedTrackMetadata(original)
         if large {
             MediaCard(
                 title: card.title, subtitle: card.subtitle, round: round,
@@ -467,6 +468,19 @@ struct ContentPageScreen: View {
                 duration: item?.durationSec, isDownloaded: item.map(offline.isAvailableOffline) ?? false
             )
         }
+    }
+
+    private func withSyncedTrackMetadata(_ card: Card) -> Card {
+        guard let collection = model.collection,
+              let file = collection.editableMusicFile(ref: card.playable?.ref ?? card.ref),
+              file.metadataModifiedByUser == true else { return card }
+        var card = card
+        card.title = file.title
+        card.subtitle = file.artist
+        if file.artworkRevision != nil {
+            card.artwork = collection.fileArtwork(file)
+        }
+        return card
     }
 
     private func releaseDetail(_ card: Card) -> String? {
@@ -488,7 +502,7 @@ struct ContentPageScreen: View {
     private func cardCommands(_ card: Card) -> some View {
         commandButtons(
             card.actions, ref: card.ref, title: card.title,
-            keys: card.collectionKeys ?? card.playable?.collectionKeys ?? []
+            keys: card.collectionKeys ?? card.playable?.collectionKeys ?? [], metadataRef: card.playable?.ref
         )
         if showsDiscover, model.canWriteLibrary {
             if card.actions.contains(.notInterested), let ref = card.feedbackRef {
@@ -568,8 +582,12 @@ struct ContentPageScreen: View {
     }
 
     @ViewBuilder
-    private func commandButtons(_ actions: [Action], ref: Ref, title: String, keys: [String]) -> some View {
-        CollectionActionButtons(ref: ref, title: title, actions: actions, controls: collectionControls, keys: keys)
+    private func commandButtons(
+        _ actions: [Action], ref: Ref, title: String, keys: [String], metadataRef: Ref? = nil
+    ) -> some View {
+        CollectionActionButtons(
+            ref: ref, title: title, actions: actions, controls: collectionControls, keys: keys, metadataRef: metadataRef
+        )
         if model.capabilities.contains(.podcasts), model.canWriteLibrary {
             if actions.contains(.subscribe) {
                 commandButton(StationMessages.main("podcasts.subscribe"), symbol: "plus", verb: .subscribe, ref: ref)

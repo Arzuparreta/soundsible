@@ -80,6 +80,27 @@ public struct SyncCollection: Sendable {
         playlist.itemIds ?? playlist.items.compactMap { byRef[$0].map { $0.itemId ?? $0.id } }
     }
 
+    /// Metadata belongs to the rendition represented by the row.
+    public func editableMusicFile(ref: Ref, trackID: String? = nil) -> CollectionSong? {
+        let file: CollectionSong?
+        if ref.hasPrefix("file:") {
+            file = byFileRef[ref]
+        } else if let trackID {
+            file = filesByID[trackID].flatMap { $0.ref == ref ? $0 : nil }
+        } else {
+            file = byRef[ref].flatMap { filesByID[$0.id] }
+        }
+        guard let file, file.fileRef != nil, file.mediaKind == nil || file.mediaKind == "music" else { return nil }
+        return file
+    }
+
+    public func fileArtwork(_ song: CollectionSong) -> MediaPath? {
+        guard let fileRef = song.fileRef else { return nil }
+        let path = "\(MediaAccess.prefix)\(fileRef)/artwork"
+        guard let revision = song.artworkRevision else { return path }
+        return "\(path)?revision=\(revision)"
+    }
+
     /// The stable command target, even when playback refers to an exact file.
     public func itemRef(for item: CarItem) -> Ref? {
         if let itemID = item.itemID, let ref = byItem[itemID]?.ref { return ref }
@@ -312,6 +333,9 @@ public struct SyncCollection: Sendable {
     private func playable(_ song: CollectionSong, exactFile: Bool) -> CarItem {
         let itemID = song.itemId ?? song.id
         let ref = (exactFile ? song.fileRef : nil) ?? song.ref
+        let revisedArtwork = filesByID[song.id].flatMap { file in
+            file.artworkRevision == nil ? nil : fileArtwork(file)
+        }
         let podcastKeys = song.mediaKind == "podcast_episode" ? PodcastProgressStore.episodeKeys(
             enclosure: nil, feed: song.podcastRssUrl, subscription: song.podcastFeedId, guid: song.podcastEpisodeGuid
         ) : nil
@@ -320,9 +344,18 @@ public struct SyncCollection: Sendable {
             title: song.title, subtitle: [song.artist, song.album ?? ""].filter { !$0.isEmpty }.joined(separator: " - "),
             artist: song.artist, album: song.album ?? "", albumArtist: song.albumArtist,
             durationSec: song.duration.flatMap { Int(exactly: $0.rounded(.towardZero)) },
-            artworkURL: song.artwork ?? ref.map { "\(MediaAccess.prefix)\($0)/artwork" },
+            artworkURL: song.artwork ?? revisedArtwork
+                ?? ref.map { "\(MediaAccess.prefix)\($0)/artwork" },
             streamURL: ref.map { MediaAccess.prefix + $0 }, podcastProgressKeys: podcastKeys,
             isPlayable: song.unavailable != true
         )
+    }
+}
+
+extension CarItem {
+    public var stationFileRef: Ref? {
+        let prefix = MediaAccess.prefix + "file:"
+        guard let streamURL, streamURL.hasPrefix(prefix) else { return nil }
+        return String(streamURL.dropFirst(MediaAccess.prefix.count))
     }
 }
