@@ -22,8 +22,11 @@ final class AppModel {
     private(set) var collectionFailure: String?
     private(set) var pairingGeneration = UUID()
     private(set) var podcastDirectoryRevision = UUID()
+    private(set) var podcastCountryRevision = UUID()
     private(set) var discoveryRevision = UUID()
     private var discoverySettingsWriteOwner: String?
+    private var podcastCountryWriteOwner: String?
+    private var podcastCountryChange: (owner: String, code: String)?
 
     var discoverySettingsOwner: String? {
         guard case let .compatible(session) = stationSession,
@@ -75,7 +78,7 @@ final class AppModel {
         stationSession?.capabilities(implemented: [
             .search, .podcasts, .downloads, .radio, .remote, .playlistEditing, .playlistReordering,
             .discoveryPages, .podcastDirectory, .lyricsRead, .autoplay, .autoplaySettings, .downloadQueue,
-            .discoverySettings,
+            .discoverySettings, .playlistArtwork, .podcastCountrySettings,
         ]) ?? []
     }
 
@@ -88,6 +91,30 @@ final class AppModel {
         guard case let .compatible(session) = stationSession,
               capabilities.contains(.podcastDirectory) else { return nil }
         return "\(pairingGeneration.uuidString):\(session.account?.id ?? "")"
+    }
+
+    var changedPodcastCountry: String? {
+        guard let change = podcastCountryChange, change.owner == podcastDirectoryOwner else { return nil }
+        return change.code
+    }
+
+    var isSavingPodcastCountry: Bool {
+        guard let owner = podcastDirectoryOwner else { return false }
+        return podcastCountryWriteOwner == owner
+    }
+
+    func updatePodcastCountry(_ country: String, owner: String) async throws {
+        guard podcastDirectoryOwner == owner, case let .paired(station) = phase else { throw CancellationError() }
+        guard canWriteLibrary, !isSavingPodcastCountry else { throw CancellationError() }
+        let generation = pairingGeneration
+        podcastCountryWriteOwner = owner
+        defer { if podcastCountryWriteOwner == owner { podcastCountryWriteOwner = nil } }
+        try await client.setPodcastCountry(country, using: station)
+        guard isCurrentPairing(station, generation: generation), podcastDirectoryOwner == owner else {
+            throw CancellationError()
+        }
+        podcastCountryChange = (owner, country)
+        podcastCountryRevision = UUID()
     }
 
     func changePodcastSubscription(_ verb: CommandVerb, ref: Ref) async throws -> CommandResult {

@@ -136,6 +136,28 @@ final class SoundsibleClientTests: XCTestCase {
         }
     }
 
+    func testPodcastCountryUsesThePairedAccountAndVersionedCommand() async throws {
+        let responses = [
+            #"{"country":"us","countries":["es","us"]}"#,
+            #"{"verb":"set_podcast_country","ref":"station:podcasts","status":"done"}"#,
+        ]
+        let transport = StubTransport(responses.map { .init(status: 200, body: Data($0.utf8)) })
+        let store = makeStore()
+        let station = try XCTUnwrap(store.load())
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+        let settings = try await client.podcastCountrySettings(using: station)
+        XCTAssertEqual(settings.country, "us")
+        XCTAssertEqual(settings.countries, ["es", "us"])
+        try await client.setPodcastCountry("es", using: station)
+
+        let requests = transport.requests
+        XCTAssertEqual(requests.map { $0.url?.path }, ["/api/v1/session/podcast-country", "/api/v1/commands/set_podcast_country"])
+        XCTAssertEqual(requests.map { $0.httpMethod }, ["GET", "POST"])
+        XCTAssertTrue(requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == "Bearer tok" })
+        let write = try JSONDecoder().decode(CommandRequest.self, from: XCTUnwrap(requests[1].httpBody))
+        XCTAssertEqual(write, CommandRequest(ref: "station:podcasts", country: "es"))
+    }
+
     func testDiscoveryLearningReadsAndWritesThePairedAccount() async throws {
         let responses = [
             #"{"learning_enabled":true}"#,

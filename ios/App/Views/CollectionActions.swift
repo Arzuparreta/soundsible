@@ -41,12 +41,14 @@ final class CollectionControls {
         case pickPlaylist(song: Ref)
         case createPlaylist
         case renamePlaylist(SyncPlaylist, expectedIDs: [String])
+        case playlistArtwork(Ref)
 
         var id: String {
             switch self {
             case let .pickPlaylist(song): "pick:\(song)"
             case .createPlaylist: "create"
             case let .renamePlaylist(list, _): "rename:\(list.ref)"
+            case let .playlistArtwork(ref): "artwork:\(ref)"
             }
         }
     }
@@ -197,7 +199,13 @@ private struct CollectionPresentation: ViewModifier {
                         .allowsHitTesting(false)
                 }
             }
-            .sheet(item: $controls.sheet) { PlaylistCommandSheet(destination: $0, controls: controls) }
+            .sheet(item: $controls.sheet) { destination in
+                if case let .playlistArtwork(ref) = destination {
+                    PlaylistArtworkSheet(ref: ref, controls: controls)
+                } else {
+                    PlaylistCommandSheet(destination: destination, controls: controls)
+                }
+            }
             .confirmationDialog(
                 controls.confirmation?.title ?? "",
                 isPresented: Binding(

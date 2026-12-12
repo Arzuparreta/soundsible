@@ -2,7 +2,7 @@
 // Do not edit: change the schema and run `python scripts/api_contract.py --write`.
 
 /** A named feature. The engine lists those its enabled products and configuration offer and the account's scopes allow; a client shows a control only for a capability that is listed and that it implements. Clients ignore names they do not know. */
-export type Capability = "remote" | "downloads" | "download_queue" | "offline" | "search" | "discover" | "discovery_pages" | "discovery_settings" | "radio" | "autoplay" | "autoplay_settings" | "dj" | "podcasts" | "podcast_directory" | "live" | "lyrics" | "lyrics_read" | "classic" | "playlist_editing" | "playlist_reordering";
+export type Capability = "remote" | "downloads" | "download_queue" | "offline" | "search" | "discover" | "discovery_pages" | "discovery_settings" | "radio" | "autoplay" | "autoplay_settings" | "dj" | "podcasts" | "podcast_directory" | "podcast_country_settings" | "live" | "lyrics" | "lyrics_read" | "classic" | "playlist_editing" | "playlist_reordering" | "playlist_artwork";
 
 /** ok: the engine serves the client's major. update_app: the client's major is older than every major served. update_engine: the client's major is newer than the engine's current one. */
 export type ContractVerdict = "ok" | "update_app" | "update_engine";
@@ -45,6 +45,13 @@ export interface SessionResponse {
 export interface DiscoverySettingsResponse {
   /** Whether recommendations learn from this account's listening activity. */
   learning_enabled: boolean;
+}
+
+export interface PodcastCountrySettingsResponse {
+  /** The account's saved Apple Podcasts storefront. */
+  country: string;
+  /** Supported storefront codes. */
+  countries: string[];
 }
 
 export interface MediaKeyResponse {

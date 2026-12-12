@@ -134,6 +134,13 @@ struct BrowseView: View {
                 .onMove { draftMove(from: $0, to: $1) }
                 .onDelete { draftDelete(at: $0) }
             } else {
+                if let playlist, let artwork = model.collection?.playlistArtwork(playlist) {
+                    MediaArtwork(path: artwork)
+                        .frame(width: 128, height: 128)
+                        .clipShape(.rect(cornerRadius: DesignTokens.radiusSm))
+                        .frame(maxWidth: .infinity)
+                        .listRowSeparator(.hidden)
+                }
                 if (libraryDetail || isSongs), let first = playbackItems.firstIndex(where: \.isPlayable) {
                     Button {
                         play(playbackItems, startingAt: first)
@@ -354,11 +361,7 @@ struct BrowseView: View {
     }
 
     private func playlistIDs(_ playlist: SyncPlaylist) -> [String]? {
-        if let ids = playlist.itemIds { return ids }
-        let rows = model.collection?.items(for: playlist.ref).items ?? []
-        let ids = rows.compactMap(\.itemID)
-        // The browse projection omits unresolved members. Require an exact snapshot.
-        return ids.count == playlist.items.count ? ids : nil
+        model.collection?.playlistItemIDs(playlist)
     }
 
     private func playlistDraft(for playlist: SyncPlaylist) -> PlaylistDraft? {
@@ -399,6 +402,14 @@ struct BrowseView: View {
     @ViewBuilder
     private func playlistActions(_ playlist: SyncPlaylist, dismissOnDelete: Bool = false) -> some View {
         if let ids = playlistIDs(playlist) {
+            if model.capabilities.contains(.playlistArtwork) {
+                Button {
+                    collectionControls.sheet = .playlistArtwork(playlist.ref)
+                } label: {
+                    Label(collectionText("playlistActions.changeCover"), systemImage: "photo")
+                }
+                .disabled(collectionControls.busy)
+            }
             Button {
                 collectionControls.sheet = .renamePlaylist(playlist, expectedIDs: ids)
             } label: {
@@ -475,7 +486,7 @@ struct BrowseView: View {
                     BrowseView(itemID: item.id, title: title(for: item))
                 }
             } label: {
-                if itemID == "bookmarks" || itemID == "albums" || itemID == "artists" {
+                if itemID == "bookmarks" || itemID == "albums" || itemID == "artists" || itemID == "playlists" {
                     trackLabel(item)
                 } else {
                     MediaRow(title: itemID == nil ? title(for: item) : item.title,

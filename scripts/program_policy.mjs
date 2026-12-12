@@ -87,7 +87,40 @@ const songSorts = [
 const songFileFilter = 'downloaded';
 const songFilterRule = (equals, flag) => `filter ${equals} ${flag} || stationFile`;
 
+// A resolved explicit choice wins. Automatic artwork scans in playlist order.
+const belongsToPlaylist = {
+  web: ['preferred', 'ids.includes(preferred)'],
+  swift: ['let preferred', 'ids.contains(preferred)'],
+};
+
 const outputs = {
+  'ui_web/src/lib/playlistArtworkPolicy.generated.ts': header + `
+export function playlistArtwork<T>(
+  ids: readonly string[], preferred: string | undefined, resolve: (id: string) => T | undefined,
+  hasArtwork: (track: T) => boolean,
+): T | null {
+  const choice = ${condition(belongsToPlaylist.web)} ? resolve(preferred) : undefined;
+  if (choice) return choice;
+  for (const id of ids) {
+    const track = resolve(id);
+    if (track && hasArtwork(track)) return track;
+  }
+  return null;
+}
+`,
+  'ios/SoundsibleKit/Sources/SoundsibleCore/PlaylistArtworkPolicy.swift': header + `
+enum PlaylistArtworkPolicy {
+    static func choose<T>(
+        ids: [String], preferred: String?, resolve: (String) -> T?, hasArtwork: (T) -> Bool
+    ) -> T? {
+        if ${belongsToPlaylist.swift.join(', ')}, let choice = resolve(preferred) { return choice }
+        for id in ids {
+            if let track = resolve(id), hasArtwork(track) { return track }
+        }
+        return nil
+    }
+}
+`,
   'ui_web/src/lib/librarySongsPolicy.generated.ts': header + `
 export const downloadedLibrarySongFilter = '${songFileFilter}';
 

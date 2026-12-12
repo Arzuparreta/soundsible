@@ -25,7 +25,7 @@ from shared.refs import Ref
 logger = logging.getLogger(__name__)
 
 # Invalidate persisted cursors when the Sync document gains a projection.
-_SYNC_PROJECTION_REVISION = 1
+_SYNC_PROJECTION_REVISION = 2
 
 
 def annotation_revisions(artwork) -> tuple:
@@ -130,6 +130,7 @@ def _shows(subscriptions: list) -> list[dict]:
 def document(lib, cursor_value: str) -> dict[str, Any]:
     """The collection as contract v1 sends it (`sync.SyncDocument`)."""
     from shared.collection.models import PLAYLIST_IDS, ordered_playlist_names
+    from shared.main.pages.cards import remote_artwork
 
     payload = collection_payload(lib, include_catalog=True)
     settings = payload["settings"] or {}
@@ -152,7 +153,10 @@ def document(lib, cursor_value: str) -> dict[str, Any]:
 
     def row_with_ref(row):
         ref = refs.get(row.get("item_id"))
-        return {**row, "ref": str(ref) if ref else None}
+        value = {**row, "ref": str(ref) if ref else None}
+        if row.get("source") == "preview" and (artwork := remote_artwork(row.get("cover"))):
+            value["artwork"] = artwork
+        return value
 
     def file_with_ref(row):
         value = row_with_ref(row)

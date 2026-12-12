@@ -19,12 +19,14 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
     case dj
     case podcasts
     case podcastDirectory
+    case podcastCountrySettings
     case live
     case lyrics
     case lyricsRead
     case classic
     case playlistEditing
     case playlistReordering
+    case playlistArtwork
     /// A value a newer engine sent that this build does not know.
     case unknown(String)
 
@@ -44,12 +46,14 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case "dj": self = .dj
         case "podcasts": self = .podcasts
         case "podcast_directory": self = .podcastDirectory
+        case "podcast_country_settings": self = .podcastCountrySettings
         case "live": self = .live
         case "lyrics": self = .lyrics
         case "lyrics_read": self = .lyricsRead
         case "classic": self = .classic
         case "playlist_editing": self = .playlistEditing
         case "playlist_reordering": self = .playlistReordering
+        case "playlist_artwork": self = .playlistArtwork
         default: self = .unknown(rawValue)
         }
     }
@@ -70,12 +74,14 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case .dj: "dj"
         case .podcasts: "podcasts"
         case .podcastDirectory: "podcast_directory"
+        case .podcastCountrySettings: "podcast_country_settings"
         case .live: "live"
         case .lyrics: "lyrics"
         case .lyricsRead: "lyrics_read"
         case .classic: "classic"
         case .playlistEditing: "playlist_editing"
         case .playlistReordering: "playlist_reordering"
+        case .playlistArtwork: "playlist_artwork"
         case let .unknown(value): value
         }
     }
@@ -229,6 +235,23 @@ public struct DiscoverySettingsResponse: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case learningEnabled = "learning_enabled"
+    }
+}
+
+public struct PodcastCountrySettingsResponse: Codable, Equatable, Sendable {
+    /// The account's saved Apple Podcasts storefront.
+    public var country: String
+    /// Supported storefront codes.
+    public var countries: [String]
+
+    public init(country: String, countries: [String]) {
+        self.country = country
+        self.countries = countries
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case country
+        case countries
     }
 }
 

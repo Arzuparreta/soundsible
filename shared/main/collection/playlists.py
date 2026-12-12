@@ -83,8 +83,8 @@ def update_playlist(target: str | Ref, data: dict, *, require_snapshot: bool = F
     current = metadata.playlists[name]
     typed = isinstance(target, Ref)
     _validate_edit(current, data, require_snapshot or typed)
-    if typed and "name" not in data and "track_ids" not in data:
-        raise PlaylistError("name or track_ids required")
+    if typed and not {"name", "track_ids", "cover_track_id"}.intersection(data):
+        raise PlaylistError("name, track_ids or cover_track_id required")
     proposed_ids = _string_list(data.get("track_ids", current), "track_ids")
     if typed and Counter(proposed_ids) - Counter(current):
         raise PlaylistError("track_ids may only reorder or remove existing entries")

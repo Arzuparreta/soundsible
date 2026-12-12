@@ -138,6 +138,8 @@ public struct CommandRequest: Codable, Equatable, Sendable {
     public var expectedTrackIds: [String]?
     /// Optional replacement order for update_playlist. May reorder or omit existing occurrences.
     public var trackIds: [String]?
+    /// Optional artwork choice for update_playlist. A playlist member ID chooses its artwork. An empty string or null restores automatic artwork. Omission preserves the choice.
+    public var coverTrackId: String?
     /// plan: radio (the default) or autoplay.
     public var intent: PlanIntent?
     /// plan: what is already queued or was just played; at most 200.
@@ -153,12 +155,13 @@ public struct CommandRequest: Codable, Equatable, Sendable {
     /// Required for reorder_playlists. Replacement order containing every playlist name once.
     public var order: [String]?
 
-    public init(ref: Ref, playlist: Ref? = nil, name: String? = nil, expectedTrackIds: [String]? = nil, trackIds: [String]? = nil, intent: PlanIntent? = nil, exclude: [Ref]? = nil, limit: Int? = nil, country: String? = nil, enabled: Bool? = nil, expectedOrder: [String]? = nil, order: [String]? = nil) {
+    public init(ref: Ref, playlist: Ref? = nil, name: String? = nil, expectedTrackIds: [String]? = nil, trackIds: [String]? = nil, coverTrackId: String? = nil, intent: PlanIntent? = nil, exclude: [Ref]? = nil, limit: Int? = nil, country: String? = nil, enabled: Bool? = nil, expectedOrder: [String]? = nil, order: [String]? = nil) {
         self.ref = ref
         self.playlist = playlist
         self.name = name
         self.expectedTrackIds = expectedTrackIds
         self.trackIds = trackIds
+        self.coverTrackId = coverTrackId
         self.intent = intent
         self.exclude = exclude
         self.limit = limit
@@ -174,6 +177,7 @@ public struct CommandRequest: Codable, Equatable, Sendable {
         case name
         case expectedTrackIds = "expected_track_ids"
         case trackIds = "track_ids"
+        case coverTrackId = "cover_track_id"
         case intent
         case exclude
         case limit

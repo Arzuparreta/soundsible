@@ -23,6 +23,10 @@ struct SettingsView: View {
                 RecommendationSettingsSection(owner: owner)
                     .id(owner)
             }
+            if model.capabilities.contains(.podcastCountrySettings), let owner = model.podcastDirectoryOwner {
+                PodcastCountrySettingsSection(owner: owner)
+                    .id(owner)
+            }
 
             Section {
                 if case let .paired(connection) = model.phase {
