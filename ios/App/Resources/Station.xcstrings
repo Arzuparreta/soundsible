@@ -1074,6 +1074,35 @@
         }
       }
     },
+    "shell.search.recentsSection": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent searches"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Búsquedas recientes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recherches récentes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近的搜索"
+          }
+        }
+      }
+    },
     "shell.searchHome.albums": {
       "extractionState": "manual",
       "localizations": {
@@ -1505,6 +1534,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "你可能喜欢的歌曲"
+          }
+        }
+      }
+    },
+    "shell.settings.searchHistory": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save recent searches"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar búsquedas recientes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer les recherches récentes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存最近的搜索"
           }
         }
       }
@@ -3075,6 +3133,35 @@
         }
       }
     },
+    "main.search.removeRecent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove “%1$@” from recent searches"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar «%1$@» de las búsquedas recientes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer « %1$@ » des recherches récentes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从最近的搜索中移除“%1$@”"
+          }
+        }
+      }
+    },
     "main.search.tabAlbums": {
       "extractionState": "manual",
       "localizations": {
@@ -3680,6 +3767,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "从收藏中移除"
+          }
+        }
+      }
+    },
+    "native.search.clearHistory": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear recent searches"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar búsquedas recientes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer les recherches récentes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除最近的搜索"
           }
         }
       }

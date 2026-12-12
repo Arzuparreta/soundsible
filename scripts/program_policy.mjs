@@ -72,6 +72,8 @@ const searchSpace = String.raw`[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u20
 const searchFolds = { ø: 'o', ł: 'l', đ: 'd', æ: 'ae', œ: 'oe', ß: 'ss', ς: 'σ' };
 const searchFoldPattern = `[${Object.keys(searchFolds).join('')}]`;
 
+const searchHistory = { limit: 8, minimumQueryLength: 2, enabledByDefault: true };
+
 const outputs = {
   'ui_web/src/lib/collectionSearchPolicy.generated.ts': header + `
 const folds: Record<string, string> = ${JSON.stringify(searchFolds)};
@@ -118,6 +120,46 @@ public enum CollectionSearchPolicy {
             !field.isEmpty && (normalize(field) as NSString).range(of: query, options: .literal).location != NSNotFound
         }
     }
+}
+`,
+  'ui_web/src/lib/searchHistoryPolicy.generated.ts': header + `
+export const searchHistoryLimit = ${searchHistory.limit};
+export const searchHistoryEnabledByDefault = ${searchHistory.enabledByDefault};
+
+export function committedSearchQuery(value: string): string | undefined {
+  const query = value.trim();
+  return query.length >= ${searchHistory.minimumQueryLength} ? query : undefined;
+}
+
+export function rememberRecentSearch(current: string[], query: string): string[] {
+  return [query, ...current.filter(value => value.toLowerCase() !== query.toLowerCase())]
+    .slice(0, searchHistoryLimit);
+}
+`,
+  'ios/SoundsibleKit/Sources/SoundsibleCore/SearchHistoryPolicy.swift': header + `
+import Foundation
+
+public enum SearchHistoryPolicy {
+    static let limit = ${searchHistory.limit}
+    static let enabledByDefault = ${searchHistory.enabledByDefault}
+
+    public static func trimmedQuery(_ value: String) -> String {
+        value.trimmingCharacters(in: whitespace)
+    }
+
+    public static func committedQuery(_ value: String) -> String? {
+        let query = trimmedQuery(value)
+        return query.utf16.count >= ${searchHistory.minimumQueryLength} ? query : nil
+    }
+
+    static func remember(_ query: String, in current: [String]) -> [String] {
+        let key = query.lowercased().utf16
+        let previous = current.filter { !$0.lowercased().utf16.elementsEqual(key) }
+        return Array(([query] + previous).prefix(limit))
+    }
+
+    // The ECMAScript whitespace and line terminators stripped by String.trim().
+    static let whitespace = CharacterSet(charactersIn: "\\u{0009}\\u{000A}\\u{000B}\\u{000C}\\u{000D}\\u{0020}\\u{00A0}\\u{1680}\\u{2000}\\u{2001}\\u{2002}\\u{2003}\\u{2004}\\u{2005}\\u{2006}\\u{2007}\\u{2008}\\u{2009}\\u{200A}\\u{2028}\\u{2029}\\u{202F}\\u{205F}\\u{3000}\\u{FEFF}")
 }
 `,
   'ui_web/src/main/lib/lyricsPolicy.generated.ts': header + `

@@ -1,4 +1,7 @@
 import { createSignal } from 'solid-js';
+import {
+  committedSearchQuery, rememberRecentSearch, searchHistoryEnabledByDefault, searchHistoryLimit,
+} from './searchHistoryPolicy.generated';
 
 /**
  * The searches Discover remembers, and whether it remembers any at all.
@@ -15,7 +18,6 @@ export function createSearchHistoryStorage(keyFor: (key: string) => string) {
   const RECENTS_KEY = 'catalog_search_recents';
   const RECENTS_KEY_YOUTUBE = 'youtube_search_recents';
   const ENABLED_KEY = 'search_history:enabled';
-  const LIMIT = 8;
 
   // localStorage is not reactive; this is what tells readers it changed.
   const [revision, bump] = createSignal(0);
@@ -28,9 +30,9 @@ export function createSearchHistoryStorage(keyFor: (key: string) => string) {
   function searchHistoryEnabled(): boolean {
     revision();
     try {
-      return localStorage.getItem(keyFor(ENABLED_KEY)) !== 'off';
+      return localStorage.getItem(keyFor(ENABLED_KEY)) === 'off' ? false : searchHistoryEnabledByDefault;
     } catch {
-      return true;
+      return searchHistoryEnabledByDefault;
     }
   }
 
@@ -57,31 +59,28 @@ export function createSearchHistoryStorage(keyFor: (key: string) => string) {
     if (!searchHistoryEnabled()) return [];
     try {
       const raw = JSON.parse(localStorage.getItem(recentsKey(domain)) || '[]');
-      return Array.isArray(raw) ? raw.filter((x) => typeof x === 'string').slice(0, LIMIT) : [];
+      return Array.isArray(raw) ? raw.filter((x) => typeof x === 'string').slice(0, searchHistoryLimit) : [];
     } catch {
       return [];
     }
   }
 
   function saveRecentSearches(domain: SearchHistoryDomain, values: string[]): string[] {
-    const next = values.slice(0, LIMIT);
     try {
-      localStorage.setItem(recentsKey(domain), JSON.stringify(next));
+      localStorage.setItem(recentsKey(domain), JSON.stringify(values));
     } catch {
       /* Session still shows it; it just will not survive a reload. */
     }
     bump((n) => n + 1);
-    return next;
+    return values;
   }
 
   /** Puts `query` first, once. Returns the list to show; saves nothing while off. */
   function rememberSearch(domain: SearchHistoryDomain, query: string): string[] {
     if (!searchHistoryEnabled()) return [];
     const current = loadRecentSearches(domain);
-    return saveRecentSearches(domain, [
-      query,
-      ...current.filter((x) => x.toLowerCase() !== query.toLowerCase()),
-    ]);
+    const committed = committedSearchQuery(query);
+    return committed ? saveRecentSearches(domain, rememberRecentSearch(current, committed)) : current;
   }
 
   /** Removes one saved search. Returns the list to show. */

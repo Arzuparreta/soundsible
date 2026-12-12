@@ -43,6 +43,7 @@ const catalogues = {
       'podcasts.country',
       'podcasts.skipBack',
       'podcasts.skipForward',
+      'search.recentsSection',
       'searchHome.albums',
       'searchHome.artists',
       'searchHome.exploreFrom',
@@ -58,6 +59,7 @@ const catalogues = {
       'searchHome.seeAll',
       'searchHome.similarTo',
       'searchHome.songs',
+      'settings.searchHistory',
     ],
   },
   main: {
@@ -117,6 +119,7 @@ const catalogues = {
       'savedEntities.remove',
       'savedEntities.save',
       'savedEntities.title',
+      'search.removeRecent',
       'search.tabAlbums',
       'search.tabArtists',
       'search.tabSongs',
@@ -144,6 +147,10 @@ const catalogues = {
 
 const locales = { en: 'en', es: 'es', fr: 'fr', zh: 'zh-Hans' };
 const nativeStrings = {
+  'native.search.clearHistory': {
+    en: 'Clear recent searches', es: 'Borrar búsquedas recientes',
+    fr: 'Effacer les recherches récentes', zh: '清除最近的搜索',
+  },
   'native.lyrics.followPlayback': {
     en: 'Follow playback', es: 'Seguir la reproducción',
     fr: 'Suivre la lecture', zh: '跟随播放',

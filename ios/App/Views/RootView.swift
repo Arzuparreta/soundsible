@@ -21,7 +21,7 @@ struct RootView: View {
         Binding {
             if let selection, (selection != .home || hasHome),
                (selection != .podcasts || model.podcastDirectoryOwner != nil),
-               (selection != .search || model.capabilities.contains(.search)) {
+               (selection != .search || model.searchHistoryOwner != nil) {
                 return selection
             }
             return hasHome ? .home : .library
@@ -82,7 +82,7 @@ struct RootView: View {
                     contentTab(.podcasts).id(owner)
                 }
             }
-            if model.capabilities.contains(.search) {
+            if model.searchHistoryOwner != nil {
                 Tab(model.capabilities.contains(.discoveryPages) ? StationMessages.shell("nav.search") : "Search",
                     systemImage: "magnifyingglass", value: .search) {
                     contentTab(.search)
