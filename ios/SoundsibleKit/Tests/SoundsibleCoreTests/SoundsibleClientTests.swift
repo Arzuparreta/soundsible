@@ -54,6 +54,20 @@ private func makeStore(
 }
 
 final class SoundsibleClientTests: XCTestCase {
+    func testAutoplayReadsThePairedAccountDefaultWithoutWritingIt() async throws {
+        let transport = StubTransport(json: #"{"autoplay_enabled":false}"#)
+        let store = makeStore()
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+        let enabled = try await client.autoplayDefault(using: XCTUnwrap(store.load()))
+
+        XCTAssertFalse(enabled)
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertEqual(request.url?.path, "/api/discovery/settings")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
+        XCTAssertNil(request.httpBody)
+    }
+
     func testDiscoveryReadsUseIndependentRoutesAndOptInToRefresh() async throws {
         let transport = StubTransport([
             .init(status: 200, body: Data("""

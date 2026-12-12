@@ -166,6 +166,20 @@ public actor SoundsibleClient {
         return try decode(Page.self, from: data)
     }
 
+    public func autoplayDefault(using station: ServerConnection) async throws -> Bool {
+        struct DiscoverySettings: Decodable {
+            let autoplayEnabled: Bool
+
+            enum CodingKeys: String, CodingKey {
+                case autoplayEnabled = "autoplay_enabled"
+            }
+        }
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        let (data, _) = try await perform("GET", "/api/discovery/settings", body: nil, using: station)
+        return try decode(DiscoverySettings.self, from: data).autoplayEnabled
+    }
+
     public func sendCommand(
         _ verb: CommandVerb,
         _ body: CommandRequest,

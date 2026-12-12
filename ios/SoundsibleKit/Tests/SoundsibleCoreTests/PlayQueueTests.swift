@@ -153,6 +153,56 @@ final class PlayQueueTests: XCTestCase {
         XCTAssertEqual(queue.current?.id, "a")
     }
 
+    func testAutoplayPlansFromTheTailAndKeepsExplicitOccurrences() throws {
+        var queue = PlayQueue(items: [track("now"), track("album")])
+        queue.addRequests([track("request")])
+        let first = try XCTUnwrap(queue.autoplayPlanRequest)
+        XCTAssertEqual(first.ref, "item:album")
+        XCTAssertEqual(first.intent, .autoplay)
+        XCTAssertEqual(first.exclude, ["item:now", "item:request", "item:album"])
+        XCTAssertEqual(first.limit, 8)
+
+        let explicit = queue.upcoming.map(\.id)
+        queue.appendGenerated([track("similar")], from: .autoplay)
+        XCTAssertEqual(queue.upcoming.compactMap(\.section), [.requests, .collection, .autoplay])
+        XCTAssertEqual(queue.autoplayPlanRequest?.ref, "item:similar")
+        XCTAssertEqual(queue.autoplayPlanRequest?.limit, 7)
+        queue.clearAutoplay()
+        XCTAssertEqual(queue.upcoming.map(\.id), explicit)
+        XCTAssertEqual(queue.current?.id, "now")
+    }
+
+    func testAutoplayKeepsTheSoundingOccurrenceAndDoesNotRunDuringRadioOrRepeat() throws {
+        var queue = PlayQueue(items: [track("now")])
+        queue.appendGenerated([track("similar"), track("remaining")], from: .autoplay)
+        XCTAssertEqual(queue.advanceAfterPlaybackEnded()?.id, "similar")
+        let sounding = try XCTUnwrap(queue.currentOccurrence)
+        queue.clearAutoplay()
+        XCTAssertEqual(queue.currentOccurrence, sounding)
+        XCTAssertTrue(queue.upcoming.isEmpty)
+
+        queue.repeatMode = .all
+        XCTAssertNil(queue.autoplayPlanRequest)
+        queue.repeatMode = .off
+        queue.appendGenerated([track("radio")])
+        XCTAssertNil(queue.autoplayPlanRequest)
+        queue.clearAutoplay()
+        XCTAssertEqual(queue.upcoming.first?.section, .radio)
+    }
+
+    func testAutoplayWaitsForShortMusicQueues() {
+        var queue = PlayQueue(items: [track("a"), track("b"), track("c"), track("d")])
+        XCTAssertNil(queue.autoplayPlanRequest)
+        queue.skipForward()
+        XCTAssertEqual(queue.autoplayPlanRequest?.ref, "item:d")
+
+        let episode = CarItem(id: "episode:1", kind: "podcast_episode", title: "Episode", isPlayable: true)
+        queue.playNext([episode])
+        XCTAssertNil(queue.autoplayPlanRequest)
+        queue.skipForward()
+        XCTAssertNil(queue.autoplayPlanRequest)
+    }
+
     func testReplacingRadioKeepsRequestsContextAndTheCurrentOccurrence() {
         var queue = PlayQueue(items: [track("seed"), track("album")])
         let currentID = queue.currentOccurrence?.id
