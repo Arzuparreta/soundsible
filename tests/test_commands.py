@@ -318,6 +318,59 @@ def test_autoplay_default_command_shares_web_settings_and_is_account_scoped(clie
     assert invalidated == [user, user]
 
 
+def test_discovery_learning_commands_share_account_settings_and_reset(client, contract, monkeypatch):
+    from shared.identity.user_context import current_user_id
+    from shared.identity.users import create_user
+    from shared.main.listening import discovery_common, discovery_intelligence
+
+    user = _seed()
+    other = create_user("discovery-listener", password="listener-password")["id"]
+    headers = {"Authorization": f"Bearer {_token(user, ['library:read'])}"}
+    companion = {"Authorization": f"Bearer {_token(other, ['library:read'])}"}
+    download_only = {"Authorization": f"Bearer {_token(user, ['download:add'])}"}
+    reads = "/api/v1/session/discovery-settings"
+    ref = {"ref": "station:discover"}
+    toggle = "set_discovery_learning"
+    reset = "reset_discovery_profile"
+    invalidated = []
+    monkeypatch.setattr(discovery_common, "_invalidate_personalized_cache", lambda: invalidated.append(current_user_id()))
+
+    assert "discovery_settings" in client.get("/api/session", headers=headers).get_json()["capabilities"]
+    assert "discovery_settings" not in client.get("/api/session", headers=download_only).get_json()["capabilities"]
+    assert client.get(reads).status_code == 401
+    assert client.get(reads, headers=download_only).status_code == 403
+    assert _send(client, reset, ref).status_code == 401
+    assert _send(client, toggle, {**ref, "enabled": False}, **download_only).status_code == 403
+    assert _send(client, reset, ref, **download_only).status_code == 403
+    assert _send(client, toggle, {**ref, "enabled": 0}, **headers).status_code == 400
+    assert _send(client, reset, {**ref, "enabled": False}, **headers).status_code == 400
+    assert _send(client, reset, {"ref": "station:playback"}, **headers).status_code == 422
+    assert invalidated == []
+
+    for account in (user, other):
+        with user_context(account):
+            discovery_intelligence.emit_discovery_event("music_saved_to_library", {"artist": "Artist", "title": "Song"})
+            assert discovery_intelligence.user_db().get_discovery_signals()
+
+    response = _send(client, toggle, {**ref, "enabled": False}, **headers)
+    assert response.status_code == 200 and response.get_json()["status"] == "done"
+    response = client.get(reads, headers=headers)
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.get_json() == {"learning_enabled": False}
+    assert client.get("/api/discovery/settings", headers=headers).get_json()["learning_enabled"] is False
+    assert client.get(reads, headers=companion).get_json()["learning_enabled"] is True
+
+    key = uuid.uuid4().hex
+    response = _send(client, reset, ref, key, **headers)
+    assert response.status_code == 200 and response.get_json()["status"] == "done"
+    assert _send(client, reset, ref, key, **headers).headers["Idempotent-Replayed"] == "true"
+    for account, has_signals in ((user, False), (other, True)):
+        with user_context(account):
+            assert bool(discovery_intelligence.user_db().get_discovery_signals()) == has_signals
+    assert client.get(reads, headers=headers).get_json()["learning_enabled"] is False
+    assert invalidated == [user, user]
+
+
 def test_podcast_country_command_validates_target_country_and_scope(client, monkeypatch):
     from shared.main.podcasts import directory
 

@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. reorder_playlists: replace the collection playlist order on station:collection. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref. set_podcast_country: save the account’s podcast storefront on station:podcasts. cancel_download_job and retry_download_job: manage a station download job by Ref. set_autoplay_default: save the account’s Autoplay default on station:playback.
+/// The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. reorder_playlists: replace the collection playlist order on station:collection. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref. set_podcast_country: save the account’s podcast storefront on station:podcasts. cancel_download_job and retry_download_job: manage a station download job by Ref. set_autoplay_default: save the account’s Autoplay default on station:playback. set_discovery_learning and reset_discovery_profile: change whether recommendations learn from activity or clear the account's learned history on station:discover.
 public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
     case save
     case unsave
@@ -25,6 +25,8 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
     case cancelDownloadJob
     case retryDownloadJob
     case setAutoplayDefault
+    case setDiscoveryLearning
+    case resetDiscoveryProfile
     /// A value a newer engine sent that this build does not know.
     case unknown(String)
 
@@ -50,6 +52,8 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
         case "cancel_download_job": self = .cancelDownloadJob
         case "retry_download_job": self = .retryDownloadJob
         case "set_autoplay_default": self = .setAutoplayDefault
+        case "set_discovery_learning": self = .setDiscoveryLearning
+        case "reset_discovery_profile": self = .resetDiscoveryProfile
         default: self = .unknown(rawValue)
         }
     }
@@ -76,6 +80,8 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
         case .cancelDownloadJob: "cancel_download_job"
         case .retryDownloadJob: "retry_download_job"
         case .setAutoplayDefault: "set_autoplay_default"
+        case .setDiscoveryLearning: "set_discovery_learning"
+        case .resetDiscoveryProfile: "reset_discovery_profile"
         case let .unknown(value): value
         }
     }
@@ -140,7 +146,7 @@ public struct CommandRequest: Codable, Equatable, Sendable {
     public var limit: Int?
     /// set_podcast_country: the supported podcast storefront to save.
     public var country: String?
-    /// Required for set_autoplay_default. The default for fresh playback.
+    /// Required for set_autoplay_default and set_discovery_learning. Enables the account preference.
     public var enabled: Bool?
     /// Required for reorder_playlists. Exact ordered playlist names from Sync.
     public var expectedOrder: [String]?

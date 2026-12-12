@@ -128,10 +128,10 @@ struct ContentPageScreen: View {
         guard model.capabilities.contains(.discoveryPages),
               case let .paired(station) = model.phase else { return nil }
         if showsDiscover {
-            return .init(surface: .discover, owner: model.cacheOwner(for: station))
+            return .init(surface: .discover, owner: model.cacheOwner(for: station), revision: model.discoveryRevision)
         }
         if destination == .home {
-            return .init(surface: .newReleases, owner: model.cacheOwner(for: station))
+            return .init(surface: .newReleases, owner: model.cacheOwner(for: station), revision: model.discoveryRevision)
         }
         return nil
     }

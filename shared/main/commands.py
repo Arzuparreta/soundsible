@@ -9,6 +9,7 @@
 | download | catalog_album | `catalog_acquisition.download_album` |
 | download | episode | `download_pump.enqueue`, described from its feed |
 | subscribe, unsubscribe | show | `podcast_subscriptions` |
+| set_discovery_learning, reset_discovery_profile | station:discover | `discovery_intelligence` |
 | set_autoplay_default | station:playback | `discovery_intelligence` |
 | set_podcast_country | station:podcasts | `discovery_intelligence` |
 | add_to_playlist | item, catalog_track | `playlists` |
@@ -365,6 +366,24 @@ def _set_autoplay_default(ref: Ref, args: commands.Args) -> dict:
     return result("done")
 
 
+def _set_discovery_learning(ref: Ref, args: commands.Args) -> dict:
+    from shared.main.listening.discovery_intelligence import save_discovery_settings
+
+    if ref.id != "discover":
+        raise CommandError("Use station:discover to save learning settings", 422, "command_not_applicable")
+    save_discovery_settings({"learning_enabled": args["enabled"]})
+    return result("done")
+
+
+def _reset_discovery_profile(ref: Ref, args: commands.Args) -> dict:
+    from shared.main.listening.discovery_intelligence import reset_discovery_profile
+
+    if ref.id != "discover":
+        raise CommandError("Use station:discover to reset recommendation learning", 422, "command_not_applicable")
+    reset_discovery_profile()
+    return result("done")
+
+
 # --- Podcasts --------------------------------------------------------------------------
 
 
@@ -514,6 +533,8 @@ def register(plan: PlanBuilder) -> None:
     commands.register("download", "catalog_album", _download_album)
     commands.register("download", "episode", _download_episode)
     commands.register("set_autoplay_default", "station", _set_autoplay_default)
+    commands.register("set_discovery_learning", "station", _set_discovery_learning)
+    commands.register("reset_discovery_profile", "station", _reset_discovery_profile)
     commands.register("set_podcast_country", "station", _set_podcast_country)
     commands.register("subscribe", "show", _subscribe)
     commands.register("unsubscribe", "show", _unsubscribe)

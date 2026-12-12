@@ -206,6 +206,31 @@ public actor SoundsibleClient {
         }
     }
 
+    public func discoverySettings(using station: ServerConnection) async throws -> DiscoverySettingsResponse {
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        let (data, _) = try await perform("GET", "/api/v1/session/discovery-settings", body: nil, using: station)
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        return try decode(DiscoverySettingsResponse.self, from: data)
+    }
+
+    public func updateDiscoveryLearning(
+        _ enabled: Bool?, idempotencyKey: UUID, using station: ServerConnection
+    ) async throws {
+        let verb: CommandVerb = enabled == nil ? .resetDiscoveryProfile : .setDiscoveryLearning
+        let ref: Ref = "station:discover"
+        let result = try await sendCommand(
+            verb, CommandRequest(ref: ref, enabled: enabled), idempotencyKey: idempotencyKey, using: station
+        )
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        guard result.verb == verb, result.ref == ref,
+              result.status == .done || result.status == .unchanged else {
+            throw SoundsibleError.transport("The station did not update recommendation learning.")
+        }
+    }
+
     public func sendCommand(
         _ verb: CommandVerb,
         _ body: CommandRequest,

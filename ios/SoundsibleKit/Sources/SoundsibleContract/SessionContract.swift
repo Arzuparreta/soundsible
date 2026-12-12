@@ -12,6 +12,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
     case search
     case discover
     case discoveryPages
+    case discoverySettings
     case radio
     case autoplay
     case autoplaySettings
@@ -36,6 +37,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case "search": self = .search
         case "discover": self = .discover
         case "discovery_pages": self = .discoveryPages
+        case "discovery_settings": self = .discoverySettings
         case "radio": self = .radio
         case "autoplay": self = .autoplay
         case "autoplay_settings": self = .autoplaySettings
@@ -61,6 +63,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case .search: "search"
         case .discover: "discover"
         case .discoveryPages: "discovery_pages"
+        case .discoverySettings: "discovery_settings"
         case .radio: "radio"
         case .autoplay: "autoplay"
         case .autoplaySettings: "autoplay_settings"
@@ -213,6 +216,19 @@ public struct SessionResponse: Codable, Equatable, Sendable {
         case account
         case products
         case capabilities
+    }
+}
+
+public struct DiscoverySettingsResponse: Codable, Equatable, Sendable {
+    /// Whether recommendations learn from this account's listening activity.
+    public var learningEnabled: Bool
+
+    public init(learningEnabled: Bool) {
+        self.learningEnabled = learningEnabled
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case learningEnabled = "learning_enabled"
     }
 }
 

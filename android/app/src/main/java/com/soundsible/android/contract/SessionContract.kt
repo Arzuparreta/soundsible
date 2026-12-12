@@ -75,6 +75,16 @@ internal data class SessionResponse(
     }
 }
 
+internal data class DiscoverySettingsResponse(
+    val learningEnabled: Boolean,
+) {
+    companion object {
+        fun decode(json: JSONObject): DiscoverySettingsResponse = DiscoverySettingsResponse(
+            learningEnabled = json.get("learning_enabled") as Boolean,
+        )
+    }
+}
+
 internal data class MediaKeyResponse(
     val key: String,
 ) {

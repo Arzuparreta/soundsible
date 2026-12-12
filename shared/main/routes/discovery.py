@@ -17,7 +17,7 @@ import requests
 from flask import Response, jsonify, request
 
 from shared.main.podcasts.regions import valid_podcast_country
-from shared.identity.hardening import rate_limit
+from shared.identity.hardening import rate_limit, require_library_read
 from shared.providers import deezer
 from shared.main.listening.discovery_feedback import record_feedback, undo_feedback
 from shared.main.listening.discovery_intelligence import (
@@ -68,6 +68,15 @@ def discovery_settings_get():
     return jsonify(load_discovery_settings())
 
 
+@discovery_bp.route("/api/v1/session/discovery-settings", methods=["GET"])
+@rate_limit("discovery_settings_get", limit=60, window_sec=60)
+@require_library_read
+def session_discovery_settings():
+    response = jsonify(learning_enabled=load_discovery_settings()["learning_enabled"])
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @discovery_bp.route("/api/discovery/settings", methods=["PATCH"])
 @rate_limit("discovery_settings_patch", limit=30, window_sec=60)
 def discovery_settings_patch():
@@ -89,7 +98,6 @@ def discovery_settings_patch():
 @rate_limit("discovery_profile_reset", limit=6, window_sec=60)
 def discovery_profile_reset():
     reset_discovery_profile()
-    _invalidate_personalized_cache()
     return jsonify({"status": "reset"})
 
 
