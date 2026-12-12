@@ -2,8 +2,8 @@
 
 from flask import Blueprint, jsonify
 
-from shared.acquisition.station_downloads import queue_snapshot
 from shared.commands import CommandError
+from shared.commands.station_downloads import queue_snapshot
 from shared.identity.hardening import SCOPE_DOWNLOAD_ADD, rate_limit, request_has_scopes, require_library_read
 
 downloads_v1_bp = Blueprint("downloads_v1", __name__)
