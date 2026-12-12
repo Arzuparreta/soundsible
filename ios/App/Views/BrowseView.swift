@@ -335,8 +335,9 @@ struct BrowseView: View {
                     if case SoundsibleError.http(status: 409, message: _) = error {
                         playlistOrderDraft = nil
                     }
-                }
-            ) { playlistOrderDraft = nil }
+                },
+                completion: { playlistOrderDraft = nil }
+            )
         }
     }
 
@@ -390,8 +391,8 @@ struct BrowseView: View {
         Task {
             await collectionControls.perform(
                 .updatePlaylist, CommandRequest(ref: draft.ref, expectedTrackIds: draft.expectedIDs, trackIds: ids),
-                on: model
-            ) { self.draft = nil }
+                on: model, completion: { self.draft = nil }
+            )
         }
     }
 
@@ -412,10 +413,9 @@ struct BrowseView: View {
                 ) {
                     Task {
                         await collectionControls.perform(
-                            .deletePlaylist, CommandRequest(ref: playlist.ref, expectedTrackIds: ids), on: model
-                        ) {
-                            if dismissOnDelete { dismiss() }
-                        }
+                            .deletePlaylist, CommandRequest(ref: playlist.ref, expectedTrackIds: ids), on: model,
+                            completion: { if dismissOnDelete { dismiss() } }
+                        )
                     }
                 }
             } label: {
