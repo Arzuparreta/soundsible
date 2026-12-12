@@ -26,7 +26,7 @@ from shared.refs import Ref
 logger = logging.getLogger(__name__)
 
 # Invalidate persisted cursors when the Sync document gains a projection.
-_SYNC_PROJECTION_REVISION = 2
+_SYNC_PROJECTION_REVISION = 3
 
 
 def annotation_revisions(artwork) -> tuple:
@@ -176,6 +176,7 @@ def document(lib, cursor_value: str) -> dict[str, Any]:
         "shows": _shows(payload["podcast_subscriptions"]),
         "saved_entities": _bookmarks(),
         "albums": payload["albums"],
+        "album_genres": payload["album_genres"],
         "artists": payload["artists"],
         "settings": payload["settings"],
     }

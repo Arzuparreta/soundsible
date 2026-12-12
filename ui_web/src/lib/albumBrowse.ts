@@ -14,12 +14,13 @@
 
 import type { CatalogAlbum } from '../types/music';
 
-/** The orderings the player offers, in the order it offers them. */
-export const ALBUM_SORTS = ['newest', 'alphabeticalByName', 'alphabeticalByArtist', 'byYear', 'frequent'] as const;
+import {
+  ALBUM_SORTS, DEFAULT_ALBUM_SORT, NO_ALBUM_FILTER, albumCollationFields,
+  type AlbumFilter, type AlbumSort,
+} from './albumBrowsePolicy.generated';
 
-export type AlbumSort = (typeof ALBUM_SORTS)[number];
-
-export const DEFAULT_ALBUM_SORT: AlbumSort = 'alphabeticalByName';
+export { ALBUM_SORTS, DEFAULT_ALBUM_SORT, NO_ALBUM_FILTER, matchesAlbum } from './albumBrowsePolicy.generated';
+export type { AlbumSort, AlbumFilter } from './albumBrowsePolicy.generated';
 
 /** A stored preference is only as good as the release that wrote it. */
 export function resolveAlbumSort(stored: string | null | undefined): AlbumSort {
@@ -27,15 +28,6 @@ export function resolveAlbumSort(stored: string | null | undefined): AlbumSort {
     ? (stored as AlbumSort)
     : DEFAULT_ALBUM_SORT;
 }
-
-/** What the grid is narrowed to. At most one axis: a genre *and* a year would
- * be a query builder, and this is a shelf. */
-export type AlbumFilter =
-  | { kind: 'none' }
-  | { kind: 'genre'; value: string }
-  | { kind: 'year'; value: number };
-
-export const NO_ALBUM_FILTER: AlbumFilter = { kind: 'none' };
 
 /** Serialize a filter for `localStorage`. */
 export function encodeAlbumFilter(filter: AlbumFilter): string {
@@ -75,15 +67,9 @@ export function albumBrowseQuery(sort: AlbumSort, filter: AlbumFilter) {
  * engine alone can order, and re-sorting those here would discard the answer.
  */
 export function collateAlbums(albums: CatalogAlbum[], sort: AlbumSort): CatalogAlbum[] {
-  if (sort === 'alphabeticalByName') {
-    return [...albums].sort(
-      (a, b) => a.title.localeCompare(b.title) || a.album_artist.localeCompare(b.album_artist),
-    );
-  }
-  if (sort === 'alphabeticalByArtist') {
-    return [...albums].sort(
-      (a, b) => a.album_artist.localeCompare(b.album_artist) || a.title.localeCompare(b.title),
-    );
-  }
-  return albums;
+  const [first, second] = albumCollationFields(sort);
+  if (!first || !second) return albums;
+  return [...albums].sort(
+    (a, b) => a[first].localeCompare(b[first]) || a[second].localeCompare(b[second]),
+  );
 }

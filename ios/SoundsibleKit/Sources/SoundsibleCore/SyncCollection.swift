@@ -219,6 +219,38 @@ public struct SyncCollection: Sendable {
         return CarItemsResponse(id: destination, title: title, items: items, status: "ok", playbackState: resume, total: items.count)
     }
 
+    public var hasAlbumBrowseMetadata: Bool { document.albumGenres != nil }
+
+    public var albumGenres: [String] { document.albumGenres ?? [] }
+
+    public var albumYears: [Int] {
+        Set((document.albums ?? []).compactMap { $0.albumBrowse?.year }).sorted(by: >)
+    }
+
+    public func libraryAlbums(
+        sort: AlbumBrowsePolicy.Sort, filter: AlbumBrowsePolicy.Filter, locale: Locale
+    ) -> [CarItem] {
+        AlbumBrowsePolicy.project(
+            document.albums ?? [],
+            sort: hasAlbumBrowseMetadata ? sort : Self.legacyAlbumSort(sort),
+            filter: hasAlbumBrowseMetadata ? filter : .none,
+            title: \.name, artist: { $0.subtitle ?? "" }, browse: \.albumBrowse, locale: locale
+        ).map(libraryFolder)
+    }
+
+    public static func cachedLibraryAlbums(
+        _ items: [CarItem], sort: AlbumBrowsePolicy.Sort, locale: Locale
+    ) -> [CarItem] {
+        AlbumBrowsePolicy.project(
+            items, sort: legacyAlbumSort(sort), filter: .none,
+            title: \.title, artist: \.subtitle, browse: { _ in nil }, locale: locale
+        )
+    }
+
+    public static func legacyAlbumSort(_ sort: AlbumBrowsePolicy.Sort) -> AlbumBrowsePolicy.Sort {
+        AlbumBrowsePolicy.legacySorts.contains(sort) ? sort : AlbumBrowsePolicy.defaultSort
+    }
+
     /// Songs shares Sync's newest-first item order with the web Library.
     /// The generic collection projection remains available to other surfaces.
     public func librarySongs(

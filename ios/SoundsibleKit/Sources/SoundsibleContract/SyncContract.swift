@@ -15,6 +15,8 @@ public struct CollectionSong: Codable, Equatable, Sendable {
     public var itemId: String?
     public var title: String
     public var artist: String
+    /// Station genre choices in catalog order. Absent on older stations.
+    public var albumGenres: [String]?
     public var artists: [String]?
     public var album: String?
     public var albumArtist: String?
@@ -71,13 +73,14 @@ public struct CollectionSong: Codable, Equatable, Sendable {
     /// Present (false) on an item held only by a playlist.
     public var inLibrary: Bool?
 
-    public init(ref: Ref? = nil, fileRef: Ref? = nil, id: String, itemId: String? = nil, title: String, artist: String, artists: [String]? = nil, album: String? = nil, albumArtist: String? = nil, year: Int? = nil, genre: String? = nil, trackNumber: Int? = nil, discNumber: Int? = nil, discTotal: Int? = nil, isCompilation: Bool? = nil, duration: Double? = nil, addedAt: String? = nil, fileHash: String? = nil, originalFilename: String? = nil, fileSize: Double? = nil, bitrate: Double? = nil, format: String? = nil, audioQuality: AudioQuality? = nil, isLocal: Bool? = nil, coverArtKey: String? = nil, coverSource: String? = nil, metadataModifiedByUser: Bool? = nil, musicbrainzId: String? = nil, isrc: String? = nil, youtubeId: String? = nil, mediaKind: String? = nil, podcastFeedId: String? = nil, podcastEpisodeGuid: String? = nil, podcastRssUrl: String? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, artworkScope: String? = nil, artworkRevision: String? = nil, artworkWidth: Double? = nil, artworkHeight: Double? = nil, canRemoveDownload: Bool? = nil, source: Source? = nil, cover: String? = nil, artwork: MediaPath? = nil, originKeys: [String]? = nil, unavailable: Bool? = nil, inLibrary: Bool? = nil) {
+    public init(ref: Ref? = nil, fileRef: Ref? = nil, id: String, itemId: String? = nil, title: String, artist: String, albumGenres: [String]? = nil, artists: [String]? = nil, album: String? = nil, albumArtist: String? = nil, year: Int? = nil, genre: String? = nil, trackNumber: Int? = nil, discNumber: Int? = nil, discTotal: Int? = nil, isCompilation: Bool? = nil, duration: Double? = nil, addedAt: String? = nil, fileHash: String? = nil, originalFilename: String? = nil, fileSize: Double? = nil, bitrate: Double? = nil, format: String? = nil, audioQuality: AudioQuality? = nil, isLocal: Bool? = nil, coverArtKey: String? = nil, coverSource: String? = nil, metadataModifiedByUser: Bool? = nil, musicbrainzId: String? = nil, isrc: String? = nil, youtubeId: String? = nil, mediaKind: String? = nil, podcastFeedId: String? = nil, podcastEpisodeGuid: String? = nil, podcastRssUrl: String? = nil, loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, artworkScope: String? = nil, artworkRevision: String? = nil, artworkWidth: Double? = nil, artworkHeight: Double? = nil, canRemoveDownload: Bool? = nil, source: Source? = nil, cover: String? = nil, artwork: MediaPath? = nil, originKeys: [String]? = nil, unavailable: Bool? = nil, inLibrary: Bool? = nil) {
         self.ref = ref
         self.fileRef = fileRef
         self.id = id
         self.itemId = itemId
         self.title = title
         self.artist = artist
+        self.albumGenres = albumGenres
         self.artists = artists
         self.album = album
         self.albumArtist = albumArtist
@@ -128,6 +131,7 @@ public struct CollectionSong: Codable, Equatable, Sendable {
         case itemId = "item_id"
         case title
         case artist
+        case albumGenres = "album_genres"
         case artists
         case album
         case albumArtist = "album_artist"
@@ -420,6 +424,35 @@ public struct Bookmark: Codable, Equatable, Sendable {
     }
 }
 
+/// Catalog album metadata and station order ranks for offline browsing.
+public struct SyncAlbumBrowse: Codable, Equatable, Sendable {
+    public var genre: String?
+    public var year: Int?
+    public var newest: Int
+    public var byGenre: Int
+    public var byYear: Int
+    /// Absent for albums without recorded plays.
+    public var frequent: Int?
+
+    public init(genre: String? = nil, year: Int? = nil, newest: Int, byGenre: Int, byYear: Int, frequent: Int? = nil) {
+        self.genre = genre
+        self.year = year
+        self.newest = newest
+        self.byGenre = byGenre
+        self.byYear = byYear
+        self.frequent = frequent
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case genre
+        case year
+        case newest
+        case byGenre = "by_genre"
+        case byYear = "by_year"
+        case frequent
+    }
+}
+
 /// A local music catalog album or performer.
 public struct SyncLibraryGroup: Codable, Equatable, Sendable {
     /// The library catalog's album or artist Ref.
@@ -427,13 +460,15 @@ public struct SyncLibraryGroup: Codable, Equatable, Sendable {
     public var name: String
     /// The album artist, when this group is an album.
     public var subtitle: String?
+    public var albumBrowse: SyncAlbumBrowse?
     /// IDs in files, in the catalog's detail and playback order.
     public var fileIds: [String]
 
-    public init(ref: Ref, name: String, subtitle: String? = nil, fileIds: [String]) {
+    public init(ref: Ref, name: String, subtitle: String? = nil, albumBrowse: SyncAlbumBrowse? = nil, fileIds: [String]) {
         self.ref = ref
         self.name = name
         self.subtitle = subtitle
+        self.albumBrowse = albumBrowse
         self.fileIds = fileIds
     }
 
@@ -441,6 +476,7 @@ public struct SyncLibraryGroup: Codable, Equatable, Sendable {
         case ref
         case name
         case subtitle
+        case albumBrowse = "album_browse"
         case fileIds = "file_ids"
     }
 }
@@ -466,12 +502,14 @@ public struct SyncDocument: Codable, Equatable, Sendable {
     public var savedEntities: [Bookmark]
     /// Local albums in catalog title order. Absent on older stations.
     public var albums: [SyncLibraryGroup]?
+    /// Station genre choices in catalog order. Absent on older stations.
+    public var albumGenres: [String]?
     /// Local artists with performance credits, in catalog name order. Absent on older stations.
     public var artists: [SyncLibraryGroup]?
     /// The library's settings (playlist order and covers, …), as the web keeps them.
     public var settings: [String: JSONValue]
 
-    public init(v: Int, cursor: String, revision: Int, libraryRevision: Int, items: [CollectionSong], files: [CollectionSong], saved: [SavedSong], playlists: [SyncPlaylist], shows: [FollowedShow], savedEntities: [Bookmark], albums: [SyncLibraryGroup]? = nil, artists: [SyncLibraryGroup]? = nil, settings: [String: JSONValue]) {
+    public init(v: Int, cursor: String, revision: Int, libraryRevision: Int, items: [CollectionSong], files: [CollectionSong], saved: [SavedSong], playlists: [SyncPlaylist], shows: [FollowedShow], savedEntities: [Bookmark], albums: [SyncLibraryGroup]? = nil, albumGenres: [String]? = nil, artists: [SyncLibraryGroup]? = nil, settings: [String: JSONValue]) {
         self.v = v
         self.cursor = cursor
         self.revision = revision
@@ -483,6 +521,7 @@ public struct SyncDocument: Codable, Equatable, Sendable {
         self.shows = shows
         self.savedEntities = savedEntities
         self.albums = albums
+        self.albumGenres = albumGenres
         self.artists = artists
         self.settings = settings
     }
@@ -499,6 +538,7 @@ public struct SyncDocument: Codable, Equatable, Sendable {
         case shows
         case savedEntities = "saved_entities"
         case albums
+        case albumGenres = "album_genres"
         case artists
         case settings
     }

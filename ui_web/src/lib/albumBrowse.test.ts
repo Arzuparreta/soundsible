@@ -6,6 +6,7 @@ import {
   collateAlbums,
   decodeAlbumFilter,
   encodeAlbumFilter,
+  matchesAlbum,
   resolveAlbumSort,
   NO_ALBUM_FILTER,
 } from './albumBrowse';
@@ -64,6 +65,14 @@ describe('album filter', () => {
     expect(decodeAlbumFilter('year:nineteen-ninety-four')).toEqual(NO_ALBUM_FILTER);
     expect(decodeAlbumFilter('genre:')).toEqual(NO_ALBUM_FILTER);
     expect(decodeAlbumFilter('something-else')).toEqual(NO_ALBUM_FILTER);
+  });
+
+  it('matches catalog genres with SQLite case folding and exact release years', () => {
+    expect(matchesAlbum({ kind: 'genre', value: ' rock ' }, 'ROCK')).toBe(true);
+    expect(matchesAlbum({ kind: 'genre', value: 'Électro' }, 'électro')).toBe(false);
+    expect(matchesAlbum({ kind: 'genre', value: 'Rock' }, undefined)).toBe(false);
+    expect(matchesAlbum({ kind: 'year', value: 1994 }, 'Rock', 1994)).toBe(true);
+    expect(matchesAlbum({ kind: 'year', value: 1994 }, 'Rock', null)).toBe(false);
   });
 
   it('sends at most one narrowing axis to the engine', () => {

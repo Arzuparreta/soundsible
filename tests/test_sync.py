@@ -186,3 +186,47 @@ def test_sync_projects_local_catalog_identities_and_order(client, account):
             detail = client.get(f"/api/library/{path}/{ident}").get_json()
             assert group["file_ids"] == detail["track_ids"]
             assert set(group["file_ids"]) <= {row["id"] for row in doc["files"]}
+
+
+def test_sync_album_browse_matches_station_queries_and_refreshes_after_a_play(client, account):
+    from dataclasses import replace
+
+    tracks = [
+        replace(_track("z", "First"), album="Zoo", artist="Alpha", year=1994, genre="ROCK", added_at="2024-01-01"),
+        replace(_track("a", "Second"), album="Alfa", artist="Zulu", year=1994, genre="Rock", added_at="2025-01-01"),
+        replace(_track("b", "Third"), album="Beta", artist="Beta", year=2000, genre="Jazz"),
+        replace(_track("c", "Fourth"), album="Gamma"),
+    ]
+    with user_context(account):
+        library = get_user_core(account).library
+        library.metadata.tracks = tracks
+        assert library._save_metadata()
+        assert library.db.record_track_play("a", 100)
+    before = client.get("/api/v1/sync").get_json()
+    with user_context(account):
+        assert library.db.record_track_play("z", 101)
+        assert library.db.record_track_play("z", 102)
+
+    refreshed = client.get(f"/api/v1/sync?cursor={before['cursor']}")
+    assert refreshed.status_code == 200
+    doc = refreshed.get_json()
+    assert doc["album_genres"] == [genre["name"] for genre in client.get("/api/library/genres").get_json()["genres"]]
+    albums = {album["name"]: album["album_browse"] for album in doc["albums"]}
+    assert albums["Zoo"]["genre"] == "ROCK"
+    assert albums["Alfa"]["year"] == 1994
+    assert "year" not in albums["Gamma"]
+    assert "frequent" not in albums["Beta"]
+
+    def ranked(key, include=lambda metadata: True):
+        matches = [(album["album_browse"][key], Ref.parse(album["ref"]).id)
+                   for album in doc["albums"] if key in album["album_browse"] and include(album["album_browse"])]
+        return [ident for _, ident in sorted(matches)]
+
+    def station(query):
+        return [album["id"] for album in client.get(f"/api/library/albums?{query}").get_json()["albums"]]
+
+    assert ranked("newest") == station("sort=newest")
+    assert ranked("frequent") == station("sort=frequent")
+    assert ranked("by_year", lambda album: "year" in album) == station("sort=byYear")
+    assert ranked("by_year", lambda album: album.get("year") == 1994) == station("sort=newest&year=1994")
+    assert ranked("by_genre", lambda album: album.get("genre", "").lower() == "rock") == station("sort=frequent&genre=rock")

@@ -279,16 +279,19 @@ class CatalogQueries:
         """Genres present in the library, with what carries each one."""
         with self._get_connection() as conn:
             conn.row_factory = sqlite3.Row
-            rows = conn.execute(f"""
-                SELECT TRIM(t.genre) AS name,
-                       COUNT(*) AS song_count,
-                       COUNT(DISTINCT t.album_id) AS album_count
-                FROM tracks t
-                WHERE t.genre IS NOT NULL AND TRIM(t.genre) != '' AND {MUSIC_ONLY}
-                GROUP BY TRIM(t.genre) COLLATE NOCASE
-                ORDER BY name COLLATE NOCASE
-            """).fetchall()
-            return [dict(row) for row in rows]
+            return [dict(row) for row in self._genre_rows(conn)]
+
+    @staticmethod
+    def _genre_rows(conn):
+        return conn.execute(f"""
+            SELECT TRIM(t.genre) AS name,
+                   COUNT(*) AS song_count,
+                   COUNT(DISTINCT t.album_id) AS album_count
+            FROM tracks t
+            WHERE t.genre IS NOT NULL AND TRIM(t.genre) != '' AND {MUSIC_ONLY}
+            GROUP BY TRIM(t.genre) COLLATE NOCASE
+            ORDER BY name COLLATE NOCASE
+        """)
 
     def get_years(self) -> List[Dict[str, Any]]:
         """Release years present in the catalog, newest first.
@@ -434,7 +437,36 @@ class CatalogQueries:
                 result.append(group)
             return result
 
-        return {"albums": groups("album", albums), "artists": groups("artist", artists)}
+        # Keep the station's SQL ordering, including its tie breakers, in the
+        # cached browse projection. An unplayed album has no frequent rank.
+        orders = self.ALBUM_ORDERINGS
+        browse = {}
+        for ident, genre, year, newest, by_genre, by_year, frequent in conn.execute(f"""
+            SELECT a.id, a.genre, a.year,
+                   ROW_NUMBER() OVER (ORDER BY {orders["newest"]}),
+                   ROW_NUMBER() OVER (ORDER BY {orders["byGenre"]}),
+                   ROW_NUMBER() OVER (ORDER BY {orders["byYear"]}),
+                   CASE WHEN SUM(s.play_count) > 0
+                        THEN ROW_NUMBER() OVER (ORDER BY {orders["frequent"]}) END
+            FROM albums a
+            JOIN tracks t ON t.album_id = a.id
+            LEFT JOIN track_user_state s ON s.track_id = t.id
+            GROUP BY a.id
+        """):
+            metadata = {"newest": newest, "by_genre": by_genre, "by_year": by_year}
+            for key, value in (("genre", genre), ("year", year), ("frequent", frequent)):
+                if value is not None:
+                    metadata[key] = value
+            browse[f"album:{ident}"] = metadata
+
+        album_groups = groups("album", albums)
+        for group in album_groups:
+            group["album_browse"] = browse[group["ref"]]
+        return {
+            "albums": album_groups,
+            "artists": groups("artist", artists),
+            "album_genres": [row[0] for row in self._genre_rows(conn)],
+        }
 
     @staticmethod
     def _artist_names_by_track(conn, track_ids: list[str]) -> Dict[str, List[str]]:

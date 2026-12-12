@@ -41,6 +41,11 @@
         "artist": {
           "type": "string"
         },
+        "album_genres": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Station genre choices in catalog order. Absent on older stations."
+        },
         "artists": {
           "type": [
             "array",
@@ -465,6 +470,20 @@
         }
       }
     },
+    "SyncAlbumBrowse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["newest", "by_genre", "by_year"],
+      "description": "Catalog album metadata and station order ranks for offline browsing.",
+      "properties": {
+        "genre": {"type": "string"},
+        "year": {"type": "integer"},
+        "newest": {"type": "integer"},
+        "by_genre": {"type": "integer"},
+        "by_year": {"type": "integer"},
+        "frequent": {"type": "integer", "description": "Absent for albums without recorded plays."}
+      }
+    },
     "SyncLibraryGroup": {
       "type": "object",
       "additionalProperties": false,
@@ -482,6 +501,7 @@
           "type": "string",
           "description": "The album artist, when this group is an album."
         },
+        "album_browse": {"$ref": "#/$defs/SyncAlbumBrowse"},
         "file_ids": {
           "type": "array",
           "items": {"type": "string"},
@@ -566,6 +586,11 @@
           "type": "array",
           "items": {"$ref": "#/$defs/SyncLibraryGroup"},
           "description": "Local albums in catalog title order. Absent on older stations."
+        },
+        "album_genres": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Station genre choices in catalog order. Absent on older stations."
         },
         "artists": {
           "type": "array",

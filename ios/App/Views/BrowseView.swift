@@ -16,6 +16,8 @@ struct BrowseView: View {
 
     @AppStorage("library:sort") private var songsSort = LibrarySongsPolicy.Sort.recent
     @AppStorage("library:filter") private var songsFilter = "all"
+    @AppStorage("library:albumSort") private var albumsSort = AlbumBrowsePolicy.defaultSort
+    @AppStorage("library:albumFilter") private var albumsFilter = ""
     @State private var cachedSongFavourites: [CarItem] = []
     @State private var filterText = ""
     @State private var cachedItems: [CarItem] = []
@@ -46,6 +48,18 @@ struct BrowseView: View {
     private var filter: BrowseCollectionFilter? { BrowseCollectionFilter(destination: itemID) }
 
     private var isSongs: Bool { itemID == "all-tracks" }
+    private var isAlbums: Bool { itemID == "albums" }
+    private var hasAlbumBrowseMetadata: Bool { model.collection?.hasAlbumBrowseMetadata == true }
+
+    private var activeAlbumFilter: AlbumBrowsePolicy.Filter {
+        hasAlbumBrowseMetadata ? AlbumBrowsePolicy.Filter(stored: albumsFilter) : .none
+    }
+
+    private var albumSortSelection: Binding<AlbumBrowsePolicy.Sort> {
+        Binding {
+            hasAlbumBrowseMetadata ? albumsSort : SyncCollection.legacyAlbumSort(albumsSort)
+        } set: { albumsSort = $0 }
+    }
 
     private var songsDownloadedOnly: Binding<Bool> {
         Binding {
@@ -56,6 +70,10 @@ struct BrowseView: View {
     }
 
     private var displayedItems: [CarItem] {
+        if isAlbums {
+            return model.collection?.libraryAlbums(sort: albumsSort, filter: activeAlbumFilter, locale: locale)
+                ?? SyncCollection.cachedLibraryAlbums(cachedItems, sort: albumsSort, locale: locale)
+        }
         guard isSongs else { return items }
         return model.collection?.librarySongs(sort: songsSort, filter: songsFilter, locale: locale)
             ?? SyncCollection.cachedLibrarySongs(
@@ -157,7 +175,20 @@ struct BrowseView: View {
                     }
                 }
                 if rows.isEmpty, !items.isEmpty, model.stationSession?.requiresUpdate != true {
-                    ContentUnavailableView(collectionText("library.noCollectionMatches"), systemImage: "magnifyingglass")
+                    ContentUnavailableView(
+                        collectionText(isAlbums && activeAlbumFilter != .none && filterText.isEmpty
+                            ? "library.emptyAlbumFilter" : "library.noCollectionMatches"),
+                        systemImage: "magnifyingglass"
+                    )
+                }
+                if isAlbums, let label = activeAlbumFilter.label {
+                    Button {
+                        albumsFilter = AlbumBrowsePolicy.Filter.none.stored
+                    } label: {
+                        Label(label, systemImage: "xmark.circle")
+                    }
+                    .accessibilityLabel(collectionText("library.albumFilterAll"))
+                    .accessibilityValue(label)
                 }
                 ForEach(rows) { row in
                     self.row(for: row.item, at: row.playbackIndex, playbackItems: playbackItems)
@@ -246,6 +277,8 @@ struct BrowseView: View {
             }
         } else if isSongs {
             songsBrowseMenu
+        } else if isAlbums {
+            albumsBrowseMenu
         } else if itemID == "podcasts" {
             NavigationLink {
                 BrowseView(itemID: "station-podcasts", title: String(localized: "Station downloads"))
@@ -298,6 +331,52 @@ struct BrowseView: View {
             Label(collectionText("library.sortTitle"), systemImage: "line.3.horizontal.decrease.circle")
                 .symbolVariant(songsDownloadedOnly.wrappedValue ? .fill : .none)
         }
+    }
+
+    private var albumsBrowseMenu: some View {
+        let genres = model.collection?.albumGenres ?? []
+        let years = model.collection?.albumYears ?? []
+        return Menu {
+            Picker(collectionText("library.albumSortTitle"), selection: albumSortSelection) {
+                ForEach(hasAlbumBrowseMetadata ? AlbumBrowsePolicy.Sort.allCases : AlbumBrowsePolicy.legacySorts,
+                        id: \.self) { sort in
+                    Text(collectionText("library.albumSort.\(sort.rawValue)")).tag(sort)
+                }
+            }
+            if hasAlbumBrowseMetadata {
+                Section(collectionText("library.albumFilterTitle")) {
+                    albumFilterButton(collectionText("library.albumFilterAll"), filter: .none)
+                    Menu(collectionText("library.albumFilterByGenre")) {
+                        ForEach(genres, id: \.self) { genre in
+                            albumFilterButton(genre, filter: .genre(genre))
+                        }
+                    }
+                    .disabled(genres.isEmpty)
+                    Menu(collectionText("library.albumFilterByYear")) {
+                        ForEach(years, id: \.self) { year in
+                            albumFilterButton(String(year), filter: .year(year))
+                        }
+                    }
+                    .disabled(years.isEmpty)
+                }
+            }
+        } label: {
+            Label(collectionText("library.albumSortTitle"), systemImage: "line.3.horizontal.decrease.circle")
+                .symbolVariant(activeAlbumFilter == .none ? .none : .fill)
+        }
+    }
+
+    private func albumFilterButton(_ title: String, filter: AlbumBrowsePolicy.Filter) -> some View {
+        Button {
+            albumsFilter = filter.stored
+        } label: {
+            if activeAlbumFilter == filter {
+                Label(title, systemImage: "checkmark")
+            } else {
+                Text(title)
+            }
+        }
+        .accessibilityAddTraits(activeAlbumFilter == filter ? .isSelected : [])
     }
 
     @ViewBuilder

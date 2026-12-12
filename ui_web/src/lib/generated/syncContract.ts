@@ -15,6 +15,8 @@ export interface CollectionSong {
   item_id?: string;
   title: string;
   artist: string;
+  /** Station genre choices in catalog order. Absent on older stations. */
+  album_genres?: string[];
   artists?: string[] | null;
   album?: string | null;
   album_artist?: string | null;
@@ -129,6 +131,17 @@ export interface Bookmark {
   added_at: string;
 }
 
+/** Catalog album metadata and station order ranks for offline browsing. */
+export interface SyncAlbumBrowse {
+  genre?: string;
+  year?: number;
+  newest: number;
+  by_genre: number;
+  by_year: number;
+  /** Absent for albums without recorded plays. */
+  frequent?: number;
+}
+
 /** A local music catalog album or performer. */
 export interface SyncLibraryGroup {
   /** The library catalog's album or artist Ref. */
@@ -136,6 +149,7 @@ export interface SyncLibraryGroup {
   name: string;
   /** The album artist, when this group is an album. */
   subtitle?: string;
+  album_browse?: SyncAlbumBrowse;
   /** IDs in files, in the catalog's detail and playback order. */
   file_ids: string[];
 }
@@ -161,6 +175,8 @@ export interface SyncDocument {
   saved_entities: Bookmark[];
   /** Local albums in catalog title order. Absent on older stations. */
   albums?: SyncLibraryGroup[];
+  /** Station genre choices in catalog order. Absent on older stations. */
+  album_genres?: string[];
   /** Local artists with performance credits, in catalog name order. Absent on older stations. */
   artists?: SyncLibraryGroup[];
   /** The library's settings (playlist order and covers, …), as the web keeps them. */

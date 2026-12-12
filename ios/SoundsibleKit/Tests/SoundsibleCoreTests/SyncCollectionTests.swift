@@ -93,6 +93,57 @@ final class SyncCollectionTests: XCTestCase {
         XCTAssertEqual(downloaded.map(\.id), ["file"])
     }
 
+    func testLibraryAlbumsUsesStationRanksAndFiltersFromSavedSnapshot() throws {
+        var document = try JSONDecoder().decode(SyncDocument.self, from: data())
+        document.albumGenres = ["Jazz", "Rock"]
+        document.albums = [
+            SyncLibraryGroup(ref: "album:z", name: "Zoo", subtitle: "Alpha",
+                             albumBrowse: SyncAlbumBrowse(genre: "ROCK", year: 1994, newest: 2, byGenre: 1, byYear: 3, frequent: 1),
+                             fileIds: []),
+            SyncLibraryGroup(ref: "album:a", name: "Ámbar", subtitle: "Zulu",
+                             albumBrowse: SyncAlbumBrowse(genre: "Rock", year: 1994, newest: 1, byGenre: 3, byYear: 2),
+                             fileIds: []),
+            SyncLibraryGroup(ref: "album:b", name: "Beta", subtitle: "Beta",
+                             albumBrowse: SyncAlbumBrowse(genre: "Jazz", newest: 3, byGenre: 2, byYear: 1),
+                             fileIds: []),
+        ]
+        let restored = try JSONDecoder().decode(SyncDocument.self, from: JSONEncoder().encode(document))
+        let collection = SyncCollection(restored)
+        let locale = Locale(identifier: "es")
+        func titles(_ sort: AlbumBrowsePolicy.Sort, _ filter: AlbumBrowsePolicy.Filter = .none) -> [String] {
+            collection.libraryAlbums(sort: sort, filter: filter, locale: locale).map(\.title)
+        }
+
+        XCTAssertEqual(titles(.alphabeticalByName), ["Ámbar", "Beta", "Zoo"])
+        XCTAssertEqual(titles(.alphabeticalByArtist), ["Zoo", "Beta", "Ámbar"])
+        XCTAssertEqual(titles(.newest), ["Ámbar", "Zoo", "Beta"])
+        XCTAssertEqual(titles(.byYear), ["Ámbar", "Zoo"])
+        XCTAssertEqual(titles(.frequent), ["Zoo"])
+        XCTAssertEqual(titles(.frequent, .genre("rock")), ["Zoo", "Ámbar"])
+        XCTAssertEqual(titles(.newest, .year(1994)), ["Ámbar", "Zoo"])
+        XCTAssertEqual(titles(.alphabeticalByName, .genre("rock")), ["Ámbar", "Zoo"])
+        XCTAssertEqual(titles(.newest, .year(2001)), [])
+        XCTAssertEqual(collection.albumGenres, ["Jazz", "Rock"])
+        XCTAssertEqual(collection.albumYears, [1994])
+        XCTAssertEqual(AlbumBrowsePolicy.Filter(stored: AlbumBrowsePolicy.Filter.genre("Rock").stored), .genre("Rock"))
+    }
+
+    func testLibraryAlbumsKeepsLegacySnapshotsBrowsable() throws {
+        var document = try JSONDecoder().decode(SyncDocument.self, from: data())
+        document.albums = [
+            SyncLibraryGroup(ref: "album:z", name: "Zoo", subtitle: "Alpha", fileIds: []),
+            SyncLibraryGroup(ref: "album:a", name: "Ámbar", subtitle: "Zulu", fileIds: []),
+        ]
+        let collection = SyncCollection(document)
+        let locale = Locale(identifier: "es")
+        XCTAssertFalse(collection.hasAlbumBrowseMetadata)
+        XCTAssertEqual(collection.libraryAlbums(sort: .frequent, filter: .year(1994), locale: locale).map(\.title),
+                       ["Ámbar", "Zoo"])
+        XCTAssertEqual(SyncCollection.cachedLibraryAlbums(collection.items(for: "albums").items,
+                                                          sort: .alphabeticalByArtist, locale: locale).map(\.title),
+                       ["Zoo", "Ámbar"])
+    }
+
     func testLibraryGroupsUseOrderedFilesAndKeepBookmarkScopeIndependent() throws {
         var document = try JSONDecoder().decode(SyncDocument.self, from: data())
         let oldCollection = SyncCollection(document)
