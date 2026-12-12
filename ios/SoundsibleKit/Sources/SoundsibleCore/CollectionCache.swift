@@ -2,6 +2,9 @@ import Foundation
 import SoundsibleContract
 
 public actor CollectionCache {
+    // Older clients could store a current station cursor after dropping fields
+    // unknown to their SyncDocument model.
+    private static let formatRevision = 1
     private let url: URL
     private let client: SoundsibleClient
     private var snapshot: SyncDocument?
@@ -12,6 +15,7 @@ public actor CollectionCache {
     private struct Stored: Codable {
         var owner: String
         var document: SyncDocument
+        var formatRevision: Int?
     }
 
     public init(directory: URL, client: SoundsibleClient) {
@@ -42,7 +46,8 @@ public actor CollectionCache {
                 snapshot = fetched
                 projection = SyncCollection(fetched)
                 try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                if let data = try? JSONEncoder().encode(Stored(owner: owner, document: fetched)) {
+                let stored = Stored(owner: owner, document: fetched, formatRevision: Self.formatRevision)
+                if let data = try? JSONEncoder().encode(stored) {
                     try? data.write(to: url, options: .atomic)
                 }
             }
@@ -68,7 +73,9 @@ public actor CollectionCache {
         guard let data = try? Data(contentsOf: url),
               let stored = try? JSONDecoder().decode(Stored.self, from: data), stored.owner == owner
         else { return }
-        snapshot = stored.document
-        projection = snapshot.map(SyncCollection.init)
+        if stored.formatRevision == Self.formatRevision {
+            snapshot = stored.document
+        }
+        projection = SyncCollection(stored.document)
     }
 }

@@ -353,6 +353,40 @@ final class SyncCollectionTests: XCTestCase {
                                                                    canWrite: true, keys: keys), [.open])
     }
 
+    func testLegacyCacheKeepsOfflineCollectionAndRefreshesWithSameStationCursor() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let legacy = try JSONDecoder().decode(SyncDocument.self, from: data())
+        struct LegacyCache: Encodable {
+            let owner: String
+            let document: SyncDocument
+        }
+        try JSONEncoder().encode(LegacyCache(owner: "pairing", document: legacy))
+            .write(to: directory.appendingPathComponent("collection.json"))
+
+        var current = legacy
+        current.albumGenres = ["Jazz"]
+        let transport = StubTransport([
+            .init(status: 200, body: try JSONEncoder().encode(current)),
+            .init(status: 304, body: Data()),
+        ])
+        let station = ServerConnection(baseURL: URL(string: "https://station.example")!, token: "session")
+        let client = SoundsibleClient(transport: transport, tokenStore: InMemoryTokenStore(connection: station))
+        let cache = CollectionCache(directory: directory, client: client)
+
+        let offline = await cache.cached(owner: "pairing")
+        XCTAssertEqual(offline?.items(for: "all-tracks").items, SyncCollection(legacy).items(for: "all-tracks").items)
+        let refreshed = try await cache.refresh(using: station, owner: "pairing")
+        XCTAssertEqual(refreshed.albumGenres, ["Jazz"])
+        XCTAssertNil(transport.requests.first?.url?.query())
+
+        let reopened = CollectionCache(directory: directory, client: client)
+        let unchanged = try await reopened.refresh(using: station, owner: "pairing")
+        XCTAssertEqual(unchanged.albumGenres, ["Jazz"])
+        XCTAssertEqual(transport.requests.last?.url?.query(), "cursor=\(legacy.cursor)")
+    }
+
     func testCacheKeepsItsSnapshotWhenTheStationReturns304OrFails() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
