@@ -87,6 +87,8 @@ nobody; adding one is an additive change.
 
 `discovery_pages` advertises the versioned Discover and New Releases Pages.
 `discover` also appears on stations that serve Discover through the v0 feed.
+`autoplay_settings` advertises the command for saving the caller's personal
+Autoplay default and requires `library:read`.
 
 ## The route catalog
 
@@ -317,6 +319,7 @@ GET /api/v1/sync?cursor=<cursor> (or If-None-Match: W/"<cursor>")
 | --- | --- |
 | `items` | every item the account holds, saves or keeps in a playlist, newest first, with its item Ref |
 | `files` | the library's files, in library order, with an item Ref and an exact `file_ref` |
+| `albums`, `artists` | optional catalog groups with their canonical Ref, display name and ordered file IDs into `files`; an empty list means the station supports the group and the account has no entries |
 | `saved` | the saved songs, their identity keys and the favourite mark |
 | `playlists` | `{ref, name, items}` in the account's order; `items` are item Refs. `item_ids` carries the full legacy membership when an import's ID exceeds the path budget. |
 | `shows` | the followed shows, each with its `show:` Ref |
@@ -364,6 +367,7 @@ Idempotency-Key: 6f1c0e3a-…
 | `download` | `item`, `catalog_track`, `catalog_album`, `episode` | queue the audio: a song, every song of an album the library lacks, an episode | `download:add` |
 | `subscribe`, `unsubscribe` | `show` | follow or stop following a show | `library:write` |
 | `set_podcast_country` | `station:podcasts` | save the account's directory market from `country` | `library:write` |
+| `set_autoplay_default` | `station:playback` | save the account's Autoplay default from boolean `enabled` | `library:read` |
 | `add_to_playlist` | `item`, `catalog_track` | append the song to the playlist in `playlist` (a `playlist` Ref) | `library:write` |
 | `create_playlist` | `station:collection` | create the playlist with `name` and return its Ref in `item` | `library:write` |
 | `update_playlist` | `playlist` | rename with `name`, reorder or remove occurrences with `track_ids`, or apply both in one edit | `library:write` |

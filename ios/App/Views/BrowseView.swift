@@ -104,7 +104,7 @@ struct BrowseView: View {
                     Button {
                         play(playbackItems, startingAt: first)
                     } label: {
-                        Label("Play", systemImage: "play.fill")
+                        Label(StationMessages.shell("common.play"), systemImage: "play.fill")
                     }
                 }
                 if rows.isEmpty, !items.isEmpty, model.stationSession?.requiresUpdate != true {
@@ -420,8 +420,8 @@ struct BrowseView: View {
 
     private func title(for item: CarItem) -> String {
         if item.id == "bookmarks" { return collectionText("savedEntities.title") }
-        if item.id == "albums" { return String(localized: "Albums") }
-        if item.id == "artists" { return String(localized: "Artists") }
+        if item.id == "albums" { return collectionText("library.albums") }
+        if item.id == "artists" { return collectionText("library.artists") }
         if item.id.hasPrefix("podcast:") {
             return String(localized: "\(item.title) · Station downloads")
         }

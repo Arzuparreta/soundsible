@@ -300,8 +300,10 @@ final class PlayerModel {
         return await artwork?.image(at: url)
     }
 
-    func artworkSeed(for path: String) async -> SRGBColor? {
-        guard let connection, let url = connection.resolve(path) else { return nil }
+    func artworkSeed(for path: MediaPath) async -> SRGBColor? {
+        guard let connection,
+              let url = MediaAccess.stationURL(for: path, baseURL: connection.baseURL)
+        else { return nil }
         return await artwork?.seed(at: url)
     }
 

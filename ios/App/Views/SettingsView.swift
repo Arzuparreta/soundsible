@@ -18,6 +18,7 @@ struct SettingsView: View {
 
         Form {
             AppearanceSettingsSection()
+            StationAutoplaySettingsSection()
 
             Section {
                 if case let .paired(connection) = model.phase {
