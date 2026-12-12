@@ -274,7 +274,7 @@ def trigger_downloader_sync():
 def get_downloader_config():
     api = _get_api()
     is_trusted = api["is_trusted_network"](request_client_address())
-    from shared.downloader.settings import read_settings
+    from shared.downloader.settings import downloader_preferences, read_settings
 
     env_vars = read_settings()
 
@@ -285,13 +285,7 @@ def get_downloader_config():
             return "****"
         return f"{s[:4]}...{s[-4:]}****"
 
-    auto_update = (env_vars.get("YTDLP_AUTO_UPDATE", "") or "false").strip().lower() in ("true", "1")
-    auto_update_curl_cffi = (env_vars.get("CURL_CFFI_AUTO_UPDATE", "") or "false").strip().lower() in ("true", "1")
-    config = {
-        "quality": env_vars.get("DEFAULT_QUALITY", "high"),
-        "auto_update_ytdlp": auto_update,
-        "auto_update_curl_cffi": auto_update_curl_cffi,
-    }
+    config = downloader_preferences(env_vars)
 
     # Storage paths and bucket credentials describe the machine, not a library.
     # A member reading them would learn where the server keeps its files — and
@@ -322,41 +316,25 @@ def get_downloader_config():
 @require_instance_admin()
 @rate_limit("downloader_config_update", limit=20, window_sec=60)
 def update_downloader_config():
-    import os
-    from shared.downloader.settings import write_settings
+    from shared.downloader.settings import PREFERENCE_KEYS, apply_settings
 
     data = request.json
     key_map = {
         "output_dir": "OUTPUT_DIR",
-        "quality": "DEFAULT_QUALITY",
         "r2_account_id": "R2_ACCOUNT_ID",
         "r2_access_key": "R2_ACCESS_KEY_ID",
         "r2_secret_key": "R2_SECRET_ACCESS_KEY",
         "r2_bucket": "R2_BUCKET_NAME",
-        "auto_update_ytdlp": "YTDLP_AUTO_UPDATE",
-        "auto_update_curl_cffi": "CURL_CFFI_AUTO_UPDATE",
+        **PREFERENCE_KEYS,
     }
+    values = {}
     for key, env_key in key_map.items():
         val = data.get(key)
-        if val is not None:
-            if isinstance(val, str) and val.endswith("****"):
-                continue
-            if key in {"auto_update_ytdlp", "auto_update_curl_cffi"}:
-                val = "true" if (val is True or (isinstance(val, str) and val.strip().lower() in ("true", "1"))) else "false"
-            write_settings({env_key: str(val)})
-            os.environ[env_key] = str(val)
-            # Note: Keep in-memory app config in sync so GET config and get_downloader() see the new path immediately
-            if key == "output_dir":
-                from shared.app_config import set_output_dir as set_app_output_dir
-                set_app_output_dir(val)
-                # Note: So desktop player finds path regardless of cwd write to config dir (same place player reads)
-                try:
-                    from shared.constants import DEFAULT_CONFIG_DIR
-                    cfg = Path(DEFAULT_CONFIG_DIR).expanduser()
-                    cfg.mkdir(parents=True, exist_ok=True)
-                    (cfg / "output_dir").write_text(str(val).strip())
-                except Exception:
-                    pass
-    from shared.acquisition import download_pump
-    download_pump.downloader_service = None
+        if val is None or (isinstance(val, str) and val.endswith("****")):
+            continue
+        if key in {"auto_update_ytdlp", "auto_update_curl_cffi"}:
+            val = "true" if (val is True or (isinstance(val, str) and val.strip().lower() in ("true", "1"))) else "false"
+        values[env_key] = str(val)
+    if values:
+        apply_settings(values)
     return jsonify({"status": "updated"})

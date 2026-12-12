@@ -153,7 +153,7 @@ def download_audio(
     """
     temp_filename = f"temp_{os.getpid()}_{time.time_ns()}_{uuid.uuid4().hex[:6]}"
     output_template = str(temp_dir / f"{temp_filename}.%(ext)s")
-    profile = QUALITY_PROFILES.get(quality, QUALITY_PROFILES[DEFAULT_QUALITY])
+    profile = QUALITY_PROFILES.get(quality) or QUALITY_PROFILES.get(DEFAULT_QUALITY) or QUALITY_PROFILES["high"]
     cookie_args = cookies.cli_args()
 
     deadline = process_deadline()

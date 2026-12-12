@@ -24,6 +24,7 @@ final class AppModel {
     private(set) var podcastDirectoryRevision = UUID()
     private(set) var podcastCountryRevision = UUID()
     private(set) var discoveryRevision = UUID()
+    private var downloaderPreferencesWrite: (owner: String, task: Task<DownloaderPreferences, Error>)?
     private var discoverySettingsWriteOwner: String?
     private var podcastCountryWriteOwner: String?
     private var podcastCountryChange: (owner: String, code: String)?
@@ -79,7 +80,44 @@ final class AppModel {
             .search, .podcasts, .downloads, .radio, .remote, .playlistEditing, .playlistDuplication, .playlistReordering,
             .discoveryPages, .podcastDirectory, .lyricsRead, .autoplay, .autoplaySettings, .downloadQueue,
             .discoverySettings, .playlistArtwork, .podcastCountrySettings, .trackMetadataEditing,
+            .downloaderPreferences,
         ]) ?? []
+    }
+
+    var downloaderPreferencesOwner: String? {
+        guard case let .compatible(session) = stationSession,
+              let account = session.account, capabilities.contains(.downloaderPreferences) else { return nil }
+        return "\(pairingGeneration):\(account.id)"
+    }
+
+    func readDownloaderPreferences(owner: String) async throws -> DownloaderPreferences {
+        if let write = downloaderPreferencesWrite, write.owner == owner {
+            // A reopened screen reads after any save from its previous visit.
+            _ = await write.task.result
+        }
+        let generation = pairingGeneration
+        guard downloaderPreferencesOwner == owner, case let .paired(station) = phase,
+              isCurrentPairing(station, generation: generation) else { throw CancellationError() }
+        let preferences = try await client.downloaderPreferences(using: station)
+        guard downloaderPreferencesOwner == owner,
+              isCurrentPairing(station, generation: generation) else { throw CancellationError() }
+        return preferences
+    }
+
+    func saveDownloaderPreferences(
+        _ update: DownloaderPreferencesUpdate, owner: String
+    ) async throws -> DownloaderPreferences {
+        let generation = pairingGeneration
+        guard downloaderPreferencesOwner == owner, case let .paired(station) = phase,
+              isCurrentPairing(station, generation: generation),
+              downloaderPreferencesWrite?.owner != owner else { throw CancellationError() }
+        let task = Task { try await client.updateDownloaderPreferences(update, using: station) }
+        downloaderPreferencesWrite = (owner, task)
+        defer { if downloaderPreferencesWrite?.owner == owner { downloaderPreferencesWrite = nil } }
+        let preferences = try await task.value
+        guard downloaderPreferencesOwner == owner,
+              isCurrentPairing(station, generation: generation) else { throw CancellationError() }
+        return preferences
     }
 
     var lyricsAccountID: String? {

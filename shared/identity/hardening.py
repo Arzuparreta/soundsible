@@ -23,23 +23,24 @@ logger = logging.getLogger(__name__)
 SCOPE_LIBRARY_READ = "library:read"
 SCOPE_PLAYBACK_CONTROL = "playback:control"
 SCOPE_DOWNLOAD_ADD = "download:add"
-SCOPE_DOWNLOADER_CONFIG = "download:configure"
 SCOPE_LIBRARY_WRITE = "library:write"
 SCOPE_ADMIN_CONFIG = "admin:config"
 SCOPE_ADMIN_DANGEROUS = "admin:dangerous"
 # Machine-level settings: music folder, storage backend, downloader tuning,
 # accounts. `admin:config` stays what a member needs for their own preferences.
 SCOPE_ADMIN_INSTANCE = "admin:instance"
+SCOPE_DOWNLOADER_CONFIG = "download:configure"
+DOWNLOADER_CONFIG_SCOPES = (SCOPE_ADMIN_INSTANCE, SCOPE_DOWNLOADER_CONFIG)
 
 ALL_SCOPES = {
     SCOPE_LIBRARY_READ,
     SCOPE_PLAYBACK_CONTROL,
     SCOPE_DOWNLOAD_ADD,
-    SCOPE_DOWNLOADER_CONFIG,
     SCOPE_LIBRARY_WRITE,
     SCOPE_ADMIN_CONFIG,
     SCOPE_ADMIN_DANGEROUS,
     SCOPE_ADMIN_INSTANCE,
+    SCOPE_DOWNLOADER_CONFIG,
 }
 
 LEGACY_AGENT_SCOPES = {
@@ -223,11 +224,15 @@ def get_request_auth_context(*, allow_trusted_network: bool = False) -> Optional
         if context and context.get("user_id"):
             account = _db().get_user_row(context["user_id"])
             if account and account.get("disabled_at"):
-                # Disabling an account also blocks long-lived device tokens.
+                # Disabled accounts cannot use existing credentials.
                 context = None
-            elif not account or account.get("role") != "admin":
-                # A demoted admin's phone can keep playing its own library.
-                context["scopes"].discard(SCOPE_DOWNLOADER_CONFIG)
+            elif SCOPE_DOWNLOADER_CONFIG in context["scopes"]:
+                from shared.identity.users import ROLE_ADMIN
+
+                # Pairing grants this scope to admins. A later role change
+                # withdraws the privilege from any still-paired device.
+                if not account or account.get("role") != ROLE_ADMIN:
+                    context["scopes"].discard(SCOPE_DOWNLOADER_CONFIG)
         g._soundsible_credential_context = context
     if context is None and allow_trusted_network:
         return _trusted_network_context()

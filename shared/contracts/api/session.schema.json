@@ -8,6 +8,7 @@
         "remote",
         "downloads",
         "download_queue",
+        "downloader_preferences",
         "offline",
         "search",
         "discover",

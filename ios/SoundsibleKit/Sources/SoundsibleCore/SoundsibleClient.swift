@@ -173,6 +173,28 @@ public actor SoundsibleClient {
         return try decode(DownloadQueueResponse.self, from: data)
     }
 
+    public func downloaderPreferences(using station: ServerConnection) async throws -> DownloaderPreferences {
+        try await requestDownloaderPreferences("GET", update: nil, using: station)
+    }
+
+    public func updateDownloaderPreferences(
+        _ update: DownloaderPreferencesUpdate, using station: ServerConnection
+    ) async throws -> DownloaderPreferences {
+        try await requestDownloaderPreferences("POST", update: update, using: station)
+    }
+
+    private func requestDownloaderPreferences(
+        _ method: String, update: DownloaderPreferencesUpdate?, using station: ServerConnection
+    ) async throws -> DownloaderPreferences {
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        let body = try update.map { try encoder.encode($0) }
+        let (data, _) = try await perform(method, "/api/v1/downloads/preferences", body: body, using: station)
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        return try decode(DownloaderPreferences.self, from: data)
+    }
+
     public func lyrics(ref: String, using station: ServerConnection? = nil) async throws -> LyricsDocument {
         guard let encoded = ref.addingPercentEncoding(withAllowedCharacters: .soundsibleRefSegment) else {
             throw SoundsibleError.transport("Could not encode the content reference.")

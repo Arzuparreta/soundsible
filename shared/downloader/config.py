@@ -7,7 +7,10 @@ from pathlib import Path
 DEFAULT_OUTPUT_DIR = Path(os.getenv("OUTPUT_DIR", str(Path.home() / "Music" / "Soundsible")))
 
 # A bitrate of 0 keeps the stream's own codec and quality.
+DOWNLOAD_QUALITIES = ("low", "normal", "high")
 QUALITY_PROFILES = {
+    "low": {"bitrate": 128, "format": "mp3"},
+    "normal": {"bitrate": 192, "format": "mp3"},
     "standard": {"bitrate": 128, "format": "mp3"},
     "high": {"bitrate": 320, "format": "mp3"},
     "ultra": {"bitrate": 0, "format": "best"},

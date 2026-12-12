@@ -8,6 +8,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
     case remote
     case downloads
     case downloadQueue
+    case downloaderPreferences
     case offline
     case search
     case discover
@@ -37,6 +38,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case "remote": self = .remote
         case "downloads": self = .downloads
         case "download_queue": self = .downloadQueue
+        case "downloader_preferences": self = .downloaderPreferences
         case "offline": self = .offline
         case "search": self = .search
         case "discover": self = .discover
@@ -67,6 +69,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case .remote: "remote"
         case .downloads: "downloads"
         case .downloadQueue: "download_queue"
+        case .downloaderPreferences: "downloader_preferences"
         case .offline: "offline"
         case .search: "search"
         case .discover: "discover"

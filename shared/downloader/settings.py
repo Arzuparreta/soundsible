@@ -12,7 +12,9 @@ where it was.
 from __future__ import annotations
 
 import logging
+import os
 import shutil
+import tempfile
 import threading
 from pathlib import Path
 from typing import Dict, Mapping, Optional
@@ -24,7 +26,13 @@ logger = logging.getLogger(__name__)
 FILE_NAME = "downloader.env"
 _LEGACY_PATH = Path(__file__).resolve().parents[2] / "odst_tool" / ".env"
 
-_lock = threading.Lock()
+PREFERENCE_KEYS = {
+    "quality": "DEFAULT_QUALITY",
+    "auto_update_ytdlp": "YTDLP_AUTO_UPDATE",
+    "auto_update_curl_cffi": "CURL_CFFI_AUTO_UPDATE",
+}
+
+_lock = threading.RLock()
 _cache: Dict[Path, Dict[str, str]] = {}
 
 
@@ -69,9 +77,18 @@ def write_settings(values: Mapping[str, str]) -> None:
     with _lock:
         _adopt_legacy(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.touch(exist_ok=True)
-        for key, value in values.items():
-            set_key(str(path), key, str(value))
+        # Stage a complete update. dotenv replaces the file for each key,
+        # so a failure halfway through must leave the live configuration intact.
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as file:
+            staged = Path(file.name)
+        try:
+            if path.exists():
+                shutil.copy2(path, staged)
+            for key, value in values.items():
+                set_key(str(staged), key, str(value))
+            staged.replace(path)
+        finally:
+            staged.unlink(missing_ok=True)
         _cache.pop(path, None)
 
 
@@ -82,7 +99,45 @@ def export_to_environ() -> None:
     credentials) sees the saved settings this way, as it did when the old
     file was loaded with `load_dotenv`.
     """
-    import os
-
     for key, value in read_settings().items():
         os.environ.setdefault(key, value)
+
+
+
+def downloader_preferences(values: Mapping[str, str]) -> dict[str, str | bool]:
+    from shared.downloader.config import DOWNLOAD_QUALITIES
+    from shared.runtime_updates import enabled_runtime_packages
+
+    quality = values.get("DEFAULT_QUALITY", "high")
+    if quality == "standard":
+        quality = "low"
+    _, updates = enabled_runtime_packages(values)
+    return {
+        "quality": quality if quality in DOWNLOAD_QUALITIES else "high",
+        "auto_update_ytdlp": updates["YTDLP_AUTO_UPDATE"],
+        "auto_update_curl_cffi": updates["CURL_CFFI_AUTO_UPDATE"],
+    }
+
+
+def apply_settings(values: Mapping[str, str]) -> dict[str, str | bool]:
+    """Persist changes, then refresh the runtime configuration used by new jobs."""
+    from shared.acquisition import download_pump
+
+    with _lock:
+        write_settings(values)
+        os.environ.update(values)
+        if "OUTPUT_DIR" in values:
+            from shared.app_config import set_output_dir
+            from shared.constants import DEFAULT_CONFIG_DIR
+
+            output_dir = values["OUTPUT_DIR"]
+            set_output_dir(output_dir)
+            # The desktop player reads this path independently of its cwd.
+            try:
+                cfg = Path(DEFAULT_CONFIG_DIR).expanduser()
+                cfg.mkdir(parents=True, exist_ok=True)
+                (cfg / "output_dir").write_text(output_dir.strip())
+            except OSError:
+                logger.warning("Could not save the desktop downloader output directory", exc_info=True)
+        download_pump.downloader_service = None
+        return downloader_preferences(read_settings())

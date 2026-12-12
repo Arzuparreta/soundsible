@@ -1,0 +1,28 @@
+{
+  "title": "Station downloader preferences",
+  "$defs": {
+    "DownloadQuality": {
+      "enum": ["low", "normal", "high"]
+    },
+    "DownloaderPreferences": {
+      "type": "object",
+      "required": ["quality", "auto_update_ytdlp", "auto_update_curl_cffi"],
+      "properties": {
+        "quality": {"$ref": "#/$defs/DownloadQuality"},
+        "auto_update_ytdlp": {"type": "boolean"},
+        "auto_update_curl_cffi": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "DownloaderPreferencesUpdate": {
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "quality": {"$ref": "#/$defs/DownloadQuality"},
+        "auto_update_ytdlp": {"type": "boolean"},
+        "auto_update_curl_cffi": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -14,14 +14,14 @@ from typing import Iterable
 
 from shared import components
 from shared.identity.hardening import (
+    DOWNLOADER_CONFIG_SCOPES,
     SCOPE_DOWNLOAD_ADD,
     SCOPE_LIBRARY_READ,
     SCOPE_LIBRARY_WRITE,
     SCOPE_PLAYBACK_CONTROL,
 )
 
-#: The scope a capability needs. Anything not listed needs `library:read`:
-#: every feature reads the account's music.
+#: The scope each music and playback capability needs by default.
 REQUIRED_SCOPE = {
     "remote": SCOPE_PLAYBACK_CONTROL,
     "downloads": SCOPE_DOWNLOAD_ADD,
@@ -43,4 +43,10 @@ def offered() -> list[str]:
 
 def allowed(names: Iterable[str], scopes: set[str]) -> list[str]:
     """``names`` restricted to what ``scopes`` permit."""
-    return [name for name in names if REQUIRED_SCOPE.get(name, SCOPE_LIBRARY_READ) in scopes]
+    return [
+        name for name in names
+        if scopes.intersection(
+            DOWNLOADER_CONFIG_SCOPES if name == "downloader_preferences"
+            else (REQUIRED_SCOPE.get(name, SCOPE_LIBRARY_READ),)
+        )
+    ]

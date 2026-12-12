@@ -33,6 +33,7 @@ TARGETS = {
     "commands": ("typescript", "swift"),
     "dj": ("typescript", "swift"),
     "download_queue": ("swift",),
+    "downloader_preferences": ("swift",),
     "events": ("typescript", "swift"),
     "lyrics": ("typescript", "swift"),
     "track_metadata": ("typescript", "swift"),
