@@ -3771,6 +3771,35 @@
         }
       }
     },
+    "main.podcastShow.downloadedOnStation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloaded to station"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargados en la estación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téléchargés sur la station"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已下载到站点"
+          }
+        }
+      }
+    },
     "main.podcastShow.empty": {
       "extractionState": "manual",
       "localizations": {
@@ -3796,6 +3825,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有剧集。"
+          }
+        }
+      }
+    },
+    "main.podcastShow.episodeFilters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Episode filters"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtros de episodios"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtres des épisodes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单集筛选"
           }
         }
       }

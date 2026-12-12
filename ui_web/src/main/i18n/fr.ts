@@ -638,6 +638,8 @@ export const fr: MainDict = {
     ariaBack: 'Retour',
     unsubscribe: 'Se désabonner',
     downloadedOnly: 'Téléchargés uniquement',
+    downloadedOnStation: 'Téléchargés sur la station',
+    episodeFilters: 'Filtres des épisodes',
     empty: 'Aucun épisode.',
     loadMore: 'Charger plus d’épisodes',
     refresh: 'Actualiser les épisodes',

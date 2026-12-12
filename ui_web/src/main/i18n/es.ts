@@ -639,6 +639,8 @@ export const es: MainDict = {
     ariaBack: 'Volver',
     unsubscribe: 'Dejar de seguir',
     downloadedOnly: 'Solo descargados',
+    downloadedOnStation: 'Descargados en la estación',
+    episodeFilters: 'Filtros de episodios',
     empty: 'Sin episodios.',
     loadMore: 'Cargar más episodios',
     refresh: 'Actualizar episodios',

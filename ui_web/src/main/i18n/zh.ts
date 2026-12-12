@@ -638,6 +638,8 @@ export const zh: MainDict = {
     ariaBack: '返回',
     unsubscribe: '取消关注',
     downloadedOnly: '仅已下载',
+    downloadedOnStation: '已下载到站点',
+    episodeFilters: '单集筛选',
     empty: '没有剧集。',
     loadMore: '加载更多剧集',
     refresh: '刷新剧集',

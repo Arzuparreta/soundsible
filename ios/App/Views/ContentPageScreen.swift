@@ -84,9 +84,9 @@ struct ContentPageScreen: View {
             if page?.kind == .show {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Toggle("Downloaded to station", isOn: $stationDownloadsOnly)
+                        Toggle(StationMessages.main("podcastShow.downloadedOnStation"), isOn: $stationDownloadsOnly)
                     } label: {
-                        Label("Episode filters", systemImage: stationDownloadsOnly
+                        Label(StationMessages.main("podcastShow.episodeFilters"), systemImage: stationDownloadsOnly
                               ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                     }
                 }

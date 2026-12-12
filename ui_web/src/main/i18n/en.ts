@@ -638,6 +638,8 @@ export const en = {
     ariaBack: 'Back',
     unsubscribe: 'Unfollow',
     downloadedOnly: 'Downloaded only',
+    downloadedOnStation: 'Downloaded to station',
+    episodeFilters: 'Episode filters',
     empty: 'No episodes.',
     loadMore: 'Load more episodes',
     refresh: 'Refresh episodes',
