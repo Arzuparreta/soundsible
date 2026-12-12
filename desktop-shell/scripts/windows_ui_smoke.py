@@ -415,6 +415,11 @@ def run_smoke(
         shutil.rmtree(config_path, ignore_errors=True)
     music_path.mkdir(parents=True, exist_ok=True)
     artifact_path.mkdir(parents=True, exist_ok=True)
+    browser_log = runner_temp / "soundsible-webview-smoke.log"
+    browser_log.unlink(missing_ok=True)
+    environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] += (
+        f' --enable-logging --log-file="{browser_log}"'
+    )
 
     with wave.open(str(music_path / "silencio.wav"), "wb") as wav:
         wav.setparams((1, 2, 8000, 800, "NONE", "not compressed"))
@@ -530,6 +535,15 @@ def run_smoke(
                 dump_tree(window, artifact_path / f"failure-window-{index}.txt")
         except Exception as error:
             print(f"Could not dump failure UI tree: {error}", flush=True)
+        try:
+            if browser_log.is_file():
+                shutil.copyfile(browser_log, artifact_path / "webview.log")
+                with browser_log.open(encoding="utf-8", errors="replace") as log:
+                    for line in log:
+                        if "Soundsible player module failed to load" in line:
+                            print(line.rstrip(), flush=True)
+        except OSError as error:
+            print(f"Could not collect WebView2 log: {error}", flush=True)
         raise
     finally:
         if process.poll() is None:

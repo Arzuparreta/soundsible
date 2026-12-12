@@ -118,8 +118,9 @@ export function mountProductApp(options: ProductBootstrapOptions): void {
         : options.loadAuthenticated();
       void module.then(loaded => {
         if (!disposed) setPlayer(() => loaded.default);
-      }, () => {
+      }, (error) => {
         if (!disposed) {
+          console.error('Soundsible player module failed to load', error);
           setFailed(true);
           setAttempted(true);
         }
