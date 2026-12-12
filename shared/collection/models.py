@@ -657,13 +657,7 @@ class LibraryMetadata:
         return True
 
     def ordered_playlist_names(self) -> List[str]:
-        """Explicit order survives JSON serializers that sort mapping keys."""
-        stored = self.settings.get("playlist_order")
-        result = []
-        for name in stored if isinstance(stored, list) else []:
-            if isinstance(name, str) and name in self.playlists and name not in result:
-                result.append(name)
-        return result + sorted(name for name in self.playlists if name not in result)
+        return ordered_playlist_names(self.playlists, self.settings)
 
     def reorder_playlists(self, ordered_names: List[str]) -> None:
         """Rebuild playlists dict in the given order (preserves only listed names)."""
@@ -681,6 +675,16 @@ class LibraryMetadata:
                     del pc[k]
         self.assign_playlist_ids()
         self.last_updated = utc_now_iso_naive()
+
+
+def ordered_playlist_names(playlists: Dict[str, List[str]], settings: Dict[str, Any]) -> List[str]:
+    """Explicit order survives JSON serializers that sort mapping keys."""
+    stored = settings.get("playlist_order")
+    result = []
+    for name in stored if isinstance(stored, list) else []:
+        if isinstance(name, str) and name in playlists and name not in result:
+            result.append(name)
+    return result + sorted(name for name in playlists if name not in result)
 
 
 def merge_playlist_maps(

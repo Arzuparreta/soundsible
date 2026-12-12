@@ -87,6 +87,11 @@ nobody; adding one is an additive change.
 
 `discovery_pages` advertises the versioned Discover and New Releases Pages.
 `discover` also appears on stations that serve Discover through the v0 feed.
+`discovery_settings` advertises `GET /api/v1/session/discovery-settings` and
+the learning Commands. The read returns the account's `learning_enabled`
+setting and requires `library:read`.
+`playlist_reordering` advertises the collection-wide ordering command to
+callers with `library:write`.
 `autoplay_settings` advertises the command for saving the caller's personal
 Autoplay default and requires `library:read`.
 
@@ -368,10 +373,13 @@ Idempotency-Key: 6f1c0e3a-…
 | `subscribe`, `unsubscribe` | `show` | follow or stop following a show | `library:write` |
 | `set_podcast_country` | `station:podcasts` | save the account's directory market from `country` | `library:write` |
 | `set_autoplay_default` | `station:playback` | save the account's Autoplay default from boolean `enabled` | `library:read` |
+| `set_discovery_learning` | `station:discover` | save whether recommendations learn from the account's activity, from boolean `enabled` | `library:read` |
+| `reset_discovery_profile` | `station:discover` | clear the account's recommendation history and profile | `library:read` |
 | `add_to_playlist` | `item`, `catalog_track` | append the song to the playlist in `playlist` (a `playlist` Ref) | `library:write` |
 | `create_playlist` | `station:collection` | create the playlist with `name` and return its Ref in `item` | `library:write` |
 | `update_playlist` | `playlist` | rename with `name`, reorder or remove occurrences with `track_ids`, or apply both in one edit | `library:write` |
 | `delete_playlist` | `playlist` | delete the playlist | `library:write` |
+| `reorder_playlists` | `station:collection` | replace the account's playlist order with `order` | `library:write` |
 | `plan` | `item`, `catalog_track` | the songs that continue from the Ref (`intent`: `radio`, the default, or `autoplay`; `exclude`: up to 200 Refs already queued or played; `limit`: 1 to 24) | `library:read` |
 | `not_interested` | `discovery_song` | record negative feedback for the song | `library:write` |
 | `less_from_artist` | `discovery_artist` | record negative feedback for the artist | `library:write` |
@@ -396,6 +404,10 @@ Send it as the Ref of `undo_discovery_feedback` on the same account. Feedback
 returns `unchanged` when learning is disabled. The v0 routes and Commands
 share the same account feedback store and invalidation.
 
+Learning Commands use the same account operations as the v0 discovery
+settings and profile routes. Reset preserves the learning preference and
+invalidates recommendation caches for that account.
+
 Playlist updates and deletes carry the exact ordered membership in
 `expected_track_ids`. Read `item_ids` when Sync supplies it and otherwise
 resolve each member Ref against Sync's item rows to get its `item_id`. A
@@ -403,6 +415,12 @@ membership mismatch returns `409 playlist_conflict`. Updated membership can
 only reorder or remove existing occurrences. Add songs using
 `add_to_playlist`. The stable playlist Ref survives a rename, and the same
 service backs the web's existing edit routes.
+
+Reordering the collection carries the complete list of names in `order` and
+the ordered playlist names from the editor's Sync snapshot in `expected_order`.
+The station checks the expected order under the playlist write lock and
+returns `409 playlist_conflict` when the collection changed. The web edit
+route and Commands use the same check and persist the same account order.
 
 Pages supply optional `collection_keys` on song Playables and bookmark Cards
 and headers. Compare these with the account's Sync keys to project actions

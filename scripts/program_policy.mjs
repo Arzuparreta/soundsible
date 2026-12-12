@@ -77,7 +77,62 @@ const searchFoldPattern = `[${Object.keys(searchFolds).join('')}]`;
 
 const searchHistory = { limit: 8, minimumQueryLength: 2, enabledByDefault: true };
 
+// Both clients receive the collection in recency order. Other modes keep that
+// order on ties, using the surface's locale for title collation.
+const songSorts = [
+  ['recent'],
+  ['az', 'compareTitles(title(a), title(b))', 'compareTitles(title(a), title(b)) == .orderedAscending'],
+  ['fav', 'Number(favourite(b)) - Number(favourite(a))', 'favourite(a) && !favourite(b)'],
+];
+const songFileFilter = 'downloaded';
+const songFilterRule = (equals, flag) => `filter ${equals} ${flag} || stationFile`;
+
 const outputs = {
+  'ui_web/src/lib/librarySongsPolicy.generated.ts': header + `
+export const downloadedLibrarySongFilter = '${songFileFilter}';
+
+export function showsLibrarySong(filter: string, stationFile: boolean): boolean {
+  return ${songFilterRule('!==', 'downloadedLibrarySongFilter')};
+}
+
+export function orderLibrarySongs<T>(
+  songs: readonly T[], mode: string, title: (song: T) => string,
+  favourite: (song: T) => boolean, compareTitles: (a: string, b: string) => number,
+): T[] {
+  switch (mode) {
+${songSorts.filter(([, compare]) => compare).map(([mode, compare]) =>
+  `    case '${mode}': return [...songs].sort((a, b) => ${compare});`
+).join('\n')}
+    default: return [...songs];
+  }
+}
+`,
+  'ios/SoundsibleKit/Sources/SoundsibleCore/LibrarySongsPolicy.swift': header + `
+import Foundation
+
+public enum LibrarySongsPolicy {
+    public enum Sort: String {
+        ${songSorts.map(([mode]) => `case ${mode}`).join('\n        ')}
+    }
+
+    public static let downloadedFilter = "${songFileFilter}"
+
+    public static func showsSong(filter: String, stationFile: Bool) -> Bool {
+        ${songFilterRule('!=', 'downloadedFilter')}
+    }
+
+    public static func order<T>(
+        _ songs: [T], sort: Sort, title: (T) -> String, favourite: (T) -> Bool,
+        compareTitles: (String, String) -> ComparisonResult
+    ) -> [T] {
+        switch sort {
+${songSorts.map(([mode, , compare]) =>
+  `        case .${mode}: return ${compare ? `songs.sorted { a, b in ${compare} }` : 'songs'}`
+).join('\n')}
+        }
+    }
+}
+`,
   'ui_web/src/lib/collectionSearchPolicy.generated.ts': header + `
 const folds: Record<string, string> = ${JSON.stringify(searchFolds)};
 

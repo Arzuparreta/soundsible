@@ -22,6 +22,33 @@ final class AppModel {
     private(set) var collectionFailure: String?
     private(set) var pairingGeneration = UUID()
     private(set) var podcastDirectoryRevision = UUID()
+    private(set) var discoveryRevision = UUID()
+    private var discoverySettingsWriteOwner: String?
+
+    var discoverySettingsOwner: String? {
+        guard case let .compatible(session) = stationSession,
+              let account = session.account, capabilities.contains(.discoverySettings) else { return nil }
+        return "\(pairingGeneration):\(account.id)"
+    }
+
+    var isSavingDiscoverySettings: Bool {
+        guard let owner = discoverySettingsOwner else { return false }
+        return discoverySettingsWriteOwner == owner
+    }
+
+    func updateDiscoveryLearning(_ enabled: Bool?, owner: String, key: UUID) async throws {
+        guard discoverySettingsOwner == owner, case let .paired(station) = phase else {
+            throw CancellationError()
+        }
+        guard !isSavingDiscoverySettings else { throw CancellationError() }
+        discoverySettingsWriteOwner = owner
+        defer {
+            if discoverySettingsWriteOwner == owner { discoverySettingsWriteOwner = nil }
+        }
+        try await client.updateDiscoveryLearning(enabled, idempotencyKey: key, using: station)
+        guard discoverySettingsOwner == owner, phase == .paired(station) else { throw CancellationError() }
+        discoveryRevision = UUID()
+    }
 
     let tokenStore: TokenStore
     let client: SoundsibleClient
@@ -46,8 +73,9 @@ final class AppModel {
 
     var capabilities: Set<Capability> {
         stationSession?.capabilities(implemented: [
-            .search, .podcasts, .downloads, .radio, .remote, .playlistEditing, .discoveryPages,
-            .podcastDirectory, .lyricsRead, .autoplay, .autoplaySettings, .downloadQueue,
+            .search, .podcasts, .downloads, .radio, .remote, .playlistEditing, .playlistReordering,
+            .discoveryPages, .podcastDirectory, .lyricsRead, .autoplay, .autoplaySettings, .downloadQueue,
+            .discoverySettings,
         ]) ?? []
     }
 
@@ -205,6 +233,10 @@ final class AppModel {
         case .createPlaylist, .updatePlaylist, .deletePlaylist:
             guard capabilities.contains(.playlistEditing) else {
                 throw SoundsibleError.http(status: 422, message: "This station does not support playlist editing.")
+            }
+        case .reorderPlaylists:
+            guard capabilities.contains(.playlistReordering) else {
+                throw SoundsibleError.http(status: 422, message: "This station does not support playlist reordering.")
             }
         default:
             break

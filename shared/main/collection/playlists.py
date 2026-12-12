@@ -116,6 +116,26 @@ def update_playlist(target: str | Ref, data: dict, *, require_snapshot: bool = F
 
 
 @serialized
+def reorder_playlists(data: dict, *, require_snapshot: bool):
+    lib, metadata = _load()
+    if not isinstance(data, dict):
+        raise PlaylistError("object body required")
+    if require_snapshot and "expected_order" not in data:
+        raise PlaylistError("expected_order required")
+    order = data.get("order")
+    if not isinstance(order, list):
+        raise PlaylistError("order must be a list of playlist names")
+    if "expected_order" in data:
+        if _string_list(data["expected_order"], "expected_order") != metadata.ordered_playlist_names():
+            raise PlaylistError("Playlist order changed; refresh before editing", 409)
+        if not all(isinstance(name, str) for name in order) or len(order) != len(set(order)) or set(order) != set(metadata.playlists):
+            raise PlaylistError("order must contain every playlist once")
+    metadata = metadata.copy_for_playlist_edit()
+    metadata.reorder_playlists(order)
+    return _commit(lib, metadata)
+
+
+@serialized
 def delete_playlist(target: str | Ref, data: dict, *, require_snapshot: bool = False):
     lib, metadata = _load()
     name = _resolve_name(metadata, target)

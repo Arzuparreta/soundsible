@@ -43,12 +43,19 @@ public struct PlayQueue: Equatable, Sendable {
     }
 
     /// Select a new context while keeping the user's pending requests.
-    public mutating func replaceContext(with items: [CarItem], startingAt index: Int, title: String? = nil) {
+    public mutating func replaceContext(
+        with items: [CarItem], startingAt index: Int, title: String? = nil, shuffled: Bool = false
+    ) {
         let requests = upcoming.filter { $0.lane == .manual }
         self = PlayQueue(items: items, startIndex: index, repeatMode: repeatMode)
         contextTitle = title
         if let currentIndex {
             entries.insert(contentsOf: requests, at: currentIndex + 1)
+        }
+        if shuffled, let current = currentOccurrence {
+            isShuffled = true
+            shuffleOrder = [current.id] + requests.map(\.id)
+                + entries.filter { $0.lane == .context && $0.id != current.id }.map(\.id).shuffled()
         }
     }
 

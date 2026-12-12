@@ -136,6 +136,54 @@ final class SoundsibleClientTests: XCTestCase {
         }
     }
 
+    func testDiscoveryLearningReadsAndWritesThePairedAccount() async throws {
+        let responses = [
+            #"{"learning_enabled":true}"#,
+            #"{"verb":"set_discovery_learning","ref":"station:discover","status":"done"}"#,
+            #"{"verb":"reset_discovery_profile","ref":"station:discover","status":"done"}"#,
+        ]
+        let transport = StubTransport(responses.map { .init(status: 200, body: Data($0.utf8)) })
+        let store = makeStore()
+        let station = try XCTUnwrap(store.load())
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+        let resetKey = UUID()
+
+        let settings = try await client.discoverySettings(using: station)
+        XCTAssertTrue(settings.learningEnabled)
+        try await client.updateDiscoveryLearning(false, idempotencyKey: UUID(), using: station)
+        try await client.updateDiscoveryLearning(nil, idempotencyKey: resetKey, using: station)
+
+        let requests = transport.requests
+        XCTAssertEqual(requests.map { $0.url?.path }, [
+            "/api/v1/session/discovery-settings",
+            "/api/v1/commands/set_discovery_learning",
+            "/api/v1/commands/reset_discovery_profile",
+        ])
+        XCTAssertEqual(requests.map { $0.httpMethod }, ["GET", "POST", "POST"])
+        for request in requests {
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Soundsible-Contract"), "1")
+        }
+        let toggle = try JSONDecoder().decode(CommandRequest.self, from: XCTUnwrap(requests[1].httpBody))
+        XCTAssertEqual(toggle, CommandRequest(ref: "station:discover", enabled: false))
+        let reset = try JSONDecoder().decode(CommandRequest.self, from: XCTUnwrap(requests[2].httpBody))
+        XCTAssertEqual(reset, CommandRequest(ref: "station:discover"))
+        XCTAssertEqual(requests[2].value(forHTTPHeaderField: "Idempotency-Key"), resetKey.uuidString)
+    }
+
+    func testDiscoveryLearningRejectsAnUnconfirmedReset() async throws {
+        let transport = StubTransport(json: #"{"verb":"reset_discovery_profile","ref":"station:discover","status":"queued"}"#)
+        let store = makeStore()
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+
+        do {
+            try await client.updateDiscoveryLearning(nil, idempotencyKey: UUID(), using: XCTUnwrap(store.load()))
+            XCTFail("An unfinished reset should fail the save")
+        } catch SoundsibleError.transport {
+            XCTAssertEqual(transport.requests.count, 1)
+        }
+    }
+
     func testStationDownloadQueueUsesPairedConnectionAndTypedActions() async throws {
         let transport = StubTransport(json: """
         {"jobs":[{"ref":"download_job:opaque","title":"Episode","status":"interrupted",

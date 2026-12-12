@@ -21,6 +21,55 @@ final class SyncCollectionTests: XCTestCase {
         XCTAssertEqual(SyncCollection.legacyPlaylistID(name: "Road Mix / É"), "playlist:Road%20Mix%20%2F%20%C3%89")
     }
 
+    func testLibrarySongsKeepsSyncOrderForTiesAndUsesAccountMarksAndStationFiles() throws {
+        var document = try JSONDecoder().decode(SyncDocument.self, from: data())
+        document.items = [
+            CollectionSong(id: "file-new", itemId: "new", title: "Zebra", artist: "Band"),
+            CollectionSong(id: "video", itemId: "saved", title: "Áloe", artist: "Band", source: .preview),
+            CollectionSong(id: "file-old", itemId: "old", title: "Áloe", artist: "Band"),
+            CollectionSong(id: "episode", title: "Episode", artist: "", mediaKind: "podcast_episode"),
+            CollectionSong(id: "list-only", title: "Aardvark", artist: "", source: .preview, inLibrary: false),
+        ]
+        document.saved = [
+            SavedSong(itemId: "saved", keys: [], favourite: true),
+            SavedSong(itemId: "old", keys: [], favourite: true),
+            SavedSong(itemId: "new", keys: [], favourite: false),
+        ]
+        let restored = try JSONDecoder().decode(SyncDocument.self, from: JSONEncoder().encode(document))
+        let collection = SyncCollection(restored)
+        let locale = Locale(identifier: "es")
+        XCTAssertEqual(collection.librarySongs(sort: .recent, filter: "all", locale: locale).map(\.id),
+                       ["new", "saved", "old"])
+        XCTAssertEqual(collection.librarySongs(sort: .az, filter: "all", locale: locale).map(\.id),
+                       ["saved", "old", "new"])
+        XCTAssertEqual(collection.librarySongs(sort: .fav, filter: "all", locale: locale).map(\.id),
+                       ["saved", "old", "new"])
+        let files = collection.librarySongs(sort: .fav, filter: "downloaded", locale: locale)
+        XCTAssertEqual(files.map(\.id), ["old", "new"])
+        let rows = BrowseCollectionFilter.rows(files, filter: .tracks, text: "band")
+        XCTAssertEqual(rows.map { $0.item.id }, ["old", "new"])
+        XCTAssertEqual(rows.map(\.playbackIndex), [0, 1])
+        let search = BrowseCollectionFilter.rows(files, filter: .tracks, text: "zebra")
+        XCTAssertEqual(search.map { $0.item.id }, ["new"])
+        XCTAssertEqual(search.map(\.playbackIndex), [0])
+    }
+
+    func testCachedLibrarySongsUsesLegacyMediaPathsAndFavourites() throws {
+        let data = Data("""
+        [
+          {"id":"video", "title":"Zebra", "stream_url":"/api/preview/stream/video"},
+          {"id":"file", "title":"Áloe", "stream_url":"/api/static/stream/file"}
+        ]
+        """.utf8)
+        let items = try JSONDecoder().decode([CarItem].self, from: data)
+        let locale = Locale(identifier: "es")
+        let all = SyncCollection.cachedLibrarySongs(items, favourites: [items[1]], sort: .fav, filter: "all", locale: locale)
+        XCTAssertEqual(all.map(\.id), ["file", "video"])
+        let downloaded = SyncCollection.cachedLibrarySongs(items, favourites: [items[0]], sort: .fav,
+                                                           filter: "downloaded", locale: locale)
+        XCTAssertEqual(downloaded.map(\.id), ["file"])
+    }
+
     func testLibraryGroupsUseOrderedFilesAndKeepBookmarkScopeIndependent() throws {
         var document = try JSONDecoder().decode(SyncDocument.self, from: data())
         let oldCollection = SyncCollection(document)

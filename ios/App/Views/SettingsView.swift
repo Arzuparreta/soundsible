@@ -19,6 +19,10 @@ struct SettingsView: View {
         Form {
             AppearanceSettingsSection()
             StationAutoplaySettingsSection()
+            if let owner = model.discoverySettingsOwner {
+                RecommendationSettingsSection(owner: owner)
+                    .id(owner)
+            }
 
             Section {
                 if case let .paired(connection) = model.phase {

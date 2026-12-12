@@ -9,11 +9,13 @@
 | download | catalog_album | `catalog_acquisition.download_album` |
 | download | episode | `download_pump.enqueue`, described from its feed |
 | subscribe, unsubscribe | show | `podcast_subscriptions` |
+| set_discovery_learning, reset_discovery_profile | station:discover | `discovery_intelligence` |
 | set_autoplay_default | station:playback | `discovery_intelligence` |
 | set_podcast_country | station:podcasts | `discovery_intelligence` |
 | add_to_playlist | item, catalog_track | `playlists` |
 | create_playlist | station:collection | `playlists` |
 | update_playlist, delete_playlist | playlist | `playlists` |
+| reorder_playlists | station:collection | `playlists` |
 | plan | item, catalog_track | `music_plan`, each song given its playable |
 | not_interested, less_from_artist, undo_discovery_feedback | discovery_song, discovery_artist, discovery_feedback_undo | `discovery_feedback` |
 
@@ -184,7 +186,7 @@ def _edit_playlist(verb: str) -> commands.Handler:
     def handler(ref: Ref, args: commands.Args) -> dict:
         if not components.is_component_enabled(components.MAIN_COMPONENT):
             raise CommandError("Playlist editing is unavailable", 422, "command_not_applicable")
-        if verb == "create_playlist" and ref.id != "collection":
+        if verb in ("create_playlist", "reorder_playlists") and ref.id != "collection":
             raise CommandError("Unknown collection", 404, "unknown_ref")
         try:
             if verb == "create_playlist":
@@ -192,6 +194,8 @@ def _edit_playlist(verb: str) -> commands.Handler:
                 return result("done", item=str(Ref("playlist", playlist_id)))
             if verb == "update_playlist":
                 playlists.update_playlist(ref, args)
+            elif verb == "reorder_playlists":
+                playlists.reorder_playlists(args, require_snapshot=True)
             else:
                 playlists.delete_playlist(ref, args)
         except playlists.PlaylistError as exc:
@@ -362,6 +366,24 @@ def _set_autoplay_default(ref: Ref, args: commands.Args) -> dict:
     return result("done")
 
 
+def _set_discovery_learning(ref: Ref, args: commands.Args) -> dict:
+    from shared.main.listening.discovery_intelligence import save_discovery_settings
+
+    if ref.id != "discover":
+        raise CommandError("Use station:discover to save learning settings", 422, "command_not_applicable")
+    save_discovery_settings({"learning_enabled": args["enabled"]})
+    return result("done")
+
+
+def _reset_discovery_profile(ref: Ref, args: commands.Args) -> dict:
+    from shared.main.listening.discovery_intelligence import reset_discovery_profile
+
+    if ref.id != "discover":
+        raise CommandError("Use station:discover to reset recommendation learning", 422, "command_not_applicable")
+    reset_discovery_profile()
+    return result("done")
+
+
 # --- Podcasts --------------------------------------------------------------------------
 
 
@@ -504,12 +526,15 @@ def register(plan: PlanBuilder) -> None:
     commands.register("create_playlist", "station", _edit_playlist("create_playlist"))
     commands.register("update_playlist", "playlist", _edit_playlist("update_playlist"))
     commands.register("delete_playlist", "playlist", _edit_playlist("delete_playlist"))
+    commands.register("reorder_playlists", "station", _edit_playlist("reorder_playlists"))
     for kind in ("artist", "album", "catalog_artist", "catalog_album"):
         commands.register("save", kind, _set_bookmark(True))
         commands.register("unsave", kind, _set_bookmark(False))
     commands.register("download", "catalog_album", _download_album)
     commands.register("download", "episode", _download_episode)
     commands.register("set_autoplay_default", "station", _set_autoplay_default)
+    commands.register("set_discovery_learning", "station", _set_discovery_learning)
+    commands.register("reset_discovery_profile", "station", _reset_discovery_profile)
     commands.register("set_podcast_country", "station", _set_podcast_country)
     commands.register("subscribe", "show", _subscribe)
     commands.register("unsubscribe", "show", _unsubscribe)

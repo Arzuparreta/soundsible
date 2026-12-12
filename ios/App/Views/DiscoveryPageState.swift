@@ -14,6 +14,7 @@ final class DiscoveryPageState {
     struct Context: Equatable {
         let surface: Surface
         let owner: String
+        let revision: UUID
     }
 
     struct Command: Hashable {

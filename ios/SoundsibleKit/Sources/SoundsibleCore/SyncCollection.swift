@@ -180,6 +180,41 @@ public struct SyncCollection: Sendable {
         return CarItemsResponse(id: destination, title: title, items: items, status: "ok", playbackState: resume, total: items.count)
     }
 
+    /// Songs shares Sync's newest-first item order with the web Library.
+    /// The generic collection projection remains available to other surfaces.
+    public func librarySongs(
+        sort: LibrarySongsPolicy.Sort, filter: String, locale: Locale
+    ) -> [CarItem] {
+        let songs = document.items.filter { song in
+            song.inLibrary != false && song.mediaKind != "podcast_episode"
+                && (song.podcastEpisodeGuid ?? "").isEmpty
+                && LibrarySongsPolicy.showsSong(filter: filter, stationFile: song.source != .preview)
+        }
+        return LibrarySongsPolicy.order(
+            songs, sort: sort, title: \.title,
+            favourite: { savedByItem[$0.itemId ?? $0.id]?.favourite == true },
+            compareTitles: { $0.compare($1, locale: locale) }
+        ).map(playable)
+    }
+
+    /// Older browse caches have their original newest-first order and media
+    /// paths. Use those paths and cached account favourites when present.
+    public static func cachedLibrarySongs(
+        _ items: [CarItem], favourites: [CarItem], sort: LibrarySongsPolicy.Sort, filter: String, locale: Locale
+    ) -> [CarItem] {
+        let favouriteIDs = Set(favourites.map { $0.itemID ?? $0.id })
+        let songs = items.filter { item in
+            let path = item.streamURL ?? ""
+            let stationFile = path.hasPrefix("/api/static/stream/") || path.hasPrefix(MediaAccess.prefix + "file:")
+            return item.kind != "podcast_episode"
+                && LibrarySongsPolicy.showsSong(filter: filter, stationFile: stationFile)
+        }
+        return LibrarySongsPolicy.order(
+            songs, sort: sort, title: \.title, favourite: { favouriteIDs.contains($0.itemID ?? $0.id) },
+            compareTitles: { $0.compare($1, locale: locale) }
+        )
+    }
+
     private func folder(_ id: String, _ title: String, subtitle: String = "") -> CarItem {
         CarItem(id: id, kind: "collection", title: title, subtitle: subtitle, isBrowsable: true)
     }

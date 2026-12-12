@@ -126,6 +126,6 @@ def register() -> components.ComponentSpec:
             blueprints=_blueprints,
             on_start=_start,
             on_stop=_stop,
-            capabilities=("search", "discover", "discovery_pages", "radio", "autoplay", "autoplay_settings", "dj", "podcasts", "podcast_directory", "live", "lyrics", "lyrics_read", "playlist_editing"),
+            capabilities=("search", "discover", "discovery_pages", "discovery_settings", "radio", "autoplay", "autoplay_settings", "dj", "podcasts", "podcast_directory", "live", "lyrics", "lyrics_read", "playlist_editing", "playlist_reordering"),
         )
     )

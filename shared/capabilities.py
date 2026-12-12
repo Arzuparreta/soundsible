@@ -26,6 +26,7 @@ REQUIRED_SCOPE = {
     "remote": SCOPE_PLAYBACK_CONTROL,
     "downloads": SCOPE_DOWNLOAD_ADD,
     "playlist_editing": SCOPE_LIBRARY_WRITE,
+    "playlist_reordering": SCOPE_LIBRARY_WRITE,
 }
 
 

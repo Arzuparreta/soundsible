@@ -12,6 +12,7 @@
         "search",
         "discover",
         "discovery_pages",
+        "discovery_settings",
         "radio",
         "autoplay",
         "autoplay_settings",
@@ -22,7 +23,8 @@
         "lyrics",
         "lyrics_read",
         "classic",
-        "playlist_editing"
+        "playlist_editing",
+        "playlist_reordering"
       ]
     },
     "ContractVerdict": {
@@ -155,6 +157,17 @@
             "$ref": "#/$defs/Capability"
           },
           "description": "Empty while the client is not signed in to an engine that requires it."
+        }
+      }
+    },
+    "DiscoverySettingsResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["learning_enabled"],
+      "properties": {
+        "learning_enabled": {
+          "type": "boolean",
+          "description": "Whether recommendations learn from this account's listening activity."
         }
       }
     },

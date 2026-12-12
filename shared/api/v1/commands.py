@@ -42,10 +42,14 @@ def _arguments(verb: str, body: dict) -> tuple[Ref, dict] | Response:
         ref = Ref.parse(body.get("ref") if isinstance(body.get("ref"), str) else "")
     except ValueError:
         return _error("ref must be a reference", "invalid_command")
-    if verb == "set_autoplay_default":
+    if verb in ("set_autoplay_default", "set_discovery_learning"):
         if body.keys() != {"ref", "enabled"} or not isinstance(body["enabled"], bool):
             return _error("enabled must be boolean", "invalid_command")
         return ref, {"enabled": body["enabled"]}
+    if verb == "reset_discovery_profile":
+        if body.keys() != {"ref"}:
+            return _error("Unexpected profile reset argument", "invalid_command")
+        return ref, {}
     if verb == "set_podcast_country":
         if body.keys() != {"ref", "country"} or not isinstance(body["country"], str):
             return _error("country must be a storefront code", "invalid_command")
@@ -81,6 +85,7 @@ def _arguments(verb: str, body: dict) -> tuple[Ref, dict] | Response:
         "create_playlist": ("name",),
         "update_playlist": ("name", "track_ids", "expected_track_ids"),
         "delete_playlist": ("expected_track_ids",),
+        "reorder_playlists": ("expected_order", "order"),
     }.get(verb)
     if fields is not None:
         if body.keys() - {"ref", *fields}:
@@ -94,8 +99,8 @@ def _arguments(verb: str, body: dict) -> tuple[Ref, dict] | Response:
 def command(verb: str):
     if verb not in commands.VERBS:
         return _error(f"No command named {verb}", "unknown_command", 404)
-    if verb == "set_autoplay_default":
-        # A personal playback preference belongs to the account that can listen.
+    if verb in ("set_autoplay_default", "set_discovery_learning", "reset_discovery_profile"):
+        # These personal preferences and history belong to the account that can listen.
         return require_library_read(lambda: _run(verb))()
     return require_scope(commands.SCOPES[verb], allow_trusted_network=True)(lambda: _run(verb))()
 

@@ -820,6 +820,10 @@ def reset_discovery_profile() -> None:
         except OSError:
             continue
 
+    from shared.main.listening.discovery_common import _invalidate_personalized_cache
+
+    _invalidate_personalized_cache()
+
 
 @dataclass
 class _SignalIndex:
