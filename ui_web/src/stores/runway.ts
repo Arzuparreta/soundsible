@@ -12,6 +12,7 @@ import { createQueueEntry, futureEntries, isPendingEntry, type PlaybackQueueEntr
 import { replanRunway, routeKind, routeRows, runwayReplacement } from '../lib/djRoute';
 import { planItemTrack, planSeed } from '../lib/planItems';
 import { continuationKind, fixedContinuation, type ContinuationSelection } from '../lib/continuation';
+import { autoplayRunwayTarget, shouldPlanAutoplay } from '../lib/programPolicy.generated';
 import type { Track } from '../types/music';
 import { state, setState } from './core';
 import type { EmitPlaybackEvent, PlayerActions } from './contracts';
@@ -57,9 +58,6 @@ export interface RunwayPorts {
   runWhenAudible: (() => void) | null;
 }
 
-const AUTOPLAY_TARGET = 8;
-const AUTOPLAY_PREPARE_THRESHOLD = 2;
-const AUTOPLAY_REFILL_THRESHOLD = 5;
 const RUNWAY_LEAD_SECONDS = 60;
 const EMPTY_RUNWAY_RETRY_MS = 5_000;
 const PREMATURE_END_SECONDS = 3;
@@ -149,11 +147,10 @@ export function createRunway(ports: RunwayPorts, lifetime: RuntimeLifetime) {
     const upcoming = futureEntries(pb.queue, pb.index);
     const generated = upcoming.filter(entry => entry.queueLane === 'generated' && entry.queueSource === 'autoplay');
     const deterministic = upcoming.filter(entry => !(entry.queueLane === 'generated' && entry.queueSource === 'autoplay'));
-    if (!force && deterministic.length > AUTOPLAY_PREPARE_THRESHOLD) return false;
-    if (!force && generated.length >= AUTOPLAY_REFILL_THRESHOLD) return false;
+    if (!shouldPlanAutoplay(deterministic.length, generated.length, force)) return false;
     // A context song still waiting on its match has nothing to seed a plan with.
     const seed = generated.at(-1) ?? deterministic.filter(entry => !isPendingEntry(entry)).at(-1) ?? current;
-    if (generated.length >= AUTOPLAY_TARGET) return true;
+    if (generated.length >= autoplayRunwayTarget) return true;
     return ensureGeneratedQueue().ensureAutoplay(seed, force);
   }
 

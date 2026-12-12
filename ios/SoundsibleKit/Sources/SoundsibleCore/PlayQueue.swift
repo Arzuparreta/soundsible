@@ -176,10 +176,12 @@ public struct PlayQueue: Equatable, Sendable {
         let future = upcoming
         let generated = future.filter { $0.generatedBy == .autoplay }
         guard !future.contains(where: { $0.item.kind == "podcast_episode" || $0.generatedBy == .radio }),
-              future.count - generated.count <= 2, generated.count < 5
+              shouldPlanAutoplay(deterministic: future.count - generated.count, generated: generated.count)
         else { return nil }
         guard let ref = (future.last ?? currentOccurrence).item.radioRef else { return nil }
-        return CommandRequest(ref: ref, intent: .autoplay, exclude: planningExclusions, limit: 8 - generated.count)
+        return CommandRequest(
+            ref: ref, intent: .autoplay, exclude: planningExclusions, limit: autoplayRunwayTarget - generated.count
+        )
     }
 
     public var planningExclusions: [Ref] {

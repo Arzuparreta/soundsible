@@ -2,6 +2,12 @@
 
 export type QueueSection = "requests" | "collection" | "radio" | "autoplay";
 
+export const autoplayRunwayTarget = 8;
+
+export function shouldPlanAutoplay(deterministic: number, generated: number, force = false): boolean {
+  return force || (deterministic <= 2 && generated < 5);
+}
+
 export function queueSection(lane: string, source: string): QueueSection | null {
   if (lane === 'manual') return 'requests';
   if (lane === 'context') return 'collection';

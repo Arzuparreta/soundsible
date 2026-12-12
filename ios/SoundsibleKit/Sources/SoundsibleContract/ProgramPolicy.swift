@@ -4,6 +4,12 @@ public enum QueueSection: String, Sendable {
     case requests, collection, radio, autoplay
 }
 
+public let autoplayRunwayTarget = 8
+
+public func shouldPlanAutoplay(deterministic: Int, generated: Int, force: Bool = false) -> Bool {
+    force || (deterministic <= 2 && generated < 5)
+}
+
 public func queueSection(lane: String, source: String) -> QueueSection? {
     if lane == "manual" { return .requests }
     if lane == "context" { return .collection }

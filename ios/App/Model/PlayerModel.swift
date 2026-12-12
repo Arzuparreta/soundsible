@@ -542,7 +542,7 @@ final class PlayerModel {
                     return
                 }
                 self.exhaustedAutoplayRequest = nil
-                self.queue.appendGenerated(Array(runway.prefix(request.limit ?? 8)), from: .autoplay)
+                self.queue.appendGenerated(Array(runway.prefix(request.limit ?? autoplayRunwayTarget)), from: .autoplay)
                 self.queueDidChange()
             } catch {
                 guard let self, !Task.isCancelled else { return }
