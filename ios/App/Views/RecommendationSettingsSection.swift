@@ -20,10 +20,16 @@ struct RecommendationSettingsSection: View {
     var body: some View {
         Section {
             if let learning {
-                Toggle(StationMessages.shell("settings.learnActivity"), isOn: Binding(
-                    get: { pendingLearning ?? self.learning ?? learning },
-                    set: { updateLearning($0) }
-                ))
+                Menu {
+                    learningOption(true, selected: pendingLearning ?? learning)
+                    learningOption(false, selected: pendingLearning ?? learning)
+                } label: {
+                    LabeledContent {
+                        Text(pendingLearning ?? learning ? "On" : "Off")
+                    } label: {
+                        Text(StationMessages.shell("settings.learnActivity"))
+                    }
+                }
                 .disabled(disabled)
 
                 Button(StationMessages.shell("settings.resetLearning"), role: .destructive) {
@@ -68,6 +74,18 @@ struct RecommendationSettingsSection: View {
             Button(StationMessages.shell("common.cancel"), role: .cancel) {}
         } message: {
             Text(StationMessages.shell("settings.resetLearningConfirm"))
+        }
+    }
+
+    private func learningOption(_ enabled: Bool, selected: Bool) -> some View {
+        Button {
+            updateLearning(enabled)
+        } label: {
+            if selected == enabled {
+                Label(enabled ? "On" : "Off", systemImage: "checkmark")
+            } else {
+                Text(enabled ? "On" : "Off")
+            }
         }
     }
 
