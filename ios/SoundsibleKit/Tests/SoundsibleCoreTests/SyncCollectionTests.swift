@@ -207,6 +207,46 @@ final class SyncCollectionTests: XCTestCase {
                        [.favourite, .addToPlaylist])
     }
 
+    func testPodcastShowSearchFiltersLoadedTitlesAgainstStationFiles() throws {
+        var document = try JSONDecoder().decode(SyncDocument.self, from: data())
+        document.files += [
+            CollectionSong(id: "local", title: "Renamed", artist: "Show",
+                           mediaKind: "podcast_episode", podcastEpisodeGuid: "owned"),
+            CollectionSong(id: "old", title: "Old download", artist: "Show", mediaKind: "podcast_episode"),
+            CollectionSong(id: "music", title: "Music", artist: "Show", podcastEpisodeGuid: "remote")
+        ]
+        document.items.append(CollectionSong(id: "other", title: "Other", artist: "Show",
+                                            mediaKind: "podcast_episode", podcastEpisodeGuid: "remote"))
+        let stationGUIDs = SyncCollection(document).stationPodcastEpisodeGUIDs
+        XCTAssertEqual(stationGUIDs, ["owned"])
+
+        let local = Card(ref: "episode:local", title: "Café Stories", actions: [.play],
+                         episode: EpisodeDetails(guid: "owned"))
+        let remote = Card(ref: "episode:remote", title: "Cafe News", actions: [.play],
+                          episode: EpisodeDetails(guid: "remote"))
+        let old = Card(ref: "episode:old", title: "Older Page Card", subtitle: "Cafe", actions: [.play])
+        let first = Page(kind: .show, ref: "show:feed", sections: [
+            PageSection(id: "episodes", layout: .rows, cards: [remote, old])
+        ], cursor: "2", partial: false, generatedAt: 1)
+        let next = Page(kind: .show, ref: "show:feed", sections: [
+            PageSection(id: "episodes", layout: .rows, cards: [remote, local])
+        ], cursor: "4", partial: false, generatedAt: 2)
+        let loaded = first.appending(next)
+        let filtered = PodcastShowFilter(page: loaded, query: " CAFÉ ", downloadedOnly: true,
+                                         stationEpisodeGUIDs: stationGUIDs)
+        XCTAssertEqual(filtered.page.sections[0].cards, [local])
+        XCTAssertEqual(filtered.page.cursor, "4")
+        XCTAssertNil(filtered.emptyState)
+
+        let titleOnly = PodcastShowFilter(page: loaded, query: "café", downloadedOnly: false,
+                                          stationEpisodeGUIDs: stationGUIDs)
+        XCTAssertEqual(titleOnly.page.sections[0].cards, [remote, local])
+        XCTAssertEqual(PodcastShowFilter(page: loaded, query: "news", downloadedOnly: true,
+                                         stationEpisodeGUIDs: stationGUIDs).emptyState, .noMatches)
+        XCTAssertEqual(PodcastShowFilter(page: first, query: "", downloadedOnly: true,
+                                         stationEpisodeGUIDs: stationGUIDs).emptyState, .noDownloads)
+    }
+
     func testBookmarksMatchOnlyByRefOrUniqueSharedEvidence() throws {
         var document = try JSONDecoder().decode(SyncDocument.self, from: data())
         document.savedEntities.append(Bookmark(ref: "album:local", id: "b2", kind: .album, name: "Record",

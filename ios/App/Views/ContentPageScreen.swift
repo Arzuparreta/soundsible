@@ -30,6 +30,8 @@ struct ContentPageScreen: View {
     @Environment(OfflineStore.self) private var offline
     @Environment(\.locale) private var locale
     @State private var query = ""
+    @State private var episodeQuery = ""
+    @State private var stationDownloadsOnly = false
     @State private var page: Page?
     @State private var loadedSearchTerm: String?
     @State private var failure: String?
@@ -69,6 +71,8 @@ struct ContentPageScreen: View {
             if destination == .search, let owner = model.searchHistoryOwner {
                 SearchHistoryView(owner: owner, query: $query) { results }
                     .id(owner)
+            } else if page?.kind == .show {
+                podcastShowResults
             } else {
                 results
             }
@@ -76,6 +80,16 @@ struct ContentPageScreen: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if page?.kind == .show {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Toggle("Downloaded to station", isOn: $stationDownloadsOnly)
+                    } label: {
+                        Label("Episode filters", systemImage: stationDownloadsOnly
+                              ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                    }
+                }
+            }
             if showsDiscover {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -86,6 +100,9 @@ struct ContentPageScreen: View {
                     .disabled(discovery.loading)
                 }
             }
+        }
+        .task(id: stationDownloadsOnly) {
+            if stationDownloadsOnly { await model.refreshCollection() }
         }
         .navigationDestination(item: $expandedShelf) { shelf in
             expandedDiscoveryShelf(shelf)
@@ -165,12 +182,50 @@ struct ContentPageScreen: View {
     }
 
     @ViewBuilder
+    private var podcastShowResults: some View {
+        if page?.sections.contains(where: { $0.id == "episodes" && !$0.cards.isEmpty }) == true {
+            results.searchable(
+                text: $episodeQuery, placement: .navigationBarDrawer(displayMode: .always),
+                prompt: Text(StationMessages.main("library.filterLoadedEpisodes"))
+            )
+        } else {
+            results
+        }
+    }
+
+    @ViewBuilder
+    private func podcastEpisodes(_ page: Page) -> some View {
+        let filtered = PodcastShowFilter(
+            page: page, query: episodeQuery, downloadedOnly: stationDownloadsOnly,
+            stationEpisodeGUIDs: stationDownloadsOnly ? (model.collection?.stationPodcastEpisodeGUIDs ?? []) : []
+        )
+        renderPage(filtered.page)
+        switch filtered.emptyState {
+        case .noEpisodes:
+            ContentUnavailableView(StationMessages.main("podcastShow.empty"), systemImage: "headphones")
+        case .noDownloads:
+            ContentUnavailableView {
+                Label(StationMessages.main("podcastShow.noDownloaded"), systemImage: "arrow.down.circle")
+            } description: {
+                EmptyView()
+            } actions: {
+                Button(StationMessages.main("podcastShow.showAll")) { stationDownloadsOnly = false }
+            }
+        case .noMatches:
+            ContentUnavailableView(StationMessages.main("library.noCollectionMatches"), systemImage: "magnifyingglass")
+        case nil:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder
     private var primaryResults: some View {
         if let page, destination != .search || loadedSearchTerm == searchTerm,
-           page.sections.contains(where: { !$0.cards.isEmpty }) || page.header != nil {
-            renderPage(page)
-            if page.kind == .show, page.sections.allSatisfy({ $0.cards.isEmpty }) {
-                ContentUnavailableView(StationMessages.main("podcastShow.empty"), systemImage: "headphones")
+           page.kind == .show || page.sections.contains(where: { !$0.cards.isEmpty }) || page.header != nil {
+            if page.kind == .show {
+                podcastEpisodes(page)
+            } else {
+                renderPage(page)
             }
             if page.partial {
                 Label("Some results are unavailable", systemImage: "exclamationmark.circle")

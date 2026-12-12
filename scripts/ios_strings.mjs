@@ -143,6 +143,8 @@ const catalogues = {
       'playlists.newPlaceholder',
       'podcastShow.empty',
       'podcastShow.loadMore',
+      'podcastShow.noDownloaded',
+      'podcastShow.showAll',
       'podcastShow.unsubscribe',
       'podcasts.allCategories',
       'podcasts.category',

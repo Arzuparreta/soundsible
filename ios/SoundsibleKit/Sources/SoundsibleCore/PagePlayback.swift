@@ -75,3 +75,38 @@ public extension Page {
         return merged
     }
 }
+
+/// Filtering keeps the rendered card order and preserves the page cursor and header.
+public struct PodcastShowFilter {
+    public enum EmptyState {
+        case noEpisodes, noDownloads, noMatches
+    }
+
+    public let page: Page
+    public let emptyState: EmptyState?
+
+    public init(page: Page, query: String, downloadedOnly: Bool, stationEpisodeGUIDs: Set<String>) {
+        let query = CollectionSearchPolicy.normalize(query)
+        var filtered = page
+        var hasCandidates = false
+        var hasMatches = false
+        for index in filtered.sections.indices where filtered.sections[index].id == "episodes" {
+            let cards = page.sections[index].cards
+            let candidates = downloadedOnly ? cards.filter { card in
+                card.episode?.guid.map { stationEpisodeGUIDs.contains($0) } ?? false
+            } : cards
+            let matches = candidates.filter { CollectionSearchPolicy.matches(query, fields: [$0.title]) }
+            hasCandidates = hasCandidates || !candidates.isEmpty
+            hasMatches = hasMatches || !matches.isEmpty
+            filtered.sections[index].cards = matches
+        }
+        self.page = filtered
+        if hasMatches {
+            emptyState = nil
+        } else if hasCandidates {
+            emptyState = .noMatches
+        } else {
+            emptyState = downloadedOnly ? .noDownloads : .noEpisodes
+        }
+    }
+}
