@@ -296,10 +296,11 @@ struct ContentPageScreen: View {
         let value = section.cards[index]
         if value.actions.contains(.open) {
             if value.ref.hasPrefix("playlist:") {
+                let playlistCard = withSyncedPlaylistArtwork(value)
                 NavigationLink {
                     BrowseView(itemID: value.ref, title: value.title)
                 } label: {
-                    cardLabel(value, large: large, round: section.layout == .gridRound, podcastShow: page.show)
+                    cardLabel(playlistCard, large: large, round: section.layout == .gridRound, podcastShow: page.show)
                 }
                 .buttonStyle(.plain)
             } else {
@@ -343,6 +344,13 @@ struct ContentPageScreen: View {
             cardLabel(value, large: large, round: section.layout == .gridRound, podcastShow: page.show)
                 .contextMenu { cardCommands(value) }
         }
+    }
+
+    private func withSyncedPlaylistArtwork(_ card: Card) -> Card {
+        guard let collection = model.collection, let playlist = collection.playlist(ref: card.ref) else { return card }
+        var card = card
+        card.artwork = collection.playlistArtwork(playlist)
+        return card
     }
 
     @ViewBuilder
