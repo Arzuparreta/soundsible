@@ -2,6 +2,10 @@
 import SoundsibleContract
 import SwiftUI
 
+public extension EnvironmentValues {
+    @Entry var loadsRailArtworkOnVisibility = false
+}
+
 /// Displays the engine's sections in their supplied order. The app supplies
 /// the card and header controls that it supports.
 public struct PageView<CardContent: View, HeaderActions: View, ImageContent: View>: View {
@@ -89,14 +93,21 @@ public struct PageView<CardContent: View, HeaderActions: View, ImageContent: Vie
         switch section.layout {
         case .rail:
             ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: design.density.spaceMd) {
+                // Measure the tallest card, including text on cards beyond
+                // the leading edge. Artwork still loads on demand.
+                HStack(alignment: .top, spacing: design.density.spaceMd) {
                     ForEach(positions) { position in
                         content(section, position.index, true).frame(width: 144)
                     }
                 }
+                .environment(\.loadsRailArtworkOnVisibility, true)
             }
         case .grid, .gridRound:
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120))], alignment: .leading, spacing: design.density.spaceMd) {
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 120), alignment: .topLeading)],
+                alignment: .leading,
+                spacing: design.density.spaceMd
+            ) {
                 ForEach(positions) { position in
                     content(section, position.index, true)
                 }
