@@ -106,6 +106,11 @@ to callers with `library:read`. It returns the account's current storefront
 and the supported storefront codes independently of directory-provider calls.
 `autoplay_settings` advertises the command for saving the caller's personal
 Autoplay default and requires `library:read`.
+`track_metadata_editing` advertises the metadata and cover writes for exact
+file Refs and requires `library:write`.
+`downloader_preferences` advertises `GET` and `POST` on
+`/api/v1/downloads/preferences`. These exchange download quality and automatic
+update settings through `admin:instance` or `download:configure`.
 
 ## The route catalog
 

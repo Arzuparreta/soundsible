@@ -24,22 +24,22 @@ struct DownloaderPreferencesView: View {
                         .disabled(loading || pending != nil || failedLoad || failedSave)
                 }
                 if loading || (preferences == nil && !failedLoad) {
-                    ProgressView("Loading…")
+                    ProgressView(StationMessages.shell("common.loading"))
                 }
                 if pending != nil {
-                    ProgressView("Saving…")
+                    ProgressView()
                 }
                 if failedLoad || failedSave {
                     Section {
-                        Label(failedSave ? "Could not save" : "Could not load. Please try again.",
+                        Label(StationMessages.shell(failedSave ? "settings.toast.notSaved" : "common.loadFailed"),
                               systemImage: "exclamationmark.triangle")
-                        Button("Refresh") { Task { await load() } }
+                        Button(StationMessages.shell("common.retry")) { Task { await load() } }
                             .disabled(loading || pending != nil)
                     }
                 }
             }
         }
-        .navigationTitle("Downloads")
+        .navigationTitle(StationMessages.shell("settings.downloads"))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { await load() }
@@ -51,38 +51,38 @@ struct DownloaderPreferencesView: View {
     @ViewBuilder
     private func controls(_ preferences: DownloaderPreferences) -> some View {
         Section {
-            Picker("Quality", selection: Binding(
+            Picker(StationMessages.shell("settings.quality"), selection: Binding(
                 get: { preferences.quality },
                 set: { request(DownloaderPreferencesUpdate(quality: $0)) }
             )) {
-                Text("Low").tag(DownloadQuality.low)
-                Text("Normal").tag(DownloadQuality.normal)
-                Text("High").tag(DownloadQuality.high)
+                Text(StationMessages.shell("settings.qualityLow")).tag(DownloadQuality.low)
+                Text(StationMessages.shell("settings.qualityNormal")).tag(DownloadQuality.normal)
+                Text(StationMessages.shell("settings.qualityHigh")).tag(DownloadQuality.high)
                 if case .unknown = preferences.quality {
                     Text("Unknown").tag(preferences.quality)
                 }
             }
             .pickerStyle(.segmented)
-            .accessibilityLabel("Quality")
+            .accessibilityLabel(StationMessages.shell("settings.quality"))
         } header: {
-            Text("Quality")
+            Text(StationMessages.shell("settings.quality"))
         } footer: {
-            Text("Applies to new downloads. Higher quality means larger files.")
+            Text(StationMessages.shell("settings.note.quality"))
         }
 
         Section {
-            Toggle("Auto-update yt-dlp", isOn: Binding(
+            Toggle(StationMessages.shell("settings.autoUpdateYtdlp"), isOn: Binding(
                 get: { preferences.autoUpdateYtdlp },
                 set: { request(DownloaderPreferencesUpdate(autoUpdateYtdlp: $0)) }
             ))
-            Toggle("Auto-update web compatibility (curl-cffi)", isOn: Binding(
+            Toggle(StationMessages.shell("settings.autoUpdateCurlCffi"), isOn: Binding(
                 get: { preferences.autoUpdateCurlCffi },
                 set: { request(DownloaderPreferencesUpdate(autoUpdateCurlCffi: $0)) }
             ))
         } header: {
-            Text("Updates")
+            Text(StationMessages.shell("settings.group.updates"))
         } footer: {
-            Text("Keeps downloads working when the sources change. Leave these on unless you pin versions yourself.")
+            Text(StationMessages.shell("settings.note.updates"))
         }
     }
 

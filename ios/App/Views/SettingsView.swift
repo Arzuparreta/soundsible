@@ -85,7 +85,7 @@ struct SettingsView: View {
                         }
                     }
                     if let owner = model.downloaderPreferencesOwner {
-                        NavigationLink("Downloads") {
+                        NavigationLink(StationMessages.shell("settings.downloads")) {
                             DownloaderPreferencesView(owner: owner)
                                 .id(owner)
                         }
