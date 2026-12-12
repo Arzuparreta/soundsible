@@ -47,6 +47,7 @@ BASE_KINDS = (
     "catalog_album",
     "catalog_artist",
     "station",
+    "download_job",
 )
 
 #: Long enough for a signed podcast enclosure URL, short enough for any path.

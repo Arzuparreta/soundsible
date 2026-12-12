@@ -230,15 +230,12 @@ def clear_downloader_queue():
 @require_scope(SCOPE_DOWNLOAD_ADD, allow_trusted_network=True)
 @rate_limit("downloader_queue_retry", limit=30, window_sec=60)
 def retry_downloader_queue_item(item_id):
-    api = _get_api()
-    item = api["queue_manager_dl"].retry_failed(item_id, user_id=api["user_id"])
+    from shared.acquisition.download_pump import retry_download_job
+    from shared.identity.user_context import current_user_id
+
+    item = retry_download_job(item_id, user_id=current_user_id())
     if item is None:
         return jsonify({"status": "not_found", "message": "Item is not in a failed state."}), 404
-    if not api["queue_manager_dl"].is_processing:
-        try:
-            api["start_downloader_pump"]()
-        except Exception as e:
-            logger.warning("API: Could not start downloader pump on retry: %s", e)
     return jsonify({"status": "retried", "item": item})
 
 
