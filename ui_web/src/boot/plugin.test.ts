@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import * as fs from 'node:fs';
+import { Script } from 'node:vm';
+import { describe, expect, it, vi } from 'vitest';
 
 import { startupScreen, themeBootScript } from './plugin';
 import { THEME_COLORS } from './themes';
+
+vi.mock('node:fs', { spy: true });
 
 /* The boot surface is the one place the palette cannot be read from the token
    stylesheet — it paints before that stylesheet loads. So it is written in from
@@ -30,6 +34,19 @@ describe('boot plugin', () => {
   it('inlines the pre-paint theme script with nothing left to substitute', () => {
     expect(themeBootScript()).not.toMatch(/__[A-Z_]+__/);
     expect(transform()).toContain(themeBootScript());
+  });
+
+  it('inlines a valid classic script from a CRLF checkout', async () => {
+    const { readFileSync } = await vi.importActual<typeof fs>('node:fs');
+    const windowsRead = vi.mocked(fs.readFileSync).mockImplementation((path, options) => {
+      const source = readFileSync(path, options);
+      return typeof source === 'string' ? source.replace(/\r?\n/g, '\r\n') : source;
+    });
+    try {
+      expect(() => new Script(themeBootScript())).not.toThrow();
+    } finally {
+      windowsRead.mockRestore();
+    }
   });
 
   it('leaves non-player HTML such as tv.html untouched without the phone splash', () => {
