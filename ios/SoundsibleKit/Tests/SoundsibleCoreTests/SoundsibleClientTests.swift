@@ -57,6 +57,25 @@ private func makeStore(
 }
 
 final class SoundsibleClientTests: XCTestCase {
+    func testVisibleCodeClaimRequestsAppPermissionsWithoutChangingThePairingResponse() async throws {
+        let transport = StubTransport(status: 201, json: #"{"token":"paired-token","auto_confirmed":true}"#)
+        let client = SoundsibleClient(transport: transport, tokenStore: InMemoryTokenStore())
+        let claim = try await client.claimPairingCode(
+            baseURL: URL(string: "http://soundsible.local:5005")!,
+            code: "abcd2345",
+            deviceName: "iPhone"
+        )
+
+        XCTAssertEqual(claim.token, "paired-token")
+        let request = try XCTUnwrap(transport.requests.first)
+        let data = try XCTUnwrap(request.httpBody)
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(request.url?.path, "/api/pairing/sessions/claim")
+        XCTAssertEqual(payload["code"] as? String, "ABCD2345")
+        XCTAssertEqual(payload["device_type"] as? String, "ios")
+        XCTAssertEqual(payload["app_access"] as? Bool, true)
+    }
+
     func testAutoplayReadsThePairedAccountDefaultWithoutWritingIt() async throws {
         let transport = StubTransport(json: #"{"autoplay_enabled":false}"#)
         let store = makeStore()

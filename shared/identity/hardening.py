@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 SCOPE_LIBRARY_READ = "library:read"
 SCOPE_PLAYBACK_CONTROL = "playback:control"
 SCOPE_DOWNLOAD_ADD = "download:add"
+SCOPE_DOWNLOADER_CONFIG = "download:configure"
 SCOPE_LIBRARY_WRITE = "library:write"
 SCOPE_ADMIN_CONFIG = "admin:config"
 SCOPE_ADMIN_DANGEROUS = "admin:dangerous"
@@ -34,6 +35,7 @@ ALL_SCOPES = {
     SCOPE_LIBRARY_READ,
     SCOPE_PLAYBACK_CONTROL,
     SCOPE_DOWNLOAD_ADD,
+    SCOPE_DOWNLOADER_CONFIG,
     SCOPE_LIBRARY_WRITE,
     SCOPE_ADMIN_CONFIG,
     SCOPE_ADMIN_DANGEROUS,
@@ -218,20 +220,18 @@ def get_request_auth_context(*, allow_trusted_network: bool = False) -> Optional
     context = getattr(g, "_soundsible_credential_context", _NOT_RESOLVED)
     if context is _NOT_RESOLVED:
         context = _credential_context()
-        if context and context.get("user_id") and _account_is_disabled(context["user_id"]):
-            # Disabling an account revokes its sessions; its agent, paired
-            # device and legacy tokens are refused here instead. Deleting one
-            # revokes every token it had.
-            context = None
+        if context and context.get("user_id"):
+            account = _db().get_user_row(context["user_id"])
+            if account and account.get("disabled_at"):
+                # Disabling an account also blocks long-lived device tokens.
+                context = None
+            elif not account or account.get("role") != "admin":
+                # A demoted admin's phone can keep playing its own library.
+                context["scopes"].discard(SCOPE_DOWNLOADER_CONFIG)
         g._soundsible_credential_context = context
     if context is None and allow_trusted_network:
         return _trusted_network_context()
     return context
-
-
-def _account_is_disabled(user_id: str) -> bool:
-    row = _db().get_user_row(user_id)
-    return bool(row and row.get("disabled_at"))
 
 
 def _trusted_network_context() -> Optional[dict]:

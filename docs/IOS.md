@@ -64,6 +64,10 @@ closed the engine accepts the code but waits for you to confirm on the server â€
 and the token it mints then goes to whoever confirmed, never to the phone. The
 app says so rather than spinning forever.
 
+Pair with a visible code to edit your station library from iOS. An administrator
+who pairs this way can also set station download quality and automatic updates.
+If an older pairing only has playback permissions, pair again from Settings.
+
 For a headless server, use **I already have a device token** and paste a
 paired-device token with the `library:read` scope.
 

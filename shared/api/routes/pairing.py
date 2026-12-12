@@ -14,7 +14,11 @@ from flask import Blueprint, g, jsonify, make_response, request
 
 from shared import station_addresses
 from shared.database import DatabaseManager, instance_db
-from shared.identity.hardening import SCOPE_ADMIN_CONFIG, SCOPE_DOWNLOAD_ADD, SCOPE_LIBRARY_READ, SCOPE_PLAYBACK_CONTROL, get_request_auth_context, rate_limit, require_scope, set_session_cookie
+from shared.identity.hardening import (
+    SCOPE_ADMIN_CONFIG, SCOPE_DOWNLOAD_ADD, SCOPE_DOWNLOADER_CONFIG,
+    SCOPE_LIBRARY_READ, SCOPE_LIBRARY_WRITE, SCOPE_PLAYBACK_CONTROL,
+    get_request_auth_context, rate_limit, require_scope, set_session_cookie,
+)
 
 
 pairing_bp = Blueprint("pairing", __name__, url_prefix="")
@@ -144,14 +148,14 @@ def _own_session(session_id: str):
     return session
 
 
-def _mint_paired_device_token(*, session: dict) -> tuple[str, dict]:
+def _mint_paired_device_token(*, session: dict, scopes: list[str]) -> tuple[str, dict]:
     token = secrets.token_urlsafe(32)
     token_id = str(uuid.uuid4())
     record = _db().create_auth_token(
         token_id,
         _hash_token(token),
         kind="paired_device",
-        scopes=session.get("granted_scopes") or list(PAIRING_DEFAULT_SCOPES),
+        scopes=scopes,
         name=session.get("device_name") or "Paired device",
         device_type=session.get("device_type") or "phone",
         # The phone acts as whoever started the pairing, not as the admin.
@@ -160,12 +164,28 @@ def _mint_paired_device_token(*, session: dict) -> tuple[str, dict]:
     return token, record
 
 
-def _confirm_session_with_new_token(session_id: str) -> tuple[str, dict, dict] | None:
+def _confirm_session_with_new_token(
+    session_id: str, *, app_access: bool = False,
+) -> tuple[str, dict, dict] | None:
     session = _db().get_pairing_session(session_id)
     if not session or session["status"] != "claimed":
         return None
-    token, record = _mint_paired_device_token(session=session)
-    completed = _db().confirm_pairing_session(session_id, auth_token_id=record["id"])
+    scopes = session.get("granted_scopes") or list(PAIRING_DEFAULT_SCOPES)
+    if app_access:
+        from shared.identity.users import ROLE_ADMIN, get_user
+
+        user = get_user(session["user_id"]) if session.get("user_id") else None
+        if not user or user["disabled"]:
+            return None
+        account_scopes = {*scopes, SCOPE_LIBRARY_WRITE}
+        if user["role"] == ROLE_ADMIN:
+            account_scopes.add(SCOPE_DOWNLOADER_CONFIG)
+        scopes = sorted(account_scopes)
+    token, record = _mint_paired_device_token(session=session, scopes=scopes)
+    completed = _db().confirm_pairing_session(
+        session_id, auth_token_id=record["id"],
+        visible_grants=scopes if app_access else None,
+    )
     if not completed:
         _db().revoke_auth_token(record["id"])
         return None
@@ -309,7 +329,12 @@ def claim_pairing_session():
     if not claimed:
         return jsonify({"error": "Pairing code is no longer available"}), 409
     if claimed.get("auto_confirm") and claimed.get("display_active"):
-        completed = _confirm_session_with_new_token(claimed["id"])
+        # A visible, auto-confirming account code can also sign an account in.
+        # Give the native player the subset needed by its library and Settings.
+        app_access = (
+            device_type == "ios" and data.get("app_access") is True and bool(claimed.get("user_id"))
+        )
+        completed = _confirm_session_with_new_token(claimed["id"], app_access=app_access)
         if not completed:
             return jsonify({"error": "Pairing session could not be auto-confirmed"}), 409
         token, record, confirmed_session = completed

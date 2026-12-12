@@ -71,6 +71,12 @@ client reads it when it connects.
   caller. Before sign-in on an engine that requires it they are `null`, `[]`
   and `[]`.
 
+An iOS claim with `app_access: true` adds `library:write` when it claims an
+account's visible, auto-confirming code. For administrators it also adds
+`download:configure`, which authorizes the station's downloader preferences.
+The paired credential stays account-bound and revocable. Demotion removes its
+effective downloader permission. Existing credentials retain their scopes.
+
 ## Capabilities
 
 A capability is a named feature; the vocabulary is the enum

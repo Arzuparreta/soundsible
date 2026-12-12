@@ -329,12 +329,14 @@ public actor SoundsibleClient {
             let code: String
             let device_name: String
             let device_type: String
+            let app_access: Bool
         }
         let body = try encoder.encode(
             ClaimBody(
                 code: code.uppercased(),
                 device_name: deviceName,
-                device_type: "ios"
+                device_type: "ios",
+                app_access: true
             )
         )
         var request = URLRequest(
