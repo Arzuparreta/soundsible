@@ -44,6 +44,33 @@ public struct SyncCollection: Sendable {
         playlists.first { $0.ref == ref }
     }
 
+    public func customPlaylistArtworkID(_ playlist: SyncPlaylist) -> String? {
+        guard case let .object(covers)? = document.settings["playlist_covers"],
+              case let .string(id)? = covers[playlist.name], !id.isEmpty else { return nil }
+        return id
+    }
+
+    public func playlistArtwork(_ playlist: SyncPlaylist) -> MediaPath? {
+        let song = PlaylistArtworkPolicy.choose(
+            ids: projectedPlaylistIDs(playlist), preferred: customPlaylistArtworkID(playlist), resolve: { byItem[$0] },
+            hasArtwork: { song in
+                song.artwork != nil
+                    || (song.ref != nil && (song.source != .preview || song.cover?.isEmpty == false))
+            }
+        )
+        return song.flatMap { playable($0).artworkURL }
+    }
+
+    public func playlistItemIDs(_ playlist: SyncPlaylist) -> [String]? {
+        let ids = projectedPlaylistIDs(playlist)
+        // A legacy reference can survive even if its item is no longer available.
+        return playlist.itemIds != nil || ids.count == playlist.items.count ? ids : nil
+    }
+
+    private func projectedPlaylistIDs(_ playlist: SyncPlaylist) -> [String] {
+        playlist.itemIds ?? playlist.items.compactMap { byRef[$0].map { $0.itemId ?? $0.id } }
+    }
+
     /// The stable command target, even when playback refers to an exact file.
     public func itemRef(for item: CarItem) -> Ref? {
         if let itemID = item.itemID, let ref = byItem[itemID]?.ref { return ref }
@@ -137,7 +164,10 @@ public struct SyncCollection: Sendable {
         case "favourites":
             items = document.saved.filter(\.favourite).compactMap { byItem[$0.itemId].map(playable) }
         case "playlists":
-            items = document.playlists.map { folder($0.ref, $0.name) }
+            items = document.playlists.map {
+                CarItem(id: $0.ref, kind: "collection", title: $0.name, subtitle: "",
+                        artworkURL: playlistArtwork($0), isBrowsable: true)
+            }
         case "bookmarks":
             items = document.savedEntities.compactMap { bookmark in
                 guard let ref = bookmark.ref, Self.bookmarkKind(ref) == bookmark.kind else { return nil }
@@ -249,7 +279,7 @@ public struct SyncCollection: Sendable {
             title: song.title, subtitle: [song.artist, song.album ?? ""].filter { !$0.isEmpty }.joined(separator: " - "),
             artist: song.artist, album: song.album ?? "", albumArtist: song.albumArtist,
             durationSec: song.duration.flatMap { Int(exactly: $0.rounded(.towardZero)) },
-            artworkURL: ref.map { "\(MediaAccess.prefix)\($0)/artwork" },
+            artworkURL: song.artwork ?? ref.map { "\(MediaAccess.prefix)\($0)/artwork" },
             streamURL: ref.map { MediaAccess.prefix + $0 }, podcastProgressKeys: podcastKeys,
             isPlayable: song.unavailable != true
         )

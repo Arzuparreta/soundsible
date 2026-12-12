@@ -19,6 +19,8 @@ export interface CommandRequest {
   expected_track_ids?: string[];
   /** Optional replacement order for update_playlist. May reorder or omit existing occurrences. */
   track_ids?: string[];
+  /** Optional artwork choice for update_playlist. A playlist member ID chooses its artwork. An empty string or null restores automatic artwork. Omission preserves the choice. */
+  cover_track_id?: string | null;
   /** plan: radio (the default) or autoplay. */
   intent?: PlanIntent;
   /** plan: what is already queued or was just played; at most 200. */

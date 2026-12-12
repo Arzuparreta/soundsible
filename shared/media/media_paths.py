@@ -54,6 +54,16 @@ def image_path(url: str) -> str:
     return f"{PREFIX}image/{signed_id('image', url)}"
 
 
+def remote_artwork(url: object) -> Optional[str]:
+    """A remote picture through the engine, or None for anything that is not an http(s) URL."""
+    if isinstance(url, str) and url.startswith(("https://", "http://")):
+        try:
+            return image_path(url)
+        except ValueError:
+            return None
+    return None
+
+
 def catalog_track_ref(video_id: str, title: str = "", artist: str = "", duration: Optional[float] = None,
                       *, source_kind: Optional[str] = None) -> Ref:
     """A recording the catalog knows by its preview (a search row, a Radio item), outside the collection."""

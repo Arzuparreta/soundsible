@@ -26,7 +26,7 @@ from urllib.parse import unquote
 from shared import pages
 from shared.collection.items import recording_collection_keys
 from shared.collection.refs import file_ref, item_ref
-from shared.media.media_paths import artwork_path, catalog_recording_ref, catalog_track_ref, image_path
+from shared.media.media_paths import artwork_path, catalog_recording_ref, catalog_track_ref, remote_artwork
 from shared.main.collection.saved_entities import catalog_bookmark
 from shared.main.refs import catalog_album_ref, catalog_artist_ref, episode_ref, show_ref
 from shared.refs import Ref
@@ -40,16 +40,6 @@ ARTIST = ("open", "save")
 ALBUM = ("open", "save", "download")
 PLAYLIST = ("open", "play")
 EPISODE = ("play", "play_next", "add_to_queue", "download")
-
-
-def remote_artwork(url: object) -> Optional[str]:
-    """A remote picture through the engine, or None for anything that is not an http(s) URL."""
-    if isinstance(url, str) and url.startswith(("https://", "http://")):
-        try:
-            return image_path(url)
-        except ValueError:
-            return None
-    return None
 
 
 def _catalog_artwork(url: object) -> Optional[str]:
