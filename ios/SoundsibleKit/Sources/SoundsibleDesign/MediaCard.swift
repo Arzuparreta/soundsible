@@ -8,12 +8,19 @@ public struct MediaCard<Artwork: View>: View {
     private let note: String?
     private let detail: String?
     private let badge: String?
+    private let isPlaying: Bool
     private let artwork: Artwork
     private let design = DesignAppearance()
 
     public init(
-        title: String, subtitle: String?, round: Bool = false, note: String? = nil,
-        detail: String? = nil, badge: String? = nil, @ViewBuilder artwork: () -> Artwork
+        title: String,
+        subtitle: String?,
+        round: Bool = false,
+        note: String? = nil,
+        detail: String? = nil,
+        badge: String? = nil,
+        isPlaying: Bool = false,
+        @ViewBuilder artwork: () -> Artwork
     ) {
         self.title = title
         self.subtitle = subtitle
@@ -21,6 +28,7 @@ public struct MediaCard<Artwork: View>: View {
         self.note = note
         self.detail = detail
         self.badge = badge
+        self.isPlaying = isPlaying
         self.artwork = artwork()
     }
 
@@ -29,23 +37,38 @@ public struct MediaCard<Artwork: View>: View {
             artwork
                 .aspectRatio(1, contentMode: .fit)
                 .clipShape(.rect(cornerRadius: round ? DesignTokens.radiusFull : DesignTokens.radiusSm))
+                .overlay {
+                    if isPlaying {
+                        RoundedRectangle(cornerRadius: round ? DesignTokens.radiusFull : DesignTokens.radiusSm)
+                            .stroke(design.resolvedAccent.swiftUIColor, lineWidth: 2)
+                    }
+                }
                 .overlay(alignment: .topLeading) {
                     if let badge {
-                        Text(badge).font(.caption2.weight(.semibold))
-                            .padding(6)
-                            .background(.regularMaterial, in: Capsule())
+                        StatusTag(badge, tone: .neutral)
                             .padding(6)
                     }
                 }
-            Text(title).font(.subheadline.weight(.medium)).lineLimit(2)
-            if let subtitle {
-                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(title)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(isPlaying ? design.resolvedAccentInk.swiftUIColor : design.palette.inkPrimary.swiftUIColor)
+                .lineLimit(2)
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
+                    .lineLimit(1)
             }
-            if let detail {
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+            if let detail, !detail.isEmpty {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(design.palette.inkTertiary.swiftUIColor)
             }
             if let note, !note.isEmpty {
-                Text(note).font(.caption).foregroundStyle(.secondary)
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(design.palette.inkTertiary.swiftUIColor)
+                    .lineLimit(2)
             }
         }
         // The column width determines the square artwork. Let the card grow
