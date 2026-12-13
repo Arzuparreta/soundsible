@@ -81,7 +81,7 @@ final class AppModel {
             .search, .podcasts, .downloads, .radio, .remote, .playlistEditing, .playlistDuplication, .playlistReordering,
             .discoveryPages, .podcastDirectory, .lyricsRead, .autoplay, .autoplaySettings, .downloadQueue,
             .discoverySettings, .playlistArtwork, .podcastCountrySettings, .trackMetadataEditing,
-            .downloaderPreferences, .pairedDeviceManagement,
+            .downloaderPreferences, .pairedDeviceManagement, .youtubeSearchPages,
         ]) ?? []
     }
 

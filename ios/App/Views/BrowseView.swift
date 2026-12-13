@@ -592,8 +592,8 @@ struct BrowseView: View {
                 if item.isPlayable, itemID != "radio" {
                     PlaybackRequestActions(item: item, actions: [.playNext, .addToQueue])
                 }
-                if itemID != "radio", let url = offline.trackShareURL(for: item, in: model.collection) {
-                    TrackShareAction(url: url)
+                if itemID != "radio" {
+                    TrackShareAction(item: item)
                 }
                 if itemID != "radio", let ref = model.collection?.itemRef(for: item) {
                     CollectionActionButtons(

@@ -23,7 +23,12 @@ public struct TrackShareCapsule: Codable, Equatable, Sendable {
     }
 }
 
-enum TrackSharePolicy {
+public enum TrackSharePolicy {
+    public static func text(title: String, artist: String?) -> String {
+        guard let artist, !artist.isEmpty else { return title }
+        return title + " — " + artist
+    }
+
     static func capsule(
         video: String?, unavailable: Bool = false, podcast: Bool = false,
         rawTitle: String, rawArtist: String?, rawAlbum: String?, duration: Double?

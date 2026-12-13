@@ -35,7 +35,6 @@ private struct SystemVolumeSlider: UIViewRepresentable {
 struct NowPlayingView: View {
     @Environment(PlayerModel.self) private var player
     @Environment(AppModel.self) private var model
-    @Environment(OfflineStore.self) private var offline
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage(AppearanceStorage.accentSource) private var accentSource = AccentSource.builtInDefault
@@ -245,7 +244,6 @@ struct NowPlayingView: View {
             let actions = ref.map {
                 model.collectionActions(for: $0, declared: [], keys: keys, favouriteCanSave: true)
             } ?? []
-            let shareURL = offline.trackShareURL(for: item, in: model.collection)
             if let ref, actions.contains(.favourite) || actions.contains(.unfavourite) {
                 let marked = actions.contains(.unfavourite)
                 Button {
@@ -266,24 +264,20 @@ struct NowPlayingView: View {
             }
             let hasCollectionMenu = (model.canEditTrackMetadata && currentStationFile != nil)
                 || actions.contains(where: { $0 == .save || $0 == .unsave || $0 == .addToPlaylist })
-            if shareURL != nil || hasCollectionMenu {
-                Menu {
-                    if let shareURL {
-                        TrackShareAction(url: shareURL)
-                    }
-                    if hasCollectionMenu, let ref {
-                        CollectionActionButtons(
-                            ref: ref, title: item.title, actions: [], controls: collectionControls,
-                            keys: keys, includesFavourite: false, metadataRef: item.stationFileRef, trackID: item.trackID
-                        )
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+            Menu {
+                TrackShareAction(item: item)
+                if hasCollectionMenu, let ref {
+                    CollectionActionButtons(
+                        ref: ref, title: item.title, actions: [], controls: collectionControls,
+                        keys: keys, includesFavourite: false, metadataRef: item.stationFileRef, trackID: item.trackID
+                    )
                 }
-                .accessibilityLabel(StationMessages.shell("common.more"))
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel(StationMessages.shell("common.more"))
         }
     }
 

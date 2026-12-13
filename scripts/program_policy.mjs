@@ -26,6 +26,7 @@ const trackShare = {
   byteLimit: 2048,
   durationLimit: 86400,
 };
+const trackShareTextSeparator = ' — ';
 
 // Keep the public capsule independent of station references and playback credentials.
 const shareRules = [
@@ -163,6 +164,10 @@ export function validTrackShareDuration(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= trackSharePolicy.durationLimit;
 }
 
+export function trackShareText(title: string, artist?: string): string {
+  return artist ? title + '${trackShareTextSeparator}' + artist : title;
+}
+
 export function trackShareCapsule(
   video: string | null, unavailable: boolean, podcast: boolean,
   rawTitle: string, rawArtist?: string, rawAlbum?: string, duration?: number,
@@ -202,7 +207,12 @@ public struct TrackShareCapsule: Codable, Equatable, Sendable {
     }
 }
 
-enum TrackSharePolicy {
+public enum TrackSharePolicy {
+    public static func text(title: String, artist: String?) -> String {
+        guard let artist, !artist.isEmpty else { return title }
+        return title + "${trackShareTextSeparator}" + artist
+    }
+
     static func capsule(
         video: String?, unavailable: Bool = false, podcast: Bool = false,
         rawTitle: String, rawArtist: String?, rawAlbum: String?, duration: Double?

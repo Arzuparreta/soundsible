@@ -4,7 +4,6 @@ import SwiftUI
 
 struct PlaybackQueueView: View {
     @Environment(PlayerModel.self) private var player
-    @Environment(AppModel.self) private var model
     @Environment(OfflineStore.self) private var offline
     @Environment(\.dismiss) private var dismiss
 
@@ -163,9 +162,7 @@ struct PlaybackQueueView: View {
                 }
                 .buttonStyle(.plain)
                 Menu {
-                    if let url = offline.trackShareURL(for: item, in: model.collection) {
-                        TrackShareAction(url: url)
-                    }
+                    TrackShareAction(item: item)
                     if index > 0 {
                         Button(StationMessages.shell("musicList.moveUp"), systemImage: "arrow.up") {
                             player.swapUpcoming(occurrence.id, entries[index - 1].id)

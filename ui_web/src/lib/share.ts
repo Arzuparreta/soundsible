@@ -2,6 +2,7 @@ import { toast } from './toast';
 import { isPodcastTrack } from './track';
 import { t } from './i18n';
 import { shareUrlForTrack } from './trackShare';
+import { trackShareText } from './trackSharePolicy.generated';
 import { copyText } from './clipboard';
 import { openCopyLinkDialog } from './copyLink';
 import { playerPlatform } from './playerPlatform';
@@ -41,7 +42,7 @@ export async function shareTrack(track: ShareableTrack): Promise<void> {
     try { if (await native.share(track)) return; } catch { /* Try copying the link. */ }
   }
   const url = shareUrlFor(track);
-  const text = track.artist ? `${track.title} — ${track.artist}` : track.title;
+  const text = trackShareText(track.title, track.artist);
   const payload = url || text;
 
   if (!native && navigator.share) {

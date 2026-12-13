@@ -22,6 +22,10 @@ export function validTrackShareDuration(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= trackSharePolicy.durationLimit;
 }
 
+export function trackShareText(title: string, artist?: string): string {
+  return artist ? title + ' — ' + artist : title;
+}
+
 export function trackShareCapsule(
   video: string | null, unavailable: boolean, podcast: boolean,
   rawTitle: string, rawArtist?: string, rawAlbum?: string, duration?: number,
