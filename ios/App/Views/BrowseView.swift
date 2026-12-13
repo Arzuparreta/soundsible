@@ -18,6 +18,7 @@ struct BrowseView: View {
     @AppStorage("library:filter") private var songsFilter = "all"
     @AppStorage("library:albumSort") private var albumsSort = AlbumBrowsePolicy.defaultSort
     @AppStorage("library:albumFilter") private var albumsFilter = ""
+    @State private var remotePlaybackSelection: PlayOnDeviceSelection?
     @State private var cachedSongFavourites: [CarItem] = []
     @State private var filterText = ""
     @State private var cachedItems: [CarItem] = []
@@ -91,6 +92,7 @@ struct BrowseView: View {
         .environment(\.editMode, .constant(isEditing ? .active : .inactive))
         .toolbar { collectionToolbar }
         .collectionPresentation(collectionControls)
+        .playOnDevicePicker($remotePlaybackSelection)
         .overlay {
             if model.stationSession?.requiresUpdate == true || isEditing {
                 EmptyView()
@@ -591,6 +593,7 @@ struct BrowseView: View {
             .contextMenu {
                 if item.isPlayable, itemID != "radio" {
                     PlaybackRequestActions(item: item, actions: [.playNext, .addToQueue])
+                    PlayOnDeviceAction(item: item, selection: $remotePlaybackSelection)
                 }
                 if itemID != "radio" {
                     TrackShareAction(item: item)

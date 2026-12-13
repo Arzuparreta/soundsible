@@ -80,6 +80,15 @@ public struct SyncCollection: Sendable {
         playlist.itemIds ?? playlist.items.compactMap { byRef[$0].map { $0.itemId ?? $0.id } }
     }
 
+    func remotePlaybackSong(ref: Ref, trackID: String?) -> CollectionSong? {
+        if ref.hasPrefix("file:") { return byFileRef[ref] }
+        if let trackID {
+            // Keep the rendition captured by a queued row, even if the preferred file changes.
+            return filesByID[trackID] ?? bySource[trackID]
+        }
+        return byRef[ref]
+    }
+
     /// Metadata belongs to the rendition represented by the row.
     public func editableMusicFile(ref: Ref, trackID: String? = nil) -> CollectionSong? {
         let file: CollectionSong?

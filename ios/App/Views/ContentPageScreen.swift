@@ -43,6 +43,7 @@ struct ContentPageScreen: View {
     @Environment(PlayerModel.self) private var player
     @Environment(OfflineStore.self) private var offline
     @Environment(\.locale) private var locale
+    @State private var remotePlaybackSelection: PlayOnDeviceSelection?
     @State private var query = ""
     @State private var searchCategory = MusicSearchCategory.all
     @State private var searchesYouTube = false
@@ -74,6 +75,7 @@ struct ContentPageScreen: View {
             }
         }
         .collectionPresentation(collectionControls)
+        .playOnDevicePicker($remotePlaybackSelection)
         .modifier(downloadPresentation(for: nil))
         .onChange(of: downloadContext) { _, _ in downloads.clear() }
         .modifier(ContentActionFailure(message: $actionFailure))
@@ -518,6 +520,7 @@ struct ContentPageScreen: View {
             .buttonStyle(.plain)
             .contextMenu {
                 PlaybackRequestActions(item: item, actions: value.actions)
+                PlayOnDeviceAction(item: item, selection: $remotePlaybackSelection)
                 if model.capabilities.contains(.radio), value.actions.contains(.startRadio), item.radioRef != nil {
                     Button("Start Radio", systemImage: "dot.radiowaves.left.and.right") {
                         Task {
