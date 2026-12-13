@@ -8,6 +8,7 @@
         "remote",
         "downloads",
         "download_queue",
+        "downloader_preferences",
         "offline",
         "search",
         "discover",
@@ -27,7 +28,8 @@
         "playlist_editing",
         "playlist_duplication",
         "playlist_reordering",
-        "playlist_artwork"
+        "playlist_artwork",
+        "track_metadata_editing"
       ]
     },
     "ContractVerdict": {

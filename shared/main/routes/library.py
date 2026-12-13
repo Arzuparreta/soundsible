@@ -815,16 +815,43 @@ def _save_lyrics_offset(key, offset_ms):
     return jsonify({"offset_ms": offset_ms})
 
 
+def _metadata_target(api, track_id, ref):
+    """Resolve the legacy ID or an exact v1 music file in this account."""
+    from shared.collection.refs import storage_id_from_ref
+    from shared.refs import Ref
+
+    if ref is not None:
+        try:
+            parsed = Ref.parse(ref)
+            track_id = storage_id_from_ref("file", parsed.id) if parsed.kind == "file" else None
+        except ValueError:
+            track_id = None
+        if not track_id:
+            return None, None, (jsonify(error="A file reference is required", code="invalid_ref"), 400)
+    lib = api["get_library"]()
+    track = api["get_track_by_id"](lib, track_id)
+    if not track or (ref is not None and track.media_kind not in (None, "music")):
+        return None, None, (jsonify(error="Track not found"), 404)
+    return lib, track.id, None
+
+
+def _metadata_result(track_id, ref):
+    if ref is not None:
+        return jsonify(status="success", ref=ref)
+    return jsonify(status="success", storage="library", id=track_id)
+
+
 @library_bp.route("/api/library/track-labels/<track_id>/metadata", methods=["POST"])
+@library_bp.route("/api/v1/library/files/<ref>/metadata", methods=["POST"])
 @require_scope(SCOPE_LIBRARY_WRITE, allow_trusted_network=True)
 @rate_limit("library_edit_labels", limit=60, window_sec=60)
 @serialized
-def update_track_labels(track_id):
+def update_track_labels(track_id=None, ref=None):
     """Edit library labels while keeping audio, storage identity and references."""
     api = _get_api()
-    lib = api["get_library"]()
-    if not api["get_track_by_id"](lib, track_id):
-        return jsonify({"error": "Track not found"}), 404
+    lib, track_id, error = _metadata_target(api, track_id, ref)
+    if error is not None:
+        return error
     data = request.get_json(silent=True)
     allowed = {"title", "artist", "album", "album_artist"}
     if not isinstance(data, dict) or not data or not set(data) <= allowed:
@@ -835,21 +862,22 @@ def update_track_labels(track_id):
         return jsonify({"error": "Invalid metadata value"}), 400
     if not api["mark_track_metadata_updated"](lib, track_id, changes=data):
         return jsonify({"error": "Track not found"}), 404
-    return jsonify({"status": "success", "storage": "library", "id": track_id})
+    return _metadata_result(track_id, ref)
 
 
 @library_bp.route("/api/library/track-labels/<track_id>/cover", methods=["POST"])
+@library_bp.route("/api/v1/library/files/<ref>/cover", methods=["POST"])
 @require_scope(SCOPE_LIBRARY_WRITE, allow_trusted_network=True)
 @rate_limit("library_edit_label_cover", limit=30, window_sec=60)
 @serialized
-def upload_track_label_cover(track_id):
+def upload_track_label_cover(track_id=None, ref=None):
     """Persist a validated sidecar; never download/rewrite/re-key the audio."""
     from shared.media.artwork import artwork_store, MAX_BYTES
     from PIL import Image, UnidentifiedImageError
     api = _get_api()
-    lib = api["get_library"]()
-    if not api["get_track_by_id"](lib, track_id):
-        return jsonify({"error": "Track not found"}), 404
+    lib, track_id, error = _metadata_target(api, track_id, ref)
+    if error is not None:
+        return error
     file = request.files.get("file")
     if file is None or not file.filename:
         return jsonify({"error": "Image file required"}), 400
@@ -864,21 +892,22 @@ def upload_track_label_cover(track_id):
         return jsonify({"error": "Track not found"}), 404
     store.bind_override(track_id, digest, "manual")
     api["emit_to_user"]("library_updated", payload={"cover_changed": True})
-    return jsonify({"status": "success", "storage": "library", "id": track_id})
+    return _metadata_result(track_id, ref)
 
 
 @library_bp.route("/api/library/track-labels/<track_id>/cover/none", methods=["POST"])
+@library_bp.route("/api/v1/library/files/<ref>/cover/none", methods=["POST"])
 @require_scope(SCOPE_LIBRARY_WRITE, allow_trusted_network=True)
 @rate_limit("library_clear_label_cover", limit=30, window_sec=60)
 @serialized
-def clear_track_label_cover(track_id):
+def clear_track_label_cover(track_id=None, ref=None):
     api = _get_api()
-    lib = api["get_library"]()
-    if not api["get_track_by_id"](lib, track_id):
-        return jsonify({"error": "Track not found"}), 404
+    lib, track_id, error = _metadata_target(api, track_id, ref)
+    if error is not None:
+        return error
     if not api["mark_track_metadata_updated"](lib, track_id, cover_source="none"):
         return jsonify({"error": "Track not found"}), 404
-    return jsonify({"status": "success", "storage": "library", "id": track_id})
+    return _metadata_result(track_id, ref)
 
 
 @library_bp.route("/api/library/favourites", methods=["GET"])

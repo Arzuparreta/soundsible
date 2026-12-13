@@ -8,6 +8,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
     case remote
     case downloads
     case downloadQueue
+    case downloaderPreferences
     case offline
     case search
     case discover
@@ -28,6 +29,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
     case playlistDuplication
     case playlistReordering
     case playlistArtwork
+    case trackMetadataEditing
     /// A value a newer engine sent that this build does not know.
     case unknown(String)
 
@@ -36,6 +38,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case "remote": self = .remote
         case "downloads": self = .downloads
         case "download_queue": self = .downloadQueue
+        case "downloader_preferences": self = .downloaderPreferences
         case "offline": self = .offline
         case "search": self = .search
         case "discover": self = .discover
@@ -56,6 +59,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case "playlist_duplication": self = .playlistDuplication
         case "playlist_reordering": self = .playlistReordering
         case "playlist_artwork": self = .playlistArtwork
+        case "track_metadata_editing": self = .trackMetadataEditing
         default: self = .unknown(rawValue)
         }
     }
@@ -65,6 +69,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case .remote: "remote"
         case .downloads: "downloads"
         case .downloadQueue: "download_queue"
+        case .downloaderPreferences: "downloader_preferences"
         case .offline: "offline"
         case .search: "search"
         case .discover: "discover"
@@ -85,6 +90,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case .playlistDuplication: "playlist_duplication"
         case .playlistReordering: "playlist_reordering"
         case .playlistArtwork: "playlist_artwork"
+        case .trackMetadataEditing: "track_metadata_editing"
         case let .unknown(value): value
         }
     }

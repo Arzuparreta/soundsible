@@ -156,9 +156,10 @@ jobs:
           # Main pushes build nothing, so the nightly run (on main) saves them.
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # pywinauto drives the installed app in the UI smoke below.
+      # pywinauto drives the installed app, and websocket-client collects
+      # WebView2 console errors on failure.
       - name: Install Python dependencies
-        run: pip install -r requirements-dev.txt pywinauto==0.6.9
+        run: pip install -r requirements-dev.txt pywinauto==0.6.9 websocket-client==1.9.0
 
       - name: Exercise source environment leases and bootstrap ordering
         env:

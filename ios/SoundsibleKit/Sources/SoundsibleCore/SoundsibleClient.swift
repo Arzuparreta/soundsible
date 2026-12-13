@@ -173,6 +173,28 @@ public actor SoundsibleClient {
         return try decode(DownloadQueueResponse.self, from: data)
     }
 
+    public func downloaderPreferences(using station: ServerConnection) async throws -> DownloaderPreferences {
+        try await requestDownloaderPreferences("GET", update: nil, using: station)
+    }
+
+    public func updateDownloaderPreferences(
+        _ update: DownloaderPreferencesUpdate, using station: ServerConnection
+    ) async throws -> DownloaderPreferences {
+        try await requestDownloaderPreferences("POST", update: update, using: station)
+    }
+
+    private func requestDownloaderPreferences(
+        _ method: String, update: DownloaderPreferencesUpdate?, using station: ServerConnection
+    ) async throws -> DownloaderPreferences {
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        let body = try update.map { try encoder.encode($0) }
+        let (data, _) = try await perform(method, "/api/v1/downloads/preferences", body: body, using: station)
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        return try decode(DownloaderPreferences.self, from: data)
+    }
+
     public func lyrics(ref: String, using station: ServerConnection? = nil) async throws -> LyricsDocument {
         guard let encoded = ref.addingPercentEncoding(withAllowedCharacters: .soundsibleRefSegment) else {
             throw SoundsibleError.transport("Could not encode the content reference.")
@@ -329,12 +351,14 @@ public actor SoundsibleClient {
             let code: String
             let device_name: String
             let device_type: String
+            let app_access: Bool
         }
         let body = try encoder.encode(
             ClaimBody(
                 code: code.uppercased(),
                 device_name: deviceName,
-                device_type: "ios"
+                device_type: "ios",
+                app_access: true
             )
         )
         var request = URLRequest(
@@ -373,6 +397,7 @@ public actor SoundsibleClient {
         _ method: String,
         _ path: String,
         body: Data?,
+        contentType: String = "application/json",
         idempotencyKey: UUID? = nil,
         using station: ServerConnection? = nil,
         acceptsNotModified: Bool = false
@@ -387,7 +412,7 @@ public actor SoundsibleClient {
         request.httpMethod = method
         request.httpBody = body
         if body != nil {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
         request.setValue("Bearer \(connection.token)", forHTTPHeaderField: "Authorization")
         request.setValue(String(Self.contractMajor), forHTTPHeaderField: "X-Soundsible-Contract")
@@ -446,5 +471,43 @@ extension SoundsibleClient {
         lyricsWrite = (id, task)
         defer { if lyricsWrite?.id == id { lyricsWrite = nil } }
         return try await task.value
+    }
+}
+
+extension SoundsibleClient {
+    public func editTrackMetadata(
+        _ title: String, artist: String, album: String, albumArtist: String?,
+        ref: Ref, using station: ServerConnection
+    ) async throws {
+        let body = try encoder.encode(["title": title, "artist": artist, "album": album, "album_artist": albumArtist])
+        try await writeTrackMetadata("metadata", ref: ref, body: body, using: station)
+    }
+
+    public func uploadTrackArtwork(_ image: Data, ref: Ref, using station: ServerConnection) async throws {
+        let boundary = UUID().uuidString
+        var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cover.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8)
+        body.append(image)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        try await writeTrackMetadata("cover", ref: ref, body: body,
+                                     contentType: "multipart/form-data; boundary=\(boundary)", using: station)
+    }
+
+    public func removeTrackArtwork(ref: Ref, using station: ServerConnection) async throws {
+        try await writeTrackMetadata("cover/none", ref: ref, body: nil, using: station)
+    }
+
+    private func writeTrackMetadata(
+        _ operation: String, ref: Ref, body: Data?, contentType: String = "application/json",
+        using station: ServerConnection
+    ) async throws {
+        guard ref.hasPrefix("file:"), let encoded = ref.addingPercentEncoding(withAllowedCharacters: .soundsibleRefSegment),
+              station == connection else { throw CancellationError() }
+        let (data, _) = try await perform(
+            "POST", "/api/v1/library/files/\(encoded)/\(operation)", body: body, contentType: contentType, using: station
+        )
+        let result = try decode(TrackMetadataResult.self, from: data)
+        guard result.status == "success", result.ref == ref else {
+            throw SoundsibleError.decoding("The station did not confirm the file change.")
+        }
     }
 }

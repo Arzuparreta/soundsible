@@ -57,6 +57,48 @@ private func makeStore(
 }
 
 final class SoundsibleClientTests: XCTestCase {
+    func testVisibleCodeClaimRequestsAppPermissionsWithoutChangingThePairingResponse() async throws {
+        let transport = StubTransport(status: 201, json: #"{"token":"paired-token","auto_confirmed":true}"#)
+        let client = SoundsibleClient(transport: transport, tokenStore: InMemoryTokenStore())
+        let claim = try await client.claimPairingCode(
+            baseURL: URL(string: "http://soundsible.local:5005")!,
+            code: "abcd2345",
+            deviceName: "iPhone"
+        )
+
+        XCTAssertEqual(claim.token, "paired-token")
+        let request = try XCTUnwrap(transport.requests.first)
+        let data = try XCTUnwrap(request.httpBody)
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(request.url?.path, "/api/pairing/sessions/claim")
+        XCTAssertEqual(payload["code"] as? String, "ABCD2345")
+        XCTAssertEqual(payload["device_type"] as? String, "ios")
+        XCTAssertEqual(payload["app_access"] as? Bool, true)
+    }
+
+    func testTrackMetadataWritesUseExactRefAndPairedAuthorization() async throws {
+        let response = Data(#"{"status":"success","ref":"file:~encoded"}"#.utf8)
+        let transport = StubTransport(Array(repeating: .init(status: 200, body: response), count: 3))
+        let store = makeStore()
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+        let station = try XCTUnwrap(store.load())
+        let ref = "file:~encoded"
+
+        try await client.editTrackMetadata("New", artist: "Artist", album: "Album", albumArtist: nil, ref: ref, using: station)
+        try await client.uploadTrackArtwork(Data([1, 2, 3]), ref: ref, using: station)
+        try await client.removeTrackArtwork(ref: ref, using: station)
+
+        let requests = transport.requests
+        XCTAssertEqual(requests.map { $0.url?.path }, ["metadata", "cover", "cover/none"].map { "/api/v1/library/files/\(ref)/\($0)" })
+        XCTAssertTrue(requests.allSatisfy { $0.httpMethod == "POST" && $0.value(forHTTPHeaderField: "Authorization") == "Bearer tok" })
+        let json = try JSONSerialization.jsonObject(with: XCTUnwrap(requests[0].httpBody)) as? [String: Any]
+        XCTAssertEqual(json?["title"] as? String, "New")
+        XCTAssertTrue(json?["album_artist"] is NSNull)
+        XCTAssertTrue(requests[1].value(forHTTPHeaderField: "Content-Type")?.hasPrefix("multipart/form-data; boundary=") == true)
+        XCTAssertNotNil(requests[1].httpBody?.range(of: Data([1, 2, 3])))
+        XCTAssertNil(requests[2].httpBody)
+    }
+
     func testAutoplayReadsThePairedAccountDefaultWithoutWritingIt() async throws {
         let transport = StubTransport(json: #"{"autoplay_enabled":false}"#)
         let store = makeStore()
@@ -226,6 +268,57 @@ final class SoundsibleClientTests: XCTestCase {
         XCTAssertEqual(request.url?.path, "/api/v1/downloads/queue")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Soundsible-Contract"), "1")
+    }
+
+    func testDownloaderPreferencesReadAndWriteUseThePairedStation() async throws {
+        let initial = #"{"quality":"normal","auto_update_ytdlp":true,"auto_update_curl_cffi":false}"#
+        let confirmed = #"{"quality":"normal","auto_update_ytdlp":true,"auto_update_curl_cffi":true}"#
+        let transport = StubTransport([
+            .init(status: 200, body: Data(initial.utf8)),
+            .init(status: 200, body: Data(confirmed.utf8)),
+        ])
+        let store = makeStore()
+        let station = try XCTUnwrap(store.load())
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+
+        let read = try await client.downloaderPreferences(using: station)
+        XCTAssertEqual(read, DownloaderPreferences(
+            quality: .normal, autoUpdateYtdlp: true, autoUpdateCurlCffi: false
+        ))
+        let saved = try await client.updateDownloaderPreferences(
+            DownloaderPreferencesUpdate(autoUpdateCurlCffi: true), using: station
+        )
+        XCTAssertEqual(saved, DownloaderPreferences(
+            quality: .normal, autoUpdateYtdlp: true, autoUpdateCurlCffi: true
+        ))
+        XCTAssertEqual(transport.requests.map(\.httpMethod), ["GET", "POST"])
+        for request in transport.requests {
+            XCTAssertEqual(request.url?.path, "/api/v1/downloads/preferences")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Soundsible-Contract"), "1")
+        }
+        let body = try XCTUnwrap(transport.requests.last?.httpBody)
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Bool])
+        XCTAssertEqual(fields, ["auto_update_curl_cffi": true])
+    }
+
+    func testDownloaderPreferencesDiscardAWriteResponseAfterRePairing() async throws {
+        let store = makeStore()
+        let station = try XCTUnwrap(store.load())
+        let replacement = try XCTUnwrap(makeStore(token: "replacement").load())
+        let transport = StubTransport([
+            .init(status: 200, body: Data(
+                #"{"quality":"low","auto_update_ytdlp":false,"auto_update_curl_cffi":false}"#.utf8
+            )),
+        ], onSend: { try store.save(replacement) })
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+
+        do {
+            _ = try await client.updateDownloaderPreferences(DownloaderPreferencesUpdate(quality: .low), using: station)
+            XCTFail("The replacement pairing must not receive the old station's settings")
+        } catch is CancellationError {
+            XCTAssertEqual(transport.requests.first?.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
+        }
     }
 
     func testDiscoveryReadsUseIndependentRoutesAndOptInToRefresh() async throws {

@@ -75,12 +75,20 @@ struct SettingsView: View {
                 )
             }
 
-            if model.capabilities.contains(.downloadQueue),
-               case let .paired(connection) = model.phase {
+            if model.capabilities.contains(.downloadQueue) || model.downloaderPreferencesOwner != nil {
                 Section("Station") {
-                    NavigationLink("Station Downloads") {
-                        StationDownloadsView(connection: connection)
-                            .id(model.pairingGeneration)
+                    if model.capabilities.contains(.downloadQueue),
+                       case let .paired(connection) = model.phase {
+                        NavigationLink("Station Downloads") {
+                            StationDownloadsView(connection: connection)
+                                .id(model.pairingGeneration)
+                        }
+                    }
+                    if let owner = model.downloaderPreferencesOwner {
+                        NavigationLink(StationMessages.shell("settings.downloads")) {
+                            DownloaderPreferencesView(owner: owner)
+                                .id(owner)
+                        }
                     }
                 }
             }

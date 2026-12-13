@@ -9,6 +9,34 @@ final class SyncCollectionTests: XCTestCase {
         return try Data(contentsOf: root.appendingPathComponent("shared/contracts/api/examples/sync.json"))
     }
 
+    func testEditTargetsTheExactRenditionAndVersionsArtwork() throws {
+        var document = try JSONDecoder().decode(SyncDocument.self, from: data())
+        let primary = CollectionSong(ref: "item:song", fileRef: "file:primary", id: "primary", title: "Primary", artist: "")
+        let alternate = CollectionSong(
+            ref: "item:song", fileRef: "file:alternate", id: "alternate", title: "Alternate", artist: "",
+            artworkRevision: "new-2"
+        )
+        let episode = CollectionSong(
+            ref: "item:episode", fileRef: "file:episode", id: "episode", title: "Episode", artist: "", mediaKind: "podcast_episode"
+        )
+        document.items = [primary, episode]
+        document.files = [primary, alternate, episode]
+        let collection = SyncCollection(document)
+
+        XCTAssertEqual(collection.editableMusicFile(ref: "item:song"), primary)
+        XCTAssertEqual(collection.editableMusicFile(ref: "item:song", trackID: "alternate"), alternate)
+        XCTAssertEqual(collection.editableMusicFile(ref: "file:alternate"), alternate)
+        XCTAssertNil(collection.editableMusicFile(ref: "item:song", trackID: "episode"))
+        XCTAssertNil(collection.editableMusicFile(ref: "file:episode"))
+        XCTAssertNil(collection.editableMusicFile(ref: "catalog_track:song"))
+        let artwork = try XCTUnwrap(collection.fileArtwork(alternate))
+        let baseURL = try XCTUnwrap(URL(string: "https://station.example"))
+        XCTAssertEqual(artwork, "/api/v1/media/file:alternate/artwork?revision=new-2")
+        XCTAssertEqual(MediaAccess.stationArtworkURL(for: artwork, baseURL: baseURL)?.query, "revision=new-2")
+        XCTAssertNil(MediaAccess.stationArtworkURL(for: artwork + "&key=other", baseURL: baseURL))
+        XCTAssertNil(MediaAccess.stationURL(for: artwork, baseURL: baseURL))
+    }
+
     func testPlaylistFromSyncKeepsItemIdentityAndMediaReference() throws {
         let document = try JSONDecoder().decode(SyncDocument.self, from: data())
         let projected = SyncCollection(document)
@@ -91,6 +119,57 @@ final class SyncCollectionTests: XCTestCase {
         let downloaded = SyncCollection.cachedLibrarySongs(items, favourites: [items[0]], sort: .fav,
                                                            filter: "downloaded", locale: locale)
         XCTAssertEqual(downloaded.map(\.id), ["file"])
+    }
+
+    func testLibraryAlbumsUsesStationRanksAndFiltersFromSavedSnapshot() throws {
+        var document = try JSONDecoder().decode(SyncDocument.self, from: data())
+        document.albumGenres = ["Jazz", "Rock"]
+        document.albums = [
+            SyncLibraryGroup(ref: "album:z", name: "Zoo", subtitle: "Alpha",
+                             albumBrowse: SyncAlbumBrowse(genre: "ROCK", year: 1994, newest: 2, byGenre: 1, byYear: 3, frequent: 1),
+                             fileIds: []),
+            SyncLibraryGroup(ref: "album:a", name: "Ámbar", subtitle: "Zulu",
+                             albumBrowse: SyncAlbumBrowse(genre: "Rock", year: 1994, newest: 1, byGenre: 3, byYear: 2),
+                             fileIds: []),
+            SyncLibraryGroup(ref: "album:b", name: "Beta", subtitle: "Beta",
+                             albumBrowse: SyncAlbumBrowse(genre: "Jazz", newest: 3, byGenre: 2, byYear: 1),
+                             fileIds: []),
+        ]
+        let restored = try JSONDecoder().decode(SyncDocument.self, from: JSONEncoder().encode(document))
+        let collection = SyncCollection(restored)
+        let locale = Locale(identifier: "es")
+        func titles(_ sort: AlbumBrowsePolicy.Sort, _ filter: AlbumBrowsePolicy.Filter = .none) -> [String] {
+            collection.libraryAlbums(sort: sort, filter: filter, locale: locale).map(\.title)
+        }
+
+        XCTAssertEqual(titles(.alphabeticalByName), ["Ámbar", "Beta", "Zoo"])
+        XCTAssertEqual(titles(.alphabeticalByArtist), ["Zoo", "Beta", "Ámbar"])
+        XCTAssertEqual(titles(.newest), ["Ámbar", "Zoo", "Beta"])
+        XCTAssertEqual(titles(.byYear), ["Ámbar", "Zoo"])
+        XCTAssertEqual(titles(.frequent), ["Zoo"])
+        XCTAssertEqual(titles(.frequent, .genre("rock")), ["Zoo", "Ámbar"])
+        XCTAssertEqual(titles(.newest, .year(1994)), ["Ámbar", "Zoo"])
+        XCTAssertEqual(titles(.alphabeticalByName, .genre("rock")), ["Ámbar", "Zoo"])
+        XCTAssertEqual(titles(.newest, .year(2001)), [])
+        XCTAssertEqual(collection.albumGenres, ["Jazz", "Rock"])
+        XCTAssertEqual(collection.albumYears, [1994])
+        XCTAssertEqual(AlbumBrowsePolicy.Filter(stored: AlbumBrowsePolicy.Filter.genre("Rock").stored), .genre("Rock"))
+    }
+
+    func testLibraryAlbumsKeepsLegacySnapshotsBrowsable() throws {
+        var document = try JSONDecoder().decode(SyncDocument.self, from: data())
+        document.albums = [
+            SyncLibraryGroup(ref: "album:z", name: "Zoo", subtitle: "Alpha", fileIds: []),
+            SyncLibraryGroup(ref: "album:a", name: "Ámbar", subtitle: "Zulu", fileIds: []),
+        ]
+        let collection = SyncCollection(document)
+        let locale = Locale(identifier: "es")
+        XCTAssertFalse(collection.hasAlbumBrowseMetadata)
+        XCTAssertEqual(collection.libraryAlbums(sort: .frequent, filter: .year(1994), locale: locale).map(\.title),
+                       ["Ámbar", "Zoo"])
+        XCTAssertEqual(SyncCollection.cachedLibraryAlbums(collection.items(for: "albums").items,
+                                                          sort: .alphabeticalByArtist, locale: locale).map(\.title),
+                       ["Zoo", "Ámbar"])
     }
 
     func testLibraryGroupsUseOrderedFilesAndKeepBookmarkScopeIndependent() throws {
@@ -272,6 +351,40 @@ final class SyncCollectionTests: XCTestCase {
                                                keys: ["artist:deezer:43"], addedAt: ""))
         XCTAssertEqual(SyncCollection(document).collectionActions(for: renamed, declared: actions,
                                                                    canWrite: true, keys: keys), [.open])
+    }
+
+    func testLegacyCacheKeepsOfflineCollectionAndRefreshesWithSameStationCursor() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let legacy = try JSONDecoder().decode(SyncDocument.self, from: data())
+        struct LegacyCache: Encodable {
+            let owner: String
+            let document: SyncDocument
+        }
+        try JSONEncoder().encode(LegacyCache(owner: "pairing", document: legacy))
+            .write(to: directory.appendingPathComponent("collection.json"))
+
+        var current = legacy
+        current.albumGenres = ["Jazz"]
+        let transport = StubTransport([
+            .init(status: 200, body: try JSONEncoder().encode(current)),
+            .init(status: 304, body: Data()),
+        ])
+        let station = ServerConnection(baseURL: URL(string: "https://station.example")!, token: "session")
+        let client = SoundsibleClient(transport: transport, tokenStore: InMemoryTokenStore(connection: station))
+        let cache = CollectionCache(directory: directory, client: client)
+
+        let offline = await cache.cached(owner: "pairing")
+        XCTAssertEqual(offline?.items(for: "all-tracks").items, SyncCollection(legacy).items(for: "all-tracks").items)
+        let refreshed = try await cache.refresh(using: station, owner: "pairing")
+        XCTAssertEqual(refreshed.albumGenres, ["Jazz"])
+        XCTAssertNil(transport.requests.first?.url?.query())
+
+        let reopened = CollectionCache(directory: directory, client: client)
+        let unchanged = try await reopened.refresh(using: station, owner: "pairing")
+        XCTAssertEqual(unchanged.albumGenres, ["Jazz"])
+        XCTAssertEqual(transport.requests.last?.url?.query(), "cursor=\(legacy.cursor)")
     }
 
     func testCacheKeepsItsSnapshotWhenTheStationReturns304OrFails() async throws {

@@ -22,13 +22,25 @@ public struct MediaAccess: Sendable {
     }
 
     public static func stationURL(for path: MediaPath, baseURL: URL) -> URL? {
+        stationURL(for: path, baseURL: baseURL, artwork: false)
+    }
+
+    public static func stationArtworkURL(for path: MediaPath, baseURL: URL) -> URL? {
+        stationURL(for: path, baseURL: baseURL, artwork: true)
+    }
+
+    private static func stationURL(for path: MediaPath, baseURL: URL, artwork: Bool) -> URL? {
         guard path.hasPrefix(Self.prefix),
               let parts = URLComponents(string: path),
               parts.scheme == nil, parts.host == nil,
-              parts.query == nil, parts.fragment == nil,
+              parts.fragment == nil,
               parts.path.hasPrefix(Self.prefix),
               !parts.path.split(separator: "/").contains(where: { $0 == "." || $0 == ".." })
         else { return nil }
+        if let query = parts.queryItems {
+            guard artwork, parts.path.hasSuffix("/artwork"), query.count == 1,
+                  query[0].name == "revision", query[0].value?.isEmpty == false else { return nil }
+        }
         return parts.url(relativeTo: baseURL)?.absoluteURL
     }
 }

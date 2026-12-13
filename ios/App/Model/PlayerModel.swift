@@ -297,14 +297,14 @@ final class PlayerModel {
 
     func contentArtwork(_ path: MediaPath?) async -> UIImage? {
         guard let path, let connection,
-              let url = MediaAccess.stationURL(for: path, baseURL: connection.baseURL)
+              let url = MediaAccess.stationArtworkURL(for: path, baseURL: connection.baseURL)
         else { return nil }
         return await artwork?.image(at: url)
     }
 
     func artworkSeed(for path: MediaPath) async -> SRGBColor? {
         guard let connection,
-              let url = MediaAccess.stationURL(for: path, baseURL: connection.baseURL)
+              let url = MediaAccess.stationArtworkURL(for: path, baseURL: connection.baseURL)
         else { return nil }
         return await artwork?.seed(at: url)
     }

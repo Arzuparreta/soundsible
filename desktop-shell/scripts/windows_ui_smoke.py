@@ -13,6 +13,8 @@ import time
 import wave
 from collections.abc import Mapping
 from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import urlopen
 
 from PIL import ImageGrab
 from platformdirs import PlatformDirs
@@ -44,6 +46,45 @@ def dump_tree(window, path: Path) -> None:
             f"automation_id={info.automation_id!r}\tclass={info.class_name!r}"
         )
     path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def dump_player_console(config_path: Path, artifact_path: Path) -> None:
+    from websocket import create_connection
+
+    # Each player profile has its own WebView2 browser process and CDP port.
+    # Runtime.enable and Log.enable replay messages buffered before attachment.
+    messages = []
+    for port_file in (config_path / "desktop-webviews").rglob("DevToolsActivePort"):
+        try:
+            port = int(port_file.read_text(encoding="utf-8").splitlines()[0])
+            with urlopen(f"http://127.0.0.1:{port}/json/list", timeout=3) as response:
+                targets = json.load(response)
+        except (IndexError, OSError, ValueError) as error:
+            # A previous launch's WebView2 profile may still have a port file.
+            print(f"Could not read DevTools endpoint {port_file}: {error}", flush=True)
+            continue
+        for target in targets:
+            if target["type"] != "page" or not urlsplit(target["url"]).path.startswith("/player/"):
+                continue
+            connection = create_connection(target["webSocketDebuggerUrl"], timeout=3, suppress_origin=True)
+            try:
+                pending = {1, 2}
+                connection.send(json.dumps({"id": 1, "method": "Runtime.enable"}))
+                connection.send(json.dumps({"id": 2, "method": "Log.enable"}))
+                deadline = time.monotonic() + 5
+                while pending and time.monotonic() < deadline:
+                    event = json.loads(connection.recv())
+                    pending.discard(event.get("id"))
+                    if "error" in event or event.get("method") in (
+                        "Runtime.consoleAPICalled", "Runtime.exceptionThrown", "Log.entryAdded",
+                    ):
+                        messages.append(event)
+            finally:
+                connection.close()
+    (artifact_path / "webview-console.json").write_text(
+        json.dumps(messages, indent=2), encoding="utf-8"
+    )
+    print(f"Captured {len(messages)} player DevTools events", flush=True)
 
 
 def native_window_visible(window) -> bool:
@@ -415,6 +456,7 @@ def run_smoke(
         shutil.rmtree(config_path, ignore_errors=True)
     music_path.mkdir(parents=True, exist_ok=True)
     artifact_path.mkdir(parents=True, exist_ok=True)
+    environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] += " --remote-debugging-port=0"
 
     with wave.open(str(music_path / "silencio.wav"), "wb") as wav:
         wav.setparams((1, 2, 8000, 800, "NONE", "not compressed"))
@@ -530,6 +572,10 @@ def run_smoke(
                 dump_tree(window, artifact_path / f"failure-window-{index}.txt")
         except Exception as error:
             print(f"Could not dump failure UI tree: {error}", flush=True)
+        try:
+            dump_player_console(config_path, artifact_path)
+        except Exception as error:
+            print(f"Could not collect player DevTools events: {error}", flush=True)
         raise
     finally:
         if process.poll() is None:

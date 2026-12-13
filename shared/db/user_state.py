@@ -92,13 +92,14 @@ class TrackUserState:
         if not isinstance(played_at, int) or isinstance(played_at, bool) or played_at < 0:
             raise ValueError("played_at must be a non-negative Unix timestamp")
         with self._get_connection() as conn:
-            from shared.collection.items import item_for_keys, project_user_state
+            from shared.collection.items import bump, item_for_keys, project_user_state
             item_id = item_for_keys(conn, [f'item:{track_id}', f'lib:{track_id}', f'yt:{track_id}'])
             if item_id:
                 conn.execute('''INSERT INTO collection_user_state(item_id,play_count,last_played_at) VALUES (?,1,?)
                     ON CONFLICT(item_id) DO UPDATE SET play_count=play_count+1,
                     last_played_at=MAX(COALESCE(last_played_at,0),excluded.last_played_at)''', (item_id, played_at))
                 project_user_state(conn, item_id)
+                bump(conn)
                 return True
             if conn.execute("SELECT 1 FROM tracks WHERE id = ?", (track_id,)).fetchone() is None:
                 return False
@@ -110,4 +111,5 @@ class TrackUserState:
                     last_played_at=MAX(COALESCE(track_user_state.last_played_at, 0), excluded.last_played_at),
                     updated_at=CURRENT_TIMESTAMP
             """, (track_id, played_at))
+            bump(conn)
             return True

@@ -71,6 +71,12 @@ client reads it when it connects.
   caller. Before sign-in on an engine that requires it they are `null`, `[]`
   and `[]`.
 
+An iOS claim with `app_access: true` adds `library:write` when it claims an
+account's visible, auto-confirming code. For administrators it also adds
+`download:configure`, which authorizes the station's downloader preferences.
+The paired credential stays account-bound and revocable. Demotion removes its
+effective downloader permission. Existing credentials retain their scopes.
+
 ## Capabilities
 
 A capability is a named feature; the vocabulary is the enum
@@ -100,6 +106,11 @@ to callers with `library:read`. It returns the account's current storefront
 and the supported storefront codes independently of directory-provider calls.
 `autoplay_settings` advertises the command for saving the caller's personal
 Autoplay default and requires `library:read`.
+`track_metadata_editing` advertises the metadata and cover writes for exact
+file Refs and requires `library:write`.
+`downloader_preferences` advertises `GET` and `POST` on
+`/api/v1/downloads/preferences`. These exchange download quality and automatic
+update settings through `admin:instance` or `download:configure`.
 
 ## The route catalog
 

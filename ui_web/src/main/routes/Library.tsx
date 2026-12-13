@@ -32,6 +32,7 @@ import {
 } from '../../lib/libraryView';
 import {
   albumBrowseQuery,
+  matchesAlbum,
   collateAlbums,
   NO_ALBUM_FILTER,
   type AlbumSort,
@@ -88,8 +89,7 @@ export default function Library(props: { view: LibraryCollectionView }) {
     if (!offline()) return collateAlbums(albums() ?? [], albumSort());
     const filter = albumFilter();
     const rows = playerPlatform()?.clientAlbums() ?? [];
-    return collateAlbums(rows.filter(album => filter.kind === 'none' ||
-      (filter.kind === 'year' ? album.year === filter.value : album.genre === filter.value)), albumSort());
+    return collateAlbums(rows.filter(album => matchesAlbum(filter, album.genre, album.year)), albumSort());
   });
   const [query, setQuerySignal] = createSignal(
     typeof searchParams.q === 'string' ? searchParams.q : '',

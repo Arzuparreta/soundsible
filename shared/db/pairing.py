@@ -125,20 +125,25 @@ class PairingStore:
             """, (session_id,)).fetchone()
             return self._decode_pairing_record(dict(row)) if row else None
 
-    def confirm_pairing_session(self, session_id: str, *, auth_token_id: str) -> Optional[Dict[str, Any]]:
+    def confirm_pairing_session(
+        self, session_id: str, *, auth_token_id: str, visible_grants: Optional[list[str]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        scopes = json.dumps(visible_grants) if visible_grants is not None else None
         with self._get_connection() as conn:
             conn.row_factory = sqlite3.Row
             conn.execute("""
                 UPDATE pairing_sessions
                 SET status = 'completed',
                     auth_token_id = ?,
+                    granted_scopes = COALESCE(?, granted_scopes),
                     owner_confirmed_at = CURRENT_TIMESTAMP,
                     completed_at = CURRENT_TIMESTAMP,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?
                   AND status = 'claimed'
                   AND expires_at > CURRENT_TIMESTAMP
-            """, (auth_token_id, session_id))
+                  AND (? IS NULL OR (auto_confirm = 1 AND display_active = 1))
+            """, (auth_token_id, scopes, session_id, scopes))
             if conn.total_changes == 0:
                 return None
             row = conn.execute("""

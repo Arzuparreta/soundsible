@@ -1,11 +1,12 @@
 import hashlib
 import uuid
 
+import pytest
 from flask import Flask
 
 from shared.api.routes.pairing import pairing_bp
 from shared.database import DatabaseManager, instance_db
-from shared.identity.hardening import ALL_SCOPES
+from shared.identity.hardening import ALL_SCOPES, SCOPE_DOWNLOADER_CONFIG, get_request_auth_context
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 
 
@@ -350,3 +351,56 @@ def test_sessions_not_minted_by_pairing_cannot_be_revoked_as_paired_devices(tmp_
     browser = instance_db().get_auth_token_by_hash(_hash(owner.get_cookie("sb_session").value))
     assert owner.post(f"/api/paired-devices/{browser['id']}/revoke").status_code == 404
     assert owner.get("/api/paired-devices").get_json()["devices"] == []
+
+
+@pytest.mark.parametrize("role", ["member", "admin"])
+def test_visible_ios_pairing_provisions_the_accounts_app_permissions(tmp_path, role):
+    from shared.identity.users import create_session, create_user, update_user
+
+    reset_runtime()
+    _make_runtime(tmp_path)
+    app = _bound_app()
+    owner, phone = app.test_client(), app.test_client()
+    # Keep an admin available when exercising the second admin's demotion.
+    create_user("first_admin", role="admin", password="pairing-test")
+    user = create_user("ios_account", role=role, password="pairing-test")
+    token, _ = create_session(user["id"], device_name="Browser")
+    owner.set_cookie("sb_session", token)
+
+    shown = owner.post("/api/pairing/sessions", json={"auto_confirm": True, "display_active": True}).get_json()
+    response = phone.post("/api/pairing/sessions/claim", json={
+        "code": shown["code"], "device_name": "iPhone", "device_type": "ios", "app_access": True,
+    })
+    assert response.status_code == 201
+    body = response.get_json()
+    expected = {"library:read", "library:write", "playback:control"}
+    if role == "admin":
+        expected.add(SCOPE_DOWNLOADER_CONFIG)
+    assert set(body["paired_device"]["scopes"]) == expected
+    assert set(body["session"]["granted_scopes"]) == expected
+    token = body["token"]
+    record = instance_db().get_auth_token_by_hash(_hash(token))
+    assert record["kind"] == "paired_device" and record["user_id"] == user["id"]
+
+    if role == "admin":
+        update_user(user["id"], role="member")
+        with app.test_request_context(headers={"Authorization": f"Bearer {token}"}):
+            context = get_request_auth_context()
+            assert context["scopes"] == expected - {SCOPE_DOWNLOADER_CONFIG}
+
+
+def test_closed_pairing_display_cannot_complete_with_app_permissions(tmp_path):
+    reset_runtime()
+    _make_runtime(tmp_path)
+    app = _bound_app()
+    owner, phone = app.test_client(), app.test_client()
+    _member_session(owner)
+
+    shown = owner.post("/api/pairing/sessions", json={"auto_confirm": True, "display_active": True}).get_json()
+    owner.post(f"/api/pairing/sessions/{shown['session_id']}/display-close")
+    response = phone.post("/api/pairing/sessions/claim", json={
+        "code": shown["code"], "device_name": "iPhone", "device_type": "ios", "app_access": True,
+    })
+    assert response.status_code == 200 and "token" not in response.get_json()
+    confirmed = owner.post(f"/api/pairing/sessions/{shown['session_id']}/confirm").get_json()
+    assert set(confirmed["paired_device"]["scopes"]) == {"library:read", "playback:control"}

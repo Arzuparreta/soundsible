@@ -8,7 +8,7 @@ const read = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf
 const colorExports = (source: string) =>
   Array.from(source.matchAll(/^export (?:const|function) (\w+)/gm), ([, name]) => name).join(', ');
 const inlineAppearance = () => appearanceModules.map(name => read('./' + name)).join('\n')
-  .replace(/^import .* from '\.\/appearancePolicy\.js';\n/gm, '');
+  .replace(/^import .* from '\.\/appearancePolicy\.js';\r?\n/gm, '');
 const colorRuntime = 'window.soundsibleBootColors';
 
 /** Both HTML and the application use the same implementation. The generated

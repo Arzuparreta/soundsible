@@ -48,7 +48,7 @@ struct NowPlayingView: View {
     private let design = DesignAppearance()
 
     private var artworkPath: String? {
-        accentSource.usesArtwork(highContrast: contrast == .increased) ? player.current?.artworkURL : nil
+        accentSource.usesArtwork(highContrast: contrast == .increased) ? currentArtwork : nil
     }
 
     private var accent: Color {
@@ -120,15 +120,15 @@ struct NowPlayingView: View {
             .buttonStyle(.plain)
             .padding(.horizontal, 20)
 
-            MediaArtwork(path: player.current?.artworkURL)
+            MediaArtwork(path: currentArtwork)
                 .frame(width: artworkSize, height: artworkSize)
                 .clipShape(.rect(cornerRadius: DesignTokens.radiusMd))
 
             VStack(spacing: 6) {
-                Text(player.current?.title ?? "Nothing playing")
+                Text(currentStationFile?.title ?? player.current?.title ?? "Nothing playing")
                     .font(.title2.weight(.semibold))
                     .multilineTextAlignment(.center)
-                Text(player.current?.artist ?? "")
+                Text(currentStationFile?.artist ?? player.current?.artist ?? "")
                     .foregroundStyle(.secondary)
                 if let error = player.playbackError {
                     Text(error)
@@ -223,6 +223,19 @@ struct NowPlayingView: View {
         .padding(.vertical, 16)
     }
 
+    private var currentStationFile: CollectionSong? {
+        guard let item = player.current, let collection = model.collection,
+              let ref = item.stationFileRef ?? collection.itemRef(for: item) else { return nil }
+        return collection.editableMusicFile(ref: ref, trackID: item.trackID)
+    }
+
+    private var currentArtwork: MediaPath? {
+        if let file = currentStationFile, file.artworkRevision != nil {
+            return model.collection?.fileArtwork(file)
+        }
+        return player.current?.artworkURL
+    }
+
     @ViewBuilder
     private var collectionTools: some View {
         if let item = player.current, let ref = model.collection?.itemRef(for: item) {
@@ -246,11 +259,12 @@ struct NowPlayingView: View {
                 .accessibilityLabel(collectionText(marked ? "trackActions.removeFav" : "trackActions.addFav"))
                 .accessibilityAddTraits(marked ? .isSelected : [])
             }
-            if actions.contains(where: { $0 == .save || $0 == .unsave || $0 == .addToPlaylist }) {
+            if (model.canEditTrackMetadata && currentStationFile != nil)
+                || actions.contains(where: { $0 == .save || $0 == .unsave || $0 == .addToPlaylist }) {
                 Menu {
                     CollectionActionButtons(
                         ref: ref, title: item.title, actions: [], controls: collectionControls,
-                        keys: keys, includesFavourite: false
+                        keys: keys, includesFavourite: false, metadataRef: item.stationFileRef, trackID: item.trackID
                     )
                 } label: {
                     Image(systemName: "ellipsis.circle")

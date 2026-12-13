@@ -71,6 +71,9 @@ The [iPhone walkthrough](#native-player-product-primitives) records its own base
 | I31 | Filter music search results by category on iOS | Implemented. See [search acceptance](#ios-search-episode-and-playlist-acceptance). |
 | I32 | Find episodes and filter station downloads within a podcast show on iOS | Implemented over Pages and Sync. See [podcast show acceptance](#ios-search-episode-and-playlist-acceptance). |
 | I33 | Duplicate station playlists on iOS | Implemented through a shared playlist Command. See [playlist acceptance](#ios-search-episode-and-playlist-acceptance). |
+| I34 | Sort and filter Library Albums on iOS | Implemented over cached Sync album data and shared browse rules. See [album, metadata and downloader acceptance](#ios-album-metadata-and-downloader-acceptance). |
+| I35 | Edit station song metadata and cover art on iOS | Implemented with file-addressed writes and the same station operations as the web editor. See [album, metadata and downloader acceptance](#ios-album-metadata-and-downloader-acceptance). |
+| I36 | Manage station downloader preferences on iOS | Implemented with an administrator-scoped settings read and write. See [album, metadata and downloader acceptance](#ios-album-metadata-and-downloader-acceptance). |
 | W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | done 2026-12-10 — the four screen models read typed Pages on v1 stations and adapt them to the shared web views. The previous major remains available to older clients. Direct Page rendering and the remaining TV reads are tracked below. |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
@@ -867,6 +870,22 @@ Per-syllable rendering remains a follow-up.
   recording twice. Verify that a read-only account cannot duplicate and that
   an older station omits the native action.
 
+#### iOS album, metadata and downloader acceptance
+
+- Open Library → Albums. Compare the sort choices and genre or year filters
+  with the web library. Clear the filter and check that all albums return.
+  Reopen from the cached collection while offline. A snapshot from an older
+  station should still offer both alphabetical sorts.
+- Edit a station song from its row menu, then open it again from Now Playing.
+  Verify the four saved fields and cover in the web library. Upload and
+  remove a cover, and check that the other renditions of a recording keep
+  their metadata. Try a read-only pairing and a station predating the editor.
+- Pair an administrator's iPhone using a visible code. Open Settings →
+  Downloads, change the quality and each update preference, then confirm the
+  station reports the same values on web and after reopening the iOS screen.
+  A member account should see the station queue when available and have no
+  access to the downloader preferences.
+
 ### Android, the phone library and the desktop engine fit the same model
 
 Where the engine runs is a deployment detail once clients speak the channels:
@@ -1014,6 +1033,9 @@ pull request, one impact label, all checks green on the latest head.
 | 2026-12-12 | I31 | Read one ranked Search Page and apply the generated category policy on the device. | Switching categories preserves the query and ranking and makes no additional station request. |
 | 2026-12-12 | I32 | Filter loaded episode titles with the shared collection search policy. Match downloaded episodes against the station files in Sync. | Pagination remains available while a filter is active. The playback context follows the visible episode order. |
 | 2026-12-12 | I33 | Duplicate station playlists with one Command that creates a name and copies the current membership in a single write. | Web and iOS pass localized name suffixes. The station resolves collisions and preserves ordered occurrences. |
+| 2026-12-12 | I34 | Add album browse metadata and station ranks to Sync. Generate the filter and collation rules from the same source for Swift and TypeScript. | The native collection uses the saved snapshot offline. Web keeps its existing query against the same station catalog. |
+| 2026-12-12 | I35 | Address metadata and cover writes by exact file Ref and reuse the station's track-label operations. | A confirmed edit refreshes the account's collection and artwork without modifying the audio rendition. |
+| 2026-12-12 | I36 | Give the native downloader screen a typed settings exchange over the existing station configuration. An administrator's visible iOS pairing receives the narrower `download:configure` permission. | Both clients update the same quality and update settings. The paired permission does not include other instance controls. |
 | 2026-12-12 | I21, I22 | Include ordered album and artist membership in Sync from the same catalog used by web. | iOS projects native, offline collection screens. Each item in the detail retains the exact file Ref and station order. |
 | 2026-12-12 | I23, I24 | Generate the built-in scheme mapping and artwork accent rules for Swift and web. | iOS stores the choices on the device. Native system appearance, contrast and the shared palette supply the default and fallbacks. |
 | 2026-12-12 | I25 | Store the default Autoplay with the account, and keep the active Program's choice on the device. | Native Settings is gated by `autoplay_settings`. The command and web Settings share preference persistence and cache effects. |
@@ -1273,6 +1295,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-12 | Added I26–I28. Songs use shared sort and file-filter rules, playlist order writes use Sync snapshots, and native Settings can change recommendation learning or clear the account's profile. |
 | 2026-12-12 | Added I29 and I30. The native playlist picker reads member artwork through Media and saves the shared cover preference. Settings and Podcasts use the same account storefront write. |
 | 2026-12-12 | Added I31–I33. Native music search adds result categories, podcast show filtering reads episode titles from Pages and station files from Sync, and the station duplicates playlists in a single write. |
+| 2026-12-12 | Added I34–I36. Native Albums sorts and filters a cached collection, song metadata writes address an exact station file, and administrators can change the station's downloader preferences from iOS. |
 
 ## Sources
 

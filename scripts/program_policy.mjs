@@ -101,6 +101,21 @@ const belongsToPlaylist = {
   swift: ['let preferred', 'ids.contains(preferred)'],
 };
 
+const defaultAlbumSort = 'alphabeticalByName';
+const albumSorts = [
+  ['newest', null, 'metadata?.newest'],
+  ['alphabeticalByName', ['title', 'album_artist']],
+  ['alphabeticalByArtist', ['album_artist', 'title']],
+  ['byYear', null, 'metadata?.byYear', 'metadata?.year.map { (0...9999).contains($0) } == true'],
+  ['frequent', null, 'metadata?.frequent'],
+];
+const albumFilters = [
+  ['genre', 'byGenre',
+    'genre != null && foldGenre(genre) === foldGenre(filter.value.trim())',
+    'browse?.genre.map(foldGenre) == foldGenre(value.trimmingCharacters(in: .whitespacesAndNewlines))'],
+  ['year', 'byYear', 'year === filter.value', 'browse?.year == value'],
+];
+
 const outputs = {
   'ui_web/src/lib/playlistArtworkPolicy.generated.ts': header + `
 export function playlistArtwork<T>(
@@ -170,6 +185,138 @@ public enum LibrarySongsPolicy {
 ${songSorts.map(([mode, , compare]) =>
   `        case .${mode}: return ${compare ? `songs.sorted { a, b in ${compare} }` : 'songs'}`
 ).join('\n')}
+        }
+    }
+}
+`,
+  'ui_web/src/lib/albumBrowsePolicy.generated.ts': header + `
+export const ALBUM_SORTS = ${JSON.stringify(albumSorts.map(([sort]) => sort))} as const;
+export type AlbumSort = (typeof ALBUM_SORTS)[number];
+export const DEFAULT_ALBUM_SORT: AlbumSort = '${defaultAlbumSort}';
+
+export type AlbumFilter =
+  | { kind: 'none' }
+  | { kind: 'genre'; value: string }
+  | { kind: 'year'; value: number };
+
+export const NO_ALBUM_FILTER: AlbumFilter = { kind: 'none' };
+
+export function albumCollationFields(sort: AlbumSort): readonly ('title' | 'album_artist')[] {
+  switch (sort) {
+${albumSorts.filter(([, fields]) => fields).map(([sort, fields]) =>
+  `    case '${sort}': return ${JSON.stringify(fields)};`
+).join('\n')}
+    default: return [];
+  }
+}
+
+export function matchesAlbum(filter: AlbumFilter, genre?: string | null, year?: number | null): boolean {
+  switch (filter.kind) {
+    case 'none': return true;
+${albumFilters.map(([kind, , web]) => `    case '${kind}': return ${web};`).join('\n')}
+  }
+}
+
+function foldGenre(genre: string): string {
+  return genre.replace(/[A-Z]/g, letter => letter.toLowerCase());
+}
+`,
+  'ios/SoundsibleKit/Sources/SoundsibleCore/AlbumBrowsePolicy.swift': header + `
+import Foundation
+import SoundsibleContract
+
+public enum AlbumBrowsePolicy {
+    public enum Sort: String, CaseIterable, Sendable {
+        ${albumSorts.map(([sort]) => `case ${sort}`).join('\n        ')}
+    }
+
+    public static let defaultSort = Sort.${defaultAlbumSort}
+    public static let legacySorts = [${albumSorts.filter(([, fields]) => fields).map(([sort]) => `Sort.${sort}`).join(', ')}]
+
+    public enum Filter: Equatable, Sendable {
+        case none
+        case genre(String)
+        case year(Int)
+
+        public init(stored: String) {
+            if stored.hasPrefix("genre:"), stored.count > "genre:".count {
+                self = .genre(String(stored.dropFirst("genre:".count)))
+            } else if stored.hasPrefix("year:"), let year = Int(stored.dropFirst("year:".count)) {
+                self = .year(year)
+            } else {
+                self = .none
+            }
+        }
+
+        public var stored: String {
+            switch self {
+            case .none: ""
+            case let .genre(value): "genre:\\(value)"
+            case let .year(value): "year:\\(value)"
+            }
+        }
+
+        public var label: String? {
+            switch self {
+            case .none: nil
+            case let .genre(value): value
+            case let .year(value): String(value)
+            }
+        }
+    }
+
+    private static func matches(_ filter: Filter, _ browse: SyncAlbumBrowse?) -> Bool {
+        switch filter {
+        case .none: return true
+${albumFilters.map(([kind, , , swift]) => `        case let .${kind}(value): return ${swift}`).join('\n')}
+        }
+    }
+
+    // SQLite NOCASE folds ASCII letters.
+    private static func foldGenre(_ value: String) -> [UInt8] {
+        value.utf8.map { (65...90).contains($0) ? $0 + 32 : $0 }
+    }
+
+    public static func project<T>(
+        _ albums: [T], sort: Sort, filter: Filter, title: (T) -> String, artist: (T) -> String,
+        browse: (T) -> SyncAlbumBrowse?, locale: Locale
+    ) -> [T] {
+        let filtered = albums.filter { matches(filter, browse($0)) }
+        // Filtered station pages use the genre/year SQL order before the web
+        // applies any locale collation. Keep that order on collation ties.
+        let ordered = filtered.enumerated().compactMap { index, album -> (album: T, rank: Int)? in
+            let metadata = browse(album)
+            let rank: Int?
+            switch filter {
+${albumFilters.map(([kind, rank]) => `            case .${kind}: rank = metadata?.${rank}`).join('\n')}
+            case .none:
+                switch sort {
+${albumSorts.filter(([, fields]) => !fields).map(([sort, , rank, eligibility]) =>
+  `                case .${sort}: rank = ${eligibility ? `${eligibility} ? ${rank} : nil` : rank}`
+).join('\n')}
+                case .alphabeticalByArtist: rank = metadata?.byGenre ?? index
+                case .alphabeticalByName: rank = index
+                }
+            }
+            return rank.map { (album, $0) }
+        }.sorted { $0.rank < $1.rank }.map(\\.album)
+        switch sort {
+${albumSorts.filter(([, fields]) => fields).map(([sort, fields]) => {
+  const [first, second] = fields.map(field => field === 'title' ? 'title' : 'artist');
+  return `        case .${sort}: return collate(ordered, first: ${first}, second: ${second}, locale: locale)`;
+}).join('\n')}
+        default: return ordered
+        }
+    }
+
+    private static func collate<T>(
+        _ albums: [T], first: (T) -> String, second: (T) -> String, locale: Locale
+    ) -> [T] {
+        albums.sorted { a, b in
+            let comparison = first(a).compare(first(b), locale: locale)
+            return comparison == .orderedSame
+                ? second(a).compare(second(b), locale: locale) == .orderedAscending
+                : comparison == .orderedAscending
         }
     }
 }
