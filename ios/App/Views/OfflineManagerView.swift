@@ -123,7 +123,7 @@ struct OfflineManagerView: View {
         let song = title == nil ? model.collection?.song(sourceID: trackID) : nil
         let displayTitle = title ?? song?.title
         let details = displayTitle == nil ? trackID : (artist ?? song?.artist)
-        VStack(alignment: .leading) {
+        return VStack(alignment: .leading) {
             Text(displayTitle ?? String(localized: "Unknown track"))
             if let details, !details.isEmpty {
                 Text(details)

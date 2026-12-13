@@ -34,7 +34,7 @@ extension View {
 }
 
 private struct PlayOnDevicePicker: View {
-    enum State {
+    private enum PickerPhase {
         case loading
         case loadFailed
         case devices([PlaybackDevice])
@@ -46,9 +46,13 @@ private struct PlayOnDevicePicker: View {
     @Environment(\.dismiss) private var dismiss
     let selection: PlayOnDeviceSelection
 
-    @State private var state: State = .loading
+    @State private var state: PickerPhase = .loading
     @State private var reload = UUID()
     @State private var target: PlaybackDevice?
+
+    init(selection: PlayOnDeviceSelection) {
+        self.selection = selection
+    }
 
     var body: some View {
         NavigationStack {
