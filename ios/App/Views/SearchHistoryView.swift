@@ -58,7 +58,7 @@ struct SearchHistoryView<Content: View>: View {
                 }
             }
             .onSubmit(of: .search) {
-                if recordsMusic, YouTubeInput.videoID(query) == nil {
+                if recordsMusic {
                     update { $0.commit(query) }
                 }
                 submit()
