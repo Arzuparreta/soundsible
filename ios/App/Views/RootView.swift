@@ -173,7 +173,7 @@ struct RootView: View {
         case .dj:
             DjWorkspaceView()
         case .downloads:
-            StationDownloadsView(connection: connection)
+            DownloadsSettingsView()
                 .id(model.pairingGeneration)
         case .search:
             SearchScreen()

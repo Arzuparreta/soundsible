@@ -1,87 +1,106 @@
 import SoundsibleCore
 import SwiftUI
 
-struct OfflineManagerView: View {
+struct OfflineStorageSettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(OfflineStore.self) private var offline
+
     @State private var confirmRemoveAll = false
+    @State private var artworkCleared = false
+
     let owner: String
 
     var body: some View {
         Form {
             if offline.owner == owner {
-                storage
-                copies
+                storageSection
+                copiesSection
             }
         }
-        .navigationTitle("Offline downloads")
+        .navigationTitle(StationMessages.native("offline.title"))
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Remove all offline downloads?", isPresented: $confirmRemoveAll) {
-            Button("Remove all downloads", role: .destructive) {
+        .confirmationDialog(StationMessages.native("offline.removeAllConfirm"), isPresented: $confirmRemoveAll) {
+            Button(StationMessages.native("offline.removeAll"), role: .destructive) {
                 guard offline.owner == owner else { return }
                 offline.removeEverything()
             }
+            Button(StationMessages.shell("common.cancel"), role: .cancel) {}
         } message: {
-            Text("This also cancels transfers in progress.")
+            Text(StationMessages.native("offline.removeAllNote"))
         }
-        .alert("Could not remove offline downloads", isPresented: Binding(
+        .alert(StationMessages.native("offline.removeFailed"), isPresented: Binding(
             get: { offline.owner == owner && offline.removalFailed },
             set: { if !$0 { offline.acknowledgeRemovalFailure() } }
         )) {
-            Button("OK") { offline.acknowledgeRemovalFailure() }
+            Button(StationMessages.native("common.ok")) { offline.acknowledgeRemovalFailure() }
         }
     }
 
-    private var storage: some View {
+    private var storageSection: some View {
         Section {
-            LabeledContent("Downloaded", value: SettingsView.bytes(offline.usedBytes))
-            Picker("Storage limit", selection: Binding(
+            LabeledContent(
+                StationMessages.native("offline.storageUsed"),
+                value: SettingsView.bytes(offline.usedBytes)
+            )
+            Picker(StationMessages.native("offline.limit"), selection: Binding(
                 get: { offline.byteBudget ?? 0 },
                 set: { if offline.owner == owner { offline.byteBudget = $0 == 0 ? nil : $0 } }
             )) {
-                Text("No limit").tag(Int64(0))
+                Text(StationMessages.native("offline.noLimit")).tag(Int64(0))
                 Text("1 GB").tag(Int64(1_000_000_000))
                 Text("4 GB").tag(Int64(4_000_000_000))
                 Text("16 GB").tag(Int64(16_000_000_000))
             }
-            Button("Remove all downloads", role: .destructive) { confirmRemoveAll = true }
+            Button(StationMessages.native("offline.clearCache")) {
+                model.artworkService?.invalidateAll()
+                artworkCleared = true
+            }
+            if artworkCleared {
+                Text(StationMessages.native("common.done"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Button(StationMessages.native("offline.removeAll"), role: .destructive) {
+                confirmRemoveAll = true
+            }
         } header: {
-            Text("Storage")
+            Text(StationMessages.native("offline.storageUsed"))
         } footer: {
-            Text("The storage limit applies to copies without collection pins.")
+            Text(StationMessages.native("offline.storageNote"))
         }
     }
 
-    @ViewBuilder private var copies: some View {
+    @ViewBuilder
+    private var copiesSection: some View {
         let transfers = offline.transferRows.sorted { $0.id < $1.id }
         let active = transfers.filter { $0.download.failed != true }
         let failed = transfers.filter { $0.download.failed == true }
         let ready = offline.library.tracks.values.sorted { $0.downloadedAt > $1.downloadedAt }
         if active.isEmpty && failed.isEmpty && ready.isEmpty {
             Section {
-                Text("No offline downloads")
+                Text(StationMessages.native("offline.empty"))
                     .foregroundStyle(.secondary)
             }
         }
         if !active.isEmpty {
-            Section("In progress") {
+            Section(StationMessages.native("offline.inProgress")) {
                 ForEach(active) { row in transferRow(row) }
             }
         }
         if !failed.isEmpty {
-            Section("Failed") {
+            Section(StationMessages.native("offline.failed")) {
                 ForEach(failed) { row in transferRow(row) }
             }
         }
         if !ready.isEmpty {
-            Section("Available offline") {
+            Section(StationMessages.native("offline.ready")) {
                 ForEach(ready, id: \.trackID) { track in
                     VStack(alignment: .leading, spacing: 6) {
                         identity(title: track.title, artist: track.artist, trackID: track.trackID)
                         Text(SettingsView.bytes(track.byteSize))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        removeButton("Remove", owners: track.pinnedBy) {
+                        removeButton(StationMessages.native("offline.remove"), owners: track.pinnedBy) {
                             offline.removeTrack(track, owner: owner)
                         }
                     }
@@ -96,23 +115,25 @@ struct OfflineManagerView: View {
             identity(title: transfer.title, artist: transfer.artist, trackID: transfer.trackID)
             if transfer.failed == true {
                 if transfer.mediaPath != nil, case let .paired(connection) = model.phase {
-                    Button("Retry") { offline.retry(row.id, connection: connection) }
-                        .buttonStyle(.borderless)
+                    Button(StationMessages.shell("common.retry")) {
+                        offline.retry(row.id, connection: connection)
+                    }
+                    .buttonStyle(.borderless)
                 } else {
-                    Text("To retry, make the collection available offline again.")
+                    Text(StationMessages.native("offline.retryPrompt"))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                removeButton("Remove", owners: transfer.collections) {
+                removeButton(StationMessages.native("offline.remove"), owners: transfer.collections) {
                     offline.removeTransfer(row.id, owner: owner)
                 }
             } else {
                 if let progress = row.progress {
-                    ProgressView("Downloading", value: progress)
+                    ProgressView(StationMessages.native("offline.downloading"), value: progress)
                 } else {
-                    ProgressView("Preparing download")
+                    ProgressView(StationMessages.native("offline.preparing"))
                 }
-                removeButton("Cancel download", owners: transfer.collections) {
+                removeButton(StationMessages.native("offline.cancel"), owners: transfer.collections) {
                     offline.removeTransfer(row.id, owner: owner)
                 }
             }
@@ -124,7 +145,7 @@ struct OfflineManagerView: View {
         let displayTitle = title ?? song?.title
         let details = displayTitle == nil ? trackID : (artist ?? song?.artist)
         return VStack(alignment: .leading) {
-            Text(displayTitle ?? String(localized: "Unknown track"))
+            Text(displayTitle ?? StationMessages.main("downloads.fallbackTitle"))
             if let details, !details.isEmpty {
                 Text(details)
                     .font(.subheadline)
@@ -133,14 +154,17 @@ struct OfflineManagerView: View {
         }
     }
 
-    @ViewBuilder private func removeButton(
-        _ title: LocalizedStringKey, owners: Set<String>, action: @escaping () -> Void
+    @ViewBuilder
+    private func removeButton(
+        _ title: String,
+        owners: Set<String>,
+        action: @escaping () -> Void
     ) -> some View {
         if OfflineTransfer.permitsIndividualRemoval(owners: owners) {
             Button(title, role: .destructive, action: action)
                 .buttonStyle(.borderless)
         } else {
-            Text("Requested by multiple collections")
+            Text(StationMessages.native("offline.multiCollection"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }

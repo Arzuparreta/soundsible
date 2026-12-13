@@ -7,13 +7,21 @@ struct SoundsibleApp: App {
     @UIApplicationDelegateAdaptor(OfflineAppDelegate.self) private var appDelegate
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(AppearanceStorage.colorMode) private var colorMode = BuiltInColorMode.defaultMode
 
     private var preferredScheme: ColorScheme? {
-        switch colorMode.forcedScheme {
-        case .dark: .dark
-        case .light: .light
-        case nil: nil
+        switch model.preferences.themeMode {
+        case .system:
+            return nil
+        case .light:
+            return .light
+        case .dark:
+            return .dark
+        case .custom:
+            let derived = CustomThemeColor.deriveCustomColors(
+                model.preferences.customSeeds,
+                scheme: model.preferences.customScheme
+            )
+            return derived.scheme == .dark ? .dark : .light
         }
     }
 
@@ -45,11 +53,6 @@ struct SoundsibleApp: App {
             }
         }
     }
-}
-
-enum AppearanceStorage {
-    static let colorMode = "appearance.colorMode"
-    static let accentSource = "appearance.accentSource"
 }
 
 final class OfflineAppDelegate: NSObject, UIApplicationDelegate {
