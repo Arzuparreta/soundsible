@@ -257,6 +257,7 @@
     "GET /api/v1/pages/podcasts": {"channel": "pages", "audience": "public", "fate": "keep", "response": "pages.Page", "consumers": ["android", "ios", "web"]},
     "GET /api/v1/pages/search": {"channel": "pages", "audience": "public", "fate": "keep", "response": "pages.Page", "consumers": ["android", "ios", "web"]},
     "GET /api/v1/session/discovery-settings": {"channel": "session", "audience": "public", "fate": "keep", "response": "session.DiscoverySettingsResponse", "consumers": ["ios"]},
+    "POST /api/v1/session/listening-events": {"channel": "commands", "audience": "public", "fate": "keep", "response": "session.ListeningEventReceipt", "consumers": ["ios"]},
     "POST /api/v1/session/media-key": {"channel": "session", "audience": "public", "fate": "keep", "response": "session.MediaKeyResponse", "consumers": ["ios"]},
     "GET /api/v1/session/paired-devices": {"channel": "session", "audience": "public", "fate": "keep", "response": "session.PairedDevicesResponse", "consumers": ["ios"]},
     "GET /api/v1/session/podcast-country": {"channel": "session", "audience": "public", "fate": "keep", "response": "session.PodcastCountrySettingsResponse", "consumers": ["ios"]},

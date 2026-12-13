@@ -283,6 +283,38 @@ final class SoundsibleClientTests: XCTestCase {
         XCTAssertEqual(requests[2].value(forHTTPHeaderField: "Idempotency-Key"), resetKey.uuidString)
     }
 
+    func testListeningEventUsesCapturedPairingAndExpectedAccount() async throws {
+        let transport = StubTransport(json: #"{"recorded":false}"#)
+        let store = makeStore()
+        let current = try XCTUnwrap(store.load())
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+        let report = ListeningEventRequest(
+            accountId: "account-ana", event: .musicPlayed30s,
+            payload: ListeningEventPayload(
+                mediaType: .musicTrack, trackId: "file-1", title: "Song", artist: "Artist",
+                source: "library", playSessionId: "occurrence", listenedSec: 30, durationSec: 180
+            )
+        )
+        let old = ServerConnection(baseURL: current.baseURL, token: "former-token")
+        do {
+            _ = try await client.recordListeningEvent(report, using: old)
+            XCTFail("An old pairing should not submit listening to the current account")
+        } catch is CancellationError {
+            XCTAssertTrue(transport.requests.isEmpty)
+        }
+
+        let receipt = try await client.recordListeningEvent(report, using: current)
+        XCTAssertFalse(receipt.recorded)
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.url?.path, "/api/v1/session/listening-events")
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Soundsible-Contract"), "1")
+        XCTAssertEqual(
+            try JSONDecoder().decode(ListeningEventRequest.self, from: XCTUnwrap(request.httpBody)), report
+        )
+    }
+
     func testDiscoveryLearningRejectsAnUnconfirmedReset() async throws {
         let transport = StubTransport(json: #"{"verb":"reset_discovery_profile","ref":"station:discover","status":"queued"}"#)
         let store = makeStore()

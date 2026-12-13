@@ -1,4 +1,5 @@
 import type { Track } from '../types/music';
+import { forwardListeningDelta, listenedEvent, listeningOutcome, listeningThreshold } from './listeningPolicy.generated';
 import { randomId } from './randomId';
 import { isPodcastTrack } from './track';
 
@@ -13,7 +14,7 @@ export class ListeningLearning {
 
   constructor(
     private readonly emit: (event: string, payload: Record<string, unknown>) => void,
-    private readonly thresholdSeconds = 30,
+    private readonly thresholdSeconds = listeningThreshold,
   ) {}
 
   update(track: Track | null, position: number, playing: boolean): void {
@@ -32,16 +33,16 @@ export class ListeningLearning {
     const previous = this.lastPosition;
     this.lastPosition = position;
     if (!playing || previous == null) return;
-    const delta = position - previous;
     // timeupdate cadence is normally <1s. Larger jumps are seeks or a
     // suspended tab catching up and must not manufacture listening.
-    if (delta <= 0 || delta > 3) return;
+    const delta = forwardListeningDelta(previous, position);
+    if (!delta) return;
     this.listenedSeconds += delta;
-    if (this.emitted || this.listenedSeconds < this.thresholdSeconds) return;
+    const event = listenedEvent(isPodcastTrack(track), this.listenedSeconds, this.thresholdSeconds);
+    if (this.emitted || !event) return;
 
     this.emitted = true;
-    const podcast = isPodcastTrack(track);
-    this.emit(podcast ? 'podcast_episode_played_30s' : 'music_played_30s', this.payload(track));
+    this.emit(event, this.payload(track));
   }
 
   complete(track: Track | null, duration = track?.duration ?? 0): void {
@@ -53,16 +54,14 @@ export class ListeningLearning {
   }
 
   private finish(track: Track | null, duration: number, skipped: boolean): void {
-    if (!track || this.outcomeEmitted || track.id !== this.trackId || isPodcastTrack(track)) return;
+    if (!track || this.outcomeEmitted || track.id !== this.trackId) return;
     const total = Number(duration || 0);
-    const gen = ['auto_mode', 'autoplay', 'radio'].includes(track.recommendation?.source ?? '');
-    const sec = this.listenedSeconds;
-    const ok = skipped
-      ? (gen || sec >= 4) && sec < Math.min(gen ? 60 : 25, Math.max(12, total * (gen ? 0.3 : 0.25)))
-      : sec >= (gen ? Math.min(60, Math.max(12, total * 0.6)) : total > 0 ? Math.min(180, Math.max(30, total * 0.7)) : this.thresholdSeconds);
-    if (!ok) return;
+    const event = listeningOutcome(
+      isPodcastTrack(track), track.recommendation?.source ?? '', this.listenedSeconds, total, skipped, this.thresholdSeconds,
+    );
+    if (!event) return;
     this.outcomeEmitted = true;
-    this.emit(`music_${gen ? 'generated' : 'play'}_${skipped ? 'skipped_early' : 'completed'}`, this.payload(track, total));
+    this.emit(event, this.payload(track, total));
   }
 
   private deezerId(track: Track): string | undefined {

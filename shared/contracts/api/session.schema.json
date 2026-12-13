@@ -36,6 +36,7 @@
         "discover",
         "discovery_pages",
         "discovery_settings",
+        "listening_events",
         "radio",
         "autoplay",
         "autoplay_settings",
@@ -195,6 +196,121 @@
         "learning_enabled": {
           "type": "boolean",
           "description": "Whether recommendations learn from this account's listening activity."
+        }
+      }
+    },
+    "ListeningEvent": {
+      "type": "string",
+      "enum": [
+        "music_played_30s",
+        "podcast_episode_played_30s",
+        "music_play_completed",
+        "music_play_skipped_early",
+        "music_generated_completed",
+        "music_generated_skipped_early",
+        "music_search_played"
+      ]
+    },
+    "ListeningEventPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "media_type",
+        "title",
+        "artist",
+        "source"
+      ],
+      "properties": {
+        "media_type": {
+          "type": "string",
+          "enum": [
+            "music_track",
+            "podcast_episode"
+          ]
+        },
+        "track_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "artist": {
+          "type": "string"
+        },
+        "album": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "play_session_id": {
+          "type": "string"
+        },
+        "youtube_id": {
+          "type": "string"
+        },
+        "deezer_id": {
+          "type": "string"
+        },
+        "deezer_artist_id": {
+          "type": "string"
+        },
+        "isrc": {
+          "type": "string"
+        },
+        "mbid": {
+          "type": "string"
+        },
+        "podcast_feed_id": {
+          "type": "string"
+        },
+        "podcast_episode_id": {
+          "type": "string"
+        },
+        "podcast_show_title": {
+          "type": "string"
+        },
+        "listened_sec": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duration_sec": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "ListeningEventRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account_id",
+        "event",
+        "payload"
+      ],
+      "properties": {
+        "account_id": {
+          "type": "string",
+          "description": "The verified session account this activity belongs to."
+        },
+        "event": {
+          "$ref": "#/$defs/ListeningEvent"
+        },
+        "payload": {
+          "$ref": "#/$defs/ListeningEventPayload"
+        }
+      }
+    },
+    "ListeningEventReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recorded"
+      ],
+      "properties": {
+        "recorded": {
+          "type": "boolean",
+          "description": "Whether the account accepted this signal. False when learning is disabled."
         }
       }
     },

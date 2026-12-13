@@ -84,7 +84,7 @@ final class AppModel {
         stationSession?.capabilities(implemented: [
             .search, .podcasts, .downloads, .radio, .remote, .playlistEditing, .playlistDuplication, .playlistReordering,
             .discoveryPages, .podcastDirectory, .lyricsRead, .autoplay, .autoplaySettings, .downloadQueue,
-            .discoverySettings, .playlistArtwork, .podcastCountrySettings, .trackMetadataEditing,
+            .discoverySettings, .listeningEvents, .playlistArtwork, .podcastCountrySettings, .trackMetadataEditing,
             .downloaderPreferences, .pairedDeviceManagement, .youtubeSearchPages,
         ]) ?? []
     }
@@ -288,6 +288,9 @@ final class AppModel {
             stationFailure = nil
             if case let .compatible(response) = session {
                 player.setPodcastProgressAccount(response.account?.id ?? (response.requiresLogin ? nil : "anonymous"))
+                player.configureListening(account: capabilities.contains(.listeningEvents) ? response.account?.id : nil)
+            } else {
+                player.configureListening(account: nil)
             }
             player.setRemoteEnabled(capabilities.contains(.remote))
             player.configureAutoplay(

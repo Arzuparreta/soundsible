@@ -127,7 +127,7 @@ def register() -> components.ComponentSpec:
             on_start=_start,
             on_stop=_stop,
             capabilities=(
-                "search", "youtube_search_pages", "discover", "discovery_pages", "discovery_settings", "radio", "autoplay",
+                "search", "youtube_search_pages", "discover", "discovery_pages", "discovery_settings", "listening_events", "radio", "autoplay",
                 "autoplay_settings", "dj", "podcasts", "podcast_directory", "podcast_country_settings",
                 "live", "lyrics", "lyrics_read", "playlist_editing", "playlist_reordering", "playlist_artwork",
                 "playlist_duplication",

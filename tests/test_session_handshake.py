@@ -78,7 +78,8 @@ def test_a_single_passwordless_account_reads_without_a_credential(client):
     body = client.get("/api/session", environ_overrides=remote).get_json()
     assert body["requires_login"] is False
     assert body["account"]["scopes"] == [SCOPE_LIBRARY_READ]
-    assert "downloads" not in body["capabilities"] and "search" in body["capabilities"]
+    assert {"downloads", "listening_events"}.isdisjoint(body["capabilities"])
+    assert "search" in body["capabilities"]
     assert client.get("/api/v1/sync", environ_overrides=remote).status_code == 200
     assert client.get("/api/v1/pages/home", environ_overrides=remote).status_code == 200
 
@@ -148,3 +149,66 @@ def test_a_cross_origin_app_may_send_the_header(client):
         "Origin": "https://localhost", "Access-Control-Request-Method": "GET",
         "Access-Control-Request-Headers": HEADER})
     assert HEADER.lower() in preflight.headers.get("Access-Control-Allow-Headers", "").lower()
+
+
+def test_listening_events_use_the_credential_account_and_current_learning_setting(client, monkeypatch):
+    from scripts.contract.schema import validate_definition
+    from shared.database import user_db
+    from shared.identity.user_context import user_context
+    from shared.main.listening.discovery_intelligence import save_discovery_settings
+
+    owner = ensure_multiuser_layout()["user_id"]
+    set_password(owner, "hunter22")
+    ana = create_user("ana", password="secret123")["id"]
+    ana_headers = _bearer(ana, [SCOPE_LIBRARY_READ])
+    owner_headers = _bearer(owner, [SCOPE_LIBRARY_READ])
+    notified = []
+    monkeypatch.setattr(
+        "shared.main.listening.discovery_feed.notify_discovery_signal",
+        lambda **kwargs: notified.append(kwargs),
+    )
+    path = "/api/v1/session/listening-events"
+    request = {
+        "account_id": ana,
+        "event": "music_generated_completed",
+        "payload": {
+            "media_type": "music_track", "track_id": "file-autoplay-42", "title": "Green Onions",
+            "artist": "Booker T. & the M.G.'s", "source": "autoplay", "play_session_id": uuid.uuid4().hex,
+            "listened_sec": 175, "duration_sec": 180, "youtube_id": "0oox9bJaGJ8",
+        },
+    }
+    validate_definition("session.ListeningEventRequest", request)
+
+    assert "listening_events" in client.get("/api/session", headers=ana_headers).get_json()["capabilities"]
+    assert client.post(path, json=request).status_code == 401
+    assert client.post(path, json=request, headers=owner_headers).status_code == 403
+    no_library = _bearer(ana, [SCOPE_PLAYBACK_CONTROL])
+    assert client.post(path, json=request, headers=no_library).status_code == 403
+
+    with user_context(ana):
+        save_discovery_settings({"learning_enabled": False})
+    response = client.post(path, json=request, headers=ana_headers)
+    assert response.status_code == 200 and response.get_json() == {"recorded": False}
+    with user_context(ana):
+        assert not user_db().get_discovery_events()
+        save_discovery_settings({"learning_enabled": True})
+    assert not notified
+
+    invalid = {**request, "payload": {**request["payload"], "listened_sec": True}}
+    assert client.post(path, json=invalid, headers=ana_headers).status_code == 400
+    response = client.post(path, json=request, headers=ana_headers)
+    assert response.status_code == 200 and response.get_json() == {"recorded": True}
+    validate_definition("session.ListeningEventReceipt", response.get_json())
+
+    v0 = client.post("/api/discovery/events", json={
+        "event": "music_search_played", "payload": {"title": "Search selection", "artist": "Artist"},
+    }, headers=owner_headers)
+    assert v0.status_code == 200 and v0.get_json() == {"recorded": True, "status": "recorded"}
+    assert notified == [{"always_refresh": False}] * 2
+    with user_context(ana):
+        event, = user_db().get_discovery_events()
+        assert event["event"] == "music_generated_completed"
+        assert event["identity"] == "music:youtube:0oox9bjagj8"
+    with user_context(owner):
+        event, = user_db().get_discovery_events()
+        assert event["event"] == "music_search_played"

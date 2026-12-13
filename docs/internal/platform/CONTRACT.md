@@ -96,6 +96,8 @@ nobody; adding one is an additive change.
 `discovery_settings` advertises `GET /api/v1/session/discovery-settings` and
 the learning Commands. The read returns the account's `learning_enabled`
 setting and requires `library:read`.
+`listening_events` advertises `POST /api/v1/session/listening-events` to
+authenticated accounts with `library:read`. Older stations omit it.
 `playlist_reordering` advertises the collection-wide ordering command to
 callers with `library:write`.
 `playlist_artwork` advertises the artwork argument on `update_playlist` to
@@ -432,6 +434,14 @@ share the same account feedback store and invalidation.
 Learning Commands use the same account operations as the v0 discovery
 settings and profile routes. Reset preserves the learning preference and
 invalidates recommendation caches for that account.
+
+The native listening-event input accepts a `session.ListeningEventRequest`
+with the verified `account_id`, event name and playback evidence. The station
+checks the account against the request credential, then uses the same signal
+writer as `POST /api/discovery/events`. A disabled learning preference returns
+`{recorded: false}`. A successful write returns `{recorded: true}`. Playback
+continues independently of delivery, and the native client drops failed
+submissions instead of replaying them after reconnecting.
 
 Playlist updates and deletes carry the exact ordered membership in
 `expected_track_ids`. Read `item_ids` when Sync supplies it and otherwise

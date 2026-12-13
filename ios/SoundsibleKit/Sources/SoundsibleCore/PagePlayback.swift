@@ -33,10 +33,12 @@ public extension Card {
         return CarItem(
             id: playable.ref,
             kind: isPodcast ? "podcast_episode" : "playable",
+            trackID: catalog?.trackId,
             itemID: playable.itemId ?? catalog?.itemId ?? legacyItemID,
             title: title,
             subtitle: subtitle ?? "",
-            artist: subtitle ?? "",
+            artist: catalog?.artist ?? subtitle ?? "",
+            album: catalog?.album ?? "",
             durationSec: duration,
             artworkURL: artwork,
             streamURL: playable.media,
@@ -47,12 +49,27 @@ public extension Card {
                     subscription: podcastShow?.subscriptionId, guid: $0.guid
                 )
             },
+            listeningEvidence: ListeningEvidence(
+                youtubeID: video,
+                deezerID: recordingKey("deezer:", in: keys),
+                deezerArtistID: catalog?.externalIds?["deezer_artist_id"]?.stringValue,
+                isrc: recordingKey("isrc:", in: keys),
+                mbid: recordingKey("mb:", in: keys),
+                podcastFeedID: podcastShow?.subscriptionId ?? podcastShow?.feed,
+                podcastEpisodeID: episode?.guid
+            ),
             trackShareCapsule: TrackSharePolicy.capsule(
                 video: video, podcast: isPodcast, rawTitle: title, rawArtist: catalog?.artist ?? subtitle,
                 rawAlbum: catalog?.album, duration: playable.duration
             ),
             isPlayable: true
         )
+    }
+
+    private func recordingKey(_ prefix: String, in keys: [String]) -> String? {
+        let matches = keys.filter { $0.hasPrefix(prefix) }
+        guard matches.count == 1, let match = matches.first else { return nil }
+        return String(match.dropFirst(prefix.count))
     }
 }
 
@@ -62,7 +79,7 @@ public extension ListeningPlanItem {
         let card = Card(
             ref: playable.ref, title: title, subtitle: artist,
             artwork: "\(MediaAccess.prefix)\(playable.ref)/artwork",
-            playable: playable, actions: [.play], catalog: CatalogCardDetails(album: album)
+            playable: playable, actions: [.play], catalog: CatalogCardDetails(artist: artist, album: album, trackId: trackId)
         )
         return card.playbackItem
     }

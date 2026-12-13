@@ -14,10 +14,12 @@ import logging
 import re
 
 import requests
-from flask import Response, jsonify, request
+from flask import Response, g, jsonify, request
 
 from shared.main.podcasts.regions import valid_podcast_country
-from shared.identity.hardening import rate_limit, require_library_read
+from shared.identity.hardening import (
+    SCOPE_LIBRARY_READ, get_request_auth_context, rate_limit, require_library_read, require_scope,
+)
 from shared.providers import deezer
 from shared.main.listening.discovery_feedback import record_feedback, undo_feedback
 from shared.main.listening.discovery_intelligence import (
@@ -109,6 +111,67 @@ def discovery_events_post():
     payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
     if event not in POSITIVE_LISTENING_EVENTS:
         return jsonify({"error": "Unsupported discovery event"}), 400
+    recorded = _record_listening_event(event, payload)
+    return jsonify({"status": "recorded" if recorded else "disabled", "recorded": recorded})
+
+
+_PASSIVE_EVENTS = {
+    "music_played_30s",
+    "music_play_completed",
+    "music_play_skipped_early",
+    "music_generated_completed",
+    "music_generated_skipped_early",
+    "podcast_episode_played_30s",
+}
+_LISTENING_TEXT_FIELDS = {
+    "media_type", "title", "artist", "album", "source", "track_id", "play_session_id",
+    "youtube_id", "deezer_id", "deezer_artist_id", "isrc", "mbid",
+    "podcast_feed_id", "podcast_episode_id", "podcast_show_title",
+}
+_LISTENING_NUMBER_FIELDS = {"listened_sec": 0, "duration_sec": 1}
+
+
+@discovery_bp.route("/api/v1/session/listening-events", methods=["POST"])
+@require_scope(SCOPE_LIBRARY_READ)
+@rate_limit("discovery_events", limit=240, window_sec=60)
+def session_listening_event():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or set(data) != {"account_id", "event", "payload"}:
+        return jsonify(error="Invalid listening event"), 400
+    account_id = (get_request_auth_context() or {}).get("user_id")
+    if not account_id or data["account_id"] != account_id or g.get("request_user_id") != account_id:
+        return jsonify(error="Listening event account does not match the session"), 403
+
+    event, payload = data["event"], data["payload"]
+    if (not isinstance(event, str) or event not in _PASSIVE_EVENTS | {"music_search_played"}
+            or not isinstance(payload, dict) or not _valid_listening_payload(event, payload)):
+        return jsonify(error="Invalid listening event"), 400
+    return jsonify(recorded=_record_listening_event(event, payload))
+
+
+def _valid_listening_payload(event: str, payload: dict) -> bool:
+    for key, value in payload.items():
+        if key in _LISTENING_TEXT_FIELDS:
+            if not isinstance(value, str) or len(value) > 2048:
+                return False
+        elif key in _LISTENING_NUMBER_FIELDS:
+            if type(value) is not int or not _LISTENING_NUMBER_FIELDS[key] <= value <= 2**31 - 1:
+                return False
+        else:
+            return False
+    podcast = event == "podcast_episode_played_30s"
+    if payload.get("media_type") != ("podcast_episode" if podcast else "music_track"):
+        return False
+    if not payload.get("title", "").strip() or not payload.get("source", "").strip() or "artist" not in payload:
+        return False
+    if not podcast and any(key.startswith("podcast_") for key in payload):
+        return False
+    if event == "music_search_played":
+        return payload["source"] == "search" and bool(payload["artist"].strip())
+    return bool(payload.get("play_session_id")) and "listened_sec" in payload
+
+
+def _record_listening_event(event: str, payload: dict) -> bool:
     recorded = emit_discovery_event(event, payload)
     if recorded:
         try:
@@ -117,7 +180,7 @@ def discovery_events_post():
             notify_discovery_signal(always_refresh=False)
         except Exception:
             _invalidate_personalized_cache()
-    return jsonify({"status": "recorded" if recorded else "disabled", "recorded": recorded})
+    return recorded
 
 
 @discovery_bp.route("/api/discovery/feedback", methods=["POST"])

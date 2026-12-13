@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { URL as NodeURL } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import { listenedEvent, listeningOutcome } from './listeningPolicy.generated';
 import { ListeningLearning } from './listeningLearning';
 import type { Track } from '../types/music';
 
@@ -143,4 +146,23 @@ describe('ListeningLearning', () => {
       expect.objectContaining({ source: 'auto_mode' }),
     );
   });
+});
+
+it('uses the same listening policy vectors as the native player', () => {
+  const cases: {
+    source: string;
+    seconds: number;
+    duration: number;
+    skipped: boolean;
+    podcast: boolean;
+    listen: string | null;
+    outcome: string | null;
+  }[] = JSON.parse(readFileSync(
+    new NodeURL('../../../shared/contracts/program/listening-vectors.json', import.meta.url),
+    'utf8',
+  ));
+  for (const { source, seconds, duration, skipped, podcast, listen, outcome } of cases) {
+    expect(listenedEvent(podcast, seconds)).toBe(listen);
+    expect(listeningOutcome(podcast, source, seconds, duration, skipped)).toBe(outcome);
+  }
 });

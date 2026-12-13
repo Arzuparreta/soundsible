@@ -113,6 +113,74 @@ internal data class DiscoverySettingsResponse(
     }
 }
 
+internal typealias ListeningEvent = String
+
+internal data class ListeningEventPayload(
+    val mediaType: String,
+    val trackId: String?,
+    val title: String,
+    val artist: String,
+    val album: String?,
+    val source: String,
+    val playSessionId: String?,
+    val youtubeId: String?,
+    val deezerId: String?,
+    val deezerArtistId: String?,
+    val isrc: String?,
+    val mbid: String?,
+    val podcastFeedId: String?,
+    val podcastEpisodeId: String?,
+    val podcastShowTitle: String?,
+    val listenedSec: Long?,
+    val durationSec: Long?,
+) {
+    companion object {
+        fun decode(json: JSONObject): ListeningEventPayload = ListeningEventPayload(
+            mediaType = json.get("media_type") as String,
+            trackId = json.optional("track_id")?.let { value -> value as String },
+            title = json.get("title") as String,
+            artist = json.get("artist") as String,
+            album = json.optional("album")?.let { value -> value as String },
+            source = json.get("source") as String,
+            playSessionId = json.optional("play_session_id")?.let { value -> value as String },
+            youtubeId = json.optional("youtube_id")?.let { value -> value as String },
+            deezerId = json.optional("deezer_id")?.let { value -> value as String },
+            deezerArtistId = json.optional("deezer_artist_id")?.let { value -> value as String },
+            isrc = json.optional("isrc")?.let { value -> value as String },
+            mbid = json.optional("mbid")?.let { value -> value as String },
+            podcastFeedId = json.optional("podcast_feed_id")?.let { value -> value as String },
+            podcastEpisodeId = json.optional("podcast_episode_id")?.let { value -> value as String },
+            podcastShowTitle = json.optional("podcast_show_title")?.let { value -> value as String },
+            listenedSec = json.optional("listened_sec")?.let { value -> (value as Number).toLong() },
+            durationSec = json.optional("duration_sec")?.let { value -> (value as Number).toLong() },
+        )
+    }
+}
+
+internal data class ListeningEventRequest(
+    val accountId: String,
+    val event: ListeningEvent,
+    val payload: ListeningEventPayload,
+) {
+    companion object {
+        fun decode(json: JSONObject): ListeningEventRequest = ListeningEventRequest(
+            accountId = json.get("account_id") as String,
+            event = json.get("event") as String,
+            payload = ListeningEventPayload.decode(json.get("payload") as JSONObject),
+        )
+    }
+}
+
+internal data class ListeningEventReceipt(
+    val recorded: Boolean,
+) {
+    companion object {
+        fun decode(json: JSONObject): ListeningEventReceipt = ListeningEventReceipt(
+            recorded = json.get("recorded") as Boolean,
+        )
+    }
+}
+
 internal data class PodcastCountrySettingsResponse(
     val country: String,
     val countries: List<String>,

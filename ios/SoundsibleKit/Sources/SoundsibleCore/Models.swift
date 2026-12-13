@@ -18,6 +18,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
     public let streamURL: String?
     public let collectionKeys: [String]?
     let trackShareCapsule: TrackShareCapsule?
+    let listeningEvidence: ListeningEvidence?
     public let podcastProgressKeys: [[String]]?
     public let isBrowsable: Bool
     public let isPlayable: Bool
@@ -37,6 +38,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         case streamURL = "stream_url"
         case collectionKeys = "collection_keys"
         case trackShareCapsule = "track_share_capsule"
+        case listeningEvidence = "listening_evidence"
         case podcastProgressKeys = "podcast_progress_keys"
         case isBrowsable = "is_browsable"
         case isPlayable = "is_playable"
@@ -57,6 +59,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         streamURL: String? = nil,
         collectionKeys: [String]? = nil,
         podcastProgressKeys: [[String]]? = nil,
+        listeningEvidence: ListeningEvidence? = nil,
         trackShareCapsule: TrackShareCapsule? = nil,
         isBrowsable: Bool = false,
         isPlayable: Bool = false
@@ -75,6 +78,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         self.streamURL = streamURL
         self.collectionKeys = collectionKeys
         self.podcastProgressKeys = podcastProgressKeys
+        self.listeningEvidence = listeningEvidence
         self.trackShareCapsule = trackShareCapsule
         self.isBrowsable = isBrowsable
         self.isPlayable = isPlayable
@@ -96,6 +100,7 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         streamURL = try container.decodeIfPresent(String.self, forKey: .streamURL)
         collectionKeys = try container.decodeIfPresent([String].self, forKey: .collectionKeys)
         trackShareCapsule = try container.decodeIfPresent(TrackShareCapsule.self, forKey: .trackShareCapsule)
+        listeningEvidence = try container.decodeIfPresent(ListeningEvidence.self, forKey: .listeningEvidence)
         podcastProgressKeys = try container.decodeIfPresent([[String]].self, forKey: .podcastProgressKeys)
         isBrowsable = try container.decodeIfPresent(Bool.self, forKey: .isBrowsable) ?? false
         isPlayable = try container.decodeIfPresent(Bool.self, forKey: .isPlayable) ?? false
