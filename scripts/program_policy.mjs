@@ -94,6 +94,17 @@ const searchFoldPattern = `[${Object.keys(searchFolds).join('')}]`;
 
 const searchHistory = { limit: 8, minimumQueryLength: 2, enabledByDefault: true };
 
+const youtubeInput = {
+  schemes: ['http', 'https'],
+  shortHost: 'youtu.be',
+  watchHosts: ['youtube.com', 'music.youtube.com', 'm.youtube.com'],
+  watchPath: '/watch',
+  videoParameter: 'v',
+  pathKinds: ['shorts', 'embed', 'live'],
+  videoId: '[A-Za-z0-9_-]{11}',
+  watchPrefix: 'https://www.youtube.com/watch?v=',
+};
+
 const musicSearchCategories = [
   ['all', 'all', 'search.tabAll', 'songs', 'rows', []],
   ['songs', 'track,library_track', 'search.tabSongs', 'songs', 'rows', ['track', 'library_track']],
@@ -132,6 +143,9 @@ const albumFilters = [
     'browse?.genre.map(foldGenre) == foldGenre(value.trimmingCharacters(in: .whitespacesAndNewlines))'],
   ['year', 'byYear', 'year === filter.value', 'browse?.year == value'],
 ];
+
+const swiftList = items => '[' + items.map(item => JSON.stringify(item)).join(', ') + ']';
+const webList = items => '[' + items.map(item => "'" + item + "'").join(', ') + ']';
 
 const outputs = {
   'ui_web/src/lib/trackSharePolicy.generated.ts': header + `
@@ -215,6 +229,92 @@ ${shareRules.map(([test]) => ({
             of: "^" + space + "+|" + space + "+\\\\z", with: "", options: .regularExpression
         ), !text.isEmpty, text.utf16.count <= ${trackShare.textLimit} else { return nil }
         return text
+    }
+}
+`,
+
+  'ui_web/src/main/lib/youtube.ts': header + String.raw`
+const VIDEO_ID_RE = /^${youtubeInput.videoId}$/;
+
+function validVideoId(value: string | null | undefined): string | null {
+  const id = String(value || '').trim();
+  return VIDEO_ID_RE.test(id) ? id : null;
+}
+
+export interface YouTubeInput {
+  videoId: string;
+  url: string;
+}
+
+export function parseYouTubeInput(value: string, options: { allowVideoId?: boolean } = {}): YouTubeInput | null {
+  const raw = value.trim();
+  if (!raw) return null;
+
+  // Bare IDs are ambiguous with artist names. Only explicit YouTube tools opt in.
+  const directId = options.allowVideoId ? validVideoId(raw) : null;
+  if (directId) {
+    return { videoId: directId, url: '${youtubeInput.watchPrefix}' + directId };
+  }
+
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+
+  if (!${webList(youtubeInput.schemes.map(scheme => scheme + ':'))}.includes(url.protocol) || url.username || url.password) return null;
+
+  const host = url.hostname.replace(/^www\./, '').toLowerCase();
+  let videoId: string | null = null;
+
+  if (host === '${youtubeInput.shortHost}') {
+    videoId = validVideoId(url.pathname.match(/^\/([^/]+)\/?$/)?.[1]);
+  } else if (${webList(youtubeInput.watchHosts)}.includes(host)) {
+    videoId =
+      (url.pathname === '${youtubeInput.watchPath}' ? validVideoId(url.searchParams.get('${youtubeInput.videoParameter}')) : null) ||
+      validVideoId(url.pathname.match(/^\/(?:${youtubeInput.pathKinds.join('|')})\/([^/?#]+)\/?$/)?.[1]);
+  }
+
+  if (!videoId) return null;
+  return { videoId, url: '${youtubeInput.watchPrefix}' + videoId };
+}
+`,
+  'ios/SoundsibleKit/Sources/SoundsibleCore/YouTubeInput.swift': header + `
+import Foundation
+
+public enum YouTubeInput {
+    public static func videoID(_ value: String, allowVideoID: Bool = false) -> String? {
+        let input = SearchHistoryPolicy.trimmedQuery(value)
+        if allowVideoID, let id = validID(input) { return id }
+        guard let url = URLComponents(string: input),
+              let scheme = url.scheme?.lowercased(),
+              ${swiftList(youtubeInput.schemes)}.contains(scheme),
+              url.user == nil, url.password == nil, var host = url.host?.lowercased() else { return nil }
+
+        if host.hasPrefix("www.") { host.removeFirst(4) }
+        let path = url.percentEncodedPath
+        var parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        if parts.last == "" { parts.removeLast() }
+        guard parts.first == "" else { return nil }
+
+        if host == "${youtubeInput.shortHost}" {
+            return parts.count == 2 ? validID(String(parts[1])) : nil
+        }
+        guard ${swiftList(youtubeInput.watchHosts)}.contains(host) else { return nil }
+        if path == "${youtubeInput.watchPath}" {
+            var form = url
+            form.percentEncodedQuery = url.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%20")
+            return validID(form.queryItems?.first(where: { $0.name == "${youtubeInput.videoParameter}" })?.value)
+        }
+        guard parts.count == 3, ${swiftList(youtubeInput.pathKinds)}.contains(String(parts[1])) else { return nil }
+        return validID(String(parts[2]))
+    }
+
+    private static func validID(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let id = SearchHistoryPolicy.trimmedQuery(value)
+        return id.wholeMatch(of: /${youtubeInput.videoId}/) == nil ? nil : id
     }
 }
 `,

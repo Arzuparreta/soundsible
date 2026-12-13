@@ -87,6 +87,42 @@ public enum PageKind: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+/// Optional mode for GET /api/v1/pages/search. Music is the default, youtube accepts a text query, and youtube_video accepts an exact YouTube video ID as q. The provider modes require youtube_search_pages.
+public enum SearchMode: Codable, Equatable, Hashable, Sendable {
+    case music
+    case youtube
+    case youtubeVideo
+    /// A value a newer engine sent that this build does not know.
+    case unknown(String)
+
+    public init(rawValue: String) {
+        switch rawValue {
+        case "music": self = .music
+        case "youtube": self = .youtube
+        case "youtube_video": self = .youtubeVideo
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public var rawValue: String {
+        switch self {
+        case .music: "music"
+        case .youtube: "youtube"
+        case .youtubeVideo: "youtube_video"
+        case let .unknown(value): value
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
 /// rows: a vertical list; rail: one horizontal line; grid: square tiles; grid_round: round tiles (people); hero: one large card.
 public enum SectionLayout: Codable, Equatable, Hashable, Sendable {
     case rows

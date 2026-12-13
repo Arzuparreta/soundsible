@@ -18,7 +18,7 @@ export interface PairedDevicesResponse {
 }
 
 /** A named feature. The engine lists those its enabled products and configuration offer and the account's scopes allow; a client shows a control only for a capability that is listed and that it implements. Clients ignore names they do not know. */
-export type Capability = "remote" | "paired_device_management" | "downloads" | "download_queue" | "downloader_preferences" | "offline" | "search" | "discover" | "discovery_pages" | "discovery_settings" | "radio" | "autoplay" | "autoplay_settings" | "dj" | "podcasts" | "podcast_directory" | "podcast_country_settings" | "live" | "lyrics" | "lyrics_read" | "classic" | "playlist_editing" | "playlist_duplication" | "playlist_reordering" | "playlist_artwork" | "track_metadata_editing";
+export type Capability = "remote" | "paired_device_management" | "downloads" | "download_queue" | "downloader_preferences" | "offline" | "search" | "youtube_search_pages" | "discover" | "discovery_pages" | "discovery_settings" | "radio" | "autoplay" | "autoplay_settings" | "dj" | "podcasts" | "podcast_directory" | "podcast_country_settings" | "live" | "lyrics" | "lyrics_read" | "classic" | "playlist_editing" | "playlist_duplication" | "playlist_reordering" | "playlist_artwork" | "track_metadata_editing";
 
 /** ok: the engine serves the client's major. update_app: the client's major is older than every major served. update_engine: the client's major is newer than the engine's current one. */
 export type ContractVerdict = "ok" | "update_app" | "update_engine";

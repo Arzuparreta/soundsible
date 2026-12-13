@@ -28,6 +28,56 @@ final class ContentContractTests: XCTestCase {
         XCTAssertEqual(page.sections.first?.cards.first?.playbackItem?.itemID, "recording")
     }
 
+    func testYouTubePagesSendTypedModeAndDecodeExactPlayable() async throws {
+        let exact = """
+        {"kind":"search","sections":[{"id":"youtube_video","layout":"rows","cards":[
+          {"ref":"catalog_track:preview","title":"Video","actions":["play","download"],
+           "playable":{"ref":"catalog_track:preview","media":"/api/v1/media/catalog_track:preview",
+                       "collection_keys":["yt:dQw4w9WgXcQ"]}}
+        ]}],"partial":false,"generated_at":1}
+        """
+        let empty = #"{"kind":"search","sections":[],"partial":false,"generated_at":1}"#
+        let transport = StubTransport([exact, empty].map { .init(status: 200, body: Data($0.utf8)) })
+        let client = client(transport)
+
+        let page = try await client.searchPage("dQw4w9WgXcQ", mode: .youtubeVideo)
+        _ = try await client.searchPage("A+B & C", mode: .youtube)
+
+        XCTAssertEqual(transport.requests.map { $0.url?.absoluteString }, [
+            "https://station.example/api/v1/pages/search?q=dQw4w9WgXcQ&mode=youtube_video",
+            "https://station.example/api/v1/pages/search?q=A%2BB%20%26%20C&mode=youtube",
+        ])
+        let card = try XCTUnwrap(page.sections.first?.cards.first)
+        XCTAssertEqual(card.playbackItem?.id, "catalog_track:preview")
+        XCTAssertEqual(card.playable?.collectionKeys, ["yt:dQw4w9WgXcQ"])
+        XCTAssertTrue(card.actions.contains(.download))
+    }
+
+    func testYouTubeLinkRecognitionMatchesWebSearchFormats() {
+        let id = "dQw4w9WgXcQ"
+        let links = [
+            " https://www.youtube.com/watch?v=\(id)&list=abc ",
+            "https://music.youtube.com/watch?v=\(id)",
+            "https://m.youtube.com/watch?v=\(id)",
+            "https://youtu.be/\(id)?t=15",
+            "https://youtube.com/shorts/\(id)/",
+            "https://youtube.com/embed/\(id)",
+            "https://youtube.com/live/\(id)",
+        ]
+        for link in links { XCTAssertEqual(YouTubeInput.videoID(link), id, link) }
+        let otherInputs = [
+            id, "Extremoduro", "ftp://youtube.com/watch?v=\(id)",
+            "https://youtu.be.evil.test/\(id)",
+            "https://user@youtube.com/watch?v=\(id)",
+            "https://youtube.com/playlist?list=abc",
+            "https://youtube.com/anything?v=\(id)",
+            "https://youtu.be/\(id)/other",
+        ]
+        for input in otherInputs { XCTAssertNil(YouTubeInput.videoID(input), input) }
+        XCTAssertEqual(YouTubeInput.videoID(id, allowVideoID: true), id)
+        XCTAssertNil(YouTubeInput.videoID("abcdefghijé", allowVideoID: true))
+    }
+
     func testPodcastsPageEncodesFiltersAndDecodesPartialResults() async throws {
         let transport = StubTransport(json: """
         {"kind":"podcasts","sections":[],"partial":true,"generated_at":1,

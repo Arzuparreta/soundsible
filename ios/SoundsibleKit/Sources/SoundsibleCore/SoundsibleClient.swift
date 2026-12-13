@@ -111,8 +111,10 @@ public actor SoundsibleClient {
         return try decode(RemotePlaybackState.self, from: data)
     }
 
-    public func searchPage(_ query: String) async throws -> Page {
-        try await page(path: "/api/v1/pages/search", query: [URLQueryItem(name: "q", value: query)])
+    public func searchPage(_ query: String, mode: SearchMode = .music) async throws -> Page {
+        var parameters = [URLQueryItem(name: "q", value: query)]
+        if mode != .music { parameters.append(URLQueryItem(name: "mode", value: mode.rawValue)) }
+        return try await page(path: "/api/v1/pages/search", query: parameters)
     }
 
     public func podcastsPage(

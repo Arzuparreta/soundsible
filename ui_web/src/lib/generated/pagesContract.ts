@@ -16,6 +16,9 @@ export interface Message {
 
 export type PageKind = "home" | "discover" | "new_releases" | "search" | "catalog_artist" | "catalog_album" | "artist" | "album" | "show" | "podcasts" | "podcast_chart_episode";
 
+/** Optional mode for GET /api/v1/pages/search. Music is the default, youtube accepts a text query, and youtube_video accepts an exact YouTube video ID as q. The provider modes require youtube_search_pages. */
+export type SearchMode = "music" | "youtube" | "youtube_video";
+
 /** rows: a vertical list; rail: one horizontal line; grid: square tiles; grid_round: round tiles (people); hero: one large card. */
 export type SectionLayout = "rows" | "rail" | "grid" | "grid_round" | "hero";
 

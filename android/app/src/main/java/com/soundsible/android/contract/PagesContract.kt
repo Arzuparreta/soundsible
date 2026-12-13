@@ -25,6 +25,8 @@ internal data class Message(
 
 internal typealias PageKind = String
 
+internal typealias SearchMode = String
+
 internal typealias SectionLayout = String
 
 internal typealias Action = String

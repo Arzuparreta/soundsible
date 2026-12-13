@@ -23,6 +23,11 @@ struct ContentPageScreen: View {
 
     private let shelfPreviewCount = 5
 
+    private struct SearchLookup: Equatable {
+        let term: String
+        let mode: SearchMode
+    }
+
     let destination: Destination
 
     @Environment(AppModel.self) private var model
@@ -31,10 +36,12 @@ struct ContentPageScreen: View {
     @Environment(\.locale) private var locale
     @State private var query = ""
     @State private var searchCategory = MusicSearchCategory.all
+    @State private var searchesYouTube = false
+    @State private var submittedYouTubeTerm: String?
     @State private var episodeQuery = ""
     @State private var stationDownloadsOnly = false
     @State private var page: Page?
-    @State private var loadedSearchTerm: String?
+    @State private var loadedSearch: SearchLookup?
     @State private var failure: String?
     @State private var actionFailure: String?
     @State private var loading = false
@@ -70,7 +77,11 @@ struct ContentPageScreen: View {
     private var contentPage: some View {
         Group {
             if destination == .search, let owner = model.searchHistoryOwner {
-                SearchHistoryView(owner: owner, query: $query) { results }
+                SearchHistoryView(
+                    owner: owner, query: $query, recordsMusic: !usesYouTubeSearch,
+                    prompt: usesYouTubeSearch ? StationMessages.main("search.searchInYt") : "Songs, artists, albums",
+                    submit: submitSearch
+                ) { results }
                     .id(owner)
             } else if page?.kind == .show {
                 podcastShowResults
@@ -81,6 +92,19 @@ struct ContentPageScreen: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if destination == .search, supportsYouTubeSearch {
+                ToolbarItem(placement: .topBarTrailing) {
+                    if usesYouTubeSearch {
+                        Button(StationMessages.main("search.backToMusic"), systemImage: "music.note") {
+                            selectSearchSource(youtube: false)
+                        }
+                    } else {
+                        Button(StationMessages.main("search.searchInYt"), systemImage: "play.rectangle") {
+                            selectSearchSource(youtube: true)
+                        }
+                    }
+                }
+            }
             if page?.kind == .show {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -108,8 +132,11 @@ struct ContentPageScreen: View {
         .navigationDestination(item: $expandedShelf) { shelf in
             expandedDiscoveryShelf(shelf)
         }
-        .task(id: searchTerm) {
-            if destination != .search || page == nil || loadedSearchTerm != searchTerm {
+        .onChange(of: searchTerm) { _, term in
+            if submittedYouTubeTerm != term { submittedYouTubeTerm = nil }
+        }
+        .task(id: searchLookup) {
+            if destination != .search || loadedSearch != searchLookup {
                 await load(debounced: destination == .search)
             }
         }
@@ -138,6 +165,41 @@ struct ContentPageScreen: View {
     }
 
     private var searchTerm: String { SearchHistoryPolicy.trimmedQuery(query) }
+    private var supportsYouTubeSearch: Bool { model.capabilities.contains(.youtubeSearchPages) }
+
+    private var linkedVideoID: String? {
+        supportsYouTubeSearch ? YouTubeInput.videoID(searchTerm) : nil
+    }
+
+    private var usesYouTubeSearch: Bool {
+        supportsYouTubeSearch && (searchesYouTube || linkedVideoID != nil)
+    }
+
+    private var searchLookup: SearchLookup? {
+        guard destination == .search, let term = SearchHistoryPolicy.committedQuery(searchTerm) else { return nil }
+        if let linkedVideoID { return SearchLookup(term: linkedVideoID, mode: .youtubeVideo) }
+        guard usesYouTubeSearch else { return SearchLookup(term: term, mode: .music) }
+        guard term == submittedYouTubeTerm else { return nil }
+        if let id = YouTubeInput.videoID(term, allowVideoID: true) {
+            return SearchLookup(term: id, mode: .youtubeVideo)
+        }
+        return SearchLookup(term: term, mode: .youtube)
+    }
+
+    private func submitSearch() {
+        if usesYouTubeSearch { submittedYouTubeTerm = searchTerm }
+    }
+
+    private func selectSearchSource(youtube: Bool) {
+        searchesYouTube = youtube
+        if youtube {
+            submitSearch()
+        } else {
+            submittedYouTubeTerm = nil
+            if linkedVideoID != nil { query = "" }
+        }
+    }
+
     private var showsDiscover: Bool {
         destination == .search && searchTerm.isEmpty && model.capabilities.contains(.discoveryPages)
     }
@@ -173,7 +235,7 @@ struct ContentPageScreen: View {
             if showsDiscover {
                 discoveryResults
             } else if destination == .search {
-                musicSearchResults
+                searchResults
             } else {
                 primaryResults
                 if destination == .home, discoveryContext != nil {
@@ -184,7 +246,7 @@ struct ContentPageScreen: View {
         .id(searchCategory)
         .padding(.top, 12)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if destination == .search, SearchHistoryPolicy.committedQuery(searchTerm) != nil {
+            if destination == .search, searchLookup?.mode == .music {
                 MusicSearchCategoryPicker(selection: $searchCategory)
                     .padding(.vertical, 8)
                     .background(.bar)
@@ -193,16 +255,20 @@ struct ContentPageScreen: View {
     }
 
     @ViewBuilder
-    private var musicSearchResults: some View {
-        if SearchHistoryPolicy.committedQuery(searchTerm) != nil {
-            if loadedSearchTerm != searchTerm || loading {
+    private var searchResults: some View {
+        if let lookup = searchLookup {
+            if loadedSearch != lookup || loading {
                 ProgressView().padding()
             } else if let failure {
                 loadFailure(failure)
             } else if let page {
-                let filtered = searchCategory.project(page)
+                let filtered = lookup.mode == .music ? searchCategory.project(page) : page
                 if filtered.sections.isEmpty {
-                    ContentUnavailableView.search(text: searchTerm)
+                    if lookup.mode == .music {
+                        ContentUnavailableView.search(text: searchTerm)
+                    } else {
+                        ContentUnavailableView(StationMessages.main("search.ytNoResults"), systemImage: "play.rectangle")
+                    }
                 } else {
                     renderPage(filtered)
                 }
@@ -210,6 +276,10 @@ struct ContentPageScreen: View {
                     partialResults
                 }
             }
+        } else if usesYouTubeSearch, SearchHistoryPolicy.committedQuery(searchTerm) != nil {
+            Text(StationMessages.text(Message(catalogue: "native", key: "search.submitYouTube", params: [:])))
+                .foregroundStyle(.secondary)
+                .padding()
         }
     }
 
@@ -635,15 +705,15 @@ struct ContentPageScreen: View {
     }
 
     private func load(debounced: Bool = false, refresh: Bool = false) async {
-        let term = searchTerm
+        let lookup = searchLookup
         let currentRequest = UUID()
         requestID = currentRequest
-        if destination == .search, loadedSearchTerm != term {
+        if destination == .search, loadedSearch != lookup {
             page = nil
-            loadedSearchTerm = nil
+            loadedSearch = nil
         }
         failure = nil
-        guard destination != .search || SearchHistoryPolicy.committedQuery(term) != nil else {
+        guard destination != .search || lookup != nil else {
             loading = false
             return
         }
@@ -657,18 +727,19 @@ struct ContentPageScreen: View {
             case .home:
                 response = try await model.client.homePage()
             case .search:
-                if debounced { try await Task.sleep(for: .milliseconds(300)) }
-                response = try await model.client.searchPage(term)
+                guard let lookup else { return }
+                if debounced, lookup.mode != .youtube { try await Task.sleep(for: .milliseconds(300)) }
+                response = try await model.client.searchPage(lookup.term, mode: lookup.mode)
             case let .entity(ref, _):
                 response = try await model.client.page(ref: ref, refresh: refresh)
             }
-            guard !Task.isCancelled, requestID == currentRequest, term == searchTerm else { return }
+            guard !Task.isCancelled, requestID == currentRequest, lookup == searchLookup else { return }
             page = response
-            if destination == .search { loadedSearchTerm = term }
+            if destination == .search { loadedSearch = lookup }
         } catch {
-            guard !Task.isCancelled, requestID == currentRequest, term == searchTerm else { return }
+            guard !Task.isCancelled, requestID == currentRequest, lookup == searchLookup else { return }
             failure = error.localizedDescription
-            if destination == .search { loadedSearchTerm = term }
+            if destination == .search { loadedSearch = lookup }
         }
     }
 

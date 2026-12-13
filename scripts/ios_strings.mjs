@@ -197,13 +197,18 @@ const catalogues = {
       'savedEntities.remove',
       'savedEntities.save',
       'savedEntities.title',
+      'search.backToMusic',
       'search.removeRecent',
+      'search.searchInYt',
       'search.seeAllSongs',
       'search.tabAll',
       'search.tabAlbums',
       'search.tabArtists',
       'search.tabSongs',
       'search.topResultSection',
+      'search.ytDirectSection',
+      'search.ytNoResults',
+      'search.ytResultsSection',
       'searchHome.badgeNew',
       'searchHome.coldHint',
       'searchHome.empty',
@@ -238,6 +243,10 @@ const catalogues = {
 
 const locales = { en: 'en', es: 'es', fr: 'fr', zh: 'zh-Hans' };
 const nativeStrings = {
+  'native.search.submitYouTube': {
+    en: 'Tap Search to look on YouTube.', es: 'Toca Buscar para buscar en YouTube.',
+    fr: 'Touchez Rechercher pour lancer la recherche sur YouTube.', zh: '轻点“搜索”在 YouTube 上搜索。',
+  },
   'native.search.clearHistory': {
     en: 'Clear recent searches', es: 'Borrar búsquedas recientes',
     fr: 'Effacer les recherches récentes', zh: '清除最近的搜索',

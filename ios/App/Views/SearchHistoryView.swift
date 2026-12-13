@@ -5,11 +5,20 @@ import SwiftUI
 struct SearchHistoryView<Content: View>: View {
     @AppStorage private var savedHistory: Data
     @Binding var query: String
+    let recordsMusic: Bool
+    let prompt: String
+    let submit: () -> Void
     private let content: Content
 
-    init(owner: String, query: Binding<String>, @ViewBuilder content: () -> Content) {
+    init(
+        owner: String, query: Binding<String>, recordsMusic: Bool, prompt: String,
+        submit: @escaping () -> Void, @ViewBuilder content: () -> Content
+    ) {
         _savedHistory = AppStorage(wrappedValue: Data(), SearchHistoryStorage.historyKey(owner: owner))
         _query = query
+        self.recordsMusic = recordsMusic
+        self.prompt = prompt
+        self.submit = submit
         self.content = content()
     }
 
@@ -19,9 +28,9 @@ struct SearchHistoryView<Content: View>: View {
 
     var body: some View {
         content
-            .searchable(text: $query, prompt: "Songs, artists, albums")
+            .searchable(text: $query, prompt: Text(prompt))
             .searchSuggestions {
-                if SearchHistoryPolicy.trimmedQuery(query).isEmpty,
+                if recordsMusic, SearchHistoryPolicy.trimmedQuery(query).isEmpty,
                    history.enabled, !history.queries.isEmpty {
                     Section(StationMessages.shell("search.recentsSection")) {
                         ForEach(history.queries, id: \.utf16Values) { recent in
@@ -49,7 +58,10 @@ struct SearchHistoryView<Content: View>: View {
                 }
             }
             .onSubmit(of: .search) {
-                update { $0.commit(query) }
+                if recordsMusic, YouTubeInput.videoID(query) == nil {
+                    update { $0.commit(query) }
+                }
+                submit()
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

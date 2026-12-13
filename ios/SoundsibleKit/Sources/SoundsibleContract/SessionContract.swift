@@ -50,6 +50,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
     case downloaderPreferences
     case offline
     case search
+    case youtubeSearchPages
     case discover
     case discoveryPages
     case discoverySettings
@@ -81,6 +82,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case "downloader_preferences": self = .downloaderPreferences
         case "offline": self = .offline
         case "search": self = .search
+        case "youtube_search_pages": self = .youtubeSearchPages
         case "discover": self = .discover
         case "discovery_pages": self = .discoveryPages
         case "discovery_settings": self = .discoverySettings
@@ -113,6 +115,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case .downloaderPreferences: "downloader_preferences"
         case .offline: "offline"
         case .search: "search"
+        case .youtubeSearchPages: "youtube_search_pages"
         case .discover: "discover"
         case .discoveryPages: "discovery_pages"
         case .discoverySettings: "discovery_settings"
