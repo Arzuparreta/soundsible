@@ -45,20 +45,6 @@ final class AppModel {
     private(set) var artworkService: ArtworkService?
     private(set) var stationSocket: StationSocket?
 
-    /// Kept temporarily until Milestone 6 replaces BrowseView with parity tabs.
-    let browseCache = BrowseCache(
-        directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Browse", isDirectory: true)
-    )
-    private(set) var useLegacyBrowseCache = false
-
-    func recentBrowseCache(for owner: String) -> BrowseCache {
-        BrowseCache(
-            directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("Collection/\(owner)", isDirectory: true)
-        )
-    }
-
     private var coordinator: PairingCoordinator {
         PairingCoordinator(client: client, tokenStore: tokenStore)
     }
@@ -213,11 +199,6 @@ final class AppModel {
         guard let connection = tokenStore.load() else {
             phase = .unpaired
             return
-        }
-        useLegacyBrowseCache = UserDefaults.standard.string(forKey: "browse-cache-owner") == nil
-            || UserDefaults.standard.string(forKey: "browse-cache-owner") == cacheOwner(for: connection)
-        if useLegacyBrowseCache {
-            UserDefaults.standard.set(cacheOwner(for: connection), forKey: "browse-cache-owner")
         }
         adopt(connection)
         await loadCachedCollection(using: connection, generation: pairingGeneration)
@@ -395,12 +376,8 @@ final class AppModel {
         stationSession = nil
         stationFailure = nil
         if case let .paired(connection) = phase {
-            let owner = cacheOwner(for: connection)
-            recentBrowseCache(for: owner).removeAll()
-            SearchHistoryStorage.remove(owner: owner)
+            SearchHistoryStorage.remove(owner: cacheOwner(for: connection))
         }
-        useLegacyBrowseCache = false
-        browseCache.removeAll()
         pairingGeneration = UUID()
         collection = nil
         collectionFailure = nil
@@ -588,8 +565,6 @@ final class AppModel {
         do {
             switch try await work() {
             case let .paired(connection):
-                useLegacyBrowseCache = false
-                browseCache.removeAll()
                 UserDefaults.standard.set("retired", forKey: "browse-cache-owner")
                 adopt(connection)
                 await refreshSession()

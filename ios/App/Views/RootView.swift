@@ -1,125 +1,307 @@
 import SoundsibleContract
 import SoundsibleCore
+import SoundsibleDesign
 import SwiftUI
 
 struct RootView: View {
-    private enum Destination: Hashable {
-        case home, library, podcasts, search
-    }
-
     @Environment(AppModel.self) private var model
     @Environment(PlayerModel.self) private var player
+    @Environment(PreferencesStore.self) private var preferences
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    @State private var selectedTab: AppTabID = .home
+    @State private var hasPickedInitialTab = false
     @State private var showNowPlaying = false
-    @State private var selection: Destination?
-
-    private var hasHome: Bool {
-        if case .compatible = model.stationSession { return true }
-        return false
-    }
-
-    private var selectedTab: Binding<Destination> {
-        Binding {
-            if let selection, (selection != .home || hasHome),
-               (selection != .podcasts || model.podcastDirectoryOwner != nil),
-               (selection != .search || model.searchHistoryOwner != nil) {
-                return selection
-            }
-            return hasHome ? .home : .library
-        } set: { selection = $0 }
-    }
+    @State private var showConnect = false
+    @State private var sidebarSelection: AppTabID? = .home
 
     var body: some View {
-        switch model.phase {
-        case .checking:
-            ProgressView().controlSize(.large)
+        Group {
+            switch model.phase {
+            case .checking:
+                ProgressView().controlSize(.large)
 
-        case .unpaired:
-            PairingView()
+            case .unpaired:
+                PairingView()
 
-        case let .paired(connection):
-            tabs(connection: connection)
-                .sheet(isPresented: $showNowPlaying) { NowPlayingView() }
-                .onChange(of: player.current == nil) { _, isIdle in
-                    if isIdle { showNowPlaying = false }
+            case let .paired(connection):
+                pairedShell(connection: connection)
+                    .sheet(isPresented: $showNowPlaying) { NowPlayingView() }
+                    .sheet(isPresented: $showConnect) { ConnectSheet() }
+                    .onChange(of: player.current == nil && player.remoteControl.target == .local) { _, isIdle in
+                        if isIdle { showNowPlaying = false }
+                    }
+            }
+        }
+        .environment(\.themeColorMode, preferences.themeMode)
+        .environment(\.customThemeSeeds, preferences.customSeeds)
+        .environment(\.customThemeScheme, preferences.customScheme)
+        .environment(\.compactDensityOverride, preferences.compactDensity)
+        .environment(\.highContrastOverride, preferences.highContrast)
+        .environment(\.reduceMotionOverride, preferences.reduceMotion)
+        .environment(\.designAccentSource, preferences.accentSource)
+    }
+
+    @ViewBuilder
+    private func pairedShell(connection: ServerConnection) -> some View {
+        Group {
+            if horizontalSizeClass == .regular {
+                splitLayout(connection: connection)
+            } else {
+                compactTabs(connection: connection)
+            }
+        }
+        .onAppear {
+            if !hasPickedInitialTab {
+                hasPickedInitialTab = true
+                let available = availableTabs
+                if let first = preferences.primaryTabs.first(where: { available.contains($0) }) {
+                    selectedTab = first
+                    sidebarSelection = first
+                } else {
+                    selectedTab = available.first ?? .library
+                    sidebarSelection = selectedTab
                 }
+            }
+        }
+        .background {
+            keyboardShortcutButtons
+        }
+    }
+
+    private var availableTabs: [AppTabID] {
+        var result: [AppTabID] = []
+        result.append(.home)
+        if model.capabilities.contains(.discoveryPages) {
+            result.append(.discover)
+        }
+        result.append(.library)
+        if model.podcastDirectoryOwner != nil {
+            result.append(.podcasts)
+        }
+        if model.canUseDj {
+            result.append(.dj)
+        }
+        if model.capabilities.contains(.downloadQueue) {
+            result.append(.downloads)
+        }
+        if model.searchHistoryOwner != nil {
+            result.append(.search)
+        }
+        result.append(.settings)
+        return result
+    }
+
+    private var orderedCompactTabs: [AppTabID] {
+        let enabled = Set(availableTabs)
+        var ordered = preferences.primaryTabs.filter { enabled.contains($0) }
+        for tab in availableTabs where !ordered.contains(tab) {
+            ordered.append(tab)
+        }
+        return ordered
+    }
+
+    private var showsMiniPlayer: Bool {
+        if player.remoteControl.target != .local {
+            return player.remoteControl.watchedState?.track != nil
+                || player.remoteControl.targetDevice?.playing != nil
+        }
+        return player.current != nil
+    }
+
+    @ViewBuilder
+    private func compactTabs(connection: ServerConnection) -> some View {
+        let content = TabView(selection: $selectedTab) {
+            ForEach(orderedCompactTabs) { tab in
+                Tab(tabTitle(tab), systemImage: tabIcon(tab), value: tab) {
+                    NavigationStack {
+                        tabRootView(tab, connection: connection)
+                            .withAppNavigationDestinations()
+                    }
+                }
+            }
+        }
+
+        if #available(iOS 26.1, *) {
+            content.tabViewBottomAccessory(isEnabled: showsMiniPlayer) {
+                miniPlayer
+            }
+        } else {
+            content.tabViewBottomAccessory {
+                if showsMiniPlayer {
+                    miniPlayer
+                }
+            }
+        }
+    }
+
+    private func splitLayout(connection: ServerConnection) -> some View {
+        NavigationSplitView {
+            List(availableTabs, id: \.self, selection: $sidebarSelection) { tab in
+                Label(tabTitle(tab), systemImage: tabIcon(tab))
+                    .tag(tab)
+            }
+            .navigationTitle("Soundsible")
+        } detail: {
+            let active = sidebarSelection ?? .home
+            NavigationStack {
+                tabRootView(active, connection: connection)
+                    .withAppNavigationDestinations()
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if showsMiniPlayer {
+                miniPlayer
+                    .background(.regularMaterial)
+                    .overlay(alignment: .top) { Divider() }
+            }
         }
     }
 
     @ViewBuilder
-    private func tabs(connection: ServerConnection) -> some View {
-        if #available(iOS 26.1, *) {
-            tabView(connection: connection)
-                .tabViewBottomAccessory(isEnabled: player.current != nil) { miniPlayer }
-        } else {
-            tabView(connection: connection)
-                .tabViewBottomAccessory {
-                    if player.current != nil { miniPlayer }
-                }
+    private func tabRootView(_ tab: AppTabID, connection: ServerConnection) -> some View {
+        switch tab {
+        case .home:
+            HomeScreen()
+        case .discover:
+            DiscoverScreen()
+        case .library:
+            LibraryScreen(sectionID: nil, title: connection.label)
+        case .podcasts:
+            PodcastsTabScreen()
+                .id(model.podcastDirectoryOwner)
+        case .dj:
+            DjWorkspaceView()
+        case .downloads:
+            StationDownloadsView(connection: connection)
+                .id(model.pairingGeneration)
+        case .search:
+            SearchScreen()
+        case .settings:
+            SettingsView()
         }
     }
 
     private var miniPlayer: some View {
-        MiniPlayerBar { showNowPlaying = true }
+        MiniPlayerBar(
+            onTap: {
+                if player.remoteControl.target == .local {
+                    showNowPlaying = true
+                } else {
+                    showConnect = true
+                }
+            },
+            onConnect: { showConnect = true }
+        )
     }
 
-    private func tabView(connection: ServerConnection) -> some View {
-        TabView(selection: selectedTab) {
-            if hasHome {
-                Tab(StationMessages.shell("nav.home"), systemImage: "house", value: .home) {
-                    contentTab(.home)
-                }
+    private var keyboardShortcutButtons: some View {
+        Group {
+            Button("") { player.toggle() }
+                .keyboardShortcut(.space, modifiers: [])
+            Button("") { player.next() }
+                .keyboardShortcut(.rightArrow, modifiers: .command)
+            Button("") { player.previous() }
+                .keyboardShortcut(.leftArrow, modifiers: .command)
+            Button("") {
+                selectedTab = .search
+                sidebarSelection = .search
             }
-            Tab(StationMessages.shell("nav.library"), systemImage: "music.note.list", value: .library) {
-                NavigationStack {
-                    BrowseView(itemID: nil, title: connection.label)
-                        .navigationDestination(for: ContentPageScreen.Destination.self) {
-                            ContentPageScreen(destination: $0)
-                        }
-                }
-            }
-            if let owner = model.podcastDirectoryOwner {
-                Tab(StationMessages.main("nav.podcasts"), systemImage: "mic", value: .podcasts) {
-                    contentTab(.podcasts).id(owner)
-                }
-            }
-            if model.searchHistoryOwner != nil {
-                Tab(model.capabilities.contains(.discoveryPages) ? StationMessages.shell("nav.search") : "Search",
-                    systemImage: "magnifyingglass", value: .search) {
-                    contentTab(.search)
-                }
-            }
+            .keyboardShortcut("f", modifiers: .command)
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
+    }
+
+    private func tabTitle(_ tab: AppTabID) -> String {
+        switch tab {
+        case .home: StationMessages.shell("nav.home")
+        case .discover: StationMessages.native("nav.discover")
+        case .library: StationMessages.shell("nav.library")
+        case .podcasts: StationMessages.main("nav.podcasts")
+        case .dj: StationMessages.native("nav.dj")
+        case .downloads: StationMessages.native("nav.downloads")
+        case .search: StationMessages.shell("nav.search")
+        case .settings: StationMessages.shell("nav.settings")
         }
     }
 
-    private func contentTab(_ destination: ContentPageScreen.Destination) -> some View {
-        NavigationStack {
-            ContentPageScreen(destination: destination)
-                .navigationDestination(for: ContentPageScreen.Destination.self) {
-                    ContentPageScreen(destination: $0)
-                }
+    private func tabIcon(_ tab: AppTabID) -> String {
+        switch tab {
+        case .home: "house"
+        case .discover: "sparkles"
+        case .library: "music.note.list"
+        case .podcasts: "mic"
+        case .dj: "wand.and.stars"
+        case .downloads: "arrow.down.circle"
+        case .search: "magnifyingglass"
+        case .settings: "gearshape"
         }
     }
 }
 
-/// The strip above the tab bar. Tapping it opens the full player.
 struct MiniPlayerBar: View {
+    @Environment(AppModel.self) private var model
     @Environment(PlayerModel.self) private var player
     let onTap: () -> Void
+    let onConnect: () -> Void
+
+    private var isRemote: Bool {
+        player.remoteControl.target != .local
+    }
+
+    private var displayTitle: String {
+        if isRemote {
+            return player.remoteControl.watchedState?.track?.title
+                ?? player.remoteControl.targetDevice?.playing?.track.title
+                ?? player.remoteControl.targetDevice?.deviceName
+                ?? StationMessages.shell("deviceSheet.fallbackDevice")
+        }
+        return player.current?.title ?? ""
+    }
+
+    private var displaySubtitle: String {
+        if isRemote {
+            let artist = player.remoteControl.watchedState?.track?.artist
+                ?? player.remoteControl.targetDevice?.playing?.track.artist
+                ?? ""
+            let device = player.remoteControl.targetDevice?.deviceName ?? ""
+            if !device.isEmpty {
+                return StationMessages.native("connect.controllingRemote", params: ["device": device])
+                    + (artist.isEmpty ? "" : " · \(artist)")
+            }
+            return artist
+        }
+        return player.playbackError ?? player.current?.artist ?? ""
+    }
+
+    private var artworkPath: String? {
+        if isRemote { return nil }
+        return player.current?.artworkURL
+    }
+
+    private var remoteIsPlaying: Bool {
+        player.remoteControl.watchedState?.isPlaying
+            ?? player.remoteControl.targetDevice?.playing?.isPlaying
+            ?? false
+    }
 
     var body: some View {
         HStack(spacing: 12) {
             Button(action: onTap) {
                 HStack(spacing: 10) {
-                    MediaArtwork(path: player.current?.artworkURL)
+                    MediaArtwork(path: artworkPath, tier: .thumbnail, seed: displayTitle)
                         .frame(width: 32, height: 32)
                         .clipShape(.rect(cornerRadius: 6))
+
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(player.current?.title ?? "")
+                        Text(displayTitle)
                             .font(.subheadline.weight(.medium))
                             .lineLimit(1)
-                        Text(player.playbackError ?? player.current?.artist ?? "")
+                        Text(displaySubtitle)
                             .font(.caption)
-                            .foregroundStyle(player.playbackError == nil ? Color.secondary : .red)
+                            .foregroundStyle((!isRemote && player.playbackError != nil) ? .red : .secondary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -127,25 +309,50 @@ struct MiniPlayerBar: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Opens Now Playing")
+            .accessibilityHint(StationMessages.shell("nowPlaying.panel.stage"))
+
+            if model.capabilities.contains(.remote) {
+                Button(action: onConnect) {
+                    Image(systemName: isRemote ? "hifispeaker.and.homepod.fill" : "hifispeaker.and.homepod")
+                        .font(.subheadline)
+                        .foregroundStyle(isRemote ? Color.accentColor : .secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(StationMessages.shell("deviceSheet.title"))
+            }
 
             Button {
-                player.toggle()
+                model.haptics.impact(.light)
+                if isRemote {
+                    Task {
+                        _ = await player.sendRemoteCommand(name: remoteIsPlaying ? "transport.pause" : "transport.play")
+                    }
+                } else {
+                    player.toggle()
+                }
             } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                let playing = isRemote ? remoteIsPlaying : player.isPlaying
+                Image(systemName: playing ? "pause.fill" : "play.fill")
                     .font(.title3)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+            .accessibilityLabel((isRemote ? remoteIsPlaying : player.isPlaying)
+                ? StationMessages.shell("common.pause")
+                : StationMessages.shell("common.play"))
 
             Button {
-                player.next()
+                model.haptics.impact(.light)
+                if isRemote {
+                    Task { _ = await player.sendRemoteCommand(name: "transport.next") }
+                } else {
+                    player.next()
+                }
             } label: {
                 Image(systemName: "forward.fill").font(.title3)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Next Track")
-            .disabled(player.queue.upNext == nil)
+            .accessibilityLabel(StationMessages.shell("common.next"))
+            .disabled(!isRemote && player.queue.upNext == nil)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)

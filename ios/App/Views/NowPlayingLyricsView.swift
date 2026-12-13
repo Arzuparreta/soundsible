@@ -1,5 +1,6 @@
 import SoundsibleContract
 import SoundsibleCore
+import SoundsibleDesign
 import SwiftUI
 
 struct NowPlayingLyricsView: View {
@@ -7,23 +8,30 @@ struct NowPlayingLyricsView: View {
     @Environment(PlayerModel.self) private var player
     @Environment(\.dismiss) private var dismiss
 
+    @State private var manualRefresh = UUID()
+
     private struct SourceID: Hashable {
         let pairing: UUID
         let account: String?
         let occurrence: UUID?
         let ref: Ref
+        let refreshToken: UUID
     }
 
     private var sourceID: SourceID? {
         guard model.capabilities.contains(.lyricsRead),
               case .paired = model.phase, let ref = player.lyricsRef else { return nil }
         return SourceID(
-            pairing: model.pairingGeneration, account: model.lyricsAccountID,
-            occurrence: player.queue.currentOccurrence?.id, ref: ref
+            pairing: model.pairingGeneration,
+            account: model.lyricsAccountID,
+            occurrence: player.queue.currentOccurrence?.id,
+            ref: ref,
+            refreshToken: manualRefresh
         )
     }
 
     var body: some View {
+        let forceRefresh = manualRefresh != Self.initialToken
         NavigationStack {
             VStack(spacing: 0) {
                 if let item = player.current {
@@ -42,7 +50,10 @@ struct NowPlayingLyricsView: View {
 
                 if let sourceID, case let .paired(connection) = model.phase {
                     LyricsReader(
-                        load: { try await model.client.lyrics(ref: sourceID.ref, using: connection) },
+                        load: { refresh in
+                            try await model.client.lyrics(ref: sourceID.ref, refresh: refresh, using: connection)
+                        },
+                        initialRefresh: forceRefresh,
                         canWrite: model.canWriteLibrary,
                         save: { offset in
                             guard self.sourceID == sourceID, model.canWriteLibrary else { throw CancellationError() }
@@ -55,8 +66,6 @@ struct NowPlayingLyricsView: View {
                             player.seek(to: seconds)
                         }
                     )
-                    // A change in playback or station replaces both the visible
-                    // document and the task that was reading it.
                     .id(sourceID)
                 } else {
                     Group {
@@ -75,6 +84,16 @@ struct NowPlayingLyricsView: View {
             .navigationTitle(StationMessages.main("nowPlaying.lyricsLabel"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if model.capabilities.contains(.lyricsRead), player.lyricsRef != nil {
+                        Button {
+                            manualRefresh = UUID()
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .accessibilityLabel(StationMessages.native("lyrics.refresh"))
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: {
                         Text("shell.common.close", tableName: "Station")
@@ -83,6 +102,12 @@ struct NowPlayingLyricsView: View {
             }
         }
         .presentationDragIndicator(.visible)
+    }
+
+    private static let initialToken = UUID()
+
+    init() {
+        _manualRefresh = State(initialValue: Self.initialToken)
     }
 }
 
@@ -95,7 +120,8 @@ private struct LyricsReader: View {
         case failed
     }
 
-    let load: () async throws -> LyricsDocument
+    let load: (Bool) async throws -> LyricsDocument
+    let initialRefresh: Bool
     let canWrite: Bool
     let save: (Int?) async throws -> Int?
     let seek: (Double) -> Void
@@ -116,10 +142,10 @@ private struct LyricsReader: View {
                 status("main.lyricsPanel.notFound")
             case .failed:
                 status("main.lyricsPanel.error", canRetry: true)
-            case .document(let document):
+            case let .document(document):
                 if document.instrumental {
                     status("main.lyricsPanel.instrumental", credit: document.credit)
-                } else if !document.lines.isEmpty {
+                } else if !document.displayLines.isEmpty {
                     TimedLyricsView(document: document, canWrite: canWrite, save: save, seek: seek)
                 } else if let plain = document.plain, !plain.isEmpty {
                     ScrollView {
@@ -164,15 +190,20 @@ private struct LyricsReader: View {
     private func lookup() async {
         let deadline = ContinuousClock.now + .seconds(60)
         var delay = Duration.milliseconds(750)
+        var refreshNext = initialRefresh
         do {
             while ContinuousClock.now < deadline {
                 try Task.checkCancellation()
-                let document = try await load()
+                let document = try await load(refreshNext)
+                refreshNext = false
                 try Task.checkCancellation()
                 switch document.status {
                 case .ready:
                     state = .document(document)
-                    return
+                    if !document.enriching {
+                        return
+                    }
+                    try await Task.sleep(until: min(deadline, ContinuousClock.now + .seconds(2)), clock: .continuous)
                 case .notFound:
                     state = .notFound
                     return
@@ -185,7 +216,9 @@ private struct LyricsReader: View {
                 }
             }
             try Task.checkCancellation()
-            state = .unavailable
+            if case .loading = state {
+                state = .unavailable
+            }
         } catch {
             if !Task.isCancelled { state = .failed }
         }
@@ -194,7 +227,7 @@ private struct LyricsReader: View {
 
 private struct TimedLyricsView: View {
     @Environment(PlayerModel.self) private var player
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let design = DesignAppearance()
 
     @State var document: LyricsDocument
     let canWrite: Bool
@@ -210,70 +243,83 @@ private struct TimedLyricsView: View {
     private var timingTrusted: Bool { document.timingTrusted(player.durationSec) }
     private var aligning: Bool { canAdjust && (adjusting || !timingTrusted) }
 
-    private var activeLine: Int? {
-        guard !aligning else { return nil }
-        return document.activeLineIndex(at: player.positionSec, mediaDuration: player.durationSec)
-    }
-
     var body: some View {
-        let active = activeLine
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    if !timingTrusted && !aligning {
-                        Text("native.lyrics.timingUnavailable", tableName: "Station")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(document.lines.indices, id: \.self) { index in
-                        lyricLine(at: index, isActive: index == active)
+        TimelineView(.animation(paused: !player.isPlaying || design.effectiveReduceMotion)) { _ in
+            let position = player.positionSec
+            let active = aligning ? nil : document.activeLineIndex(at: position, mediaDuration: player.durationSec)
+
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        if document.enriching {
+                            StatusTag(StationMessages.native("lyrics.enriching"), tone: .info, systemImage: "sparkles")
+                        }
+                        if !timingTrusted && !aligning {
+                            Text("native.lyrics.timingUnavailable", tableName: "Station")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        let lines = document.displayLines
+                        ForEach(lines.indices, id: \.self) { index in
+                            lyricRow(
+                                line: lines[index],
+                                at: index,
+                                isActive: index == active,
+                                position: position
+                            )
                             .id(index)
-                    }
-                    if canAdjust && !aligning {
-                        Button {
-                            adjusting = true
-                        } label: {
-                            Text("main.lyricsPanel.adjust", tableName: "Station")
                         }
-                        .buttonStyle(.bordered)
-                        .disabled(saving)
+
+                        if canAdjust && !aligning {
+                            Button {
+                                adjusting = true
+                            } label: {
+                                Text("main.lyricsPanel.adjust", tableName: "Station")
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(saving)
+                        }
+                        LyricsCredit(credit: document.credit)
                     }
-                    LyricsCredit(credit: document.credit)
+                    .frame(maxWidth: 560, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                    .padding(24)
                 }
-                .frame(maxWidth: 560, alignment: .leading)
-                .frame(maxWidth: .infinity)
-                .padding(24)
-            }
-            .onScrollPhaseChange { _, phase in
-                if phase == .interacting { followsPlayback = false }
-            }
-            .onChange(of: active, initial: true) { previous, current in
-                guard followsPlayback, !aligning else { return }
-                center(current, in: proxy, animated: previous != current)
-            }
-            .onChange(of: followsPlayback) { _, follows in
-                if follows && !aligning { center(activeLine, in: proxy, animated: true) }
-            }
-            .safeAreaInset(edge: .bottom) {
-                if aligning {
-                    calibrationControls
-                } else if !followsPlayback && timingTrusted {
-                    Button {
-                        followsPlayback = true
-                    } label: {
-                        Label {
-                            Text("native.lyrics.followPlayback", tableName: "Station")
-                        } icon: {
-                            Image(systemName: "location")
-                        }
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting { followsPlayback = false }
+                }
+                .onChange(of: active, initial: true) { previous, current in
+                    guard followsPlayback, !aligning else { return }
+                    center(current, in: proxy, animated: previous != current)
+                }
+                .onChange(of: followsPlayback) { _, follows in
+                    if follows && !aligning {
+                        let current = document.activeLineIndex(at: player.positionSec, mediaDuration: player.durationSec)
+                        center(current, in: proxy, animated: true)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .padding(.vertical, 8)
+                }
+                .safeAreaInset(edge: .bottom) {
+                    if aligning {
+                        calibrationControls
+                    } else if !followsPlayback && timingTrusted {
+                        Button {
+                            followsPlayback = true
+                        } label: {
+                            Label {
+                                Text("native.lyrics.followPlayback", tableName: "Station")
+                            } icon: {
+                                Image(systemName: "location")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .padding(.vertical, 8)
+                    }
                 }
             }
         }
         .alert(Text("main.lyricsPanel.timingSaveFailed", tableName: "Station"), isPresented: $saveFailed) {
-            Button(role: .cancel) { } label: {
+            Button(role: .cancel) {} label: {
                 Text("shell.common.close", tableName: "Station")
             }
         }
@@ -327,18 +373,23 @@ private struct TimedLyricsView: View {
     }
 
     @ViewBuilder
-    private func lyricLine(at index: Int, isActive: Bool) -> some View {
-        let lyric = document.lines[index]
-        let label = Text(lyric.text.isEmpty ? "♪" : lyric.text)
-            .font(.title2.weight(isActive ? .bold : .medium))
-            .foregroundStyle(isActive ? Color.primary : Color.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(minHeight: 44, alignment: .leading)
+    private func lyricRow(line: DisplayLyricLine, at index: Int, isActive: Bool, position: Double) -> some View {
+        let label = VStack(alignment: .leading, spacing: 2) {
+            if let words = line.words, !words.isEmpty, isActive, !aligning, !design.effectiveReduceMotion {
+                karaokeWordsView(words, position: position, isBackground: line.isBackground)
+            } else {
+                Text(line.text.isEmpty ? "♪" : line.text)
+                    .font((line.isBackground ? Font.title3 : Font.title2).weight(isActive ? .bold : .medium))
+                    .foregroundStyle(isActive ? design.palette.inkPrimary.swiftUIColor : design.palette.inkSecondary.swiftUIColor)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minHeight: 44, alignment: .leading)
 
         if aligning || timingTrusted {
             Button {
                 if aligning {
-                    let offset = LyricsTimingPolicy.lyricCalibrationOffset(position: player.positionSec, lineTime: lyric.time)
+                    let offset = LyricsTimingPolicy.lyricCalibrationOffset(position: player.positionSec, lineTime: line.time)
                     guard let milliseconds = Int(exactly: offset) else { return }
                     saveOffset(milliseconds)
                 } else if let target = document.seekTime(forLineAt: index, mediaDuration: player.durationSec) {
@@ -356,9 +407,72 @@ private struct TimedLyricsView: View {
         }
     }
 
+    private func karaokeWordsView(_ words: [RichWordGroup], position: Double, isBackground: Bool) -> some View {
+        let font: Font = (isBackground ? Font.title3 : Font.title2).weight(.bold)
+        return WrappingWordRow(horizontalSpacing: 5, verticalSpacing: 4) {
+            ForEach(Array(words.enumerated()), id: \.offset) { _, word in
+                HStack(spacing: 0) {
+                    ForEach(Array(word.segments.enumerated()), id: \.offset) { _, segment in
+                        let fill = document.segmentFill(segment, at: position, mediaDuration: player.durationSec)
+                        Text(segment.text)
+                            .font(font)
+                            .foregroundStyle(
+                                design.palette.inkSecondary.blend(
+                                    toward: design.resolvedAccentInk,
+                                    by: fill
+                                ).swiftUIColor
+                            )
+                    }
+                }
+            }
+        }
+    }
+
     private func center(_ index: Int?, in proxy: ScrollViewProxy, animated: Bool) {
-        withAnimation(animated && !reduceMotion ? .easeInOut(duration: 0.25) : nil) {
+        withAnimation(animated && !design.effectiveReduceMotion ? .easeInOut(duration: 0.25) : nil) {
             proxy.scrollTo(index ?? 0, anchor: .center)
+        }
+    }
+}
+
+private struct WrappingWordRow: Layout {
+    var horizontalSpacing: CGFloat = 5
+    var verticalSpacing: CGFloat = 4
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var width: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > maxWidth {
+                x = 0
+                y += rowHeight + verticalSpacing
+                rowHeight = 0
+            }
+            width = max(width, x + size.width)
+            x += size.width + horizontalSpacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return CGSize(width: maxWidth.isFinite ? maxWidth : width, height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + size.width > bounds.maxX {
+                x = bounds.minX
+                y += rowHeight + verticalSpacing
+                rowHeight = 0
+            }
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + horizontalSpacing
+            rowHeight = max(rowHeight, size.height)
         }
     }
 }
@@ -375,12 +489,9 @@ private struct LyricsCredit: View {
             }
             let label = StationMessages.text(Message(catalogue: "main", key: "lyricsPanel.source", params: ["name": name]))
             if credit == "lrc.red", let url = URL(string: "https://lrc.red") {
-                Link(label, destination: url)
-                    .font(.caption)
+                Link(label, destination: url).font(.caption)
             } else {
-                Text(label)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(label).font(.caption).foregroundStyle(.secondary)
             }
         }
     }
