@@ -93,6 +93,80 @@ public struct SyncCollection: Sendable {
         filesByID[sourceID] ?? bySource[sourceID]
     }
 
+    public func albumGroup(for item: CarItem) -> SyncLibraryGroup? {
+        guard let albums = document.albums else { return nil }
+        if let trackID = item.trackID,
+           let direct = albums.first(where: { $0.fileIds.contains(trackID) }) {
+            return direct
+        }
+        if !item.album.isEmpty {
+            let targetArtist = (item.albumArtist ?? item.artist).lowercased()
+            return albums.first {
+                $0.name.caseInsensitiveCompare(item.album) == .orderedSame
+                    && (targetArtist.isEmpty || ($0.subtitle ?? "").lowercased() == targetArtist)
+            }
+        }
+        return nil
+    }
+
+    public func artistGroup(for item: CarItem) -> SyncLibraryGroup? {
+        guard let artists = document.artists else { return nil }
+        if let trackID = item.trackID,
+           let direct = artists.first(where: { $0.fileIds.contains(trackID) }) {
+            return direct
+        }
+        let target = item.artist
+        guard !target.isEmpty else { return nil }
+        return artists.first { $0.name.caseInsensitiveCompare(target) == .orderedSame }
+    }
+
+    public func albumRef(for item: CarItem) -> Ref? {
+        albumGroup(for: item)?.ref
+    }
+
+    public func artistRef(for item: CarItem) -> Ref? {
+        artistGroup(for: item)?.ref
+    }
+
+    public func albumSiblings(for item: CarItem) -> (contextId: String?, readings: [LoudnessReading]) {
+        guard let group = albumGroup(for: item) else { return (nil, []) }
+        let readings = group.fileIds.compactMap { fileID -> LoudnessReading? in
+            guard let song = filesByID[fileID] else { return nil }
+            return LoudnessReading(
+                loudnessLufs: song.loudnessLufs,
+                loudnessPeakDbtp: song.loudnessPeakDbtp,
+                durationSec: song.duration
+            )
+        }
+        return (group.ref, readings)
+    }
+
+    /// Applies an immediate in-memory metadata update so rows and players reflect edits before the next sync.
+    public func optimisticallyUpdatingMetadata(
+        ref: Ref,
+        trackID: String? = nil,
+        title: String,
+        artist: String,
+        album: String,
+        albumArtist: String?
+    ) -> SyncCollection {
+        var updated = document
+        func rewrite(_ song: CollectionSong) -> CollectionSong {
+            let matchesRef = song.fileRef == ref || song.ref == ref
+            let matchesTrackID = trackID.map { song.id == $0 } ?? false
+            guard matchesRef || matchesTrackID else { return song }
+            var copy = song
+            copy.title = title
+            copy.artist = artist
+            copy.album = album.isEmpty ? nil : album
+            copy.albumArtist = albumArtist
+            return copy
+        }
+        updated.items = updated.items.map(rewrite)
+        updated.files = updated.files.map(rewrite)
+        return SyncCollection(updated)
+    }
+
     /// Metadata belongs to the rendition represented by the row.
     public func editableMusicFile(ref: Ref, trackID: String? = nil) -> CollectionSong? {
         let file: CollectionSong?
@@ -354,7 +428,7 @@ public struct SyncCollection: Sendable {
                         isPlayable: true)]
     }
 
-    private func playable(_ song: CollectionSong) -> CarItem { playable(song, exactFile: false) }
+    func playable(_ song: CollectionSong) -> CarItem { playable(song, exactFile: false) }
 
     private func playable(_ song: CollectionSong, exactFile: Bool) -> CarItem {
         let itemID = song.itemId ?? song.id
@@ -372,7 +446,10 @@ public struct SyncCollection: Sendable {
             durationSec: song.duration.flatMap { Int(exactly: $0.rounded(.towardZero)) },
             artworkURL: song.artwork ?? revisedArtwork
                 ?? ref.map { "\(MediaAccess.prefix)\($0)/artwork" },
-            streamURL: ref.map { MediaAccess.prefix + $0 }, podcastProgressKeys: podcastKeys,
+            streamURL: ref.map { MediaAccess.prefix + $0 },
+            loudnessLufs: song.loudnessLufs,
+            loudnessPeakDbtp: song.loudnessPeakDbtp,
+            podcastProgressKeys: podcastKeys,
             listeningEvidence: ListeningEvidence(
                 youtubeID: song.source == .preview ? song.id : song.youtubeId,
                 podcastFeedID: song.podcastFeedId ?? song.podcastRssUrl,

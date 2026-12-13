@@ -112,14 +112,14 @@ public struct DjMetricCoverage: Codable, Equatable, Sendable {
     public var start: Double
     public var end: Double
     public var pulseUnit: PulseUnit?
-    public var beatsPerBar: Double
+    public var beatsPerBar: Double?
     public var subdivision: Double?
     public var pulseConfidence: Double
     public var metreConfidence: Double
     public var downbeatConfidence: Double
     public var subdivisionConfidence: Double
 
-    public init(start: Double, end: Double, pulseUnit: PulseUnit? = nil, beatsPerBar: Double, subdivision: Double? = nil, pulseConfidence: Double, metreConfidence: Double, downbeatConfidence: Double, subdivisionConfidence: Double) {
+    public init(start: Double, end: Double, pulseUnit: PulseUnit? = nil, beatsPerBar: Double? = nil, subdivision: Double? = nil, pulseConfidence: Double, metreConfidence: Double, downbeatConfidence: Double, subdivisionConfidence: Double) {
         self.start = start
         self.end = end
         self.pulseUnit = pulseUnit

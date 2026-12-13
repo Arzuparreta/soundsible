@@ -638,3 +638,120 @@ final class ServerConnectionTests: XCTestCase {
         )
     }
 }
+
+final class SoundsibleClientChannelsTests: XCTestCase {
+    private func makeClient(
+        status: Int = 200,
+        json: String = "{}"
+    ) -> (SoundsibleClient, StubTransport, ServerConnection) {
+        let station = ServerConnection(baseURL: URL(string: "https://station.example:5005")!, token: "tok")
+        let transport = StubTransport(status: status, json: json)
+        let client = SoundsibleClient(transport: transport, tokenStore: InMemoryTokenStore(connection: station))
+        return (client, transport, station)
+    }
+
+    func testSessionLoginAndInviteAcceptUsePublicRoutes() async throws {
+        let authJSON = #"""
+        {
+          "token": "new-tok",
+          "token_id": "tok-1",
+          "requires_login": true,
+          "user": {
+            "id": "u1",
+            "username": "ana",
+            "display_name": "Ana",
+            "role": "member",
+            "has_password": true
+          }
+        }
+        """#
+        let transport = StubTransport([
+            .init(status: 200, body: Data(authJSON.utf8)),
+            .init(status: 201, body: Data(authJSON.utf8)),
+            .init(status: 200, body: Data(#"{"valid":true}"#.utf8)),
+        ])
+        let client = SoundsibleClient(transport: transport, tokenStore: InMemoryTokenStore())
+        let baseURL = URL(string: "https://station.example:5005")!
+
+        let signedIn = try await client.login(
+            baseURL: baseURL, username: "ana", password: "secret", deviceName: "iPhone"
+        )
+        XCTAssertEqual(signedIn.token, "new-tok")
+        XCTAssertEqual(transport.requests[0].url?.path, "/api/v1/session/login")
+        XCTAssertNil(transport.requests[0].value(forHTTPHeaderField: "Authorization"))
+
+        let invited = try await client.acceptInvite(
+            baseURL: baseURL, token: "inv-tok", username: "ana", password: "secret", deviceName: "iPhone"
+        )
+        XCTAssertEqual(invited.user.username, "ana")
+        XCTAssertEqual(transport.requests[1].url?.path, "/api/v1/session/invite-accept")
+
+        let preview = try await client.previewInvite(baseURL: baseURL, token: "inv-tok")
+        XCTAssertTrue(preview.valid)
+        XCTAssertEqual(transport.requests[2].url?.path, "/api/invites/inv-tok/preview")
+    }
+
+    func testTvAuthSendsCSRFHeaderAndSessionPlaybackSettingsDecode() async throws {
+        let (client, transport, station) = makeClient()
+        let tvTransport = StubTransport([
+            .init(status: 200, body: Data(#"{"code":"ABCD-1234","device_name":"Living Room TV","status":"pending","expires_at":"2026-12-31T00:00:00Z"}"#.utf8)),
+            .init(status: 200, body: Data(#"{"autoplay_enabled":true,"volume_leveling":false,"dj_mixing":true}"#.utf8)),
+            .init(status: 200, body: Data(#"{"services":[],"custom_servers":true}"#.utf8)),
+            .init(status: 200, body: Data(#"{"devices":[],"server_now_ms":1000}"#.utf8)),
+            .init(status: 200, body: Data(#"{"status":"applied","rev":9}"#.utf8)),
+        ])
+        let tvClient = SoundsibleClient(transport: tvTransport, tokenStore: InMemoryTokenStore(connection: station))
+        _ = (client, transport)
+
+        let tv = try await tvClient.tvAuthLookup(code: "ABCD-1234", using: station)
+        XCTAssertEqual(tv.deviceName, "Living Room TV")
+        XCTAssertEqual(tvTransport.requests[0].value(forHTTPHeaderField: "X-Soundsible-CSRF"), "1")
+
+        let settings = try await tvClient.playbackSettings(using: station)
+        XCTAssertFalse(settings.volumeLeveling)
+        XCTAssertTrue(settings.djMixing)
+
+        let scrobble = try await tvClient.scrobbleStatus(using: station)
+        XCTAssertTrue(scrobble.customServers)
+
+        let snapshot = try await tvClient.playbackDevicesSnapshot(using: station)
+        XCTAssertEqual(snapshot.serverNowMs, 1000)
+
+        let transfer = try await tvClient.transferPlayback(from: "dev-a", to: "dev-b", using: station)
+        XCTAssertEqual(transfer.status, .applied)
+        XCTAssertEqual(transfer.rev, 9)
+        XCTAssertEqual(tvTransport.requests[4].url?.path, "/api/devices/transfer")
+    }
+
+    func testDjAndMigrationAndLyricsRefreshSendExpectedPaths() async throws {
+        let lyricsJSON = #"""
+        {"status":"ready","lines":[],"plain":null,"instrumental":false,"credit":null,"timing_safe":false,"synced_duration":null,"offset_ms":null,"timing_editable":false}
+        """#
+        let migrationJSON = #"""
+        {"jobs":[]}
+        """#
+        let songJSON = DjSourceTrackInput(id: "s1", trackId: "f1", title: "One", artist: "A")
+        let transport = StubTransport([
+            .init(status: 200, body: Data(lyricsJSON.utf8)),
+            .init(status: 200, body: Data(#"{"status":"started","dry_run":true,"limit":0}"#.utf8)),
+            .init(status: 200, body: Data(migrationJSON.utf8)),
+            .init(status: 200, body: Data(#"{"active":false}"#.utf8)),
+        ])
+        let station = ServerConnection(baseURL: URL(string: "https://station.example:5005")!, token: "tok")
+        let client = SoundsibleClient(transport: transport, tokenStore: InMemoryTokenStore(connection: station))
+
+        _ = try await client.lyrics(ref: "file:f1", refresh: true, using: station)
+        XCTAssertEqual(transport.requests[0].url?.path, "/api/v1/lyrics/file:f1")
+        XCTAssertEqual(transport.requests[0].url?.query, "refresh=1")
+
+        let repair = try await client.repairLibrary(dryRun: true, using: station)
+        XCTAssertEqual(repair.status, "started")
+        XCTAssertEqual(transport.requests[1].url?.path, "/api/library/repair")
+
+        let jobs = try await client.migrationJobs(using: station)
+        XCTAssertTrue(jobs.isEmpty)
+
+        try await client.djSyncWork(tracks: [songJSON], revision: 1, using: station)
+        XCTAssertEqual(transport.requests[3].url?.path, "/api/discovery/music/dj-work")
+    }
+}

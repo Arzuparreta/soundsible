@@ -17,6 +17,8 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
     public let artworkURL: String?
     public let streamURL: String?
     public let collectionKeys: [String]?
+    public let loudnessLufs: Double?
+    public let loudnessPeakDbtp: Double?
     let trackShareCapsule: TrackShareCapsule?
     let listeningEvidence: ListeningEvidence?
     public let podcastProgressKeys: [[String]]?
@@ -37,6 +39,8 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         case artworkURL = "artwork_url"
         case streamURL = "stream_url"
         case collectionKeys = "collection_keys"
+        case loudnessLufs = "loudness_lufs"
+        case loudnessPeakDbtp = "loudness_peak_dbtp"
         case trackShareCapsule = "track_share_capsule"
         case listeningEvidence = "listening_evidence"
         case podcastProgressKeys = "podcast_progress_keys"
@@ -58,6 +62,8 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         artworkURL: String? = nil,
         streamURL: String? = nil,
         collectionKeys: [String]? = nil,
+        loudnessLufs: Double? = nil,
+        loudnessPeakDbtp: Double? = nil,
         podcastProgressKeys: [[String]]? = nil,
         listeningEvidence: ListeningEvidence? = nil,
         trackShareCapsule: TrackShareCapsule? = nil,
@@ -77,6 +83,8 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         self.artworkURL = artworkURL
         self.streamURL = streamURL
         self.collectionKeys = collectionKeys
+        self.loudnessLufs = loudnessLufs
+        self.loudnessPeakDbtp = loudnessPeakDbtp
         self.podcastProgressKeys = podcastProgressKeys
         self.listeningEvidence = listeningEvidence
         self.trackShareCapsule = trackShareCapsule
@@ -99,11 +107,21 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
         artworkURL = try container.decodeIfPresent(String.self, forKey: .artworkURL)
         streamURL = try container.decodeIfPresent(String.self, forKey: .streamURL)
         collectionKeys = try container.decodeIfPresent([String].self, forKey: .collectionKeys)
+        loudnessLufs = try container.decodeIfPresent(Double.self, forKey: .loudnessLufs)
+        loudnessPeakDbtp = try container.decodeIfPresent(Double.self, forKey: .loudnessPeakDbtp)
         trackShareCapsule = try container.decodeIfPresent(TrackShareCapsule.self, forKey: .trackShareCapsule)
         listeningEvidence = try container.decodeIfPresent(ListeningEvidence.self, forKey: .listeningEvidence)
         podcastProgressKeys = try container.decodeIfPresent([[String]].self, forKey: .podcastProgressKeys)
         isBrowsable = try container.decodeIfPresent(Bool.self, forKey: .isBrowsable) ?? false
         isPlayable = try container.decodeIfPresent(Bool.self, forKey: .isPlayable) ?? false
+    }
+
+    public var loudnessReading: LoudnessReading {
+        LoudnessReading(
+            loudnessLufs: loudnessLufs,
+            loudnessPeakDbtp: loudnessPeakDbtp,
+            durationSec: durationSec.map(Double.init)
+        )
     }
 }
 
@@ -152,6 +170,7 @@ public struct RemotePlaybackState: Codable, Equatable, Sendable {
     public var sequence: Int?
     public var track: [String: JSONValue]?
     public var live: [String: JSONValue]?
+    public var session: [String: JSONValue]?
 
     enum CodingKeys: String, CodingKey {
         case trackID = "track_id"
@@ -160,7 +179,7 @@ public struct RemotePlaybackState: Codable, Equatable, Sendable {
         case deviceID = "device_id"
         case instanceID = "instance_id"
         case sequence = "seq"
-        case track, live
+        case track, live, session
     }
 
     public init(
@@ -171,7 +190,8 @@ public struct RemotePlaybackState: Codable, Equatable, Sendable {
         instanceID: String? = nil,
         sequence: Int? = nil,
         track: [String: JSONValue]? = nil,
-        live: [String: JSONValue]? = nil
+        live: [String: JSONValue]? = nil,
+        session: [String: JSONValue]? = nil
     ) {
         self.trackID = trackID
         self.positionSec = positionSec
@@ -181,6 +201,7 @@ public struct RemotePlaybackState: Codable, Equatable, Sendable {
         self.sequence = sequence
         self.track = track
         self.live = live
+        self.session = session
     }
 }
 

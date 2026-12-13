@@ -137,7 +137,7 @@ final class RemotePlaybackTests: XCTestCase {
             _ = try await client.playOnDevice("speaker", track: track, using: station)
             XCTFail("The station denied the command")
         } catch let error as SoundsibleError {
-            XCTAssertEqual(error, .unauthorized)
+            XCTAssertEqual(error, .forbidden("forbidden"))
         }
         try tokens.save(ServerConnection(baseURL: station.baseURL, token: "new"))
         do {

@@ -86,6 +86,18 @@ public extension ListeningPlanItem {
 }
 
 public extension Page {
+    func sectionPlaysAsContext(_ sectionID: String) -> Bool {
+        switch (kind, sectionID) {
+        case (.catalogAlbum, "tracks"), (.album, "tracks"),
+             (.artist, "tracks"), (.artist, "top_tracks"),
+             (.catalogArtist, "tracks"), (.catalogArtist, "top_tracks"),
+             (.show, "episodes"), (.podcastChartEpisode, "episodes"):
+            return true
+        default:
+            return false
+        }
+    }
+
     func appending(_ next: Page) -> Page {
         guard ref == next.ref, kind == next.kind else { return self }
         var merged = self

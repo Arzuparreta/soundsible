@@ -20,24 +20,103 @@ public struct URLSessionTransport: HTTPTransport {
     }
 
     public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        // Deliberately the completion-handler API wrapped by hand rather than
-        // `session.data(for:)`. The async overloads are still uneven across
-        // swift-corelibs-foundation releases, and this package has to compile
-        // and run on Linux, which is where it is developed.
-        try await withCheckedThrowingContinuation { continuation in
-            let task = session.dataTask(with: request) { data, response, error in
-                if let error {
-                    continuation.resume(throwing: SoundsibleError.transport(error.localizedDescription))
-                    return
+        let box = DataTaskBox()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let task = session.dataTask(with: request) { data, response, error in
+                    if let error {
+                        let nsError = error as NSError
+                        if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
+                            continuation.resume(throwing: CancellationError())
+                        } else {
+                            continuation.resume(throwing: SoundsibleError.transport(error.localizedDescription))
+                        }
+                        return
+                    }
+                    guard let http = response as? HTTPURLResponse else {
+                        continuation.resume(throwing: SoundsibleError.transport("Response was not HTTP"))
+                        return
+                    }
+                    continuation.resume(returning: (data ?? Data(), http))
                 }
-                guard let http = response as? HTTPURLResponse else {
-                    continuation.resume(throwing: SoundsibleError.transport("Response was not HTTP"))
-                    return
+                if box.store(task) {
+                    task.resume()
+                } else {
+                    task.cancel()
+                    continuation.resume(throwing: CancellationError())
                 }
-                continuation.resume(returning: (data ?? Data(), http))
             }
-            task.resume()
+        } onCancel: {
+            box.cancel()
         }
+    }
+}
+
+private final class DataTaskBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: URLSessionDataTask?
+    private var cancelled = false
+
+    func store(_ task: URLSessionDataTask) -> Bool {
+        lock.withLock {
+            if cancelled { return false }
+            self.task = task
+            return true
+        }
+    }
+
+    func cancel() {
+        let target: URLSessionDataTask? = lock.withLock {
+            cancelled = true
+            let current = task
+            task = nil
+            return current
+        }
+        target?.cancel()
+    }
+}
+
+public struct MultipartFormData: Sendable {
+    public let boundary: String
+    private var buffer = Data()
+
+    public init(boundary: String = "SoundsibleBoundary-\(UUID().uuidString)") {
+        self.boundary = boundary
+    }
+
+    public var contentType: String {
+        "multipart/form-data; boundary=\(boundary)"
+    }
+
+    public mutating func addField(name: String, value: String) {
+        appendASCII("--\(boundary)\r\n")
+        appendASCII("Content-Disposition: form-data; name=\"\(escape(name))\"\r\n\r\n")
+        buffer.append(Data(value.utf8))
+        appendASCII("\r\n")
+    }
+
+    public mutating func addFile(name: String, filename: String, mimeType: String, data: Data) {
+        appendASCII("--\(boundary)\r\n")
+        appendASCII("Content-Disposition: form-data; name=\"\(escape(name))\"; filename=\"\(escape(filename))\"\r\n")
+        appendASCII("Content-Type: \(mimeType)\r\n\r\n")
+        buffer.append(data)
+        appendASCII("\r\n")
+    }
+
+    public func finalize() -> Data {
+        var result = buffer
+        result.append(Data("--\(boundary)--\r\n".utf8))
+        return result
+    }
+
+    private mutating func appendASCII(_ value: String) {
+        buffer.append(Data(value.utf8))
+    }
+
+    private func escape(_ value: String) -> String {
+        value.replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\r", with: "")
+            .replacingOccurrences(of: "\n", with: "")
     }
 }
 
@@ -50,8 +129,10 @@ public enum SoundsibleError: Error, Equatable, LocalizedError {
     case decoding(String)
     /// No server has been paired yet.
     case notConfigured
-    /// The credential was rejected or has been revoked.
+    /// The credential was rejected or has been revoked (401).
     case unauthorized
+    /// The signed-in credential lacks permission for this action (403).
+    case forbidden(String)
 
     public var errorDescription: String? {
         switch self {
@@ -65,6 +146,8 @@ public enum SoundsibleError: Error, Equatable, LocalizedError {
             return "No Soundsible paired yet."
         case .unauthorized:
             return "This device is no longer paired with your Soundsible."
+        case let .forbidden(message):
+            return message.isEmpty ? "You do not have permission for this action." : message
         }
     }
 }

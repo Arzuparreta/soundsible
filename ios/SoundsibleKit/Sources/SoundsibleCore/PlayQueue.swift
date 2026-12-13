@@ -12,14 +12,46 @@ public enum QueueLane: String, Codable, Sendable {
 /// A request can name the same recording twice. Editing and deck transitions
 /// address the occurrence so each request keeps its own place in the program.
 public struct QueueOccurrence: Equatable, Identifiable, Sendable {
-    public let id = UUID()
+    public let id: UUID
     public let item: CarItem
     public let lane: QueueLane
     public let generatedBy: PlanIntent?
+    public let remoteID: String?
+    public let djRouteKind: DjRouteKind?
+    public let djOwnerQueueID: String?
+
+    public var queueID: String { remoteID ?? id.uuidString }
 
     public var section: QueueSection? {
         queueSection(lane: lane.rawValue, source: generatedBy?.rawValue ?? "")
     }
+
+    public init(
+        id: UUID = UUID(),
+        item: CarItem,
+        lane: QueueLane,
+        generatedBy: PlanIntent? = nil,
+        remoteID: String? = nil,
+        djRouteKind: DjRouteKind? = nil,
+        djOwnerQueueID: String? = nil
+    ) {
+        self.id = id
+        self.item = item
+        self.lane = lane
+        self.generatedBy = generatedBy
+        self.remoteID = remoteID
+        self.djRouteKind = djRouteKind
+        self.djOwnerQueueID = djOwnerQueueID
+    }
+}
+
+public struct ImportedPlaybackSession: Equatable, Sendable {
+    public let queue: PlayQueue
+    public let positionSec: Double
+    public let isPlaying: Bool
+    public let mode: String
+    public let radioSeed: [String: JSONValue]?
+    public let autoWorkspace: [String: JSONValue]?
 }
 
 public struct PlayQueue: Equatable, Sendable {
@@ -40,6 +72,26 @@ public struct PlayQueue: Equatable, Sendable {
             entries.isEmpty ? nil : 0
         }
         self.repeatMode = repeatMode
+    }
+
+    public init(
+        occurrences: [QueueOccurrence],
+        currentIndex: Int?,
+        repeatMode: RepeatMode = .off,
+        isShuffled: Bool = false,
+        contextTitle: String? = nil
+    ) {
+        self.entries = occurrences
+        if let currentIndex, occurrences.indices.contains(currentIndex) {
+            self.currentIndex = currentIndex
+        } else {
+            self.currentIndex = occurrences.isEmpty ? nil : 0
+        }
+        self.repeatMode = repeatMode
+        self.contextTitle = contextTitle
+        if isShuffled {
+            setShuffled(true)
+        }
     }
 
     /// Select a new context while keeping the user's pending requests.
@@ -84,6 +136,12 @@ public struct PlayQueue: Equatable, Sendable {
 
     public var repeatsContext: Bool {
         firstRepeatedIndex != nil
+    }
+
+    public func occurrence(byQueueID rawID: String) -> QueueOccurrence? {
+        entries.first {
+            $0.queueID == rawID || $0.id.uuidString.caseInsensitiveCompare(rawID) == .orderedSame
+        }
     }
 
     @discardableResult
@@ -237,6 +295,53 @@ public struct PlayQueue: Equatable, Sendable {
         return true
     }
 
+    /// Move an upcoming occurrence before another upcoming occurrence in the same lane/section
+    /// (or to the end of its section when `before` is nil).
+    @discardableResult
+    public mutating func moveUpcoming(_ queueID: UUID, before beforeID: UUID?) -> Bool {
+        guard queueID != beforeID else { return false }
+        let future = upcoming
+        guard let moved = future.first(where: { $0.id == queueID }) else { return false }
+
+        if let beforeID {
+            guard let target = future.first(where: { $0.id == beforeID }),
+                  target.section == moved.section else { return false }
+            if isShuffled {
+                guard let fromPos = shuffleOrder.firstIndex(of: queueID) else { return false }
+                let element = shuffleOrder.remove(at: fromPos)
+                guard let toPos = shuffleOrder.firstIndex(of: beforeID) else { return false }
+                shuffleOrder.insert(element, at: toPos)
+            }
+            if !isShuffled || moved.lane != .context {
+                guard let current = currentOccurrence,
+                      let from = index(of: queueID) else { return false }
+                let element = entries.remove(at: from)
+                guard let to = index(of: beforeID) else { return false }
+                entries.insert(element, at: to)
+                currentIndex = index(of: current.id)
+            }
+            return true
+        }
+
+        let sectionItems = future.filter { $0.section == moved.section }
+        guard let lastInSection = sectionItems.last, lastInSection.id != queueID else { return false }
+        if isShuffled {
+            guard let fromPos = shuffleOrder.firstIndex(of: queueID) else { return false }
+            let element = shuffleOrder.remove(at: fromPos)
+            guard let anchorPos = shuffleOrder.firstIndex(of: lastInSection.id) else { return false }
+            shuffleOrder.insert(element, at: anchorPos + 1)
+        }
+        if !isShuffled || moved.lane != .context {
+            guard let current = currentOccurrence,
+                  let from = index(of: queueID) else { return false }
+            let element = entries.remove(at: from)
+            guard let anchor = index(of: lastInSection.id) else { return false }
+            entries.insert(element, at: anchor + 1)
+            currentIndex = index(of: current.id)
+        }
+        return true
+    }
+
     /// Only adjacent occurrences in the same lane may trade places. Both IDs
     /// come from the rendered order and can go stale while playback advances.
     @discardableResult
@@ -341,5 +446,353 @@ public struct PlayQueue: Equatable, Sendable {
         let next = currentIndex + 1
         if entries.indices.contains(next) { return next }
         return nil
+    }
+
+    // MARK: - Session serialization (`docs/internal/remote/CONTRACT.md`)
+
+    public func exportSession(
+        positionSec: Double,
+        isPlaying: Bool,
+        mode: String = "now_playing",
+        radioSeed: [String: JSONValue]? = nil,
+        autoWorkspace: [String: JSONValue]? = nil
+    ) -> [String: JSONValue]? {
+        guard let currentIndex, entries.indices.contains(currentIndex) else { return nil }
+        let start = max(0, currentIndex - 5)
+        let end = min(entries.count, currentIndex + 41)
+        let slice = entries[start..<end].map { Self.wireEntry(for: $0) }
+        var session: [String: JSONValue] = [
+            "v": .number(1),
+            "mode": .string(mode),
+            "queue": .array(slice.map { .object($0) }),
+            "index": .number(Double(currentIndex - start)),
+            "shuffle": .bool(isShuffled),
+            "repeat": .string(repeatMode.rawValue),
+            "auto": autoWorkspace.map { .object($0) } ?? .null,
+        ]
+        if let contextTitle, !contextTitle.isEmpty {
+            session["context_title"] = .string(contextTitle)
+        }
+        if let radioSeed {
+            session["radio_seed"] = .object(radioSeed)
+        }
+        let currentTrack = Self.wireTrack(for: entries[currentIndex].item)
+        return [
+            "track_id": .string(entries[currentIndex].item.trackID ?? entries[currentIndex].item.id),
+            "track": .object(currentTrack),
+            "position_sec": .number(max(0, positionSec)),
+            "is_playing": .bool(isPlaying),
+            "session": .object(session),
+        ]
+    }
+
+    public static func importSession(
+        _ state: [String: JSONValue],
+        collection: SyncCollection? = nil
+    ) -> ImportedPlaybackSession? {
+        let rawPos: Double
+        if case let .number(pos)? = state["position_sec"], pos.isFinite {
+            rawPos = min(max(0, pos), 604_800)
+        } else {
+            rawPos = 0
+        }
+        let isPlaying: Bool
+        if case let .bool(playing)? = state["is_playing"] {
+            isPlaying = playing
+        } else {
+            isPlaying = false
+        }
+
+        let sessionObject: [String: JSONValue]? = {
+            if case let .object(obj)? = state["session"] { return obj }
+            if case .array? = state["queue"] { return state }
+            return nil
+        }()
+
+        if let session = sessionObject,
+           case let .array(rawQueue)? = session["queue"],
+           !rawQueue.isEmpty {
+            var seenIDs: Set<String> = []
+            var occurrences: [QueueOccurrence] = []
+            for entryVal in rawQueue.prefix(46) {
+                guard case let .object(entry) = entryVal,
+                      let item = CarItem.fromWireTrack(entry, collection: collection) else { continue }
+                let rawQueueID = stringValue(entry["queueId"])
+                let queueID = (rawQueueID?.isEmpty == false) ? rawQueueID! : UUID().uuidString
+                guard seenIDs.insert(queueID).inserted else { return nil }
+                let uuid = UUID(uuidString: queueID) ?? UUID()
+                let lane = QueueLane(rawValue: stringValue(entry["queueLane"]) ?? "manual") ?? .manual
+                let source = stringValue(entry["queueSource"]) ?? "library"
+                let intent: PlanIntent? = switch source {
+                case "radio": .radio
+                case "autoplay": .autoplay
+                default: nil
+                }
+                var routeKind: DjRouteKind?
+                var ownerID: String?
+                if case let .object(routeObj)? = entry["autoRoute"] {
+                    if let kind = stringValue(routeObj["kind"]) {
+                        routeKind = DjRouteKind(rawValue: kind)
+                    }
+                    ownerID = stringValue(routeObj["ownerQueueId"])
+                }
+                occurrences.append(
+                    QueueOccurrence(
+                        id: uuid,
+                        item: item,
+                        lane: lane,
+                        generatedBy: intent,
+                        remoteID: queueID,
+                        djRouteKind: routeKind,
+                        djOwnerQueueID: ownerID
+                    )
+                )
+            }
+            guard !occurrences.isEmpty else { return nil }
+            let rawIdx: Int = {
+                if case let .number(num)? = session["index"], num.isFinite { return Int(num) }
+                return 0
+            }()
+            let clampedIdx = min(max(0, rawIdx), occurrences.count - 1)
+            let repeatMode = RepeatMode(rawValue: stringValue(session["repeat"]) ?? "off") ?? .off
+            let shuffled: Bool
+            if case let .bool(shuf)? = session["shuffle"] { shuffled = shuf } else { shuffled = false }
+            let mode = stringValue(session["mode"]) ?? "now_playing"
+            let title = stringValue(session["context_title"])
+            let radioSeed: [String: JSONValue]? = {
+                if case let .object(obj)? = session["radio_seed"] { return obj }
+                return nil
+            }()
+            let autoWorkspace: [String: JSONValue]? = {
+                if case let .object(obj)? = session["auto"] { return obj }
+                return nil
+            }()
+            let queue = PlayQueue(
+                occurrences: occurrences,
+                currentIndex: clampedIdx,
+                repeatMode: repeatMode,
+                isShuffled: shuffled,
+                contextTitle: title
+            )
+            return ImportedPlaybackSession(
+                queue: queue,
+                positionSec: rawPos,
+                isPlaying: isPlaying,
+                mode: mode,
+                radioSeed: radioSeed,
+                autoWorkspace: autoWorkspace
+            )
+        }
+
+        if case let .object(track)? = state["track"],
+           let item = CarItem.fromWireTrack(track, collection: collection) {
+            return ImportedPlaybackSession(
+                queue: PlayQueue(items: [item], startIndex: 0),
+                positionSec: rawPos,
+                isPlaying: isPlaying,
+                mode: "now_playing",
+                radioSeed: nil,
+                autoWorkspace: nil
+            )
+        }
+        return nil
+    }
+
+    public static func wireTrack(for item: CarItem) -> [String: JSONValue] {
+        let ref = MediaAccess.ref(from: item.streamURL) ?? item.id
+        let isPodcast = item.kind == "podcast_episode" || ref.hasPrefix("episode:")
+        let keys = item.collectionKeys ?? []
+        let videoKey = keys.first(where: { $0.hasPrefix("yt:") }).map { String($0.dropFirst(3)) }
+            ?? item.listeningEvidence?.youtubeID
+        let isPreview = ref.hasPrefix("catalog_track:")
+            || item.streamURL?.hasPrefix("/api/preview/stream/") == true
+            || (item.trackID == nil && videoKey != nil)
+        let trackID = item.trackID ?? item.id
+        var dict: [String: JSONValue] = [
+            "id": .string(isPreview ? (videoKey ?? trackID) : trackID),
+            "source": .string((isPreview || isPodcast && ref.hasPrefix("episode:")) ? "preview" : "local"),
+            "title": .string(item.title),
+            "artist": .string(item.artist),
+            "album": .string(item.album),
+        ]
+        if let duration = item.durationSec, duration >= 0 {
+            dict["duration"] = .number(Double(duration))
+        }
+        if let itemID = item.itemID {
+            dict["item_id"] = .string(itemID)
+        }
+        if let videoKey, !videoKey.isEmpty {
+            dict["youtube_id"] = .string(videoKey)
+        }
+        if let lufs = item.loudnessLufs {
+            dict["loudness_lufs"] = .number(lufs)
+        }
+        if let peak = item.loudnessPeakDbtp {
+            dict["loudness_peak_dbtp"] = .number(peak)
+        }
+        if ref.hasPrefix("catalog_track:") {
+            dict["media_ref"] = .string(ref)
+        }
+        if isPodcast {
+            dict["media_kind"] = .string("podcast_episode")
+            if let enclosure = item.podcastProgressKeys?.first(where: { $0.count == 2 && $0[0] == "enclosure" })?.last {
+                dict["podcast_enclosure_url"] = .string(enclosure)
+            }
+            if let guid = item.podcastProgressKeys?.first(where: { $0.count == 3 && $0[0] == "feed" })?.last {
+                dict["podcast_episode_guid"] = .string(guid)
+            }
+            if let feed = item.podcastProgressKeys?.first(where: { $0.count == 3 && $0[0] == "subscription" })?[1] {
+                dict["podcast_feed_id"] = .string(feed)
+            }
+        }
+        return dict
+    }
+
+    private static func wireEntry(for occurrence: QueueOccurrence) -> [String: JSONValue] {
+        var dict = wireTrack(for: occurrence.item)
+        dict["queueId"] = .string(occurrence.queueID)
+        dict["queueLane"] = .string(occurrence.lane.rawValue)
+        let queueSource: String = {
+            if let kind = occurrence.djRouteKind {
+                _ = kind
+                return "auto_mode"
+            }
+            switch occurrence.generatedBy {
+            case .radio: return "radio"
+            case .autoplay: return "autoplay"
+            default: return "library"
+            }
+        }()
+        dict["queueSource"] = .string(queueSource)
+        if let routeKind = occurrence.djRouteKind {
+            var routeObj: [String: JSONValue] = [
+                "kind": .string(routeKind.rawValue),
+                "placement": .string(routeKind == .user ? "fixed" : "dj"),
+            ]
+            if let owner = occurrence.djOwnerQueueID {
+                routeObj["ownerQueueId"] = .string(owner)
+            }
+            dict["autoRoute"] = .object(routeObj)
+        }
+        return dict
+    }
+
+    private static func stringValue(_ value: JSONValue?) -> String? {
+        guard case let .string(raw)? = value else { return nil }
+        return raw
+    }
+}
+
+extension CarItem {
+    /// Convert a remote wire track (`shared/remote/CONTRACT.md`) into a local playable `CarItem`,
+    /// preferring an exact match in `collection` when one is synced.
+    public static func fromWireTrack(
+        _ raw: [String: JSONValue],
+        collection: SyncCollection? = nil
+    ) -> CarItem? {
+        func str(_ key: String) -> String? {
+            guard case let .string(value)? = raw[key] else { return nil }
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        func num(_ key: String) -> Double? {
+            guard case let .number(value)? = raw[key], value.isFinite else { return nil }
+            return value
+        }
+
+        guard let id = str("id"), let title = str("title") else { return nil }
+        if let synced = collection?.song(sourceID: id) {
+            return collection?.playable(synced)
+        }
+
+        let artist = str("artist") ?? ""
+        let album = str("album") ?? ""
+        let itemID = str("item_id")
+        let source = str("source") ?? "local"
+        let youtubeID = str("youtube_id")
+        let mediaKind = str("media_kind") ?? "track"
+        let isPodcast = mediaKind == "podcast_episode"
+        let mediaRef = str("media_ref")
+        let enclosure = str("podcast_enclosure_url")
+        let episodeGUID = str("podcast_episode_guid")
+        let feedID = str("podcast_feed_id")
+        let durationSec = num("duration").flatMap { $0 >= 0 ? Int($0.rounded(.towardZero)) : nil }
+        let lufs = num("loudness_lufs")
+        let peak = num("loudness_peak_dbtp")
+
+        var pendingCatalogID: String?
+        if case let .object(pending)? = raw["pendingResolve"],
+           case let .string(catID)? = pending["catalogItemId"],
+           !catID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            pendingCatalogID = catID
+        }
+
+        let resolvedRef: Ref?
+        if let mediaRef, !mediaRef.isEmpty {
+            resolvedRef = mediaRef
+        } else if let pendingCatalogID {
+            resolvedRef = pendingCatalogID.hasPrefix("catalog_track:") ? pendingCatalogID : "catalog_track:\(pendingCatalogID)"
+        } else if isPodcast, let guid = episodeGUID ?? Optional(id) {
+            resolvedRef = "episode:\(guid)"
+        } else if source == "local" {
+            resolvedRef = "file:\(id)"
+        } else if let itemID {
+            resolvedRef = "item:\(itemID)"
+        } else {
+            resolvedRef = nil
+        }
+
+        let streamURL: String? = {
+            if let resolvedRef {
+                return MediaAccess.prefix + resolvedRef
+            }
+            if source == "preview",
+               let vid = youtubeID ?? (YouTubeInput.videoID(id, allowVideoID: true) == id ? id : nil) {
+                return "/api/preview/stream/\(vid)"
+            }
+            return nil
+        }()
+
+        let artworkURL: String? = {
+            if let resolvedRef {
+                return MediaAccess.prefix + resolvedRef + "/artwork"
+            }
+            return nil
+        }()
+
+        let podcastKeys: [[String]]? = isPodcast ? PodcastProgressStore.episodeKeys(
+            enclosure: enclosure,
+            feed: feedID,
+            subscription: feedID,
+            guid: episodeGUID ?? id
+        ) : nil
+
+        let collectionKeys: [String]? = youtubeID.map { ["yt:\($0)"] }
+        let evidence = ListeningEvidence(
+            youtubeID: youtubeID ?? (source == "preview" && !isPodcast ? id : nil),
+            podcastFeedID: feedID,
+            podcastEpisodeID: episodeGUID
+        )
+
+        return CarItem(
+            id: itemID ?? id,
+            kind: isPodcast ? "podcast_episode" : "track",
+            trackID: source == "local" ? id : nil,
+            itemID: itemID,
+            title: title,
+            subtitle: [artist, album].filter { !$0.isEmpty }.joined(separator: " - "),
+            artist: artist,
+            album: album,
+            durationSec: durationSec,
+            artworkURL: artworkURL,
+            streamURL: streamURL,
+            collectionKeys: collectionKeys,
+            loudnessLufs: lufs,
+            loudnessPeakDbtp: peak,
+            podcastProgressKeys: podcastKeys,
+            listeningEvidence: evidence,
+            isBrowsable: false,
+            isPlayable: streamURL != nil
+        )
     }
 }

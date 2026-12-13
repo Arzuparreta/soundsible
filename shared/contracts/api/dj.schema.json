@@ -52,7 +52,10 @@
           ]
         },
         "beats_per_bar": {
-          "type": "number"
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "subdivision": {
           "type": [

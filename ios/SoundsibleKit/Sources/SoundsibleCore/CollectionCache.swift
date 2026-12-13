@@ -6,6 +6,7 @@ public actor CollectionCache {
     // unknown to their SyncDocument model.
     private static let formatRevision = 1
     private let url: URL
+    private let legacyURL: URL?
     private let client: SoundsibleClient
     private var snapshot: SyncDocument?
     private var projection: SyncCollection?
@@ -18,9 +19,14 @@ public actor CollectionCache {
         var formatRevision: Int?
     }
 
-    public init(directory: URL, client: SoundsibleClient) {
+    public init(directory: URL, legacyDirectory: URL? = nil, client: SoundsibleClient) {
         url = directory.appendingPathComponent("collection.json")
+        legacyURL = legacyDirectory.map { $0.appendingPathComponent("collection.json") }
         self.client = client
+    }
+
+    public var currentCursor: String? {
+        snapshot?.cursor
     }
 
     public func cached(owner: String) -> SyncCollection? {
@@ -62,6 +68,9 @@ public actor CollectionCache {
         snapshot = nil
         projection = nil
         try? FileManager.default.removeItem(at: url)
+        if let legacyURL {
+            try? FileManager.default.removeItem(at: legacyURL)
+        }
     }
 
     private func loadFromDisk(owner: String) {
@@ -70,6 +79,7 @@ public actor CollectionCache {
         revision += 1
         snapshot = nil
         projection = nil
+        migrateLegacyIfNeeded()
         guard let data = try? Data(contentsOf: url),
               let stored = try? JSONDecoder().decode(Stored.self, from: data), stored.owner == owner
         else { return }
@@ -77,5 +87,20 @@ public actor CollectionCache {
             snapshot = stored.document
         }
         projection = SyncCollection(stored.document)
+    }
+
+    private func migrateLegacyIfNeeded() {
+        guard let legacyURL,
+              legacyURL != url,
+              !FileManager.default.fileExists(atPath: url.path),
+              FileManager.default.fileExists(atPath: legacyURL.path) else {
+            return
+        }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if (try? FileManager.default.moveItem(at: legacyURL, to: url)) == nil,
+           let data = try? Data(contentsOf: legacyURL) {
+            try? data.write(to: url, options: .atomic)
+            try? FileManager.default.removeItem(at: legacyURL)
+        }
     }
 }

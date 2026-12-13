@@ -524,13 +524,40 @@ public struct PlaybackRegistration: Codable, Equatable, Sendable {
 /// The track a device publishes as playing, in the shape that device's player holds it (docs/internal/remote/CONTRACT.md). Only the id is promised.
 public struct PlaybackTrack: Codable, Equatable, Sendable {
     public var id: String
+    public var title: String?
+    public var artist: String?
+    public var album: String?
+    public var duration: Double?
+    public var source: String?
+    public var cover: String?
+    public var mediaRef: String?
+    public var mediaKind: String?
+    public var youtubeId: String?
 
-    public init(id: String) {
+    public init(id: String, title: String? = nil, artist: String? = nil, album: String? = nil, duration: Double? = nil, source: String? = nil, cover: String? = nil, mediaRef: String? = nil, mediaKind: String? = nil, youtubeId: String? = nil) {
         self.id = id
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.duration = duration
+        self.source = source
+        self.cover = cover
+        self.mediaRef = mediaRef
+        self.mediaKind = mediaKind
+        self.youtubeId = youtubeId
     }
 
     enum CodingKeys: String, CodingKey {
         case id
+        case title
+        case artist
+        case album
+        case duration
+        case source
+        case cover
+        case mediaRef = "media_ref"
+        case mediaKind = "media_kind"
+        case youtubeId = "youtube_id"
     }
 }
 

@@ -149,7 +149,7 @@ final class PairingCoordinatorTests: XCTestCase {
             _ = try await coordinator.pairManually(baseURL: base, token: "typo")
             XCTFail("A rejected token must not pair")
         } catch {
-            XCTAssertEqual(error as? SoundsibleError, .unauthorized)
+            XCTAssertEqual(error as? SoundsibleError, .forbidden("nope"))
             XCTAssertEqual(
                 store.load()?.token,
                 "still-good",
