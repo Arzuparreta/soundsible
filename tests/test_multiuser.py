@@ -637,3 +637,73 @@ def test_session_tokens_are_stored_hashed_only():
     assert rows and rows[0]["user_id"] == summary["user_id"]
     assert token not in json.dumps(rows), "the plaintext token must never be persisted"
     assert record["id"] == rows[0]["id"]
+
+
+def test_paired_devices_contract_is_account_scoped_and_can_revoke_itself(client):
+    import hashlib
+
+    ensure_multiuser_layout()
+    ana = create_user("ana", password="secret123")
+    bob = create_user("bob", password="robert123")
+
+    def credential(token_id, user, scopes, kind="paired_device"):
+        secret = f"secret-{token_id}"
+        instance_db().create_auth_token(
+            token_id, hashlib.sha256(secret.encode()).hexdigest(),
+            kind=kind, scopes=scopes, name=token_id, device_type="ios", user_id=user["id"],
+        )
+        return {"Authorization": f"Bearer {secret}"}
+
+    write = ["library:read", "library:write"]
+    phone = credential("ana-phone", ana, write)
+    peer = credential("ana-tablet", ana, write)
+    limited = credential("ana-listener", ana, ["library:read"])
+    agent = credential("ana-agent", ana, write, kind="agent")
+    ordinary_session = credential("ana-browser", ana, write, kind="session")
+    other = credential("bob-phone", bob, write)
+
+    capability = "paired_device_management"
+    handshake = client.get("/api/session", headers=phone).get_json()
+    assert capability in handshake["capabilities"]
+    assert handshake["account"]["scopes"] == write
+
+    endpoint = "/api/v1/session/paired-devices"
+    response = client.get(endpoint, headers=phone)
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    body = response.get_json()
+    assert {row["ref"]: row["is_current"] for row in body["devices"]} == {
+        "paired_device:ana-phone": True,
+        "paired_device:ana-tablet": False,
+        "paired_device:ana-listener": False,
+    }
+    assert set(body["devices"][0]) == {"ref", "is_current", "name", "device_type", "last_used_at"}
+
+    def revoke(ref, headers, key=None):
+        return client.post(
+            "/api/v1/commands/revoke_paired_device", json={"ref": ref},
+            headers={**headers, "Idempotency-Key": key or f"revoke-{ref.removeprefix('paired_device:')}"},
+        )
+
+    for headers in (limited, agent):
+        assert capability not in client.get("/api/session", headers=headers).get_json()["capabilities"]
+        assert client.get(endpoint, headers=headers).status_code == 403
+        assert revoke("paired_device:ana-tablet", headers).status_code == 403
+
+    for ref in ("paired_device:bob-phone", "paired_device:ana-browser", "paired_device:missing"):
+        rejected = revoke(ref, phone)
+        assert rejected.status_code == 404
+        assert rejected.get_json()["code"] == "paired_device_not_found"
+
+    assert client.get(endpoint, headers=other).status_code == 200
+    assert client.get(endpoint, headers=ordinary_session).status_code == 200
+    assert revoke("paired_device:ana-tablet", phone).get_json()["status"] == "done"
+    assert revoke("paired_device:ana-tablet", phone).headers["Idempotent-Replayed"] == "true"
+    assert revoke("paired_device:ana-tablet", phone, "retry-tablet").get_json()["status"] == "unchanged"
+    assert client.get(endpoint, headers=peer).status_code == 401
+    assert {row["ref"] for row in client.get(endpoint, headers=phone).get_json()["devices"]} == {
+        "paired_device:ana-phone", "paired_device:ana-listener",
+    }
+
+    assert revoke("paired_device:ana-phone", phone).get_json()["status"] == "done"
+    assert client.get(endpoint, headers=phone).status_code == 401

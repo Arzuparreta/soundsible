@@ -1,11 +1,32 @@
 {
   "title": "Session handshake",
-  "description": "What GET /api/session and POST /api/v1/session/media-key answer. Every client reads it when it connects: the engine's version, the contract majors it serves and the verdict for the major the client was built for (sent as the X-Soundsible-Contract header; none means 0), the enabled products, the capabilities a control may be shown for, and the account and its scopes when the request is signed in. /api/session is outside every major and only ever grows.",
+  "description": "What the handshake and versioned Session routes answer. Every client reads it when it connects: the engine's version, the contract majors it serves and the verdict for the major the client was built for (sent as the X-Soundsible-Contract header; none means 0), the enabled products, the capabilities a control may be shown for, and the account and its scopes when the request is signed in. /api/session is outside every major and only ever grows.",
   "$defs": {
+    "PairedDeviceSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "name", "device_type", "last_used_at", "is_current"],
+      "properties": {
+        "ref": { "$ref": "pages.schema.json#/$defs/Ref" },
+        "name": { "type": ["string", "null"] },
+        "device_type": { "type": ["string", "null"] },
+        "last_used_at": { "type": ["string", "null"], "description": "Last use in UTC, as YYYY-MM-DD HH:MM:SS." },
+        "is_current": { "type": "boolean", "description": "This device holds the credential used for this request." }
+      }
+    },
+    "PairedDevicesResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["devices"],
+      "properties": {
+        "devices": { "type": "array", "items": { "$ref": "#/$defs/PairedDeviceSummary" } }
+      }
+    },
     "Capability": {
       "description": "A named feature. The engine lists those its enabled products and configuration offer and the account's scopes allow; a client shows a control only for a capability that is listed and that it implements. Clients ignore names they do not know.",
       "enum": [
         "remote",
+        "paired_device_management",
         "downloads",
         "download_queue",
         "downloader_preferences",

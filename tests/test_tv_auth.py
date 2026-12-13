@@ -10,6 +10,7 @@ from flask import Flask, request as current_request
 
 from shared.api.routes.pairing import pairing_bp
 from shared.api.routes.tv_auth import tv_auth_bp
+from shared.api.v1.session import session_v1_bp
 from shared.database import instance_db
 from shared.identity.hardening import _reset_rate_limits_for_tests as clear_rate_limits, get_request_auth_context
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
@@ -45,6 +46,7 @@ def _bound_app() -> Flask:
     app = Flask(__name__)
     app.register_blueprint(tv_auth_bp)
     app.register_blueprint(pairing_bp)
+    app.register_blueprint(session_v1_bp)
 
     @app.before_request
     def _bind():
@@ -134,11 +136,15 @@ def test_tv_auth_happy_path_hashes_secrets_and_lists_revocable_session(tmp_path)
     assert len(paired) == 1
     assert paired[0]["name"] == "Living Room OLED"
     token_id = paired[0]["token_id"]
+    session_route = "/api/v1/session/paired-devices"
+    assert phone.get(session_route).get_json()["devices"][0]["ref"] == f"paired_device:{token_id}"
+    assert tv.get(session_route).get_json()["devices"][0]["is_current"] is True
 
     revoked = phone.post(f"/api/paired-devices/{token_id}/revoke")
     assert revoked.status_code == 200
     assert revoked.get_json()["revoked_at"] is not None
     assert phone.get("/api/paired-devices").get_json()["devices"] == []
+    assert phone.get(session_route).get_json()["devices"] == []
 
 
 def test_two_simultaneous_tvs_denial_cancel_and_wrong_code(tmp_path):

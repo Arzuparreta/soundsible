@@ -26,6 +26,7 @@ final class AppModel {
     private(set) var discoveryRevision = UUID()
     private var downloaderPreferencesWrite: (owner: String, task: Task<DownloaderPreferences, Error>)?
     private var discoverySettingsWriteOwner: String?
+    private var pairedDeviceRevocation: (owner: String, task: Task<Bool, Error>)?
     private var podcastCountryWriteOwner: String?
     private var podcastCountryChange: (owner: String, code: String)?
 
@@ -80,8 +81,44 @@ final class AppModel {
             .search, .podcasts, .downloads, .radio, .remote, .playlistEditing, .playlistDuplication, .playlistReordering,
             .discoveryPages, .podcastDirectory, .lyricsRead, .autoplay, .autoplaySettings, .downloadQueue,
             .discoverySettings, .playlistArtwork, .podcastCountrySettings, .trackMetadataEditing,
-            .downloaderPreferences,
+            .downloaderPreferences, .pairedDeviceManagement,
         ]) ?? []
+    }
+
+    var pairedDevicesOwner: String? {
+        guard case let .compatible(session) = stationSession, let account = session.account,
+              account.scopes.contains("library:write"),
+              capabilities.contains(.pairedDeviceManagement) else { return nil }
+        return "\(pairingGeneration):\(account.id)"
+    }
+
+    func readPairedDevices(owner: String) async throws -> [PairedDeviceSummary] {
+        if let revocation = pairedDeviceRevocation, revocation.owner == owner {
+            _ = await revocation.task.result
+        }
+        let generation = pairingGeneration
+        guard pairedDevicesOwner == owner, case let .paired(station) = phase,
+              isCurrentPairing(station, generation: generation) else { throw CancellationError() }
+        let devices = try await client.pairedDevices(using: station)
+        guard pairedDevicesOwner == owner,
+              isCurrentPairing(station, generation: generation) else { throw CancellationError() }
+        return devices
+    }
+
+    func revokePairedDevice(_ device: PairedDeviceSummary, owner: String) async throws {
+        let generation = pairingGeneration
+        guard pairedDevicesOwner == owner, case let .paired(station) = phase,
+              isCurrentPairing(station, generation: generation),
+              pairedDeviceRevocation?.owner != owner else { throw CancellationError() }
+        let task = Task { try await client.revokePairedDevice(device.ref, using: station) }
+        pairedDeviceRevocation = (owner, task)
+        defer { if pairedDeviceRevocation?.owner == owner { pairedDeviceRevocation = nil } }
+        let confirmed = try await task.value
+        guard pairedDevicesOwner == owner,
+              isCurrentPairing(station, generation: generation) else { throw CancellationError() }
+        if confirmed && device.isCurrent {
+            await unpair()
+        }
     }
 
     var downloaderPreferencesOwner: String? {

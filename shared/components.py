@@ -82,7 +82,7 @@ def _ensure_builtin_specs() -> None:
             description="Accounts, sessions, devices, remote control, playback state, downloads, loudness, and scrobbling.",
             required=True,
             # Controlling other devices, acquiring audio, keeping it on a device.
-            capabilities=("remote", "downloads", "offline", "download_queue", "downloader_preferences"),
+            capabilities=("remote", "downloads", "offline", "download_queue", "downloader_preferences", "paired_device_management"),
         )
     if MAIN_COMPONENT not in _COMPONENTS:
         _COMPONENTS[MAIN_COMPONENT] = ComponentSpec(

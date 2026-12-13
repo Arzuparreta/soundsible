@@ -8,12 +8,14 @@ import hashlib
 import json
 import secrets
 import uuid
+from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, g, jsonify, make_response, request
 
 from shared import station_addresses
 from shared.database import DatabaseManager, instance_db
+from shared.identity import paired_devices
 from shared.identity.hardening import (
     SCOPE_ADMIN_CONFIG, SCOPE_DOWNLOAD_ADD, SCOPE_DOWNLOADER_CONFIG,
     SCOPE_LIBRARY_READ, SCOPE_LIBRARY_WRITE, SCOPE_PLAYBACK_CONTROL,
@@ -254,16 +256,6 @@ def create_pairing_session():
     return jsonify(_session_response(record)), 201
 
 
-def _pairing_session_ids(user_id) -> set[str]:
-    """Sign-in sessions minted by scanning this account's pairing or TV code."""
-    pairing_ids = {
-        record["auth_token_id"]
-        for record in _db().list_pairing_sessions(user_id=user_id)
-        if record.get("status") == "completed" and record.get("auth_token_id")
-    }
-    return pairing_ids | _db().list_tv_auth_session_ids(user_id)
-
-
 def _claim_signed_in_session(session: dict, *, device_name: str, device_type: str):
     """Scanning the code an account is *showing* signs that account in on the phone.
 
@@ -419,40 +411,23 @@ def cancel_pairing_session(session_id: str):
 @require_scope(SCOPE_ADMIN_CONFIG, allow_trusted_network=True)
 @rate_limit("paired_devices_list", limit=60, window_sec=60)
 def list_paired_devices():
-    caller = _caller_user_id()
-    signed_in = _pairing_session_ids(caller)
-    tokens = [
-        _paired_device_response(record)
-        for record in _db().list_auth_tokens(kind="paired_device", user_id=caller)
-        + [row for row in _db().list_auth_tokens(kind="session", user_id=caller) if row["id"] in signed_in]
-        if record.get("revoked_at") is None
-    ]
-    return jsonify({"devices": tokens})
+    return jsonify({"devices": [
+        _paired_device_response(record) for record in paired_devices.list_devices(_caller_user_id())
+    ]})
 
 
 @pairing_bp.route("/api/paired-devices/<token_id>/revoke", methods=["POST"])
 @require_scope(SCOPE_ADMIN_CONFIG, allow_trusted_network=True)
 @rate_limit("paired_devices_revoke", limit=20, window_sec=60)
 def revoke_paired_device(token_id: str):
-    record = _db().get_auth_token(token_id)
-    caller = _caller_user_id()
-    paired = record and (record.get("kind") == "paired_device" or
-                         record.get("kind") == "session" and token_id in _pairing_session_ids(caller))
-    if not paired:
+    record, changed = paired_devices.revoke_device(_caller_user_id(), token_id, legacy=True)
+    if record is None:
         return jsonify({"error": "Paired device not found"}), 404
-    if record.get("user_id") and caller and record["user_id"] != caller:
-        # Indistinguishable from a wrong id on purpose: revoking somebody
-        # else's phone must not even confirm that it exists.
-        return jsonify({"error": "Paired device not found"}), 404
-    if record.get("revoked_at") is None:
-        _db().revoke_auth_token(token_id)
-        record = _db().get_auth_token(token_id) or record
-        try:
-            from shared.api import recheck_sockets
+    if changed:
+        from shared.api import recheck_sockets
 
+        with suppress(Exception):
             recheck_sockets()
-        except Exception:
-            pass
     return jsonify(_paired_device_response(record)), 200
 
 

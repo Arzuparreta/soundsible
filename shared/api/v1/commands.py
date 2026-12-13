@@ -10,13 +10,17 @@ what each verb does is registered by the products (`shared.commands`).
 from __future__ import annotations
 
 import json
+from contextlib import suppress
 
 from flask import Blueprint, Response, request
 
 from shared import commands
+from shared.commands import paired_devices as _paired_device_commands  # noqa: F401
 from shared.commands import receipts
 from shared.database import instance_db
-from shared.identity.hardening import rate_limit, require_library_read, require_scope
+from shared.identity import paired_devices
+from shared.identity.hardening import get_request_auth_context, rate_limit, require_library_read, require_scope
+from shared.identity.user_context import current_user_id
 from shared.refs import Ref
 
 commands_bp = Blueprint("commands_v1", __name__)
@@ -46,6 +50,10 @@ def _arguments(verb: str, body: dict) -> tuple[Ref, dict] | Response:
         if body.keys() != {"ref", "enabled"} or not isinstance(body["enabled"], bool):
             return _error("enabled must be boolean", "invalid_command")
         return ref, {"enabled": body["enabled"]}
+    if verb == "revoke_paired_device":
+        if body.keys() != {"ref"}:
+            return _error("Unexpected paired device command argument", "invalid_command")
+        return ref, {}
     if verb == "reset_discovery_profile":
         if body.keys() != {"ref"}:
             return _error("Unexpected profile reset argument", "invalid_command")
@@ -100,6 +108,10 @@ def _arguments(verb: str, body: dict) -> tuple[Ref, dict] | Response:
 def command(verb: str):
     if verb not in commands.VERBS:
         return _error(f"No command named {verb}", "unknown_command", 404)
+    if verb == "revoke_paired_device":
+        if not paired_devices.can_manage(get_request_auth_context(), current_user_id()):
+            return _error("Account device credential required", "device_credential_required", 403)
+        return _run(verb)
     if verb in ("set_autoplay_default", "set_discovery_learning", "reset_discovery_profile"):
         # These personal preferences and history belong to the account that can listen.
         return require_library_read(lambda: _run(verb))()
@@ -107,8 +119,6 @@ def command(verb: str):
 
 
 def _run(verb: str) -> Response:
-    from shared.identity.user_context import current_user_id
-
     key = request.headers.get(receipts.HEADER)
     if not receipts.valid_key(key):
         return _error(f"{receipts.HEADER} is required: 8 to 128 URL-unreserved characters",
@@ -139,4 +149,9 @@ def _run(verb: str) -> Response:
         raise
     text = json.dumps(answer)
     receipts.settle(db, user_id, key, status, text)
+    if verb == "revoke_paired_device" and status == 200 and answer["status"] == "done":
+        from shared.api import recheck_sockets
+
+        with suppress(Exception):
+            recheck_sockets()
     return _answer(text, status)
