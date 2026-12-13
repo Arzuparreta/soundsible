@@ -102,27 +102,15 @@ struct SettingsView: View {
                 }
             }
 
-            Section {
-                LabeledContent("Downloaded", value: Self.bytes(offline.usedBytes))
-                Picker("Storage limit", selection: budgetBinding) {
-                    Text("No limit").tag(Int64(0))
-                    Text("1 GB").tag(Int64(1_000_000_000))
-                    Text("4 GB").tag(Int64(4_000_000_000))
-                    Text("16 GB").tag(Int64(16_000_000_000))
+            if let owner = offline.owner {
+                Section("Offline") {
+                    NavigationLink {
+                        OfflineManagerView(owner: owner)
+                            .id(model.pairingGeneration)
+                    } label: {
+                        LabeledContent("Offline downloads", value: Self.bytes(offline.usedBytes))
+                    }
                 }
-                Button("Remove all downloads", role: .destructive) {
-                    offline.removeEverything()
-                }
-            } header: {
-                Text("Offline")
-            } footer: {
-                Text(
-                    """
-                    Anything you explicitly made available offline is kept even \
-                    when the limit is reached; only music downloaded on the way \
-                    past is evicted.
-                    """
-                )
             }
 
             Section {
@@ -151,7 +139,7 @@ struct SettingsView: View {
                 Task { await model.unpair() }
             }
         } message: {
-            Text("Downloaded music stays on the phone until you remove it.")
+            Text("Downloaded music stays on this phone and is tied to this pairing.")
         }
     }
 
@@ -159,13 +147,6 @@ struct SettingsView: View {
         guard deviceName != DeviceIdentity.name else { return }
         DeviceIdentity.name = deviceName
         player.announceDevice()
-    }
-
-    private var budgetBinding: Binding<Int64> {
-        Binding(
-            get: { offline.byteBudget ?? 0 },
-            set: { offline.byteBudget = $0 == 0 ? nil : $0 }
-        )
     }
 
     static var appVersion: String {

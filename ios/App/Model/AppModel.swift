@@ -62,6 +62,10 @@ final class AppModel {
     let collectionCache: CollectionCache
 
     func cacheOwner(for connection: ServerConnection) -> String {
+        Self.credentialOwner(for: connection)
+    }
+
+    static func credentialOwner(for connection: ServerConnection) -> String {
         let credential = Data("\(connection.baseURL.absoluteString)\n\(connection.token)".utf8)
         return SHA256.hash(data: credential).map { String(format: "%02x", $0) }.joined()
     }
@@ -412,6 +416,7 @@ final class AppModel {
 
     func unpair() async {
         offline.discardPendingDownloads()
+        offline.useConnection(nil)
         player.detach()
         stationSession = nil
         stationFailure = nil
@@ -432,6 +437,7 @@ final class AppModel {
     }
 
     private func attempt(_ work: () async throws -> PairingOutcome) async -> Bool {
+        offline.retireUnclaimedLegacyCopies()
         lastError = nil
         do {
             switch try await work() {
@@ -460,6 +466,8 @@ final class AppModel {
     }
 
     private func adopt(_ connection: ServerConnection) {
+        offline.useConnection(connection)
+        offline.restoreDownloads()
         pairingGeneration = UUID()
         collection = nil
         collectionFailure = nil
