@@ -89,6 +89,11 @@ final class RemoteCommandBridge {
         center.skipBackwardCommand.isEnabled = isPodcast
     }
 
+    func updateSkipIntervals(back: Double, forward: Double) {
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: max(5, min(90, back)))]
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: max(5, min(90, forward)))]
+    }
+
     /// Registers one command.
     ///
     /// `nonisolated` for the same reason as `NowPlayingPublisher.artwork(for:)`:

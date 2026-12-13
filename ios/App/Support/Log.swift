@@ -2,31 +2,25 @@ import Foundation
 import OSLog
 import SoundsibleCore
 
-/// The app's loggers, all under one subsystem so a single filter shows them.
-///
-/// Read them from Linux with `scripts/ios_device.sh logs`, which keeps only
-/// this subsystem out of the thousands of lines a second iOS writes.
-///
-/// iOS hides every interpolated value as `<private>` unless the call says
-/// otherwise, which leaves a log that says *that* something failed but never
-/// *what*. Values that are not secrets — paths, status codes, track IDs, error
-/// descriptions — are therefore logged with `privacy: .public`. Tokens, pairing
-/// codes and full request headers are never logged at all.
-///
-/// `nonisolated`: the target defaults to `MainActor`, and these are used from
-/// network and audio callbacks that run elsewhere. `Logger` is `Sendable`.
+/// App loggers grouped under a single subsystem so `scripts/ios_device.sh logs`
+/// surfaces every subsystem trace without private redaction of non-secret metadata.
 nonisolated enum Log {
     static let subsystem = "com.soundsible.player"
 
     static let network = Logger(subsystem: subsystem, category: "network")
     static let lifecycle = Logger(subsystem: subsystem, category: "lifecycle")
+    static let playback = Logger(subsystem: subsystem, category: "playback")
+    static let audio = Logger(subsystem: subsystem, category: "audio")
+    static let remote = Logger(subsystem: subsystem, category: "remote")
+    static let socket = Logger(subsystem: subsystem, category: "socket")
+    static let dj = Logger(subsystem: subsystem, category: "dj")
+    static let offline = Logger(subsystem: subsystem, category: "offline")
+    static let artwork = Logger(subsystem: subsystem, category: "artwork")
+    static let ui = Logger(subsystem: subsystem, category: "ui")
+    static let auth = Logger(subsystem: subsystem, category: "auth")
 }
 
-/// Logs every request the client sends: method, path, status, size and time.
-///
-/// Wraps the real transport so the kit, which has no `os` on Linux, stays
-/// unaware of it. The query string is left out because it is where a URL would
-/// carry anything sensitive; the engine's API keeps credentials in headers.
+/// Logs every request sent through the core client without exposing query credentials or headers.
 nonisolated struct LoggingTransport: HTTPTransport {
     let base: any HTTPTransport
 

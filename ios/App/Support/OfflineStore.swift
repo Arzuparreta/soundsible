@@ -4,9 +4,8 @@ import SoundsibleCore
 
 /// Holds downloaded audio on the phone and the bookkeeping that goes with it.
 ///
-/// `OfflineLibrary` in the kit decides *what* should be here and what has to go;
-/// this type is the part that touches the disk, which is why the policy is
-/// tested on Linux and this is kept as thin as it can be.
+/// `OfflineLibrary` in `SoundsibleCore` decides *what* should be kept and evicted;
+/// this class owns disk I/O and the background `URLSession`.
 @MainActor
 @Observable
 final class OfflineStore {
@@ -23,7 +22,6 @@ final class OfflineStore {
     private var indexURL: URL?
     private var pendingURL: URL?
     private(set) var removalFailed = false
-    private let log = Logger(subsystem: "com.soundsible.player", category: "offline")
     private var backgroundCompletion: (() -> Void)?
     @ObservationIgnored private lazy var session: URLSession = {
         let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
@@ -32,12 +30,16 @@ final class OfflineStore {
     }()
 
     private var restored = false
+    private var mediaAccess: MediaAccess?
 
     private init() {
         base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        library = OfflineLibrary(byteBudget: Self.storedBudget)
-        // The background session can reconnect before the app's first view starts.
-        useConnection(KeychainTokenStore().load(), allowLegacy: true)
+        library = OfflineLibrary(byteBudget: Self.storedBudget(for: nil))
+        useConnection(KeychainTokenStore.shared.load(), allowLegacy: true)
+    }
+
+    func updateMediaAccess(_ access: MediaAccess?) {
+        mediaAccess = access
     }
 
     private var legacyMarker: URL { base.appendingPathComponent("offline-legacy-owner") }
@@ -53,19 +55,57 @@ final class OfflineStore {
             try owner.write(to: legacyMarker, atomically: true, encoding: .utf8)
             return true
         } catch {
-            log.error("Could not record ownership of legacy downloads (error \((error as NSError).code))")
+            Log.offline.error("Could not record ownership of legacy downloads (error \((error as NSError).code))")
             return false
         }
     }
 
+    /// Preserves downloaded audio and per-owner budget across an in-place credential
+    /// rotation (for example after `changePassword`) on the same station.
+    func migrateOwner(from previous: ServerConnection, to next: ServerConnection) {
+        let oldOwner = CredentialHash.owner(for: previous)
+        let newOwner = CredentialHash.owner(for: next)
+        guard oldOwner != newOwner else { return }
+
+        let defaults = UserDefaults.standard
+        let oldBudgetKey = Self.budgetKey(for: oldOwner)
+        let newBudgetKey = Self.budgetKey(for: newOwner)
+        if defaults.object(forKey: newBudgetKey) == nil,
+           let oldBudget = defaults.object(forKey: oldBudgetKey) {
+            defaults.set(oldBudget, forKey: newBudgetKey)
+        }
+
+        if let legacyOwner = try? String(contentsOf: legacyMarker, encoding: .utf8),
+           legacyOwner == oldOwner {
+            _ = recordLegacyOwner(newOwner)
+        } else {
+            let oldDir = base.appendingPathComponent("OfflineAccounts/\(oldOwner)", isDirectory: true)
+            let newDir = base.appendingPathComponent("OfflineAccounts/\(newOwner)", isDirectory: true)
+            let fm = FileManager.default
+            if fm.fileExists(atPath: oldDir.path), !fm.fileExists(atPath: newDir.path) {
+                try? fm.createDirectory(at: newDir.deletingLastPathComponent(), withIntermediateDirectories: true)
+                do {
+                    try fm.moveItem(at: oldDir, to: newDir)
+                } catch {
+                    Log.offline.error("Could not migrate offline directory: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+        }
+        useConnection(next)
+    }
+
     func useConnection(_ connection: ServerConnection?, allowLegacy: Bool = false) {
-        let next = connection.map(AppModel.credentialOwner(for:))
+        let next = connection.map(CredentialHash.owner(for:))
         guard next != owner else { return }
-        if next == nil { cancelTasks(Set(transfers.keys)) }
+        if next == nil {
+            mediaAccess = nil
+            cancelTasks(Set(transfers.keys))
+        }
         owner = next
         scope = UUID()
         restored = false
-        library = OfflineLibrary(byteBudget: Self.storedBudget)
+        let budget = Self.storedBudget(for: next)
+        library = OfflineLibrary(byteBudget: budget)
         transfers = [:]
         progress = [:]
         removalFailed = false
@@ -77,8 +117,6 @@ final class OfflineStore {
         var legacyOwner = try? String(contentsOf: legacyMarker, encoding: .utf8)
         if legacyOwner == nil, !FileManager.default.fileExists(atPath: legacyMarker.path) {
             let previous = UserDefaults.standard.string(forKey: "browse-cache-owner")
-            // An explicit pairing in older builds retired the old browse cache,
-            // but still wrote offline downloads into the legacy directory.
             let canClaim = allowLegacy && (previous == nil || previous == "retired" || previous == next)
             let claim = canClaim ? next : "retired"
             if recordLegacyOwner(claim) { legacyOwner = claim }
@@ -89,13 +127,17 @@ final class OfflineStore {
         directory = audio
         indexURL = root.appendingPathComponent("offline-index.json")
         pendingURL = root.appendingPathComponent("offline-pending.json")
-        try? FileManager.default.createDirectory(at: audio, withIntermediateDirectories: true)
+        do {
+            try FileManager.default.createDirectory(at: audio, withIntermediateDirectories: true)
+        } catch {
+            Log.offline.error("Could not create offline directory: \(error.localizedDescription, privacy: .public)")
+        }
         let indexed = read([OfflineTrack].self, from: indexURL) ?? []
         let available = indexed.filter {
             $0.filename == URL(fileURLWithPath: $0.filename).lastPathComponent
                 && FileManager.default.fileExists(atPath: audio.appendingPathComponent($0.filename).path)
         }
-        library = OfflineLibrary(tracks: available, byteBudget: Self.storedBudget)
+        library = OfflineLibrary(tracks: available, byteBudget: budget)
         transfers = read([String: OfflineTransfer].self, from: pendingURL) ?? [:]
         excludeFromBackup()
     }
@@ -130,7 +172,11 @@ final class OfflineStore {
         get { library.byteBudget }
         set {
             library.byteBudget = newValue
-            UserDefaults.standard.set(newValue ?? 0, forKey: Self.budgetKey)
+            if let owner {
+                UserDefaults.standard.set(newValue ?? 0, forKey: Self.budgetKey(for: owner))
+            } else {
+                UserDefaults.standard.set(newValue ?? 0, forKey: Self.legacyBudgetKey)
+            }
             applyBudget()
         }
     }
@@ -157,26 +203,29 @@ final class OfflineStore {
         restored = true
         let known = Set(transfers.keys)
         let captured = scope
-        session.getAllTasks { tasks in
-            Task { @MainActor in
-                guard self.scope == captured else { return }
-                let attached = Set(tasks.compactMap(\.taskDescription))
-                var reconciled = self.transfers
-                OfflineTransfer.reconcile(&reconciled, known: known, attached: attached, library: self.library)
-                if self.transfers != reconciled {
-                    self.transfers = reconciled
-                    _ = self.persistPending()
-                }
-                for task in tasks {
-                    if let id = task.taskDescription, let transfer = self.transfers[id], transfer.failed != true {
-                        if let downloadTask = task as? URLSessionDownloadTask {
-                            self.updateProgress(downloadTask, written: task.countOfBytesReceived,
-                                                expected: task.countOfBytesExpectedToReceive)
-                        }
-                        if task.state == .suspended { task.resume() }
-                    } else {
-                        task.cancel()
+        let session = self.session
+        Task { [weak self] in
+            let tasks = await Self.fetchAllTasks(from: session)
+            guard let self, self.scope == captured else { return }
+            let attached = Set(tasks.compactMap(\.taskDescription))
+            var reconciled = self.transfers
+            OfflineTransfer.reconcile(&reconciled, known: known, attached: attached, library: self.library)
+            if self.transfers != reconciled {
+                self.transfers = reconciled
+                _ = self.persistPending()
+            }
+            for task in tasks {
+                if let id = task.taskDescription, let transfer = self.transfers[id], transfer.failed != true {
+                    if let downloadTask = task as? URLSessionDownloadTask {
+                        self.updateProgress(
+                            downloadTask,
+                            written: task.countOfBytesReceived,
+                            expected: task.countOfBytesExpectedToReceive
+                        )
                     }
+                    if task.state == .suspended { task.resume() }
+                } else {
+                    task.cancel()
                 }
             }
         }
@@ -193,10 +242,8 @@ final class OfflineStore {
         completion?()
     }
 
-    /// Enqueue the entire collection while the app is active. The system can
-    /// finish every task after suspension without waking us to queue the next.
     func pin(collectionID: String, items: [CarItem], connection: ServerConnection) {
-        guard owner == AppModel.credentialOwner(for: connection) else { return }
+        guard owner == CredentialHash.owner(for: connection) else { return }
         for track in library.tracks.values where localURL(for: track.trackID) == nil {
             library.forget(track.trackID)
         }
@@ -204,8 +251,10 @@ final class OfflineStore {
         persist()
         let previous = transfers
         var tasks: [URLSessionDownloadTask] = []
-        var byTrack = Dictionary(transfers.map { ($0.value.trackID, $0.key) },
-                                 uniquingKeysWith: { first, _ in first })
+        var byTrack = Dictionary(
+            transfers.map { ($0.value.trackID, $0.key) },
+            uniquingKeysWith: { first, _ in first }
+        )
         for item in missing {
             guard let trackID = item.trackID ?? (item.kind == "track" ? item.id : nil),
                   let path = item.streamURL else { continue }
@@ -218,8 +267,14 @@ final class OfflineStore {
                 transfers[existing]?.collections = collections
                 continue
             }
-            let transfer = OfflineTransfer(trackID: trackID, itemID: item.itemID, mediaPath: mediaPath,
-                                           title: item.title, artist: item.artist, collections: collections)
+            let transfer = OfflineTransfer(
+                trackID: trackID,
+                itemID: item.itemID,
+                mediaPath: mediaPath,
+                title: item.title,
+                artist: item.artist,
+                collections: collections
+            )
             if let task = prepare(transfer, replacing: existing, connection: connection),
                let id = task.taskDescription {
                 byTrack[trackID] = id
@@ -231,7 +286,7 @@ final class OfflineStore {
     }
 
     func retry(_ id: String, connection: ServerConnection) {
-        guard owner == AppModel.credentialOwner(for: connection),
+        guard owner == CredentialHash.owner(for: connection),
               let transfer = transfers[id], transfer.failed == true else { return }
         let previous = transfers
         if let task = prepare(transfer, replacing: id, connection: connection) {
@@ -242,10 +297,13 @@ final class OfflineStore {
     private func prepare(
         _ transfer: OfflineTransfer, replacing previousID: String?, connection: ServerConnection
     ) -> URLSessionDownloadTask? {
-        guard let path = transfer.mediaPath,
-              let url = MediaAccess.stationURL(for: path, baseURL: connection.baseURL) else { return nil }
+        guard let path = transfer.mediaPath else { return nil }
+        let scopedURL = mediaAccess?.url(for: path)
+        guard let url = scopedURL ?? MediaAccess.stationURL(for: path, baseURL: connection.baseURL) else { return nil }
         var request = URLRequest(url: url)
-        request.setValue("Bearer \(connection.token)", forHTTPHeaderField: "Authorization")
+        if scopedURL == nil && MediaAccess.isSameOrigin(url, as: connection.baseURL) {
+            request.setValue("Bearer \(connection.token)", forHTTPHeaderField: "Authorization")
+        }
         let task = session.downloadTask(with: request)
         let id = UUID().uuidString
         task.taskDescription = id
@@ -351,11 +409,22 @@ final class OfflineStore {
     }
 
     fileprivate func finishDownload(_ task: URLSessionDownloadTask, at temporary: URL) {
-        guard let directory, let id = task.taskDescription, let download = transfers[id],
-              let response = task.response as? HTTPURLResponse,
-              (200..<300).contains(response.statusCode) else { return }
-        // An attempt marked interrupted during reattachment can still deliver its
-        // file. Cancellation and retry remove its UUID, so those callbacks stop here.
+        guard let id = task.taskDescription, let download = transfers[id] else {
+            try? FileManager.default.removeItem(at: temporary)
+            return
+        }
+        guard let response = task.response as? HTTPURLResponse,
+              (200..<300).contains(response.statusCode),
+              let directory else {
+            let status = (task.response as? HTTPURLResponse)?.statusCode ?? -1
+            try? FileManager.default.removeItem(at: temporary)
+            transfers[id]?.failed = true
+            progress.removeValue(forKey: id)
+            _ = persistPending()
+            Log.offline.error("Offline download rejected with HTTP \(status, privacy: .public)")
+            return
+        }
+
         let ext = Self.fileExtension(for: response, fallback: "")
         let filename = "\(id).\(ext)"
         let destination = directory.appendingPathComponent(filename)
@@ -363,12 +432,17 @@ final class OfflineStore {
         var movedFile = false
         do {
             if let stored = library.tracks[download.trackID], localURL(for: download.trackID) != nil {
+                try? FileManager.default.removeItem(at: temporary)
                 for collection in download.collections {
-                    library.store(trackID: stored.trackID, itemID: stored.itemID, filename: stored.filename,
-                                  byteSize: stored.byteSize, collectionID: collection)
+                    library.store(
+                        trackID: stored.trackID,
+                        itemID: stored.itemID,
+                        filename: stored.filename,
+                        byteSize: stored.byteSize,
+                        collectionID: collection
+                    )
                 }
             } else {
-                // A task can redeliver after termination between the move and index write.
                 if FileManager.default.fileExists(atPath: destination.path) {
                     try FileManager.default.removeItem(at: destination)
                 }
@@ -379,8 +453,15 @@ final class OfflineStore {
                 guard size > 0 else { throw CocoaError(.fileReadCorruptFile) }
                 library.forget(download.trackID)
                 for collection in download.collections {
-                    library.store(trackID: download.trackID, itemID: download.itemID, filename: filename,
-                                  byteSize: size, collectionID: collection, title: download.title, artist: download.artist)
+                    library.store(
+                        trackID: download.trackID,
+                        itemID: download.itemID,
+                        filename: filename,
+                        byteSize: size,
+                        collectionID: collection,
+                        title: download.title,
+                        artist: download.artist
+                    )
                 }
             }
             guard persist() else { throw CocoaError(.fileWriteUnknown) }
@@ -391,16 +472,21 @@ final class OfflineStore {
         } catch {
             library = previous
             if movedFile { try? FileManager.default.removeItem(at: destination) }
-            log.error("Could not store offline audio (error \((error as NSError).code))")
+            transfers[id]?.failed = true
+            progress.removeValue(forKey: id)
+            _ = persistPending()
+            Log.offline.error("Could not store offline audio (error \((error as NSError).code))")
         }
     }
 
     fileprivate func completeDownload(_ task: URLSessionTask, error: (any Error)?) {
         guard let id = task.taskDescription, transfers[id] != nil else { return }
-        transfers[id]?.failed = true
-        progress.removeValue(forKey: id)
-        if let error { log.error("Offline transfer failed (error \((error as NSError).code))") }
-        _ = persistPending()
+        if error != nil || (task.response as? HTTPURLResponse).map({ !(200..<300).contains($0.statusCode) }) == true {
+            transfers[id]?.failed = true
+            progress.removeValue(forKey: id)
+            if let error { Log.offline.error("Offline transfer failed (error \((error as NSError).code))") }
+            _ = persistPending()
+        }
     }
 
     private func persistPending() -> Bool {
@@ -409,13 +495,25 @@ final class OfflineStore {
             try JSONEncoder().encode(transfers).write(to: pendingURL, options: .atomic)
             return true
         } catch {
-            log.error("Could not persist offline transfers (error \((error as NSError).code))")
+            Log.offline.error("Could not persist offline transfers (error \((error as NSError).code))")
             return false
         }
     }
 
     private func cancelTasks(_ ids: Set<String>) {
         guard !ids.isEmpty else { return }
+        Self.cancelSessionTasks(session, matching: ids)
+    }
+
+    nonisolated private static func fetchAllTasks(from session: URLSession) async -> [URLSessionTask] {
+        await withCheckedContinuation { continuation in
+            session.getAllTasks { tasks in
+                continuation.resume(returning: tasks)
+            }
+        }
+    }
+
+    nonisolated private static func cancelSessionTasks(_ session: URLSession, matching ids: Set<String>) {
         session.getAllTasks { tasks in
             for task in tasks where task.taskDescription.map(ids.contains) == true {
                 task.cancel()
@@ -474,7 +572,7 @@ final class OfflineStore {
             try JSONEncoder().encode(Array(library.tracks.values)).write(to: indexURL, options: .atomic)
             return true
         } catch {
-            log.error("Could not persist offline index (error \((error as NSError).code))")
+            Log.offline.error("Could not persist offline index (error \((error as NSError).code))")
             return false
         }
     }
@@ -486,10 +584,26 @@ final class OfflineStore {
         try? url.setResourceValues(values)
     }
 
-    private static let budgetKey = "com.soundsible.player.offline-budget"
+    private static let legacyBudgetKey = "com.soundsible.player.offline-budget"
 
-    private static var storedBudget: Int64? {
-        let stored = UserDefaults.standard.object(forKey: budgetKey) as? Int64 ?? 0
+    private static func budgetKey(for owner: String) -> String {
+        "\(legacyBudgetKey).\(owner)"
+    }
+
+    private static func storedBudget(for owner: String?) -> Int64? {
+        let defaults = UserDefaults.standard
+        if let owner {
+            let key = budgetKey(for: owner)
+            if let existing = defaults.object(forKey: key) as? Int64 {
+                return existing > 0 ? existing : nil
+            }
+            if let legacy = defaults.object(forKey: legacyBudgetKey) as? Int64, legacy > 0 {
+                defaults.set(legacy, forKey: key)
+                return legacy
+            }
+            return nil
+        }
+        let stored = defaults.object(forKey: legacyBudgetKey) as? Int64 ?? 0
         return stored > 0 ? stored : nil
     }
 
@@ -498,13 +612,17 @@ final class OfflineStore {
             .split(separator: ";")
             .first
             .map(String.init)?
-            .trimmingCharacters(in: .whitespaces) ?? ""
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? ""
         switch mime {
-        case "audio/mpeg": return "mp3"
+        case "audio/mpeg", "audio/mp3": return "mp3"
         case "audio/mp4", "audio/x-m4a": return "m4a"
         case "audio/flac", "audio/x-flac": return "flac"
         case "audio/wav", "audio/x-wav": return "wav"
         case "audio/ogg": return "ogg"
+        case "audio/aac", "audio/x-aac": return "aac"
+        case "audio/webm": return "webm"
+        case "audio/opus": return "opus"
         default: return fallback.isEmpty ? "mp3" : fallback
         }
     }
@@ -518,16 +636,21 @@ private final class OfflineSessionDelegate: NSObject, URLSessionDownloadDelegate
         self.store = store
     }
 
-    nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
-                                didFinishDownloadingTo location: URL) {
-        // The session uses OperationQueue.main. Move the temporary file
-        // synchronously, before Foundation removes it on return.
+    nonisolated func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didFinishDownloadingTo location: URL
+    ) {
         MainActor.assumeIsolated { store.finishDownload(downloadTask, at: location) }
     }
 
-    nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
-                                didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
-                                totalBytesExpectedToWrite: Int64) {
+    nonisolated func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
         MainActor.assumeIsolated {
             store.updateProgress(downloadTask, written: totalBytesWritten, expected: totalBytesExpectedToWrite)
         }

@@ -1,11 +1,9 @@
 import SoundsibleDesign
-import UIKit
 import SwiftUI
+import UIKit
 
 @main
 struct SoundsibleApp: App {
-    // `@State` and not `@StateObject`: these models are `@Observable`, and the
-    // Combine-era wrappers cannot see them at all.
     @UIApplicationDelegateAdaptor(OfflineAppDelegate.self) private var appDelegate
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
@@ -26,6 +24,9 @@ struct SoundsibleApp: App {
                 .environment(model)
                 .environment(model.player)
                 .environment(model.offline)
+                .environment(model.preferences)
+                .environment(model.stationSettings)
+                .environment(model.haptics)
                 .task {
                     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
                     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
@@ -34,9 +35,6 @@ struct SoundsibleApp: App {
                     await model.start()
                 }
         }
-        // Background playback is the app's reason to exist, and whether a
-        // failure happened before or after the screen locked is the first
-        // thing anyone debugging it needs to know.
         .onChange(of: scenePhase) { _, phase in
             Log.lifecycle.notice("Scene phase: \(String(describing: phase), privacy: .public)")
             if phase == .active {
@@ -55,8 +53,11 @@ enum AppearanceStorage {
 }
 
 final class OfflineAppDelegate: NSObject, UIApplicationDelegate {
-    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
-                     completionHandler: @escaping () -> Void) {
+    func application(
+        _ application: UIApplication,
+        handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
         guard identifier == OfflineStore.sessionIdentifier else {
             completionHandler()
             return

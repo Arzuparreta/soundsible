@@ -184,6 +184,78 @@ final class DjEngineTests: XCTestCase {
         XCTAssertEqual(session.heard.count, 15)
         XCTAssertEqual(session.exportWorkspace()["sources"] != nil, true)
     }
+
+    func testDjPlanAdaptersRoundTripSourceAndRoute() throws {
+        let item = CarItem(
+            id: "item:1",
+            kind: "track",
+            trackID: "file_42",
+            itemID: "item_42",
+            title: "Night Drive",
+            artist: "Kavinsky",
+            album: "OutRun",
+            durationSec: 215,
+            artworkURL: "/api/artwork/file_42",
+            streamURL: "/api/media/file:file_42",
+            loudnessLufs: -11.4,
+            loudnessPeakDbtp: -0.6,
+            listeningEvidence: ListeningEvidence(youtubeID: "dQw4w9WgXcQ"),
+            isPlayable: true
+        )
+        let sourceTrack = item.djSourceTrack
+        XCTAssertEqual(sourceTrack.id, "file_42")
+        XCTAssertEqual(sourceTrack.trackId, "file_42")
+        XCTAssertEqual(sourceTrack.youtubeId, "dQw4w9WgXcQ")
+        XCTAssertEqual(sourceTrack.source, "local")
+
+        let entry = DjRouteEntry(queueID: "q-1", item: item, kind: .bridge, ownerQueueID: "q-0")
+        let wire = entry.routeOccurrenceInput
+        XCTAssertEqual(wire.queueId, "q-1")
+        XCTAssertEqual(wire.routeKind, "bridge")
+        XCTAssertEqual(wire.id, "file_42")
+
+        let payload = """
+        {
+          "item_id": "item_99",
+          "id": "yt:abc",
+          "youtube_id": "abc",
+          "title": "Catalog Cut",
+          "artist": "Justice",
+          "album": "Cross",
+          "duration": 198,
+          "source": "preview",
+          "source_pool": "discovery",
+          "recommendation_identity": "rec:1",
+          "recommendation_source": "auto_mode",
+          "loudness_lufs": -12.0,
+          "loudness_peak_dbtp": -1.0,
+          "transition": {
+            "technique": "long_blend",
+            "in_cue": 0,
+            "overlap_seconds": 6,
+            "playback_rate": 1.0,
+            "score": 0.9,
+            "confidence": 0.8,
+            "fallback": false
+          },
+          "analysis": { "duration": 198, "bpm": 122.0, "confidence": 0.9, "analysed": true },
+          "playable": {
+            "ref": "catalog_track:99",
+            "media": "/api/media/catalog_track:99",
+            "collection_keys": ["yt:abc"],
+            "duration": 198,
+            "item_id": "item_99"
+          }
+        }
+        """
+        let routeItem = try JSONDecoder().decode(DjRouteItem.self, from: Data(payload.utf8))
+        let car = routeItem.playbackItem(collection: nil)
+        XCTAssertNotNil(car)
+        XCTAssertEqual(car?.title, "Catalog Cut")
+        XCTAssertEqual(car?.loudnessLufs, -12.0)
+        XCTAssertEqual(car?.loudnessPeakDbtp, -1.0)
+        XCTAssertEqual(car?.listeningEvidence?.youtubeID, "abc")
+    }
 }
 
 private struct RouteRulesDocument: Decodable {
