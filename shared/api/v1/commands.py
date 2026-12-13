@@ -66,6 +66,10 @@ def _arguments(verb: str, body: dict) -> tuple[Ref, dict] | Response:
         if body.keys() != {"ref"}:
             return _error("Unexpected download job command argument", "invalid_command")
         return ref, {}
+    if verb == "confirm_catalog_download":
+        if body.keys() != {"ref", "download_selection"} or not isinstance(body["download_selection"], str):
+            return _error("A download selection is required", "invalid_command")
+        return ref, {"download_selection": body["download_selection"]}
     args: dict = {}
     if "playlist" in body:
         try:

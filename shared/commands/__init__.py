@@ -22,7 +22,7 @@ VERBS = ("save", "unsave", "favourite", "unfavourite", "download", "subscribe", 
          "add_to_playlist", "plan", "create_playlist", "duplicate_playlist", "update_playlist", "delete_playlist", "reorder_playlists",
          "not_interested", "less_from_artist", "undo_discovery_feedback", "set_podcast_country",
          "cancel_download_job", "retry_download_job", "set_autoplay_default",
-         "set_discovery_learning", "reset_discovery_profile", "revoke_paired_device")
+         "set_discovery_learning", "reset_discovery_profile", "revoke_paired_device", "confirm_catalog_download")
 
 #: Actions the device carries out with what it already holds (the Program, its navigation).
 DEVICE_ACTIONS = frozenset({"open", "play", "play_next", "add_to_queue", "share", "start_dj", "keep_offline"})
@@ -37,6 +37,7 @@ ACTION_COMMANDS = {
 #: The scope an account needs for each verb (`shared/identity/hardening.py`).
 SCOPES = {verb: "library:write" for verb in VERBS} | {
     "download": "download:add",
+    "confirm_catalog_download": "download:add",
     "cancel_download_job": "download:add",
     "retry_download_job": "download:add",
     "plan": "library:read",

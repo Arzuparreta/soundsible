@@ -4,13 +4,15 @@
 import type { ListeningPlanResponse } from './djContract';
 import type { Ref } from './pagesContract';
 
-/** The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. duplicate_playlist: copy the current ordered members of a playlist Ref into a new playlist. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. reorder_playlists: replace the collection playlist order on station:collection. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref. set_podcast_country: save the account’s podcast storefront on station:podcasts. cancel_download_job and retry_download_job: manage a station download job by Ref. set_autoplay_default: save the account’s Autoplay default on station:playback. set_discovery_learning and reset_discovery_profile: change whether recommendations learn from activity or clear the account's learned history on station:discover. revoke_paired_device: revoke a pairing credential by Ref. */
-export type CommandVerb = "save" | "unsave" | "favourite" | "unfavourite" | "download" | "subscribe" | "unsubscribe" | "add_to_playlist" | "plan" | "create_playlist" | "duplicate_playlist" | "update_playlist" | "delete_playlist" | "reorder_playlists" | "not_interested" | "less_from_artist" | "undo_discovery_feedback" | "set_podcast_country" | "cancel_download_job" | "retry_download_job" | "set_autoplay_default" | "set_discovery_learning" | "reset_discovery_profile" | "revoke_paired_device";
+/** The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. duplicate_playlist: copy the current ordered members of a playlist Ref into a new playlist. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. reorder_playlists: replace the collection playlist order on station:collection. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref. set_podcast_country: save the account’s podcast storefront on station:podcasts. cancel_download_job and retry_download_job: manage a station download job by Ref. set_autoplay_default: save the account’s Autoplay default on station:playback. set_discovery_learning and reset_discovery_profile: change whether recommendations learn from activity or clear the account's learned history on station:discover. revoke_paired_device: revoke a pairing credential by Ref. confirm_catalog_download: queue a reviewed version of a catalog song. */
+export type CommandVerb = "save" | "unsave" | "favourite" | "unfavourite" | "download" | "subscribe" | "unsubscribe" | "add_to_playlist" | "plan" | "create_playlist" | "duplicate_playlist" | "update_playlist" | "delete_playlist" | "reorder_playlists" | "not_interested" | "less_from_artist" | "undo_discovery_feedback" | "set_podcast_country" | "cancel_download_job" | "retry_download_job" | "set_autoplay_default" | "set_discovery_learning" | "reset_discovery_profile" | "revoke_paired_device" | "confirm_catalog_download";
 
 export type PlanIntent = "radio" | "autoplay";
 
 export interface CommandRequest {
   ref: Ref;
+  /** Required for confirm_catalog_download. The opaque selection supplied with the chosen candidate for this Ref. */
+  download_selection?: string;
   /** add_to_playlist: the playlist. */
   playlist?: Ref;
   /** Required for duplicate_playlist. Localized suffix appended to the source name for the first copy. */
@@ -44,12 +46,21 @@ export interface CommandRequest {
 /** done: the change is made. unchanged: it already was so. queued: the work runs in the background (a download). needs_review: the engine is not certain which audio is the song, and did nothing. */
 export type CommandStatus = "done" | "unchanged" | "queued" | "needs_review";
 
+export interface DownloadCandidate {
+  video_id: string;
+  title: string;
+  channel: string;
+  selection: string;
+}
+
 export interface CommandResult {
   verb: CommandVerb;
   ref: Ref;
   status: CommandStatus;
   /** The collection item the command made or touched, when it differs from ref (a catalog song saved or added to a playlist, or the stable playlist Ref returned by create_playlist or duplicate_playlist). */
   item?: Ref | null;
+  /** Version choices for a download requiring review. May be absent on older stations. */
+  download_candidates?: DownloadCandidate[];
   /** Undo target returned when a Discovery feedback command records a signal. */
   undo_ref?: Ref;
   /** plan: the songs, each with its playable. */

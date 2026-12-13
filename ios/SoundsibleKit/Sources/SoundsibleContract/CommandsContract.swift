@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. duplicate_playlist: copy the current ordered members of a playlist Ref into a new playlist. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. reorder_playlists: replace the collection playlist order on station:collection. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref. set_podcast_country: save the account’s podcast storefront on station:podcasts. cancel_download_job and retry_download_job: manage a station download job by Ref. set_autoplay_default: save the account’s Autoplay default on station:playback. set_discovery_learning and reset_discovery_profile: change whether recommendations learn from activity or clear the account's learned history on station:discover. revoke_paired_device: revoke a pairing credential by Ref.
+/// The path segment. save/unsave: the collection (songs) or the bookmarks (artists, albums). favourite/unfavourite: the mark on a song, saving it first. download: queue the audio of a song, an album or an episode. subscribe/unsubscribe: a show. add_to_playlist: a song to `playlist`. plan: the songs that continue from `ref` (start_radio). create_playlist: create a named playlist on station:collection. duplicate_playlist: copy the current ordered members of a playlist Ref into a new playlist. update_playlist: rename, reorder or remove entries on a playlist Ref. delete_playlist: delete a playlist by Ref. reorder_playlists: replace the collection playlist order on station:collection. not_interested and less_from_artist: record Discovery feedback on a song or artist target. undo_discovery_feedback: reverse a recorded feedback event using its undo Ref. set_podcast_country: save the account’s podcast storefront on station:podcasts. cancel_download_job and retry_download_job: manage a station download job by Ref. set_autoplay_default: save the account’s Autoplay default on station:playback. set_discovery_learning and reset_discovery_profile: change whether recommendations learn from activity or clear the account's learned history on station:discover. revoke_paired_device: revoke a pairing credential by Ref. confirm_catalog_download: queue a reviewed version of a catalog song.
 public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
     case save
     case unsave
@@ -29,6 +29,7 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
     case setDiscoveryLearning
     case resetDiscoveryProfile
     case revokePairedDevice
+    case confirmCatalogDownload
     /// A value a newer engine sent that this build does not know.
     case unknown(String)
 
@@ -58,6 +59,7 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
         case "set_discovery_learning": self = .setDiscoveryLearning
         case "reset_discovery_profile": self = .resetDiscoveryProfile
         case "revoke_paired_device": self = .revokePairedDevice
+        case "confirm_catalog_download": self = .confirmCatalogDownload
         default: self = .unknown(rawValue)
         }
     }
@@ -88,6 +90,7 @@ public enum CommandVerb: Codable, Equatable, Hashable, Sendable {
         case .setDiscoveryLearning: "set_discovery_learning"
         case .resetDiscoveryProfile: "reset_discovery_profile"
         case .revokePairedDevice: "revoke_paired_device"
+        case .confirmCatalogDownload: "confirm_catalog_download"
         case let .unknown(value): value
         }
     }
@@ -136,6 +139,8 @@ public enum PlanIntent: Codable, Equatable, Hashable, Sendable {
 
 public struct CommandRequest: Codable, Equatable, Sendable {
     public var ref: Ref
+    /// Required for confirm_catalog_download. The opaque selection supplied with the chosen candidate for this Ref.
+    public var downloadSelection: String?
     /// add_to_playlist: the playlist.
     public var playlist: Ref?
     /// Required for duplicate_playlist. Localized suffix appended to the source name for the first copy.
@@ -165,8 +170,9 @@ public struct CommandRequest: Codable, Equatable, Sendable {
     /// Required for reorder_playlists. Replacement order containing every playlist name once.
     public var order: [String]?
 
-    public init(ref: Ref, playlist: Ref? = nil, copySuffix: String? = nil, numberedCopySuffix: String? = nil, name: String? = nil, expectedTrackIds: [String]? = nil, trackIds: [String]? = nil, coverTrackId: String? = nil, intent: PlanIntent? = nil, exclude: [Ref]? = nil, limit: Int? = nil, country: String? = nil, enabled: Bool? = nil, expectedOrder: [String]? = nil, order: [String]? = nil) {
+    public init(ref: Ref, downloadSelection: String? = nil, playlist: Ref? = nil, copySuffix: String? = nil, numberedCopySuffix: String? = nil, name: String? = nil, expectedTrackIds: [String]? = nil, trackIds: [String]? = nil, coverTrackId: String? = nil, intent: PlanIntent? = nil, exclude: [Ref]? = nil, limit: Int? = nil, country: String? = nil, enabled: Bool? = nil, expectedOrder: [String]? = nil, order: [String]? = nil) {
         self.ref = ref
+        self.downloadSelection = downloadSelection
         self.playlist = playlist
         self.copySuffix = copySuffix
         self.numberedCopySuffix = numberedCopySuffix
@@ -185,6 +191,7 @@ public struct CommandRequest: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case ref
+        case downloadSelection = "download_selection"
         case playlist
         case copySuffix = "copy_suffix"
         case numberedCopySuffix = "numbered_copy_suffix"
@@ -241,22 +248,46 @@ public enum CommandStatus: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+public struct DownloadCandidate: Codable, Equatable, Sendable {
+    public var videoId: String
+    public var title: String
+    public var channel: String
+    public var selection: String
+
+    public init(videoId: String, title: String, channel: String, selection: String) {
+        self.videoId = videoId
+        self.title = title
+        self.channel = channel
+        self.selection = selection
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case videoId = "video_id"
+        case title
+        case channel
+        case selection
+    }
+}
+
 public struct CommandResult: Codable, Equatable, Sendable {
     public var verb: CommandVerb
     public var ref: Ref
     public var status: CommandStatus
     /// The collection item the command made or touched, when it differs from ref (a catalog song saved or added to a playlist, or the stable playlist Ref returned by create_playlist or duplicate_playlist).
     public var item: Ref?
+    /// Version choices for a download requiring review. May be absent on older stations.
+    public var downloadCandidates: [DownloadCandidate]?
     /// Undo target returned when a Discovery feedback command records a signal.
     public var undoRef: Ref?
     /// plan: the songs, each with its playable.
     public var plan: ListeningPlanResponse?
 
-    public init(verb: CommandVerb, ref: Ref, status: CommandStatus, item: Ref? = nil, undoRef: Ref? = nil, plan: ListeningPlanResponse? = nil) {
+    public init(verb: CommandVerb, ref: Ref, status: CommandStatus, item: Ref? = nil, downloadCandidates: [DownloadCandidate]? = nil, undoRef: Ref? = nil, plan: ListeningPlanResponse? = nil) {
         self.verb = verb
         self.ref = ref
         self.status = status
         self.item = item
+        self.downloadCandidates = downloadCandidates
         self.undoRef = undoRef
         self.plan = plan
     }
@@ -266,6 +297,7 @@ public struct CommandResult: Codable, Equatable, Sendable {
         case ref
         case status
         case item
+        case downloadCandidates = "download_candidates"
         case undoRef = "undo_ref"
         case plan
     }

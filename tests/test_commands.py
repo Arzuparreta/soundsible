@@ -657,6 +657,94 @@ def test_a_described_song_download_carries_only_its_identifiers(client, monkeypa
     assert asked == [{"title": "Song", "artist": "Artist", "duration": None, "external_ids": {"isrc": "GBX1"}}]
 
 
+def test_catalog_download_review_queues_only_the_chosen_candidate(client, contract, monkeypatch):
+    from types import SimpleNamespace
+
+    from shared.identity.users import create_user
+    from shared.main.catalog import acquisition, download_review
+
+    user = _seed()
+    other = create_user("other-downloader", password="listener-password")["id"]
+    headers = {"Authorization": f"Bearer {_token(user, ['download:add'])}"}
+    other_headers = {"Authorization": f"Bearer {_token(other, ['download:add'])}"}
+    reader = {"Authorization": f"Bearer {_token(user, ['library:read'])}"}
+    queued = []
+    resolutions = []
+    now = [1000]
+    monkeypatch.setattr(download_review, "time", lambda: now[0])
+    candidates = [
+        {"id": VIDEO, "title": "Song (Studio)", "channel": "Artist", "confidence": 0.6},
+        {"id": "abcdefghijk", "title": "Song (Live)", "channel": "Festival"},
+        {"id": "invalid", "title": "Invalid"},
+    ]
+
+    def resolve(*args, **kwargs):
+        resolutions.append(kwargs)
+        return candidates[0], candidates
+
+    monkeypatch.setattr(acquisition.catalog_resolution, "resolve_candidates", resolve)
+    monkeypatch.setattr(acquisition.catalog_service, "engine_api", lambda: {
+        "get_downloader": None,
+        "parse_intake_item": lambda item: (item, None),
+        "queue_manager_dl": SimpleNamespace(
+            is_processing=True, add=lambda item, user_id: queued.append((item, user_id)) or {"id": "job"}
+        ),
+        "user_id": user,
+    })
+
+    ref = str(media_paths.catalog_recording_ref("Song", "Artist", 200, {"isrc": "GBX1"}, ambiguous=True))
+    response = _send(client, "download", {"ref": ref}, **headers)
+    assert response.status_code == 200
+    review = response.get_json()
+    assert review["status"] == "needs_review"
+    choices = review["download_candidates"]
+    assert [(row["video_id"], row["title"], row["channel"]) for row in choices] == [
+        (VIDEO, "Song (Studio)", "Artist"), ("abcdefghijk", "Song (Live)", "Festival")
+    ]
+    assert queued == []
+    assert resolutions == [{
+        "external_ids": {"isrc": "GBX1"}, "warm_preview": False, "recording_ambiguous": True,
+    }]
+
+    verb = "confirm_catalog_download"
+    body = {"ref": ref, "download_selection": choices[1]["selection"]}
+    assert _send(client, verb, body, **reader).status_code == 403
+    assert _send(client, verb, {"ref": ref}, **headers).status_code == 400
+    for invalid_body, auth in [
+        (body, other_headers),
+        ({**body, "ref": str(media_paths.catalog_recording_ref("Other Song", "Artist", 200))}, headers),
+        ({**body, "download_selection": choices[1]["selection"].replace("abcdefghijk", VIDEO)}, headers),
+    ]:
+        invalid = _send(client, verb, invalid_body, **auth)
+        assert invalid.status_code == 409
+        assert invalid.get_json()["code"] == "stale_download_selection"
+    assert queued == []
+
+    key = uuid.uuid4().hex
+    confirmed = _send(client, verb, body, key, **headers)
+    assert confirmed.status_code == 200
+    assert confirmed.get_json()["status"] == "queued"
+    assert _send(client, verb, body, key, **headers).get_json() == confirmed.get_json()
+    assert len(queued) == len(resolutions) == 1
+    item, owner = queued[0]
+    assert owner == user
+    assert item["video_id"] == "abcdefghijk"
+    assert item["metadata_evidence"]["external_ids"] == {"isrc": "GBX1"}
+
+    api = acquisition.catalog_service.engine_api()
+    api["parse_intake_item"] = lambda item: (None, "Invalid source audio")
+    monkeypatch.setattr(acquisition.catalog_service, "engine_api", lambda: api)
+    rejected = _send(client, verb, body, **headers)
+    assert rejected.status_code == 422
+    assert rejected.get_json()["code"] == "download_failed"
+
+    now[0] += 601
+    stale = _send(client, verb, body, **headers)
+    assert stale.status_code == 409
+    assert stale.get_json()["code"] == "stale_download_selection"
+    assert len(queued) == 1
+
+
 def test_a_downloaded_item_is_not_downloaded_again(client):
     _seed(tracks=[_track("a", "First")])
     assert _send(client, "download", {"ref": "item:a"}).get_json()["status"] == "unchanged"
