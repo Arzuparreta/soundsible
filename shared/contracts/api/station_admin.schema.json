@@ -1,0 +1,326 @@
+{
+  "title": "Station Admin",
+  "description": "Account, admin, pairing, update, component, Subsonic, and maintenance responses.",
+  "$defs": {
+    "LoudnessStatusResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "activity"
+      ],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "activity": { "type": "string" },
+        "pending": { "type": "integer" },
+        "measured": { "type": "integer" },
+        "unmeasurable": { "type": "integer" },
+        "failed": { "type": "integer" }
+      }
+    },
+    "LibraryScanStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "discovered",
+        "processed",
+        "added",
+        "updated",
+        "unchanged",
+        "failed"
+      ],
+      "properties": {
+        "scan_id": { "type": ["string", "null"] },
+        "state": { "type": "string" },
+        "discovered": { "type": "integer" },
+        "processed": { "type": "integer" },
+        "added": { "type": "integer" },
+        "updated": { "type": "integer" },
+        "unchanged": { "type": "integer" },
+        "failed": { "type": "integer" },
+        "started_at": { "type": ["string", "null"] },
+        "finished_at": { "type": ["string", "null"] },
+        "error": { "type": ["string", "null"] }
+      }
+    },
+    "LibraryMaintenanceResult": {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": { "type": "string" },
+        "dry_run": { "type": "boolean" },
+        "limit": { "type": "integer" },
+        "removed": { "type": "integer" }
+      }
+    },
+    "SubsonicAccessStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "configured"
+      ],
+      "properties": {
+        "username": { "type": ["string", "null"] },
+        "configured": { "type": "boolean" },
+        "created_at": { "type": ["string", "null"] },
+        "last_used_at": { "type": ["string", "null"] },
+        "last_client": { "type": ["string", "null"] },
+        "password": { "type": ["string", "null"] }
+      }
+    },
+    "StationUpdateError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "message"
+      ],
+      "properties": {
+        "version": { "type": "string" },
+        "message": { "type": "string" }
+      }
+    },
+    "StationUpdatesStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "current",
+        "available",
+        "can_apply",
+        "enabled",
+        "checking"
+      ],
+      "properties": {
+        "current": { "type": "string" },
+        "latest": { "type": ["string", "null"] },
+        "notes_url": { "type": ["string", "null"] },
+        "available": { "type": "boolean" },
+        "can_apply": { "type": "boolean" },
+        "reason": { "type": ["string", "null"] },
+        "error": {
+          "anyOf": [
+            { "$ref": "#/$defs/StationUpdateError" },
+            { "type": "null" }
+          ]
+        },
+        "guide": { "type": ["string", "null"] },
+        "enabled": { "type": "boolean" },
+        "check_failed": { "type": "boolean" },
+        "checking": { "type": "boolean" }
+      }
+    },
+    "StationComponentInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "description",
+        "installed",
+        "enabled",
+        "required"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "version": { "type": ["string", "null"] },
+        "installed": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "required": { "type": "boolean" },
+        "web_path": { "type": ["string", "null"] },
+        "api_prefix": { "type": ["string", "null"] },
+        "has_data": { "type": "boolean" },
+        "used_by_account": { "type": "boolean" },
+        "can_manage": { "type": "boolean" },
+        "release_asset_name": { "type": ["string", "null"] }
+      }
+    },
+    "StationComponentsStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "components"
+      ],
+      "properties": {
+        "version": { "type": "string" },
+        "components": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/StationComponentInfo" }
+        },
+        "links": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "classic": { "type": ["string", "null"] },
+            "main": { "type": ["string", "null"] }
+          }
+        }
+      }
+    },
+    "StationPairingSession": {
+      "type": "object",
+      "required": [
+        "session_id",
+        "status",
+        "code",
+        "expires_at"
+      ],
+      "properties": {
+        "session_id": { "type": "string" },
+        "status": { "type": "string" },
+        "code": { "type": "string" },
+        "device_name": { "type": ["string", "null"] },
+        "device_type": { "type": ["string", "null"] },
+        "requested_scopes": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "granted_scopes": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "auto_confirm": { "type": "boolean" },
+        "display_active": { "type": "boolean" },
+        "expires_at": { "type": "string" },
+        "auth_token_id": { "type": ["string", "null"] },
+        "connect": {
+          "type": "object",
+          "properties": {
+            "suggested_base_url": { "type": ["string", "null"] },
+            "qr_text": { "type": ["string", "null"] },
+            "player_url": { "type": ["string", "null"] }
+          }
+        }
+      }
+    },
+    "StationPairingSessionsResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sessions"
+      ],
+      "properties": {
+        "sessions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/StationPairingSession" }
+        }
+      }
+    },
+    "TvAuthLookupResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "device_name",
+        "status",
+        "expires_at"
+      ],
+      "properties": {
+        "code": { "type": "string" },
+        "device_name": { "type": "string" },
+        "status": { "type": "string" },
+        "expires_at": { "type": "string" }
+      }
+    },
+    "TvAuthDecisionResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": { "type": "string" },
+        "device_name": { "type": ["string", "null"] }
+      }
+    },
+    "StationUsersResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "users",
+        "requires_login"
+      ],
+      "properties": {
+        "users": {
+          "type": "array",
+          "items": { "$ref": "session.schema.json#/$defs/StationUserSummary" }
+        },
+        "requires_login": { "type": "boolean" }
+      }
+    },
+    "StationUserMutationResponse": {
+      "type": "object",
+      "required": [
+        "user"
+      ],
+      "properties": {
+        "user": { "$ref": "session.schema.json#/$defs/StationUserSummary" },
+        "requires_login": { "type": "boolean" },
+        "status": { "type": "string" }
+      }
+    },
+    "StationInviteSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "role",
+        "created_at",
+        "expires_at",
+        "used",
+        "revoked"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "display_name": { "type": ["string", "null"] },
+        "role": { "type": "string" },
+        "created_at": { "type": "string" },
+        "expires_at": { "type": "string" },
+        "used": { "type": "boolean" },
+        "revoked": { "type": "boolean" }
+      }
+    },
+    "StationInvitesResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "invites"
+      ],
+      "properties": {
+        "invites": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/StationInviteSummary" }
+        }
+      }
+    },
+    "StationInviteCreateResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "invite",
+        "token",
+        "url"
+      ],
+      "properties": {
+        "invite": { "$ref": "#/$defs/StationInviteSummary" },
+        "token": { "type": "string" },
+        "url": { "type": "string" }
+      }
+    },
+    "StationInvitePreviewResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valid"
+      ],
+      "properties": {
+        "valid": { "type": "boolean" }
+      }
+    }
+  }
+}

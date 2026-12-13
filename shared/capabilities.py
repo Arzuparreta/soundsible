@@ -15,6 +15,7 @@ from typing import Iterable
 from shared import components
 from shared.identity.hardening import (
     DOWNLOADER_CONFIG_SCOPES,
+    SCOPE_ADMIN_INSTANCE,
     SCOPE_DOWNLOAD_ADD,
     SCOPE_LIBRARY_READ,
     SCOPE_LIBRARY_WRITE,
@@ -31,6 +32,9 @@ REQUIRED_SCOPE = {
     "playlist_reordering": SCOPE_LIBRARY_WRITE,
     "playlist_artwork": SCOPE_LIBRARY_WRITE,
     "track_metadata_editing": SCOPE_LIBRARY_WRITE,
+    "account_admin": SCOPE_ADMIN_INSTANCE,
+    "library_maintenance": SCOPE_LIBRARY_WRITE,
+    "library_migration": SCOPE_LIBRARY_WRITE,
 }
 
 

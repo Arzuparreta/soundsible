@@ -57,6 +57,102 @@ public struct LyricsReadLine: Codable, Equatable, Sendable {
     }
 }
 
+public enum RichSyncedGranularity: Codable, Equatable, Hashable, Sendable {
+    case syllable
+    case word
+    /// A value a newer engine sent that this build does not know.
+    case unknown(String)
+
+    public init(rawValue: String) {
+        switch rawValue {
+        case "syllable": self = .syllable
+        case "word": self = .word
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public var rawValue: String {
+        switch self {
+        case .syllable: "syllable"
+        case .word: "word"
+        case let .unknown(value): value
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+public struct RichSyncedSegment: Codable, Equatable, Sendable {
+    /// Segment start time in milliseconds.
+    public var t: Int?
+    /// Segment end time in milliseconds.
+    public var e: Int?
+    /// Segment text.
+    public var x: String
+
+    public init(t: Int? = nil, e: Int? = nil, x: String) {
+        self.t = t
+        self.e = e
+        self.x = x
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case t
+        case e
+        case x
+    }
+}
+
+public struct RichSyncedLine: Codable, Equatable, Sendable {
+    /// Line start time in milliseconds.
+    public var t: Int
+    /// Line end time in milliseconds.
+    public var e: Int?
+    /// Backing vocal line.
+    public var bg: Bool?
+    public var s: [RichSyncedSegment]
+
+    public init(t: Int, e: Int? = nil, bg: Bool? = nil, s: [RichSyncedSegment]) {
+        self.t = t
+        self.e = e
+        self.bg = bg
+        self.s = s
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case t
+        case e
+        case bg
+        case s
+    }
+}
+
+public struct RichSyncedLyrics: Codable, Equatable, Sendable {
+    public var granularity: RichSyncedGranularity?
+    /// Track duration in seconds reported by the rich lyrics provider.
+    public var dur: Int?
+    public var lines: [RichSyncedLine]
+
+    public init(granularity: RichSyncedGranularity? = nil, dur: Int? = nil, lines: [RichSyncedLine]) {
+        self.granularity = granularity
+        self.dur = dur
+        self.lines = lines
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case granularity
+        case dur
+        case lines
+    }
+}
+
 public struct LyricsReadResponse: Codable, Equatable, Sendable {
     public var status: LyricsReadStatus
     public var lines: [LyricsReadLine]
@@ -68,8 +164,12 @@ public struct LyricsReadResponse: Codable, Equatable, Sendable {
     public var timingSafe: Bool
     public var syncedDuration: Double?
     public var offsetMs: Int?
+    /// Phase 2 word or syllable timing enrichment is still in progress.
+    public var enriching: Bool?
+    /// Optional per-word or per-syllable karaoke timing.
+    public var richSynced: RichSyncedLyrics?
 
-    public init(status: LyricsReadStatus, lines: [LyricsReadLine], plain: String? = nil, instrumental: Bool, credit: String? = nil, timingEditable: Bool? = nil, timingSafe: Bool, syncedDuration: Double? = nil, offsetMs: Int? = nil) {
+    public init(status: LyricsReadStatus, lines: [LyricsReadLine], plain: String? = nil, instrumental: Bool, credit: String? = nil, timingEditable: Bool? = nil, timingSafe: Bool, syncedDuration: Double? = nil, offsetMs: Int? = nil, enriching: Bool? = nil, richSynced: RichSyncedLyrics? = nil) {
         self.status = status
         self.lines = lines
         self.plain = plain
@@ -79,6 +179,8 @@ public struct LyricsReadResponse: Codable, Equatable, Sendable {
         self.timingSafe = timingSafe
         self.syncedDuration = syncedDuration
         self.offsetMs = offsetMs
+        self.enriching = enriching
+        self.richSynced = richSynced
     }
 
     enum CodingKeys: String, CodingKey {
@@ -91,6 +193,8 @@ public struct LyricsReadResponse: Codable, Equatable, Sendable {
         case timingSafe = "timing_safe"
         case syncedDuration = "synced_duration"
         case offsetMs = "offset_ms"
+        case enriching
+        case richSynced = "rich_synced"
     }
 }
 

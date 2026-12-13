@@ -18,7 +18,7 @@ export interface PairedDevicesResponse {
 }
 
 /** A named feature. The engine lists those its enabled products and configuration offer and the account's scopes allow; a client shows a control only for a capability that is listed and that it implements. Clients ignore names they do not know. */
-export type Capability = "remote" | "paired_device_management" | "downloads" | "download_queue" | "downloader_preferences" | "offline" | "search" | "youtube_search_pages" | "discover" | "discovery_pages" | "discovery_settings" | "listening_events" | "radio" | "autoplay" | "autoplay_settings" | "dj" | "podcasts" | "podcast_directory" | "podcast_country_settings" | "live" | "lyrics" | "lyrics_read" | "classic" | "playlist_editing" | "playlist_duplication" | "playlist_reordering" | "playlist_artwork" | "track_metadata_editing";
+export type Capability = "remote" | "paired_device_management" | "downloads" | "download_queue" | "downloader_preferences" | "offline" | "search" | "youtube_search_pages" | "discover" | "discovery_pages" | "discovery_settings" | "listening_events" | "radio" | "autoplay" | "autoplay_settings" | "dj" | "podcasts" | "podcast_directory" | "podcast_country_settings" | "live" | "lyrics" | "lyrics_read" | "classic" | "playlist_editing" | "playlist_duplication" | "playlist_reordering" | "playlist_artwork" | "track_metadata_editing" | "scrobbling" | "account_admin" | "playback_settings" | "library_maintenance" | "subsonic_access" | "library_migration";
 
 /** ok: the engine serves the client's major. update_app: the client's major is older than every major served. update_engine: the client's major is newer than the engine's current one. */
 export type ContractVerdict = "ok" | "update_app" | "update_engine";
@@ -107,4 +107,33 @@ export interface PodcastCountrySettingsResponse {
 export interface MediaKeyResponse {
   /** This device's media key, shown once. Append it as ?key= to media paths (/api/v1/media/...) when the player cannot send the device's credential. It reads only audio and artwork, and stops working when the device's credential is revoked or a new key is minted. */
   key: string;
+}
+
+export interface StationUserSummary {
+  id: string;
+  username: string;
+  display_name: string;
+  avatar_color?: string | null;
+  role: string;
+  has_password: boolean;
+  created_at?: string | null;
+  disabled?: boolean;
+}
+
+export interface SessionAuthResponse {
+  /** Revocable Bearer token for this signed-in device session. */
+  token: string;
+  token_id: string;
+  user: StationUserSummary;
+  requires_login: boolean;
+}
+
+export interface SessionLogoutResponse {
+  status: string;
+}
+
+export interface PlaybackSettingsResponse {
+  autoplay_enabled: boolean;
+  volume_leveling: boolean;
+  dj_mixing: boolean;
 }

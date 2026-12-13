@@ -32,7 +32,7 @@ from typing import Any, Callable, Optional
 
 from shared import commands, components, pages, refs
 from shared.collection.items import recording_collection_keys
-from shared.collection.refs import item_id_from_ref, item_ref
+from shared.collection.refs import item_id_from_ref, item_ref, storage_id_from_ref
 from shared.commands import CommandError, result
 from shared.media.media_paths import catalog_recording_ref, catalog_track_ref, catalog_track_source
 from shared.music_identity import recording_ids
@@ -380,12 +380,63 @@ def _download_album(ref: Ref, args: commands.Args) -> dict:
 # --- Playback preferences --------------------------------------------------------------
 
 
-def _set_autoplay_default(ref: Ref, args: commands.Args) -> dict:
-    from shared.main.listening.discovery_intelligence import save_discovery_settings
+def _set_playback_flag(key: str, message: str) -> commands.Handler:
+    def handler(ref: Ref, args: commands.Args) -> dict:
+        from shared.main.listening.discovery_intelligence import save_discovery_settings
 
-    if ref.id != "playback":
-        raise CommandError("Use station:playback to save the Autoplay default", 422, "command_not_applicable")
-    save_discovery_settings({"autoplay_enabled": args["enabled"]})
+        if ref.id != "playback":
+            raise CommandError(message, 422, "command_not_applicable")
+        save_discovery_settings({key: args["enabled"]})
+        return result("done")
+    return handler
+
+
+def _remove_download(ref: Ref, _args: commands.Args) -> dict:
+    from shared.collection.library_lifecycle import LibraryPersistenceError
+    from shared.collection.user_cores import get_library
+    from shared.presence.realtime import emit_to_user
+
+    ident = _collection_id(ref)
+    try:
+        retired = get_library().remove_collection_item(ident, keep_saved=True)
+    except ValueError as exc:
+        raise CommandError(str(exc), 409, "command_not_applicable") from exc
+    except LibraryPersistenceError as exc:
+        raise CommandError(str(exc) or "Could not update library", 409, "library_conflict") from exc
+    if retired is None:
+        raise CommandError("Unknown song", 404, "unknown_ref")
+    if not retired:
+        return result("unchanged")
+    emit_to_user("library_updated")
+    return result("done")
+
+
+def _delete_from_library(ref: Ref, _args: commands.Args) -> dict:
+    from shared.collection.library_lifecycle import LibraryPersistenceError
+    from shared.collection.user_cores import get_library, get_track_by_id
+    from shared.presence.realtime import emit_to_user
+
+    lib = get_library()
+    if ref.kind == "file":
+        track_id = storage_id_from_ref("file", ref.id)
+        track = get_track_by_id(lib, track_id) if track_id else None
+        if track is None:
+            raise CommandError("Track not found", 404, "unknown_ref")
+        if not lib.delete_track(track):
+            raise CommandError(getattr(lib, "last_save_error", None) or "Could not delete track", 409, "library_conflict")
+        emit_to_user("library_updated")
+        return result("done")
+
+    ident = _collection_id(ref)
+    try:
+        retired = lib.remove_collection_item(ident, keep_saved=False)
+    except ValueError as exc:
+        raise CommandError(str(exc), 409, "command_not_applicable") from exc
+    except LibraryPersistenceError as exc:
+        raise CommandError(str(exc) or "Could not update library", 409, "library_conflict") from exc
+    if retired is None:
+        raise CommandError("Unknown song", 404, "unknown_ref")
+    emit_to_user("library_updated")
     return result("done")
 
 
@@ -557,7 +608,12 @@ def register(plan: PlanBuilder) -> None:
     commands.register("confirm_catalog_download", "catalog_track", _confirm_catalog_download)
     commands.register("download", "catalog_album", _download_album)
     commands.register("download", "episode", _download_episode)
-    commands.register("set_autoplay_default", "station", _set_autoplay_default)
+    commands.register("set_autoplay_default", "station", _set_playback_flag("autoplay_enabled", "Use station:playback to save the Autoplay default"))
+    commands.register("set_volume_leveling", "station", _set_playback_flag("volume_leveling", "Use station:playback to save Volume leveling"))
+    commands.register("set_dj_mixing", "station", _set_playback_flag("dj_mixing", "Use station:playback to save DJ mixing"))
+    commands.register("remove_download", "item", _remove_download)
+    for kind in ("item", "file"):
+        commands.register("delete_from_library", kind, _delete_from_library)
     commands.register("set_discovery_learning", "station", _set_discovery_learning)
     commands.register("reset_discovery_profile", "station", _reset_discovery_profile)
     commands.register("set_podcast_country", "station", _set_podcast_country)

@@ -202,3 +202,67 @@ internal data class MediaKeyResponse(
         )
     }
 }
+
+internal data class StationUserSummary(
+    val id: String,
+    val username: String,
+    val displayName: String,
+    val avatarColor: String?,
+    val role: String,
+    val hasPassword: Boolean,
+    val createdAt: String?,
+    val disabled: Boolean?,
+) {
+    companion object {
+        fun decode(json: JSONObject): StationUserSummary = StationUserSummary(
+            id = json.get("id") as String,
+            username = json.get("username") as String,
+            displayName = json.get("display_name") as String,
+            avatarColor = json.optional("avatar_color")?.let { value -> value as String },
+            role = json.get("role") as String,
+            hasPassword = json.get("has_password") as Boolean,
+            createdAt = json.optional("created_at")?.let { value -> value as String },
+            disabled = json.optional("disabled")?.let { value -> value as Boolean },
+        )
+    }
+}
+
+internal data class SessionAuthResponse(
+    val token: String,
+    val tokenId: String,
+    val user: StationUserSummary,
+    val requiresLogin: Boolean,
+) {
+    companion object {
+        fun decode(json: JSONObject): SessionAuthResponse = SessionAuthResponse(
+            token = json.get("token") as String,
+            tokenId = json.get("token_id") as String,
+            user = StationUserSummary.decode(json.get("user") as JSONObject),
+            requiresLogin = json.get("requires_login") as Boolean,
+        )
+    }
+}
+
+internal data class SessionLogoutResponse(
+    val status: String,
+) {
+    companion object {
+        fun decode(json: JSONObject): SessionLogoutResponse = SessionLogoutResponse(
+            status = json.get("status") as String,
+        )
+    }
+}
+
+internal data class PlaybackSettingsResponse(
+    val autoplayEnabled: Boolean,
+    val volumeLeveling: Boolean,
+    val djMixing: Boolean,
+) {
+    companion object {
+        fun decode(json: JSONObject): PlaybackSettingsResponse = PlaybackSettingsResponse(
+            autoplayEnabled = json.get("autoplay_enabled") as Boolean,
+            volumeLeveling = json.get("volume_leveling") as Boolean,
+            djMixing = json.get("dj_mixing") as Boolean,
+        )
+    }
+}
