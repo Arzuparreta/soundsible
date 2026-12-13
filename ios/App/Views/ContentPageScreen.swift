@@ -28,12 +28,22 @@ struct ContentPageScreen: View {
         let mode: SearchMode
     }
 
+    private struct DownloadContext: Equatable {
+        let pairing: UUID
+        let account: String?
+        let destination: Destination
+        let search: SearchLookup?
+        let category: MusicSearchCategory
+        let shelf: DiscoveryShelf?
+    }
+
     let destination: Destination
 
     @Environment(AppModel.self) private var model
     @Environment(PlayerModel.self) private var player
     @Environment(OfflineStore.self) private var offline
     @Environment(\.locale) private var locale
+    @State private var remotePlaybackSelection: PlayOnDeviceSelection?
     @State private var query = ""
     @State private var searchCategory = MusicSearchCategory.all
     @State private var searchesYouTube = false
@@ -49,6 +59,7 @@ struct ContentPageScreen: View {
     @State private var requestID = UUID()
     @State private var collectionControls = CollectionControls()
     @State private var pendingCommands: Set<Ref> = []
+    @State private var downloads = CatalogDownloadState()
     @State private var discovery = DiscoveryPageState()
     @State private var expandedShelf: DiscoveryShelf?
     @State private var refreshTicket: UUID?
@@ -64,13 +75,27 @@ struct ContentPageScreen: View {
             }
         }
         .collectionPresentation(collectionControls)
-        .alert("Could not complete the action", isPresented: Binding(
-            get: { actionFailure != nil },
-            set: { if !$0 { actionFailure = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(actionFailure ?? "")
+        .playOnDevicePicker(remotePlaybackBinding(for: nil))
+        .modifier(downloadPresentation(for: nil))
+        .onChange(of: downloadContext) { _, _ in
+            remotePlaybackSelection = nil
+            downloads.clear()
+        }
+        .modifier(ContentActionFailure(message: $actionFailure))
+    }
+
+    private struct ContentActionFailure: ViewModifier {
+        @Binding var message: String?
+
+        func body(content: Content) -> some View {
+            content.alert("Could not complete the action", isPresented: Binding(
+                get: { message != nil },
+                set: { if !$0 { message = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(message ?? "")
+            }
         }
     }
 
@@ -406,6 +431,9 @@ struct ContentPageScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) { feedbackUndo }
         .collectionPresentation(collectionControls)
+        .playOnDevicePicker(remotePlaybackBinding(for: shelf))
+        .modifier(downloadPresentation(for: shelf))
+        .modifier(ContentActionFailure(message: $actionFailure))
     }
 
     private func preview(of page: Page) -> Page {
@@ -496,6 +524,7 @@ struct ContentPageScreen: View {
             .buttonStyle(.plain)
             .contextMenu {
                 PlaybackRequestActions(item: item, actions: value.actions)
+                PlayOnDeviceAction(item: item, selection: $remotePlaybackSelection)
                 if model.capabilities.contains(.radio), value.actions.contains(.startRadio), item.radioRef != nil {
                     Button("Start Radio", systemImage: "dot.radiowaves.left.and.right") {
                         Task {
@@ -669,7 +698,12 @@ struct ContentPageScreen: View {
             }
         }
         if model.capabilities.contains(.downloads), actions.contains(.download) {
-            commandButton(String(localized: "Download to station"), symbol: "arrow.down.circle", verb: .download, ref: ref)
+            Button {
+                download(ref, title: title)
+            } label: {
+                Label("Download to station", systemImage: "arrow.down.circle")
+            }
+            .disabled(downloads.isPending(ref))
         }
     }
 
@@ -681,16 +715,9 @@ struct ContentPageScreen: View {
                 guard pendingCommands.insert(ref).inserted else { return }
                 defer { pendingCommands.remove(ref) }
                 do {
-                    if verb == .subscribe || verb == .unsubscribe {
-                        let result = try await model.changePodcastSubscription(verb, ref: ref)
-                        if destination != .podcasts, result.status == .done || result.status == .unchanged {
-                            await load()
-                        }
-                    } else {
-                        let result = try await model.client.sendCommand(verb, CommandRequest(ref: ref))
-                        if result.status == .needsReview {
-                            actionFailure = "The station needs you to choose a recording."
-                        }
+                    let result = try await model.changePodcastSubscription(verb, ref: ref)
+                    if destination != .podcasts, result.status == .done || result.status == .unchanged {
+                        await load()
                     }
                 } catch is CancellationError {
                     return
@@ -702,6 +729,50 @@ struct ContentPageScreen: View {
             Label(title, systemImage: symbol)
         }
         .disabled(pendingCommands.contains(ref))
+    }
+
+    private var downloadContext: DownloadContext {
+        let account: String? = if case let .compatible(session) = model.stationSession {
+            session.account?.id
+        } else {
+            nil
+        }
+        return DownloadContext(pairing: model.pairingGeneration, account: account,
+                               destination: destination, search: searchLookup, category: searchCategory, shelf: expandedShelf)
+    }
+
+    private func remotePlaybackBinding(for shelf: DiscoveryShelf?) -> Binding<PlayOnDeviceSelection?> {
+        Binding(
+            get: { expandedShelf == shelf ? remotePlaybackSelection : nil },
+            set: { if expandedShelf == shelf { remotePlaybackSelection = $0 } }
+        )
+    }
+
+    private func downloadPresentation(for shelf: DiscoveryShelf?) -> CatalogDownloadPresentation {
+        let context = downloadContext
+        let isCurrent = { downloadContext == context && context.shelf == shelf }
+        return CatalogDownloadPresentation(
+            review: Binding(
+                get: { isCurrent() ? downloads.review : nil },
+                set: { if isCurrent(), $0 == nil { downloads.review = nil } }
+            ),
+            select: { review, candidate in
+                guard isCurrent(), downloads.review?.id == review.id else { return }
+                downloads.review = nil
+                download(review.ref, title: review.title, selection: candidate.selection)
+            },
+            disappear: { if isCurrent() { downloads.clear() } }
+        )
+    }
+
+    private func download(_ ref: Ref, title: String, selection: String? = nil) {
+        guard case let .paired(station) = model.phase else { return }
+        let context = downloadContext
+        downloads.request(ref, title: title, selection: selection, client: model.client, station: station) {
+            downloadContext == context && model.phase == .paired(station)
+        } onError: {
+            actionFailure = $0
+        }
     }
 
     private func load(debounced: Bool = false, refresh: Bool = false) async {

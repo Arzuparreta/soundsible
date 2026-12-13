@@ -7,6 +7,8 @@ struct PlaybackQueueView: View {
     @Environment(OfflineStore.self) private var offline
     @Environment(\.dismiss) private var dismiss
 
+    @State private var remotePlaybackSelection: PlayOnDeviceSelection?
+
     var body: some View {
         let upcoming = Dictionary(grouping: player.queue.upcoming, by: \.section)
         let sections = queueSections(
@@ -62,6 +64,7 @@ struct PlaybackQueueView: View {
             }
         }
         .presentationDragIndicator(.visible)
+        .playOnDevicePicker($remotePlaybackSelection)
     }
 
     private func contextSection(_ entries: [QueueOccurrence]) -> some View {
@@ -163,6 +166,7 @@ struct PlaybackQueueView: View {
                 .buttonStyle(.plain)
                 Menu {
                     TrackShareAction(item: item)
+                    PlayOnDeviceAction(item: item, selection: $remotePlaybackSelection)
                     if index > 0 {
                         Button(StationMessages.shell("musicList.moveUp"), systemImage: "arrow.up") {
                             player.swapUpcoming(occurrence.id, entries[index - 1].id)

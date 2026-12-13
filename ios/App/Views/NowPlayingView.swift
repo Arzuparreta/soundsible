@@ -39,6 +39,7 @@ struct NowPlayingView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage(AppearanceStorage.accentSource) private var accentSource = AccentSource.builtInDefault
 
+    @State private var remotePlaybackSelection: PlayOnDeviceSelection?
     @State private var scrubbing: Double?
     @State private var showsQueue = false
     @State private var showsLyrics = false
@@ -68,6 +69,7 @@ struct NowPlayingView: View {
         }
         .presentationDragIndicator(.visible)
         .collectionPresentation(collectionControls)
+        .playOnDevicePicker($remotePlaybackSelection)
         .sheet(isPresented: $showsQueue) {
             PlaybackQueueView()
         }
@@ -266,6 +268,7 @@ struct NowPlayingView: View {
                 || actions.contains(where: { $0 == .save || $0 == .unsave || $0 == .addToPlaylist })
             Menu {
                 TrackShareAction(item: item)
+                PlayOnDeviceAction(item: item, selection: $remotePlaybackSelection)
                 if hasCollectionMenu, let ref {
                     CollectionActionButtons(
                         ref: ref, title: item.title, actions: [], controls: collectionControls,

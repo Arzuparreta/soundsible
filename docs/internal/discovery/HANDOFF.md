@@ -100,6 +100,7 @@ ID prefixes:
 
 | ID | Phase | Item | Key Files | Status |
 | --- | --- | --- | --- | --- |
+| **I42** | Platform | Choose an ambiguous catalog download from iOS song menus. | `shared/main/catalog/acquisition.py`, `shared/main/catalog/download_review.py`, `ios/App/Views/CatalogDownloadSheet.swift` | Implemented through the Commands channel. See [iOS acceptance](../platform/HANDOFF.md#ios-offline-device-playback-and-catalog-download-acceptance). |
 | **I13** | Platform | Bring music Discover, Release Radar, Home New Releases and feedback to SwiftUI. | `shared/main/pages/`, `shared/main/listening/discovery_feedback.py`, `ios/App/Views/` | [iOS discovery acceptance](../platform/HANDOFF.md#ios-discovery-acceptance) records the affected flow and device checks. |
 | **I28** | Platform | Set recommendation learning and reset the account profile from iOS Settings. | `shared/main/listening/discovery_intelligence.py`, `ios/App/Views/RecommendationSettingsSection.swift` | Implemented through a versioned settings read and Commands. See [iOS acceptance](../platform/HANDOFF.md#ios-library-and-settings-acceptance). |
 | **I37** | Platform | Search YouTube in iOS and look up a shared video URL. | `shared/acquisition/youtube_lookup.py`, `shared/main/pages/search.py`, `ios/App/Views/ContentPageScreen.swift` | Implemented over the Search Page. See [iOS acceptance](../platform/HANDOFF.md#ios-search-sharing-and-pairing-acceptance). |
@@ -169,6 +170,7 @@ Record user product and architecture choices here so future sessions never relit
 
 | Date | Topic | Decision |
 | --- | --- | --- |
+| 2026-12-13 | Native catalog download selection | Reuse the acquisition service that proposes versions on web. A versioned command confirms the candidate issued for the account and catalog Ref. |
 | 2026-12-11 | iOS discovery | Project the same Discover and Home release services as versioned Pages. Keep a recommendation's feedback targets independent of the Refs used for playback and navigation. Commands and the existing feedback routes apply the same changes to the account's profile. |
 | 2026-12-12 | iOS recommendation settings | Web and iOS use the same learning preference and profile reset for the signed-in account. The station invalidates its caches, and iOS refreshes Discover and New Releases after a confirmed write. |
 | 2026-12-12 | Discover artwork | The rail or grid supplies the card width. The artwork takes that width and the text determines the remaining height, on both web and iOS. |
@@ -217,6 +219,7 @@ Record user product and architecture choices here so future sessions never relit
 
 | Date | Commit / PR | Summary |
 | --- | --- | --- |
+| 2026-12-13 | `feat/ios-offline-device-version-parity` | Implemented I42. The iOS version picker renders the station's candidates and confirms the selected upload through catalog acquisition. |
 | 2026-12-13 | `feat/ios-youtube-share-paired-devices` | Implemented I37. The Search Page projects the existing YouTube text and exact lookup results for playback, downloads and sharing on iOS. |
 | 2026-12-05 | `feat/similar-continuation` | The Autoplay selector shows and changes the normal session policy. Switching policy cancels old suggestions and preserves explicit queue occurrences. The planner still distinguishes a following tail from a fixed seed. |
 | 2026-12-05 | `refactor/music-candidate-identity` | Implemented U10. Discover shares Deezer's track adapter and uses recording evidence for ownership. Feedback and generated listening respect recording IDs through selection and playback resolution. Retired shared artist edges inferred from private tags and kept their raw mixes. |

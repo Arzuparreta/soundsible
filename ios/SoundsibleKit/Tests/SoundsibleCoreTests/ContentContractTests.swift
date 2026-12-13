@@ -234,6 +234,49 @@ final class ContentContractTests: XCTestCase {
         XCTAssertNil(page.cursor)
     }
 
+    func testCatalogDownloadDecodesChoicesAndConfirmsTheExactSelection() async throws {
+        let review = """
+        {"verb":"download","ref":"catalog_track:recording","status":"needs_review","download_candidates":[
+          {"video_id":"dQw4w9WgXcQ","title":"Studio","channel":"Artist","selection":"studio-selection"},
+          {"video_id":"abcdefghijk","title":"Live","channel":"Festival","selection":"live-selection"}
+        ]}
+        """
+        let queued = #"{"verb":"confirm_catalog_download","ref":"catalog_track:recording","status":"queued"}"#
+        let transport = StubTransport([review, queued].map { .init(status: 200, body: Data($0.utf8)) })
+        let client = client(transport)
+        let ref = "catalog_track:recording"
+
+        let result = try await client.sendCommand(.download, CommandRequest(ref: ref))
+        XCTAssertEqual(result.status, .needsReview)
+        let choices = try XCTUnwrap(result.downloadCandidates)
+        XCTAssertEqual(choices.map(\.title), ["Studio", "Live"])
+        XCTAssertEqual(choices.map(\.channel), ["Artist", "Festival"])
+
+        let choice = try XCTUnwrap(choices.last)
+        let confirmed = try await client.sendCommand(
+            .confirmCatalogDownload, CommandRequest(ref: ref, downloadSelection: choice.selection)
+        )
+        XCTAssertEqual(confirmed.status, .queued)
+        XCTAssertEqual(transport.requests.map { $0.url?.path }, [
+            "/api/v1/commands/download", "/api/v1/commands/confirm_catalog_download",
+        ])
+        let first = try XCTUnwrap(transport.requests.first?.httpBody)
+        XCTAssertNil(try JSONDecoder().decode(CommandRequest.self, from: first).downloadSelection)
+        let second = try XCTUnwrap(transport.requests.last?.httpBody)
+        let request = try JSONDecoder().decode(CommandRequest.self, from: second)
+        XCTAssertEqual(request.ref, ref)
+        XCTAssertEqual(request.downloadSelection, "live-selection")
+    }
+
+    func testLegacyCatalogDownloadReviewHasNoConfirmableSelection() async throws {
+        let transport = StubTransport(json: #"{"verb":"download","ref":"catalog_track:recording","status":"needs_review"}"#)
+        let result = try await client(transport).sendCommand(.download, CommandRequest(ref: "catalog_track:recording"))
+
+        XCTAssertEqual(result.status, .needsReview)
+        XCTAssertNil(result.downloadCandidates)
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
     func testPodcastCommandNamesTheShowAndKeepsTheIdempotencyKey() async throws {
         let transport = StubTransport(json: #"{"verb":"subscribe","ref":"show:feed","status":"done"}"#)
         let key = UUID()

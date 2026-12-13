@@ -6,6 +6,7 @@
 | save, unsave | artist, album, catalog_artist, catalog_album | `saved_entities` (the bookmarks) |
 | favourite, unfavourite | item, catalog_track | `saved_songs` |
 | download | item, catalog_track | `download_pump.enqueue`, `catalog_acquisition.save_recording` |
+| confirm_catalog_download | catalog_track | `catalog_acquisition.save_recording`, with a reviewed selection |
 | download | catalog_album | `catalog_acquisition.download_album` |
 | download | episode | `download_pump.enqueue`, described from its feed |
 | subscribe, unsubscribe | show | `podcast_subscriptions` |
@@ -141,8 +142,6 @@ def _download_song(ref: Ref, args: commands.Args) -> dict:
             raise CommandError(rejected[0]["reason"] if rejected else "Not queued", 422, "download_rejected")
         return result("queued")
 
-    from shared.main.catalog import acquisition as catalog_acquisition
-
     source = _song_source(ref)
     request = {"title": source["title"], "artist": source["artist"], "duration": source["duration"]}
     if "video_id" in source:
@@ -152,11 +151,32 @@ def _download_song(ref: Ref, args: commands.Args) -> dict:
         request["external_ids"] = source["evidence"]
         if source.get("ambiguous"):
             request["recording_ambiguous"] = True
+    return _save_catalog_recording(ref, request)
+
+
+def _confirm_catalog_download(ref: Ref, args: commands.Args) -> dict:
+    from shared.main.catalog.download_review import selected_video
+
+    source = _song_source(ref)
+    video_id = selected_video(ref, args.get("download_selection"))
+    if video_id is None or "video_id" in source:
+        raise CommandError("This version choice has expired or is no longer available. Try downloading the song again.",
+                           409, "stale_download_selection")
+    return _save_catalog_recording(ref, {
+        "title": source["title"], "artist": source["artist"], "duration": source["duration"],
+        "external_ids": source["evidence"], "confirm_video_id": video_id,
+    })
+
+
+def _save_catalog_recording(ref: Ref, request: dict) -> dict:
+    from shared.main.catalog import acquisition as catalog_acquisition
+    from shared.main.catalog.download_review import review_candidates
+
     answer, status = catalog_acquisition.save_recording(request)
     if answer.get("status") == "queued":
         return result("queued")
     if answer.get("status") == "needs_review":
-        return result("needs_review")
+        return result("needs_review", download_candidates=review_candidates(ref, answer["candidates"]))
     if status == 404:
         raise CommandError("No audio was found for this song", 404, "recording_not_found")
     raise CommandError(answer.get("error") or answer.get("reason") or "The download was not queued",
@@ -534,6 +554,7 @@ def register(plan: PlanBuilder) -> None:
     for kind in ("artist", "album", "catalog_artist", "catalog_album"):
         commands.register("save", kind, _set_bookmark(True))
         commands.register("unsave", kind, _set_bookmark(False))
+    commands.register("confirm_catalog_download", "catalog_track", _confirm_catalog_download)
     commands.register("download", "catalog_album", _download_album)
     commands.register("download", "episode", _download_episode)
     commands.register("set_autoplay_default", "station", _set_autoplay_default)

@@ -6,6 +6,8 @@ public struct OfflineTrack: Codable, Equatable, Sendable {
     public let itemID: String?
     public let filename: String
     public let byteSize: Int64
+    public let title: String?
+    public let artist: String?
     public var lastPlayedAt: Date?
     public let downloadedAt: Date
     /// Collections that asked for this track. A track survives until the last
@@ -20,7 +22,9 @@ public struct OfflineTrack: Codable, Equatable, Sendable {
         byteSize: Int64,
         downloadedAt: Date,
         lastPlayedAt: Date? = nil,
-        pinnedBy: Set<String> = []
+        pinnedBy: Set<String> = [],
+        title: String? = nil,
+        artist: String? = nil
     ) {
         self.trackID = trackID
         self.itemID = itemID
@@ -29,6 +33,8 @@ public struct OfflineTrack: Codable, Equatable, Sendable {
         self.downloadedAt = downloadedAt
         self.lastPlayedAt = lastPlayedAt
         self.pinnedBy = pinnedBy
+        self.title = title
+        self.artist = artist
     }
 }
 
@@ -43,7 +49,7 @@ public struct OfflineLibrary: Equatable, Sendable {
     public var byteBudget: Int64?
 
     public init(tracks: [OfflineTrack] = [], byteBudget: Int64? = nil) {
-        self.tracks = Dictionary(uniqueKeysWithValues: tracks.map { ($0.trackID, $0) })
+        self.tracks = Dictionary(tracks.map { ($0.trackID, $0) }, uniquingKeysWith: { first, _ in first })
         self.byteBudget = byteBudget
     }
 
@@ -101,7 +107,9 @@ public struct OfflineLibrary: Equatable, Sendable {
         filename: String,
         byteSize: Int64,
         collectionID: String,
-        now: Date = Date()
+        now: Date = Date(),
+        title: String? = nil,
+        artist: String? = nil
     ) {
         if var held = tracks[trackID] {
             held.pinnedBy.insert(collectionID)
@@ -114,7 +122,9 @@ public struct OfflineLibrary: Equatable, Sendable {
             filename: filename,
             byteSize: byteSize,
             downloadedAt: now,
-            pinnedBy: [collectionID]
+            pinnedBy: [collectionID],
+            title: title,
+            artist: artist
         )
     }
 
@@ -147,6 +157,10 @@ public struct OfflineLibrary: Equatable, Sendable {
             }
         }
         return orphaned
+    }
+
+    public mutating func forget(_ trackID: String) {
+        tracks.removeValue(forKey: trackID)
     }
 
     public mutating func markPlayed(_ trackID: String, at date: Date = Date()) {

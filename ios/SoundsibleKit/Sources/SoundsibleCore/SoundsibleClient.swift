@@ -430,7 +430,9 @@ public actor SoundsibleClient {
         contentType: String = "application/json",
         idempotencyKey: UUID? = nil,
         using station: ServerConnection? = nil,
-        acceptsNotModified: Bool = false
+        acceptsNotModified: Bool = false,
+        acceptsCommandFailure: Bool = false,
+        timeout: TimeInterval? = nil
     ) async throws -> (Data, HTTPURLResponse) {
         guard let connection = station ?? tokenStore.load() else {
             throw SoundsibleError.notConfigured
@@ -440,6 +442,7 @@ public actor SoundsibleClient {
         }
         var request = URLRequest(url: url)
         request.httpMethod = method
+        if let timeout { request.timeoutInterval = timeout }
         request.httpBody = body
         if body != nil {
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
@@ -452,6 +455,7 @@ public actor SoundsibleClient {
 
         let (data, response) = try await transport.send(request)
         if acceptsNotModified, response.statusCode == 304 { return (data, response) }
+        if acceptsCommandFailure, [400, 404, 409, 503, 504].contains(response.statusCode) { return (data, response) }
         try Self.throwIfFailed(data: data, response: response, decoder: decoder)
         return (data, response)
     }
@@ -539,5 +543,35 @@ extension SoundsibleClient {
         guard result.status == "success", result.ref == ref else {
             throw SoundsibleError.decoding("The station did not confirm the file change.")
         }
+    }
+}
+
+extension SoundsibleClient {
+    public func playbackDevices(using station: ServerConnection) async throws -> [PlaybackDevice] {
+        try Task.checkCancellation()
+        guard connection == station else { throw CancellationError() }
+        let (data, _) = try await perform("GET", "/api/devices", body: nil, using: station)
+        return try decode(PlaybackDeviceList.self, from: data).devices
+    }
+
+    public func playOnDevice(
+        _ deviceID: String, track: RemotePlaybackTrack, using station: ServerConnection
+    ) async throws -> RemotePlaybackAnswer {
+        try Task.checkCancellation()
+        guard connection == station else { throw CancellationError() }
+        guard !deviceID.isEmpty,
+              let segment = deviceID.addingPercentEncoding(withAllowedCharacters: .soundsibleRefSegment) else {
+            throw SoundsibleError.transport("Could not encode the playback device ID.")
+        }
+        let body = try encoder.encode(RemotePlayRequest(track: track))
+        let (data, response) = try await perform(
+            "POST", "/api/devices/\(segment)/commands", body: body, using: station,
+            acceptsCommandFailure: true, timeout: 10
+        )
+        let answer = try decode(RemotePlaybackAnswer.self, from: data)
+        guard (200..<300).contains(response.statusCode) == (answer.status == .applied) else {
+            throw SoundsibleError.decoding("Playback command status did not match its HTTP response.")
+        }
+        return answer
     }
 }
