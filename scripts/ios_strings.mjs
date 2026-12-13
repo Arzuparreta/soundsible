@@ -108,6 +108,7 @@ const catalogues = {
     directory: '../ui_web/src/main/i18n/',
     keys: [
       'album.moreBy',
+      'search.chooseVersion',
       'settings.resetLearningDone',
       'artist.albums',
       'artist.latestRelease',

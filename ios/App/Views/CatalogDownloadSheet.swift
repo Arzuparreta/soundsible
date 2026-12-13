@@ -35,7 +35,7 @@ struct CatalogDownloadSheet: View {
                     Text(review.title)
                 }
             }
-            .navigationTitle("Choose a version")
+            .navigationTitle(StationMessages.main("search.chooseVersion"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
