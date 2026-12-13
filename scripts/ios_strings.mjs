@@ -5,6 +5,14 @@ import { readFile, writeFile } from 'node:fs/promises';
 const catalogues = {
   shell: {
     directory: '../ui_web/src/lib/i18n/shell/',
+    namespaces: [
+      'brand', 'nav', 'common', 'omnibar', 'nowPlaying', 'autoMode', 'modeChange', 'autoplay',
+      'library', 'collection', 'search', 'searchHome', 'musicExplorer', 'musicList',
+      'settings', 'accessibility', 'podcasts', 'deviceSheet', 'pairDevice', 'resumeBanner',
+      'songRow', 'confirm', 'prompt', 'libraryView', 'format', 'toast', 'password',
+      'login', 'account', 'invite', 'users', 'scrobbling', 'social', 'updates',
+      'components', 'savedEntities',
+    ],
     keys: [
       'common.cancel',
       'common.close',
@@ -120,6 +128,15 @@ const catalogues = {
   },
   main: {
     directory: '../ui_web/src/main/i18n/',
+    namespaces: [
+      'favourites', 'downloads', 'playlists', 'playlistDetail', 'migrate', 'artist', 'album',
+      'placeholder', 'trackActions', 'artistActions', 'albumActions', 'playlistActions',
+      'coverPicker', 'metadataEditor', 'playlistPicker', 'lyricsPanel', 'searchPanel',
+      'searchResultRow', 'trackList', 'subsonic', 'djErrand', 'tvApprove', 'savedEntities',
+      'searchHome', 'musicExplorer', 'nav', 'common', 'nowPlaying', 'autoMode', 'library',
+      'collectionControl', 'collection', 'search', 'settings', 'podcasts', 'podcastShow',
+      'songRow',
+    ],
     keys: [
       'album.moreBy',
       'search.chooseVersion',
@@ -283,17 +300,303 @@ const nativeStrings = {
     fr: 'Ces paroles peuvent être synchronisées avec une autre version du morceau.',
     zh: '此歌词的时间可能对应歌曲的其他版本。',
   },
+  'native.lyrics.enriching': {
+    en: 'Syncing word timing…',
+    es: 'Sincronizando tiempos por palabra…',
+    fr: 'Synchronisation mot à mot…',
+    zh: '正在同步逐字时间…',
+  },
+  'native.lyrics.refresh': {
+    en: 'Refresh lyrics',
+    es: 'Actualizar letra',
+    fr: 'Actualiser les paroles',
+    zh: '刷新歌词',
+  },
+  'native.camera.denied': {
+    en: 'Camera access was denied. Enable camera permission in iOS Settings to scan pairing codes.',
+    es: 'Se denegó el acceso a la cámara. Activa el permiso de cámara en Ajustes de iOS para escanear códigos.',
+    fr: 'L’accès à la caméra a été refusé. Activez l’autorisation dans Réglages iOS pour scanner les codes.',
+    zh: '相机权限已被拒绝。请在 iOS 设置中允许使用相机以扫描配对码。',
+  },
+  'native.camera.openSettings': {
+    en: 'Open iOS Settings',
+    es: 'Abrir Ajustes de iOS',
+    fr: 'Ouvrir les réglages iOS',
+    zh: '打开 iOS 设置',
+  },
+  'native.camera.unavailable': {
+    en: 'No camera is available on this device.',
+    es: 'No hay ninguna cámara disponible en este dispositivo.',
+    fr: 'Aucune caméra n’est disponible sur cet appareil.',
+    zh: '此设备没有可用相机。',
+  },
+  'native.playback.sleepTimer': {
+    en: 'Sleep timer',
+    es: 'Temporizador',
+    fr: 'Minuterie de veille',
+    zh: '睡眠定时',
+  },
+  'native.playback.sleepOff': {
+    en: 'Off',
+    es: 'Desactivado',
+    fr: 'Désactivé',
+    zh: '关闭',
+  },
+  'native.playback.sleepMinutes': {
+    en: '{minutes} minutes',
+    es: '{minutes} minutos',
+    fr: '{minutes} minutes',
+    zh: '{minutes} 分钟',
+  },
+  'native.playback.sleepEndOfTrack': {
+    en: 'End of current track',
+    es: 'Al finalizar la pista actual',
+    fr: 'Fin du morceau en cours',
+    zh: '当前曲目结束后',
+  },
+  'native.playback.speed': {
+    en: 'Playback speed',
+    es: 'Velocidad de reproducción',
+    fr: 'Vitesse de lecture',
+    zh: '播放速度',
+  },
+  'native.playback.airplay': {
+    en: 'Audio output',
+    es: 'Salida de audio',
+    fr: 'Sortie audio',
+    zh: '音频输出',
+  },
+  'native.playback.loudnessActive': {
+    en: 'Volume leveled ({db} dB)',
+    es: 'Volumen nivelado ({db} dB)',
+    fr: 'Volume nivelé ({db} dB)',
+    zh: '已平衡音量 ({db} dB)',
+  },
+  'native.theme.studio': {
+    en: 'Custom theme studio',
+    es: 'Estudio de tema personalizado',
+    fr: 'Atelier de thème personnalisé',
+    zh: '自定义主题工作室',
+  },
+  'native.theme.canvasColor': {
+    en: 'Canvas color',
+    es: 'Color de fondo',
+    fr: 'Couleur d’arrière-plan',
+    zh: '画布颜色',
+  },
+  'native.theme.accentColor': {
+    en: 'Accent color',
+    es: 'Color de acento',
+    fr: 'Couleur d’accentuation',
+    zh: '强调色',
+  },
+  'native.theme.schemeAuto': {
+    en: 'Auto',
+    es: 'Automático',
+    fr: 'Automatique',
+    zh: '自动',
+  },
+  'native.theme.schemeDark': {
+    en: 'Dark canvas',
+    es: 'Fondo oscuro',
+    fr: 'Fond sombre',
+    zh: '深色画布',
+  },
+  'native.theme.schemeLight': {
+    en: 'Light canvas',
+    es: 'Fondo claro',
+    fr: 'Fond clair',
+    zh: '浅色画布',
+  },
+  'native.theme.reset': {
+    en: 'Reset theme colors',
+    es: 'Restablecer colores del tema',
+    fr: 'Réinitialiser les couleurs du thème',
+    zh: '重置主题颜色',
+  },
+  'native.tabs.customize': {
+    en: 'Tab bar layout',
+    es: 'Pestañas de navegación',
+    fr: 'Barre d’onglets',
+    zh: '标签栏布局',
+  },
+  'native.tabs.reset': {
+    en: 'Reset default tabs',
+    es: 'Restablecer pestañas',
+    fr: 'Réinitialiser les onglets',
+    zh: '重置默认标签页',
+  },
+  'native.haptics.title': {
+    en: 'Tactile feedback',
+    es: 'Respuesta háptica',
+    fr: 'Retour haptique',
+    zh: '触感反馈',
+  },
+  'native.haptics.subtitle': {
+    en: 'Play subtle haptics on playback controls and confirmations.',
+    es: 'Vibra sutilmente en controles de reproducción y confirmaciones.',
+    fr: 'Produit une légère vibration sur les contrôles et confirmations.',
+    zh: '在播放控制和确认操作时提供轻微触感反馈。',
+  },
+  'native.offline.clearCache': {
+    en: 'Clear image cache',
+    es: 'Vaciar caché de imágenes',
+    fr: 'Vider le cache d’images',
+    zh: '清除图片缓存',
+  },
+  'native.offline.storageUsed': {
+    en: 'Storage used',
+    es: 'Almacenamiento usado',
+    fr: 'Stockage utilisé',
+    zh: '已用存储空间',
+  },
+  'native.offline.limit': {
+    en: 'Offline cache limit',
+    es: 'Límite sin conexión',
+    fr: 'Limite hors ligne',
+    zh: '离线缓存上限',
+  },
+  'native.settings.searchPlaceholder': {
+    en: 'Search settings',
+    es: 'Buscar en ajustes',
+    fr: 'Rechercher dans les réglages',
+    zh: '搜索设置',
+  },
+  'native.settings.groupAccount': {
+    en: 'Account & Station',
+    es: 'Cuenta y estación',
+    fr: 'Compte et station',
+    zh: '账户与站点',
+  },
+  'native.settings.groupPlayback': {
+    en: 'Listening & Interface',
+    es: 'Reproducción e interfaz',
+    fr: 'Écoute et interface',
+    zh: '播放与界面',
+  },
+  'native.settings.groupSystem': {
+    en: 'Library & System',
+    es: 'Biblioteca y sistema',
+    fr: 'Bibliothèque et système',
+    zh: '资料库与系统',
+  },
+  'native.settings.appVersion': {
+    en: 'iOS app version',
+    es: 'Versión de la app iOS',
+    fr: 'Version de l’app iOS',
+    zh: 'iOS 应用版本',
+  },
+  'native.settings.stationVersion': {
+    en: 'Station version',
+    es: 'Versión de la estación',
+    fr: 'Version de la station',
+    zh: '站点版本',
+  },
+  'native.actions.goToArtist': {
+    en: 'Go to artist',
+    es: 'Ir al artista',
+    fr: 'Voir l’artiste',
+    zh: '前往艺人',
+  },
+  'native.actions.openAlbum': {
+    en: 'Open album',
+    es: 'Abrir álbum',
+    fr: 'Ouvrir l’album',
+    zh: '打开专辑',
+  },
+  'native.actions.removeStationDownload': {
+    en: 'Remove station audio',
+    es: 'Eliminar audio de la estación',
+    fr: 'Supprimer l’audio de la station',
+    zh: '移除站点音频',
+  },
+  'native.actions.deleteFromLibrary': {
+    en: 'Remove from library',
+    es: 'Eliminar de la biblioteca',
+    fr: 'Supprimer de la bibliothèque',
+    zh: '从资料库移除',
+  },
+  'native.migration.chooseFile': {
+    en: 'Choose export file…',
+    es: 'Elegir archivo de exportación…',
+    fr: 'Choisir un fichier d’exportation…',
+    zh: '选择导出文件…',
+  },
+  'native.siri.playMusicTitle': {
+    en: 'Play music on Soundsible',
+    es: 'Reproducir música en Soundsible',
+    fr: 'Lire de la musique sur Soundsible',
+    zh: '在 Soundsible 上播放音乐',
+  },
+  'native.siri.pauseTitle': {
+    en: 'Pause Soundsible',
+    es: 'Pausar Soundsible',
+    fr: 'Mettre en pause Soundsible',
+    zh: '暂停 Soundsible',
+  },
+  'native.siri.resumeTitle': {
+    en: 'Resume Soundsible',
+    es: 'Reanudar Soundsible',
+    fr: 'Reprendre Soundsible',
+    zh: '继续播放 Soundsible',
+  },
+  'native.siri.skipTitle': {
+    en: 'Next track on Soundsible',
+    es: 'Siguiente pista en Soundsible',
+    fr: 'Piste suivante sur Soundsible',
+    zh: '在 Soundsible 上播放下一曲',
+  },
+  'native.siri.djTitle': {
+    en: 'Start DJ mode on Soundsible',
+    es: 'Iniciar modo DJ en Soundsible',
+    fr: 'Démarrer le mode DJ sur Soundsible',
+    zh: '在 Soundsible 上开启 DJ 模式',
+  },
+  'native.siri.playlistTitle': {
+    en: 'Play playlist on Soundsible',
+    es: 'Reproducir lista en Soundsible',
+    fr: 'Lire la playlist sur Soundsible',
+    zh: '在 Soundsible 上播放歌单',
+  },
+  'native.siri.noActiveQueue': {
+    en: 'Open Soundsible and connect to your station to start playback.',
+    es: 'Abre Soundsible y conéctate a tu estación para iniciar la reproducción.',
+    fr: 'Ouvrez Soundsible et connectez-vous à votre station pour lancer la lecture.',
+    zh: '请打开 Soundsible 并连接到你的站点以开始播放。',
+  },
 };
 const strings = {};
 const placeholder = /\{([a-zA-Z][a-zA-Z0-9_]*)\}/g;
 const names = (value) => [...new Set([...value.matchAll(placeholder)].map((match) => match[1]))].sort();
 
-for (const [catalogue, { directory, keys }] of Object.entries(catalogues)) {
+function collectNamespaceKeys(dictionary, namespaces = []) {
+  const found = [];
+  function walk(node, prefix) {
+    for (const [segment, value] of Object.entries(node || {})) {
+      const next = `${prefix}.${segment}`;
+      if (typeof value === 'string') {
+        found.push(next);
+      } else if (value && typeof value === 'object' && !Array.isArray(value)) {
+        walk(value, next);
+      }
+    }
+  }
+  for (const namespace of namespaces) {
+    if (dictionary?.[namespace] && typeof dictionary[namespace] === 'object') {
+      walk(dictionary[namespace], namespace);
+    }
+  }
+  return found;
+}
+
+for (const [catalogue, { directory, keys, namespaces }] of Object.entries(catalogues)) {
   const dictionaries = await Promise.all(Object.keys(locales).map(async (code) => {
     const module = await import(new URL(`${directory}${code}.ts`, import.meta.url));
     return [code, module[code]];
   }));
-  for (const key of keys) {
+  const english = dictionaries.find(([code]) => code === 'en')[1];
+  const allKeys = [...new Set([...keys, ...collectNamespaceKeys(english, namespaces)])].sort();
+  for (const key of allKeys) {
     let parameters;
     const localizations = {};
     for (const [code, dictionary] of dictionaries) {
@@ -315,9 +618,21 @@ for (const [catalogue, { directory, keys }] of Object.entries(catalogues)) {
 }
 
 for (const [key, translations] of Object.entries(nativeStrings)) {
-  const localizations = Object.fromEntries(Object.entries(locales).map(([code, locale]) => [
-    locale, { stringUnit: { state: 'translated', value: translations[code] } },
-  ]));
+  const parameters = names(translations.en);
+  const localizations = {};
+  for (const [code, locale] of Object.entries(locales)) {
+    const raw = translations[code];
+    if (typeof raw !== 'string') throw new Error(`${code}: missing native key ${key}`);
+    if (names(raw).join(',') !== parameters.join(',')) {
+      throw new Error(`${code}: different placeholders for native key ${key}`);
+    }
+    localizations[locale] = {
+      stringUnit: {
+        state: 'translated',
+        value: raw.replace(placeholder, (_, name) => `%${parameters.indexOf(name) + 1}$@`),
+      },
+    };
+  }
   strings[key] = { extractionState: 'manual', localizations };
 }
 

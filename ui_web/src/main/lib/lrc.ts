@@ -1,4 +1,5 @@
 import type { RichLyricSegment, RichSyncedLyrics } from '../../types/music';
+import { segmentFillRatio } from './lyricsKaraokePolicy.generated';
 
 /** Minimal LRC parser: turns "[mm:ss.xx] line" lyrics into timed lines. */
 
@@ -102,7 +103,5 @@ export function richToDisplayLines(rich: RichSyncedLyrics | null | undefined): D
 
 /** Progress ratio in [0, 1] for a single syllable/word segment at `posMs`. */
 export function segmentFill(seg: RichLyricSegment, posMs: number): number {
-  if (posMs < seg.t) return 0;
-  if (posMs >= seg.e || seg.e <= seg.t) return 1;
-  return Math.min(1, Math.max(0, (posMs - seg.t) / (seg.e - seg.t)));
+  return segmentFillRatio(seg.t, seg.e, posMs);
 }

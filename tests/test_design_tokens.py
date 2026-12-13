@@ -11,8 +11,14 @@ from scripts import design_tokens
 
 DESIGN_DIR = Path(__file__).resolve().parents[1] / "shared/contracts/design"
 ACCENT_VECTORS = DESIGN_DIR / "accent_vectors.json"
+CUSTOM_THEME_VECTORS = DESIGN_DIR / "custom_theme_vectors.json"
 HEX_COLOR = re.compile(r"^#[0-9a-f]{6}$")
 ACCENT_ROLES = {"ink-on-accent", "accent", "accent-hover", "accent-press", "accent-ink", "accent-ink-hover"}
+CUSTOM_THEME_TOKENS = {
+    "bg-base", "bg-raised", "bg-elevated", "bg-inset", "bg-hover", "bg-active",
+    "hairline", "hairline-strong", "ink-primary", "ink-secondary", "ink-tertiary",
+    *ACCENT_ROLES, "selection-bg", "info", "success", "warning", "danger", "ink-on-danger",
+}
 
 
 def test_generated_design_tokens_match_source():
@@ -148,4 +154,22 @@ def test_accent_vectors_are_well_formed():
         expected = vector["expected"]
         assert set(expected) == ACCENT_ROLES
         for value in expected.values():
+            assert HEX_COLOR.fullmatch(value)
+
+
+def test_custom_theme_vectors_are_well_formed():
+    data = json.loads(CUSTOM_THEME_VECTORS.read_text(encoding="utf-8"))
+    vectors = data["vectors"]
+    assert vectors
+    names = set()
+    for vector in vectors:
+        assert vector["name"] not in names
+        names.add(vector["name"])
+        assert vector["requested_scheme"] in {None, "dark", "light"}
+        assert vector["expected_scheme"] in {"dark", "light"}
+        assert HEX_COLOR.fullmatch(vector["canvas"])
+        assert HEX_COLOR.fullmatch(vector["accent"])
+        tokens = vector["tokens"]
+        assert set(tokens) == CUSTOM_THEME_TOKENS
+        for value in tokens.values():
             assert HEX_COLOR.fullmatch(value)

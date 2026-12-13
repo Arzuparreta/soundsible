@@ -166,6 +166,21 @@ const listeningEvent = (index, swift = false) => swift
   : "'" + listeningEvents[index] + "'";
 const webListening = (rule) => rule.replace(/\b(min|max)\(/g, 'Math.$1(');
 
+const loudness = {
+  targetLufs: -18,
+  unmeasuredAssumedLufs: -14,
+  peakCeilingDbtp: -1,
+  maxGainDb: 6,
+  minGainDb: -20,
+  unmeasurableLufs: -69,
+  minLinear: 0.05,
+  maxLinear: 4,
+  maxValidLufs: 5,
+  minValidPeakDbtp: -70,
+  maxValidPeakDbtp: 12,
+  albumCoverage: 0.9,
+};
+
 const outputs = {
   'ui_web/src/lib/trackSharePolicy.generated.ts': header + `
 export const trackSharePolicy = ${JSON.stringify(trackShare, null, 2)} as const;
@@ -205,13 +220,23 @@ ${webRules(shareRules)}
 import Foundation
 
 public struct TrackShareCapsule: Codable, Equatable, Sendable {
-    let v: Int
-    let kind: String
-    let yt: String
-    let title: String
-    let artist: String
-    let album: String?
-    let duration: Double?
+    public let v: Int
+    public let kind: String
+    public let yt: String
+    public let title: String
+    public let artist: String
+    public let album: String?
+    public let duration: Double?
+
+    public init(v: Int, kind: String, yt: String, title: String, artist: String, album: String?, duration: Double?) {
+        self.v = v
+        self.kind = kind
+        self.yt = yt
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.duration = duration
+    }
 
     public var url: URL? {
         let encoder = JSONEncoder()
@@ -229,6 +254,72 @@ public enum TrackSharePolicy {
     public static func text(title: String, artist: String?) -> String {
         guard let artist, !artist.isEmpty else { return title }
         return title + "${trackShareTextSeparator}" + artist
+    }
+
+    public static func parse(_ url: URL) -> TrackShareCapsule? {
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        var token: String?
+        if let fragment = components?.fragment, !fragment.isEmpty {
+            let trimmed = fragment.hasPrefix("?") ? String(fragment.dropFirst()) : fragment
+            if let qIndex = trimmed.firstIndex(of: "?") {
+                let fragQuery = URLComponents(string: "https://local.invalid?" + String(trimmed[trimmed.index(after: qIndex)...]))
+                token = fragQuery?.queryItems?.first(where: { $0.name == "shared" || $0.name == "t" })?.value
+            }
+            if token == nil {
+                let fragPairs = URLComponents(string: "https://local.invalid?" + trimmed)
+                token = fragPairs?.queryItems?.first(where: { $0.name == "t" || $0.name == "shared" })?.value
+            }
+        }
+        if token == nil {
+            token = components?.queryItems?.first(where: { $0.name == "shared" || $0.name == "t" })?.value
+        }
+        guard let encoded = token, !encoded.isEmpty, encoded.utf8.count <= ${trackShare.byteLimit * 2},
+              encoded.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil else {
+            return nil
+        }
+        var base64 = encoded.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        let remainder = base64.count % 4
+        if remainder != 0 {
+            base64 += String(repeating: "=", count: 4 - remainder)
+        }
+        guard let data = Data(base64Encoded: base64), data.count <= ${trackShare.byteLimit},
+              let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        let allowedKeys: Set<String> = ["v", "kind", "yt", "title", "artist", "album", "duration"]
+        guard Set(raw.keys).isSubset(of: allowedKeys),
+              (raw["v"] as? Int) == ${trackShare.version},
+              (raw["kind"] as? String) == "${trackShare.kind}",
+              let yt = raw["yt"] as? String, validVideo(yt),
+              let title = cleanText(raw["title"] as? String),
+              let rawArtist = raw["artist"] as? String else {
+            return nil
+        }
+        let trimmedArtist = rawArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedArtist.utf16.count <= ${trackShare.textLimit} else { return nil }
+        let album: String?
+        if let rawAlbum = raw["album"] {
+            guard let validAlbum = cleanText(rawAlbum as? String) else { return nil }
+            album = validAlbum
+        } else {
+            album = nil
+        }
+        let duration: Double?
+        if let rawDuration = raw["duration"] {
+            guard let num = rawDuration as? Double, num.isFinite, num >= 0, num <= ${trackShare.durationLimit} else { return nil }
+            duration = num
+        } else {
+            duration = nil
+        }
+        return TrackShareCapsule(
+            v: ${trackShare.version},
+            kind: "${trackShare.kind}",
+            yt: yt,
+            title: title,
+            artist: trimmedArtist,
+            album: album,
+            duration: duration
+        )
     }
 
     static func capsule(
@@ -920,6 +1011,229 @@ ${collectionRules.map(([, allowed, state, add, remove]) => {
 }
 
 let collectionPolicyActions: Set<Action> = [${collectionActions.map(action => '.' + swiftAction(action)).join(', ')}]
+`,
+  'ui_web/src/main/lib/lyricsKaraokePolicy.generated.ts': header + `
+export function segmentFillRatio(startMs: number, endMs: number, posMs: number): number {
+  if (!Number.isFinite(posMs) || !Number.isFinite(startMs) || !Number.isFinite(endMs)) return 0;
+  if (posMs < startMs) return 0;
+  if (posMs >= endMs || endMs <= startMs) return 1;
+  return Math.min(1, Math.max(0, (posMs - startMs) / (endMs - startMs)));
+}
+`,
+  'ios/SoundsibleKit/Sources/SoundsibleContract/LyricsKaraokePolicy.swift': header + `
+public enum LyricsKaraokePolicy {
+    public static func segmentFill(startMs: Double, endMs: Double, positionMs: Double) -> Double {
+        guard positionMs.isFinite, startMs.isFinite, endMs.isFinite else { return 0 }
+        if positionMs < startMs { return 0 }
+        if positionMs >= endMs || endMs <= startMs { return 1 }
+        return min(1, max(0, (positionMs - startMs) / (endMs - startMs)))
+    }
+}
+`,
+  'ui_web/src/lib/loudnessPolicy.generated.ts': header + `
+export const TARGET_LUFS = ${loudness.targetLufs};
+export const UNMEASURED_ASSUMED_LUFS = ${loudness.unmeasuredAssumedLufs};
+export const UNMEASURED_GAIN_DB = Math.min(TARGET_LUFS - UNMEASURED_ASSUMED_LUFS, 0);
+export const PEAK_CEILING_DBTP = ${loudness.peakCeilingDbtp};
+export const MAX_GAIN_DB = ${loudness.maxGainDb};
+export const MIN_GAIN_DB = ${loudness.minGainDb};
+export const UNMEASURABLE_LUFS = ${loudness.unmeasurableLufs};
+export const MIN_LINEAR = ${loudness.minLinear};
+export const MAX_LINEAR = ${loudness.maxLinear};
+const MAX_VALID_LUFS = ${loudness.maxValidLufs};
+const MIN_VALID_PEAK_DBTP = ${loudness.minValidPeakDbtp};
+const MAX_VALID_PEAK_DBTP = ${loudness.maxValidPeakDbtp};
+export const ALBUM_COVERAGE = ${loudness.albumCoverage};
+
+export interface LoudnessReading {
+  loudness_lufs?: number | null;
+  loudness_peak_dbtp?: number | null;
+  duration?: number;
+}
+
+export interface LoudnessLevelContext {
+  enabled: boolean;
+  shuffle: boolean;
+  siblings?: readonly LoudnessReading[];
+  contextKind?: string | null;
+  contextId?: string | null;
+  unitId?: string | null;
+  unitSiblings?: readonly LoudnessReading[];
+}
+
+function usableNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+export function isMeasured(lufs: unknown, peakDbtp: unknown): boolean {
+  if (!usableNumber(lufs) || !usableNumber(peakDbtp)) return false;
+  if (lufs <= UNMEASURABLE_LUFS || lufs > MAX_VALID_LUFS) return false;
+  return peakDbtp >= MIN_VALID_PEAK_DBTP && peakDbtp <= MAX_VALID_PEAK_DBTP;
+}
+
+export function levelGainDb(lufs: unknown, peakDbtp: unknown): number {
+  if (!isMeasured(lufs, peakDbtp)) return 0;
+  const loudness = lufs as number;
+  const peak = peakDbtp as number;
+  const wanted = Math.min(Math.max(TARGET_LUFS - loudness, MIN_GAIN_DB), MAX_GAIN_DB);
+  const gain = Math.min(wanted, PEAK_CEILING_DBTP - peak);
+  if (!Number.isFinite(gain)) return 0;
+  return Math.min(Math.max(gain, MIN_GAIN_DB), MAX_GAIN_DB);
+}
+
+export function gainToLinear(db: number): number {
+  if (!Number.isFinite(db)) return 1;
+  return Math.min(Math.max(10 ** (db / 20), MIN_LINEAR), MAX_LINEAR);
+}
+
+export function albumReference(tracks: readonly LoudnessReading[]): { lufs: number; peak: number } | null {
+  let energy = 0;
+  let seconds = 0;
+  let peak = -Infinity;
+  let measured = 0;
+
+  for (const track of tracks) {
+    const lufs = track.loudness_lufs;
+    const tp = track.loudness_peak_dbtp;
+    if (!usableNumber(lufs) || !usableNumber(tp) || lufs <= UNMEASURABLE_LUFS) continue;
+    const duration = usableNumber(track.duration) && track.duration > 0 ? track.duration : 1;
+    energy += duration * 10 ** ((lufs + 0.691) / 10);
+    seconds += duration;
+    peak = Math.max(peak, tp);
+    measured += 1;
+  }
+
+  if (!measured || measured < tracks.length * ALBUM_COVERAGE || seconds <= 0) return null;
+  return { lufs: -0.691 + 10 * Math.log10(energy / seconds), peak };
+}
+
+export function levelFor(track: LoudnessReading | null | undefined, ctx: LoudnessLevelContext): number {
+  if (!track || !ctx.enabled) return 1;
+  if (ctx.unitId && ctx.unitSiblings?.length) {
+    const unitRef = albumReference(ctx.unitSiblings);
+    if (unitRef) {
+      const db = levelGainDb(unitRef.lufs, unitRef.peak);
+      return db === 0 ? 1 : gainToLinear(db);
+    }
+  }
+  if (!ctx.shuffle && ctx.contextKind === 'album' && ctx.contextId && ctx.siblings?.length) {
+    const reference = albumReference(ctx.siblings);
+    if (reference) {
+      const db = levelGainDb(reference.lufs, reference.peak);
+      return db === 0 ? 1 : gainToLinear(db);
+    }
+  }
+  if (!isMeasured(track.loudness_lufs, track.loudness_peak_dbtp)) {
+    return UNMEASURED_GAIN_DB === 0 ? 1 : gainToLinear(UNMEASURED_GAIN_DB);
+  }
+  const db = levelGainDb(track.loudness_lufs, track.loudness_peak_dbtp);
+  return db === 0 ? 1 : gainToLinear(db);
+}
+`,
+  'ios/SoundsibleKit/Sources/SoundsibleContract/LoudnessPolicy.swift': header + `
+import Foundation
+
+public struct LoudnessReading: Equatable, Sendable {
+    public let loudnessLufs: Double?
+    public let loudnessPeakDbtp: Double?
+    public let durationSec: Double?
+
+    public init(loudnessLufs: Double? = nil, loudnessPeakDbtp: Double? = nil, durationSec: Double? = nil) {
+        self.loudnessLufs = loudnessLufs
+        self.loudnessPeakDbtp = loudnessPeakDbtp
+        self.durationSec = durationSec
+    }
+}
+
+public enum LoudnessPolicy {
+    public static let targetLufs: Double = ${loudness.targetLufs}
+    public static let unmeasuredAssumedLufs: Double = ${loudness.unmeasuredAssumedLufs}
+    public static let unmeasuredGainDb: Double = min(targetLufs - unmeasuredAssumedLufs, 0)
+    public static let peakCeilingDbtp: Double = ${loudness.peakCeilingDbtp}
+    public static let maxGainDb: Double = ${loudness.maxGainDb}
+    public static let minGainDb: Double = ${loudness.minGainDb}
+    public static let unmeasurableLufs: Double = ${loudness.unmeasurableLufs}
+    public static let minLinear: Double = ${loudness.minLinear}
+    public static let maxLinear: Double = ${loudness.maxLinear}
+    private static let maxValidLufs: Double = ${loudness.maxValidLufs}
+    private static let minValidPeakDbtp: Double = ${loudness.minValidPeakDbtp}
+    private static let maxValidPeakDbtp: Double = ${loudness.maxValidPeakDbtp}
+    public static let albumCoverage: Double = ${loudness.albumCoverage}
+
+    public static func isMeasured(lufs: Double?, peakDbtp: Double?) -> Bool {
+        guard let lufs, lufs.isFinite, let peakDbtp, peakDbtp.isFinite else { return false }
+        guard lufs > unmeasurableLufs, lufs <= maxValidLufs else { return false }
+        return peakDbtp >= minValidPeakDbtp && peakDbtp <= maxValidPeakDbtp
+    }
+
+    public static func levelGainDb(lufs: Double?, peakDbtp: Double?) -> Double {
+        guard isMeasured(lufs: lufs, peakDbtp: peakDbtp), let lufs, let peakDbtp else { return 0 }
+        let wanted = min(max(targetLufs - lufs, minGainDb), maxGainDb)
+        let gain = min(wanted, peakCeilingDbtp - peakDbtp)
+        guard gain.isFinite else { return 0 }
+        return min(max(gain, minGainDb), maxGainDb)
+    }
+
+    public static func gainToLinear(_ db: Double) -> Double {
+        guard db.isFinite else { return 1 }
+        return min(max(pow(10.0, db / 20.0), minLinear), maxLinear)
+    }
+
+    public static func albumReference(_ tracks: [LoudnessReading]) -> (lufs: Double, peak: Double)? {
+        var energy = 0.0
+        var seconds = 0.0
+        var peak = -Double.infinity
+        var measured = 0
+
+        for track in tracks {
+            guard let lufs = track.loudnessLufs, lufs.isFinite,
+                  let tp = track.loudnessPeakDbtp, tp.isFinite,
+                  lufs > unmeasurableLufs else { continue }
+            let duration: Double
+            if let sec = track.durationSec, sec.isFinite, sec > 0 {
+                duration = sec
+            } else {
+                duration = 1
+            }
+            energy += duration * pow(10.0, (lufs + 0.691) / 10.0)
+            seconds += duration
+            peak = max(peak, tp)
+            measured += 1
+        }
+
+        guard measured > 0, Double(measured) >= Double(tracks.count) * albumCoverage, seconds > 0 else {
+            return nil
+        }
+        return (-0.691 + 10.0 * log10(energy / seconds), peak)
+    }
+
+    public static func levelFor(
+        _ track: LoudnessReading?,
+        enabled: Bool,
+        shuffle: Bool,
+        siblings: [LoudnessReading] = [],
+        contextKind: String? = nil,
+        contextId: String? = nil,
+        unitId: String? = nil,
+        unitSiblings: [LoudnessReading] = []
+    ) -> Double {
+        guard let track, enabled else { return 1 }
+        if let unitId, !unitId.isEmpty, !unitSiblings.isEmpty, let unitRef = albumReference(unitSiblings) {
+            let db = levelGainDb(lufs: unitRef.lufs, peakDbtp: unitRef.peak)
+            return db == 0 ? 1 : gainToLinear(db)
+        }
+        if !shuffle, contextKind == "album", let contextId, !contextId.isEmpty, !siblings.isEmpty,
+           let reference = albumReference(siblings) {
+            let db = levelGainDb(lufs: reference.lufs, peakDbtp: reference.peak)
+            return db == 0 ? 1 : gainToLinear(db)
+        }
+        guard isMeasured(lufs: track.loudnessLufs, peakDbtp: track.loudnessPeakDbtp) else {
+            return unmeasuredGainDb == 0 ? 1 : gainToLinear(unmeasuredGainDb)
+        }
+        let db = levelGainDb(lufs: track.loudnessLufs, peakDbtp: track.loudnessPeakDbtp)
+        return db == 0 ? 1 : gainToLinear(db)
+    }
+}
 `,
   'ios/SoundsibleKit/Sources/SoundsibleContract/ProgramPolicy.swift': header + `
 public enum QueueSection: String, Sendable {
