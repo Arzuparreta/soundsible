@@ -14,6 +14,7 @@ struct RootView: View {
     @State private var showNowPlaying = false
     @State private var showConnect = false
     @State private var sidebarSelection: AppTabID? = .home
+    @State private var deepLinkSheetDestination: AppDestination?
 
     var body: some View {
         Group {
@@ -28,8 +29,29 @@ struct RootView: View {
                 pairedShell(connection: connection)
                     .sheet(isPresented: $showNowPlaying) { NowPlayingView() }
                     .sheet(isPresented: $showConnect) { ConnectSheet() }
+                    .sheet(item: $deepLinkSheetDestination) { destination in
+                        NavigationStack {
+                            deepLinkDestinationView(destination)
+                                .withAppNavigationDestinations()
+                                .toolbar {
+                                    ToolbarItem(placement: .cancellationAction) {
+                                        Button(StationMessages.shell("common.close")) {
+                                            deepLinkSheetDestination = nil
+                                        }
+                                    }
+                                }
+                        }
+                    }
                     .onChange(of: player.current == nil && player.remoteControl.target == .local) { _, isIdle in
                         if isIdle { showNowPlaying = false }
+                    }
+                    .onChange(of: model.pendingDeepLink) { _, _ in
+                        Task { await consumePendingDeepLink() }
+                    }
+                    .onChange(of: model.collection != nil) { _, hasCollection in
+                        if hasCollection, model.pendingDeepLink != nil {
+                            Task { await consumePendingDeepLink() }
+                        }
                     }
             }
         }
@@ -66,6 +88,71 @@ struct RootView: View {
         }
         .background {
             keyboardShortcutButtons
+        }
+        .task {
+            await consumePendingDeepLink()
+        }
+    }
+
+    @ViewBuilder
+    private func deepLinkDestinationView(_ destination: AppDestination) -> some View {
+        switch destination {
+        case let .entity(ref, title):
+            EntityPageScreen(ref: ref, fallbackTitle: title)
+        case let .playlist(ref, title):
+            LibraryScreen(sectionID: ref, title: title)
+        case let .librarySection(id, title):
+            LibraryScreen(sectionID: id, title: title)
+        case .djWorkspace:
+            DjWorkspaceView()
+        case .settings:
+            SettingsView()
+        }
+    }
+
+    private func consumePendingDeepLink() async {
+        guard case .paired = model.phase, let target = model.pendingDeepLink else { return }
+        switch target {
+        case let .tab(tab):
+            model.pendingDeepLink = nil
+            if availableTabs.contains(tab) {
+                selectedTab = tab
+                sidebarSelection = tab
+            }
+        case .dj:
+            model.pendingDeepLink = nil
+            if availableTabs.contains(.dj) {
+                selectedTab = .dj
+                sidebarSelection = .dj
+            }
+        case let .entity(ref, title):
+            model.pendingDeepLink = nil
+            deepLinkSheetDestination = .entity(ref, title: title ?? ref)
+        case let .playlist(ref, title):
+            model.pendingDeepLink = nil
+            let resolvedTitle = title ?? model.collection?.playlist(ref: ref)?.name ?? StationMessages.main("playlists.title")
+            deepLinkSheetDestination = .playlist(ref, title: resolvedTitle)
+        case let .playTrack(id):
+            guard let tracks = model.collection?.items(for: "all-tracks").items else { return }
+            model.pendingDeepLink = nil
+            if let idx = tracks.firstIndex(where: { $0.trackID == id || $0.itemID == id || $0.id == id }) {
+                do {
+                    try await player.playCollection(tracks, startingAt: idx, title: StationMessages.shell("nav.library"))
+                    showNowPlaying = true
+                } catch {
+                    Log.playback.error("Deep-link playTrack failed: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+        case let .sharedTrack(capsule):
+            model.pendingDeepLink = nil
+            do {
+                try await model.playSharedTrack(capsule)
+                showNowPlaying = true
+            } catch {
+                Log.playback.error("Shared track deep link failed: \(error.localizedDescription, privacy: .public)")
+            }
+        case .invite, .pair:
+            model.pendingDeepLink = nil
         }
     }
 

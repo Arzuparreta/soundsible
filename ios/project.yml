@@ -78,6 +78,11 @@ targets:
 
         ITSAppUsesNonExemptEncryption: false
 
+        CFBundleURLTypes:
+          - CFBundleURLName: com.soundsible.player
+            CFBundleURLSchemes:
+              - soundsible
+
         # Deliberately absent: UIDesignRequiresCompatibility. Built against the
         # iOS 26 SDK the app picks up Liquid Glass, which is what it should look
         # like on the OS it targets. Apple removes that opt-out in Xcode 27

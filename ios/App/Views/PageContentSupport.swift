@@ -3,12 +3,14 @@ import SoundsibleCore
 import SoundsibleDesign
 import SwiftUI
 
-enum AppDestination: Hashable {
+enum AppDestination: Hashable, Identifiable {
     case entity(Ref, title: String)
     case playlist(Ref, title: String)
     case librarySection(id: String, title: String)
     case djWorkspace
     case settings
+
+    var id: Self { self }
 }
 
 @MainActor

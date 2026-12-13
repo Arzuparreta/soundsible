@@ -113,6 +113,13 @@ struct PairingView: View {
                     handleScannedPayload(scanned)
                 }
             }
+            .onAppear(perform: consumePendingOnboarding)
+            .onChange(of: model.pendingInvite) { _, _ in
+                consumePendingOnboarding()
+            }
+            .onChange(of: model.pendingPairPayload) { _, _ in
+                consumePendingOnboarding()
+            }
         }
     }
 
@@ -285,6 +292,32 @@ struct PairingView: View {
         while text.hasSuffix("/") { text.removeLast() }
         guard let url = URL(string: text), url.host != nil else { return nil }
         return url
+    }
+
+    private func consumePendingOnboarding() {
+        if let invite = model.pendingInvite {
+            model.pendingInvite = nil
+            entryMode = .invite
+            inviteInput = invite.token
+            if let base = invite.baseURL {
+                serverAddress = base.absoluteString
+            }
+            if normalizedURL != nil {
+                Task { await verifyInvite() }
+            }
+            return
+        }
+        if let payload = model.pendingPairPayload {
+            model.pendingPairPayload = nil
+            entryMode = .code
+            code = payload.code
+            if let base = payload.baseURL {
+                serverAddress = base.absoluteString
+            }
+            if normalizedURL != nil {
+                Task { await pairWithCode() }
+            }
+        }
     }
 
     private func handleScannedPayload(_ scanned: String) {

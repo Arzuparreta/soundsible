@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SoundsibleDesign
 import SwiftUI
 import UIKit
@@ -39,8 +40,19 @@ struct SoundsibleApp: App {
                     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
                     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
                     Log.lifecycle.notice("Launched Soundsible \(version, privacy: .public) (\(build, privacy: .public))")
+                    SoundsibleAppBridge.shared.appModel = model
                     model.offline.restoreDownloads()
                     await model.start()
+                }
+                .onOpenURL { url in
+                    if let target = DeepLinkRouter.parse(url: url) {
+                        model.handleDeepLink(target)
+                    }
+                }
+                .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                    guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+                          let target = DeepLinkRouter.parseSpotlightIdentifier(id) else { return }
+                    model.handleDeepLink(target)
                 }
         }
         .onChange(of: scenePhase) { _, phase in
