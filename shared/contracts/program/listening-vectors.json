@@ -1,0 +1,16 @@
+[
+  {"source":"library","seconds":29.5,"duration":185,"skipped":true,"podcast":false,"listen":null,"outcome":null},
+  {"source":"search","seconds":30,"duration":100,"skipped":false,"podcast":false,"listen":"music_played_30s","outcome":null},
+  {"source":"library","seconds":69.9,"duration":100,"skipped":false,"podcast":false,"listen":"music_played_30s","outcome":null},
+  {"source":"library","seconds":70,"duration":100,"skipped":false,"podcast":false,"listen":"music_played_30s","outcome":"music_play_completed"},
+  {"source":"library","seconds":30,"duration":0,"skipped":false,"podcast":false,"listen":"music_played_30s","outcome":"music_play_completed"},
+  {"source":"preview","seconds":3.99,"duration":45,"skipped":true,"podcast":false,"listen":null,"outcome":null},
+  {"source":"preview","seconds":4,"duration":45,"skipped":true,"podcast":false,"listen":null,"outcome":"music_play_skipped_early"},
+  {"source":"discover","seconds":12,"duration":45,"skipped":true,"podcast":false,"listen":null,"outcome":null},
+  {"source":"autoplay","seconds":1,"duration":220,"skipped":true,"podcast":false,"listen":null,"outcome":"music_generated_skipped_early"},
+  {"source":"radio","seconds":59.9,"duration":220,"skipped":true,"podcast":false,"listen":"music_played_30s","outcome":"music_generated_skipped_early"},
+  {"source":"radio","seconds":60,"duration":220,"skipped":true,"podcast":false,"listen":"music_played_30s","outcome":null},
+  {"source":"radio","seconds":60,"duration":220,"skipped":false,"podcast":false,"listen":"music_played_30s","outcome":"music_generated_completed"},
+  {"source":"auto_mode","seconds":24,"duration":40,"skipped":false,"podcast":false,"listen":null,"outcome":"music_generated_completed"},
+  {"source":"library","seconds":1100,"duration":1800,"skipped":false,"podcast":true,"listen":"podcast_episode_played_30s","outcome":null}
+]

@@ -36,6 +36,8 @@ def session():
             "scopes": sorted(scopes),
         }
     offered = capabilities.allowed(capabilities.offered(), scopes)
+    if "listening_events" in offered and not get_request_auth_context():
+        offered.remove("listening_events")
     if "paired_device_management" in offered and not paired_devices.can_manage(get_request_auth_context(), user_id):
         offered.remove("paired_device_management")
     return jsonify({

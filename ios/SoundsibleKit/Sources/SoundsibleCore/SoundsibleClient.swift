@@ -291,6 +291,18 @@ public actor SoundsibleClient {
         return try decode(DiscoverySettingsResponse.self, from: data)
     }
 
+    public func recordListeningEvent(
+        _ request: ListeningEventRequest, using station: ServerConnection
+    ) async throws -> ListeningEventReceipt {
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        let (data, _) = try await perform(
+            "POST", "/api/v1/session/listening-events", body: try encoder.encode(request),
+            using: station, timeout: 10
+        )
+        return try decode(ListeningEventReceipt.self, from: data)
+    }
+
     public func updateDiscoveryLearning(
         _ enabled: Bool?, idempotencyKey: UUID, using station: ServerConnection
     ) async throws {

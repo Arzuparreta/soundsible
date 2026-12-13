@@ -148,6 +148,24 @@ const albumFilters = [
 const swiftList = items => '[' + items.map(item => JSON.stringify(item)).join(', ') + ']';
 const webList = items => '[' + items.map(item => "'" + item + "'").join(', ') + ']';
 
+const listening = {
+  seconds: 30,
+  maxSampleDelta: 3,
+  generatedSources: ['auto_mode', 'autoplay', 'radio'],
+  skip: '(generated || seconds >= 4) && seconds < min(generated ? 60 : 25, max(12, duration * (generated ? 0.3 : 0.25)))',
+  generatedComplete: 'seconds >= min(60, max(12, duration * 0.6))',
+  normalComplete: 'seconds >= (duration > 0 ? min(180, max(30, duration * 0.7)) : threshold)',
+};
+const listeningEvents = [
+  'music_played_30s', 'podcast_episode_played_30s',
+  'music_generated_skipped_early', 'music_play_skipped_early',
+  'music_generated_completed', 'music_play_completed',
+];
+const listeningEvent = (index, swift = false) => swift
+  ? '.' + listeningEvents[index].replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase())
+  : "'" + listeningEvents[index] + "'";
+const webListening = (rule) => rule.replace(/\b(min|max)\(/g, 'Math.$1(');
+
 const outputs = {
   'ui_web/src/lib/trackSharePolicy.generated.ts': header + `
 export const trackSharePolicy = ${JSON.stringify(trackShare, null, 2)} as const;
@@ -789,6 +807,62 @@ ${swiftRules(progressRules)}
     public static func resumePosition(_ position: Double, completed: Bool) -> Double {
 ${swiftRules(resumeRules)}
         return position
+    }
+}
+`,
+  'ui_web/src/lib/listeningPolicy.generated.ts': header + `
+export const listeningThreshold = ${listening.seconds};
+
+export function forwardListeningDelta(previous: number, position: number): number {
+  const delta = position - previous;
+  return delta > 0 && delta <= ${listening.maxSampleDelta} ? delta : 0;
+}
+
+type ListeningEvent = ${listeningEvents.map(event => "'" + event + "'").join(' | ')};
+
+export function listenedEvent(podcast: boolean, seconds: number, threshold = listeningThreshold): ListeningEvent | null {
+  if (seconds < threshold) return null;
+  return podcast ? ${listeningEvent(1)} : ${listeningEvent(0)};
+}
+
+export function listeningOutcome(
+  podcast: boolean, source: string, seconds: number, duration: number, skipped: boolean, threshold = listeningThreshold,
+): ListeningEvent | null {
+  if (podcast) return null;
+  const generated = ${webList(listening.generatedSources)}.includes(source);
+  if (skipped) {
+    return ${webListening(listening.skip)}
+      ? (generated ? ${listeningEvent(2)} : ${listeningEvent(3)}) : null;
+  }
+  if (generated) return ${webListening(listening.generatedComplete)} ? ${listeningEvent(4)} : null;
+  return ${webListening(listening.normalComplete)} ? ${listeningEvent(5)} : null;
+}
+`,
+  'ios/SoundsibleKit/Sources/SoundsibleContract/ListeningPolicy.swift': header + `
+public enum ListeningPolicy {
+    public static let threshold: Double = ${listening.seconds}
+
+    public static func forwardDelta(previous: Double, position: Double) -> Double {
+        let delta = position - previous
+        return delta > 0 && delta <= ${listening.maxSampleDelta} ? delta : 0
+    }
+
+    public static func listened(podcast: Bool, seconds: Double, threshold: Double = ListeningPolicy.threshold) -> ListeningEvent? {
+        guard seconds >= threshold else { return nil }
+        return podcast ? ${listeningEvent(1, true)} : ${listeningEvent(0, true)}
+    }
+
+    public static func outcome(
+        podcast: Bool, source: String, seconds: Double, duration: Double, skipped: Bool, threshold: Double = ListeningPolicy.threshold
+    ) -> ListeningEvent? {
+        guard !podcast else { return nil }
+        let generated = ${JSON.stringify(listening.generatedSources)}.contains(source)
+        if skipped {
+            return ${listening.skip}
+                ? (generated ? ${listeningEvent(2, true)} : ${listeningEvent(3, true)}) : nil
+        }
+        if generated { return ${listening.generatedComplete} ? ${listeningEvent(4, true)} : nil }
+        return ${listening.normalComplete} ? ${listeningEvent(5, true)} : nil
     }
 }
 `,

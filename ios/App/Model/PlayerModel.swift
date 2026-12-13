@@ -53,6 +53,19 @@ final class PlayerModel {
     private var podcastFinished = false
     private var podcastEndSeekPosition: Double?
 
+    private struct ListeningRun {
+        let id: UUID
+        let occurrenceID: UUID
+        let duration: Double
+        var playback: ListeningPlayback
+    }
+
+    private var listeningAccount: String?
+    private var listeningGeneration = UUID()
+    private var listeningRuns: [UUID: ListeningRun] = [:]
+    private var retryListeningRun: ListeningRun?
+    private var listeningSelection: (occurrenceID: UUID, source: String)?
+
     private let decks = DualDeckPlayer()
     private let session = AudioSessionController()
     private let nowPlaying = NowPlayingPublisher()
@@ -178,6 +191,7 @@ final class PlayerModel {
 
     /// Point the player at a server. Called once pairing has produced a token.
     func attach(connection: ServerConnection, client: SoundsibleClient) {
+        configureListening(account: nil)
         if let previous = self.connection {
             configureAutoplay(supported: false)
             if previous != connection { stop() }
@@ -230,6 +244,7 @@ final class PlayerModel {
     }
 
     func detach() {
+        configureListening(account: nil)
         setRemoteEnabled(false)
         configureAutoplay(supported: false)
         stop()
@@ -255,12 +270,71 @@ final class PlayerModel {
         publishStateToServer()
     }
 
+    func configureListening(account: String?) {
+        guard listeningAccount != account else { return }
+        listeningAccount = account
+        listeningGeneration = UUID()
+        listeningRuns.removeAll()
+        retryListeningRun = nil
+    }
+
+    func recordSearchSelection(_ item: CarItem) {
+        guard item.kind != "podcast_episode", !item.artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        sendListening(.musicSearchPlayed, item.listeningPayload(source: "search"))
+    }
+
+    private func sendListening(_ event: ListeningEvent, _ payload: ListeningEventPayload) {
+        guard let account = listeningAccount, let station = connection, let client else { return }
+        let generation = listeningGeneration
+        let request = ListeningEventRequest(accountId: account, event: event, payload: payload)
+        Task { [weak self] in
+            guard self?.listeningGeneration == generation else { return }
+            // Use the captured credential and account. The station also checks
+            // that they still agree before recording. Offline failures drop.
+            _ = try? await client.recordListeningEvent(request, using: station)
+        }
+    }
+
+    private func listeningRun(for occurrence: QueueOccurrence, asset: AVAsset?) -> ListeningRun? {
+        guard listeningAccount != nil else { return nil }
+        let item = occurrence.item
+        let source = occurrence.generatedBy?.rawValue
+            ?? (listeningSelection?.occurrenceID == occurrence.id ? listeningSelection?.source : nil)
+            ?? item.defaultListeningSource
+        let file = (asset as? AVURLAsset).flatMap { asset in
+            offline.heldTrackID(for: item).flatMap { offline.localURL(for: $0) == asset.url ? $0 : nil }
+        }
+        let payload = item.listeningPayload(source: source, localTrackID: file)
+        if let retryListeningRun, retryListeningRun.occurrenceID == occurrence.id,
+           retryListeningRun.playback.payload == payload {
+            return retryListeningRun
+        }
+        let id = UUID()
+        return ListeningRun(
+            id: id, occurrenceID: occurrence.id, duration: item.durationSec.map(Double.init) ?? 0,
+            playback: ListeningPlayback(payload: payload, id: id)
+        )
+    }
+
+    private func finishListening(id: UUID, duration: Double?, skipped: Bool) {
+        let total = duration ?? listeningRuns[id]?.duration ?? 0
+        guard let result = listeningRuns[id]?.playback.finish(duration: total, skipped: skipped) else { return }
+        sendListening(result.0, result.1)
+    }
+
+    private func resetListeningClock() {
+        guard let id = decks.activeListeningID else { return }
+        listeningRuns[id]?.playback.discontinuity()
+    }
+
     // MARK: - Starting playback
 
     /// Play a list from a given position in it, the first track from
     /// `positionSec`.
     private func play(
-        items: [CarItem], startingAt index: Int, title: String? = nil, from positionSec: Double? = nil, shuffled: Bool = false
+        items: [CarItem], startingAt index: Int, title: String? = nil, from positionSec: Double? = nil,
+        shuffled: Bool = false, listeningSource: String? = nil
     ) {
         pendingPagePlayback = nil
         guard items.indices.contains(index), items[index].isPlayable else { return }
@@ -270,7 +344,10 @@ final class PlayerModel {
         // contains the same musical item more than once.
         let playableIndex = items.prefix(index).filter(\.isPlayable).count
         queue.replaceContext(with: items, startingAt: playableIndex, title: title, shuffled: shuffled)
-        startCurrent(fade: false, from: positionSec)
+        listeningSelection = queue.currentOccurrence.flatMap { occurrence in
+            listeningSource.map { (occurrence.id, $0) }
+        }
+        startCurrent(from: positionSec)
     }
 
     func play(cards: [Card], startingAt index: Int, title: String?, podcastShow: ShowDetails? = nil) async throws {
@@ -281,7 +358,8 @@ final class PlayerModel {
     }
 
     func playCollection(
-        _ items: [CarItem], startingAt index: Int, title: String? = nil, from positionSec: Double? = nil, shuffled: Bool = false
+        _ items: [CarItem], startingAt index: Int, title: String? = nil, from positionSec: Double? = nil,
+        shuffled: Bool = false, listeningSource: String? = nil
     ) async throws {
         guard items.indices.contains(index), let client else { return }
         let intent = UUID()
@@ -292,7 +370,8 @@ final class PlayerModel {
             guard !Task.isCancelled, pendingPagePlayback == intent else { return }
             mediaAccess = access
         }
-        play(items: items, startingAt: index, title: title, from: positionSec, shuffled: shuffled)
+        play(items: items, startingAt: index, title: title, from: positionSec, shuffled: shuffled,
+             listeningSource: listeningSource)
     }
 
     func contentArtwork(_ path: MediaPath?) async -> UIImage? {
@@ -319,17 +398,18 @@ final class PlayerModel {
         waitingForAutoplay = false
         // A track that failed to load has no item left to resume; play means
         // "try it again".
-        guard decks.hasPlayableItem, !retryMediaAccess else {
-            startCurrent(fade: false, from: positionSec)
+        guard decks.hasPlayableItem, !retryMediaAccess, playbackError == nil else {
+            startCurrent(from: positionSec)
+            return
+        }
+        // A replay starts a fresh occurrence. Replace the ended AVPlayerItem
+        // so an already queued end notification can't finish that new play.
+        if podcastFinished || decks.hasReachedEnd {
+            startCurrent(from: 0)
             return
         }
         session.activate()
-        // Play after the last track ended starts that track over, as a play
-        // button on a finished song does everywhere else.
-        if podcastFinished || decks.hasReachedEnd {
-            if isPodcast { seek(to: 0) }
-            else { decks.seek(to: 0) }
-        }
+        resetListeningClock()
         decks.resume()
         isPlaying = true
         pausedByInterruption = false
@@ -338,6 +418,7 @@ final class PlayerModel {
     }
 
     func pause() {
+        resetListeningClock()
         checkpointPodcastProgress()
         mediaTransition?.cancel()
         mediaTransition = nil
@@ -364,6 +445,8 @@ final class PlayerModel {
         clearRadio()
         resetAutoplay()
         queue = PlayQueue()
+        retryListeningRun = nil
+        listeningSelection = nil
         decks.stop()
         pendingCrossfade = nil
         isCrossfading = false
@@ -380,8 +463,11 @@ final class PlayerModel {
     }
 
     func next() {
+        if let id = decks.activeListeningID {
+            finishListening(id: id, duration: decks.durationSec, skipped: true)
+        }
         guard queue.skipForward() != nil else { return }
-        startCurrent(fade: false)
+        startCurrent()
     }
 
     func previous() {
@@ -392,7 +478,7 @@ final class PlayerModel {
         if queue.currentOccurrence?.id == former {
             seek(to: 0)
         } else {
-            startCurrent(fade: false)
+            startCurrent()
         }
     }
 
@@ -413,6 +499,11 @@ final class PlayerModel {
             podcastEndSeekPosition = durationSec.flatMap { $0 > 0 && target >= $0 ? target : nil }
             hasPodcastProgress = true
         }
+        resetListeningClock()
+        decks.discardCrossfade()
+        pendingCrossfade = nil
+        isCrossfading = false
+        crossfadeOutgoingEnded = false
         decks.seek(to: target)
         positionSec = target
         checkpointPodcastProgress()
@@ -468,7 +559,7 @@ final class PlayerModel {
         guard queue.playUpcoming(id) else { return }
         pendingPagePlayback = nil
         waitingForRadio = false
-        startCurrent(fade: false)
+        startCurrent()
     }
 
     func swapUpcoming(_ first: UUID, _ second: UUID) {
@@ -617,7 +708,7 @@ final class PlayerModel {
             if crossfadeOutgoingEnded {
                 crossfadeOutgoingEnded = false
                 if queue.advanceAfterPlaybackEnded() != nil {
-                    startCurrent(fade: false)
+                    startCurrent()
                 } else {
                     pause()
                 }
@@ -626,7 +717,7 @@ final class PlayerModel {
         if (waitingForRadio || waitingForAutoplay), queue.advanceAfterPlaybackEnded() != nil {
             waitingForRadio = false
             waitingForAutoplay = false
-            startCurrent(fade: false)
+            startCurrent()
             return
         }
         refreshCommandAvailability()
@@ -635,7 +726,7 @@ final class PlayerModel {
 
     // MARK: - The actual track change
 
-    private func startCurrent(fade: Bool, from requestedStart: Double? = nil) {
+    private func startCurrent(from requestedStart: Double? = nil) {
         checkpointPodcastProgress()
         hasPodcastProgress = false
         podcastFinished = false
@@ -645,6 +736,7 @@ final class PlayerModel {
         mediaTransition = nil
         guard let occurrence = queue.currentOccurrence else { stop(); return }
         let item = occurrence.item
+        if retryListeningRun?.occurrenceID != occurrence.id { retryListeningRun = nil }
         let renew = retryMediaAccess && current?.id == item.id && !offline.isAvailableOffline(item)
         retryMediaAccess = false
         let startSec = requestedStart ?? podcastProgressOwner.map {
@@ -687,29 +779,29 @@ final class PlayerModel {
                     self.publishStateToServer()
                     return
                 }
-                self.playCurrent(item, asset: asset, fade: false, from: self.positionSec)
+                self.playCurrent(occurrence, asset: asset, from: self.positionSec)
             }
             return
         }
-        playCurrent(item, asset: asset, fade: fade, from: startSec)
+        playCurrent(occurrence, asset: asset, from: startSec)
     }
 
-    private func playCurrent(_ item: CarItem, asset: AVAsset, fade: Bool, from startSec: Double) {
+    private func playCurrent(_ occurrence: QueueOccurrence, asset: AVAsset, from startSec: Double) {
+        let item = occurrence.item
         // Set before Now Playing is published: the lock screen reads the rate
         // from it, and a rate of 0 drew a paused player for a track that was
         // starting.
         isPlaying = true
         session.activate()
 
-        if fade, crossfadeSeconds > 0 {
-            decks.crossfade(to: asset, duration: crossfadeSeconds)
-        } else {
-            pendingCrossfade = nil
-            isCrossfading = false
-            crossfadeOutgoingEnded = false
-            decks.play(asset: asset, startAt: startSec)
-            publishNowPlaying(for: item)
-        }
+        let run = listeningRun(for: occurrence, asset: asset)
+        retryListeningRun = nil
+        pendingCrossfade = nil
+        isCrossfading = false
+        crossfadeOutgoingEnded = false
+        decks.play(asset: asset, startAt: startSec, listeningID: run?.id)
+        if let run { listeningRuns[run.id] = run }
+        publishNowPlaying(for: item)
 
         if let trackID = offline.heldTrackID(for: item) { offline.markPlayed(trackID) }
         refreshCommandAvailability()
@@ -863,6 +955,25 @@ final class PlayerModel {
     // MARK: - Wiring
 
     private func wireDecks() {
+        decks.onListeningSample = { [weak self] id, position, duration, audible in
+            guard let self else { return }
+            let total = duration ?? self.listeningRuns[id]?.duration ?? 0
+            guard let result = self.listeningRuns[id]?.playback.sample(
+                position: position, duration: total, audible: audible
+            ) else { return }
+            self.sendListening(result.0, result.1)
+        }
+        decks.onListeningEnded = { [weak self] id, duration in
+            self?.finishListening(id: id, duration: duration, skipped: false)
+        }
+        decks.onListeningFailed = { [weak self] id in
+            guard let self, var run = self.listeningRuns.removeValue(forKey: id) else { return }
+            run.playback.failed()
+            if self.decks.activeListeningID == id { self.retryListeningRun = run }
+        }
+        decks.onListeningRetired = { [weak self] id in
+            self?.listeningRuns.removeValue(forKey: id)
+        }
         decks.onProgress = { [weak self] position in
             guard let self else { return }
             self.positionSec = position
@@ -917,7 +1028,7 @@ final class PlayerModel {
                 self.waitingForAutoplay = self.autoplayRefillTask != nil
                 return
             }
-            self.startCurrent(fade: false)
+            self.startCurrent()
         }
         decks.onCrossfadeHandover = { [weak self] in
             guard let self, let pending = self.pendingCrossfade else { return }
@@ -953,7 +1064,7 @@ final class PlayerModel {
                 }
                 // The outgoing item is over; retry the same successor as an
                 // ordinary load without ever publishing it before play starts.
-                self.startCurrent(fade: false)
+                self.startCurrent()
             }
         }
         decks.onPlaybackFailed = { [weak self] error in
@@ -974,7 +1085,7 @@ final class PlayerModel {
     }
 
     private func beginCrossfadeToNext() {
-        guard repeatMode != .one, !isCrossfading, !isPodcast,
+        guard repeatMode != .one, !isCrossfading, !decks.isFading, !isPodcast,
               let next = queue.nextOccurrence, next.item.kind != "podcast_episode",
               let asset = asset(for: next.item) else {
             return
@@ -982,7 +1093,9 @@ final class PlayerModel {
         isCrossfading = true
         pendingCrossfade = next.id
         crossfadeOutgoingEnded = false
-        decks.crossfade(to: asset, duration: crossfadeSeconds)
+        let run = listeningRun(for: next, asset: asset)
+        if let run { listeningRuns[run.id] = run }
+        decks.crossfade(to: asset, duration: crossfadeSeconds, listeningID: run?.id)
     }
 
     private func wireSession() {

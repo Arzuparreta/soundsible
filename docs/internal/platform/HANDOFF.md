@@ -80,6 +80,7 @@ The [iPhone walkthrough](#native-player-product-primitives) records its own base
 | I40 | Manage copies downloaded to the iPhone | Implemented through the local offline index and background transfer journal. See [offline, device playback and catalog download acceptance](#ios-offline-device-playback-and-catalog-download-acceptance). |
 | I41 | Send a song from iOS to another playback device | Implemented through the station's remote `play.tracks` command. See [offline, device playback and catalog download acceptance](#ios-offline-device-playback-and-catalog-download-acceptance). |
 | I42 | Choose a version for an ambiguous catalog download on iOS | Implemented over catalog acquisition through typed Commands. See [offline, device playback and catalog download acceptance](#ios-offline-device-playback-and-catalog-download-acceptance). |
+| I43 | Learn from listening on iOS | Implemented through a typed account-scoped input to the existing Discovery signal service. See [iOS listening acceptance](#ios-listening-acceptance). |
 | W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | done 2026-12-10 — the four screen models read typed Pages on v1 stations and adapt them to the shared web views. The previous major remains available to older clients. Direct Page rendering and the remaining TV reads are tracked below. |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
@@ -659,9 +660,51 @@ to verify both that implementation and its adapters. TV and car consume
 the decisions relevant to their browse and controls. The queue projection and
 the collection action policy generate executable code for Solid and SwiftUI.
 The same generator defines the Autoplay runway thresholds, lyrics timing,
-music search history rules, collection query matching and the Songs order and
-file filter. Client routing,
+music search history rules, collection query matching, the Songs order and
+file filter, and passive listening event classification. Client routing,
 Program transitions and offline source selection still have separate implementations.
+
+#### iOS listening acceptance
+
+Web, packaged Android and iOS run the same generated listening thresholds and
+event classification. The native player measures forward audible position on
+each AVPlayer deck, including the overlap during a crossfade. A play has its own
+session identity even when both decks hold the same recording. A load failure
+keeps the existing tally only when retrying the same occurrence and recording.
+A natural end finishes the outgoing occurrence. Replacing a context or
+cancelling a fade discards the retired deck's unfinished outcome.
+
+The station advertises `listening_events` to an authenticated account with
+library read access. The iOS client pins each best-effort event to the
+verified pairing and account. The station checks that account and the
+current I28 learning preference before using the existing signal writer.
+Events that cannot reach the station are dropped. Occurrences started
+before session verification have no verified destination. Old cached rows
+can supply track IDs and display credit. A local file selected in place of
+a row's recording contributes its own file ID. A catalog description can
+supply known recording evidence without assuming a YouTube resolution.
+
+The Swift suite exercises playback clocks and crossfade-like overlapping
+occurrences. Station tests verify real persistence, account isolation and
+opt-out. Physical iPhone acceptance is pending. With a matching station
+build, inspect the account's stored Discovery events while exercising:
+
+- Play a station file past 30 seconds, lock the screen and let it finish.
+  Seek forward and pause before the threshold on another play.
+- Play two consecutive copies of the same song with crossfade enabled.
+  Check the outgoing completion and separate incoming play session ID.
+  Try an explicit early Next in the context and after Radio or Autoplay
+  takes over. Compare source, event, duration and listened seconds.
+- Force incoming preparation to fail, replace the queue during a fade and
+  seek straight to the end. Verify the resulting stored outcomes against
+  the audible playback.
+- Tap a song in active search, then play an episode for 30 seconds.
+  Search selection is the existing intent signal. The episode uses the
+  existing podcast listen event.
+- Disable learning in Settings, play again and confirm the account has no
+  new signals. Play a downloaded copy without a network path to the
+  station. Reconnect or pair to a separate account and check the new
+  session receives no earlier events.
 
 #### iOS queue acceptance
 
@@ -1082,6 +1125,7 @@ pull request, one impact label, all checks green on the latest head.
 | 2026-12-13 | I40 | Give iOS a local copy manager over its existing background session. Keep the offline index and transfer journal scoped to the saved pairing. | A ready file can serve several collections. Releasing one collection leaves copies held by another available. A retry takes a fresh task ID for the same recording and collection owners. |
 | 2026-12-13 | I41 | Use the existing device playback contract for the one-shot Play on device action. | The receiving player resolves the track descriptor and confirms the result. The phone retains its own Program. |
 | 2026-12-13 | I42 | Return version choices from the existing catalog acquisition service and confirm the selected candidate through a Command. | The station binds each choice to the account, catalog Ref and expiry. SwiftUI presents the shared version-picker label and the station's candidate metadata. |
+| 2026-12-13 | I43 | Generate passive listening classification for web and iOS. Use a typed authenticated input to the existing account signal service. | Measure AVPlayer playback by occurrence and bind each submitted signal to the verified session account. Preserve the existing search intent signal and offline best-effort delivery. |
 | 2026-12-12 | I21, I22 | Include ordered album and artist membership in Sync from the same catalog used by web. | iOS projects native, offline collection screens. Each item in the detail retains the exact file Ref and station order. |
 | 2026-12-12 | I23, I24 | Generate the built-in scheme mapping and artwork accent rules for Swift and web. | iOS stores the choices on the device. Native system appearance, contrast and the shared palette supply the default and fallbacks. |
 | 2026-12-12 | I25 | Store the default Autoplay with the account, and keep the active Program's choice on the device. | Native Settings is gated by `autoplay_settings`. The command and web Settings share preference persistence and cache effects. |
@@ -1344,6 +1388,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-12 | Added I34–I36. Native Albums sorts and filters a cached collection, song metadata writes address an exact station file, and administrators can change the station's downloader preferences from iOS. |
 | 2026-12-13 | Added I37–I39. Native Search can query YouTube or open an exact video, song menus use the system share sheet, and Settings can revoke the account's paired devices. |
 | 2026-12-13 | Added I40–I42. Settings manages local copies, song menus can send a track to a receiver, and catalog download ambiguity opens a native version picker. |
+| 2026-12-13 | Added I43. Native playback submits measured listening and direct search intent through the account's existing Discovery learning setting. |
 
 ## Sources
 

@@ -373,6 +373,11 @@ public struct SyncCollection: Sendable {
             artworkURL: song.artwork ?? revisedArtwork
                 ?? ref.map { "\(MediaAccess.prefix)\($0)/artwork" },
             streamURL: ref.map { MediaAccess.prefix + $0 }, podcastProgressKeys: podcastKeys,
+            listeningEvidence: ListeningEvidence(
+                youtubeID: song.source == .preview ? song.id : song.youtubeId,
+                podcastFeedID: song.podcastFeedId ?? song.podcastRssUrl,
+                podcastEpisodeID: song.podcastEpisodeGuid
+            ),
             trackShareCapsule: song.trackShareCapsule,
             isPlayable: song.unavailable != true
         )

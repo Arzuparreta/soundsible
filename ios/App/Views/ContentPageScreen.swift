@@ -506,6 +506,10 @@ struct ContentPageScreen: View {
             }
         } else if let item = value.playbackItem(podcastShow: page.show), value.actions.contains(.play) {
             Button {
+                let activeSearch = destination == .search && page.kind == .search
+                    && searchLookup != nil && loadedSearch == searchLookup
+                if activeSearch { player.recordSearchSelection(item) }
+                let source = activeSearch ? "search" : page.kind == .discover ? "discover" : nil
                 Task {
                     do {
                         if ([.catalogAlbum, .album, .artist].contains(page.kind) && section.id == "tracks")
@@ -514,7 +518,7 @@ struct ContentPageScreen: View {
                                 cards: section.cards, startingAt: index, title: page.title, podcastShow: page.show
                             )
                         } else {
-                            try await player.playCollection([item], startingAt: 0)
+                            try await player.playCollection([item], startingAt: 0, listeningSource: source)
                         }
                     } catch { actionFailure = error.localizedDescription }
                 }

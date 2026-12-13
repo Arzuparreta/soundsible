@@ -18,7 +18,7 @@ export interface PairedDevicesResponse {
 }
 
 /** A named feature. The engine lists those its enabled products and configuration offer and the account's scopes allow; a client shows a control only for a capability that is listed and that it implements. Clients ignore names they do not know. */
-export type Capability = "remote" | "paired_device_management" | "downloads" | "download_queue" | "downloader_preferences" | "offline" | "search" | "youtube_search_pages" | "discover" | "discovery_pages" | "discovery_settings" | "radio" | "autoplay" | "autoplay_settings" | "dj" | "podcasts" | "podcast_directory" | "podcast_country_settings" | "live" | "lyrics" | "lyrics_read" | "classic" | "playlist_editing" | "playlist_duplication" | "playlist_reordering" | "playlist_artwork" | "track_metadata_editing";
+export type Capability = "remote" | "paired_device_management" | "downloads" | "download_queue" | "downloader_preferences" | "offline" | "search" | "youtube_search_pages" | "discover" | "discovery_pages" | "discovery_settings" | "listening_events" | "radio" | "autoplay" | "autoplay_settings" | "dj" | "podcasts" | "podcast_directory" | "podcast_country_settings" | "live" | "lyrics" | "lyrics_read" | "classic" | "playlist_editing" | "playlist_duplication" | "playlist_reordering" | "playlist_artwork" | "track_metadata_editing";
 
 /** ok: the engine serves the client's major. update_app: the client's major is older than every major served. update_engine: the client's major is newer than the engine's current one. */
 export type ContractVerdict = "ok" | "update_app" | "update_engine";
@@ -61,6 +61,40 @@ export interface SessionResponse {
 export interface DiscoverySettingsResponse {
   /** Whether recommendations learn from this account's listening activity. */
   learning_enabled: boolean;
+}
+
+export type ListeningEvent = "music_played_30s" | "podcast_episode_played_30s" | "music_play_completed" | "music_play_skipped_early" | "music_generated_completed" | "music_generated_skipped_early" | "music_search_played";
+
+export interface ListeningEventPayload {
+  media_type: "music_track" | "podcast_episode";
+  track_id?: string;
+  title: string;
+  artist: string;
+  album?: string;
+  source: string;
+  play_session_id?: string;
+  youtube_id?: string;
+  deezer_id?: string;
+  deezer_artist_id?: string;
+  isrc?: string;
+  mbid?: string;
+  podcast_feed_id?: string;
+  podcast_episode_id?: string;
+  podcast_show_title?: string;
+  listened_sec?: number;
+  duration_sec?: number;
+}
+
+export interface ListeningEventRequest {
+  /** The verified session account this activity belongs to. */
+  account_id: string;
+  event: ListeningEvent;
+  payload: ListeningEventPayload;
+}
+
+export interface ListeningEventReceipt {
+  /** Whether the account accepted this signal. False when learning is disabled. */
+  recorded: boolean;
 }
 
 export interface PodcastCountrySettingsResponse {

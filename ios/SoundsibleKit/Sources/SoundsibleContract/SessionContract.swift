@@ -54,6 +54,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
     case discover
     case discoveryPages
     case discoverySettings
+    case listeningEvents
     case radio
     case autoplay
     case autoplaySettings
@@ -86,6 +87,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case "discover": self = .discover
         case "discovery_pages": self = .discoveryPages
         case "discovery_settings": self = .discoverySettings
+        case "listening_events": self = .listeningEvents
         case "radio": self = .radio
         case "autoplay": self = .autoplay
         case "autoplay_settings": self = .autoplaySettings
@@ -119,6 +121,7 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case .discover: "discover"
         case .discoveryPages: "discovery_pages"
         case .discoverySettings: "discovery_settings"
+        case .listeningEvents: "listening_events"
         case .radio: "radio"
         case .autoplay: "autoplay"
         case .autoplaySettings: "autoplay_settings"
@@ -288,6 +291,177 @@ public struct DiscoverySettingsResponse: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case learningEnabled = "learning_enabled"
+    }
+}
+
+public enum ListeningEvent: Codable, Equatable, Hashable, Sendable {
+    case musicPlayed30s
+    case podcastEpisodePlayed30s
+    case musicPlayCompleted
+    case musicPlaySkippedEarly
+    case musicGeneratedCompleted
+    case musicGeneratedSkippedEarly
+    case musicSearchPlayed
+    /// A value a newer engine sent that this build does not know.
+    case unknown(String)
+
+    public init(rawValue: String) {
+        switch rawValue {
+        case "music_played_30s": self = .musicPlayed30s
+        case "podcast_episode_played_30s": self = .podcastEpisodePlayed30s
+        case "music_play_completed": self = .musicPlayCompleted
+        case "music_play_skipped_early": self = .musicPlaySkippedEarly
+        case "music_generated_completed": self = .musicGeneratedCompleted
+        case "music_generated_skipped_early": self = .musicGeneratedSkippedEarly
+        case "music_search_played": self = .musicSearchPlayed
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public var rawValue: String {
+        switch self {
+        case .musicPlayed30s: "music_played_30s"
+        case .podcastEpisodePlayed30s: "podcast_episode_played_30s"
+        case .musicPlayCompleted: "music_play_completed"
+        case .musicPlaySkippedEarly: "music_play_skipped_early"
+        case .musicGeneratedCompleted: "music_generated_completed"
+        case .musicGeneratedSkippedEarly: "music_generated_skipped_early"
+        case .musicSearchPlayed: "music_search_played"
+        case let .unknown(value): value
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+public struct ListeningEventPayload: Codable, Equatable, Sendable {
+    public var mediaType: MediaType
+    public var trackId: String?
+    public var title: String
+    public var artist: String
+    public var album: String?
+    public var source: String
+    public var playSessionId: String?
+    public var youtubeId: String?
+    public var deezerId: String?
+    public var deezerArtistId: String?
+    public var isrc: String?
+    public var mbid: String?
+    public var podcastFeedId: String?
+    public var podcastEpisodeId: String?
+    public var podcastShowTitle: String?
+    public var listenedSec: Int?
+    public var durationSec: Int?
+
+    public init(mediaType: MediaType, trackId: String? = nil, title: String, artist: String, album: String? = nil, source: String, playSessionId: String? = nil, youtubeId: String? = nil, deezerId: String? = nil, deezerArtistId: String? = nil, isrc: String? = nil, mbid: String? = nil, podcastFeedId: String? = nil, podcastEpisodeId: String? = nil, podcastShowTitle: String? = nil, listenedSec: Int? = nil, durationSec: Int? = nil) {
+        self.mediaType = mediaType
+        self.trackId = trackId
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.source = source
+        self.playSessionId = playSessionId
+        self.youtubeId = youtubeId
+        self.deezerId = deezerId
+        self.deezerArtistId = deezerArtistId
+        self.isrc = isrc
+        self.mbid = mbid
+        self.podcastFeedId = podcastFeedId
+        self.podcastEpisodeId = podcastEpisodeId
+        self.podcastShowTitle = podcastShowTitle
+        self.listenedSec = listenedSec
+        self.durationSec = durationSec
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case mediaType = "media_type"
+        case trackId = "track_id"
+        case title
+        case artist
+        case album
+        case source
+        case playSessionId = "play_session_id"
+        case youtubeId = "youtube_id"
+        case deezerId = "deezer_id"
+        case deezerArtistId = "deezer_artist_id"
+        case isrc
+        case mbid
+        case podcastFeedId = "podcast_feed_id"
+        case podcastEpisodeId = "podcast_episode_id"
+        case podcastShowTitle = "podcast_show_title"
+        case listenedSec = "listened_sec"
+        case durationSec = "duration_sec"
+    }
+
+    public enum MediaType: Codable, Equatable, Hashable, Sendable {
+        case musicTrack
+        case podcastEpisode
+        /// A value a newer engine sent that this build does not know.
+        case unknown(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "music_track": self = .musicTrack
+            case "podcast_episode": self = .podcastEpisode
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .musicTrack: "music_track"
+            case .podcastEpisode: "podcast_episode"
+            case let .unknown(value): value
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+}
+
+public struct ListeningEventRequest: Codable, Equatable, Sendable {
+    /// The verified session account this activity belongs to.
+    public var accountId: String
+    public var event: ListeningEvent
+    public var payload: ListeningEventPayload
+
+    public init(accountId: String, event: ListeningEvent, payload: ListeningEventPayload) {
+        self.accountId = accountId
+        self.event = event
+        self.payload = payload
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case accountId = "account_id"
+        case event
+        case payload
+    }
+}
+
+public struct ListeningEventReceipt: Codable, Equatable, Sendable {
+    /// Whether the account accepted this signal. False when learning is disabled.
+    public var recorded: Bool
+
+    public init(recorded: Bool) {
+        self.recorded = recorded
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case recorded
     }
 }
 

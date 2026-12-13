@@ -100,6 +100,7 @@ ID prefixes:
 
 | ID | Phase | Item | Key Files | Status |
 | --- | --- | --- | --- | --- |
+| **I43** | Platform | Feed native listening and direct search intent into account recommendations. | `ios/App/Audio/DualDeckPlayer.swift`, `scripts/program_policy.mjs`, `shared/main/routes/discovery.py` | Implemented through the existing signal service. See [iOS listening acceptance](../platform/HANDOFF.md#ios-listening-acceptance) for device verification. |
 | **I42** | Platform | Choose an ambiguous catalog download from iOS song menus. | `shared/main/catalog/acquisition.py`, `shared/main/catalog/download_review.py`, `ios/App/Views/CatalogDownloadSheet.swift` | Implemented through the Commands channel. See [iOS acceptance](../platform/HANDOFF.md#ios-offline-device-playback-and-catalog-download-acceptance). |
 | **I13** | Platform | Bring music Discover, Release Radar, Home New Releases and feedback to SwiftUI. | `shared/main/pages/`, `shared/main/listening/discovery_feedback.py`, `ios/App/Views/` | [iOS discovery acceptance](../platform/HANDOFF.md#ios-discovery-acceptance) records the affected flow and device checks. |
 | **I28** | Platform | Set recommendation learning and reset the account profile from iOS Settings. | `shared/main/listening/discovery_intelligence.py`, `ios/App/Views/RecommendationSettingsSection.swift` | Implemented through a versioned settings read and Commands. See [iOS acceptance](../platform/HANDOFF.md#ios-library-and-settings-acceptance). |
@@ -170,6 +171,7 @@ Record user product and architecture choices here so future sessions never relit
 
 | Date | Topic | Decision |
 | --- | --- | --- |
+| 2026-12-13 | Native listening | Use one generated classifier across clients. iOS posts through a versioned, authenticated endpoint that checks the paired account and its current learning preference. Keep applying the same ranker, cache notification and signal storage to both endpoints. |
 | 2026-12-13 | Native catalog download selection | Reuse the acquisition service that proposes versions on web. A versioned command confirms the candidate issued for the account and catalog Ref. |
 | 2026-12-11 | iOS discovery | Project the same Discover and Home release services as versioned Pages. Keep a recommendation's feedback targets independent of the Refs used for playback and navigation. Commands and the existing feedback routes apply the same changes to the account's profile. |
 | 2026-12-12 | iOS recommendation settings | Web and iOS use the same learning preference and profile reset for the signed-in account. The station invalidates its caches, and iOS refreshes Discover and New Releases after a confirmed write. |
@@ -219,6 +221,7 @@ Record user product and architecture choices here so future sessions never relit
 
 | Date | Commit / PR | Summary |
 | --- | --- | --- |
+| 2026-12-13 | `feat/ios-passive-recommendation-learning` | Implemented I43. Measure playback from the audible decks and keep signal identity per occurrence through crossfade. Reuse music, podcast and search intent events. Physical iPhone acceptance is pending. |
 | 2026-12-13 | `feat/ios-offline-device-version-parity` | Implemented I42. The iOS version picker renders the station's candidates and confirms the selected upload through catalog acquisition. |
 | 2026-12-13 | `feat/ios-youtube-share-paired-devices` | Implemented I37. The Search Page projects the existing YouTube text and exact lookup results for playback, downloads and sharing on iOS. |
 | 2026-12-05 | `feat/similar-continuation` | The Autoplay selector shows and changes the normal session policy. Switching policy cancels old suggestions and preserves explicit queue occurrences. The planner still distinguishes a following tail from a fixed seed. |

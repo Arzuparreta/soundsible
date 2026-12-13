@@ -30,6 +30,16 @@ final class DualDeckPlayer {
     /// playback unless it had already reached its natural end.
     var onCrossfadeFailed: ((Error?) -> Void)?
 
+    /// Listening follows playable deck lifetimes independently of UI handover.
+    var onListeningSample: ((UUID, Double, Double?, Bool) -> Void)?
+    var onListeningEnded: ((UUID, Double?) -> Void)?
+    var onListeningFailed: ((UUID) -> Void)?
+    var onListeningRetired: ((UUID) -> Void)?
+
+    private var listeningIDs: [UUID?] = [nil, nil]
+    var activeListeningID: UUID? { listeningIDs[activeIndex] }
+    var isFading: Bool { fade != nil }
+
     private let players: [AVPlayer]
     private var activeIndex = 0
     // Opaque tokens from AVFoundation, removed in `deinit` — which runs only
@@ -56,11 +66,7 @@ final class DualDeckPlayer {
     /// The current deck played its item to the end.
     var hasReachedEnd: Bool { Self.hasEnded(active) }
 
-    var durationSec: Double? {
-        guard let duration = active.currentItem?.duration, duration.isNumeric else { return nil }
-        let seconds = duration.seconds
-        return seconds.isFinite && seconds > 0 ? seconds : nil
-    }
+    var durationSec: Double? { Self.duration(of: active) }
 
     init() {
         players = [AVPlayer(), AVPlayer()]
@@ -85,10 +91,15 @@ final class DualDeckPlayer {
     /// it while the previous track played — the decks swap and the staged item
     /// plays, with its first bytes already buffered. Building a fresh item
     /// instead threw the preload away and fetched the same file twice.
-    func play(asset: AVAsset, startAt positionSec: Double = 0) {
+    func play(asset: AVAsset, startAt positionSec: Double = 0, listeningID: UUID?) {
+        // During a fade the other deck may hold an audible occurrence of the
+        // same recording. Only a genuine preload can start a fresh occurrence.
+        let canUsePreload = !isFading
         cancelFade()
         pendingSeek = nil
-        if let staged = idle.currentItem,
+        retireListening(at: activeIndex)
+        retireListening(at: 1 - activeIndex)
+        if canUsePreload, let staged = idle.currentItem,
            staged.status != .failed,
            Self.sameAsset(staged.asset, asset) {
             let outgoing = active
@@ -102,6 +113,7 @@ final class DualDeckPlayer {
             idle.volume = 0
             active.replaceCurrentItem(with: AVPlayerItem(asset: asset))
         }
+        listeningIDs[activeIndex] = listeningID
         active.volume = 1
         if positionSec > 0 {
             performSeek(to: positionSec, tolerance: .positiveInfinity)
@@ -114,19 +126,17 @@ final class DualDeckPlayer {
     /// `handoverAt` is the fraction of the fade at which the incoming track
     /// becomes "the" track for the lock screen and the car. Halfway is the point
     /// where a listener would say the new one is what is playing.
-    func crossfade(to asset: AVAsset, duration: TimeInterval, handoverAt: Double = 0.5) {
-        guard duration > 0 else {
-            swapDecks()
-            play(asset: asset)
-            onCrossfadeHandover?()
-            return
-        }
-        cancelFade()
+    func crossfade(to asset: AVAsset, duration: TimeInterval, listeningID: UUID?, handoverAt: Double = 0.5) {
+        guard duration > 0, !isFading else { return }
 
+        let outgoingIndex = activeIndex
+        let incomingIndex = 1 - activeIndex
         let incoming = idle
         let outgoing = active
+        retireListening(at: incomingIndex)
+        listeningIDs[incomingIndex] = listeningID
         let item: AVPlayerItem
-        if let staged = incoming.currentItem, Self.sameAsset(staged.asset, asset) {
+        if let staged = incoming.currentItem, staged.status != .failed, Self.sameAsset(staged.asset, asset) {
             item = staged
         } else {
             item = AVPlayerItem(asset: asset)
@@ -138,6 +148,7 @@ final class DualDeckPlayer {
         fade = Task { [weak self] in
             guard await Self.waitUntilReady(item), !Task.isCancelled else {
                 guard !Task.isCancelled, self?.fadeGeneration == generation else { return }
+                self?.retireListening(at: incomingIndex)
                 incoming.pause()
                 incoming.replaceCurrentItem(with: nil)
                 incoming.volume = 0
@@ -149,6 +160,7 @@ final class DualDeckPlayer {
             incoming.play()
             guard await Self.waitUntilPlaying(incoming), !Task.isCancelled else {
                 guard !Task.isCancelled, self?.fadeGeneration == generation else { return }
+                self?.retireListening(at: incomingIndex)
                 incoming.pause()
                 incoming.replaceCurrentItem(with: nil)
                 incoming.volume = 0
@@ -163,6 +175,7 @@ final class DualDeckPlayer {
             // the incoming player is proven audible.
             if Self.hasEnded(outgoing) {
                 incoming.volume = 1
+                self?.retireListening(at: outgoingIndex, checkNaturalEnd: true)
                 self?.swapDecks()
                 self?.onCrossfadeHandover?()
                 outgoing.pause()
@@ -188,6 +201,16 @@ final class DualDeckPlayer {
                 outgoing.volume = Float(cos(progress * .pi / 2))
 
                 if !handedOver, progress >= handoverAt {
+                    guard incoming.timeControlStatus == .playing, item.status == .readyToPlay else {
+                        self?.retireListening(at: incomingIndex)
+                        incoming.pause()
+                        incoming.replaceCurrentItem(with: nil)
+                        incoming.volume = 0
+                        outgoing.volume = 1
+                        self?.fade = nil
+                        self?.onCrossfadeFailed?(item.error)
+                        return
+                    }
                     handedOver = true
                     self?.swapDecks()
                     self?.onCrossfadeHandover?()
@@ -197,6 +220,7 @@ final class DualDeckPlayer {
             }
 
             guard !Task.isCancelled else { return }
+            self?.retireListening(at: outgoingIndex, checkNaturalEnd: true)
             outgoing.pause()
             outgoing.replaceCurrentItem(with: nil)
             outgoing.volume = 0
@@ -217,6 +241,7 @@ final class DualDeckPlayer {
     func discardCrossfade() {
         guard fade != nil else { return }
         cancelFade()
+        retireListening(at: 1 - activeIndex)
         idle.pause()
         idle.replaceCurrentItem(with: nil)
         idle.volume = 0
@@ -226,7 +251,8 @@ final class DualDeckPlayer {
     func stop() {
         pendingSeek = nil
         cancelFade()
-        for player in players {
+        for (index, player) in players.enumerated() {
+            retireListening(at: index)
             player.pause()
             player.replaceCurrentItem(with: nil)
             player.volume = 0
@@ -269,6 +295,26 @@ final class DualDeckPlayer {
     }
 
     // MARK: - Plumbing
+
+    private func retireListening(at index: Int, checkNaturalEnd: Bool = false) {
+        guard let id = listeningIDs[index] else { return }
+        let player = players[index]
+        // A natural-end notification can still be queued as a fade releases
+        // its outgoing item. Check that item's clock before releasing it.
+        if checkNaturalEnd, let item = player.currentItem, item.status == .readyToPlay,
+           item.duration.isNumeric, item.currentTime().isNumeric,
+           CMTimeCompare(item.currentTime(), item.duration) >= 0 {
+            onListeningEnded?(id, Self.duration(of: player))
+        }
+        listeningIDs[index] = nil
+        onListeningRetired?(id)
+    }
+
+    private static func duration(of player: AVPlayer) -> Double? {
+        guard let duration = player.currentItem?.duration, duration.isNumeric else { return nil }
+        let seconds = duration.seconds
+        return seconds.isFinite && seconds > 0 ? seconds : nil
+    }
 
     private func swapDecks() {
         activeIndex = 1 - activeIndex
@@ -329,12 +375,17 @@ final class DualDeckPlayer {
             )
             for await notification in ended {
                 guard let self else { return }
-                // Both decks post this; only the one that is actually the
-                // current deck means the queue should move on.
                 guard let item = notification.object as? AVPlayerItem,
-                      item === self.active.currentItem
+                      let index = self.players.firstIndex(where: { $0.currentItem === item })
                 else { continue }
-                self.onPlaybackEnded?()
+                let player = self.players[index]
+                let reachedEnd = !item.duration.isNumeric || Self.hasEnded(player)
+                if index == self.activeIndex, self.pendingSeek != nil, !reachedEnd { continue }
+                if let id = self.listeningIDs[index], reachedEnd, item.status != .failed {
+                    self.onListeningEnded?(id, Self.duration(of: player))
+                }
+                // Only the active deck's end advances the Program.
+                if index == self.activeIndex { self.onPlaybackEnded?() }
             }
         }
         observerTasks.append(task)
@@ -346,12 +397,13 @@ final class DualDeckPlayer {
             for await notification in failed {
                 guard let self else { return }
                 guard let item = notification.object as? AVPlayerItem,
-                      item === self.active.currentItem
+                      let index = self.players.firstIndex(where: { $0.currentItem === item })
                 else { continue }
-                let error = notification.userInfo?[
-                    AVPlayerItemFailedToPlayToEndTimeErrorKey
-                ] as? Error
-                self.onPlaybackFailed?(error)
+                if let id = self.listeningIDs[index] { self.onListeningFailed?(id) }
+                if index == self.activeIndex {
+                    let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+                    self.onPlaybackFailed?(error)
+                }
             }
         }
         observerTasks.append(failures)
@@ -365,11 +417,11 @@ final class DualDeckPlayer {
     private func observeItemStatus() {
         for (index, player) in players.enumerated() {
             statusObservations.append(Self.observeStatus(of: player) { [weak self] in
-                guard let self, index == self.activeIndex,
-                      let item = self.players[index].currentItem,
+                guard let self, let item = self.players[index].currentItem,
                       item.status == .failed
                 else { return }
-                self.onPlaybackFailed?(item.error)
+                if let id = self.listeningIDs[index] { self.onListeningFailed?(id) }
+                if index == self.activeIndex { self.onPlaybackFailed?(item.error) }
             })
         }
     }
@@ -398,13 +450,18 @@ final class DualDeckPlayer {
                 // `assumeIsolated` states that rather than hopping and losing
                 // the ordering the caller relies on.
                 MainActor.assumeIsolated {
-                    guard let self, self.players[self.activeIndex] === player, self.pendingSeek == nil,
-                          player.currentItem != nil else { return }
-                    // Read the active item's clock, even if a callback from
-                    // the item previously on this deck was already queued.
+                    guard let self, player.currentItem != nil else { return }
+                    let active = index == self.activeIndex
+                    guard !active || self.pendingSeek == nil else { return }
+                    // A queued callback can outlive an item. Read the current
+                    // item's clock and token together on the main actor.
                     let time = player.currentTime()
                     guard time.isNumeric else { return }
-                    self.onProgress?(time.seconds)
+                    if let id = self.listeningIDs[index] {
+                        let audible = player.timeControlStatus == .playing && player.volume > 0 && !player.isMuted
+                        self.onListeningSample?(id, time.seconds, Self.duration(of: player), audible)
+                    }
+                    if active { self.onProgress?(time.seconds) }
                 }
             }
         }
