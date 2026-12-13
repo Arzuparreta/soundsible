@@ -1,10 +1,9 @@
 # Remote control contract
 
 How one Soundsible device controls the playback of another. Web (browser, PWA,
-desktop shell) and the Android app implement both sides; the engine relays.
-The native iOS app has never been installed (see `docs/IOS.md`) and does not
-implement this contract; it keeps publishing state with
-`PUT /api/playback/state`, which stays compatible.
+desktop shell) and the Android app implement both sides. The engine relays.
+The native iOS app is a transport target through `DeviceSession` and sends a
+single track through `play.tracks` from its Play on device picker.
 
 ## Rules
 

@@ -387,6 +387,7 @@ Idempotency-Key: 6f1c0e3a-…
 | `save`, `unsave` | `artist`, `album`, `catalog_artist`, `catalog_album` | the artist or album in or out of the bookmarks | `library:write` |
 | `favourite`, `unfavourite` | `item`, `catalog_track` | the mark on a song; favouriting saves it first, unfavouriting keeps it | `library:write` |
 | `download` | `item`, `catalog_track`, `catalog_album`, `episode` | queue the audio: a song, every song of an album the library lacks, an episode | `download:add` |
+| `confirm_catalog_download` | `catalog_track` | queue the candidate identified by `download_selection` | `download:add` |
 | `subscribe`, `unsubscribe` | `show` | follow or stop following a show | `library:write` |
 | `set_podcast_country` | `station:podcasts` | save the account's directory market from `country` | `library:write` |
 | `set_autoplay_default` | `station:playback` | save the account's Autoplay default from boolean `enabled` | `library:read` |
@@ -413,8 +414,15 @@ interpreting the planner's fields. A refusal is `{error, code}` with a 4xx
 status; `code` is one of `invalid_command`, `unknown_command`, `unknown_ref`,
 `command_not_applicable`, `idempotency_key_required`,
 `idempotency_key_reused`, `command_in_progress`, `recording_not_found`,
-`no_audio_source`, `download_rejected`, `download_failed`, `feed_unavailable`,
+`no_audio_source`, `download_rejected`, `download_failed`, `stale_download_selection`, `feed_unavailable`,
 `plan_failed`, `playlist_conflict`.
+
+A catalog song download that returns `needs_review` may include
+`download_candidates`. Each has a `video_id`, `title`, `channel` and an opaque
+`selection`. Send that `selection` as `download_selection` with the original
+Ref when confirming. Choices expire after ten minutes and are scoped to the
+requesting account. A stale selection returns HTTP 409. Request `download`
+again to obtain fresh candidates. An older station may omit the candidate list.
 
 When discovery feedback is recorded, the result gives an opaque `undo_ref`.
 Send it as the Ref of `undo_discovery_feedback` on the same account. Feedback

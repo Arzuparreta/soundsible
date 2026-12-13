@@ -84,9 +84,13 @@ public struct SyncCollection: Sendable {
         if ref.hasPrefix("file:") { return byFileRef[ref] }
         if let trackID {
             // Keep the rendition captured by a queued row, even if the preferred file changes.
-            return filesByID[trackID] ?? bySource[trackID]
+            return song(sourceID: trackID)
         }
         return byRef[ref]
+    }
+
+    public func song(sourceID: String) -> CollectionSong? {
+        filesByID[sourceID] ?? bySource[sourceID]
     }
 
     /// Metadata belongs to the rendition represented by the row.

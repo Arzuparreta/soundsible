@@ -120,9 +120,12 @@ struct OfflineManagerView: View {
     }
 
     private func identity(title: String?, artist: String?, trackID: String) -> some View {
+        let song = title == nil ? model.collection?.song(sourceID: trackID) : nil
+        let displayTitle = title ?? song?.title
+        let details = displayTitle == nil ? trackID : (artist ?? song?.artist)
         VStack(alignment: .leading) {
-            Text(title ?? "Unknown track")
-            if let details = title == nil ? trackID : artist, !details.isEmpty {
+            Text(displayTitle ?? String(localized: "Unknown track"))
+            if let details, !details.isEmpty {
                 Text(details)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

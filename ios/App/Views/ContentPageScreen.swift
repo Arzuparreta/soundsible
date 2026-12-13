@@ -75,9 +75,12 @@ struct ContentPageScreen: View {
             }
         }
         .collectionPresentation(collectionControls)
-        .playOnDevicePicker($remotePlaybackSelection)
+        .playOnDevicePicker(remotePlaybackBinding(for: nil))
         .modifier(downloadPresentation(for: nil))
-        .onChange(of: downloadContext) { _, _ in downloads.clear() }
+        .onChange(of: downloadContext) { _, _ in
+            remotePlaybackSelection = nil
+            downloads.clear()
+        }
         .modifier(ContentActionFailure(message: $actionFailure))
     }
 
@@ -428,6 +431,7 @@ struct ContentPageScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) { feedbackUndo }
         .collectionPresentation(collectionControls)
+        .playOnDevicePicker(remotePlaybackBinding(for: shelf))
         .modifier(downloadPresentation(for: shelf))
         .modifier(ContentActionFailure(message: $actionFailure))
     }
@@ -735,6 +739,13 @@ struct ContentPageScreen: View {
         }
         return DownloadContext(pairing: model.pairingGeneration, account: account,
                                destination: destination, search: searchLookup, category: searchCategory, shelf: expandedShelf)
+    }
+
+    private func remotePlaybackBinding(for shelf: DiscoveryShelf?) -> Binding<PlayOnDeviceSelection?> {
+        Binding(
+            get: { expandedShelf == shelf ? remotePlaybackSelection : nil },
+            set: { if expandedShelf == shelf { remotePlaybackSelection = $0 } }
+        )
     }
 
     private func downloadPresentation(for shelf: DiscoveryShelf?) -> CatalogDownloadPresentation {

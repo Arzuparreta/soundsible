@@ -77,6 +77,9 @@ The [iPhone walkthrough](#native-player-product-primitives) records its own base
 | I37 | Search YouTube and open an exact video on iOS | Implemented over Search Pages and the station's shared YouTube lookup. See [native search, sharing and pairing acceptance](#ios-search-sharing-and-pairing-acceptance). |
 | I38 | Share songs from iOS | Implemented in the system share sheet over the public track link and text formats shared with web and Android. See [native search, sharing and pairing acceptance](#ios-search-sharing-and-pairing-acceptance). |
 | I39 | Manage an account's paired devices on iOS | Implemented through a Session read and a revocation Command. See [native search, sharing and pairing acceptance](#ios-search-sharing-and-pairing-acceptance). |
+| I40 | Manage copies downloaded to the iPhone | Implemented through the local offline index and background transfer journal. See [offline, device playback and catalog download acceptance](#ios-offline-device-playback-and-catalog-download-acceptance). |
+| I41 | Send a song from iOS to another playback device | Implemented through the station's remote `play.tracks` command. See [offline, device playback and catalog download acceptance](#ios-offline-device-playback-and-catalog-download-acceptance). |
+| I42 | Choose a version for an ambiguous catalog download on iOS | Implemented over catalog acquisition through typed Commands. See [offline, device playback and catalog download acceptance](#ios-offline-device-playback-and-catalog-download-acceptance). |
 | W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | done 2026-12-10 — the four screen models read typed Pages on v1 stations and adapt them to the shared web views. The previous major remains available to older clients. Direct Page rendering and the remaining TV reads are tracked below. |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
@@ -906,6 +909,23 @@ Per-syllable rendering remains a follow-up.
   returns to pairing. Check that a read-only credential keeps playback access
   and that the paired-device controls require the full app pairing.
 
+#### iOS offline, device playback and catalog download acceptance
+
+- Make two overlapping playlists available offline. In Settings → Offline
+  downloads, check transfer progress and the finished copies' sizes. Remove a
+  copy owned by one collection and verify that a shared copy stays available.
+  Exercise cancellation, retry after a failed transfer and relaunch with the
+  station disconnected. Another pairing opens its own index and transfer journal.
+- From a song menu, choose Play on device and select an online peer. Check that
+  the target receives the exact file or catalog recording and that playback on
+  the phone continues. Check the message when an online target rejects the command,
+  the disabled rows for unavailable targets, and dismissal on a pairing change.
+- Request a station download for a catalog recording with ambiguous matches.
+  Cancel once and check that no job was added. Open the picker again, choose
+  a different upload from the first candidate and check the queue's video ID.
+  An expired selection asks the listener to request fresh candidates. An older
+  station can still queue unambiguous downloads.
+
 ### Android, the phone library and the desktop engine fit the same model
 
 Where the engine runs is a deployment detail once clients speak the channels:
@@ -1059,6 +1079,9 @@ pull request, one impact label, all checks green on the latest head.
 | 2026-12-13 | I37 | Expose YouTube text search and exact video lookup as modes of the same Search Page. | The provider queries and exact lookup cache are shared with web. SwiftUI uses the same link recognition rules and existing playback actions. |
 | 2026-12-13 | I38 | Form the public song capsule and the plain-text fallback with shared Swift and TypeScript rules. | SwiftUI supplies the system share sheet. A capsule names the exact video and carries public song metadata. |
 | 2026-12-13 | I39 | Let a full app pairing manage revocable credentials for its own account through Session and Commands. | Web and iOS share the station list and revocation operations. The native app uses the current-device marker to exit a revoked pairing. |
+| 2026-12-13 | I40 | Give iOS a local copy manager over its existing background session. Keep the offline index and transfer journal scoped to the saved pairing. | A ready file can serve several collections. Releasing one collection leaves copies held by another available. A retry takes a fresh task ID for the same recording and collection owners. |
+| 2026-12-13 | I41 | Use the existing device playback contract for the one-shot Play on device action. | The receiving player resolves the track descriptor and confirms the result. The phone retains its own Program. |
+| 2026-12-13 | I42 | Return version choices from the existing catalog acquisition service and confirm the selected candidate through a Command. | The station binds each choice to the account, catalog Ref and expiry. SwiftUI presents the shared version-picker label and the station's candidate metadata. |
 | 2026-12-12 | I21, I22 | Include ordered album and artist membership in Sync from the same catalog used by web. | iOS projects native, offline collection screens. Each item in the detail retains the exact file Ref and station order. |
 | 2026-12-12 | I23, I24 | Generate the built-in scheme mapping and artwork accent rules for Swift and web. | iOS stores the choices on the device. Native system appearance, contrast and the shared palette supply the default and fallbacks. |
 | 2026-12-12 | I25 | Store the default Autoplay with the account, and keep the active Program's choice on the device. | Native Settings is gated by `autoplay_settings`. The command and web Settings share preference persistence and cache effects. |
@@ -1320,6 +1343,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-12 | Added I31–I33. Native music search adds result categories, podcast show filtering reads episode titles from Pages and station files from Sync, and the station duplicates playlists in a single write. |
 | 2026-12-12 | Added I34–I36. Native Albums sorts and filters a cached collection, song metadata writes address an exact station file, and administrators can change the station's downloader preferences from iOS. |
 | 2026-12-13 | Added I37–I39. Native Search can query YouTube or open an exact video, song menus use the system share sheet, and Settings can revoke the account's paired devices. |
+| 2026-12-13 | Added I40–I42. Settings manages local copies, song menus can send a track to a receiver, and catalog download ambiguity opens a native version picker. |
 
 ## Sources
 
