@@ -101,6 +101,19 @@ public struct SyncCollection: Sendable {
         return "\(path)?revision=\(revision)"
     }
 
+    fileprivate func trackShareCapsule(forFileID id: String) -> TrackShareCapsule? {
+        filesByID[id]?.trackShareCapsule
+    }
+
+    fileprivate func trackShareCapsule(for item: CarItem) -> TrackShareCapsule? {
+        guard let path = item.streamURL, path.hasPrefix(MediaAccess.prefix) else { return nil }
+        let ref = String(path.dropFirst(MediaAccess.prefix.count))
+        // Match the source named by playback. In particular, a file Ref must
+        // never fall back to the collection item's preferred rendition.
+        let song = ref.hasPrefix("file:") ? byFileRef[ref] : byRef[ref]
+        return song?.trackShareCapsule
+    }
+
     /// The stable command target, even when playback refers to an exact file.
     public func itemRef(for item: CarItem) -> Ref? {
         if let itemID = item.itemID, let ref = byItem[itemID]?.ref { return ref }
@@ -347,12 +360,31 @@ public struct SyncCollection: Sendable {
             artworkURL: song.artwork ?? revisedArtwork
                 ?? ref.map { "\(MediaAccess.prefix)\($0)/artwork" },
             streamURL: ref.map { MediaAccess.prefix + $0 }, podcastProgressKeys: podcastKeys,
+            trackShareCapsule: song.trackShareCapsule,
             isPlayable: song.unavailable != true
         )
     }
 }
 
+private extension CollectionSong {
+    var trackShareCapsule: TrackShareCapsule? {
+        TrackSharePolicy.capsule(
+            video: source == .preview ? id : youtubeId, unavailable: unavailable == true,
+            podcast: mediaKind == "podcast_episode" || podcastEpisodeGuid?.isEmpty == false,
+            rawTitle: title, rawArtist: artist, rawAlbum: album, duration: duration
+        )
+    }
+}
+
 extension CarItem {
+    public func trackShareURL(in collection: SyncCollection?, heldTrackID: String? = nil) -> URL? {
+        guard isPlayable, kind != "podcast_episode", podcastProgressKeys == nil else { return nil }
+        if let heldTrackID, heldTrackID != trackID {
+            return collection?.trackShareCapsule(forFileID: heldTrackID)?.url
+        }
+        return (trackShareCapsule ?? collection?.trackShareCapsule(for: self))?.url
+    }
+
     public var stationFileRef: Ref? {
         let prefix = MediaAccess.prefix + "file:"
         guard let streamURL, streamURL.hasPrefix(prefix) else { return nil }

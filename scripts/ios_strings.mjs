@@ -219,6 +219,7 @@ const catalogues = {
       'trackActions.notInterested',
       'trackActions.playNext',
       'trackActions.removeFav',
+      'trackActions.share',
     ],
   },
 };

@@ -500,6 +500,9 @@ struct ContentPageScreen: View {
 
     @ViewBuilder
     private func cardCommands(_ card: Card) -> some View {
+        if let item = card.playbackItem, let url = offline.trackShareURL(for: item, in: model.collection) {
+            TrackShareAction(url: url)
+        }
         commandButtons(
             card.actions, ref: card.ref, title: card.title,
             keys: card.collectionKeys ?? card.playable?.collectionKeys ?? [], metadataRef: card.playable?.ref
