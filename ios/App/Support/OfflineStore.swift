@@ -77,7 +77,9 @@ final class OfflineStore {
         var legacyOwner = try? String(contentsOf: legacyMarker, encoding: .utf8)
         if legacyOwner == nil, !FileManager.default.fileExists(atPath: legacyMarker.path) {
             let previous = UserDefaults.standard.string(forKey: "browse-cache-owner")
-            let canClaim = allowLegacy && (previous == nil || previous == next)
+            // An explicit pairing in older builds retired the old browse cache,
+            // but still wrote offline downloads into the legacy directory.
+            let canClaim = allowLegacy && (previous == nil || previous == "retired" || previous == next)
             let claim = canClaim ? next : "retired"
             if recordLegacyOwner(claim) { legacyOwner = claim }
         }
