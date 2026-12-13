@@ -52,6 +52,10 @@
         "podcast_chart_episode"
       ]
     },
+    "SearchMode": {
+      "enum": ["music", "youtube", "youtube_video"],
+      "description": "Optional mode for GET /api/v1/pages/search. Music is the default, youtube accepts a text query, and youtube_video accepts an exact YouTube video ID as q. The provider modes require youtube_search_pages."
+    },
     "SectionLayout": {
       "enum": [
         "rows",

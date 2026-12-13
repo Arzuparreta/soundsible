@@ -238,10 +238,13 @@ struct NowPlayingView: View {
 
     @ViewBuilder
     private var collectionTools: some View {
-        if let item = player.current, let ref = model.collection?.itemRef(for: item) {
+        if let item = player.current {
+            let ref = model.collection?.itemRef(for: item)
             let keys = item.collectionKeys ?? []
-            let actions = model.collectionActions(for: ref, declared: [], keys: keys, favouriteCanSave: true)
-            if actions.contains(.favourite) || actions.contains(.unfavourite) {
+            let actions = ref.map {
+                model.collectionActions(for: $0, declared: [], keys: keys, favouriteCanSave: true)
+            } ?? []
+            if let ref, actions.contains(.favourite) || actions.contains(.unfavourite) {
                 let marked = actions.contains(.unfavourite)
                 Button {
                     Task {
@@ -259,20 +262,22 @@ struct NowPlayingView: View {
                 .accessibilityLabel(collectionText(marked ? "trackActions.removeFav" : "trackActions.addFav"))
                 .accessibilityAddTraits(marked ? .isSelected : [])
             }
-            if (model.canEditTrackMetadata && currentStationFile != nil)
-                || actions.contains(where: { $0 == .save || $0 == .unsave || $0 == .addToPlaylist }) {
-                Menu {
+            let hasCollectionMenu = (model.canEditTrackMetadata && currentStationFile != nil)
+                || actions.contains(where: { $0 == .save || $0 == .unsave || $0 == .addToPlaylist })
+            Menu {
+                TrackShareAction(item: item)
+                if hasCollectionMenu, let ref {
                     CollectionActionButtons(
                         ref: ref, title: item.title, actions: [], controls: collectionControls,
                         keys: keys, includesFavourite: false, metadataRef: item.stationFileRef, trackID: item.trackID
                     )
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
                 }
-                .accessibilityLabel(StationMessages.shell("common.more"))
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel(StationMessages.shell("common.more"))
         }
     }
 

@@ -10,7 +10,8 @@ from __future__ import annotations
 from flask import Blueprint, g, jsonify, request
 
 from shared import capabilities, components, contract_versions
-from shared.identity.hardening import rate_limit, request_account_scopes
+from shared.identity import paired_devices
+from shared.identity.hardening import get_request_auth_context, rate_limit, request_account_scopes
 from shared.identity.users import get_user, instance_requires_login
 from shared.version import resolve_version
 
@@ -34,6 +35,9 @@ def session():
             "role": user["role"],
             "scopes": sorted(scopes),
         }
+    offered = capabilities.allowed(capabilities.offered(), scopes)
+    if "paired_device_management" in offered and not paired_devices.can_manage(get_request_auth_context(), user_id):
+        offered.remove("paired_device_management")
     return jsonify({
         "engine_version": resolve_version(),
         "contract": {
@@ -48,7 +52,7 @@ def session():
             {"id": spec.id, "name": spec.name}
             for spec in components.enabled_specs() if spec.id != components.BASE_COMPONENT
         ] if user else [],
-        "capabilities": capabilities.allowed(capabilities.offered(), scopes),
+        "capabilities": offered,
     })
 
 

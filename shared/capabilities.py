@@ -23,6 +23,7 @@ from shared.identity.hardening import (
 
 #: The scope each music and playback capability needs by default.
 REQUIRED_SCOPE = {
+    "paired_device_management": SCOPE_LIBRARY_WRITE,
     "remote": SCOPE_PLAYBACK_CONTROL,
     "downloads": SCOPE_DOWNLOAD_ADD,
     "playlist_editing": SCOPE_LIBRARY_WRITE,

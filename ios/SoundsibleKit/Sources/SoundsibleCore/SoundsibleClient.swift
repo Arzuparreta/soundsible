@@ -111,8 +111,10 @@ public actor SoundsibleClient {
         return try decode(RemotePlaybackState.self, from: data)
     }
 
-    public func searchPage(_ query: String) async throws -> Page {
-        try await page(path: "/api/v1/pages/search", query: [URLQueryItem(name: "q", value: query)])
+    public func searchPage(_ query: String, mode: SearchMode = .music) async throws -> Page {
+        var parameters = [URLQueryItem(name: "q", value: query)]
+        if mode != .music { parameters.append(URLQueryItem(name: "mode", value: mode.rawValue)) }
+        return try await page(path: "/api/v1/pages/search", query: parameters)
     }
 
     public func podcastsPage(
@@ -128,6 +130,34 @@ public actor SoundsibleClient {
         if let country { params.append(URLQueryItem(name: "country", value: country)) }
         if let genre { params.append(URLQueryItem(name: "genre", value: genre)) }
         return try await page(path: "/api/v1/pages/podcasts", query: params, using: station)
+    }
+
+    public func pairedDevices(using station: ServerConnection) async throws -> [PairedDeviceSummary] {
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        let (data, _) = try await perform("GET", "/api/v1/session/paired-devices", body: nil, using: station)
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        return try decode(PairedDevicesResponse.self, from: data).devices
+    }
+
+    public func revokePairedDevice(_ ref: Ref, using station: ServerConnection) async throws -> Bool {
+        let result: CommandResult
+        do {
+            result = try await sendCommand(.revokePairedDevice, CommandRequest(ref: ref), using: station)
+        } catch SoundsibleError.http(status: 404, message: _) {
+            // A device can disappear between displaying the list and confirming.
+            try Task.checkCancellation()
+            guard station == connection else { throw CancellationError() }
+            return false
+        }
+        try Task.checkCancellation()
+        guard station == connection else { throw CancellationError() }
+        guard result.verb == .revokePairedDevice, result.ref == ref,
+              result.status == .done || result.status == .unchanged else {
+            throw SoundsibleError.transport("The station did not revoke the paired device.")
+        }
+        return true
     }
 
     public func podcastCountrySettings(using station: ServerConnection) async throws -> PodcastCountrySettingsResponse {

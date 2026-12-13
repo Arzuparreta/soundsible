@@ -178,6 +178,54 @@ final class SoundsibleClientTests: XCTestCase {
         }
     }
 
+    func testPairedDevicesReadAndRevokeUseThePairedAccount() async throws {
+        let responses: [(Int, String)] = [
+            (200, #"{"devices":[{"ref":"paired_device:phone","name":"Phone","device_type":"ios","last_used_at":null,"is_current":true}]}"#),
+            (200, #"{"verb":"revoke_paired_device","ref":"paired_device:phone","status":"done"}"#),
+            (404, #"{"error":"Paired device not found","code":"paired_device_not_found"}"#),
+        ]
+        let transport = StubTransport(responses.map { .init(status: $0.0, body: Data($0.1.utf8)) })
+        let store = makeStore()
+        let station = try XCTUnwrap(store.load())
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+
+        let devices = try await client.pairedDevices(using: station)
+        let device = try XCTUnwrap(devices.first)
+        XCTAssertEqual(device.name, "Phone")
+        XCTAssertTrue(device.isCurrent)
+        XCTAssertNil(device.lastUsedAt)
+        let confirmed = try await client.revokePairedDevice(device.ref, using: station)
+        XCTAssertTrue(confirmed)
+        let stale = try await client.revokePairedDevice("paired_device:stale", using: station)
+        XCTAssertFalse(stale)
+
+        let requests = transport.requests
+        XCTAssertEqual(requests.map { $0.url?.path }, [
+            "/api/v1/session/paired-devices",
+            "/api/v1/commands/revoke_paired_device",
+            "/api/v1/commands/revoke_paired_device",
+        ])
+        XCTAssertEqual(requests.map { $0.httpMethod }, ["GET", "POST", "POST"])
+        XCTAssertTrue(requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == "Bearer tok" })
+        XCTAssertNotNil(requests[1].value(forHTTPHeaderField: "Idempotency-Key"))
+        let write = try JSONDecoder().decode(CommandRequest.self, from: XCTUnwrap(requests[1].httpBody))
+        XCTAssertEqual(write, CommandRequest(ref: "paired_device:phone"))
+    }
+
+    func testPairedDevicesRejectAnOldPairingBeforeMakingRequests() async throws {
+        let transport = StubTransport(json: #"{"devices":[]}"#)
+        let store = makeStore()
+        let station = try XCTUnwrap(store.load())
+        try store.clear()
+        let client = SoundsibleClient(transport: transport, tokenStore: store)
+        do {
+            _ = try await client.pairedDevices(using: station)
+            XCTFail("An old pairing should not read paired devices")
+        } catch is CancellationError {
+            XCTAssertTrue(transport.requests.isEmpty)
+        }
+    }
+
     func testPodcastCountryUsesThePairedAccountAndVersionedCommand() async throws {
         let responses = [
             #"{"country":"us","countries":["es","us"]}"#,

@@ -22,7 +22,7 @@ VERBS = ("save", "unsave", "favourite", "unfavourite", "download", "subscribe", 
          "add_to_playlist", "plan", "create_playlist", "duplicate_playlist", "update_playlist", "delete_playlist", "reorder_playlists",
          "not_interested", "less_from_artist", "undo_discovery_feedback", "set_podcast_country",
          "cancel_download_job", "retry_download_job", "set_autoplay_default",
-         "set_discovery_learning", "reset_discovery_profile")
+         "set_discovery_learning", "reset_discovery_profile", "revoke_paired_device")
 
 #: Actions the device carries out with what it already holds (the Program, its navigation).
 DEVICE_ACTIONS = frozenset({"open", "play", "play_next", "add_to_queue", "share", "start_dj", "keep_offline"})

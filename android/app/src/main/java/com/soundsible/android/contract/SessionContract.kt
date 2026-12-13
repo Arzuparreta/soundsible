@@ -5,6 +5,34 @@ package com.soundsible.android.contract
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal data class PairedDeviceSummary(
+    val ref: Ref,
+    val name: String?,
+    val deviceType: String?,
+    val lastUsedAt: String?,
+    val isCurrent: Boolean,
+) {
+    companion object {
+        fun decode(json: JSONObject): PairedDeviceSummary = PairedDeviceSummary(
+            ref = json.get("ref") as String,
+            name = json.get("name").takeUnless { it === JSONObject.NULL }?.let { value -> value as String },
+            deviceType = json.get("device_type").takeUnless { it === JSONObject.NULL }?.let { value -> value as String },
+            lastUsedAt = json.get("last_used_at").takeUnless { it === JSONObject.NULL }?.let { value -> value as String },
+            isCurrent = json.get("is_current") as Boolean,
+        )
+    }
+}
+
+internal data class PairedDevicesResponse(
+    val devices: List<PairedDeviceSummary>,
+) {
+    companion object {
+        fun decode(json: JSONObject): PairedDevicesResponse = PairedDevicesResponse(
+            devices = decodeArray(json.get("devices") as JSONArray) { entry -> PairedDeviceSummary.decode(entry as JSONObject) },
+        )
+    }
+}
+
 internal typealias Capability = String
 
 internal typealias ContractVerdict = String

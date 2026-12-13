@@ -9,7 +9,7 @@ from pathlib import Path
 
 from flask import Blueprint, request, jsonify
 
-from shared.memo import Memo
+from shared.acquisition import youtube_lookup
 from shared.music_identity import adapt_youtube_rows
 from shared.text_utils import sanitize_cli_message
 from shared.identity.hardening import SCOPE_DOWNLOAD_ADD, rate_limit, require_instance_admin, require_scope
@@ -19,14 +19,6 @@ from shared.identity.security import request_client_address
 logger = logging.getLogger(__name__)
 
 downloader_bp = Blueprint("downloader", __name__, url_prefix="")
-
-# All three of these front a yt-dlp call. `Memo` gives them the two properties a
-# plain dict lacked: a size bound, and single-flight — so a burst of identical
-# requests (two devices searching the same thing, a retry landing on top of a
-# slow first attempt) pays for one extraction, not one each.
-_PEEK_CACHE_TTL_SEC = 60
-_peek_memo: Memo[dict] = Memo(ttl_sec=_PEEK_CACHE_TTL_SEC, maxsize=256)
-
 
 
 def _get_api():
@@ -70,8 +62,9 @@ def youtube_search():
     use_ytmusic = (source in ("ytmusic", "music"))
     source_key = "ytmusic" if use_ytmusic else "youtube"
     try:
-        dl = _get_api()["get_downloader"](open_browser=False)
-        results = dl.downloader.search_youtube(q, max_results=limit, use_ytmusic=use_ytmusic, enrich_missing=enrich)
+        results = youtube_lookup.search(
+            _get_api()["get_downloader"], q, limit=limit, use_ytmusic=use_ytmusic, enrich=enrich,
+        )
         return jsonify({"results": results, "meta": {"source": source_key, "enriched": enrich}})
     except Exception as e:
         logger.warning("API: YouTube search error: %s", e)
@@ -96,24 +89,8 @@ def youtube_peek():
             cache_key = raw
     except Exception:
         cache_key = None
-    cache_key = cache_key or raw
-    cached = _peek_memo.get(cache_key)
-    if cached is not None:
-        return jsonify({"peek": cached})
-
-    def peek_brief() -> dict:
-        dl = api["get_downloader"](open_browser=False)
-        peek = dl.downloader.peek_brief(raw)
-        if peek:
-            # Also key the result by the canonical video id, so a later request
-            # that arrives as an id rather than a URL hits this same entry.
-            vid = str(peek.get("id") or "").strip()
-            if vid and vid != cache_key:
-                _peek_memo.put(vid, peek)
-        return peek
-
     try:
-        return jsonify({"peek": _peek_memo.resolve(cache_key, peek_brief)})
+        return jsonify({"peek": youtube_lookup.peek(api["get_downloader"], raw, cache_key or raw)})
     except Exception as e:
         logger.warning("API: YouTube peek error: %s", e)
         return jsonify({"peek": None, "error": sanitize_cli_message(str(e))}), 500

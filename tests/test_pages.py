@@ -155,6 +155,71 @@ def test_search_draws_the_search_services_sections_as_cards(client, monkeypatch)
     assert body == _search_body(), "the cached body is shared by every account and must not change"
 
 
+def test_youtube_text_search_falls_back_to_music_without_using_music_catalog_or_account(client, monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("YouTube Pages must be query-only")
+
+    calls = []
+
+    def search(_factory, query, *, limit, use_ytmusic, enrich):
+        calls.append((query, limit, use_ytmusic, enrich))
+        row = {"id": "dQw4w9WgXcQ", "title": "Band - Song", "channel": "Band", "duration": 215}
+        return [row, row, {"id": "playlist-not-a-video", "title": "Playlist"}] if use_ytmusic else []
+
+    monkeypatch.setattr(cards, "with_account", forbidden)
+    monkeypatch.setattr(search_page.catalog_search, "cached_search", forbidden)
+    monkeypatch.setattr(search_page.youtube_lookup, "search", search)
+    response = client.get("/api/v1/pages/search", query_string={"q": "Band + Song", "mode": "youtube"})
+    assert response.status_code == 200
+    assert calls == [("Band + Song", 20, False, True), ("Band + Song", 20, True, False)]
+    result, = _cards(response.get_json(), "youtube")
+    assert result["catalog"]["external_ids"] == {"youtube_id": "dQw4w9WgXcQ"}
+    assert {"play", "add_to_queue", "download"} <= set(result["actions"])
+    assert result["playable"]["collection_keys"] == ["yt:dQw4w9WgXcQ"]
+    assert media_paths.catalog_track_source(Ref.parse(result["ref"]).id)["video_id"] == "dQw4w9WgXcQ"
+
+
+@pytest.mark.parametrize("provider_row", [
+    {"id": "dQw4w9WgXcQ", "title": "Band - Song", "channel": "Band"},
+    None,
+])
+def test_youtube_video_lookup_keeps_exact_playback_identity(client, monkeypatch, provider_row):
+    def peek(_factory, target, key):
+        assert target == key == "dQw4w9WgXcQ"
+        return provider_row
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Exact video lookup must never issue a text search")
+
+    monkeypatch.setattr(search_page.youtube_lookup, "peek", peek)
+    monkeypatch.setattr(search_page.youtube_lookup, "search", forbidden)
+    response = client.get("/api/v1/pages/search?q=dQw4w9WgXcQ&mode=youtube_video")
+    assert response.status_code == 200
+    result, = _cards(response.get_json(), "youtube_video")
+    assert media_paths.catalog_track_source(Ref.parse(result["playable"]["ref"]).id)["video_id"] == "dQw4w9WgXcQ"
+
+
+def test_youtube_video_lookup_rejects_mismatches_and_invalid_ids(client, monkeypatch):
+    monkeypatch.setattr(search_page.youtube_lookup, "peek", lambda *_: {"id": "abcdefghi12", "title": "Wrong"})
+    assert client.get("/api/v1/pages/search?q=dQw4w9WgXcQ&mode=youtube_video").status_code == 502
+    assert client.get("/api/v1/pages/search?q=https://example.com/&mode=youtube_video").status_code == 400
+    assert client.get("/api/v1/pages/search?q=abcdefghijé&mode=youtube_video").status_code == 400
+    assert client.get("/api/v1/pages/search?q=hello&mode=other").status_code == 400
+
+
+def test_youtube_search_empty_and_provider_failure_are_distinct(client, monkeypatch):
+    monkeypatch.setattr(search_page.youtube_lookup, "search", lambda *args, **kwargs: [])
+    assert client.get("/api/v1/pages/search?q=hello&mode=youtube").get_json()["sections"] == []
+
+    def unavailable(*args, **kwargs):
+        raise OSError("provider unavailable")
+
+    monkeypatch.setattr(search_page.youtube_lookup, "search", unavailable)
+    response = client.get("/api/v1/pages/search?q=hello&mode=youtube")
+    assert response.status_code == 502
+    assert response.get_json()["code"] == "page_unavailable"
+
+
 def test_a_short_query_is_an_empty_search_page(client, monkeypatch):
     monkeypatch.setattr("shared.main.catalog.search.cached_search", pytest.fail)
     page = client.get("/api/v1/pages/search?q=q").get_json()

@@ -162,6 +162,7 @@ struct PlaybackQueueView: View {
                 }
                 .buttonStyle(.plain)
                 Menu {
+                    TrackShareAction(item: item)
                     if index > 0 {
                         Button(StationMessages.shell("musicList.moveUp"), systemImage: "arrow.up") {
                             player.swapUpcoming(occurrence.id, entries[index - 1].id)

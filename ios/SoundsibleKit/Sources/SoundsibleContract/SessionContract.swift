@@ -3,14 +3,54 @@
 
 import Foundation
 
+public struct PairedDeviceSummary: Codable, Equatable, Sendable {
+    public var ref: Ref
+    public var name: String?
+    public var deviceType: String?
+    /// Last use in UTC, as YYYY-MM-DD HH:MM:SS.
+    public var lastUsedAt: String?
+    /// This device holds the credential used for this request.
+    public var isCurrent: Bool
+
+    public init(ref: Ref, name: String? = nil, deviceType: String? = nil, lastUsedAt: String? = nil, isCurrent: Bool) {
+        self.ref = ref
+        self.name = name
+        self.deviceType = deviceType
+        self.lastUsedAt = lastUsedAt
+        self.isCurrent = isCurrent
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case ref
+        case name
+        case deviceType = "device_type"
+        case lastUsedAt = "last_used_at"
+        case isCurrent = "is_current"
+    }
+}
+
+public struct PairedDevicesResponse: Codable, Equatable, Sendable {
+    public var devices: [PairedDeviceSummary]
+
+    public init(devices: [PairedDeviceSummary]) {
+        self.devices = devices
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case devices
+    }
+}
+
 /// A named feature. The engine lists those its enabled products and configuration offer and the account's scopes allow; a client shows a control only for a capability that is listed and that it implements. Clients ignore names they do not know.
 public enum Capability: Codable, Equatable, Hashable, Sendable {
     case remote
+    case pairedDeviceManagement
     case downloads
     case downloadQueue
     case downloaderPreferences
     case offline
     case search
+    case youtubeSearchPages
     case discover
     case discoveryPages
     case discoverySettings
@@ -36,11 +76,13 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
     public init(rawValue: String) {
         switch rawValue {
         case "remote": self = .remote
+        case "paired_device_management": self = .pairedDeviceManagement
         case "downloads": self = .downloads
         case "download_queue": self = .downloadQueue
         case "downloader_preferences": self = .downloaderPreferences
         case "offline": self = .offline
         case "search": self = .search
+        case "youtube_search_pages": self = .youtubeSearchPages
         case "discover": self = .discover
         case "discovery_pages": self = .discoveryPages
         case "discovery_settings": self = .discoverySettings
@@ -67,11 +109,13 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
     public var rawValue: String {
         switch self {
         case .remote: "remote"
+        case .pairedDeviceManagement: "paired_device_management"
         case .downloads: "downloads"
         case .downloadQueue: "download_queue"
         case .downloaderPreferences: "downloader_preferences"
         case .offline: "offline"
         case .search: "search"
+        case .youtubeSearchPages: "youtube_search_pages"
         case .discover: "discover"
         case .discoveryPages: "discovery_pages"
         case .discoverySettings: "discovery_settings"

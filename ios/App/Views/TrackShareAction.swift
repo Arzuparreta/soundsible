@@ -1,0 +1,26 @@
+import SoundsibleCore
+import SwiftUI
+
+struct TrackShareAction: View {
+    let item: CarItem
+
+    @Environment(AppModel.self) private var model
+    @Environment(OfflineStore.self) private var offline
+
+    var body: some View {
+        let text = TrackSharePolicy.text(title: item.title, artist: item.artist)
+        if let url = item.trackShareURL(in: model.collection, heldTrackID: offline.heldTrackID(for: item)) {
+            ShareLink(item: url, subject: Text(item.title), message: Text(text)) {
+                shareLabel
+            }
+        } else {
+            ShareLink(item: text, subject: Text(item.title)) {
+                shareLabel
+            }
+        }
+    }
+
+    private var shareLabel: some View {
+        Label(collectionText("trackActions.share"), systemImage: "square.and.arrow.up")
+    }
+}

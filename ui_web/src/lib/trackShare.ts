@@ -1,14 +1,14 @@
 import { playbackYoutubeId } from './media';
 import { isPodcastTrack } from './track';
+import { cleanTrackShareText, trackShareCapsule, trackSharePolicy, validTrackShareDuration } from './trackSharePolicy.generated';
 
 export const SOUNDSIBLE_SHARE_BRIDGE =
   import.meta.env.VITE_SOUNDSIBLE_SHARE_BRIDGE ||
-  'https://arzuparreta.github.io/soundsible.github.io/open/';
+  trackSharePolicy.bridge;
 
-const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+const VIDEO_ID = new RegExp(`^${trackSharePolicy.video}$`);
 const CAPSULE = /^[A-Za-z0-9_-]+$/;
-const MAX_CAPSULE_BYTES = 2048;
-const MAX_TEXT_LENGTH = 256;
+const MAX_CAPSULE_BYTES = trackSharePolicy.byteLimit;
 
 export interface SharedTrack {
   id: string;
@@ -18,13 +18,14 @@ export interface SharedTrack {
   duration?: number;
   youtube_id?: string | null;
   source?: 'preview';
+  unavailable?: boolean;
   media_kind?: string | null;
   podcast_episode_guid?: string | null;
 }
 
 export interface TrackShareCapsuleV1 {
-  v: 1;
-  kind: 'music';
+  v: typeof trackSharePolicy.version;
+  kind: typeof trackSharePolicy.kind;
   yt: string;
   title: string;
   artist: string;
@@ -32,49 +33,23 @@ export interface TrackShareCapsuleV1 {
   duration?: number;
 }
 
-function cleanText(value: unknown, required = false): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const clean = value.trim();
-  if ((required && !clean) || clean.length > MAX_TEXT_LENGTH) return undefined;
-  return clean || undefined;
-}
-
 function isCapsule(value: unknown): value is TrackShareCapsuleV1 {
   if (!value || typeof value !== 'object') return false;
   const c = value as Record<string, unknown>;
-  if (c.v !== 1 || c.kind !== 'music' || typeof c.yt !== 'string' || !VIDEO_ID.test(c.yt)) return false;
-  if (!cleanText(c.title, true) || typeof c.artist !== 'string' || c.artist.trim().length > MAX_TEXT_LENGTH) return false;
-  if (c.album !== undefined && !cleanText(c.album)) return false;
-  if (
-    c.duration !== undefined &&
-    (typeof c.duration !== 'number' || !Number.isFinite(c.duration) || c.duration < 0 || c.duration > 86400)
-  ) {
-    return false;
-  }
+  if (c.v !== trackSharePolicy.version || c.kind !== trackSharePolicy.kind || typeof c.yt !== 'string' || !VIDEO_ID.test(c.yt)) return false;
+  if (!cleanTrackShareText(c.title) || typeof c.artist !== 'string' || c.artist.trim().length > trackSharePolicy.textLimit) return false;
+  if (c.album !== undefined && !cleanTrackShareText(c.album)) return false;
+  if (c.duration !== undefined && !validTrackShareDuration(c.duration)) return false;
   return Object.keys(c).every((key) =>
     ['v', 'kind', 'yt', 'title', 'artist', 'album', 'duration'].includes(key),
   );
 }
 
 export function capsuleForTrack(track: SharedTrack): TrackShareCapsuleV1 | null {
-  if (isPodcastTrack(track)) return null;
-  const yt = playbackYoutubeId(track);
-  const title = cleanText(track.title, true);
-  const artist = cleanText(track.artist) || '';
-  if (!yt || !VIDEO_ID.test(yt) || !title) return null;
-
-  const capsule: TrackShareCapsuleV1 = { v: 1, kind: 'music', yt, title, artist };
-  const album = cleanText(track.album);
-  if (album) capsule.album = album;
-  if (
-    typeof track.duration === 'number' &&
-    Number.isFinite(track.duration) &&
-    track.duration >= 0 &&
-    track.duration <= 86400
-  ) {
-    capsule.duration = track.duration;
-  }
-  return capsule;
+  return trackShareCapsule(
+    playbackYoutubeId(track), track.unavailable === true, isPodcastTrack(track),
+    track.title, track.artist, track.album, track.duration,
+  );
 }
 
 export function encodeTrackCapsule(capsule: TrackShareCapsuleV1): string {

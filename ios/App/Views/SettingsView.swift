@@ -39,6 +39,15 @@ struct SettingsView: View {
                 Text("Server")
             }
 
+            if let owner = model.pairedDevicesOwner {
+                Section {
+                    NavigationLink(StationMessages.shell("settings.pairedDevices")) {
+                        PairedDevicesView(owner: owner)
+                            .id(owner)
+                    }
+                }
+            }
+
             Section {
                 TextField("This device", text: $deviceName)
                     .autocorrectionDisabled()

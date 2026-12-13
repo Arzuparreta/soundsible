@@ -1,5 +1,6 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { shareUrlForTrack } from '../../lib/trackShare';
+import { trackShareText } from '../../lib/trackSharePolicy.generated';
 import { liveRoomLink } from '../lib/liveLinks';
 import type { ShareableTrack } from '../../lib/share';
 export interface IncomingTrackEnvelope { token: string; url: string }
@@ -16,7 +17,7 @@ export async function nativeShareTrack(track: ShareableTrack, generation: () => 
   const epoch = generation();
   const title = (track.title.trim() || track.id).slice(0, 512);
   const artist = track.artist?.trim().slice(0, 512);
-  const text = artist ? `${title} — ${artist}` : title;
+  const text = trackShareText(title, artist);
   const url = shareUrlForTrack(track);
   const result = await nativeShare.open({ generation: epoch, title, text, ...(url ? { url } : {}) });
   return current() && generation() === epoch && result.opened === true;

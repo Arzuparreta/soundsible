@@ -24,6 +24,12 @@ public extension Card {
         let legacyItemID = playable.ref.hasPrefix("item:") && !playable.ref.hasPrefix("item:~")
             ? String(playable.ref.dropFirst("item:".count)) : nil
         let duration = playable.duration.flatMap { Int(exactly: $0.rounded(.towardZero)) }
+        // Pages and listening plans emit a singleton yt key when the
+        // catalog playable names a video. Described recordings carry other
+        // evidence and are resolved by the station when played.
+        let keys = playable.collectionKeys ?? []
+        let video = playable.ref.hasPrefix("catalog_track:") && keys.count == 1 && keys[0].hasPrefix("yt:")
+            ? String(keys[0].dropFirst(3)) : nil
         return CarItem(
             id: playable.ref,
             kind: isPodcast ? "podcast_episode" : "playable",
@@ -41,6 +47,10 @@ public extension Card {
                     subscription: podcastShow?.subscriptionId, guid: $0.guid
                 )
             },
+            trackShareCapsule: TrackSharePolicy.capsule(
+                video: video, podcast: isPodcast, rawTitle: title, rawArtist: catalog?.artist ?? subtitle,
+                rawAlbum: catalog?.album, duration: playable.duration
+            ),
             isPlayable: true
         )
     }
@@ -52,7 +62,7 @@ public extension ListeningPlanItem {
         let card = Card(
             ref: playable.ref, title: title, subtitle: artist,
             artwork: "\(MediaAccess.prefix)\(playable.ref)/artwork",
-            playable: playable, actions: [.play]
+            playable: playable, actions: [.play], catalog: CatalogCardDetails(album: album)
         )
         return card.playbackItem
     }
