@@ -19,7 +19,8 @@ struct PlaybackSettingsView: View {
             }
 
             Section {
-                Stepper(
+                speedStepper(
+                    title: StationMessages.native("playback.musicSpeed"),
                     value: Binding(
                         get: { preferences.musicSpeed },
                         set: { value in
@@ -30,16 +31,11 @@ struct PlaybackSettingsView: View {
                             }
                         }
                     ),
-                    in: 0.5...2.5,
-                    step: 0.05
-                ) {
-                    LabeledContent(
-                        StationMessages.native("playback.musicSpeed"),
-                        value: String(format: "%.2gx", preferences.musicSpeed)
-                    )
-                }
+                    range: 0.5...2.5
+                )
 
-                Stepper(
+                speedStepper(
+                    title: StationMessages.native("playback.podcastSpeed"),
                     value: Binding(
                         get: { preferences.podcastSpeed },
                         set: { value in
@@ -50,14 +46,8 @@ struct PlaybackSettingsView: View {
                             }
                         }
                     ),
-                    in: 0.5...3.0,
-                    step: 0.05
-                ) {
-                    LabeledContent(
-                        StationMessages.native("playback.podcastSpeed"),
-                        value: String(format: "%.2gx", preferences.podcastSpeed)
-                    )
-                }
+                    range: 0.5...3.0
+                )
 
                 Stepper(
                     value: Binding(
@@ -113,12 +103,10 @@ struct PlaybackSettingsView: View {
 
             Section {
                 Toggle(isOn: $prefs.hapticsEnabled) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(StationMessages.shell("settings.haptics"))
-                        Text(StationMessages.native("haptics.subtitle"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    ToggleSubtitleLabel(
+                        title: StationMessages.shell("settings.haptics"),
+                        subtitle: StationMessages.native("haptics.subtitle")
+                    )
                 }
             } header: {
                 Text(StationMessages.native("haptics.title"))
@@ -129,6 +117,12 @@ struct PlaybackSettingsView: View {
         .navigationTitle(StationMessages.shell("settings.playback"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadStationSettings() }
+    }
+
+    private func speedStepper(title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        Stepper(value: value, in: range, step: 0.05) {
+            LabeledContent(title, value: String(format: "%.2gx", value.wrappedValue))
+        }
     }
 
     private var showsStationSection: Bool {
@@ -146,12 +140,10 @@ struct PlaybackSettingsView: View {
                         get: { player.autoplayDefault ?? false },
                         set: { player.setAutoplayDefault($0) }
                     )) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(StationMessages.shell("settings.autoplay"))
-                            Text(StationMessages.shell("settings.note.autoplay"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                        ToggleSubtitleLabel(
+                            title: StationMessages.shell("settings.autoplay"),
+                            subtitle: StationMessages.shell("settings.note.autoplay")
+                        )
                     }
                     .disabled(player.isLoadingAutoplayDefault || player.isSavingAutoplayDefault
                         || player.autoplaySettingsError == "common.loadFailed")
@@ -168,14 +160,19 @@ struct PlaybackSettingsView: View {
                let settings = stationSettings.playbackSettings {
                 Toggle(isOn: Binding(
                     get: { settings.volumeLeveling },
-                    set: { enabled in Task { await saveVolumeLeveling(enabled) } }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(StationMessages.shell("settings.volumeLeveling"))
-                        Text(StationMessages.shell("settings.note.volumeLeveling"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    set: { enabled in
+                        Task {
+                            await saveStationSetting(logLabel: "Volume leveling update") { station in
+                                try await stationSettings.setVolumeLeveling(enabled, using: model.client, station: station)
+                                player.setVolumeLevelingEnabled(enabled)
+                            }
+                        }
                     }
+                )) {
+                    ToggleSubtitleLabel(
+                        title: StationMessages.shell("settings.volumeLeveling"),
+                        subtitle: StationMessages.shell("settings.note.volumeLeveling")
+                    )
                 }
                 .disabled(stationSettings.isSavingPlayback)
             }
@@ -184,14 +181,19 @@ struct PlaybackSettingsView: View {
                let settings = stationSettings.playbackSettings {
                 Toggle(isOn: Binding(
                     get: { settings.djMixing },
-                    set: { enabled in Task { await saveDjMixing(enabled) } }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(StationMessages.shell("settings.djMixing"))
-                        Text(StationMessages.shell("settings.note.djMixing"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    set: { enabled in
+                        Task {
+                            await saveStationSetting(logLabel: "DJ mixing update") { station in
+                                try await stationSettings.setDjMixing(enabled, using: model.client, station: station)
+                                player.syncServerDjMixing(enabled)
+                            }
+                        }
                     }
+                )) {
+                    ToggleSubtitleLabel(
+                        title: StationMessages.shell("settings.djMixing"),
+                        subtitle: StationMessages.shell("settings.note.djMixing")
+                    )
                 }
                 .disabled(stationSettings.isSavingPlayback)
             }
@@ -216,7 +218,7 @@ struct PlaybackSettingsView: View {
 
     private func loadStationSettings() async {
         player.refreshAutoplayDefault()
-        guard case let .paired(station) = model.phase,
+        guard let station = model.pairedConnection,
               model.capabilities.contains(.playbackSettings) || model.canUseDj else { return }
         await stationSettings.refreshPlaybackSettings(using: model.client, station: station)
         if let settings = stationSettings.playbackSettings {
@@ -225,27 +227,31 @@ struct PlaybackSettingsView: View {
         }
     }
 
-    private func saveVolumeLeveling(_ enabled: Bool) async {
-        guard case let .paired(station) = model.phase else { return }
+    private func saveStationSetting(
+        logLabel: String,
+        save: @MainActor (ServerConnection) async throws -> Void
+    ) async {
+        guard let station = model.pairedConnection else { return }
         stationWriteError = nil
         do {
-            try await stationSettings.setVolumeLeveling(enabled, using: model.client, station: station)
-            player.setVolumeLevelingEnabled(enabled)
+            try await save(station)
         } catch {
-            Log.playback.error("Volume leveling update failed: \(error.localizedDescription, privacy: .public)")
+            Log.playback.error("\(logLabel, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
             stationWriteError = StationMessages.shell("settings.toast.notSaved")
         }
     }
+}
 
-    private func saveDjMixing(_ enabled: Bool) async {
-        guard case let .paired(station) = model.phase else { return }
-        stationWriteError = nil
-        do {
-            try await stationSettings.setDjMixing(enabled, using: model.client, station: station)
-            player.syncServerDjMixing(enabled)
-        } catch {
-            Log.playback.error("DJ mixing update failed: \(error.localizedDescription, privacy: .public)")
-            stationWriteError = StationMessages.shell("settings.toast.notSaved")
+private struct ToggleSubtitleLabel: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            Text(subtitle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }

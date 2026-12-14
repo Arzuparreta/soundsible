@@ -113,6 +113,50 @@ public extension Page {
         }
         return merged
     }
+
+    /// Slices shelf cards for overview surfaces while keeping hero sections intact.
+    func preview(railLimit: Int = 10, rowLimit: Int = 5) -> Page {
+        var copy = self
+        for idx in copy.sections.indices {
+            switch copy.sections[idx].layout {
+            case .rail, .grid, .gridRound:
+                copy.sections[idx].cards = Array(copy.sections[idx].cards.prefix(max(0, railLimit)))
+            case .rows, .unknown:
+                copy.sections[idx].cards = Array(copy.sections[idx].cards.prefix(max(0, rowLimit)))
+            case .hero:
+                break
+            }
+        }
+        return copy
+    }
+
+    /// Identifiers of sections that hold more items than the overview preview threshold.
+    func expandableSectionIDs(limit: Int = 5) -> Set<String> {
+        Set(sections.filter { $0.cards.count > limit }.map(\.id))
+    }
+
+    /// Returns a copy filtered to a single section when `sectionID` is provided.
+    func filtering(sectionID: String?) -> Page {
+        guard let sectionID else { return self }
+        var copy = self
+        copy.sections = sections.filter { $0.id == sectionID }
+        return copy
+    }
+
+    /// Projects a single section for its expanded view, widening `.rail` to `.grid` while preserving `.gridRound`.
+    func expanded(sectionID: String) -> Page? {
+        guard var section = sections.first(where: { $0.id == sectionID }),
+              !section.cards.isEmpty else {
+            return nil
+        }
+        section.title = nil
+        if section.layout == .rail {
+            section.layout = .grid
+        }
+        var copy = self
+        copy.sections = [section]
+        return copy
+    }
 }
 
 /// Filtering keeps the rendered card order and preserves the page cursor and header.

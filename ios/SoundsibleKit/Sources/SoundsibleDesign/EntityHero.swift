@@ -56,9 +56,10 @@ public struct EntityHero<Artwork: View, Actions: View, Accessory: View>: View {
     }
 
     public var body: some View {
+        let washSeed = accentSeed ?? design.artworkSeed
         ZStack(alignment: .topLeading) {
-            if accentSeed != nil {
-                CoverGradient(washAccent: accentSeed)
+            if washSeed != nil {
+                CoverGradient(washAccent: washSeed)
                     .mask(
                         LinearGradient(
                             colors: [.white, .white.opacity(0.45), .clear],
@@ -94,6 +95,10 @@ public struct EntityHero<Artwork: View, Actions: View, Accessory: View>: View {
                 artwork
             }
             .clipShape(.rect(cornerRadius: artworkCornerRadius))
+            .overlay {
+                RoundedRectangle(cornerRadius: artworkCornerRadius)
+                    .stroke(design.palette.hairlineSoft.swiftUIColor, lineWidth: 1)
+            }
     }
 
     private var detailsColumn: some View {
@@ -117,7 +122,7 @@ public struct EntityHero<Artwork: View, Actions: View, Accessory: View>: View {
             }
 
             if !meta.isEmpty {
-                Text(meta.joined(separator: " • "))
+                Text(meta.joined(separator: " · "))
                     .font(.caption)
                     .foregroundStyle(design.palette.inkTertiary.swiftUIColor)
             }
@@ -130,7 +135,7 @@ public struct EntityHero<Artwork: View, Actions: View, Accessory: View>: View {
                         .lineLimit(descriptionExpanded ? nil : 3)
                     if !moreLabel.isEmpty, !lessLabel.isEmpty, description.count > 120 {
                         Button(descriptionExpanded ? lessLabel : moreLabel) {
-                            withAnimation(design.effectiveReduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                            withAnimation(design.effectiveReduceMotion ? nil : .easeInOut(duration: DesignTokens.durShort / 1000)) {
                                 descriptionExpanded.toggle()
                             }
                         }

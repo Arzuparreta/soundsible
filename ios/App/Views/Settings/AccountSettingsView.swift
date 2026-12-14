@@ -9,17 +9,13 @@ struct AccountSettingsView: View {
 
     @State private var displayName = ""
     @State private var username = ""
-    @State private var profileMessage: String?
-    @State private var profileFailed = false
-    @State private var savingProfile = false
+    @State private var profileRunner = SettingsActionRunner()
 
     @State private var currentPassword = ""
     @State private var newPassword = ""
     @State private var repeatPassword = ""
     @State private var showPasswords = false
-    @State private var passwordMessage: String?
-    @State private var passwordFailed = false
-    @State private var savingPassword = false
+    @State private var passwordRunner = SettingsActionRunner()
 
     @State private var confirmSignOut = false
     @State private var confirmUnpair = false
@@ -30,7 +26,7 @@ struct AccountSettingsView: View {
                 Section {
                     LabeledContent(StationMessages.shell("account.name"), value: account.displayName)
                     LabeledContent(StationMessages.shell("account.username"), value: "@\(account.username)")
-                    LabeledContent(StationMessages.shell("users.role"), value: roleLabel(account.role))
+                    LabeledContent(StationMessages.shell("users.role"), value: stationRoleLabel(account.role))
                 } header: {
                     Text(StationMessages.shell("settings.group.profile"))
                 }
@@ -44,12 +40,10 @@ struct AccountSettingsView: View {
                     Button(StationMessages.shell("common.save")) {
                         Task { await saveProfile() }
                     }
-                    .disabled(savingProfile || displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(profileRunner.isWorking || displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-                    if let profileMessage {
-                        NoticeBanner(tone: profileFailed ? .danger : .info, message: profileMessage)
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
+                    if let notice = profileRunner.notice {
+                        FormNoticeBanner(tone: notice.tone, message: notice.message)
                     }
                 } header: {
                     Text(StationMessages.shell("account.changeName"))
@@ -58,25 +52,34 @@ struct AccountSettingsView: View {
                 }
 
                 Section {
-                    passwordField(StationMessages.shell("account.currentPassword"), text: $currentPassword, type: .password)
-                    passwordField(StationMessages.shell("password.new"), text: $newPassword, type: .newPassword)
-                    passwordField(StationMessages.shell("password.repeat"), text: $repeatPassword, type: .newPassword)
+                    RevealablePasswordField(
+                        placeholder: StationMessages.shell("account.currentPassword"),
+                        text: $currentPassword,
+                        contentType: .password,
+                        isRevealed: $showPasswords
+                    )
+                    RevealablePasswordField(
+                        placeholder: StationMessages.shell("password.new"),
+                        text: $newPassword,
+                        contentType: .newPassword,
+                        isRevealed: $showPasswords
+                    )
+                    RevealablePasswordField(
+                        placeholder: StationMessages.shell("password.repeat"),
+                        text: $repeatPassword,
+                        contentType: .newPassword,
+                        isRevealed: $showPasswords
+                    )
 
-                    if !repeatPassword.isEmpty && newPassword != repeatPassword {
-                        Text(StationMessages.shell("password.mismatch"))
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                    }
+                    PasswordMismatchCaption(password: newPassword, repeatPassword: repeatPassword)
 
                     Button(StationMessages.shell("account.changePassword")) {
                         Task { await savePassword() }
                     }
-                    .disabled(savingPassword || newPassword.isEmpty || newPassword != repeatPassword)
+                    .disabled(passwordRunner.isWorking || newPassword.isEmpty || newPassword != repeatPassword)
 
-                    if let passwordMessage {
-                        NoticeBanner(tone: passwordFailed ? .danger : .info, message: passwordMessage)
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
+                    if let notice = passwordRunner.notice {
+                        FormNoticeBanner(tone: notice.tone, message: notice.message)
                     }
                 } header: {
                     Text(StationMessages.shell("account.changePassword"))
@@ -122,37 +125,6 @@ struct AccountSettingsView: View {
         }
     }
 
-    @ViewBuilder
-    private func passwordField(_ placeholder: String, text: Binding<String>, type: UITextContentType) -> some View {
-        HStack {
-            if showPasswords {
-                TextField(placeholder, text: text)
-                    .textContentType(type)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-            } else {
-                SecureField(placeholder, text: text)
-                    .textContentType(type)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-            }
-            Button {
-                showPasswords.toggle()
-            } label: {
-                Image(systemName: showPasswords ? "eye.slash" : "eye")
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel(StationMessages.shell(showPasswords ? "password.hide" : "password.show"))
-            }
-            .buttonStyle(.borderless)
-        }
-    }
-
-    private func roleLabel(_ role: String) -> String {
-        role == "admin"
-            ? StationMessages.shell("users.roleAdmin")
-            : StationMessages.shell("users.roleMember")
-    }
-
     private func syncProfileFields() {
         guard let account = model.stationAccount else { return }
         displayName = account.displayName
@@ -160,49 +132,42 @@ struct AccountSettingsView: View {
     }
 
     private func saveProfile() async {
-        guard case let .paired(station) = model.phase else { return }
-        savingProfile = true
-        profileFailed = false
-        profileMessage = nil
-        defer { savingProfile = false }
+        guard let station = model.pairedConnection else { return }
         let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        do {
+        let succeeded = await profileRunner.perform(
+            logLabel: "Profile update",
+            failureMessage: StationMessages.shell("account.nameFailed")
+        ) {
             _ = try await model.client.updateProfile(
                 displayName: trimmedName.isEmpty ? nil : trimmedName,
                 username: trimmedUsername.isEmpty ? nil : trimmedUsername,
                 using: station
             )
             await model.refreshSession()
-            profileMessage = StationMessages.shell("account.nameChanged")
-        } catch {
-            Log.network.error("Profile update failed: \(error.localizedDescription, privacy: .public)")
-            profileFailed = true
-            profileMessage = StationMessages.shell("account.nameFailed")
+        }
+        if succeeded {
+            profileRunner.setInfo(StationMessages.shell("account.nameChanged"))
         }
     }
 
     private func savePassword() async {
         guard newPassword == repeatPassword else {
-            passwordFailed = true
-            passwordMessage = StationMessages.shell("password.mismatch")
+            passwordRunner.setError(StationMessages.shell("password.mismatch"))
             return
         }
-        savingPassword = true
-        passwordFailed = false
-        passwordMessage = nil
-        defer { savingPassword = false }
-        do {
+        let succeeded = await passwordRunner.perform(
+            logLabel: "Password change",
+            failureMessage: StationMessages.shell("account.passwordFailed")
+        ) {
             let current = currentPassword.isEmpty ? nil : currentPassword
             try await model.changePassword(currentPassword: current, newPassword: newPassword)
             currentPassword = ""
             newPassword = ""
             repeatPassword = ""
-            passwordMessage = StationMessages.shell("account.passwordChanged")
-        } catch {
-            Log.network.error("Password change failed: \(error.localizedDescription, privacy: .public)")
-            passwordFailed = true
-            passwordMessage = StationMessages.shell("account.passwordFailed")
+        }
+        if succeeded {
+            passwordRunner.setInfo(StationMessages.shell("account.passwordChanged"))
         }
     }
 }

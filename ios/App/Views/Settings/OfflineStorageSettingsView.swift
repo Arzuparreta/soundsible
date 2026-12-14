@@ -40,7 +40,7 @@ struct OfflineStorageSettingsView: View {
         Section {
             LabeledContent(
                 StationMessages.native("offline.storageUsed"),
-                value: SettingsView.bytes(offline.usedBytes)
+                value: AppFormatters.bytes(offline.usedBytes)
             )
             Picker(StationMessages.native("offline.limit"), selection: Binding(
                 get: { offline.byteBudget ?? 0 },
@@ -97,7 +97,7 @@ struct OfflineStorageSettingsView: View {
                 ForEach(ready, id: \.trackID) { track in
                     VStack(alignment: .leading, spacing: 6) {
                         identity(title: track.title, artist: track.artist, trackID: track.trackID)
-                        Text(SettingsView.bytes(track.byteSize))
+                        Text(AppFormatters.bytes(track.byteSize))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         removeButton(StationMessages.native("offline.remove"), owners: track.pinnedBy) {
@@ -114,7 +114,7 @@ struct OfflineStorageSettingsView: View {
         return VStack(alignment: .leading, spacing: 6) {
             identity(title: transfer.title, artist: transfer.artist, trackID: transfer.trackID)
             if transfer.failed == true {
-                if transfer.mediaPath != nil, case let .paired(connection) = model.phase {
+                if transfer.mediaPath != nil, let connection = model.pairedConnection {
                     Button(StationMessages.shell("common.retry")) {
                         offline.retry(row.id, connection: connection)
                     }

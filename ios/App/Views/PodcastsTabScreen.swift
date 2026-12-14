@@ -57,39 +57,34 @@ struct PodcastsTabScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                StationUpdateBanner()
+        StationPageScrollView {
+            filters
+
+            if let countryFailure {
+                NoticeBanner(tone: .warning, message: countryFailure)
                     .padding(.horizontal, design.density.gutter)
+            }
 
-                filters
-
-                if let countryFailure {
-                    NoticeBanner(tone: .warning, message: countryFailure)
-                        .padding(.horizontal, design.density.gutter)
-                }
-
-                if let currentPage {
-                    PageRenderer(page: currentPage, interactions: interactions, onAfterCommand: {
-                        await reload()
-                    })
-                    if !failed { status(for: currentPage) }
-                    if currentPage.podcasts?.unavailable.contains("search") == true,
-                       !hasCards(in: currentPage, section: "search"), let followed {
-                        PageRenderer(page: followed, interactions: interactions)
-                    }
-                } else if let followed {
+            if let currentPage {
+                PageRenderer(page: currentPage, interactions: interactions, onAfterCommand: {
+                    await reload()
+                })
+                if !failed { status(for: currentPage) }
+                if currentPage.podcasts?.unavailable.contains("search") == true,
+                   !hasCards(in: currentPage, section: "search"), let followed {
                     PageRenderer(page: followed, interactions: interactions)
                 }
+            } else if let followed {
+                PageRenderer(page: followed, interactions: interactions)
+            }
 
-                if loading {
-                    SkeletonSection(layout: .rail(count: 4), loadingLabel: StationMessages.shell("common.loading"))
-                        .padding(.horizontal, design.density.gutter)
-                } else if failed {
-                    retryRow(StationMessages.shell("common.loadFailed"))
+            if loading {
+                PageSkeletonPlaceholder(layouts: [.rail(count: 4)])
+            } else if failed {
+                RetryNoticeBanner(message: StationMessages.shell("common.loadFailed")) {
+                    Task { await reload() }
                 }
             }
-            .padding(.vertical, 12)
         }
         .navigationTitle(StationMessages.main("nav.podcasts"))
         .navigationBarTitleDisplayMode(.large)
@@ -197,10 +192,9 @@ struct PodcastsTabScreen: View {
     }
 
     private func retryRow(_ message: String) -> some View {
-        NoticeBanner(tone: .warning, message: message, actionTitle: StationMessages.shell("common.retry")) {
+        RetryNoticeBanner(message: message) {
             Task { await reload() }
         }
-        .padding(.horizontal, design.density.gutter)
     }
 
     private func chooseCountry(_ selected: String) async {
@@ -231,7 +225,7 @@ struct PodcastsTabScreen: View {
     }
 
     private func load(_ request: Request, debounced: Bool = false) async {
-        guard request == self.request, case let .paired(station) = model.phase else { return }
+        guard request == self.request, let station = model.pairedConnection else { return }
         let loadID = UUID()
         pendingPage?.cancel()
         let client = model.client

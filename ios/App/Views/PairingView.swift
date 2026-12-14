@@ -92,13 +92,7 @@ struct PairingView: View {
                     }
                 }
 
-                if let error = localValidationError ?? model.lastError {
-                    Section {
-                        NoticeBanner(tone: .danger, message: error)
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
-                    }
-                }
+                FormNoticeSection(message: localValidationError ?? model.lastError)
             }
             .navigationTitle("Soundsible")
             .disabled(isWorking)
@@ -148,10 +142,11 @@ struct PairingView: View {
             .textContentType(.username)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-        passwordInput(
+        RevealablePasswordField(
             placeholder: StationMessages.shell("login.password"),
             text: $password,
-            contentType: .password
+            contentType: .password,
+            isRevealed: $showPassword
         )
         Button(isWorking ? StationMessages.shell("login.signingIn") : StationMessages.shell("login.signIn")) {
             Task { await signIn() }
@@ -193,21 +188,19 @@ struct PairingView: View {
                 .textContentType(.username)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            passwordInput(
+            RevealablePasswordField(
                 placeholder: StationMessages.shell("invite.password"),
                 text: $password,
-                contentType: .newPassword
+                contentType: .newPassword,
+                isRevealed: $showPassword
             )
-            passwordInput(
+            RevealablePasswordField(
                 placeholder: StationMessages.shell("password.repeat"),
                 text: $repeatPassword,
-                contentType: .newPassword
+                contentType: .newPassword,
+                isRevealed: $showPassword
             )
-            if !repeatPassword.isEmpty && password != repeatPassword {
-                Text(StationMessages.shell("password.mismatch"))
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            }
+            PasswordMismatchCaption(password: password, repeatPassword: repeatPassword)
             Text(StationMessages.shell("invite.passwordHint"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -227,35 +220,6 @@ struct PairingView: View {
             Task { await connectManually() }
         }
         .disabled(normalizedURL == nil || manualToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking)
-    }
-
-    @ViewBuilder
-    private func passwordInput(
-        placeholder: String,
-        text: Binding<String>,
-        contentType: UITextContentType
-    ) -> some View {
-        HStack {
-            if showPassword {
-                TextField(placeholder, text: text)
-                    .textContentType(contentType)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-            } else {
-                SecureField(placeholder, text: text)
-                    .textContentType(contentType)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-            }
-            Button {
-                showPassword.toggle()
-            } label: {
-                Image(systemName: showPassword ? "eye.slash" : "eye")
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel(StationMessages.shell(showPassword ? "password.hide" : "password.show"))
-            }
-            .buttonStyle(.borderless)
-        }
     }
 
     private var canPairCode: Bool {

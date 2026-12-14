@@ -3,49 +3,46 @@ import SoundsibleCore
 import SoundsibleDesign
 import SwiftUI
 
-struct SongRowView: View {
+struct SongRowView<MenuContent: View>: View {
     let item: CarItem
     var index: Int? = nil
     var showArtwork: Bool = true
     var isPlaying: Bool = false
     var isDownloaded: Bool = false
     let onTap: () -> Void
-    @ViewBuilder var menuContent: () -> AnyView
+    @ViewBuilder var menuContent: () -> MenuContent
 
     var body: some View {
         HStack(spacing: 8) {
             Button(action: onTap) {
-                MediaRow(
-                    title: item.title,
-                    subtitle: item.subtitle,
-                    index: showArtwork ? nil : index,
-                    duration: item.durationSec,
-                    isDownloaded: isDownloaded,
-                    isPlaying: isPlaying,
-                    offlineLabel: StationMessages.main("library.filterDownloaded")
-                ) {
+                Group {
                     if showArtwork {
-                        MediaArtwork(path: item.artworkURL, tier: .thumbnail, seed: item.title)
-                            .frame(width: 44, height: 44)
-                            .clipShape(.rect(cornerRadius: DesignTokens.radiusSm))
+                        ArtworkMediaRow(
+                            title: item.title,
+                            subtitle: item.subtitle,
+                            artwork: item.artworkURL,
+                            index: index,
+                            duration: item.durationSec,
+                            isDownloaded: isDownloaded,
+                            isPlaying: isPlaying
+                        )
                     } else {
-                        EmptyView()
+                        MediaRow(
+                            title: item.title,
+                            subtitle: item.subtitle,
+                            index: index,
+                            duration: item.durationSec,
+                            isDownloaded: isDownloaded,
+                            isPlaying: isPlaying,
+                            offlineLabel: StationMessages.main("library.filterDownloaded")
+                        )
                     }
-                } trailing: {
-                    EmptyView()
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
-            Menu {
-                menuContent()
-            } label: {
-                Image(systemName: "ellipsis")
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("\(StationMessages.shell("common.more")): \(item.title)")
+            RowOverflowMenu(itemTitle: item.title, content: menuContent)
         }
         .contextMenu { menuContent() }
     }

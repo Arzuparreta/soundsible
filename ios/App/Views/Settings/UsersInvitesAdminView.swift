@@ -9,17 +9,12 @@ struct UsersInvitesAdminView: View {
     @Environment(StationSettingsStore.self) private var stationSettings
 
     @State private var loading = false
-    @State private var errorMessage: String?
+    @State private var runner = SettingsActionRunner()
     @State private var inviteLink: String?
     @State private var showingCreateUser = false
     @State private var resetPasswordUser: StationUserSummary?
     @State private var newPasswordText = ""
     @State private var deleteUserTarget: StationUserSummary?
-
-    private var connection: ServerConnection? {
-        guard case let .paired(station) = model.phase else { return nil }
-        return station
-    }
 
     var body: some View {
         Form {
@@ -28,19 +23,11 @@ struct UsersInvitesAdminView: View {
                 usersSection
             } else {
                 Section {
-                    NoticeBanner(tone: .warning, message: StationMessages.shell("users.adminOnly"))
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
+                    FormNoticeBanner(tone: .warning, message: StationMessages.shell("users.adminOnly"))
                 }
             }
 
-            if let errorMessage {
-                Section {
-                    NoticeBanner(tone: .danger, message: errorMessage)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
-            }
+            SettingsNoticeSection(notice: runner.notice)
         }
         .navigationTitle(StationMessages.shell("users.title"))
         .navigationBarTitleDisplayMode(.inline)
@@ -74,10 +61,7 @@ struct UsersInvitesAdminView: View {
         }
         .confirmationDialog(
             StationMessages.shell("users.deleteTitle", params: ["name": deleteUserTarget?.displayName ?? ""]),
-            isPresented: Binding(
-                get: { deleteUserTarget != nil },
-                set: { if !$0 { deleteUserTarget = nil } }
-            ),
+            isPresented: .isPresent($deleteUserTarget),
             titleVisibility: .visible,
             presenting: deleteUserTarget
         ) { user in
@@ -175,7 +159,7 @@ struct UsersInvitesAdminView: View {
                 }
                 Spacer()
                 StatusTag(
-                    user.role == "admin" ? StationMessages.shell("users.roleAdmin") : StationMessages.shell("users.roleMember"),
+                    stationRoleLabel(user.role),
                     tone: user.role == "admin" ? .accent : .neutral
                 )
                 if user.disabled == true {
@@ -215,45 +199,30 @@ struct UsersInvitesAdminView: View {
     }
 
     private func refresh() async {
-        guard let station = connection, model.isAdmin else { return }
+        guard let station = model.pairedConnection, model.isAdmin else { return }
         loading = true
         defer { loading = false }
-        do {
+        await runner.perform(logLabel: "Users/invites load") {
             try await stationSettings.refreshUsersAndInvites(using: model.client, station: station)
-            errorMessage = nil
-        } catch {
-            Log.network.error("Users/invites load failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 
     private func createInvite() async {
-        guard let station = connection else { return }
-        do {
+        await performAdminMutation(logLabel: "Invite create", failureMessage: StationMessages.shell("users.inviteFailed")) { station in
             let res = try await model.client.createStationInvite(using: station)
             inviteLink = res.url
             UIPasteboard.general.string = res.url
-            await refresh()
-        } catch {
-            Log.network.error("Invite create failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = StationMessages.shell("users.inviteFailed")
         }
     }
 
     private func revokeInvite(_ invite: StationInviteSummary) async {
-        guard let station = connection else { return }
-        do {
+        await performAdminMutation(logLabel: "Invite revoke") { station in
             try await model.client.revokeStationInvite(inviteID: invite.id, using: station)
-            await refresh()
-        } catch {
-            Log.network.error("Invite revoke failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 
     private func createUser(username: String, displayName: String, password: String?, role: String) async {
-        guard let station = connection else { return }
-        do {
+        await performAdminMutation(logLabel: "User create", failureMessage: StationMessages.shell("users.createFailed")) { station in
             _ = try await model.client.createStationUser(
                 username: username,
                 password: password,
@@ -261,62 +230,52 @@ struct UsersInvitesAdminView: View {
                 role: role,
                 using: station
             )
-            await refresh()
-        } catch {
-            Log.network.error("User create failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = StationMessages.shell("users.createFailed")
         }
     }
 
     private func toggleDisabled(_ user: StationUserSummary) async {
-        guard let station = connection else { return }
-        do {
+        await performAdminMutation(logLabel: "User update", failureMessage: StationMessages.shell("users.updateFailed")) { station in
             _ = try await model.client.updateStationUser(
                 userID: user.id,
                 disabled: !(user.disabled ?? false),
                 using: station
             )
-            await refresh()
-        } catch {
-            Log.network.error("User update failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = StationMessages.shell("users.updateFailed")
         }
     }
 
     private func setUserPassword(_ user: StationUserSummary, password: String) async {
-        guard let station = connection else { return }
-        do {
+        await performAdminMutation(logLabel: "User password update", failureMessage: StationMessages.shell("users.passwordFailed")) { station in
             _ = try await model.client.setStationUserPassword(
                 userID: user.id,
                 password: password.isEmpty ? nil : password,
                 using: station
             )
-            await refresh()
-        } catch {
-            Log.network.error("User password update failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = StationMessages.shell("users.passwordFailed")
         }
     }
 
     private func revokeSessions(_ user: StationUserSummary) async {
-        guard let station = connection else { return }
-        do {
+        await performAdminMutation(logLabel: "Revoke user sessions") { station in
             try await model.client.revokeStationUserSessions(userID: user.id, using: station)
-            await refresh()
-        } catch {
-            Log.network.error("Revoke user sessions failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 
     private func deleteUser(_ user: StationUserSummary) async {
-        guard let station = connection else { return }
-        do {
+        await performAdminMutation(logLabel: "Delete user", failureMessage: StationMessages.shell("users.deleteFailed")) { station in
             try await model.client.deleteStationUser(userID: user.id, using: station)
+        }
+    }
+
+    private func performAdminMutation(
+        logLabel: String,
+        failureMessage: String? = nil,
+        operation: @MainActor (ServerConnection) async throws -> Void
+    ) async {
+        guard let station = model.pairedConnection else { return }
+        let succeeded = await runner.perform(logLabel: logLabel, failureMessage: failureMessage) {
+            try await operation(station)
+        }
+        if succeeded {
             await refresh()
-        } catch {
-            Log.network.error("Delete user failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = StationMessages.shell("users.deleteFailed")
         }
     }
 }

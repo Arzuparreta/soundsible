@@ -8,15 +8,14 @@ struct EntityPageScreen: View {
     let fallbackTitle: String
 
     @Environment(AppModel.self) private var model
-    @Environment(PlayerModel.self) private var player
 
     @State private var page: Page?
     @State private var loading = true
     @State private var nextPageLoading = false
     @State private var failure: String?
-    @State private var accentSeed: SRGBColor?
     @State private var episodeQuery = ""
     @State private var stationDownloadsOnly = false
+    @State private var expandedSections: Set<String> = []
     @State private var interactions = PageInteractionController()
     @State private var requestID = UUID()
     private let design = DesignAppearance()
@@ -44,12 +43,7 @@ struct EntityPageScreen: View {
             }
         }
         .task(id: ref) { await load(refresh: false) }
-        .task(id: page?.header?.artwork) {
-            accentSeed = nil
-            if let path = page?.header?.artwork {
-                accentSeed = await player.artworkSeed(for: path)
-            }
-        }
+        .artworkAccent(for: page?.header?.artwork)
         .task(id: stationDownloadsOnly) {
             if stationDownloadsOnly { await model.refreshCollection() }
         }
@@ -61,57 +55,56 @@ struct EntityPageScreen: View {
     }
 
     private var baseScrollView: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                StationUpdateBanner()
-                    .padding(.horizontal, design.density.gutter)
-
-                if let page {
-                    if page.kind == .show {
-                        podcastShowContent(page)
-                    } else {
-                        PageRenderer(page: page, interactions: interactions, accentSeed: accentSeed, onAfterCommand: {
+        StationPageScrollView {
+            if let page {
+                if page.kind == .show {
+                    podcastShowContent(page)
+                } else {
+                    let isCatalogArtist = page.kind == .catalogArtist
+                    PageRenderer(
+                        page: page,
+                        interactions: interactions,
+                        isSectionExpanded: { section in
+                            isCatalogArtist ? expandedSections.contains(section.id) : section.layout != .rail
+                        },
+                        expandableSections: isCatalogArtist ? page.expandableSectionIDs(limit: 4) : [],
+                        onExpandSection: { section, _ in
+                            if expandedSections.contains(section.id) {
+                                expandedSections.remove(section.id)
+                            } else {
+                                expandedSections.insert(section.id)
+                            }
+                        },
+                        onAfterCommand: {
                             await load(refresh: false)
-                        })
-                    }
-
-                    if page.partial {
-                        NoticeBanner(tone: .warning, message: StationMessages.shell("common.loadFailed"))
-                            .padding(.horizontal, design.density.gutter)
-                    }
-
-                    if page.cursor != nil {
-                        Button(
-                            page.kind == .show
-                                ? StationMessages.main("podcastShow.loadMore")
-                                : StationMessages.shell("searchHome.seeAll")
-                        ) {
-                            Task { await loadNextPage() }
                         }
-                        .buttonStyle(.bordered)
-                        .disabled(nextPageLoading)
+                    )
+                }
+
+                if page.partial {
+                    NoticeBanner(tone: .warning, message: StationMessages.shell("common.loadFailed"))
                         .padding(.horizontal, design.density.gutter)
+                }
+
+                if page.cursor != nil {
+                    Button(
+                        page.kind == .show
+                            ? StationMessages.main("podcastShow.loadMore")
+                            : StationMessages.shell("searchHome.seeAll")
+                    ) {
+                        Task { await loadNextPage() }
                     }
-                } else if loading {
-                    VStack(spacing: 18) {
-                        SkeletonSection(layout: .hero, showHeader: false, loadingLabel: StationMessages.shell("common.loading"))
-                        SkeletonSection(layout: .rows(count: 6), loadingLabel: StationMessages.shell("common.loading"))
-                    }
+                    .buttonStyle(.bordered)
+                    .disabled(nextPageLoading)
                     .padding(.horizontal, design.density.gutter)
-                } else if let failure {
-                    VStack(spacing: 12) {
-                        ContentUnavailableView(
-                            StationMessages.shell("common.loadFailed"),
-                            systemImage: "wifi.exclamationmark",
-                            description: Text(failure)
-                        )
-                        Button(StationMessages.shell("common.retry")) {
-                            Task { await load(refresh: false) }
-                        }
-                    }
+                }
+            } else if loading {
+                PageSkeletonPlaceholder(layouts: [.hero, .rows(count: 6)], showFirstHeader: false)
+            } else if let failure {
+                LoadFailureView(message: failure) {
+                    Task { await load(refresh: false) }
                 }
             }
-            .padding(.vertical, 12)
         }
     }
 
@@ -123,7 +116,7 @@ struct EntityPageScreen: View {
             downloadedOnly: stationDownloadsOnly,
             stationEpisodeGUIDs: stationDownloadsOnly ? (model.collection?.stationPodcastEpisodeGUIDs ?? []) : []
         )
-        PageRenderer(page: filtered.page, interactions: interactions, accentSeed: accentSeed, onAfterCommand: {
+        PageRenderer(page: filtered.page, interactions: interactions, onAfterCommand: {
             await load(refresh: true)
         })
         switch filtered.emptyState {

@@ -37,8 +37,8 @@ struct SoundsibleApp: App {
                 .environment(model.stationSettings)
                 .environment(model.haptics)
                 .task {
-                    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-                    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+                    let version = AppFormatters.appVersion.isEmpty ? "?" : AppFormatters.appVersion
+                    let build = AppFormatters.buildNumber.isEmpty ? "?" : AppFormatters.buildNumber
                     Log.lifecycle.notice("Launched Soundsible \(version, privacy: .public) (\(build, privacy: .public))")
                     SoundsibleAppBridge.shared.appModel = model
                     model.offline.restoreDownloads()

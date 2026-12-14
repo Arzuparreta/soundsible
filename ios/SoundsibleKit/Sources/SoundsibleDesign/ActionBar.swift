@@ -88,12 +88,32 @@ public struct ActionButton: View {
     }
 }
 
+private struct CircularActionChromeModifier: ViewModifier {
+    let isActive: Bool
+    private let design = DesignAppearance()
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(isActive ? design.resolvedInkOnAccent.swiftUIColor : design.palette.inkPrimary.swiftUIColor)
+            .frame(minWidth: design.density.controlH, minHeight: design.density.controlH)
+            .background(
+                isActive ? design.resolvedAccent.swiftUIColor : design.palette.bgElevated.swiftUIColor,
+                in: Circle()
+            )
+            .overlay {
+                if !isActive {
+                    Circle().stroke(design.palette.hairline.swiftUIColor, lineWidth: 1)
+                }
+            }
+            .contentShape(Circle())
+    }
+}
+
 public struct IconAction: View {
     private let systemImage: String
     private let label: String
     private let isActive: Bool
     private let action: () -> Void
-    private let design = DesignAppearance()
 
     public init(systemImage: String, label: String, isActive: Bool = false, action: @escaping () -> Void) {
         self.systemImage = systemImage
@@ -106,18 +126,7 @@ public struct IconAction: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(isActive ? design.resolvedInkOnAccent.swiftUIColor : design.palette.inkPrimary.swiftUIColor)
-                .frame(minWidth: design.density.controlH, minHeight: design.density.controlH)
-                .background(
-                    isActive ? design.resolvedAccent.swiftUIColor : design.palette.bgElevated.swiftUIColor,
-                    in: Circle()
-                )
-                .overlay {
-                    if !isActive {
-                        Circle().stroke(design.palette.hairline.swiftUIColor, lineWidth: 1)
-                    }
-                }
-                .contentShape(Circle())
+                .modifier(CircularActionChromeModifier(isActive: isActive))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -153,18 +162,7 @@ public struct BookmarkButton: View {
                         .font(.body.weight(.semibold))
                 }
             }
-            .foregroundStyle(isBookmarked ? design.resolvedInkOnAccent.swiftUIColor : design.palette.inkPrimary.swiftUIColor)
-            .frame(minWidth: design.density.controlH, minHeight: design.density.controlH)
-            .background(
-                isBookmarked ? design.resolvedAccent.swiftUIColor : design.palette.bgElevated.swiftUIColor,
-                in: Circle()
-            )
-            .overlay {
-                if !isBookmarked {
-                    Circle().stroke(design.palette.hairline.swiftUIColor, lineWidth: 1)
-                }
-            }
-            .contentShape(Circle())
+            .modifier(CircularActionChromeModifier(isActive: isBookmarked))
         }
         .buttonStyle(.plain)
         .disabled(isBusy)

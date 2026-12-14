@@ -26,11 +26,6 @@ struct DownloadsSettingsView: View {
     @State private var confirmClearQueue = false
     @State private var showLogs = false
 
-    private var connection: ServerConnection? {
-        guard case let .paired(station) = model.phase else { return nil }
-        return station
-    }
-
     var body: some View {
         Form {
             if let owner = model.downloaderPreferencesOwner {
@@ -38,7 +33,7 @@ struct DownloadsSettingsView: View {
                     .id("dl-prefs-\(owner)")
             }
 
-            if model.capabilities.contains(.downloadQueue), let station = connection {
+            if model.capabilities.contains(.downloadQueue), let station = model.pairedConnection {
                 queueSection(station: station)
                 logsSection
             }
@@ -46,7 +41,7 @@ struct DownloadsSettingsView: View {
         .navigationTitle(StationMessages.shell("settings.downloads"))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable {
-            if let station = connection, model.capabilities.contains(.downloadQueue) {
+            if let station = model.pairedConnection, model.capabilities.contains(.downloadQueue) {
                 await refreshQueue(using: station)
             }
             if let owner = model.downloaderPreferencesOwner {
@@ -65,7 +60,7 @@ struct DownloadsSettingsView: View {
         }
         .task(id: scenePhase) {
             guard scenePhase == .active,
-                  let station = connection,
+                  let station = model.pairedConnection,
                   model.capabilities.contains(.downloadQueue) else { return }
             while !Task.isCancelled {
                 await refreshQueue(using: station)
@@ -77,21 +72,11 @@ struct DownloadsSettingsView: View {
             }
         }
         .task(id: pendingCommand) {
-            if let pendingCommand, let station = connection {
-                await runQueueCommand(pendingCommand, using: station)
+            if let pendingCommand {
+                await runQueueCommand(pendingCommand)
             }
         }
-        .alert(
-            StationMessages.shell("settings.toast.notSaved"),
-            isPresented: Binding(
-                get: { commandError != nil },
-                set: { if !$0 { commandError = nil } }
-            )
-        ) {
-            Button(StationMessages.native("common.ok"), role: .cancel) {}
-        } message: {
-            Text(commandError ?? "")
-        }
+        .errorAlert(title: StationMessages.shell("settings.toast.notSaved"), message: $commandError)
         .confirmationDialog(
             StationMessages.main("downloads.clearQueue"),
             isPresented: $confirmClearQueue,
@@ -150,12 +135,10 @@ struct DownloadsSettingsView: View {
 
         if prefsLoadFailed || prefsSaveFailed {
             Section {
-                NoticeBanner(
+                FormNoticeBanner(
                     tone: .warning,
                     message: StationMessages.shell(prefsSaveFailed ? "settings.toast.notSaved" : "common.loadFailed")
                 )
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
                 Button(StationMessages.shell("common.retry")) {
                     Task { await loadPreferences(owner: owner) }
                 }
@@ -168,9 +151,7 @@ struct DownloadsSettingsView: View {
         let jobs = stationSettings.downloadQueue?.jobs ?? []
         Section {
             if let queueLoadError {
-                NoticeBanner(tone: .warning, message: queueLoadError)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
+                FormNoticeBanner(tone: .warning, message: queueLoadError)
                 Button(StationMessages.shell("common.retry")) {
                     Task { await refreshQueue(using: station) }
                 }
@@ -356,37 +337,37 @@ struct DownloadsSettingsView: View {
         pendingCommand = JobCommand(verb: verb, ref: job.ref)
     }
 
-    private func runQueueCommand(_ cmd: JobCommand, using station: ServerConnection) async {
+    private func runQueueCommand(_ cmd: JobCommand) async {
         defer { pendingCommand = nil }
-        do {
+        await performQueueMutation(logLabel: "Download command") { station in
             _ = try await model.client.sendCommand(cmd.verb, CommandRequest(ref: cmd.ref), using: station)
-            await refreshQueue(using: station)
-        } catch is CancellationError {
-            return
-        } catch {
-            Log.network.error("Download command failed: \(error.localizedDescription, privacy: .public)")
-            commandError = error.localizedDescription
         }
     }
 
     private func clearFailedQueue() async {
-        guard let station = connection else { return }
-        do {
+        await performQueueMutation(logLabel: "Clear failed downloads") { station in
             _ = try await model.client.clearFailedDownloads(using: station)
-            await refreshQueue(using: station)
-        } catch {
-            Log.network.error("Clear failed downloads failed: \(error.localizedDescription, privacy: .public)")
-            commandError = error.localizedDescription
         }
     }
 
     private func clearAllQueue() async {
-        guard let station = connection else { return }
-        do {
+        await performQueueMutation(logLabel: "Clear download queue") { station in
             try await model.client.clearAllDownloads(using: station)
+        }
+    }
+
+    private func performQueueMutation(
+        logLabel: String,
+        operation: @MainActor (ServerConnection) async throws -> Void
+    ) async {
+        guard let station = model.pairedConnection else { return }
+        do {
+            try await operation(station)
             await refreshQueue(using: station)
+        } catch is CancellationError {
+            return
         } catch {
-            Log.network.error("Clear download queue failed: \(error.localizedDescription, privacy: .public)")
+            Log.network.error("\(logLabel, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
             commandError = error.localizedDescription
         }
     }

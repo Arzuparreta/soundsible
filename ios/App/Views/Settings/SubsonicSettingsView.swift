@@ -9,20 +9,15 @@ struct SubsonicSettingsView: View {
     @Environment(StationSettingsStore.self) private var stationSettings
 
     @State private var loading = false
-    @State private var errorMessage: String?
+    @State private var runner = SettingsActionRunner()
     @State private var generatedPassword: String?
     @State private var confirmRotate = false
     @State private var confirmRevoke = false
     @State private var copiedFlag = false
 
-    private var connection: ServerConnection? {
-        guard case let .paired(station) = model.phase else { return nil }
-        return station
-    }
-
     var body: some View {
         Form {
-            if let station = connection {
+            if let station = model.pairedConnection {
                 Section {
                     LabeledContent(StationMessages.main("subsonic.server")) {
                         Text(station.baseURL.absoluteString)
@@ -45,9 +40,7 @@ struct SubsonicSettingsView: View {
             if let status = stationSettings.subsonicStatus {
                 Section {
                     if let password = generatedPassword {
-                        NoticeBanner(tone: .info, message: StationMessages.main("subsonic.passwordShownOnceHint"))
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
+                        FormNoticeBanner(tone: .info, message: StationMessages.main("subsonic.passwordShownOnceHint"))
                         LabeledContent(StationMessages.main("subsonic.password")) {
                             Text(password)
                                 .font(.body.monospaced())
@@ -97,13 +90,7 @@ struct SubsonicSettingsView: View {
                 }
             }
 
-            if let errorMessage {
-                Section {
-                    NoticeBanner(tone: .danger, message: errorMessage)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
-            }
+            SettingsNoticeSection(notice: runner.notice)
         }
         .navigationTitle(StationMessages.main("subsonic.title"))
         .navigationBarTitleDisplayMode(.inline)
@@ -136,40 +123,28 @@ struct SubsonicSettingsView: View {
     }
 
     private func refresh() async {
-        guard let station = connection else { return }
+        guard let station = model.pairedConnection else { return }
         loading = true
         defer { loading = false }
-        do {
+        await runner.perform(logLabel: "Subsonic status load") {
             try await stationSettings.refreshSubsonic(using: model.client, station: station)
-            errorMessage = nil
-        } catch {
-            Log.network.error("Subsonic status load failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 
     private func rotatePassword() async {
-        guard let station = connection else { return }
+        guard let station = model.pairedConnection else { return }
         copiedFlag = false
-        do {
+        await runner.perform(logLabel: "Subsonic password rotation") {
             try await stationSettings.rotateSubsonic(using: model.client, station: station)
             generatedPassword = stationSettings.subsonicStatus?.password
-            errorMessage = nil
-        } catch {
-            Log.network.error("Subsonic password rotation failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 
     private func revokePassword() async {
-        guard let station = connection else { return }
+        guard let station = model.pairedConnection else { return }
         generatedPassword = nil
-        do {
+        await runner.perform(logLabel: "Subsonic password revocation") {
             try await stationSettings.revokeSubsonic(using: model.client, station: station)
-            errorMessage = nil
-        } catch {
-            Log.network.error("Subsonic password revocation failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 }

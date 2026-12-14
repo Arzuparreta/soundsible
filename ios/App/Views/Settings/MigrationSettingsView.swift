@@ -9,13 +9,7 @@ struct MigrationSettingsView: View {
     @Environment(StationSettingsStore.self) private var stationSettings
 
     @State private var pickingFile = false
-    @State private var uploading = false
-    @State private var errorMessage: String?
-
-    private var connection: ServerConnection? {
-        guard case let .paired(station) = model.phase else { return nil }
-        return station
-    }
+    @State private var runner = SettingsActionRunner()
 
     var body: some View {
         Form {
@@ -25,9 +19,9 @@ struct MigrationSettingsView: View {
                 } label: {
                     Label(StationMessages.native("migration.chooseFile"), systemImage: "square.and.arrow.down")
                 }
-                .disabled(uploading || connection == nil)
+                .disabled(runner.isWorking || model.pairedConnection == nil)
 
-                if uploading {
+                if runner.isWorking {
                     ProgressView(StationMessages.shell("common.loading"))
                 }
             } header: {
@@ -36,13 +30,7 @@ struct MigrationSettingsView: View {
                 Text(StationMessages.native("migration.emptyNote"))
             }
 
-            if let errorMessage {
-                Section {
-                    NoticeBanner(tone: .danger, message: errorMessage)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
-            }
+            SettingsNoticeSection(notice: runner.notice)
 
             Section {
                 if stationSettings.migrationJobs.isEmpty {
@@ -87,31 +75,29 @@ struct MigrationSettingsView: View {
                 }
             case let .failure(error):
                 Log.network.error("Migration file picker failed: \(error.localizedDescription, privacy: .public)")
-                errorMessage = error.localizedDescription
+                runner.setError(error.localizedDescription)
             }
         }
     }
 
     private func refresh() async {
-        guard let station = connection else { return }
+        guard let station = model.pairedConnection else { return }
         do {
             try await stationSettings.refreshMigrationJobs(using: model.client, station: station)
-            errorMessage = nil
+            runner.clear()
         } catch {
             Log.network.error("Migration jobs load failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
+            runner.setError(error.localizedDescription)
         }
     }
 
     private func upload(fileURL: URL) async {
-        guard let station = connection else { return }
-        uploading = true
-        defer { uploading = false }
-        let accessed = fileURL.startAccessingSecurityScopedResource()
-        defer {
-            if accessed { fileURL.stopAccessingSecurityScopedResource() }
-        }
-        do {
+        guard let station = model.pairedConnection else { return }
+        await runner.perform(logLabel: "Migration upload") {
+            let accessed = fileURL.startAccessingSecurityScopedResource()
+            defer {
+                if accessed { fileURL.stopAccessingSecurityScopedResource() }
+            }
             let data = try Data(contentsOf: fileURL)
             let mime: String = switch fileURL.pathExtension.lowercased() {
             case "json": "application/json"
@@ -125,11 +111,7 @@ struct MigrationSettingsView: View {
                 fileData: data,
                 using: station
             )
-            errorMessage = nil
-            await refresh()
-        } catch {
-            Log.network.error("Migration upload failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
+            try await stationSettings.refreshMigrationJobs(using: model.client, station: station)
         }
     }
 }
@@ -144,13 +126,7 @@ private struct MigrationJobDetailView: View {
     @State private var includeLibrary = true
     @State private var selectedPlaylists: Set<String> = []
     @State private var initializedSelection = false
-    @State private var busy = false
-    @State private var errorMessage: String?
-
-    private var connection: ServerConnection? {
-        guard case let .paired(station) = model.phase else { return nil }
-        return station
-    }
+    @State private var runner = SettingsActionRunner()
 
     var body: some View {
         Form {
@@ -166,13 +142,7 @@ private struct MigrationJobDetailView: View {
                     )
                 }
 
-                if let error = job.error, !error.isEmpty {
-                    Section {
-                        NoticeBanner(tone: .danger, message: error)
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
-                    }
-                }
+                FormNoticeSection(message: job.error?.isEmpty == false ? job.error : nil)
 
                 if job.state == .analyzed {
                     analyzedSelectionSection(job)
@@ -190,13 +160,7 @@ private struct MigrationJobDetailView: View {
                 }
             }
 
-            if let errorMessage {
-                Section {
-                    NoticeBanner(tone: .danger, message: errorMessage)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
-            }
+            SettingsNoticeSection(notice: runner.notice)
         }
         .navigationTitle(job?.sourceName ?? StationMessages.main("migrate.title"))
         .navigationBarTitleDisplayMode(.inline)
@@ -231,7 +195,7 @@ private struct MigrationJobDetailView: View {
                 Task { await start(job) }
             }
             .buttonStyle(.borderedProminent)
-            .disabled(busy)
+            .disabled(runner.isWorking)
         } header: {
             Text(StationMessages.native("migration.playlists"))
         }
@@ -263,7 +227,7 @@ private struct MigrationJobDetailView: View {
                     }
                 }
             }
-            .disabled(busy)
+            .disabled(runner.isWorking)
         }
     }
 
@@ -308,7 +272,7 @@ private struct MigrationJobDetailView: View {
     }
 
     private func load() async {
-        guard let station = connection else { return }
+        guard let station = model.pairedConnection else { return }
         do {
             try await stationSettings.loadMigrationJob(id: jobID, using: model.client, station: station)
             if let loaded = stationSettings.activeMigrationJob {
@@ -318,12 +282,12 @@ private struct MigrationJobDetailView: View {
                     selectedPlaylists = Set(loaded.manifest.playlists.map(\.sourceId))
                 }
             }
-            errorMessage = nil
+            runner.clear()
         } catch is CancellationError {
             return
         } catch {
             Log.network.error("Migration detail load failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
+            runner.setError(error.localizedDescription)
         }
     }
 
@@ -340,52 +304,42 @@ private struct MigrationJobDetailView: View {
     }
 
     private func start(_ current: MigrationJob) async {
-        guard let station = connection else { return }
-        busy = true
-        defer { busy = false }
-        do {
-            job = try await model.client.startMigration(
+        await mutateJob(logLabel: "Migration start") { station in
+            let updated = try await model.client.startMigration(
                 jobID: current.id,
                 includeLibrary: includeLibrary,
                 playlistIDs: Array(selectedPlaylists),
                 using: station
             )
-            errorMessage = nil
             await model.refreshCollection()
-        } catch {
-            Log.network.error("Migration start failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
+            return updated
         }
     }
 
     private func control(action: String) async {
-        guard let station = connection else { return }
-        busy = true
-        defer { busy = false }
-        do {
-            job = try await model.client.controlMigration(jobID: jobID, action: action, using: station)
-            errorMessage = nil
-        } catch {
-            Log.network.error("Migration control failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
+        await mutateJob(logLabel: "Migration control") { station in
+            try await model.client.controlMigration(jobID: jobID, action: action, using: station)
         }
     }
 
     private func decide(sourceKey: String, decision: MigrationTrackDecision) async {
-        guard let station = connection else { return }
-        busy = true
-        defer { busy = false }
-        do {
-            job = try await model.client.decideMigrationTrack(
+        await mutateJob(logLabel: "Migration decision") { station in
+            try await model.client.decideMigrationTrack(
                 jobID: jobID,
                 sourceKey: sourceKey,
                 decision: decision,
                 using: station
             )
-            errorMessage = nil
-        } catch {
-            Log.network.error("Migration decision failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func mutateJob(
+        logLabel: String,
+        operation: @MainActor (ServerConnection) async throws -> MigrationJob
+    ) async {
+        guard let station = model.pairedConnection else { return }
+        await runner.perform(logLabel: logLabel) {
+            job = try await operation(station)
         }
     }
 }

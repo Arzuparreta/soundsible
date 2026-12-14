@@ -11,6 +11,23 @@ enum AppDestination: Hashable, Identifiable {
     case settings
 
     var id: Self { self }
+
+    @MainActor
+    @ViewBuilder
+    func destinationView() -> some View {
+        switch self {
+        case let .entity(ref, title):
+            EntityPageScreen(ref: ref, fallbackTitle: title)
+        case let .playlist(ref, title):
+            LibraryScreen(sectionID: ref, title: title)
+        case let .librarySection(id, title):
+            LibraryScreen(sectionID: id, title: title)
+        case .djWorkspace:
+            DjWorkspaceView()
+        case .settings:
+            SettingsView()
+        }
+    }
 }
 
 @MainActor
@@ -21,7 +38,20 @@ final class PageInteractionController {
     var remotePlaybackSelection: PlayOnDeviceSelection?
     var pendingCommands: Set<Ref> = []
     var actionFailure: String?
-    var showsDownloadsSheet = false
+
+    func requestDownload(_ ref: Ref, title: String, selection: String? = nil, model: AppModel) {
+        guard let station = model.pairedConnection else { return }
+        let generation = model.pairingGeneration
+        downloads.request(
+            ref,
+            title: title,
+            selection: selection,
+            client: model.client,
+            station: station,
+            isCurrent: { model.pairingGeneration == generation && model.phase == .paired(station) },
+            onError: { [weak self] message in self?.actionFailure = message }
+        )
+    }
 }
 
 struct PageRenderer: View {
@@ -34,14 +64,16 @@ struct PageRenderer: View {
     @Bindable var interactions: PageInteractionController
     var accentSeed: SRGBColor? = nil
     var headerKind: String? = nil
+    var isSectionExpanded: ((PageSection) -> Bool)? = nil
     var expandableSections: Set<String> = []
     var onExpandSection: ((PageSection, String) -> Void)? = nil
     var searchCategory: Binding<MusicSearchCategory>? = nil
     var isDiscover: Bool = false
+    var listeningSource: String? = nil
     var onFeedback: ((CommandVerb, Ref) -> Void)? = nil
     var feedbackBusy: Bool = false
     var onAfterCommand: (() async -> Void)? = nil
-    var onPlayCardItem: ((CarItem, PageSection, Int, Card) -> Void)? = nil
+    var onBeforePlayCard: ((CarItem) -> Void)? = nil
 
     @Environment(AppModel.self) private var model
     @Environment(PlayerModel.self) private var player
@@ -53,30 +85,20 @@ struct PageRenderer: View {
             page: page,
             message: localizedMessage,
             sectionAction: { section in sectionAction(for: section) },
+            isSectionExpanded: isSectionExpanded,
             headerKind: headerKind,
             accentSeed: accentSeed,
             moreLabel: StationMessages.shell("common.more"),
-            lessLabel: StationMessages.shell("common.close")
+            lessLabel: StationMessages.shell("savedEntities.showLess")
         ) { path in
             MediaArtwork(path: path, tier: .hero, seed: page.title)
-        } content: { section, index, large in
-            cardView(section, index: index, large: large)
+        } content: { section, index, presentation in
+            cardView(section, index: index, presentation: presentation)
         } headerActions: { header in
             if let ref = page.ref {
-                ActionBar {
-                    headerActionButtons(header, ref: ref)
-                }
+                headerActionButtons(header, ref: ref)
             }
         }
-    }
-
-    static func expandedPage(_ page: Page, section: PageSection) -> Page {
-        var copyPage = page
-        var copySection = section
-        copySection.title = nil
-        if copySection.layout == .rail { copySection.layout = .grid }
-        copyPage.sections = [copySection]
-        return copyPage
     }
 
     private func localizedMessage(_ message: Message) -> String {
@@ -94,30 +116,31 @@ struct PageRenderer: View {
         }
         guard expandableSections.contains(section.id), let onExpandSection else { return nil }
         let title = section.title.map(StationMessages.text) ?? ""
-        let seeAll = StationMessages.shell("searchHome.seeAll")
+        let isExpanded = isSectionExpanded?(section) ?? false
+        let actionLabel = StationMessages.shell(isExpanded ? "savedEntities.showLess" : "searchHome.seeAll")
         return AnyView(
-            Button(seeAll) {
+            Button(actionLabel) {
                 onExpandSection(section, title)
             }
             .font(.subheadline)
-            .accessibilityLabel("\(seeAll) \(title)")
+            .accessibilityLabel("\(actionLabel) \(title)")
         )
     }
 
     @ViewBuilder
-    private func cardView(_ section: PageSection, index: Int, large: Bool) -> some View {
+    private func cardView(_ section: PageSection, index: Int, presentation: PageCardPresentation) -> some View {
         let value = section.cards[index]
         if value.actions.contains(.open) {
             if value.ref.hasPrefix("playlist:") {
                 let playlistCard = withSyncedPlaylistArtwork(value)
                 NavigationLink(value: AppDestination.playlist(value.ref, title: value.title)) {
-                    cardLabel(playlistCard, large: large, round: section.layout == .gridRound)
+                    cardLabel(playlistCard, presentation: presentation)
                 }
                 .buttonStyle(.plain)
                 .contextMenu { DuplicatePlaylistButton(ref: value.ref, controls: interactions.collectionControls) }
             } else {
                 NavigationLink(value: AppDestination.entity(value.ref, title: value.title)) {
-                    cardLabel(value, large: large, round: section.layout == .gridRound)
+                    cardLabel(value, presentation: presentation)
                 }
                 .buttonStyle(.plain)
                 .contextMenu { cardCommands(value) }
@@ -125,39 +148,33 @@ struct PageRenderer: View {
         } else if let item = value.playbackItem(podcastShow: page.show), value.actions.contains(.play) {
             Button {
                 model.haptics.selection()
-                playCard(item: item, section: section, index: index, card: value)
+                playCard(item: item, section: section, index: index)
             } label: {
-                cardLabel(value, large: large, round: section.layout == .gridRound)
+                cardLabel(value, presentation: presentation)
             }
             .buttonStyle(.plain)
             .contextMenu {
                 PlaybackRequestActions(item: item, actions: value.actions)
                 PlayOnDeviceAction(item: item, selection: $interactions.remotePlaybackSelection)
-                djCardActions(for: item)
-                if model.capabilities.contains(.radio), value.actions.contains(.startRadio), item.radioRef != nil {
-                    Button {
-                        Task {
-                            do { try await player.startRadio(from: item) }
-                            catch { interactions.actionFailure = error.localizedDescription }
-                        }
-                    } label: {
-                        Label(StationMessages.shell("nowPlaying.radioQueue"), systemImage: "dot.radiowaves.left.and.right")
-                    }
+                DjTrackActions(item: item, onError: { interactions.actionFailure = $0 })
+                if value.actions.contains(.startRadio) {
+                    StartRadioAction(item: item, onError: { interactions.actionFailure = $0 })
                 }
                 cardCommands(value)
             }
         } else {
-            cardLabel(value, large: large, round: section.layout == .gridRound)
+            cardLabel(value, presentation: presentation)
                 .contextMenu { cardCommands(value) }
         }
     }
 
     @ViewBuilder
-    private func cardLabel(_ original: Card, large: Bool, round: Bool) -> some View {
+    private func cardLabel(_ original: Card, presentation: PageCardPresentation) -> some View {
         let card = withSyncedTrackMetadata(original)
         let item = card.playbackItem(podcastShow: page.show)
-        let isPlayingThis = item.map { currentItemMatches($0) } ?? false
-        if large {
+        let isPlayingThis = item.map(player.isCurrent) ?? false
+        switch presentation {
+        case let .card(round):
             MediaCard(
                 title: card.title,
                 subtitle: card.subtitle,
@@ -169,66 +186,29 @@ struct PageRenderer: View {
             ) {
                 MediaArtwork(path: card.artwork, tier: .card, seed: card.title)
             }
-        } else {
-            MediaRow(
+        case let .row(round):
+            ArtworkMediaRow(
                 title: card.title,
                 subtitle: card.subtitle ?? "",
                 annotation: card.note.map(StationMessages.text),
+                artwork: card.artwork,
+                isRound: round,
                 duration: item?.durationSec,
                 isDownloaded: item.map(offline.isAvailableOffline) ?? false,
-                isPlaying: isPlayingThis,
-                offlineLabel: StationMessages.main("library.filterDownloaded")
-            ) {
-                MediaArtwork(path: card.artwork, tier: .thumbnail, seed: card.title)
-                    .frame(width: 44, height: 44)
-                    .clipShape(.rect(cornerRadius: round ? DesignTokens.radiusFull : DesignTokens.radiusSm))
-            } trailing: {
-                EmptyView()
-            }
+                isPlaying: isPlayingThis
+            )
             .contentShape(Rectangle())
         }
     }
 
     @ViewBuilder
     private func headerActionButtons(_ header: PageHeader, ref: Ref) -> some View {
-        let playableCards = page.sections.flatMap(\.cards).filter { $0.playable != nil }
-        if !playableCards.isEmpty {
-            ActionButton(StationMessages.shell("common.play"), systemImage: "play.fill", tone: .primary) {
-                model.haptics.impact(.light)
-                Task {
-                    do {
-                        try await player.play(cards: playableCards, startingAt: 0, title: header.title, podcastShow: page.show)
-                    } catch {
-                        interactions.actionFailure = error.localizedDescription
-                    }
-                }
-            }
-            ActionButton(StationMessages.shell("nowPlaying.shuffle"), systemImage: "shuffle") {
-                model.haptics.impact(.light)
-                let items = playableCards.compactMap { $0.playbackItem(podcastShow: page.show) }
-                guard !items.isEmpty else { return }
-                let idx = items.indices.randomElement() ?? 0
-                Task {
-                    do {
-                        try await player.playCollection(items, startingAt: idx, title: header.title, shuffled: true)
-                    } catch {
-                        interactions.actionFailure = error.localizedDescription
-                    }
-                }
-            }
-        }
-        if model.canUseDj {
-            let items = playableCards.compactMap { $0.playbackItem(podcastShow: page.show) }
-            if !items.isEmpty {
-                ActionButton(StationMessages.main("autoMode.startDj"), systemImage: "wand.and.stars") {
-                    model.haptics.impact(.medium)
-                    Task {
-                        do { try await player.startDj(tracks: items, label: header.title) }
-                        catch { interactions.actionFailure = error.localizedDescription }
-                    }
-                }
-            }
-        }
+        let items = page.sections.flatMap(\.cards).compactMap { $0.playbackItem(podcastShow: page.show) }
+        CollectionPlaybackButtons(
+            items: items,
+            title: header.title,
+            onError: { interactions.actionFailure = $0 }
+        )
         commandButtons(
             header.actions,
             ref: ref,
@@ -236,30 +216,6 @@ struct PageRenderer: View {
             keys: header.collectionKeys ?? [],
             metadataRef: nil
         )
-    }
-
-    @ViewBuilder
-    private func djCardActions(for item: CarItem) -> some View {
-        if model.canUseDj, item.kind != "podcast_episode" {
-            Button {
-                Task {
-                    do { try await player.startDj(tracks: [item], label: item.title) }
-                    catch { interactions.actionFailure = error.localizedDescription }
-                }
-            } label: {
-                Label(StationMessages.main("musicExplorer.startDjFromSong"), systemImage: "wand.and.stars")
-            }
-            if player.djSession.isActive {
-                Button {
-                    Task {
-                        do { try await player.placeInDjRoute(tracks: [item], beforeQueueID: nil) }
-                        catch { interactions.actionFailure = error.localizedDescription }
-                    }
-                } label: {
-                    Label(StationMessages.main("autoMode.route.add"), systemImage: "plus.square.on.square")
-                }
-            }
-        }
     }
 
     @ViewBuilder
@@ -319,7 +275,7 @@ struct PageRenderer: View {
         }
         if model.capabilities.contains(.downloads), actions.contains(.download) {
             Button {
-                requestDownload(ref, title: title)
+                interactions.requestDownload(ref, title: title, model: model)
             } label: {
                 Label(StationMessages.main("downloads.title"), systemImage: "arrow.down.circle")
             }
@@ -349,26 +305,9 @@ struct PageRenderer: View {
         .disabled(interactions.pendingCommands.contains(ref))
     }
 
-    func requestDownload(_ ref: Ref, title: String, selection: String? = nil) {
-        guard case let .paired(station) = model.phase else { return }
-        let generation = model.pairingGeneration
-        interactions.downloads.request(
-            ref,
-            title: title,
-            selection: selection,
-            client: model.client,
-            station: station,
-            isCurrent: { model.pairingGeneration == generation && model.phase == .paired(station) },
-            onError: { interactions.actionFailure = $0 }
-        )
-    }
-
-    private func playCard(item: CarItem, section: PageSection, index: Int, card: Card) {
-        if let onPlayCardItem {
-            onPlayCardItem(item, section, index, card)
-            return
-        }
-        let source = page.kind == .discover ? "discover" : nil
+    private func playCard(item: CarItem, section: PageSection, index: Int) {
+        onBeforePlayCard?(item)
+        let source = listeningSource ?? (page.kind == .discover ? "discover" : nil)
         Task {
             do {
                 if page.sectionPlaysAsContext(section.id) {
@@ -380,13 +319,6 @@ struct PageRenderer: View {
                 interactions.actionFailure = error.localizedDescription
             }
         }
-    }
-
-    private func currentItemMatches(_ item: CarItem) -> Bool {
-        guard let cur = player.current else { return false }
-        if cur.id == item.id { return true }
-        if let t = cur.trackID, let candidate = item.trackID, t == candidate { return true }
-        return false
     }
 
     private func withSyncedPlaylistArtwork(_ card: Card) -> Card {
@@ -411,7 +343,7 @@ struct PageRenderer: View {
 
     private func releaseDetail(_ card: Card) -> String? {
         guard let value = card.date, value.count == 10,
-              let date = try? Date.ISO8601FormatStyle().year().month().day().parse(value) else { return nil }
+              let date = CardDateFormatter.parse(value) else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
         var style = Date.FormatStyle(calendar: calendar, timeZone: .gmt).month(.abbreviated).day()
@@ -438,32 +370,12 @@ struct PageInteractionModifier: ViewModifier {
                     review: $interactions.downloads.review,
                     select: { review, candidate in
                         interactions.downloads.review = nil
-                        guard case let .paired(station) = model.phase else { return }
-                        let gen = model.pairingGeneration
-                        interactions.downloads.request(
-                            review.ref,
-                            title: review.title,
-                            selection: candidate.selection,
-                            client: model.client,
-                            station: station,
-                            isCurrent: { model.pairingGeneration == gen && model.phase == .paired(station) },
-                            onError: { interactions.actionFailure = $0 }
-                        )
+                        interactions.requestDownload(review.ref, title: review.title, selection: candidate.selection, model: model)
                     },
                     disappear: {}
                 )
             )
-            .alert(
-                StationMessages.shell("common.loadFailed"),
-                isPresented: Binding(
-                    get: { interactions.actionFailure != nil },
-                    set: { if !$0 { interactions.actionFailure = nil } }
-                )
-            ) {
-                Button(StationMessages.native("common.ok"), role: .cancel) {}
-            } message: {
-                Text(interactions.actionFailure ?? "")
-            }
+            .errorAlert(message: $interactions.actionFailure)
     }
 }
 
@@ -474,18 +386,7 @@ extension View {
 
     func withAppNavigationDestinations() -> some View {
         navigationDestination(for: AppDestination.self) { destination in
-            switch destination {
-            case let .entity(ref, title):
-                EntityPageScreen(ref: ref, fallbackTitle: title)
-            case let .playlist(ref, title):
-                LibraryScreen(sectionID: ref, title: title)
-            case let .librarySection(id, title):
-                LibraryScreen(sectionID: id, title: title)
-            case .djWorkspace:
-                DjWorkspaceView()
-            case .settings:
-                SettingsView()
-            }
+            destination.destinationView()
         }
     }
 }

@@ -18,50 +18,40 @@ struct HomeScreen: View {
 
     private var releasesContext: DiscoveryPageState.Context? {
         guard model.capabilities.contains(.discoveryPages),
-              case let .paired(station) = model.phase else { return nil }
+              let station = model.pairedConnection else { return nil }
         return .init(surface: .newReleases, owner: model.cacheOwner(for: station), revision: model.discoveryRevision)
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: design.density.spaceLg) {
-                StationUpdateBanner()
+        StationPageScrollView {
+            if let candidate = player.activeResumeCandidate {
+                ResumeBannerCard(candidate: candidate)
                     .padding(.horizontal, design.density.gutter)
-
-                if let candidate = player.activeResumeCandidate {
-                    ResumeBannerCard(candidate: candidate)
-                        .padding(.horizontal, design.density.gutter)
-                }
-
-                quickAccessShortcuts
-                    .padding(.horizontal, design.density.gutter)
-
-                if let page, page.sections.contains(where: { !$0.cards.isEmpty }) || page.header != nil {
-                    PageRenderer(page: page, interactions: interactions)
-                } else if loading {
-                    VStack(spacing: 18) {
-                        SkeletonSection(layout: .rail(count: 4), loadingLabel: StationMessages.shell("common.loading"))
-                        SkeletonSection(layout: .rows(count: 4), loadingLabel: StationMessages.shell("common.loading"))
-                    }
-                    .padding(.horizontal, design.density.gutter)
-                } else if let failure {
-                    offlineFallbackOrError(failure)
-                }
-
-                if let releasesContext, discovery.context == releasesContext,
-                   let releases = discovery.visiblePage,
-                   releases.sections.contains(where: { !$0.cards.isEmpty }) {
-                    PageRenderer(
-                        page: preview(of: releases),
-                        interactions: interactions,
-                        expandableSections: Set(releases.sections.filter { $0.cards.count > 5 }.map(\.id)),
-                        onExpandSection: { section, title in
-                            expandedShelf = PageRenderer.ExpandedShelf(id: section.id, title: title)
-                        }
-                    )
-                }
             }
-            .padding(.vertical, 12)
+
+            quickAccessShortcuts
+
+            if let page, page.sections.contains(where: { !$0.cards.isEmpty }) || page.header != nil {
+                PageRenderer(page: page, interactions: interactions)
+            } else if loading {
+                PageSkeletonPlaceholder(layouts: [.rail(count: 4), .rows(count: 4)])
+            } else if let failure {
+                offlineFallbackOrError(failure)
+            }
+
+            if let releasesContext, discovery.context == releasesContext,
+               let releases = discovery.visiblePage,
+               releases.sections.contains(where: { !$0.cards.isEmpty }) {
+                PageRenderer(
+                    page: releases.preview(),
+                    interactions: interactions,
+                    isSectionExpanded: { _ in false },
+                    expandableSections: releases.expandableSectionIDs(limit: 5),
+                    onExpandSection: { section, title in
+                        expandedShelf = PageRenderer.ExpandedShelf(id: section.id, title: title)
+                    }
+                )
+            }
         }
         .navigationTitle(StationMessages.shell("nav.home"))
         .navigationBarTitleDisplayMode(.large)
@@ -74,7 +64,7 @@ struct HomeScreen: View {
             }
         }
         .navigationDestination(item: $expandedShelf) { shelf in
-            expandedReleasesView(shelf)
+            ExpandedShelfView(page: discovery.visiblePage, shelf: shelf, interactions: interactions)
         }
         .pageInteractions(interactions)
         .task(id: model.pairingGeneration) {
@@ -92,42 +82,30 @@ struct HomeScreen: View {
     }
 
     private var quickAccessShortcuts: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 10) {
-                if model.canUseDj {
-                    NavigationLink(value: AppDestination.djWorkspace) {
-                        Label(
-                            player.djActive ? StationMessages.main("autoMode.enter") : StationMessages.native("nav.dj"),
-                            systemImage: "wand.and.stars"
-                        )
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(.thinMaterial, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-                NavigationLink(value: AppDestination.librarySection(id: "favourites", title: StationMessages.shell("nav.favourites"))) {
-                    Label(StationMessages.shell("nav.favourites"), systemImage: "heart")
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(.thinMaterial, in: Capsule())
+        ScrollableChipBar {
+            if model.canUseDj {
+                NavigationLink(value: AppDestination.djWorkspace) {
+                    Label(
+                        player.djActive ? StationMessages.main("autoMode.enter") : StationMessages.native("nav.dj"),
+                        systemImage: "wand.and.stars"
+                    )
+                    .chipChrome()
                 }
                 .buttonStyle(.plain)
-                if !offline.library.tracks.isEmpty {
-                    NavigationLink(value: AppDestination.librarySection(id: "offline", title: StationMessages.main("library.filterDownloaded"))) {
-                        Label("\(StationMessages.main("library.filterDownloaded")) (\(offline.library.tracks.count))", systemImage: "arrow.down.circle")
-                            .font(.subheadline.weight(.medium))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(.thinMaterial, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
+            }
+            NavigationLink(value: AppDestination.librarySection(id: "favourites", title: StationMessages.shell("nav.favourites"))) {
+                Label(StationMessages.shell("nav.favourites"), systemImage: "heart")
+                    .chipChrome()
+            }
+            .buttonStyle(.plain)
+            if !offline.library.tracks.isEmpty {
+                NavigationLink(value: AppDestination.librarySection(id: "offline", title: StationMessages.main("library.filterDownloaded"))) {
+                    Label("\(StationMessages.main("library.filterDownloaded")) (\(offline.library.tracks.count))", systemImage: "arrow.down.circle")
+                        .chipChrome()
                 }
+                .buttonStyle(.plain)
             }
         }
-        .scrollIndicators(.hidden)
     }
 
     @ViewBuilder
@@ -136,25 +114,16 @@ struct HomeScreen: View {
             let favs = collection.items(for: "favourites").items
             let recentPlaylists = collection.playlists.prefix(6)
             VStack(alignment: .leading, spacing: 16) {
-                NoticeBanner(tone: .neutral, message: error, actionTitle: StationMessages.shell("common.retry")) {
+                RetryNoticeBanner(tone: .neutral, message: error, gutterPadded: false) {
                     Task { await loadHome(refresh: false) }
                 }
-                if !favs.isEmpty {
-                    SectionView(title: StationMessages.shell("nav.favourites")) {
-                        LazyVStack(spacing: 8) {
-                            ForEach(Array(favs.prefix(10).enumerated()), id: \.offset) { idx, item in
-                                SongRowView(
-                                    item: item,
-                                    isPlaying: player.current?.id == item.id,
-                                    isDownloaded: offline.isAvailableOffline(item),
-                                    onTap: { Task { try? await player.playCollection(favs, startingAt: idx, title: StationMessages.shell("nav.favourites")) } }
-                                ) {
-                                    AnyView(PlaybackRequestActions(item: item, actions: [.playNext, .addToQueue]))
-                                }
-                            }
-                        }
-                    }
-                }
+                TrackListSection(
+                    title: StationMessages.shell("nav.favourites"),
+                    items: favs,
+                    collectionTitle: StationMessages.shell("nav.favourites"),
+                    limit: 10,
+                    interactions: interactions
+                )
                 if !recentPlaylists.isEmpty {
                     SectionView(title: StationMessages.main("playlists.title")) {
                         LazyVStack(spacing: 8) {
@@ -163,9 +132,7 @@ struct HomeScreen: View {
                                     ArtworkMediaRow(
                                         title: playlist.name,
                                         subtitle: "\(collection.items(for: playlist.ref).items.count)",
-                                        artwork: collection.playlistArtwork(playlist),
-                                        duration: nil,
-                                        isDownloaded: false
+                                        artwork: collection.playlistArtwork(playlist)
                                     )
                                 }
                                 .buttonStyle(.plain)
@@ -176,48 +143,14 @@ struct HomeScreen: View {
             }
             .padding(.horizontal, design.density.gutter)
         } else {
-            VStack(spacing: 12) {
-                ContentUnavailableView(
-                    StationMessages.shell("common.loadFailed"),
-                    systemImage: "wifi.exclamationmark",
-                    description: Text(error)
-                )
-                Button(StationMessages.shell("common.retry")) {
-                    Task { await loadHome(refresh: false) }
-                }
+            LoadFailureView(message: error) {
+                Task { await loadHome(refresh: false) }
             }
         }
-    }
-
-    @ViewBuilder
-    private func expandedReleasesView(_ shelf: PageRenderer.ExpandedShelf) -> some View {
-        ScrollView {
-            if let releases = discovery.visiblePage,
-               let section = releases.sections.first(where: { $0.id == shelf.id }),
-               !section.cards.isEmpty {
-                PageRenderer(
-                    page: PageRenderer.expandedPage(releases, section: section),
-                    interactions: interactions
-                )
-            } else {
-                ContentUnavailableView(StationMessages.main("searchHome.sectionEmpty"), systemImage: "music.note.list")
-            }
-        }
-        .navigationTitle(shelf.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .pageInteractions(interactions)
-    }
-
-    private func preview(of page: Page) -> Page {
-        var copy = page
-        for idx in copy.sections.indices {
-            copy.sections[idx].cards = Array(copy.sections[idx].cards.prefix(5))
-        }
-        return copy
     }
 
     private func loadHome(refresh: Bool) async {
-        guard case .paired = model.phase else { return }
+        guard model.pairedConnection != nil else { return }
         if page == nil || refresh { loading = true }
         failure = nil
         do {
@@ -230,7 +163,7 @@ struct HomeScreen: View {
     }
 
     private func loadReleases(refresh: Bool) async {
-        guard let context = releasesContext, case let .paired(station) = model.phase else { return }
+        guard let context = releasesContext, let station = model.pairedConnection else { return }
         await discovery.load(context, client: model.client, station: station, refresh: refresh) {
             releasesContext == context
         }
@@ -242,9 +175,7 @@ struct ResumeBannerCard: View {
     let candidate: ResumeBannerCandidate
 
     var body: some View {
-        let title = StationMessages.text(
-            Message(catalogue: "shell", key: "resumeBanner.fromDevice", params: ["device": candidate.deviceName])
-        )
+        let title = StationMessages.shell("resumeBanner.fromDevice", params: ["device": candidate.deviceName])
         let bodyText = "\(candidate.trackTitle) · \(candidate.artist)"
         NoticeBanner(
             tone: .accent,

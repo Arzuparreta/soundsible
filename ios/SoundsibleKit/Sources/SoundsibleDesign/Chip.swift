@@ -4,51 +4,24 @@ import SwiftUI
 public struct ChipOption<Value: Hashable & Sendable>: Identifiable, Sendable {
     public let id: Value
     public let label: String
+    public let systemImage: String?
     public let count: Int?
 
-    public init(value: Value, label: String, count: Int? = nil) {
+    public init(value: Value, label: String, systemImage: String? = nil, count: Int? = nil) {
         self.id = value
         self.label = label
+        self.systemImage = systemImage
         self.count = count
     }
 }
 
-public struct Chip: View {
-    private let label: String
-    private let count: Int?
-    private let isSelected: Bool
-    private let action: () -> Void
+private struct ChipChromeModifier: ViewModifier {
+    let isSelected: Bool
     private let design = DesignAppearance()
 
-    public init(
-        _ label: String,
-        count: Int? = nil,
-        isSelected: Bool,
-        action: @escaping () -> Void
-    ) {
-        self.label = label
-        self.count = count
-        self.isSelected = isSelected
-        self.action = action
-    }
-
-    public var body: some View {
-        Button(action: action) {
-            HStack(spacing: design.density.spaceXs) {
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .font(.caption.weight(.semibold))
-                        .accessibilityHidden(true)
-                }
-                Text(label)
-                    .font(.subheadline.weight(.medium))
-                    .lineLimit(1)
-                if let count {
-                    Text("\(count)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(isSelected ? design.resolvedInkOnAccent.withOpacity(0.8).swiftUIColor : design.palette.inkTertiary.swiftUIColor)
-                }
-            }
+    func body(content: Content) -> some View {
+        content
+            .font(.subheadline.weight(.medium))
             .foregroundStyle(isSelected ? design.resolvedInkOnAccent.swiftUIColor : design.palette.inkPrimary.swiftUIColor)
             .padding(.horizontal, design.density.spaceMd)
             .frame(minHeight: design.density.pillH)
@@ -62,9 +35,82 @@ public struct Chip: View {
                 }
             }
             .contentShape(Capsule())
+    }
+}
+
+public extension View {
+    func chipChrome(isSelected: Bool = false) -> some View {
+        modifier(ChipChromeModifier(isSelected: isSelected))
+    }
+}
+
+public struct Chip: View {
+    private let label: String
+    private let systemImage: String?
+    private let count: Int?
+    private let isSelected: Bool
+    private let showCheckmark: Bool
+    private let action: () -> Void
+    private let design = DesignAppearance()
+
+    public init(
+        _ label: String,
+        systemImage: String? = nil,
+        count: Int? = nil,
+        isSelected: Bool,
+        showCheckmark: Bool = true,
+        action: @escaping () -> Void
+    ) {
+        self.label = label
+        self.systemImage = systemImage
+        self.count = count
+        self.isSelected = isSelected
+        self.showCheckmark = showCheckmark
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            HStack(spacing: design.density.spaceXs) {
+                if showCheckmark && isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                } else if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                Text(label)
+                    .lineLimit(1)
+                if let count {
+                    Text("\(count)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(isSelected ? design.resolvedInkOnAccent.withOpacity(0.8).swiftUIColor : design.palette.inkTertiary.swiftUIColor)
+                }
+            }
+            .chipChrome(isSelected: isSelected)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+public struct ScrollableChipBar<Content: View>: View {
+    private let content: Content
+    private let design = DesignAppearance()
+
+    public init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    public var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: design.density.spaceSm) {
+                content
+            }
+            .padding(.horizontal, design.density.gutter)
+        }
     }
 }
 
@@ -72,28 +118,51 @@ public struct ChipGroup<Value: Hashable & Sendable>: View {
     private let groupLabel: String
     private let options: [ChipOption<Value>]
     @Binding private var selection: Value
+    private let axis: Axis
     private let design = DesignAppearance()
 
     public init(
         label: String,
         options: [ChipOption<Value>],
-        selection: Binding<Value>
+        selection: Binding<Value>,
+        axis: Axis = .vertical
     ) {
         self.groupLabel = label
         self.options = options
         self._selection = selection
+        self.axis = axis
     }
 
     public var body: some View {
-        WrappingRowLayout(horizontalSpacing: design.density.spaceSm, verticalSpacing: design.density.spaceSm) {
-            ForEach(options) { option in
-                Chip(option.label, count: option.count, isSelected: selection == option.id) {
-                    selection = option.id
+        Group {
+            switch axis {
+            case .horizontal:
+                ScrollableChipBar {
+                    chips
+                }
+            case .vertical:
+                WrappingRowLayout(horizontalSpacing: design.density.spaceSm, verticalSpacing: design.density.spaceSm) {
+                    chips
                 }
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(groupLabel)
+    }
+
+    @ViewBuilder
+    private var chips: some View {
+        ForEach(options) { option in
+            Chip(
+                option.label,
+                systemImage: option.systemImage,
+                count: option.count,
+                isSelected: selection == option.id,
+                showCheckmark: false
+            ) {
+                selection = option.id
+            }
+        }
     }
 }
 

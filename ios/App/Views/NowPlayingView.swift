@@ -27,32 +27,34 @@ private struct SystemVolumeSlider: UIViewRepresentable {
 }
 
 struct NowPlayingView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(PlayerModel.self) private var player
+
+    var body: some View {
+        let resolved = player.resolvedCurrentDisplay(in: model.collection)
+        NowPlayingBody(resolved: resolved)
+            .artworkAccent(for: resolved.artwork)
+    }
+}
+
+private struct NowPlayingBody: View {
+    let resolved: (title: String, artist: String, artwork: MediaPath?, stationFile: CollectionSong?)
+
     @Environment(PlayerModel.self) private var player
     @Environment(AppModel.self) private var model
     @Environment(PreferencesStore.self) private var preferences
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorSchemeContrast) private var contrast
 
-    @State private var remotePlaybackSelection: PlayOnDeviceSelection?
     @State private var scrubbing: Double?
     @State private var showsQueue = false
     @State private var showsLyrics = false
     @State private var showsConnect = false
     @State private var showsDjWorkspace = false
-    @State private var collectionControls = CollectionControls()
-    @State private var radioError: String?
-    @State private var artworkSeed: (path: String, color: SRGBColor)?
+    @State private var interactions = PageInteractionController()
     private let design = DesignAppearance()
 
-    private var artworkPath: String? {
-        preferences.accentSource.usesArtwork(highContrast: contrast == .increased) ? currentArtwork : nil
-    }
-
     private var accent: Color {
-        guard let artworkSeed, artworkSeed.path == artworkPath else {
-            return design.palette.accentInk.swiftUIColor
-        }
-        return ArtworkAccent(seed: artworkSeed.color, canvas: design.palette.bgBase, isDark: design.isDark).accentInk.swiftUIColor
+        design.resolvedAccentInk.swiftUIColor
     }
 
     var body: some View {
@@ -66,8 +68,7 @@ struct NowPlayingView: View {
             }
         }
         .presentationDragIndicator(.visible)
-        .collectionPresentation(collectionControls)
-        .playOnDevicePicker($remotePlaybackSelection)
+        .pageInteractions(interactions)
         .sheet(isPresented: $showsQueue) {
             PlaybackQueueView()
         }
@@ -87,36 +88,26 @@ struct NowPlayingView: View {
                     }
             }
         }
-        .task(id: artworkPath) { [path = artworkPath] in
-            artworkSeed = nil
-            guard let path,
-                  let seed = await player.artworkSeed(for: path), !Task.isCancelled else { return }
-            artworkSeed = (path, seed)
-        }
-        .alert(StationMessages.shell("common.loadFailed"), isPresented: Binding(
-            get: { radioError != nil },
-            set: { if !$0 { radioError = nil } }
-        )) {
-            Button(StationMessages.native("common.ok"), role: .cancel) {}
-        } message: {
-            Text(radioError ?? "")
-        }
     }
 
     private func playerContent(artworkSize: CGFloat) -> some View {
         VStack(spacing: 18) {
             topHeaderBar
 
-            MediaArtwork(path: currentArtwork, tier: .hero, seed: player.current?.title)
+            MediaArtwork(path: resolved.artwork, tier: .hero, seed: resolved.title.isEmpty ? player.current?.title : resolved.title)
                 .frame(width: artworkSize, height: artworkSize)
                 .clipShape(.rect(cornerRadius: DesignTokens.radiusMd))
+                .overlay {
+                    RoundedRectangle(cornerRadius: DesignTokens.radiusMd)
+                        .stroke(design.palette.hairlineSoft.swiftUIColor, lineWidth: 1)
+                }
                 .shadow(radius: 12, y: 6)
 
             VStack(spacing: 6) {
-                Text(currentStationFile?.title ?? player.current?.title ?? StationMessages.shell("nowPlaying.nothingPlaying"))
+                Text(player.current == nil ? StationMessages.shell("nowPlaying.nothingPlaying") : resolved.title)
                     .font(.title2.weight(.semibold))
                     .multilineTextAlignment(.center)
-                Text(currentStationFile?.artist ?? player.current?.artist ?? "")
+                Text(player.current == nil ? "" : resolved.artist)
                     .foregroundStyle(.secondary)
 
                 statusBadgesRow
@@ -201,7 +192,7 @@ struct NowPlayingView: View {
             }
             if let rem = player.sleepTimerRemainingSec {
                 StatusTag(
-                    StationMessages.native("playback.sleepRemaining", params: ["time": clock(Double(rem))]),
+                    StationMessages.native("playback.sleepRemaining", params: ["time": DurationFormatter.formatClock(Double(rem))]),
                     tone: .warning,
                     systemImage: "moon.zzz"
                 )
@@ -221,7 +212,7 @@ struct NowPlayingView: View {
                     Image(systemName: skipSymbol(forward: false, seconds: Int(preferences.podcastSkipBackSec)))
                         .font(.title)
                 }
-                .accessibilityLabel(Text("shell.podcasts.skipBack", tableName: "Station"))
+                .accessibilityLabel(StationMessages.shell("podcasts.skipBack"))
             } else {
                 Button {
                     model.haptics.impact(.light)
@@ -250,7 +241,7 @@ struct NowPlayingView: View {
                     Image(systemName: skipSymbol(forward: true, seconds: Int(preferences.podcastSkipForwardSec)))
                         .font(.title)
                 }
-                .accessibilityLabel(Text("shell.podcasts.skipForward", tableName: "Station"))
+                .accessibilityLabel(StationMessages.shell("podcasts.skipForward"))
             } else {
                 Button {
                     model.haptics.impact(.light)
@@ -296,7 +287,7 @@ struct NowPlayingView: View {
                     } else {
                         Task {
                             do { try await player.startRadio(from: seed) }
-                            catch { radioError = error.localizedDescription }
+                            catch { interactions.actionFailure = error.localizedDescription }
                         }
                     }
                 } label: {
@@ -376,19 +367,6 @@ struct NowPlayingView: View {
         .accessibilityLabel(StationMessages.native("playback.sleepTimer"))
     }
 
-    private var currentStationFile: CollectionSong? {
-        guard let item = player.current, let collection = model.collection,
-              let ref = item.stationFileRef ?? collection.itemRef(for: item) else { return nil }
-        return collection.editableMusicFile(ref: ref, trackID: item.trackID)
-    }
-
-    private var currentArtwork: MediaPath? {
-        if let file = currentStationFile, file.artworkRevision != nil {
-            return model.collection?.fileArtwork(file)
-        }
-        return player.current?.artworkURL
-    }
-
     @ViewBuilder
     private var collectionTools: some View {
         if let item = player.current {
@@ -402,7 +380,7 @@ struct NowPlayingView: View {
                 Button {
                     model.haptics.impact(.light)
                     Task {
-                        await collectionControls.perform(
+                        await interactions.collectionControls.perform(
                             marked ? .unfavourite : .favourite, CommandRequest(ref: ref), on: model
                         )
                     }
@@ -412,25 +390,20 @@ struct NowPlayingView: View {
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
-                .disabled(collectionControls.busy)
-                .accessibilityLabel(collectionText(marked ? "trackActions.removeFav" : "trackActions.addFav"))
+                .disabled(interactions.collectionControls.busy)
+                .accessibilityLabel(StationMessages.main(marked ? "trackActions.removeFav" : "trackActions.addFav"))
                 .accessibilityAddTraits(marked ? .isSelected : [])
             }
-            let hasCollectionMenu = (model.canEditTrackMetadata && currentStationFile != nil)
+            let hasCollectionMenu = (model.canEditTrackMetadata && resolved.stationFile != nil)
                 || actions.contains(where: { $0 == .save || $0 == .unsave || $0 == .addToPlaylist })
             Menu {
                 TrackShareAction(item: item)
-                PlayOnDeviceAction(item: item, selection: $remotePlaybackSelection)
-                if model.canUseDj, !player.isPodcast {
-                    Button {
-                        Task { try? await player.startDjFromCurrent() }
-                    } label: {
-                        Label(StationMessages.main("musicExplorer.startDjFromCurrent"), systemImage: "wand.and.stars")
-                    }
-                }
+                PlayOnDeviceAction(item: item, selection: $interactions.remotePlaybackSelection)
+                DjTrackActions(item: item, fromCurrent: true, onError: { interactions.actionFailure = $0 })
+                StartRadioAction(item: item, onError: { interactions.actionFailure = $0 })
                 if hasCollectionMenu, let ref {
                     CollectionActionButtons(
-                        ref: ref, title: item.title, actions: [], controls: collectionControls,
+                        ref: ref, title: item.title, actions: [], controls: interactions.collectionControls,
                         keys: keys, includesFavourite: false, metadataRef: item.stationFileRef, trackID: item.trackID
                     )
                 }
@@ -461,9 +434,9 @@ struct NowPlayingView: View {
             .disabled(player.durationSec == nil)
 
             HStack {
-                Text(clock(scrubbing ?? player.positionSec))
+                Text(DurationFormatter.formatClock(scrubbing ?? player.positionSec))
                 Spacer()
-                Text(player.durationSec.map(clock) ?? "--:--")
+                Text(player.durationSec.map(DurationFormatter.formatClock) ?? "--:--")
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
@@ -479,12 +452,6 @@ struct NowPlayingView: View {
         default:
             return prefix
         }
-    }
-
-    private func clock(_ seconds: Double) -> String {
-        guard seconds.isFinite, seconds >= 0 else { return "--:--" }
-        let total = Int(seconds)
-        return String(format: "%d:%02d", total / 60, total % 60)
     }
 }
 

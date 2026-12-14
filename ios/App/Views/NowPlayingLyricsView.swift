@@ -20,7 +20,7 @@ struct NowPlayingLyricsView: View {
 
     private var sourceID: SourceID? {
         guard model.capabilities.contains(.lyricsRead),
-              case .paired = model.phase, let ref = player.lyricsRef else { return nil }
+              model.pairedConnection != nil, let ref = player.lyricsRef else { return nil }
         return SourceID(
             pairing: model.pairingGeneration,
             account: model.lyricsAccountID,
@@ -48,7 +48,7 @@ struct NowPlayingLyricsView: View {
                     Divider()
                 }
 
-                if let sourceID, case let .paired(connection) = model.phase {
+                if let sourceID, let connection = model.pairedConnection {
                     LyricsReader(
                         load: { refresh in
                             try await model.client.lyrics(ref: sourceID.ref, refresh: refresh, using: connection)
@@ -70,9 +70,9 @@ struct NowPlayingLyricsView: View {
                 } else {
                     Group {
                         if player.current == nil {
-                            Text("main.lyricsPanel.noTrack", tableName: "Station")
+                            Text(StationMessages.main("lyricsPanel.noTrack"))
                         } else {
-                            Text("native.lyrics.ineligible", tableName: "Station")
+                            Text(StationMessages.native("lyrics.ineligible"))
                         }
                     }
                     .foregroundStyle(.secondary)
@@ -95,9 +95,7 @@ struct NowPlayingLyricsView: View {
                     }
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: {
-                        Text("shell.common.close", tableName: "Station")
-                    }
+                    Button(StationMessages.shell("common.close")) { dismiss() }
                 }
             }
         }
@@ -134,17 +132,17 @@ private struct LyricsReader: View {
             switch state {
             case .loading:
                 ProgressView {
-                    Text("main.lyricsPanel.loading", tableName: "Station")
+                    Text(StationMessages.main("lyricsPanel.loading"))
                 }
             case .unavailable:
-                status("main.lyricsPanel.unavailable", canRetry: true)
+                status(StationMessages.main("lyricsPanel.unavailable"), canRetry: true)
             case .notFound:
-                status("main.lyricsPanel.notFound")
+                status(StationMessages.main("lyricsPanel.notFound"))
             case .failed:
-                status("main.lyricsPanel.error", canRetry: true)
+                status(StationMessages.main("lyricsPanel.error"), canRetry: true)
             case let .document(document):
                 if document.instrumental {
-                    status("main.lyricsPanel.instrumental", credit: document.credit)
+                    status(StationMessages.main("lyricsPanel.instrumental"), credit: document.credit)
                 } else if !document.displayLines.isEmpty {
                     TimedLyricsView(document: document, canWrite: canWrite, save: save, seek: seek)
                 } else if let plain = document.plain, !plain.isEmpty {
@@ -160,7 +158,7 @@ private struct LyricsReader: View {
                         .padding(24)
                     }
                 } else {
-                    status("main.lyricsPanel.notFound", credit: document.credit)
+                    status(StationMessages.main("lyricsPanel.notFound"), credit: document.credit)
                 }
             }
         }
@@ -168,17 +166,15 @@ private struct LyricsReader: View {
         .task(id: attempt) { await lookup() }
     }
 
-    private func status(_ key: LocalizedStringKey, canRetry: Bool = false, credit: String? = nil) -> some View {
+    private func status(_ message: String, canRetry: Bool = false, credit: String? = nil) -> some View {
         VStack(spacing: 12) {
-            Text(key, tableName: "Station")
+            Text(message)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             if canRetry {
-                Button {
+                Button(StationMessages.main("lyricsPanel.retry")) {
                     state = .loading
                     attempt += 1
-                } label: {
-                    Text("main.lyricsPanel.retry", tableName: "Station")
                 }
                 .buttonStyle(.bordered)
             }
@@ -237,7 +233,7 @@ private struct TimedLyricsView: View {
     @State private var followsPlayback = true
     @State private var adjusting = false
     @State private var saving = false
-    @State private var saveFailed = false
+    @State private var saveError: String?
 
     private var canAdjust: Bool { canWrite && document.timingEditable }
     private var timingTrusted: Bool { document.timingTrusted(player.durationSec) }
@@ -255,7 +251,7 @@ private struct TimedLyricsView: View {
                             StatusTag(StationMessages.native("lyrics.enriching"), tone: .info, systemImage: "sparkles")
                         }
                         if !timingTrusted && !aligning {
-                            Text("native.lyrics.timingUnavailable", tableName: "Station")
+                            Text(StationMessages.native("lyrics.timingUnavailable"))
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                         }
@@ -272,10 +268,8 @@ private struct TimedLyricsView: View {
                         }
 
                         if canAdjust && !aligning {
-                            Button {
+                            Button(StationMessages.main("lyricsPanel.adjust")) {
                                 adjusting = true
-                            } label: {
-                                Text("main.lyricsPanel.adjust", tableName: "Station")
                             }
                             .buttonStyle(.bordered)
                             .disabled(saving)
@@ -306,11 +300,7 @@ private struct TimedLyricsView: View {
                         Button {
                             followsPlayback = true
                         } label: {
-                            Label {
-                                Text("native.lyrics.followPlayback", tableName: "Station")
-                            } icon: {
-                                Image(systemName: "location")
-                            }
+                            Label(StationMessages.native("lyrics.followPlayback"), systemImage: "location")
                         }
                         .buttonStyle(.borderedProminent)
                         .padding(.vertical, 8)
@@ -318,31 +308,23 @@ private struct TimedLyricsView: View {
                 }
             }
         }
-        .alert(Text("main.lyricsPanel.timingSaveFailed", tableName: "Station"), isPresented: $saveFailed) {
-            Button(role: .cancel) {} label: {
-                Text("shell.common.close", tableName: "Station")
-            }
-        }
+        .errorAlert(title: StationMessages.main("lyricsPanel.timingSaveFailed"), message: $saveError)
     }
 
     private var calibrationControls: some View {
         VStack(spacing: 8) {
-            Text(timingTrusted ? "main.lyricsPanel.adjustHint" : "main.lyricsPanel.alignHint", tableName: "Station")
+            Text(StationMessages.main(timingTrusted ? "lyricsPanel.adjustHint" : "lyricsPanel.alignHint"))
                 .font(.callout)
                 .multilineTextAlignment(.center)
             HStack {
                 if adjusting {
-                    Button {
+                    Button(StationMessages.main("lyricsPanel.cancelAdjust")) {
                         adjusting = false
-                    } label: {
-                        Text("main.lyricsPanel.cancelAdjust", tableName: "Station")
                     }
                 }
                 if document.offsetMs != nil {
-                    Button {
+                    Button(StationMessages.main("lyricsPanel.resetTiming")) {
                         saveOffset(nil)
-                    } label: {
-                        Text("main.lyricsPanel.resetTiming", tableName: "Station")
                     }
                 }
             }
@@ -367,7 +349,7 @@ private struct TimedLyricsView: View {
             } catch is CancellationError {
                 return
             } catch {
-                saveFailed = true
+                saveError = error.localizedDescription
             }
         }
     }

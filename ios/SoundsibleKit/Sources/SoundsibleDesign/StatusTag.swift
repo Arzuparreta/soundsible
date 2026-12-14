@@ -39,29 +39,33 @@ public extension DesignStatusTone {
 public struct StatusTag: View {
     private let text: String
     private let tone: DesignStatusTone
+    private let filled: Bool
     private let systemImage: String?
     private let design = DesignAppearance()
 
-    public init(_ text: String, tone: DesignStatusTone = .neutral, systemImage: String? = nil) {
+    public init(_ text: String, tone: DesignStatusTone = .neutral, filled: Bool = false, systemImage: String? = nil) {
         self.text = text
         self.tone = tone
+        self.filled = filled
         self.systemImage = systemImage
     }
 
     public var body: some View {
+        let fg: Color = filled && tone == .accent ? design.resolvedInkOnAccent.swiftUIColor : tone.foregroundColor(in: design)
+        let bg: Color = filled && tone == .accent ? design.resolvedAccent.swiftUIColor : tone.backgroundColor(in: design)
         HStack(spacing: design.density.spaceXs) {
             if let systemImage {
                 Image(systemName: systemImage)
-                    .font(.system(size: design.density.textMicro, weight: .semibold))
+                    .font(.caption2.weight(.semibold))
             }
             Text(text)
                 .font(.caption2.weight(.semibold))
                 .lineLimit(1)
         }
-        .foregroundStyle(tone.foregroundColor(in: design))
+        .foregroundStyle(fg)
         .padding(.horizontal, design.density.spaceSm)
         .padding(.vertical, design.density.spaceXs)
-        .background(tone.backgroundColor(in: design), in: Capsule())
+        .background(bg, in: Capsule())
     }
 }
 #endif

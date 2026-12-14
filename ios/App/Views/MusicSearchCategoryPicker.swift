@@ -33,9 +33,7 @@ struct MusicSearchSectionAction: View {
 
     private func label(for category: MusicSearchCategory) -> String {
         if category == .songs, let total = section.total {
-            return StationMessages.text(Message(
-                catalogue: "main", key: "search.seeAllSongs", params: ["count": String(total)]
-            ))
+            return StationMessages.main("search.seeAllSongs", params: ["count": String(total)])
         }
         return StationMessages.shell("searchHome.seeAll")
     }

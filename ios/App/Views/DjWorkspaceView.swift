@@ -12,11 +12,7 @@ struct DjWorkspaceView: View {
 
     var body: some View {
         List {
-            if let error = player.djError ?? sourceError {
-                Section {
-                    NoticeBanner(tone: .danger, message: error)
-                }
-            }
+            FormNoticeSection(message: player.djError ?? sourceError)
 
             if player.djSession.isActive {
                 statusSection
@@ -163,38 +159,23 @@ struct DjWorkspaceView: View {
                 ForEach(Array(route.enumerated()), id: \.element.queueID) { idx, entry in
                     let isCurrent = entry.queueID == player.djSession.currentQueueID
                     let isPast = currentIdx >= 0 && idx < currentIdx
-                    HStack(spacing: 10) {
-                        MediaArtwork(path: entry.item.artworkURL, tier: .thumbnail, seed: entry.item.title)
-                            .frame(width: 40, height: 40)
-                            .clipShape(.rect(cornerRadius: DesignTokens.radiusSm))
-                            .opacity(isPast ? 0.5 : 1)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(entry.item.title)
-                                    .font(.subheadline.weight(isCurrent ? .bold : .medium))
-                                    .foregroundStyle(isCurrent ? Color.accentColor : (isPast ? .secondary : .primary))
-                                    .lineLimit(1)
-                                if entry.kind == .bridge {
-                                    StatusTag(StationMessages.native("dj.bridge"), tone: .accent)
-                                }
-                            }
-                            Text(entry.item.artist)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                            if let reason = entry.reason, !reason.isEmpty {
-                                Text(reason)
-                                    .font(.caption2)
-                                    .foregroundStyle(.tertiary)
-                                    .lineLimit(1)
+                    HStack(spacing: 8) {
+                        ArtworkMediaRow(
+                            title: entry.item.title,
+                            subtitle: entry.item.artist,
+                            annotation: entry.reason,
+                            artwork: entry.item.artworkURL,
+                            artworkSize: 40,
+                            isPlaying: isCurrent,
+                            isDimmed: isPast
+                        ) {
+                            if entry.kind == .bridge {
+                                StatusTag(StationMessages.native("dj.bridge"), tone: .accent)
                             }
                         }
 
-                        Spacer(minLength: 0)
-
                         if idx >= editableFrom {
-                            Menu {
+                            RowOverflowMenu(itemTitle: entry.item.title) {
                                 Button {
                                     _ = player.promoteDjEntry(queueID: entry.queueID)
                                 } label: {
@@ -205,9 +186,6 @@ struct DjWorkspaceView: View {
                                 } label: {
                                     Label(StationMessages.main("autoMode.route.remove"), systemImage: "minus.circle")
                                 }
-                            } label: {
-                                Image(systemName: "ellipsis")
-                                    .frame(width: 36, height: 36)
                             }
                         }
                     }
@@ -253,17 +231,12 @@ private struct DjSourcePickerSheet: View {
                             Button {
                                 pick(tracks: tracks, label: playlist.name)
                             } label: {
-                                HStack {
-                                    MediaArtwork(path: model.collection?.playlistArtwork(playlist), tier: .thumbnail, seed: playlist.name)
-                                        .frame(width: 40, height: 40)
-                                        .clipShape(.rect(cornerRadius: DesignTokens.radiusSm))
-                                    VStack(alignment: .leading) {
-                                        Text(playlist.name)
-                                        Text("\(tracks.count)")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
+                                ArtworkMediaRow(
+                                    title: playlist.name,
+                                    subtitle: "\(tracks.count)",
+                                    artwork: model.collection?.playlistArtwork(playlist),
+                                    artworkSize: 40
+                                )
                             }
                             .disabled(tracks.isEmpty || busy)
                         }
@@ -277,17 +250,12 @@ private struct DjSourcePickerSheet: View {
                             Button {
                                 pick(tracks: tracks, label: album.title)
                             } label: {
-                                HStack {
-                                    MediaArtwork(path: album.artworkURL, tier: .thumbnail, seed: album.title)
-                                        .frame(width: 40, height: 40)
-                                        .clipShape(.rect(cornerRadius: DesignTokens.radiusSm))
-                                    VStack(alignment: .leading) {
-                                        Text(album.title)
-                                        Text(album.artist)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
+                                ArtworkMediaRow(
+                                    title: album.title,
+                                    subtitle: album.artist,
+                                    artwork: album.artworkURL,
+                                    artworkSize: 40
+                                )
                             }
                             .disabled(tracks.isEmpty || busy)
                         }

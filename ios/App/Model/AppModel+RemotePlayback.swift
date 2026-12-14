@@ -29,30 +29,12 @@ extension AppModel {
         return devices.filter { $0.id != DeviceIdentity.id }
     }
 
-    func remoteDevicesSnapshot(owner: String) async throws -> (devices: [Device], serverNowMs: Int) {
-        let station = try remotePlaybackStation(owner: owner)
-        let snapshot = try await client.playbackDevicesSnapshot(using: station)
-        _ = try remotePlaybackStation(owner: owner)
-        return snapshot
-    }
-
     func playRemotely(
         _ track: RemotePlaybackTrack, on device: PlaybackDevice, owner: String
     ) async throws -> RemotePlaybackAnswer {
         let station = try remotePlaybackStation(owner: owner)
         guard device.id != DeviceIdentity.id, device.unavailableReason == nil else { throw CancellationError() }
         let answer = try await client.playOnDevice(device.id, track: track, using: station)
-        _ = try remotePlaybackStation(owner: owner)
-        return answer
-    }
-
-    func transferPlayback(
-        from sourceDeviceID: String,
-        to targetDeviceID: String,
-        owner: String
-    ) async throws -> RemotePlaybackAnswer {
-        let station = try remotePlaybackStation(owner: owner)
-        let answer = try await client.transferPlayback(from: sourceDeviceID, to: targetDeviceID, using: station)
         _ = try remotePlaybackStation(owner: owner)
         return answer
     }

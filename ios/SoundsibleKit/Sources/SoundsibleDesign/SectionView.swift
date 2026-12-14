@@ -21,23 +21,30 @@ public struct SectionView<ActionContent: View, Content: View>: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: design.density.spaceSm) {
-            if (title?.isEmpty == false) || ActionContent.self != EmptyView.self {
-                HStack(alignment: .firstTextBaseline, spacing: design.density.spaceSm) {
-                    if let title, !title.isEmpty {
-                        Text(title)
-                            .font(.headline)
-                            .foregroundStyle(design.palette.inkPrimary.swiftUIColor)
-                            .accessibilityAddTraits(.isHeader)
+        let hasTitle = title?.isEmpty == false
+        let hasAction = ActionContent.self != EmptyView.self
+        let hasNote = note?.isEmpty == false
+        VStack(alignment: .leading, spacing: design.density.spaceMd) {
+            if hasTitle || hasAction || hasNote {
+                VStack(alignment: .leading, spacing: design.density.space2xs) {
+                    if hasTitle || hasAction {
+                        HStack(alignment: .firstTextBaseline, spacing: design.density.spaceSm) {
+                            if let title, !title.isEmpty {
+                                Text(title)
+                                    .font(.headline)
+                                    .foregroundStyle(design.palette.inkPrimary.swiftUIColor)
+                                    .accessibilityAddTraits(.isHeader)
+                            }
+                            Spacer(minLength: 0)
+                            action
+                        }
                     }
-                    Spacer(minLength: 0)
-                    action
+                    if let note, !note.isEmpty {
+                        Text(note)
+                            .font(.caption)
+                            .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
+                    }
                 }
-            }
-            if let note, !note.isEmpty {
-                Text(note)
-                    .font(.caption)
-                    .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
             }
             content
         }

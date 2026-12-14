@@ -51,11 +51,9 @@ struct LibraryScreen: View {
     }
 
     @State private var filterText = ""
-    @State private var collectionControls = CollectionControls()
-    @State private var remotePlaybackSelection: PlayOnDeviceSelection?
+    @State private var interactions = PageInteractionController()
     @State private var editingPlaylist: PlaylistEditTarget?
     @State private var reorderingPlaylists = false
-    @State private var failure: String?
     private let design = DesignAppearance()
 
     private var activeID: String? {
@@ -117,11 +115,11 @@ struct LibraryScreen: View {
             }
 
             List {
-                if model.stationSession?.requiresUpdate == true || model.collectionFailure != nil || failure != nil {
+                if model.stationSession?.requiresUpdate == true || model.collectionFailure != nil {
                     Section {
                         StationUpdateBanner()
-                        if let msg = failure ?? model.collectionFailure {
-                            NoticeBanner(tone: .warning, message: msg)
+                        if let msg = model.collectionFailure {
+                            FormNoticeBanner(tone: .warning, message: msg)
                         }
                     }
                 }
@@ -133,37 +131,30 @@ struct LibraryScreen: View {
                             MediaArtwork(path: artwork, tier: .hero, seed: playlist.name)
                                 .frame(width: 148, height: 148)
                                 .clipShape(.rect(cornerRadius: DesignTokens.radiusMd))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: DesignTokens.radiusMd)
+                                        .stroke(design.palette.hairlineSoft.swiftUIColor, lineWidth: 1)
+                                }
                             Spacer()
                         }
                         .listRowBackground(Color.clear)
                     }
                 }
 
-                if activeID != nil, let firstPlayable = playbackList.firstIndex(where: \.isPlayable) {
+                if activeID != nil && playbackList.contains(where: \.isPlayable) {
                     Section {
-                        HStack(spacing: 10) {
-                            ActionButton(StationMessages.shell("common.play"), systemImage: "play.fill", tone: .primary) {
-                                model.haptics.impact(.light)
-                                play(playbackList, startingAt: firstPlayable)
-                            }
-                            if isSongs || playlist != nil || activeID == "favourites" {
-                                ActionButton(StationMessages.shell("nowPlaying.shuffle"), systemImage: "shuffle") {
-                                    model.haptics.impact(.light)
-                                    let idx = playbackList.indices.filter { playbackList[$0].isPlayable }.randomElement() ?? firstPlayable
-                                    play(playbackList, startingAt: idx, shuffled: true)
-                                }
-                            }
-                            if model.canUseDj, activeID != "station-podcasts" {
-                                ActionButton(StationMessages.native("nav.dj"), systemImage: "wand.and.stars") {
-                                    model.haptics.impact(.medium)
-                                    Task {
-                                        do { try await player.startDj(tracks: playbackList.filter(\.isPlayable), label: resolvedTitle) }
-                                        catch { failure = error.localizedDescription }
-                                    }
-                                }
-                            }
-                        }
-                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                        CollectionPlaybackActionBar(
+                            items: playbackList,
+                            title: resolvedTitle,
+                            showsShuffle: isSongs || playlist != nil || activeID == "favourites",
+                            showsDj: activeID != "station-podcasts",
+                            djButtonTitle: StationMessages.native("nav.dj"),
+                            playOverride: activeID == "radio" ? { tracks, idx, _ in
+                                try await player.startRadio(from: tracks[idx])
+                            } : nil,
+                            onError: { interactions.actionFailure = $0 }
+                        )
+                        .listRowInsets(EdgeInsets(top: 6, leading: design.density.gutter, bottom: 6, trailing: design.density.gutter))
                     }
                 }
 
@@ -192,13 +183,12 @@ struct LibraryScreen: View {
         .navigationTitle(resolvedTitle)
         .navigationBarTitleDisplayMode(sectionID == nil ? .large : .inline)
         .toolbar { toolbarContent }
-        .collectionPresentation(collectionControls)
-        .playOnDevicePicker($remotePlaybackSelection)
+        .pageInteractions(interactions)
         .sheet(item: $editingPlaylist) { target in
-            PlaylistTracksEditorSheet(playlist: target.playlist, controls: collectionControls)
+            PlaylistTracksEditorSheet(playlist: target.playlist, controls: interactions.collectionControls)
         }
         .sheet(isPresented: $reorderingPlaylists) {
-            PlaylistOrderEditorSheet(controls: collectionControls)
+            PlaylistOrderEditorSheet(controls: interactions.collectionControls)
         }
         .refreshable {
             await model.refreshCollection()
@@ -218,35 +208,31 @@ struct LibraryScreen: View {
     }
 
     private var segmentStrip: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                ForEach(TopSegment.allCases) { segment in
-                    Chip(segment.title, isSelected: selectedSegment == segment) {
-                        selectedSegment = segment
-                    }
+        ScrollableChipBar {
+            ForEach(TopSegment.allCases) { segment in
+                Chip(segment.title, isSelected: selectedSegment == segment, showCheckmark: false) {
+                    selectedSegment = segment
                 }
             }
-            .padding(.horizontal, design.density.gutter)
         }
-        .scrollIndicators(.hidden)
     }
 
     @ViewBuilder
     private var emptyView: some View {
         if activeID == "bookmarks" {
             ContentUnavailableView(
-                collectionText("savedEntities.title"),
+                StationMessages.main("savedEntities.title"),
                 systemImage: "bookmark",
-                description: Text(collectionText("savedEntities.empty"))
+                description: Text(StationMessages.main("savedEntities.empty"))
             )
         } else if activeID == "playlists" {
-            ContentUnavailableView(collectionText("playlists.empty"), systemImage: "music.note.list")
+            ContentUnavailableView(StationMessages.main("playlists.empty"), systemImage: "music.note.list")
         } else if activeID?.hasPrefix("playlist:") == true {
-            ContentUnavailableView(collectionText("playlistDetail.empty"), systemImage: "music.note.list")
+            ContentUnavailableView(StationMessages.main("playlistDetail.empty"), systemImage: "music.note.list")
         } else if activeID == "offline" {
             ContentUnavailableView(StationMessages.main("library.filterDownloaded"), systemImage: "arrow.down.circle")
         } else if !filterText.isEmpty || (isAlbums && activeAlbumFilter != .none) {
-            ContentUnavailableView(collectionText("library.noCollectionMatches"), systemImage: "magnifyingglass")
+            ContentUnavailableView(StationMessages.main("library.noCollectionMatches"), systemImage: "magnifyingglass")
         } else {
             ContentUnavailableView(StationMessages.shell("nav.library"), systemImage: "music.note.list")
         }
@@ -256,21 +242,17 @@ struct LibraryScreen: View {
     private func rowView(for item: CarItem, at playbackIdx: Int, list: [CarItem]) -> some View {
         if item.isBrowsable {
             NavigationLink(value: destination(for: item)) {
-                HStack(spacing: 12) {
-                    MediaArtwork(path: item.artworkURL, tier: .thumbnail, seed: item.title)
-                        .frame(width: 44, height: 44)
-                        .clipShape(.rect(cornerRadius: activeID == "artists" ? DesignTokens.radiusFull : DesignTokens.radiusSm))
-                    MediaRow(
-                        title: browsableTitle(item),
-                        subtitle: item.subtitle,
-                        duration: item.durationSec,
-                        isDownloaded: false
-                    ) { EmptyView() } trailing: { EmptyView() }
-                }
+                ArtworkMediaRow(
+                    title: browsableTitle(item),
+                    subtitle: item.subtitle,
+                    artwork: item.artworkURL,
+                    isRound: activeID == "artists",
+                    duration: item.durationSec
+                )
             }
             .contextMenu {
                 if activeID == "bookmarks" {
-                    CollectionActionButtons(ref: item.id, title: item.title, actions: [], controls: collectionControls)
+                    CollectionActionButtons(ref: item.id, title: item.title, actions: [], controls: interactions.collectionControls)
                 } else if activeID == "playlists", let list = model.collection?.playlist(ref: item.id) {
                     playlistMenu(list)
                 }
@@ -278,14 +260,14 @@ struct LibraryScreen: View {
         } else {
             SongRowView(
                 item: item,
-                isPlaying: isPlaying(item),
+                isPlaying: player.isCurrent(item),
                 isDownloaded: offline.isAvailableOffline(item),
                 onTap: {
                     model.haptics.selection()
                     play(list, startingAt: playbackIdx)
                 }
             ) {
-                AnyView(songMenu(for: item))
+                songMenu(for: item)
             }
             .disabled(!item.isPlayable || (activeID == "radio" && !model.capabilities.contains(.radio)))
         }
@@ -305,21 +287,8 @@ struct LibraryScreen: View {
     private func songMenu(for item: CarItem) -> some View {
         if item.isPlayable && activeID != "radio" {
             PlaybackRequestActions(item: item, actions: [.playNext, .addToQueue])
-            PlayOnDeviceAction(item: item, selection: $remotePlaybackSelection)
-            if model.canUseDj, item.kind != "podcast_episode" {
-                Button {
-                    Task { try? await player.startDj(tracks: [item], label: item.title) }
-                } label: {
-                    Label(StationMessages.main("musicExplorer.startDjFromSong"), systemImage: "wand.and.stars")
-                }
-                if player.djActive {
-                    Button {
-                        Task { try? await player.placeInDjRoute(tracks: [item], beforeQueueID: nil) }
-                    } label: {
-                        Label(StationMessages.main("autoMode.route.add"), systemImage: "plus.square.on.square")
-                    }
-                }
-            }
+            PlayOnDeviceAction(item: item, selection: $interactions.remotePlaybackSelection)
+            DjTrackActions(item: item, onError: { interactions.actionFailure = $0 })
             if let artistRef = model.collection?.artistRef(for: item) {
                 NavigationLink(value: AppDestination.entity(artistRef, title: item.artist)) {
                     Label(StationMessages.native("actions.goToArtist"), systemImage: "person.wave.2")
@@ -339,7 +308,7 @@ struct LibraryScreen: View {
                 ref: ref,
                 title: item.title,
                 actions: [],
-                controls: collectionControls,
+                controls: interactions.collectionControls,
                 keys: item.collectionKeys ?? [],
                 metadataRef: item.stationFileRef,
                 trackID: item.trackID
@@ -379,14 +348,14 @@ struct LibraryScreen: View {
             Button {
                 reorderingPlaylists = true
             } label: {
-                Label(collectionText("musicExplorer.edit"), systemImage: "arrow.up.arrow.down")
+                Label(StationMessages.main("musicExplorer.edit"), systemImage: "arrow.up.arrow.down")
             }
         }
         if model.canEditPlaylists {
             Button {
-                collectionControls.sheet = .createPlaylist
+                interactions.collectionControls.sheet = .createPlaylist
             } label: {
-                Label(collectionText("playlists.new"), systemImage: "plus")
+                Label(StationMessages.main("playlists.new"), systemImage: "plus")
             }
         }
     }
@@ -397,26 +366,26 @@ struct LibraryScreen: View {
                 Button {
                     editingPlaylist = PlaylistEditTarget(playlist: playlist)
                 } label: {
-                    Label(collectionText("musicExplorer.edit"), systemImage: "pencil")
+                    Label(StationMessages.main("musicExplorer.edit"), systemImage: "pencil")
                 }
             }
             playlistMenu(playlist, dismissOnDelete: true)
             offlineActions
         } label: {
-            Label(collectionText("playlistDetail.ariaOptions"), systemImage: "ellipsis.circle")
+            Label(StationMessages.main("playlistDetail.ariaOptions"), systemImage: "ellipsis.circle")
         }
     }
 
     private var songsMenu: some View {
         Menu {
-            Picker(collectionText("library.sortTitle"), selection: $songsSort) {
-                Text(collectionText("library.sortRecent")).tag(LibrarySongsPolicy.Sort.recent)
-                Text(collectionText("library.sortAZ")).tag(LibrarySongsPolicy.Sort.az)
-                Text(collectionText("library.sortFavFirst")).tag(LibrarySongsPolicy.Sort.fav)
+            Picker(StationMessages.main("library.sortTitle"), selection: $songsSort) {
+                Text(StationMessages.main("library.sortRecent")).tag(LibrarySongsPolicy.Sort.recent)
+                Text(StationMessages.main("library.sortAZ")).tag(LibrarySongsPolicy.Sort.az)
+                Text(StationMessages.main("library.sortFavFirst")).tag(LibrarySongsPolicy.Sort.fav)
             }
-            Section(collectionText("library.filterTitle")) {
+            Section(StationMessages.main("library.filterTitle")) {
                 Toggle(
-                    collectionText("library.filterDownloaded"),
+                    StationMessages.main("library.filterDownloaded"),
                     isOn: Binding(
                         get: { songsFilter == LibrarySongsPolicy.downloadedFilter },
                         set: { songsFilter = $0 ? LibrarySongsPolicy.downloadedFilter : "all" }
@@ -425,7 +394,7 @@ struct LibraryScreen: View {
             }
             Section { offlineActions }
         } label: {
-            Label(collectionText("library.sortTitle"), systemImage: "line.3.horizontal.decrease.circle")
+            Label(StationMessages.main("library.sortTitle"), systemImage: "line.3.horizontal.decrease.circle")
         }
     }
 
@@ -433,7 +402,7 @@ struct LibraryScreen: View {
         let genres = model.collection?.albumGenres ?? []
         let years = model.collection?.albumYears ?? []
         return Menu {
-            Picker(collectionText("library.albumSortTitle"), selection: Binding(
+            Picker(StationMessages.main("library.albumSortTitle"), selection: Binding(
                 get: { hasAlbumBrowseMetadata ? albumsSort : SyncCollection.legacyAlbumSort(albumsSort) },
                 set: { albumsSort = $0 }
             )) {
@@ -441,24 +410,24 @@ struct LibraryScreen: View {
                     hasAlbumBrowseMetadata ? AlbumBrowsePolicy.Sort.allCases : AlbumBrowsePolicy.legacySorts,
                     id: \.self
                 ) { sort in
-                    Text(collectionText("library.albumSort.\(sort.rawValue)")).tag(sort)
+                    Text(StationMessages.main("library.albumSort.\(sort.rawValue)")).tag(sort)
                 }
             }
             if hasAlbumBrowseMetadata {
-                Section(collectionText("library.albumFilterTitle")) {
-                    albumFilterButton(collectionText("library.albumFilterAll"), filter: .none)
-                    Menu(collectionText("library.albumFilterByGenre")) {
+                Section(StationMessages.main("library.albumFilterTitle")) {
+                    albumFilterButton(StationMessages.main("library.albumFilterAll"), filter: .none)
+                    Menu(StationMessages.main("library.albumFilterByGenre")) {
                         ForEach(genres, id: \.self) { g in albumFilterButton(g, filter: .genre(g)) }
                     }
                     .disabled(genres.isEmpty)
-                    Menu(collectionText("library.albumFilterByYear")) {
+                    Menu(StationMessages.main("library.albumFilterByYear")) {
                         ForEach(years, id: \.self) { y in albumFilterButton(String(y), filter: .year(y)) }
                     }
                     .disabled(years.isEmpty)
                 }
             }
         } label: {
-            Label(collectionText("library.albumSortTitle"), systemImage: "line.3.horizontal.decrease.circle")
+            Label(StationMessages.main("library.albumSortTitle"), systemImage: "line.3.horizontal.decrease.circle")
         }
     }
 
@@ -480,7 +449,7 @@ struct LibraryScreen: View {
             Text(StationMessages.main("downloads.phaseDownloading"))
         } else if !playableItems.isEmpty, let activeID {
             Button {
-                guard case let .paired(connection) = model.phase else { return }
+                guard let connection = model.pairedConnection else { return }
                 offline.pin(collectionID: activeID, items: playableItems, connection: connection)
             } label: {
                 Label(StationMessages.native("offline.saveCollection"), systemImage: "arrow.down.circle")
@@ -497,28 +466,28 @@ struct LibraryScreen: View {
 
     @ViewBuilder
     private func playlistMenu(_ playlist: SyncPlaylist, dismissOnDelete: Bool = false) -> some View {
-        DuplicatePlaylistButton(ref: playlist.ref, controls: collectionControls)
+        DuplicatePlaylistButton(ref: playlist.ref, controls: interactions.collectionControls)
         if model.canEditPlaylists, let ids = model.collection?.playlistItemIDs(playlist) {
             if model.capabilities.contains(.playlistArtwork) {
                 Button {
-                    collectionControls.sheet = .playlistArtwork(playlist.ref)
+                    interactions.collectionControls.sheet = .playlistArtwork(playlist.ref)
                 } label: {
-                    Label(collectionText("playlistActions.changeCover"), systemImage: "photo")
+                    Label(StationMessages.main("playlistActions.changeCover"), systemImage: "photo")
                 }
             }
             Button {
-                collectionControls.sheet = .renamePlaylist(playlist, expectedIDs: ids)
+                interactions.collectionControls.sheet = .renamePlaylist(playlist, expectedIDs: ids)
             } label: {
-                Label(collectionText("playlistActions.renameTitle"), systemImage: "pencil")
+                Label(StationMessages.main("playlistActions.renameTitle"), systemImage: "pencil")
             }
             Button(role: .destructive) {
-                collectionControls.confirmation = CollectionControls.Confirmation(
-                    title: collectionText("playlistActions.deleteList"),
-                    message: collectionText("playlistActions.deleteMsg", ["name": playlist.name]),
-                    button: collectionText("playlistActions.deleteConfirm")
+                interactions.collectionControls.confirmation = CollectionControls.Confirmation(
+                    title: StationMessages.main("playlistActions.deleteList"),
+                    message: StationMessages.main("playlistActions.deleteMsg", params: ["name": playlist.name]),
+                    button: StationMessages.main("playlistActions.deleteConfirm")
                 ) {
                     Task {
-                        await collectionControls.perform(
+                        await interactions.collectionControls.perform(
                             .deletePlaylist,
                             CommandRequest(ref: playlist.ref, expectedTrackIds: ids),
                             on: model,
@@ -527,7 +496,7 @@ struct LibraryScreen: View {
                     }
                 }
             } label: {
-                Label(collectionText("playlistActions.deleteList"), systemImage: "trash")
+                Label(StationMessages.main("playlistActions.deleteList"), systemImage: "trash")
             }
         }
     }
@@ -542,23 +511,18 @@ struct LibraryScreen: View {
                     try await player.playCollection(items, startingAt: idx, title: resolvedTitle, shuffled: shuffled)
                 }
             } catch {
-                failure = error.localizedDescription
+                interactions.actionFailure = error.localizedDescription
             }
         }
     }
 
-    private func isPlaying(_ item: CarItem) -> Bool {
-        guard let cur = player.current else { return false }
-        return cur.id == item.id || (cur.trackID != nil && cur.trackID == item.trackID)
-    }
-
     private func browsableTitle(_ item: CarItem) -> String {
         switch item.id {
-        case "all-tracks": collectionText("library.songs")
-        case "bookmarks": collectionText("savedEntities.title")
-        case "albums": collectionText("library.albums")
-        case "artists": collectionText("library.artists")
-        case "playlists": collectionText("library.playlists")
+        case "all-tracks": StationMessages.main("library.songs")
+        case "bookmarks": StationMessages.main("savedEntities.title")
+        case "albums": StationMessages.main("library.albums")
+        case "artists": StationMessages.main("library.artists")
+        case "playlists": StationMessages.main("library.playlists")
         default: item.title
         }
     }

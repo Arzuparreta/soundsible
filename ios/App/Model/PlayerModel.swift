@@ -48,6 +48,72 @@ final class PlayerModel {
     var canUseRemote: Bool { isRemoteEnabled }
     var djActive: Bool { djSession.isActive }
 
+    func isCurrent(_ item: CarItem) -> Bool {
+        guard let current else { return false }
+        if current.id == item.id { return true }
+        if let currentTrackID = current.trackID, let candidate = item.trackID, currentTrackID == candidate {
+            return true
+        }
+        return false
+    }
+
+    var hasActiveMiniPlayer: Bool {
+        if remoteControl.target != .local {
+            return remoteControl.watchedState?.track != nil
+                || remoteControl.targetDevice?.playing != nil
+        }
+        return current != nil
+    }
+
+    var remoteDisplayTitle: String {
+        remoteControl.watchedState?.track?.title
+            ?? remoteControl.targetDevice?.playing?.track.title
+            ?? remoteControl.targetDevice?.deviceName
+            ?? StationMessages.shell("deviceSheet.fallbackDevice")
+    }
+
+    var remoteDisplaySubtitle: String {
+        let artist = remoteControl.watchedState?.track?.artist
+            ?? remoteControl.targetDevice?.playing?.track.artist
+            ?? ""
+        let device = remoteControl.targetDevice?.deviceName ?? ""
+        if !device.isEmpty {
+            return StationMessages.native("connect.controllingRemote", params: ["device": device])
+                + (artist.isEmpty ? "" : " · \(artist)")
+        }
+        return artist
+    }
+
+    var remoteIsPlaying: Bool {
+        remoteControl.watchedState?.isPlaying
+            ?? remoteControl.targetDevice?.playing?.isPlaying
+            ?? false
+    }
+
+    func editableStationFile(for item: CarItem?, in collection: SyncCollection?) -> CollectionSong? {
+        guard let item, let collection,
+              let ref = item.stationFileRef ?? collection.itemRef(for: item) else { return nil }
+        return collection.editableMusicFile(ref: ref, trackID: item.trackID)
+    }
+
+    func resolvedCurrentDisplay(in collection: SyncCollection?) -> (
+        title: String,
+        artist: String,
+        artwork: MediaPath?,
+        stationFile: CollectionSong?
+    ) {
+        let stationFile = editableStationFile(for: current, in: collection)
+        let title = stationFile?.title ?? current?.title ?? ""
+        let artist = stationFile?.artist ?? current?.artist ?? ""
+        let artwork: MediaPath? = {
+            if let stationFile, stationFile.artworkRevision != nil {
+                return collection?.fileArtwork(stationFile)
+            }
+            return current?.artworkURL
+        }()
+        return (title, artist, artwork, stationFile)
+    }
+
     var lyricsRef: Ref? {
         guard let current, !isPodcast, let path = mediaPath(for: current) else { return nil }
         let ref = String(path.dropFirst(MediaAccess.prefix.count))

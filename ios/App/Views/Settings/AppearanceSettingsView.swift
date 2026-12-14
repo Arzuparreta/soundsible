@@ -11,10 +11,6 @@ struct AppearanceSettingsView: View {
     @State private var accentHexInput = ""
     @State private var hexValidationError = false
 
-    private static let customizableTabs: [AppTabID] = [
-        .home, .discover, .library, .podcasts, .dj, .downloads, .search,
-    ]
-
     var body: some View {
         @Bindable var prefs = preferences
         Form {
@@ -82,35 +78,24 @@ struct AppearanceSettingsView: View {
             scheme: preferences.customScheme
         )
         Section {
-            HStack {
-                TextField("#172335", text: $canvasHexInput)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .font(.body.monospaced())
-                    .onSubmit(applyCanvasHex)
-                ColorPicker(
-                    StationMessages.shell("settings.canvasColor"),
-                    selection: canvasColorBinding,
-                    supportsOpacity: false
-                )
-                .labelsHidden()
-                .accessibilityLabel(StationMessages.shell("settings.canvasColor"))
-            }
-
-            HStack {
-                TextField("#78dcca", text: $accentHexInput)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .font(.body.monospaced())
-                    .onSubmit(applyAccentHex)
-                ColorPicker(
-                    StationMessages.shell("settings.accentColor"),
-                    selection: accentColorBinding,
-                    supportsOpacity: false
-                )
-                .labelsHidden()
-                .accessibilityLabel(StationMessages.shell("settings.accentColor"))
-            }
+            hexColorRow(
+                placeholder: "#172335",
+                text: $canvasHexInput,
+                color: canvasColorBinding,
+                label: StationMessages.shell("settings.canvasColor"),
+                onSubmit: {
+                    applyHex(&canvasHexInput) { CustomThemeSeeds(canvas: $0, accent: preferences.customSeeds.accent) }
+                }
+            )
+            hexColorRow(
+                placeholder: "#78dcca",
+                text: $accentHexInput,
+                color: accentColorBinding,
+                label: StationMessages.shell("settings.accentColor"),
+                onSubmit: {
+                    applyHex(&accentHexInput) { CustomThemeSeeds(canvas: preferences.customSeeds.canvas, accent: $0) }
+                }
+            )
 
             Picker(StationMessages.shell("settings.customScheme"), selection: customSchemeBinding) {
                 Text(StationMessages.native("theme.schemeAuto")).tag(Optional<BuiltInColorScheme>.none)
@@ -166,12 +151,31 @@ struct AppearanceSettingsView: View {
         .padding(.vertical, 4)
     }
 
+    private func hexColorRow(
+        placeholder: String,
+        text: Binding<String>,
+        color: Binding<Color>,
+        label: String,
+        onSubmit: @escaping () -> Void
+    ) -> some View {
+        HStack {
+            TextField(placeholder, text: text)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .font(.body.monospaced())
+                .onSubmit(onSubmit)
+            ColorPicker(label, selection: color, supportsOpacity: false)
+                .labelsHidden()
+                .accessibilityLabel(label)
+        }
+    }
+
     @ViewBuilder
     private var navigationTabsSection: some View {
         Section {
             ForEach(preferences.primaryTabs) { tab in
                 HStack {
-                    Label(tabTitle(tab), systemImage: tabSymbol(tab))
+                    Label(tab.title, systemImage: tab.systemImage)
                     Spacer()
                     if preferences.primaryTabs.count > 1 && tab != .home {
                         Button(role: .destructive) {
@@ -189,13 +193,15 @@ struct AppearanceSettingsView: View {
                 preferences.primaryTabs = updated
             }
 
-            let unused = Self.customizableTabs.filter { !preferences.primaryTabs.contains($0) && tabIsAvailable($0) }
+            let unused = AppTabID.allCases.filter {
+                $0 != .settings && !preferences.primaryTabs.contains($0) && $0.isAvailable(in: model)
+            }
             if !unused.isEmpty && preferences.primaryTabs.count < 4 {
                 ForEach(unused) { tab in
                     Button {
                         addPrimaryTab(tab)
                     } label: {
-                        Label(tabTitle(tab), systemImage: "plus.circle")
+                        Label(tab.title, systemImage: "plus.circle")
                     }
                 }
             }
@@ -208,17 +214,6 @@ struct AppearanceSettingsView: View {
         }
     }
 
-    private func tabIsAvailable(_ tab: AppTabID) -> Bool {
-        switch tab {
-        case .home, .library, .settings: true
-        case .discover: model.capabilities.contains(.discoveryPages)
-        case .podcasts: model.podcastDirectoryOwner != nil
-        case .dj: model.canUseDj
-        case .downloads: model.capabilities.contains(.downloadQueue)
-        case .search: model.searchHistoryOwner != nil
-        }
-    }
-
     private func addPrimaryTab(_ tab: AppTabID) {
         guard !preferences.primaryTabs.contains(tab), preferences.primaryTabs.count < 4 else { return }
         preferences.primaryTabs.append(tab)
@@ -227,32 +222,6 @@ struct AppearanceSettingsView: View {
     private func removePrimaryTab(_ tab: AppTabID) {
         guard preferences.primaryTabs.count > 1 else { return }
         preferences.primaryTabs.removeAll { $0 == tab }
-    }
-
-    private func tabTitle(_ tab: AppTabID) -> String {
-        switch tab {
-        case .home: StationMessages.shell("nav.home")
-        case .discover: StationMessages.native("nav.discover")
-        case .library: StationMessages.shell("nav.library")
-        case .podcasts: StationMessages.main("nav.podcasts")
-        case .dj: StationMessages.native("nav.dj")
-        case .downloads: StationMessages.native("nav.downloads")
-        case .search: StationMessages.native("nav.search")
-        case .settings: StationMessages.shell("settings.title")
-        }
-    }
-
-    private func tabSymbol(_ tab: AppTabID) -> String {
-        switch tab {
-        case .home: "house"
-        case .discover: "sparkles"
-        case .library: "music.note.list"
-        case .podcasts: "mic"
-        case .dj: "waveform"
-        case .downloads: "arrow.down.circle"
-        case .search: "magnifyingglass"
-        case .settings: "gearshape"
-        }
     }
 
     private var canvasColorBinding: Binding<Color> {
@@ -288,24 +257,14 @@ struct AppearanceSettingsView: View {
         )
     }
 
-    private func applyCanvasHex() {
-        guard let normalized = CustomThemeColor.normalizeHex(canvasHexInput) else {
+    private func applyHex(_ input: inout String, updating: (String) -> CustomThemeSeeds) {
+        guard let normalized = CustomThemeColor.normalizeHex(input) else {
             hexValidationError = true
             return
         }
         hexValidationError = false
-        canvasHexInput = normalized
-        preferences.customSeeds = CustomThemeSeeds(canvas: normalized, accent: preferences.customSeeds.accent)
-    }
-
-    private func applyAccentHex() {
-        guard let normalized = CustomThemeColor.normalizeHex(accentHexInput) else {
-            hexValidationError = true
-            return
-        }
-        hexValidationError = false
-        accentHexInput = normalized
-        preferences.customSeeds = CustomThemeSeeds(canvas: preferences.customSeeds.canvas, accent: normalized)
+        input = normalized
+        preferences.customSeeds = updating(normalized)
     }
 
     private func syncHexInputs() {

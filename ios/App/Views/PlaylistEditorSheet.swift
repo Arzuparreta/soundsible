@@ -22,11 +22,7 @@ struct PlaylistTracksEditorSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if let failure {
-                    Section {
-                        NoticeBanner(tone: .danger, message: failure)
-                    }
-                }
+                FormNoticeSection(message: failure)
                 ForEach(entries) { entry in
                     if let item = entry.item {
                         ArtworkMediaRow(
@@ -51,22 +47,14 @@ struct PlaylistTracksEditorSheet: View {
                     entries.remove(atOffsets: removable)
                 }
             }
-            .environment(\.editMode, .constant(.active))
-            .navigationTitle(playlist.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(StationMessages.shell("common.cancel")) { dismiss() }
-                        .disabled(controls.busy)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(StationMessages.shell("common.save"), action: save)
-                        .disabled(controls.busy || !model.canEditPlaylists)
-                }
-            }
+            .playlistEditorChrome(
+                title: playlist.name,
+                controls: controls,
+                canSave: model.canEditPlaylists,
+                onSave: save
+            )
             .onAppear(perform: loadEntries)
         }
-        .interactiveDismissDisabled(controls.busy)
     }
 
     private func loadEntries() {
@@ -92,6 +80,7 @@ struct PlaylistTracksEditorSheet: View {
                 .updatePlaylist,
                 CommandRequest(ref: playlist.ref, expectedTrackIds: expectedIDs, trackIds: nextIDs),
                 on: model,
+                presentsAlert: false,
                 onFailure: { error in failure = error.localizedDescription },
                 completion: { dismiss() }
             )
@@ -111,44 +100,32 @@ struct PlaylistOrderEditorSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if let failure {
-                    Section {
-                        NoticeBanner(tone: .danger, message: failure)
-                    }
-                }
+                FormNoticeSection(message: failure)
                 ForEach(playlists, id: \.ref) { playlist in
-                    HStack(spacing: 12) {
-                        MediaArtwork(path: model.collection?.playlistArtwork(playlist), tier: .thumbnail, seed: playlist.name)
-                            .frame(width: 40, height: 40)
-                            .clipShape(.rect(cornerRadius: DesignTokens.radiusSm))
-                        Text(playlist.name)
-                    }
+                    ArtworkMediaRow(
+                        title: playlist.name,
+                        subtitle: "",
+                        artwork: model.collection?.playlistArtwork(playlist),
+                        artworkSize: 40
+                    )
                 }
                 .onMove { offsets, target in
                     guard !controls.busy else { return }
                     playlists.move(fromOffsets: offsets, toOffset: target)
                 }
             }
-            .environment(\.editMode, .constant(.active))
-            .navigationTitle(StationMessages.main("playlists.title"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(StationMessages.shell("common.cancel")) { dismiss() }
-                        .disabled(controls.busy)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(StationMessages.shell("common.save"), action: save)
-                        .disabled(controls.busy || !model.canReorderPlaylists)
-                }
-            }
+            .playlistEditorChrome(
+                title: StationMessages.main("playlists.title"),
+                controls: controls,
+                canSave: model.canReorderPlaylists,
+                onSave: save
+            )
             .onAppear {
                 let current = model.collection?.playlists ?? []
                 expectedOrder = current
                 playlists = current
             }
         }
-        .interactiveDismissDisabled(controls.busy)
     }
 
     private func save() {
@@ -166,9 +143,52 @@ struct PlaylistOrderEditorSheet: View {
                     order: playlists.map(\.name)
                 ),
                 on: model,
+                presentsAlert: false,
                 onFailure: { error in failure = error.localizedDescription },
                 completion: { dismiss() }
             )
         }
+    }
+}
+
+private struct PlaylistEditorChromeModifier: ViewModifier {
+    let title: String
+    let controls: CollectionControls
+    let canSave: Bool
+    let onSave: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(StationMessages.shell("common.cancel")) { dismiss() }
+                        .disabled(controls.busy)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(StationMessages.shell("common.save"), action: onSave)
+                        .disabled(controls.busy || !canSave)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if controls.busy { BusyPillOverlay() }
+            }
+            .interactiveDismissDisabled(controls.busy)
+    }
+}
+
+private extension View {
+    func playlistEditorChrome(
+        title: String,
+        controls: CollectionControls,
+        canSave: Bool,
+        onSave: @escaping () -> Void
+    ) -> some View {
+        modifier(PlaylistEditorChromeModifier(
+            title: title, controls: controls, canSave: canSave, onSave: onSave
+        ))
     }
 }

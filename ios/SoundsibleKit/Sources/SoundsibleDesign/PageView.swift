@@ -2,8 +2,9 @@
 import SoundsibleContract
 import SwiftUI
 
-public extension EnvironmentValues {
-    @Entry var loadsRailArtworkOnVisibility = false
+public enum PageCardPresentation: Equatable, Sendable {
+    case card(round: Bool)
+    case row(round: Bool)
 }
 
 /// Displays the engine's sections in their supplied order. The app supplies
@@ -28,7 +29,7 @@ public struct PageView<CardContent: View, HeaderActions: View, ImageContent: Vie
     private let moreLabel: String
     private let lessLabel: String
     private let artwork: (MediaPath?) -> ImageContent
-    private let content: (PageSection, Int, Bool) -> CardContent
+    private let content: (PageSection, Int, PageCardPresentation) -> CardContent
     private let headerActions: (PageHeader) -> HeaderActions
     private let design = DesignAppearance()
 
@@ -42,7 +43,7 @@ public struct PageView<CardContent: View, HeaderActions: View, ImageContent: Vie
         moreLabel: String = "",
         lessLabel: String = "",
         @ViewBuilder artwork: @escaping (MediaPath?) -> ImageContent,
-        @ViewBuilder content: @escaping (PageSection, Int, Bool) -> CardContent,
+        @ViewBuilder content: @escaping (PageSection, Int, PageCardPresentation) -> CardContent,
         @ViewBuilder headerActions: @escaping (PageHeader) -> HeaderActions
     ) {
         self.page = page
@@ -82,11 +83,16 @@ public struct PageView<CardContent: View, HeaderActions: View, ImageContent: Vie
             ForEach(page.sections.filter { !$0.cards.isEmpty }, id: \.id) { section in
                 let title = section.title.map(message)
                 let note = section.note.map(message)
-                let action = sectionAction?(section)
-                SectionView(title: title, note: note) {
-                    if let action { action }
-                } content: {
-                    cards(section)
+                if let action = sectionAction?(section) {
+                    SectionView(title: title, note: note) {
+                        action
+                    } content: {
+                        cards(section)
+                    }
+                } else {
+                    SectionView(title: title, note: note) {
+                        cards(section)
+                    }
                 }
             }
         }
@@ -97,30 +103,16 @@ public struct PageView<CardContent: View, HeaderActions: View, ImageContent: Vie
     private func cards(_ section: PageSection) -> some View {
         let positions = cardPositions(section.cards)
         switch section.layout {
-        case .rail:
-            Rail(positions, id: \.id, expanded: isSectionExpanded?(section) ?? false) { position in
-                content(section, position.index, true)
-            }
-        case .grid, .gridRound:
-            LazyVGrid(
-                columns: [
-                    GridItem(
-                        .adaptive(minimum: max(120, design.density.browseCardMin * 0.85)),
-                        spacing: design.density.browseCardGap,
-                        alignment: .topLeading
-                    ),
-                ],
-                alignment: .leading,
-                spacing: design.density.browseCardGap
-            ) {
-                ForEach(positions) { position in
-                    content(section, position.index, true)
-                }
+        case .rail, .grid, .gridRound:
+            let expanded = isSectionExpanded?(section) ?? (section.layout != .rail)
+            let round = section.layout == .gridRound
+            Rail(positions, id: \.id, expanded: expanded) { position in
+                content(section, position.index, .card(round: round))
             }
         case .hero:
             VStack(alignment: .leading, spacing: design.density.spaceMd) {
                 ForEach(positions) { position in
-                    content(section, position.index, false)
+                    content(section, position.index, .row(round: false))
                         .padding(design.density.spaceMd)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(
@@ -136,7 +128,7 @@ public struct PageView<CardContent: View, HeaderActions: View, ImageContent: Vie
         case .rows, .unknown:
             LazyVStack(alignment: .leading, spacing: design.density.spaceSm) {
                 ForEach(positions) { position in
-                    content(section, position.index, false)
+                    content(section, position.index, .row(round: false))
                 }
             }
         }

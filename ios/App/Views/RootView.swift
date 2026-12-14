@@ -38,7 +38,7 @@ struct RootView: View {
                     .sheet(isPresented: $showConnect) { ConnectSheet() }
                     .sheet(item: $deepLinkSheetDestination) { destination in
                         NavigationStack {
-                            deepLinkDestinationView(destination)
+                            destination.destinationView()
                                 .withAppNavigationDestinations()
                                 .toolbar {
                                     ToolbarItem(placement: .cancellationAction) {
@@ -68,6 +68,7 @@ struct RootView: View {
         .environment(\.compactDensityOverride, preferences.compactDensity)
         .environment(\.highContrastOverride, preferences.highContrast)
         .environment(\.reduceMotionOverride, preferences.reduceMotion)
+        .environment(\.largerTapTargetsOverride, preferences.largerTapTargets)
         .environment(\.designAccentSource, preferences.accentSource)
     }
 
@@ -83,7 +84,7 @@ struct RootView: View {
         .onAppear {
             if !hasPickedInitialTab {
                 hasPickedInitialTab = true
-                let available = availableTabs
+                let available = model.availableTabs
                 if let first = preferences.primaryTabs.first(where: { available.contains($0) }) {
                     selectedTab = first
                     sidebarSelection = first
@@ -117,34 +118,18 @@ struct RootView: View {
         }
     }
 
-    @ViewBuilder
-    private func deepLinkDestinationView(_ destination: AppDestination) -> some View {
-        switch destination {
-        case let .entity(ref, title):
-            EntityPageScreen(ref: ref, fallbackTitle: title)
-        case let .playlist(ref, title):
-            LibraryScreen(sectionID: ref, title: title)
-        case let .librarySection(id, title):
-            LibraryScreen(sectionID: id, title: title)
-        case .djWorkspace:
-            DjWorkspaceView()
-        case .settings:
-            SettingsView()
-        }
-    }
-
     private func consumePendingDeepLink() async {
         guard case .paired = model.phase, let target = model.pendingDeepLink else { return }
         switch target {
         case let .tab(tab):
             model.pendingDeepLink = nil
-            if availableTabs.contains(tab) {
+            if model.availableTabs.contains(tab) {
                 selectedTab = tab
                 sidebarSelection = tab
             }
         case .dj:
             model.pendingDeepLink = nil
-            if availableTabs.contains(.dj) {
+            if model.availableTabs.contains(.dj) {
                 selectedTab = .dj
                 sidebarSelection = .dj
             }
@@ -179,44 +164,14 @@ struct RootView: View {
         }
     }
 
-    private var availableTabs: [AppTabID] {
-        var result: [AppTabID] = []
-        result.append(.home)
-        if model.capabilities.contains(.discoveryPages) {
-            result.append(.discover)
-        }
-        result.append(.library)
-        if model.podcastDirectoryOwner != nil {
-            result.append(.podcasts)
-        }
-        if model.canUseDj {
-            result.append(.dj)
-        }
-        if model.capabilities.contains(.downloadQueue) {
-            result.append(.downloads)
-        }
-        if model.searchHistoryOwner != nil {
-            result.append(.search)
-        }
-        result.append(.settings)
-        return result
-    }
-
     private var orderedCompactTabs: [AppTabID] {
-        let enabled = Set(availableTabs)
+        let available = model.availableTabs
+        let enabled = Set(available)
         var ordered = preferences.primaryTabs.filter { enabled.contains($0) }
-        for tab in availableTabs where !ordered.contains(tab) {
+        for tab in available where !ordered.contains(tab) {
             ordered.append(tab)
         }
         return ordered
-    }
-
-    private var showsMiniPlayer: Bool {
-        if player.remoteControl.target != .local {
-            return player.remoteControl.watchedState?.track != nil
-                || player.remoteControl.targetDevice?.playing != nil
-        }
-        return player.current != nil
     }
 
     private func selectCompactTab(_ tab: AppTabID) {
@@ -238,7 +193,7 @@ struct RootView: View {
 
         let content = TabView(selection: $compactSlot) {
             ForEach(primarySlots) { tab in
-                Tab(tabTitle(tab), systemImage: tabIcon(tab), value: CompactTabSlot.tab(tab)) {
+                Tab(tab.title, systemImage: tab.systemImage, value: CompactTabSlot.tab(tab)) {
                     NavigationStack {
                         tabRootView(tab, connection: connection)
                             .withAppNavigationDestinations()
@@ -250,7 +205,7 @@ struct RootView: View {
                     NavigationStack(path: $morePath) {
                         List(overflowTabs) { tab in
                             NavigationLink(value: tab) {
-                                Label(tabTitle(tab), systemImage: tabIcon(tab))
+                                Label(tab.title, systemImage: tab.systemImage)
                             }
                         }
                         .navigationTitle(StationMessages.native("nav.more"))
@@ -264,12 +219,12 @@ struct RootView: View {
         }
 
         if #available(iOS 26.1, *) {
-            content.tabViewBottomAccessory(isEnabled: showsMiniPlayer) {
+            content.tabViewBottomAccessory(isEnabled: player.hasActiveMiniPlayer) {
                 miniPlayer
             }
         } else {
             content.tabViewBottomAccessory {
-                if showsMiniPlayer {
+                if player.hasActiveMiniPlayer {
                     miniPlayer
                 }
             }
@@ -278,8 +233,8 @@ struct RootView: View {
 
     private func splitLayout(connection: ServerConnection) -> some View {
         NavigationSplitView {
-            List(availableTabs, id: \.self, selection: $sidebarSelection) { tab in
-                Label(tabTitle(tab), systemImage: tabIcon(tab))
+            List(model.availableTabs, id: \.self, selection: $sidebarSelection) { tab in
+                Label(tab.title, systemImage: tab.systemImage)
                     .tag(tab)
             }
             .navigationTitle("Soundsible")
@@ -291,7 +246,7 @@ struct RootView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if showsMiniPlayer {
+            if player.hasActiveMiniPlayer {
                 miniPlayer
                     .background(.regularMaterial)
                     .overlay(alignment: .top) { Divider() }
@@ -354,32 +309,6 @@ struct RootView: View {
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
     }
-
-    private func tabTitle(_ tab: AppTabID) -> String {
-        switch tab {
-        case .home: StationMessages.shell("nav.home")
-        case .discover: StationMessages.native("nav.discover")
-        case .library: StationMessages.shell("nav.library")
-        case .podcasts: StationMessages.main("nav.podcasts")
-        case .dj: StationMessages.native("nav.dj")
-        case .downloads: StationMessages.native("nav.downloads")
-        case .search: StationMessages.native("nav.search")
-        case .settings: StationMessages.shell("nav.settings")
-        }
-    }
-
-    private func tabIcon(_ tab: AppTabID) -> String {
-        switch tab {
-        case .home: "house"
-        case .discover: "sparkles"
-        case .library: "music.note.list"
-        case .podcasts: "mic"
-        case .dj: "wand.and.stars"
-        case .downloads: "arrow.down.circle"
-        case .search: "magnifyingglass"
-        case .settings: "gearshape"
-        }
-    }
 }
 
 struct MiniPlayerBar: View {
@@ -392,55 +321,25 @@ struct MiniPlayerBar: View {
         player.remoteControl.target != .local
     }
 
-    private var displayTitle: String {
-        if isRemote {
-            return player.remoteControl.watchedState?.track?.title
-                ?? player.remoteControl.targetDevice?.playing?.track.title
-                ?? player.remoteControl.targetDevice?.deviceName
-                ?? StationMessages.shell("deviceSheet.fallbackDevice")
-        }
-        return player.current?.title ?? ""
-    }
-
-    private var displaySubtitle: String {
-        if isRemote {
-            let artist = player.remoteControl.watchedState?.track?.artist
-                ?? player.remoteControl.targetDevice?.playing?.track.artist
-                ?? ""
-            let device = player.remoteControl.targetDevice?.deviceName ?? ""
-            if !device.isEmpty {
-                return StationMessages.native("connect.controllingRemote", params: ["device": device])
-                    + (artist.isEmpty ? "" : " · \(artist)")
-            }
-            return artist
-        }
-        return player.playbackError ?? player.current?.artist ?? ""
-    }
-
-    private var artworkPath: String? {
-        if isRemote { return nil }
-        return player.current?.artworkURL
-    }
-
-    private var remoteIsPlaying: Bool {
-        player.remoteControl.watchedState?.isPlaying
-            ?? player.remoteControl.targetDevice?.playing?.isPlaying
-            ?? false
-    }
-
     var body: some View {
+        let resolved = player.resolvedCurrentDisplay(in: model.collection)
+        let title = isRemote ? player.remoteDisplayTitle : resolved.title
+        let subtitle = isRemote ? player.remoteDisplaySubtitle : (player.playbackError ?? resolved.artist)
+        let artworkPath: MediaPath? = isRemote ? nil : resolved.artwork
+        let playing = isRemote ? player.remoteIsPlaying : player.isPlaying
+
         HStack(spacing: 12) {
             Button(action: onTap) {
                 HStack(spacing: 10) {
-                    MediaArtwork(path: artworkPath, tier: .thumbnail, seed: displayTitle)
+                    MediaArtwork(path: artworkPath, tier: .thumbnail, seed: title)
                         .frame(width: 32, height: 32)
-                        .clipShape(.rect(cornerRadius: 6))
+                        .clipShape(.rect(cornerRadius: DesignTokens.radiusXs))
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(displayTitle)
+                        Text(title)
                             .font(.subheadline.weight(.medium))
                             .lineLimit(1)
-                        Text(displaySubtitle)
+                        Text(subtitle)
                             .font(.caption)
                             .foregroundStyle((!isRemote && player.playbackError != nil) ? .red : .secondary)
                             .lineLimit(1)
@@ -466,18 +365,17 @@ struct MiniPlayerBar: View {
                 model.haptics.impact(.light)
                 if isRemote {
                     Task {
-                        _ = await player.sendRemoteCommand(name: remoteIsPlaying ? "transport.pause" : "transport.play")
+                        _ = await player.sendRemoteCommand(name: playing ? "transport.pause" : "transport.play")
                     }
                 } else {
                     player.toggle()
                 }
             } label: {
-                let playing = isRemote ? remoteIsPlaying : player.isPlaying
                 Image(systemName: playing ? "pause.fill" : "play.fill")
                     .font(.title3)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel((isRemote ? remoteIsPlaying : player.isPlaying)
+            .accessibilityLabel(playing
                 ? StationMessages.shell("common.pause")
                 : StationMessages.shell("common.play"))
 

@@ -76,11 +76,12 @@ public struct NoticeBanner: View {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
-                        .frame(minWidth: 32, minHeight: 32)
+                        .frame(minWidth: design.density.controlH, minHeight: design.density.controlH)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(dismissLabel ?? "")
+                .accessibilityHidden(dismissLabel?.isEmpty != false)
             }
         }
         .padding(design.density.spaceMd)

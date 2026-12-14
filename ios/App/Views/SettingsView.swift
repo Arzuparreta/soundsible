@@ -297,7 +297,7 @@ struct SettingsView: View {
                     title: StationMessages.native("offline.title"),
                     subtitle: StationMessages.native("offline.storageUsed"),
                     systemImage: "arrow.down.circle.dotted",
-                    badge: Self.bytes(offline.usedBytes),
+                    badge: AppFormatters.bytes(offline.usedBytes),
                     keywords: [StationMessages.native("offline.limit")]
                 )
             )
@@ -348,19 +348,11 @@ struct SettingsView: View {
                 title: StationMessages.shell("settings.about"),
                 subtitle: StationMessages.shell("settings.blurb.about"),
                 systemImage: "info.circle",
-                badge: Self.appVersion,
+                badge: AppFormatters.appVersion,
                 keywords: [StationMessages.shell("settings.searchAliases.version")]
             )
         )
 
         return items
-    }
-
-    static var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-    }
-
-    static func bytes(_ value: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
     }
 }

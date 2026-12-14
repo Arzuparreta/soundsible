@@ -40,17 +40,10 @@ struct ConnectSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var busy = false
-    @State private var errorMessage: String?
 
     var body: some View {
         NavigationStack {
             List {
-                if let errorMessage {
-                    Section {
-                        NoticeBanner(tone: .danger, message: errorMessage)
-                    }
-                }
-
                 Section {
                     thisDeviceRow
                 } header: {
@@ -217,7 +210,6 @@ struct ConnectSheet: View {
     private func performTransfer(_ op: @escaping @MainActor () async -> Void) {
         guard !busy else { return }
         busy = true
-        errorMessage = nil
         Task {
             defer { busy = false }
             await op()
@@ -364,6 +356,6 @@ private struct PlayOnDevicePicker: View {
     }
 
     private func message(_ key: String, device: String) -> String {
-        StationMessages.text(Message(catalogue: "shell", key: "deviceSheet.\(key)", params: ["device": device]))
+        StationMessages.shell("deviceSheet.\(key)", params: ["device": device])
     }
 }

@@ -53,20 +53,75 @@ struct MediaArtwork: View {
     }
 }
 
-struct ArtworkMediaRow: View {
+struct ArtworkMediaRow<Trailing: View>: View {
     let title: String
     let subtitle: String
+    var annotation: String? = nil
     let artwork: MediaPath?
-    let duration: Int?
-    let isDownloaded: Bool
+    var artworkSize: CGFloat? = nil
+    var isRound: Bool = false
+    var index: Int? = nil
+    var duration: Int? = nil
+    var isDownloaded: Bool = false
+    var isPlaying: Bool = false
+    var isDimmed: Bool = false
+    @ViewBuilder var trailing: () -> Trailing
+    private let design = DesignAppearance()
 
     var body: some View {
-        HStack(spacing: 12) {
+        let side = artworkSize ?? design.density.coverSm
+        let radius = isRound ? DesignTokens.radiusFull : DesignTokens.radiusSm
+        MediaRow(
+            title: title,
+            subtitle: subtitle,
+            annotation: annotation,
+            index: index,
+            duration: duration,
+            isDownloaded: isDownloaded,
+            isPlaying: isPlaying,
+            isDimmed: isDimmed,
+            offlineLabel: StationMessages.main("library.filterDownloaded")
+        ) {
             MediaArtwork(path: artwork, tier: .thumbnail, seed: title)
-                .frame(width: 44, height: 44)
-                .clipShape(.rect(cornerRadius: DesignTokens.radiusSm))
-            MediaRow(title: title, subtitle: subtitle, duration: duration, isDownloaded: isDownloaded)
+                .frame(width: side, height: side)
+                .clipShape(.rect(cornerRadius: radius))
+                .overlay {
+                    RoundedRectangle(cornerRadius: radius)
+                        .stroke(design.palette.hairlineSoft.swiftUIColor, lineWidth: 1)
+                }
+        } trailing: {
+            trailing()
         }
-        .contentShape(Rectangle())
+    }
+}
+
+extension ArtworkMediaRow where Trailing == EmptyView {
+    init(
+        title: String,
+        subtitle: String,
+        annotation: String? = nil,
+        artwork: MediaPath?,
+        artworkSize: CGFloat? = nil,
+        isRound: Bool = false,
+        index: Int? = nil,
+        duration: Int? = nil,
+        isDownloaded: Bool = false,
+        isPlaying: Bool = false,
+        isDimmed: Bool = false
+    ) {
+        self.init(
+            title: title,
+            subtitle: subtitle,
+            annotation: annotation,
+            artwork: artwork,
+            artworkSize: artworkSize,
+            isRound: isRound,
+            index: index,
+            duration: duration,
+            isDownloaded: isDownloaded,
+            isPlaying: isPlaying,
+            isDimmed: isDimmed,
+            trailing: { EmptyView() }
+        )
     }
 }

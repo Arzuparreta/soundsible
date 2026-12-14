@@ -10,6 +10,7 @@ public struct MediaRow<Leading: View, Trailing: View>: View {
     private let duration: Int?
     private let isDownloaded: Bool
     private let isPlaying: Bool
+    private let isDimmed: Bool
     private let offlineLabel: String
     private let leading: Leading
     private let trailing: Trailing
@@ -23,6 +24,7 @@ public struct MediaRow<Leading: View, Trailing: View>: View {
         duration: Int? = nil,
         isDownloaded: Bool = false,
         isPlaying: Bool = false,
+        isDimmed: Bool = false,
         offlineLabel: String = "",
         @ViewBuilder leading: () -> Leading,
         @ViewBuilder trailing: () -> Trailing
@@ -34,6 +36,7 @@ public struct MediaRow<Leading: View, Trailing: View>: View {
         self.duration = duration
         self.isDownloaded = isDownloaded
         self.isPlaying = isPlaying
+        self.isDimmed = isDimmed
         self.offlineLabel = offlineLabel
         self.leading = leading()
         self.trailing = trailing()
@@ -41,13 +44,16 @@ public struct MediaRow<Leading: View, Trailing: View>: View {
 
     public var body: some View {
         HStack(spacing: design.density.spaceMd) {
-            if Leading.self != EmptyView.self {
-                leading
-            } else if let index {
+            if let index {
                 Text("\(index)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(isPlaying ? design.resolvedAccentInk.swiftUIColor : design.palette.inkTertiary.swiftUIColor)
                     .frame(minWidth: 24, alignment: .trailing)
+                    .opacity(isDimmed ? 0.55 : 1)
+            }
+            if Leading.self != EmptyView.self {
+                leading
+                    .opacity(isDimmed ? 0.55 : 1)
             }
 
             VStack(alignment: .leading, spacing: design.density.space2xs) {
@@ -76,6 +82,7 @@ public struct MediaRow<Leading: View, Trailing: View>: View {
                         .lineLimit(1)
                 }
             }
+            .opacity(isDimmed ? 0.55 : 1)
 
             Spacer(minLength: 0)
 
@@ -98,7 +105,7 @@ public struct MediaRow<Leading: View, Trailing: View>: View {
             }
         }
         .padding(.vertical, design.density.space2xs)
-        .frame(minHeight: max(44, design.density.rowH - design.density.spaceSm * 2))
+        .frame(minHeight: max(design.density.controlH, design.density.rowH - design.density.spaceSm * 2))
         .contentShape(Rectangle())
     }
 
@@ -120,6 +127,7 @@ public extension MediaRow where Leading == EmptyView, Trailing == EmptyView {
         duration: Int? = nil,
         isDownloaded: Bool = false,
         isPlaying: Bool = false,
+        isDimmed: Bool = false,
         offlineLabel: String = ""
     ) {
         self.init(
@@ -130,6 +138,7 @@ public extension MediaRow where Leading == EmptyView, Trailing == EmptyView {
             duration: duration,
             isDownloaded: isDownloaded,
             isPlaying: isPlaying,
+            isDimmed: isDimmed,
             offlineLabel: offlineLabel,
             leading: { EmptyView() },
             trailing: { EmptyView() }

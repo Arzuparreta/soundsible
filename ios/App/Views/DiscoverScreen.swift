@@ -15,68 +15,64 @@ struct DiscoverScreen: View {
 
     private var context: DiscoveryPageState.Context? {
         guard model.capabilities.contains(.discoveryPages),
-              case let .paired(station) = model.phase else { return nil }
+              let station = model.pairedConnection else { return nil }
         return .init(surface: .discover, owner: model.cacheOwner(for: station), revision: model.discoveryRevision)
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: design.density.spaceLg) {
-                StationUpdateBanner()
-                    .padding(.horizontal, design.density.gutter)
+        StationPageScrollView {
+            if let visiblePage = discovery.visiblePage {
+                let sections = visiblePage.sections.filter { !$0.cards.isEmpty }
+                if sections.count > 1 {
+                    sectionChips(sections: sections)
+                }
 
-                if let visiblePage = discovery.visiblePage {
-                    let sections = visiblePage.sections.filter { !$0.cards.isEmpty }
-                    if sections.count > 1 {
-                        sectionChips(sections: sections)
-                            .padding(.horizontal, design.density.gutter)
-                    }
-
-                    let filteredPage = filterSections(of: visiblePage)
-                    if filteredPage.sections.contains(where: { !$0.cards.isEmpty }) {
-                        let expandable = Set(filteredPage.sections.filter { $0.cards.count > 5 }.map(\.id))
-                        PageRenderer(
-                            page: selectedSectionID == nil ? preview(of: filteredPage) : filteredPage,
-                            interactions: interactions,
-                            expandableSections: selectedSectionID == nil ? expandable : [],
-                            onExpandSection: { section, title in
-                                expandedShelf = PageRenderer.ExpandedShelf(id: section.id, title: title)
-                            },
-                            isDiscover: true,
-                            onFeedback: { verb, ref in
-                                Task { await sendFeedback(verb, ref: ref) }
-                            },
-                            feedbackBusy: discovery.feedbackBusy
-                        )
-                    } else if !visiblePage.partial && !discovery.loading && discovery.failure == nil {
-                        ContentUnavailableView(StationMessages.main("searchHome.empty"), systemImage: "sparkles")
-                            .padding(.top, 40)
-                    }
-
-                    if let notice = visiblePage.notice.map(StationMessages.text), !notice.isEmpty {
-                        Text(notice)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, design.density.gutter)
-                    }
-
-                    if visiblePage.partial && discovery.failure == nil {
-                        retryRow(StationMessages.main("searchHome.error"))
-                    }
-                } else if discovery.loading {
-                    VStack(spacing: 18) {
-                        SkeletonSection(layout: .rail(count: 4), loadingLabel: StationMessages.main("searchHome.preparing"))
-                        SkeletonSection(layout: .rail(count: 4), loadingLabel: StationMessages.main("searchHome.preparing"))
-                    }
-                    .padding(.horizontal, design.density.gutter)
-                } else if let failure = discovery.failure {
-                    retryRow(failure)
-                } else {
+                let filteredPage = visiblePage.filtering(sectionID: selectedSectionID)
+                if filteredPage.sections.contains(where: { !$0.cards.isEmpty }) {
+                    PageRenderer(
+                        page: selectedSectionID == nil ? filteredPage.preview() : filteredPage,
+                        interactions: interactions,
+                        isSectionExpanded: { _ in selectedSectionID != nil },
+                        expandableSections: selectedSectionID == nil ? filteredPage.expandableSectionIDs(limit: 5) : [],
+                        onExpandSection: { section, title in
+                            expandedShelf = PageRenderer.ExpandedShelf(id: section.id, title: title)
+                        },
+                        isDiscover: true,
+                        onFeedback: { verb, ref in
+                            Task { await sendFeedback(verb, ref: ref) }
+                        },
+                        feedbackBusy: discovery.feedbackBusy
+                    )
+                } else if !visiblePage.partial && !discovery.loading && discovery.failure == nil {
                     ContentUnavailableView(StationMessages.main("searchHome.empty"), systemImage: "sparkles")
                         .padding(.top, 40)
                 }
+
+                if let notice = visiblePage.notice.map(StationMessages.text), !notice.isEmpty {
+                    Text(notice)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, design.density.gutter)
+                }
+
+                if visiblePage.partial && discovery.failure == nil {
+                    RetryNoticeBanner(message: StationMessages.main("searchHome.error")) {
+                        refreshTicket = UUID()
+                    }
+                }
+            } else if discovery.loading {
+                PageSkeletonPlaceholder(
+                    layouts: [.rail(count: 4), .rail(count: 4, round: true)],
+                    label: StationMessages.main("searchHome.preparing")
+                )
+            } else if let failure = discovery.failure {
+                RetryNoticeBanner(message: failure) {
+                    refreshTicket = UUID()
+                }
+            } else {
+                ContentUnavailableView(StationMessages.main("searchHome.empty"), systemImage: "sparkles")
+                    .padding(.top, 40)
             }
-            .padding(.vertical, 12)
         }
         .navigationTitle(StationMessages.native("nav.discover"))
         .navigationBarTitleDisplayMode(.large)
@@ -94,7 +90,16 @@ struct DiscoverScreen: View {
         }
         .safeAreaInset(edge: .bottom) { feedbackUndoBar }
         .navigationDestination(item: $expandedShelf) { shelf in
-            expandedShelfView(shelf)
+            ExpandedShelfView(
+                page: discovery.visiblePage,
+                shelf: shelf,
+                interactions: interactions,
+                isDiscover: true,
+                onFeedback: { verb, ref in Task { await sendFeedback(verb, ref: ref) } },
+                feedbackBusy: discovery.feedbackBusy
+            ) {
+                feedbackUndoBar
+            }
         }
         .pageInteractions(interactions)
         .task(id: DiscoveryTaskID(context: context, refresh: refreshTicket)) {
@@ -117,37 +122,12 @@ struct DiscoverScreen: View {
                 options.append(ChipOption(value: section.id, label: title, count: section.cards.count))
             }
         }
-        return ScrollView(.horizontal) {
-            ChipGroup(
-                label: StationMessages.native("nav.discover"),
-                options: options,
-                selection: $selectedSectionID
-            )
-        }
-        .scrollIndicators(.hidden)
-    }
-
-    @ViewBuilder
-    private func expandedShelfView(_ shelf: PageRenderer.ExpandedShelf) -> some View {
-        ScrollView {
-            if let page = discovery.visiblePage,
-               let section = page.sections.first(where: { $0.id == shelf.id }),
-               !section.cards.isEmpty {
-                PageRenderer(
-                    page: PageRenderer.expandedPage(page, section: section),
-                    interactions: interactions,
-                    isDiscover: true,
-                    onFeedback: { verb, ref in Task { await sendFeedback(verb, ref: ref) } },
-                    feedbackBusy: discovery.feedbackBusy
-                )
-            } else {
-                ContentUnavailableView(StationMessages.main("searchHome.sectionEmpty"), systemImage: "music.note.list")
-            }
-        }
-        .navigationTitle(shelf.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .bottom) { feedbackUndoBar }
-        .pageInteractions(interactions)
+        return ChipGroup(
+            label: StationMessages.native("nav.discover"),
+            options: options,
+            selection: $selectedSectionID,
+            axis: .horizontal
+        )
     }
 
     @ViewBuilder
@@ -182,34 +162,8 @@ struct DiscoverScreen: View {
         }
     }
 
-    private func retryRow(_ message: String) -> some View {
-        NoticeBanner(
-            tone: .warning,
-            message: message,
-            actionTitle: StationMessages.shell("common.retry")
-        ) {
-            refreshTicket = UUID()
-        }
-        .padding(.horizontal, design.density.gutter)
-    }
-
-    private func filterSections(of page: Page) -> Page {
-        guard let selectedSectionID else { return page }
-        var copy = page
-        copy.sections = page.sections.filter { $0.id == selectedSectionID }
-        return copy
-    }
-
-    private func preview(of page: Page) -> Page {
-        var copy = page
-        for idx in copy.sections.indices {
-            copy.sections[idx].cards = Array(copy.sections[idx].cards.prefix(5))
-        }
-        return copy
-    }
-
     private func loadDiscovery(refresh: Bool) async {
-        guard let context, case let .paired(station) = model.phase else { return }
+        guard let context, let station = model.pairedConnection else { return }
         await discovery.load(context, client: model.client, station: station, refresh: refresh) {
             self.context == context
         }
@@ -217,7 +171,7 @@ struct DiscoverScreen: View {
 
     private func sendFeedback(_ verb: CommandVerb, ref: Ref) async {
         guard model.canWriteLibrary, let context, discovery.context == context,
-              case let .paired(station) = model.phase else { return }
+              let station = model.pairedConnection else { return }
         let command = DiscoveryPageState.Command(verb: verb, ref: ref)
         do {
             try await discovery.send(command, client: model.client, station: station) {

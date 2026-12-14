@@ -12,26 +12,14 @@ struct StationSystemView: View {
     @State private var applyingUpdate = false
     @State private var busyComponentID: String?
     @State private var deleteComponentDataTarget: StationComponentInfo?
-    @State private var errorMessage: String?
-
-    private var connection: ServerConnection? {
-        guard case let .paired(station) = model.phase else { return nil }
-        return station
-    }
+    @State private var runner = SettingsActionRunner()
 
     var body: some View {
         Form {
             versionsSection
             updatesSection
             componentsSection
-
-            if let errorMessage {
-                Section {
-                    NoticeBanner(tone: .danger, message: errorMessage)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
-            }
+            SettingsNoticeSection(notice: runner.notice)
         }
         .navigationTitle(StationMessages.shell("settings.about"))
         .navigationBarTitleDisplayMode(.inline)
@@ -39,10 +27,7 @@ struct StationSystemView: View {
         .refreshable { await refresh() }
         .confirmationDialog(
             StationMessages.shell("components.deleteData", params: ["name": deleteComponentDataTarget?.name ?? ""]),
-            isPresented: Binding(
-                get: { deleteComponentDataTarget != nil },
-                set: { if !$0 { deleteComponentDataTarget = nil } }
-            ),
+            isPresented: .isPresent($deleteComponentDataTarget),
             titleVisibility: .visible,
             presenting: deleteComponentDataTarget
         ) { component in
@@ -57,11 +42,11 @@ struct StationSystemView: View {
 
     private var versionsSection: some View {
         Section {
-            LabeledContent(StationMessages.native("settings.appVersion"), value: SettingsView.appVersion)
-            if case let .compatible(session) = model.phase.pairedSession(model.stationSession) {
+            LabeledContent(StationMessages.native("settings.appVersion"), value: AppFormatters.appVersion)
+            if case let .compatible(session) = model.pairedConnection != nil ? model.stationSession : nil {
                 LabeledContent(StationMessages.native("settings.stationVersion"), value: session.engineVersion)
             }
-            if let release, release.isNewer(than: SettingsView.appVersion), let latest = release.latest {
+            if let release, release.isNewer(than: AppFormatters.appVersion), let latest = release.latest {
                 if let notes = release.notesURL.flatMap(URL.init(string:)) {
                     Link(StationMessages.shell("updates.app", params: ["version": latest]), destination: notes)
                 } else {
@@ -167,7 +152,7 @@ struct StationSystemView: View {
 
     private func refresh() async {
         release = try? await model.client.latestRelease()
-        guard let station = connection else { return }
+        guard let station = model.pairedConnection else { return }
         async let u: Void = loadUpdates(using: station)
         async let c: Void = loadComponents(using: station)
         _ = await (u, c)
@@ -190,76 +175,65 @@ struct StationSystemView: View {
     }
 
     private func checkUpdates() async {
-        guard let station = connection else { return }
+        guard let station = model.pairedConnection else { return }
         checkingUpdates = true
         defer { checkingUpdates = false }
-        do {
+        await runner.perform(
+            logLabel: "Check station updates",
+            failureMessage: StationMessages.shell("updates.checkFailed")
+        ) {
             try await stationSettings.checkUpdates(using: model.client, station: station)
-            errorMessage = nil
-        } catch {
-            Log.network.error("Check station updates failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = StationMessages.shell("updates.checkFailed")
         }
     }
 
     private func applyUpdate() async {
-        guard let station = connection else { return }
+        guard let station = model.pairedConnection else { return }
         applyingUpdate = true
         defer { applyingUpdate = false }
-        do {
+        let succeeded = await runner.perform(logLabel: "Apply station update") {
             _ = try await model.client.applyStationUpdate(using: station)
+        }
+        if succeeded {
             await refresh()
-        } catch {
-            Log.network.error("Apply station update failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 
     private func install(_ component: StationComponentInfo) async {
-        guard let station = connection else { return }
-        busyComponentID = component.id
-        defer { busyComponentID = nil }
-        do {
+        await performComponentAction(component, logLabel: "Install component", refreshSession: true) { station in
             _ = try await model.client.installStationComponent(component.id, using: station)
-            try await stationSettings.refreshComponents(using: model.client, station: station)
-            await model.refreshSession()
-        } catch {
-            Log.network.error("Install component failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = StationMessages.shell("components.actionFailed")
         }
     }
 
     private func uninstall(_ component: StationComponentInfo) async {
-        guard let station = connection else { return }
-        busyComponentID = component.id
-        defer { busyComponentID = nil }
-        do {
+        await performComponentAction(component, logLabel: "Uninstall component", refreshSession: true) { station in
             _ = try await model.client.uninstallStationComponent(component.id, using: station)
-            try await stationSettings.refreshComponents(using: model.client, station: station)
-            await model.refreshSession()
-        } catch {
-            Log.network.error("Uninstall component failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = StationMessages.shell("components.actionFailed")
         }
     }
 
     private func deleteComponentData(_ component: StationComponentInfo) async {
-        guard let station = connection else { return }
-        busyComponentID = component.id
-        defer { busyComponentID = nil }
-        do {
+        await performComponentAction(component, logLabel: "Delete component data") { station in
             _ = try await model.client.deleteStationComponentData(component.id, using: station)
-            try await stationSettings.refreshComponents(using: model.client, station: station)
-        } catch {
-            Log.network.error("Delete component data failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = StationMessages.shell("components.actionFailed")
         }
     }
-}
 
-private extension AppModel.Phase {
-    func pairedSession(_ session: StationSession?) -> StationSession? {
-        guard case .paired = self else { return nil }
-        return session
+    private func performComponentAction(
+        _ component: StationComponentInfo,
+        logLabel: String,
+        refreshSession: Bool = false,
+        action: @MainActor (ServerConnection) async throws -> Void
+    ) async {
+        guard let station = model.pairedConnection else { return }
+        busyComponentID = component.id
+        defer { busyComponentID = nil }
+        await runner.perform(
+            logLabel: logLabel,
+            failureMessage: StationMessages.shell("components.actionFailed")
+        ) {
+            try await action(station)
+            try await stationSettings.refreshComponents(using: model.client, station: station)
+            if refreshSession {
+                await model.refreshSession()
+            }
+        }
     }
 }

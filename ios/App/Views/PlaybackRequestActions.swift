@@ -13,7 +13,7 @@ struct PlaybackRequestActions: View {
             Button {
                 player.request(item, playNext: true)
             } label: {
-                Label(StationMessages.text(Message(catalogue: "main", key: "trackActions.playNext", params: [:])),
+                Label(StationMessages.main("trackActions.playNext"),
                       systemImage: "text.line.first.and.arrowtriangle.forward")
             }
         }
@@ -21,7 +21,7 @@ struct PlaybackRequestActions: View {
             Button {
                 player.request(item, playNext: false)
             } label: {
-                Label(StationMessages.text(Message(catalogue: "main", key: "trackActions.addToQueue", params: [:])),
+                Label(StationMessages.main("trackActions.addToQueue"),
                       systemImage: "text.append")
             }
         }

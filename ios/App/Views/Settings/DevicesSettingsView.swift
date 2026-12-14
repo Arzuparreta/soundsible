@@ -19,16 +19,14 @@ struct DevicesSettingsView: View {
     @State private var devicesFailed = false
     @State private var revokeFailed = false
 
-    @State private var sessionsError: String?
+    @State private var sessionsRunner = SettingsActionRunner()
     @State private var autoConfirmSession = true
-    @State private var busySession = false
     @State private var activeQrSession: StationPairingSession?
 
     @State private var tvCode = ""
     @State private var tvLookup: TvAuthLookupResponse?
     @State private var tvResultMessage: String?
-    @State private var tvError: String?
-    @State private var tvBusy = false
+    @State private var tvRunner = SettingsActionRunner()
 
     var body: some View {
         Form {
@@ -82,11 +80,10 @@ struct DevicesSettingsView: View {
             }
             Button(StationMessages.shell("common.cancel"), role: .cancel) {}
         } message: { device in
-            Text(StationMessages.text(Message(
-                catalogue: "shell",
-                key: "pairDevice.revokeMsg",
+            Text(StationMessages.shell(
+                "pairDevice.revokeMsg",
                 params: ["name": device.name ?? StationMessages.shell("pairDevice.pairedFallback")]
-            )))
+            ))
         }
     }
 
@@ -94,7 +91,7 @@ struct DevicesSettingsView: View {
         Section {
             TextField(StationMessages.shell("settings.deviceName"), text: $deviceName)
                 .onSubmit(saveDeviceName)
-            if case let .paired(connection) = model.phase {
+            if let connection = model.pairedConnection {
                 LabeledContent(StationMessages.shell("settings.connection")) {
                     Text(connection.baseURL.host ?? connection.baseURL.absoluteString)
                         .foregroundStyle(.secondary)
@@ -121,9 +118,7 @@ struct DevicesSettingsView: View {
                 }
             }
             if revokeFailed {
-                NoticeBanner(tone: .danger, message: StationMessages.shell("pairDevice.revokeFailed"))
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
+                FormNoticeBanner(tone: .danger, message: StationMessages.shell("pairDevice.revokeFailed"))
             }
             if let pairedDevices {
                 if pairedDevices.isEmpty && !loadingDevices && !devicesFailed {
@@ -165,12 +160,10 @@ struct DevicesSettingsView: View {
             Button(StationMessages.native("devices.createSession")) {
                 Task { await createPairingSession() }
             }
-            .disabled(busySession)
+            .disabled(sessionsRunner.isWorking)
 
-            if let sessionsError {
-                NoticeBanner(tone: .warning, message: sessionsError)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
+            if let sessionsError = sessionsRunner.errorMessage {
+                FormNoticeBanner(tone: .warning, message: sessionsError)
             }
 
             ForEach(stationSettings.pairingSessions, id: \.sessionId) { session in
@@ -230,10 +223,10 @@ struct DevicesSettingsView: View {
             TextField(StationMessages.main("tvApprove.codePlaceholder"), text: $tvCode)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
-            Button(tvBusy ? StationMessages.main("tvApprove.lookingUp") : StationMessages.main("tvApprove.lookup")) {
+            Button(tvRunner.isWorking ? StationMessages.main("tvApprove.lookingUp") : StationMessages.main("tvApprove.lookup")) {
                 Task { await lookupTv() }
             }
-            .disabled(tvBusy || tvCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(tvRunner.isWorking || tvCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
             if let tvLookup {
                 VStack(alignment: .leading, spacing: 6) {
@@ -248,19 +241,15 @@ struct DevicesSettingsView: View {
                         }
                         .buttonStyle(.bordered)
                     }
-                    .disabled(tvBusy)
+                    .disabled(tvRunner.isWorking)
                 }
             }
 
             if let tvResultMessage {
-                NoticeBanner(tone: .info, message: tvResultMessage)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
+                FormNoticeBanner(tone: .info, message: tvResultMessage)
             }
-            if let tvError {
-                NoticeBanner(tone: .danger, message: tvError)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
+            if let tvError = tvRunner.errorMessage {
+                FormNoticeBanner(tone: .danger, message: tvError)
             }
         } header: {
             Text(StationMessages.shell("settings.group.tv"))
@@ -278,20 +267,12 @@ struct DevicesSettingsView: View {
 
     private func deviceDetails(for device: PairedDeviceSummary) -> String {
         let type = device.deviceType ?? StationMessages.shell("pairDevice.phoneType")
-        let when = device.lastUsedAt.flatMap(Self.stationDate.date(from:))?.formatted(
+        let when = CardDateFormatter.parse(device.lastUsedAt)?.formatted(
             Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale)
         ) ?? StationMessages.shell("pairDevice.never")
-        let used = StationMessages.text(Message(catalogue: "shell", key: "pairDevice.lastUsed", params: ["when": when]))
+        let used = StationMessages.shell("pairDevice.lastUsed", params: ["when": when])
         return "\(type) · \(used)"
     }
-
-    private static let stationDate: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        return formatter
-    }()
 
     private func loadPairedDevices(owner: String) async {
         loadingDevices = true
@@ -314,7 +295,7 @@ struct DevicesSettingsView: View {
         revokeFailed = false
         do {
             try await model.revokePairedDevice(device, owner: owner)
-            if case .paired = model.phase {
+            if model.pairedConnection != nil {
                 await loadPairedDevices(owner: owner)
             }
         } catch is CancellationError {
@@ -327,84 +308,65 @@ struct DevicesSettingsView: View {
     }
 
     private func loadPairingSessions() async {
-        guard case let .paired(station) = model.phase, model.canWriteLibrary else { return }
-        do {
+        guard let station = model.pairedConnection, model.canWriteLibrary else { return }
+        await sessionsRunner.perform(logLabel: "Pairing sessions load") {
             try await stationSettings.refreshPairingSessions(using: model.client, station: station)
-            sessionsError = nil
-        } catch {
-            Log.network.error("Pairing sessions load failed: \(error.localizedDescription, privacy: .public)")
-            sessionsError = error.localizedDescription
         }
     }
 
     private func createPairingSession() async {
-        guard case let .paired(station) = model.phase else { return }
-        busySession = true
-        defer { busySession = false }
-        do {
+        guard let station = model.pairedConnection else { return }
+        await sessionsRunner.perform(logLabel: "Create pairing session") {
             let created = try await model.client.createPairingSession(
                 autoConfirm: autoConfirmSession,
                 displayActive: true,
                 using: station
             )
-            await loadPairingSessions()
+            try await stationSettings.refreshPairingSessions(using: model.client, station: station)
             activeQrSession = created
-        } catch {
-            Log.network.error("Create pairing session failed: \(error.localizedDescription, privacy: .public)")
-            sessionsError = error.localizedDescription
         }
     }
 
     private func confirmSession(_ session: StationPairingSession) async {
-        guard case let .paired(station) = model.phase else { return }
-        busySession = true
-        defer { busySession = false }
-        do {
+        await performSessionMutation(logLabel: "Confirm pairing session") { station in
             _ = try await model.client.confirmPairingSession(sessionID: session.sessionId, using: station)
-            await loadPairingSessions()
-        } catch {
-            Log.network.error("Confirm pairing session failed: \(error.localizedDescription, privacy: .public)")
-            sessionsError = error.localizedDescription
         }
     }
 
     private func cancelSession(_ session: StationPairingSession) async {
-        guard case let .paired(station) = model.phase else { return }
-        busySession = true
-        defer { busySession = false }
-        do {
+        await performSessionMutation(logLabel: "Cancel pairing session") { station in
             _ = try await model.client.cancelPairingSession(sessionID: session.sessionId, using: station)
-            await loadPairingSessions()
-        } catch {
-            Log.network.error("Cancel pairing session failed: \(error.localizedDescription, privacy: .public)")
-            sessionsError = error.localizedDescription
+        }
+    }
+
+    private func performSessionMutation(
+        logLabel: String,
+        operation: @MainActor (ServerConnection) async throws -> Void
+    ) async {
+        guard let station = model.pairedConnection else { return }
+        await sessionsRunner.perform(logLabel: logLabel) {
+            try await operation(station)
+            try await stationSettings.refreshPairingSessions(using: model.client, station: station)
         }
     }
 
     private func lookupTv() async {
-        guard case let .paired(station) = model.phase else { return }
-        tvBusy = true
-        tvError = nil
+        guard let station = model.pairedConnection else { return }
         tvResultMessage = nil
-        defer { tvBusy = false }
-        do {
+        let succeeded = await tvRunner.perform(logLabel: "TV auth lookup") {
             tvLookup = try await model.client.tvAuthLookup(
                 code: tvCode.trimmingCharacters(in: .whitespacesAndNewlines),
                 using: station
             )
-        } catch {
-            Log.network.error("TV auth lookup failed: \(error.localizedDescription, privacy: .public)")
+        }
+        if !succeeded {
             tvLookup = nil
-            tvError = error.localizedDescription
         }
     }
 
     private func decideTv(approve: Bool) async {
-        guard case let .paired(station) = model.phase, let lookup = tvLookup else { return }
-        tvBusy = true
-        tvError = nil
-        defer { tvBusy = false }
-        do {
+        guard let station = model.pairedConnection, let lookup = tvLookup else { return }
+        await tvRunner.perform(logLabel: "TV decision") {
             if approve {
                 let res = try await model.client.tvAuthApprove(code: lookup.code, using: station)
                 let accountName = model.stationAccount?.displayName ?? model.stationAccount?.username ?? ""
@@ -418,9 +380,6 @@ struct DevicesSettingsView: View {
             }
             tvLookup = nil
             tvCode = ""
-        } catch {
-            Log.network.error("TV decision failed: \(error.localizedDescription, privacy: .public)")
-            tvError = error.localizedDescription
         }
     }
 }

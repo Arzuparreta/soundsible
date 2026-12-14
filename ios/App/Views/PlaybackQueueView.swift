@@ -117,7 +117,7 @@ struct PlaybackQueueView: View {
                     Button(role: .destructive) {
                         player.removeContext()
                     } label: {
-                        Label(message("nowPlaying.contextRemove", name: "name", value: title), systemImage: "trash")
+                        Label(StationMessages.shell("nowPlaying.contextRemove", params: ["name": title]), systemImage: "trash")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -130,7 +130,7 @@ struct PlaybackQueueView: View {
     private func radioSection(_ entries: [QueueOccurrence]) -> some View {
         Section {
             if let seed = player.radioSeed {
-                Text(message("nowPlaying.radioBasedOn", name: "title", value: seed.title))
+                Text(StationMessages.shell("nowPlaying.radioBasedOn", params: ["title": seed.title]))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 if entries.isEmpty, player.isPlanningRadio {
@@ -158,7 +158,7 @@ struct PlaybackQueueView: View {
             ?? StationMessages.shell("nowPlaying.contextUntitled")
         let after = lastContext.map { player.queue.contextTitle ?? $0.item.title } ?? fallback
         return Section {
-            Text(message(enabled ? "nowPlaying.autoplayAfter" : "nowPlaying.autoplayStops", name: "name", value: after))
+            Text(StationMessages.shell(enabled ? "nowPlaying.autoplayAfter" : "nowPlaying.autoplayStops", params: ["name": after]))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             if entries.isEmpty, player.isPlanningAutoplay {
@@ -195,25 +195,22 @@ struct PlaybackQueueView: View {
                 Button {
                     player.playUpcoming(occurrence.id)
                 } label: {
-                    HStack(spacing: 8) {
-                        ArtworkMediaRow(
-                            title: item.title,
-                            subtitle: item.subtitle,
-                            artwork: item.artworkURL,
-                            duration: item.durationSec,
-                            isDownloaded: offline.isAvailableOffline(item)
-                        )
+                    ArtworkMediaRow(
+                        title: item.title,
+                        subtitle: item.subtitle,
+                        artwork: item.artworkURL,
+                        duration: item.durationSec,
+                        isDownloaded: offline.isAvailableOffline(item)
+                    ) {
                         if showBridgeBadge && occurrence.djRouteKind == .bridge {
                             StatusTag(StationMessages.native("dj.bridge"), tone: .accent)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
                 if !isReordering {
-                    Menu {
+                    RowOverflowMenu(itemTitle: item.title) {
                         TrackShareAction(item: item)
                         PlayOnDeviceAction(item: item, selection: $remotePlaybackSelection)
                         if allowReorder && index > 0 {
@@ -235,12 +232,7 @@ struct PlaybackQueueView: View {
                         } label: {
                             Label(StationMessages.shell("nowPlaying.removeFromQueue"), systemImage: "trash")
                         }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
                     }
-                    .accessibilityLabel("\(StationMessages.shell("common.more")): \(item.title)")
                 }
             }
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -263,9 +255,5 @@ struct PlaybackQueueView: View {
                 _ = player.moveUpcoming(movedID, before: targetBefore)
             }
         }
-    }
-
-    private func message(_ key: String, name: String, value: String) -> String {
-        StationMessages.text(Message(catalogue: "shell", key: key, params: [name: value]))
     }
 }

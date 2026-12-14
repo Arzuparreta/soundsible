@@ -9,7 +9,7 @@ struct ScrobbleSettingsView: View {
     @Environment(\.openURL) private var openURL
 
     @State private var loading = false
-    @State private var errorMessage: String?
+    @State private var runner = SettingsActionRunner()
 
     @State private var lbToken = ""
     @State private var lbServer = ""
@@ -18,11 +18,6 @@ struct ScrobbleSettingsView: View {
     @State private var lfmApiKey = ""
     @State private var lfmApiSecret = ""
     @State private var confirmDisconnect: ScrobbleServiceStatus?
-
-    private var connection: ServerConnection? {
-        guard case let .paired(station) = model.phase else { return nil }
-        return station
-    }
 
     var body: some View {
         Form {
@@ -54,11 +49,11 @@ struct ScrobbleSettingsView: View {
                 Section {
                     ProgressView(StationMessages.shell("common.loading"))
                 }
-            } else if let errorMessage {
+            }
+
+            SettingsNoticeSection(notice: runner.notice)
+            if stationSettings.scrobbleStatus == nil && !loading && runner.errorMessage != nil {
                 Section {
-                    NoticeBanner(tone: .danger, message: errorMessage)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
                     Button(StationMessages.shell("common.retry")) { Task { await refresh() } }
                 }
             }
@@ -72,10 +67,7 @@ struct ScrobbleSettingsView: View {
                 "scrobbling.disconnectTitle",
                 params: ["service": serviceDisplayName(confirmDisconnect?.service ?? .lastfm)]
             ),
-            isPresented: Binding(
-                get: { confirmDisconnect != nil },
-                set: { if !$0 { confirmDisconnect = nil } }
-            ),
+            isPresented: .isPresent($confirmDisconnect),
             titleVisibility: .visible,
             presenting: confirmDisconnect
         ) { target in
@@ -289,110 +281,70 @@ struct ScrobbleSettingsView: View {
     }
 
     private func refresh() async {
-        guard let station = connection else { return }
+        guard let station = model.pairedConnection else { return }
         loading = true
         defer { loading = false }
-        do {
+        await runner.perform(logLabel: "Scrobble status load") {
             try await stationSettings.refreshScrobble(using: model.client, station: station)
-            errorMessage = nil
-        } catch {
-            Log.network.error("Scrobble status load failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 
     private func connectListenBrainz() async {
-        guard let station = connection else { return }
         let server = lbServer.trimmingCharacters(in: .whitespacesAndNewlines)
-        do {
+        await performMutation(logLabel: "ListenBrainz connect") { station in
             try await model.client.connectListenBrainz(
                 token: lbToken.trimmingCharacters(in: .whitespacesAndNewlines),
                 server: server.isEmpty ? nil : server,
                 using: station
             )
             lbToken = ""
-            await refresh()
-        } catch {
-            Log.network.error("ListenBrainz connect failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 
     private func connectMaloja() async {
-        guard let station = connection else { return }
-        do {
+        await performMutation(logLabel: "Maloja connect") { station in
             try await model.client.connectMaloja(
                 server: malojaServer.trimmingCharacters(in: .whitespacesAndNewlines),
                 token: malojaToken.trimmingCharacters(in: .whitespacesAndNewlines),
                 using: station
             )
             malojaToken = ""
-            await refresh()
-        } catch {
-            Log.network.error("Maloja connect failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 
     private func authorizeLastFm() async {
-        guard let station = connection else { return }
-        do {
+        await performMutation(logLabel: "Last.fm authorize") { station in
             let url = try await model.client.authorizeLastFm(using: station)
             openURL(url)
-            await refresh()
-        } catch {
-            Log.network.error("Last.fm authorize failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 
     private func completeLastFm() async {
-        guard let station = connection else { return }
-        do {
+        await performMutation(logLabel: "Last.fm complete") { station in
             try await model.client.completeLastFm(using: station)
-            await refresh()
-        } catch {
-            Log.network.error("Last.fm complete failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 
     private func setEnabled(_ service: ScrobbleServiceId, enabled: Bool) async {
-        guard let station = connection else { return }
-        do {
+        await performMutation(logLabel: "Scrobble toggle") { station in
             try await model.client.setScrobbleEnabled(service, enabled: enabled, using: station)
-            await refresh()
-        } catch {
-            Log.network.error("Scrobble toggle failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 
     private func retry(_ service: ScrobbleServiceId) async {
-        guard let station = connection else { return }
-        do {
+        await performMutation(logLabel: "Scrobble retry") { station in
             try await model.client.retryScrobble(service, using: station)
-            await refresh()
-        } catch {
-            Log.network.error("Scrobble retry failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 
     private func disconnect(_ service: ScrobbleServiceId) async {
-        guard let station = connection else { return }
-        do {
+        await performMutation(logLabel: "Scrobble disconnect") { station in
             try await model.client.disconnectScrobble(service, using: station)
-            await refresh()
-        } catch {
-            Log.network.error("Scrobble disconnect failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 
     private func saveLastFmApp() async {
-        guard let station = connection else { return }
-        do {
+        await performMutation(logLabel: "Last.fm app setup") { station in
             try await model.client.configureLastFmApp(
                 apiKey: lfmApiKey.trimmingCharacters(in: .whitespacesAndNewlines),
                 apiSecret: lfmApiSecret,
@@ -400,21 +352,25 @@ struct ScrobbleSettingsView: View {
             )
             lfmApiKey = ""
             lfmApiSecret = ""
-            await refresh()
-        } catch {
-            Log.network.error("Last.fm app setup failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 
     private func removeLastFmApp() async {
-        guard let station = connection else { return }
-        do {
+        await performMutation(logLabel: "Last.fm app removal") { station in
             try await model.client.clearLastFmApp(using: station)
+        }
+    }
+
+    private func performMutation(
+        logLabel: String,
+        operation: @MainActor (ServerConnection) async throws -> Void
+    ) async {
+        guard let station = model.pairedConnection else { return }
+        let succeeded = await runner.perform(logLabel: logLabel) {
+            try await operation(station)
+        }
+        if succeeded {
             await refresh()
-        } catch {
-            Log.network.error("Last.fm app removal failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
         }
     }
 }

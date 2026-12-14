@@ -19,7 +19,7 @@ struct PlaylistArtworkSheet: View {
                     let items = collection.items(for: ref).items
                     Button { save("", ids: ids) } label: {
                         HStack {
-                            Label(collectionText("coverPicker.none"), systemImage: "sparkles")
+                            Label(StationMessages.main("coverPicker.none"), systemImage: "sparkles")
                             Spacer()
                             selectionMark(current == nil)
                         }
@@ -28,16 +28,15 @@ struct PlaylistArtworkSheet: View {
                     .disabled(controls.busy || current == nil || !model.canEditPlaylists)
 
                     if items.isEmpty {
-                        Text(collectionText("coverPicker.empty")).foregroundStyle(.secondary)
+                        Text(StationMessages.main("coverPicker.empty")).foregroundStyle(.secondary)
                     }
                     ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                         if let id = item.itemID {
                             Button { save(id, ids: ids) } label: {
-                                HStack {
-                                    ArtworkMediaRow(
-                                        title: item.title, subtitle: item.subtitle, artwork: item.artworkURL,
-                                        duration: nil, isDownloaded: false
-                                    )
+                                ArtworkMediaRow(
+                                    title: item.title, subtitle: item.subtitle, artwork: item.artworkURL,
+                                    duration: nil, isDownloaded: false
+                                ) {
                                     selectionMark(current == id)
                                 }
                             }
@@ -48,12 +47,10 @@ struct PlaylistArtworkSheet: View {
                 } else {
                     Text(StationMessages.shell("common.loadFailed")).foregroundStyle(.secondary)
                 }
-                if controls.busy {
-                    ProgressView()
-                }
-                if let failure {
-                    Text(failure).foregroundStyle(.secondary)
-                }
+                FormNoticeSection(message: failure)
+            }
+            .overlay(alignment: .bottom) {
+                if controls.busy { BusyPillOverlay() }
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -69,9 +66,9 @@ struct PlaylistArtworkSheet: View {
 
     private var title: String {
         guard let playlist = model.collection?.playlist(ref: ref) else {
-            return collectionText("playlistActions.changeCover")
+            return StationMessages.main("playlistActions.changeCover")
         }
-        return collectionText("coverPicker.header", ["name": playlist.name])
+        return StationMessages.main("coverPicker.header", params: ["name": playlist.name])
     }
 
     @ViewBuilder

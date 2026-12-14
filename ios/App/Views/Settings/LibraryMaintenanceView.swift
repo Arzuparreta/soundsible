@@ -8,30 +8,16 @@ struct LibraryMaintenanceView: View {
     @Environment(StationSettingsStore.self) private var stationSettings
 
     @State private var loading = false
-    @State private var busyAction = false
-    @State private var statusMessage: String?
-    @State private var statusIsError = false
+    @State private var runner = SettingsActionRunner()
     @State private var confirmPurge = false
     @State private var confirmRepair = false
-
-    private var connection: ServerConnection? {
-        guard case let .paired(station) = model.phase else { return nil }
-        return station
-    }
 
     var body: some View {
         Form {
             scanSection
             loudnessSection
             repairSection
-
-            if let statusMessage {
-                Section {
-                    NoticeBanner(tone: statusIsError ? .danger : .info, message: statusMessage)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
-            }
+            SettingsNoticeSection(notice: runner.notice)
         }
         .navigationTitle(StationMessages.shell("settings.libraryCard"))
         .navigationBarTitleDisplayMode(.inline)
@@ -97,12 +83,12 @@ struct LibraryMaintenanceView: View {
             Button(StationMessages.shell("settings.rescan")) {
                 Task { await rescan() }
             }
-            .disabled(busyAction)
+            .disabled(runner.isWorking)
 
             Button(StationMessages.native("settings.reloadStation")) {
                 Task { await reloadStation() }
             }
-            .disabled(busyAction)
+            .disabled(runner.isWorking)
         } header: {
             Text(StationMessages.shell("settings.group.sync"))
         } footer: {
@@ -145,17 +131,17 @@ struct LibraryMaintenanceView: View {
             Button(StationMessages.native("maintenance.dryRun")) {
                 Task { await repairLibrary(dryRun: true) }
             }
-            .disabled(busyAction)
+            .disabled(runner.isWorking)
 
             Button(StationMessages.shell("settings.repair"), role: .destructive) {
                 confirmRepair = true
             }
-            .disabled(busyAction)
+            .disabled(runner.isWorking)
 
             Button(StationMessages.shell("settings.purgeFiles"), role: .destructive) {
                 confirmPurge = true
             }
-            .disabled(busyAction)
+            .disabled(runner.isWorking)
         } header: {
             Text(StationMessages.shell("settings.group.maintenance"))
         } footer: {
@@ -164,19 +150,19 @@ struct LibraryMaintenanceView: View {
     }
 
     private func refresh() async {
-        guard let station = connection else { return }
+        guard let station = model.pairedConnection else { return }
         loading = true
         defer { loading = false }
         await stationSettings.refreshLibraryMaintenance(using: model.client, station: station)
     }
 
     private func rescan() async {
-        guard let station = connection else { return }
-        busyAction = true
-        statusIsError = false
-        statusMessage = StationMessages.main("settings.toast.scanning")
-        defer { busyAction = false }
-        do {
+        guard let station = model.pairedConnection else { return }
+        await runner.perform(
+            logLabel: "Library rescan",
+            failureMessage: StationMessages.main("settings.toast.scanFailed"),
+            pendingMessage: StationMessages.main("settings.toast.scanning")
+        ) {
             try await stationSettings.triggerLibraryScan(using: model.client, station: station)
             for _ in 0..<40 {
                 guard let scan = stationSettings.libraryScanStatus else { break }
@@ -187,76 +173,63 @@ struct LibraryMaintenanceView: View {
             if let scan = stationSettings.libraryScanStatus,
                !["queued", "scanning", "running"].contains(scan.state) {
                 if scan.state == "failed" {
-                    statusIsError = true
-                    statusMessage = scan.error ?? StationMessages.main("settings.toast.scanFailed")
+                    runner.setError(scan.error ?? StationMessages.main("settings.toast.scanFailed"))
                 } else {
-                    statusMessage = StationMessages.main(
+                    runner.setInfo(StationMessages.main(
                         "settings.toast.scanned",
                         params: [
                             "added": "\(scan.added)",
                             "failed": "\(scan.failed)",
                             "updated": "\(scan.updated)",
                         ]
-                    )
+                    ))
                 }
             }
             await model.refreshCollection()
-        } catch {
-            Log.network.error("Library rescan failed: \(error.localizedDescription, privacy: .public)")
-            statusIsError = true
-            statusMessage = StationMessages.main("settings.toast.scanFailed")
         }
     }
 
     private func reloadStation() async {
-        busyAction = true
-        statusIsError = false
-        statusMessage = StationMessages.main("settings.toast.syncing")
-        defer { busyAction = false }
-        await model.refreshSession()
-        await refresh()
-        if let failure = model.collectionFailure {
-            statusIsError = true
-            statusMessage = failure
-        } else {
-            statusMessage = StationMessages.main("settings.toast.synced")
+        await runner.perform(
+            logLabel: "Reload station",
+            pendingMessage: StationMessages.main("settings.toast.syncing")
+        ) {
+            await model.refreshSession()
+            await refresh()
+            if let failure = model.collectionFailure {
+                runner.setError(failure)
+            } else {
+                runner.setInfo(StationMessages.main("settings.toast.synced"))
+            }
         }
     }
 
     private func purgeMissing() async {
-        guard let station = connection else { return }
-        busyAction = true
-        statusIsError = false
-        statusMessage = StationMessages.main("settings.toast.purging")
-        defer { busyAction = false }
-        do {
+        guard let station = model.pairedConnection else { return }
+        await runner.perform(
+            logLabel: "Purge missing",
+            failureMessage: StationMessages.main("settings.toast.purgeFailed"),
+            pendingMessage: StationMessages.main("settings.toast.purging")
+        ) {
             let result = try await model.client.purgeMissingLibraryFiles(using: station)
             let count = result.removed ?? 0
-            statusMessage = StationMessages.main("settings.toast.purged", params: ["count": "\(count)"])
+            runner.setInfo(StationMessages.main("settings.toast.purged", params: ["count": "\(count)"]))
             await model.refreshCollection()
-        } catch {
-            Log.network.error("Purge missing failed: \(error.localizedDescription, privacy: .public)")
-            statusIsError = true
-            statusMessage = StationMessages.main("settings.toast.purgeFailed")
         }
     }
 
     private func repairLibrary(dryRun: Bool) async {
-        guard let station = connection else { return }
-        busyAction = true
-        statusIsError = false
-        statusMessage = StationMessages.main(dryRun ? "settings.toast.repairScanning" : "settings.toast.repairing")
-        defer { busyAction = false }
-        do {
+        guard let station = model.pairedConnection else { return }
+        await runner.perform(
+            logLabel: "Library repair",
+            failureMessage: StationMessages.main("settings.toast.repairFailed"),
+            pendingMessage: StationMessages.main(dryRun ? "settings.toast.repairScanning" : "settings.toast.repairing")
+        ) {
             _ = try await model.client.repairLibrary(dryRun: dryRun, using: station)
-            statusMessage = StationMessages.main(dryRun ? "settings.toast.repairScanned" : "settings.toast.repaired")
+            runner.setInfo(StationMessages.main(dryRun ? "settings.toast.repairScanned" : "settings.toast.repaired"))
             if !dryRun {
                 await model.refreshCollection()
             }
-        } catch {
-            Log.network.error("Library repair failed: \(error.localizedDescription, privacy: .public)")
-            statusIsError = true
-            statusMessage = StationMessages.main("settings.toast.repairFailed")
         }
     }
 }

@@ -11,7 +11,6 @@ struct SearchScreen: View {
 
     @Environment(AppModel.self) private var model
     @Environment(PlayerModel.self) private var player
-    @Environment(OfflineStore.self) private var offline
 
     @State private var query = ""
     @State private var category = MusicSearchCategory.all
@@ -42,46 +41,43 @@ struct SearchScreen: View {
     }
 
     var body: some View {
-        let content = ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                StationUpdateBanner()
-                    .padding(.horizontal, design.density.gutter)
-
-                if let lookup {
-                    if loadedLookup != lookup || loading {
-                        SkeletonSection(layout: .rows(count: 6), loadingLabel: StationMessages.shell("common.loading"))
-                            .padding(.horizontal, design.density.gutter)
-                    } else if let failure {
-                        offlineSearchResults(term: lookup.term, stationFailure: failure)
-                    } else if let page {
-                        let filtered = lookup.mode == .music ? category.project(page) : page
-                        if filtered.sections.isEmpty {
-                            ContentUnavailableView.search(text: searchTerm)
-                        } else {
-                            PageRenderer(
-                                page: filtered,
-                                interactions: interactions,
-                                searchCategory: $category,
-                                onPlayCardItem: { item, section, index, _ in
-                                    playSearchResult(item: item, section: section, index: index, page: filtered, lookup: lookup)
+        let content = StationPageScrollView {
+            if let lookup {
+                if loadedLookup != lookup || loading {
+                    PageSkeletonPlaceholder(layouts: [.rows(count: 6)], showFirstHeader: false)
+                } else if let failure {
+                    offlineSearchResults(term: lookup.term, stationFailure: failure)
+                } else if let page {
+                    let filtered = lookup.mode == .music ? category.project(page) : page
+                    if filtered.sections.isEmpty {
+                        ContentUnavailableView.search(text: searchTerm)
+                    } else {
+                        PageRenderer(
+                            page: filtered,
+                            interactions: interactions,
+                            isSectionExpanded: { _ in category != .all },
+                            searchCategory: $category,
+                            listeningSource: "search",
+                            onBeforePlayCard: { item in
+                                if filtered.kind == .search && loadedLookup == lookup {
+                                    player.recordSearchSelection(item)
                                 }
-                            )
-                        }
+                            }
+                        )
                     }
-                } else if usesYouTubeSearch, SearchHistoryPolicy.committedQuery(searchTerm) != nil {
-                    Text(StationMessages.native("search.submitYouTube"))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, design.density.gutter)
-                } else {
-                    offlineIdleView
                 }
-
-                if supportsYouTubeSearch {
-                    searchSourceSwitcher
-                        .padding(.horizontal, design.density.gutter)
-                }
+            } else if usesYouTubeSearch, SearchHistoryPolicy.committedQuery(searchTerm) != nil {
+                Text(StationMessages.native("search.submitYouTube"))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, design.density.gutter)
+            } else {
+                offlineIdleView
             }
-            .padding(.vertical, 12)
+
+            if supportsYouTubeSearch {
+                searchSourceSwitcher
+                    .padding(.horizontal, design.density.gutter)
+            }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if lookup?.mode == .music {
@@ -127,37 +123,29 @@ struct SearchScreen: View {
     @ViewBuilder
     private var offlineIdleView: some View {
         if let collection = model.collection {
-            let favs = collection.items(for: "favourites").items.prefix(8)
+            let favs = collection.items(for: "favourites").items
             if !favs.isEmpty {
-                SectionView(title: StationMessages.shell("nav.favourites")) {
-                    LazyVStack(spacing: 8) {
-                        ForEach(Array(favs.enumerated()), id: \.offset) { idx, item in
-                            SongRowView(
-                                item: item,
-                                isPlaying: player.current?.id == item.id,
-                                isDownloaded: offline.isAvailableOffline(item),
-                                onTap: { Task { try? await player.playCollection(Array(favs), startingAt: idx) } }
-                            ) {
-                                AnyView(PlaybackRequestActions(item: item, actions: [.playNext, .addToQueue]))
-                            }
-                        }
-                    }
-                }
+                TrackListSection(
+                    title: StationMessages.shell("nav.favourites"),
+                    items: favs,
+                    limit: 8,
+                    interactions: interactions
+                )
                 .padding(.horizontal, design.density.gutter)
             } else {
-                ContentUnavailableView(
-                    StationMessages.native("nav.search"),
-                    systemImage: "magnifyingglass",
-                    description: Text(StationMessages.shell("search.placeholder"))
-                )
+                searchIdleEmptyView
             }
         } else {
-            ContentUnavailableView(
-                StationMessages.native("nav.search"),
-                systemImage: "magnifyingglass",
-                description: Text(StationMessages.shell("search.placeholder"))
-            )
+            searchIdleEmptyView
         }
+    }
+
+    private var searchIdleEmptyView: some View {
+        ContentUnavailableView(
+            StationMessages.native("nav.search"),
+            systemImage: "magnifyingglass",
+            description: Text(StationMessages.shell("search.placeholder"))
+        )
     }
 
     @ViewBuilder
@@ -168,37 +156,27 @@ struct SearchScreen: View {
                 CollectionSearchPolicy.normalize("\($0.title) \($0.artist) \($0.album)").contains(normalized)
             }
             VStack(alignment: .leading, spacing: 12) {
-                NoticeBanner(tone: .warning, message: stationFailure, actionTitle: StationMessages.shell("common.retry")) {
+                RetryNoticeBanner(message: stationFailure, gutterPadded: false) {
                     Task { await loadSearch(for: lookup) }
                 }
                 if localSongs.isEmpty {
                     ContentUnavailableView.search(text: searchTerm)
                 } else {
-                    SectionView(title: StationMessages.main("library.songs")) {
-                        LazyVStack(spacing: 8) {
-                            ForEach(Array(localSongs.prefix(40).enumerated()), id: \.offset) { idx, item in
-                                SongRowView(
-                                    item: item,
-                                    isPlaying: player.current?.id == item.id,
-                                    isDownloaded: offline.isAvailableOffline(item),
-                                    onTap: {
-                                        player.recordSearchSelection(item)
-                                        Task { try? await player.playCollection(localSongs, startingAt: idx, listeningSource: "search") }
-                                    }
-                                ) {
-                                    AnyView(PlaybackRequestActions(item: item, actions: [.playNext, .addToQueue]))
-                                }
-                            }
-                        }
-                    }
+                    TrackListSection(
+                        title: StationMessages.main("library.songs"),
+                        items: localSongs,
+                        listeningSource: "search",
+                        limit: 40,
+                        interactions: interactions,
+                        onBeforePlay: { player.recordSearchSelection($0) }
+                    )
                 }
             }
             .padding(.horizontal, design.density.gutter)
         } else {
-            NoticeBanner(tone: .danger, message: stationFailure, actionTitle: StationMessages.shell("common.retry")) {
+            RetryNoticeBanner(tone: .danger, message: stationFailure) {
                 Task { await loadSearch(for: lookup) }
             }
-            .padding(.horizontal, design.density.gutter)
         }
     }
 
@@ -216,30 +194,6 @@ struct SearchScreen: View {
                 }
             }
             .buttonStyle(.bordered)
-        }
-    }
-
-    private func playSearchResult(
-        item: CarItem,
-        section: PageSection,
-        index: Int,
-        page: Page,
-        lookup: SearchLookup
-    ) {
-        // I43: Preserve passive recommendation learning from search selections.
-        if page.kind == .search && loadedLookup == lookup {
-            player.recordSearchSelection(item)
-        }
-        Task {
-            do {
-                if page.sectionPlaysAsContext(section.id) {
-                    try await player.play(cards: section.cards, startingAt: index, title: page.title, podcastShow: page.show)
-                } else {
-                    try await player.playCollection([item], startingAt: 0, listeningSource: "search")
-                }
-            } catch {
-                interactions.actionFailure = error.localizedDescription
-            }
         }
     }
 

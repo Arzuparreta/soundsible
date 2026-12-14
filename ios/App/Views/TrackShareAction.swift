@@ -21,6 +21,6 @@ struct TrackShareAction: View {
     }
 
     private var shareLabel: some View {
-        Label(collectionText("trackActions.share"), systemImage: "square.and.arrow.up")
+        Label(StationMessages.main("trackActions.share"), systemImage: "square.and.arrow.up")
     }
 }

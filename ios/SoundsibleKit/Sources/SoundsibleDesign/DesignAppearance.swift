@@ -8,6 +8,7 @@ public extension EnvironmentValues {
     @Entry var compactDensityOverride = false
     @Entry var highContrastOverride = false
     @Entry var reduceMotionOverride = false
+    @Entry var largerTapTargetsOverride = false
     @Entry var designAccentSource: AccentSource = .builtInDefault
     @Entry var artworkAccentSeed: SRGBColor? = nil
 }
@@ -24,6 +25,7 @@ public struct DesignAppearance: DynamicProperty {
     @Environment(\.compactDensityOverride) private var compactDensityOverride
     @Environment(\.highContrastOverride) private var highContrastOverride
     @Environment(\.reduceMotionOverride) private var reduceMotionOverride
+    @Environment(\.largerTapTargetsOverride) private var largerTapTargetsOverride
     @Environment(\.designAccentSource) private var accentSource
     @Environment(\.artworkAccentSeed) private var artworkAccentSeed
 
@@ -67,6 +69,10 @@ public struct DesignAppearance: DynamicProperty {
         return isDark ? DesignTokens.dark : DesignTokens.light
     }
 
+    public var artworkSeed: SRGBColor? {
+        artworkAccentSeed
+    }
+
     public var artworkAccent: ArtworkAccent? {
         guard accentSource.usesArtwork(highContrast: effectiveHighContrast),
               let artworkAccentSeed else { return nil }
@@ -87,7 +93,10 @@ public struct DesignAppearance: DynamicProperty {
 
     public var density: DesignTokens.Density {
         if size.isAccessibilitySize { return DesignTokens.large }
-        if compactDensityOverride { return DesignTokens.compact }
+        if compactDensityOverride {
+            return largerTapTargetsOverride ? DesignTokens.normal : DesignTokens.compact
+        }
+        if largerTapTargetsOverride { return DesignTokens.normal }
         return size > .large ? DesignTokens.normal : DesignTokens.compact
     }
 }

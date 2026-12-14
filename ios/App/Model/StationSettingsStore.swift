@@ -7,9 +7,6 @@ import SoundsibleCore
 final class StationSettingsStore {
     private(set) var playbackSettings: PlaybackSettingsResponse?
     private(set) var loudnessStatus: LoudnessStatusResponse?
-    private(set) var discoveryLearning: Bool?
-    private(set) var podcastCountrySettings: PodcastCountrySettingsResponse?
-    private(set) var downloaderPreferences: DownloaderPreferences?
     private(set) var downloadQueue: DownloadQueueResponse?
     private(set) var downloadLogLines: [String] = []
     private(set) var libraryScanStatus: LibraryScanStatus?
@@ -17,7 +14,6 @@ final class StationSettingsStore {
     private(set) var componentsStatus: StationComponentsStatus?
     private(set) var scrobbleStatus: ScrobbleStatusResponse?
     private(set) var subsonicStatus: SubsonicAccessStatus?
-    private(set) var pairedDevices: [PairedDeviceSummary] = []
     private(set) var pairingSessions: [StationPairingSession] = []
     private(set) var usersResponse: StationUsersResponse?
     private(set) var invites: [StationInviteSummary] = []
@@ -25,14 +21,10 @@ final class StationSettingsStore {
     private(set) var activeMigrationJob: MigrationJob?
 
     private(set) var isSavingPlayback = false
-    private(set) var isLoading = false
 
     func reset() {
         playbackSettings = nil
         loudnessStatus = nil
-        discoveryLearning = nil
-        podcastCountrySettings = nil
-        downloaderPreferences = nil
         downloadQueue = nil
         downloadLogLines = []
         libraryScanStatus = nil
@@ -40,14 +32,12 @@ final class StationSettingsStore {
         componentsStatus = nil
         scrobbleStatus = nil
         subsonicStatus = nil
-        pairedDevices = []
         pairingSessions = []
         usersResponse = nil
         invites = []
         migrationJobs = []
         activeMigrationJob = nil
         isSavingPlayback = false
-        isLoading = false
     }
 
     // MARK: - Live Socket Patches
@@ -102,13 +92,6 @@ final class StationSettingsStore {
         }
     }
 
-    func setAutoplayDefault(_ enabled: Bool, using client: SoundsibleClient, station: ServerConnection) async throws {
-        isSavingPlayback = true
-        defer { isSavingPlayback = false }
-        try await client.setAutoplayDefault(enabled, using: station)
-        playbackSettings = try await client.playbackSettings(using: station)
-    }
-
     func setVolumeLeveling(_ enabled: Bool, using client: SoundsibleClient, station: ServerConnection) async throws {
         isSavingPlayback = true
         defer { isSavingPlayback = false }
@@ -133,18 +116,6 @@ final class StationSettingsStore {
 
     func refreshDownloadQueue(using client: SoundsibleClient, station: ServerConnection) async throws {
         downloadQueue = try await client.stationDownloadQueue(using: station)
-    }
-
-    func refreshDownloaderPreferences(using client: SoundsibleClient, station: ServerConnection) async throws {
-        downloaderPreferences = try await client.downloaderPreferences(using: station)
-    }
-
-    func updateDownloaderPreferences(
-        _ update: DownloaderPreferencesUpdate,
-        using client: SoundsibleClient,
-        station: ServerConnection
-    ) async throws {
-        downloaderPreferences = try await client.updateDownloaderPreferences(update, using: station)
     }
 
     func refreshLibraryMaintenance(using client: SoundsibleClient, station: ServerConnection) async {
@@ -184,10 +155,6 @@ final class StationSettingsStore {
 
     func revokeSubsonic(using client: SoundsibleClient, station: ServerConnection) async throws {
         subsonicStatus = try await client.revokeSubsonicPassword(using: station)
-    }
-
-    func refreshPairedDevices(using client: SoundsibleClient, station: ServerConnection) async throws {
-        pairedDevices = try await client.pairedDevices(using: station)
     }
 
     func refreshPairingSessions(using client: SoundsibleClient, station: ServerConnection) async throws {

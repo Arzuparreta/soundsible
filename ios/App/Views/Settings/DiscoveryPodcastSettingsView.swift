@@ -76,22 +76,13 @@ private struct RecommendationSettingsFormSection: View {
                 }
                 .disabled(disabled)
             }
-            if loading || model.isSavingDiscoverySettings {
-                ProgressView()
-            }
-            if loadFailed {
-                Text(StationMessages.shell("common.loadFailed"))
-                    .foregroundStyle(.secondary)
-                Button(StationMessages.shell("common.retry")) { loadAttempt += 1 }
-            }
-            if writeFailed {
-                Text(StationMessages.shell("settings.toast.notSaved"))
-                    .foregroundStyle(.secondary)
-            }
-            if resetDone {
-                Text(StationMessages.main("settings.resetLearningDone"))
-                    .foregroundStyle(.secondary)
-            }
+            DiscoverySettingStatusRows(
+                isBusy: loading || model.isSavingDiscoverySettings,
+                loadFailed: loadFailed,
+                writeFailed: writeFailed,
+                doneMessage: resetDone ? StationMessages.main("settings.resetLearningDone") : nil,
+                onRetry: { loadAttempt += 1 }
+            )
         } header: {
             Text(StationMessages.shell("settings.group.recommendations"))
         } footer: {
@@ -117,7 +108,7 @@ private struct RecommendationSettingsFormSection: View {
 
     private func load() async {
         guard model.discoverySettingsOwner == owner,
-              case let .paired(station) = model.phase else { return }
+              let station = model.pairedConnection else { return }
         loading = true
         loadFailed = false
         defer { if !Task.isCancelled { loading = false } }
@@ -179,16 +170,12 @@ private struct PodcastCountryFormSection: View {
                 ))
                 .disabled(loading || loadFailed || model.isSavingPodcastCountry || !model.canWriteLibrary)
             }
-            if loading || model.isSavingPodcastCountry {
-                ProgressView()
-            }
-            if loadFailed {
-                Text(StationMessages.shell("common.loadFailed")).foregroundStyle(.secondary)
-                Button(StationMessages.shell("common.retry")) { loadAttempt += 1 }
-            }
-            if writeFailed {
-                Text(StationMessages.shell("settings.toast.notSaved")).foregroundStyle(.secondary)
-            }
+            DiscoverySettingStatusRows(
+                isBusy: loading || model.isSavingPodcastCountry,
+                loadFailed: loadFailed,
+                writeFailed: writeFailed,
+                onRetry: { loadAttempt += 1 }
+            )
         } header: {
             Text(StationMessages.main("nav.podcasts"))
         } footer: {
@@ -204,7 +191,7 @@ private struct PodcastCountryFormSection: View {
     }
 
     private func load() async {
-        guard model.podcastDirectoryOwner == owner, case let .paired(station) = model.phase else { return }
+        guard model.podcastDirectoryOwner == owner, let station = model.pairedConnection else { return }
         let revision = model.podcastCountryRevision
         loading = true
         loadFailed = false
@@ -247,7 +234,7 @@ private struct SearchHistoryFormSection: View {
     }
 
     private var history: RecentMusicSearches {
-        (try? JSONDecoder().decode(RecentMusicSearches.self, from: savedHistory)) ?? RecentMusicSearches()
+        SearchHistoryStorage.decode(savedHistory)
     }
 
     var body: some View {
@@ -278,11 +265,33 @@ private struct SearchHistoryFormSection: View {
     }
 
     private func update(_ change: (inout RecentMusicSearches) -> Void) {
-        let current = history
-        var next = current
-        change(&next)
-        if next != current, let data = try? JSONEncoder().encode(next) {
-            savedHistory = data
+        SearchHistoryStorage.mutate($savedHistory, change)
+    }
+}
+
+private struct DiscoverySettingStatusRows: View {
+    let isBusy: Bool
+    let loadFailed: Bool
+    let writeFailed: Bool
+    var doneMessage: String? = nil
+    let onRetry: () -> Void
+
+    var body: some View {
+        if isBusy {
+            ProgressView()
+        }
+        if loadFailed {
+            Text(StationMessages.shell("common.loadFailed"))
+                .foregroundStyle(.secondary)
+            Button(StationMessages.shell("common.retry"), action: onRetry)
+        }
+        if writeFailed {
+            Text(StationMessages.shell("settings.toast.notSaved"))
+                .foregroundStyle(.secondary)
+        }
+        if let doneMessage {
+            Text(doneMessage)
+                .foregroundStyle(.secondary)
         }
     }
 }

@@ -78,6 +78,15 @@ final class AppModel {
 
     // MARK: - Ownership & Capabilities
 
+    var pairedConnection: ServerConnection? {
+        guard case let .paired(connection) = phase else { return nil }
+        return connection
+    }
+
+    var availableTabs: [AppTabID] {
+        AppTabID.allCases.filter { $0.isAvailable(in: self) }
+    }
+
     func cacheOwner(for connection: ServerConnection) -> String {
         Self.credentialOwner(for: connection)
     }
@@ -707,6 +716,46 @@ final class AppModel {
 
         case let .deviceState(state):
             player.handleDeviceState(state)
+        }
+    }
+}
+
+extension AppTabID {
+    var title: String {
+        switch self {
+        case .home: StationMessages.shell("nav.home")
+        case .discover: StationMessages.native("nav.discover")
+        case .library: StationMessages.shell("nav.library")
+        case .podcasts: StationMessages.main("nav.podcasts")
+        case .dj: StationMessages.native("nav.dj")
+        case .downloads: StationMessages.native("nav.downloads")
+        case .search: StationMessages.native("nav.search")
+        case .settings: StationMessages.shell("nav.settings")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .home: "house"
+        case .discover: "sparkles"
+        case .library: "music.note.list"
+        case .podcasts: "mic"
+        case .dj: "wand.and.stars"
+        case .downloads: "arrow.down.circle"
+        case .search: "magnifyingglass"
+        case .settings: "gearshape"
+        }
+    }
+
+    @MainActor
+    func isAvailable(in model: AppModel) -> Bool {
+        switch self {
+        case .home, .library, .settings: true
+        case .discover: model.capabilities.contains(.discoveryPages)
+        case .podcasts: model.podcastDirectoryOwner != nil
+        case .dj: model.canUseDj
+        case .downloads: model.capabilities.contains(.downloadQueue)
+        case .search: model.searchHistoryOwner != nil
         }
     }
 }
