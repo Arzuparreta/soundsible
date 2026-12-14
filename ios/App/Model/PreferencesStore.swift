@@ -1,5 +1,6 @@
 import Foundation
 import SoundsibleContract
+import SoundsibleCore
 import SoundsibleDesign
 
 enum AppTabID: String, CaseIterable, Codable, Identifiable, Sendable {

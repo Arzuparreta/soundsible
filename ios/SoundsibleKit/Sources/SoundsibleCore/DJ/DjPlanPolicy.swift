@@ -23,6 +23,30 @@ public struct DjResolvedPlan: Equatable, Sendable {
     public var rampStartSec: Double
     public var rampEndSec: Double
 
+    public init(
+        technique: DjTechnique,
+        outCueSec: Double,
+        inCueSec: Double,
+        overlapSec: Double,
+        rate: Double,
+        phaseToleranceSec: Double,
+        echoDelaySec: Double?,
+        outRate: Double,
+        rampStartSec: Double,
+        rampEndSec: Double
+    ) {
+        self.technique = technique
+        self.outCueSec = outCueSec
+        self.inCueSec = inCueSec
+        self.overlapSec = overlapSec
+        self.rate = rate
+        self.phaseToleranceSec = phaseToleranceSec
+        self.echoDelaySec = echoDelaySec
+        self.outRate = outRate
+        self.rampStartSec = rampStartSec
+        self.rampEndSec = rampEndSec
+    }
+
     public var inSpeed: Double {
         technique.isHeld ? rate * outRate : rate
     }

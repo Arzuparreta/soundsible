@@ -389,7 +389,7 @@ final class AppModel {
             return
         }
         let page = try await client.searchPage(capsule.yt, mode: .youtubeVideo)
-        let resolved = page.sections.flatMap(\.items).compactMap(\.playbackItem)
+        let resolved = page.sections.flatMap(\.cards).compactMap(\.playbackItem)
         guard !resolved.isEmpty else {
             throw SoundsibleError.transport("Could not resolve shared track.")
         }

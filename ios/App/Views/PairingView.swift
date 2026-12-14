@@ -511,6 +511,10 @@ private struct QRScannerSheet: View {
     }
 }
 
+private nonisolated final class CaptureSessionBox: @unchecked Sendable {
+    let session = AVCaptureSession()
+}
+
 /// Camera view that reports the first QR payload it sees.
 struct QRScannerView: UIViewControllerRepresentable {
     let onScan: (String) -> Void
@@ -525,7 +529,8 @@ struct QRScannerView: UIViewControllerRepresentable {
 
     final class ScannerController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
         var onScan: ((String) -> Void)?
-        private nonisolated(unsafe) let session = AVCaptureSession()
+        private let sessionBox = CaptureSessionBox()
+        private var session: AVCaptureSession { sessionBox.session }
         /// Serializes start and stop. `startRunning` blocks for long enough
         /// to trip the watchdog if called on the main thread.
         private let sessionQueue = DispatchQueue(label: "com.soundsible.player.capture")
@@ -554,8 +559,9 @@ struct QRScannerView: UIViewControllerRepresentable {
             view.layer.addSublayer(layer)
             preview = layer
 
-            sessionQueue.async { [session] in
-                session.startRunning()
+            let box = sessionBox
+            sessionQueue.async {
+                box.session.startRunning()
             }
         }
 
@@ -566,9 +572,10 @@ struct QRScannerView: UIViewControllerRepresentable {
 
         override func viewDidDisappear(_ animated: Bool) {
             super.viewDidDisappear(animated)
-            sessionQueue.async { [session] in
-                if session.isRunning {
-                    session.stopRunning()
+            let box = sessionBox
+            sessionQueue.async {
+                if box.session.isRunning {
+                    box.session.stopRunning()
                 }
             }
         }

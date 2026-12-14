@@ -3,7 +3,7 @@ import SoundsibleContract
 import SoundsibleCore
 import SwiftUI
 
-func collectionText(_ key: String, _ params: [String: String] = [:]) -> String {
+nonisolated func collectionText(_ key: String, _ params: [String: String] = [:]) -> String {
     StationMessages.text(Message(catalogue: "main", key: key, params: params))
 }
 

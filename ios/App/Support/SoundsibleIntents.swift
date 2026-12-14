@@ -159,10 +159,11 @@ nonisolated struct PlayPlaylistIntent: AppIntent {
     static let openAppWhenRun = false
 
     @Parameter(title: LocalizedStringResource("native.siri.playlistTitle", table: "Station"))
-    var playlistName: String
+    @MainActor var playlistName: String
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let message = await SoundsibleAppBridge.shared.playPlaylist(named: playlistName)
+        let name = await playlistName
+        let message = await SoundsibleAppBridge.shared.playPlaylist(named: name)
         return .result(dialog: IntentDialog(stringLiteral: message))
     }
 }

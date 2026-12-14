@@ -341,14 +341,14 @@ extension PlayerModel {
         }
         if let vid = item.listeningEvidence?.youtubeID {
             if let page = try? await client.searchPage(vid, mode: .youtubeVideo),
-               let resolved = page.sections.flatMap(\.items).compactMap(\.playbackItem).first {
+               let resolved = page.sections.flatMap(\.cards).compactMap(\.playbackItem).first {
                 return resolved
             }
         }
         let query = [item.title, item.artist].filter { !$0.isEmpty }.joined(separator: " ")
         if !query.isEmpty,
            let page = try? await client.searchPage(query, mode: .music),
-           let resolved = page.sections.flatMap(\.items).compactMap(\.playbackItem).first {
+           let resolved = page.sections.flatMap(\.cards).compactMap(\.playbackItem).first {
             return resolved
         }
         return item

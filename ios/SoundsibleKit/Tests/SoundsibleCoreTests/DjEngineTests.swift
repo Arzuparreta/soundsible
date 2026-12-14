@@ -255,6 +255,54 @@ final class DjEngineTests: XCTestCase {
         XCTAssertEqual(car?.loudnessLufs, -12.0)
         XCTAssertEqual(car?.loudnessPeakDbtp, -1.0)
         XCTAssertEqual(car?.listeningEvidence?.youtubeID, "abc")
+
+        let openingPayload = """
+        {
+          "item_id": "item_open",
+          "id": "yt:open",
+          "youtube_id": "open",
+          "title": "Opening Cut",
+          "artist": "Justice",
+          "album": "Cross",
+          "duration": 210,
+          "source": "preview",
+          "source_pool": "discovery",
+          "recommendation_identity": "rec:open",
+          "recommendation_source": "auto_mode",
+          "loudness_lufs": -11.5,
+          "loudness_peak_dbtp": -0.8,
+          "playable": {
+            "ref": "catalog_track:100",
+            "media": "/api/media/catalog_track:100",
+            "collection_keys": ["yt:open"],
+            "duration": 210,
+            "item_id": "item_open"
+          }
+        }
+        """
+        let openingItem = try JSONDecoder().decode(ListeningPlanItem.self, from: Data(openingPayload.utf8))
+        XCTAssertNotNil(openingItem.playbackItem)
+        let adaptedOpening = openingItem.playbackItem(collection: nil)
+        XCTAssertNotNil(adaptedOpening)
+        XCTAssertEqual(adaptedOpening?.title, "Opening Cut")
+        XCTAssertEqual(adaptedOpening?.loudnessLufs, -11.5)
+        XCTAssertEqual(adaptedOpening?.loudnessPeakDbtp, -0.8)
+        XCTAssertEqual(adaptedOpening?.listeningEvidence?.youtubeID, "open")
+
+        let manualPlan = DjResolvedPlan(
+            technique: .longBlend,
+            outCueSec: 0,
+            inCueSec: 0,
+            overlapSec: 6.0,
+            rate: 1.0,
+            phaseToleranceSec: 0.005,
+            echoDelaySec: nil,
+            outRate: 1.0,
+            rampStartSec: 0,
+            rampEndSec: 0
+        )
+        XCTAssertEqual(manualPlan.overlapSec, 6.0)
+        XCTAssertEqual(manualPlan.inSpeed, 1.0)
     }
 }
 

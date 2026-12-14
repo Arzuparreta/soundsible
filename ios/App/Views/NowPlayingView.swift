@@ -20,9 +20,7 @@ struct RoutePickerButton: UIViewRepresentable {
 
 private struct SystemVolumeSlider: UIViewRepresentable {
     func makeUIView(context: Context) -> MPVolumeView {
-        let volume = MPVolumeView()
-        volume.showsRouteButton = false
-        return volume
+        MPVolumeView()
     }
 
     func updateUIView(_ view: MPVolumeView, context: Context) {}

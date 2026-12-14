@@ -90,14 +90,14 @@ nonisolated final class DeckAudioProcessor: @unchecked Sendable {
             process: Self.tapProcess
         )
 
-        var tapRef: Unmanaged<MTAudioProcessingTap>?
+        var tap: MTAudioProcessingTap?
         let status = MTAudioProcessingTapCreate(
             kCFAllocatorDefault,
             &callbacks,
             kMTAudioProcessingTapCreationFlag_PostEffects,
-            &tapRef
+            &tap
         )
-        guard status == noErr, let tap = tapRef?.takeRetainedValue() else {
+        guard status == noErr, let tap else {
             Log.audio.warning("Could not create MTAudioProcessingTap (status \(status, privacy: .public))")
             return nil
         }

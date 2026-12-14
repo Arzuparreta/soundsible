@@ -52,7 +52,7 @@ extension PlayerModel {
         for id in missing { requestedLoudnessIDs.insert(id) }
         loudnessRequestTask?.cancel()
         loudnessRequestTask = Task { [weak self] in
-            guard let self else { return }
+            guard self != nil else { return }
             _ = try? await client.requestLoudness(trackIDs: Array(missing), using: station)
         }
     }

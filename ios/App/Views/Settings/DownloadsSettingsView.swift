@@ -359,10 +359,7 @@ struct DownloadsSettingsView: View {
     private func runQueueCommand(_ cmd: JobCommand, using station: ServerConnection) async {
         defer { pendingCommand = nil }
         do {
-            let result = try await model.client.sendCommand(cmd.verb, CommandRequest(ref: cmd.ref), using: station)
-            if result.status == .rejected, let reason = result.reason {
-                commandError = StationMessages.text(reason)
-            }
+            _ = try await model.client.sendCommand(cmd.verb, CommandRequest(ref: cmd.ref), using: station)
             await refreshQueue(using: station)
         } catch is CancellationError {
             return

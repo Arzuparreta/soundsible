@@ -101,6 +101,27 @@ public extension DjRepairItem {
     }
 }
 
+public extension ListeningPlanItem {
+    func playbackItem(collection: SyncCollection?) -> CarItem? {
+        DjPlanAdapters.makeCarItem(
+            id: id,
+            trackId: trackId,
+            itemId: itemId,
+            youtubeId: youtubeId,
+            title: title,
+            artist: artist,
+            album: album,
+            duration: duration,
+            cover: cover,
+            loudnessLufs: loudnessLufs,
+            loudnessPeakDbtp: loudnessPeakDbtp,
+            externalIds: externalIds,
+            playable: playable,
+            collection: collection
+        )
+    }
+}
+
 private enum DjPlanAdapters {
     static func makeCarItem(
         id: String,

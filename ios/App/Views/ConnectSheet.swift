@@ -225,12 +225,14 @@ struct ConnectSheet: View {
     }
 
     private func symbol(for device: Device) -> String {
+        if device.formFactor == .tv { return "tv" }
         switch device.deviceType {
-        case .tv: return "tv"
         case .desktop: return "desktopcomputer"
         case .ios: return device.formFactor == .tablet ? "ipad" : "iphone"
         case .android: return device.formFactor == .tablet ? "apps.ipad" : "smartphone"
-        default: return "globe"
+        case .car: return "car.fill"
+        case .mobile: return device.formFactor == .tablet ? "ipad" : "iphone"
+        case .web, .agent, .unknown: return "globe"
         }
     }
 }

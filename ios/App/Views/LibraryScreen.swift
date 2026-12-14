@@ -349,55 +349,61 @@ struct LibraryScreen: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
+        if activeID != "overview" {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                trailingToolbarItems
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var trailingToolbarItems: some View {
         if activeID == "all-tracks" {
-            ToolbarItem(placement: .topBarTrailing) {
-                songsMenu
-            }
+            songsMenu
         } else if activeID == "albums" {
-            ToolbarItem(placement: .topBarTrailing) {
-                albumsMenu
-            }
+            albumsMenu
         } else if activeID == "playlists" {
-            if model.canReorderPlaylists, (model.collection?.playlists.count ?? 0) > 1 {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        reorderingPlaylists = true
-                    } label: {
-                        Label(collectionText("musicExplorer.edit"), systemImage: "arrow.up.arrow.down")
-                    }
-                }
-            }
-            if model.canEditPlaylists {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        collectionControls.sheet = .createPlaylist
-                    } label: {
-                        Label(collectionText("playlists.new"), systemImage: "plus")
-                    }
-                }
-            }
+            playlistsToolbarItems
         } else if let playlist {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    if model.canEditPlaylists {
-                        Button {
-                            editingPlaylist = PlaylistEditTarget(playlist: playlist)
-                        } label: {
-                            Label(collectionText("musicExplorer.edit"), systemImage: "pencil")
-                        }
-                    }
-                    playlistMenu(playlist, dismissOnDelete: true)
-                    offlineActions
+            playlistDetailToolbarMenu(playlist)
+        } else if activeID != nil {
+            Menu { offlineActions } label: {
+                Label(StationMessages.shell("common.more"), systemImage: "ellipsis.circle")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var playlistsToolbarItems: some View {
+        if model.canReorderPlaylists, (model.collection?.playlists.count ?? 0) > 1 {
+            Button {
+                reorderingPlaylists = true
+            } label: {
+                Label(collectionText("musicExplorer.edit"), systemImage: "arrow.up.arrow.down")
+            }
+        }
+        if model.canEditPlaylists {
+            Button {
+                collectionControls.sheet = .createPlaylist
+            } label: {
+                Label(collectionText("playlists.new"), systemImage: "plus")
+            }
+        }
+    }
+
+    private func playlistDetailToolbarMenu(_ playlist: SyncPlaylist) -> some View {
+        Menu {
+            if model.canEditPlaylists {
+                Button {
+                    editingPlaylist = PlaylistEditTarget(playlist: playlist)
                 } label: {
-                    Label(collectionText("playlistDetail.ariaOptions"), systemImage: "ellipsis.circle")
+                    Label(collectionText("musicExplorer.edit"), systemImage: "pencil")
                 }
             }
-        } else if let activeID, activeID != "overview" {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu { offlineActions } label: {
-                    Label(StationMessages.shell("common.more"), systemImage: "ellipsis.circle")
-                }
-            }
+            playlistMenu(playlist, dismissOnDelete: true)
+            offlineActions
+        } label: {
+            Label(collectionText("playlistDetail.ariaOptions"), systemImage: "ellipsis.circle")
         }
     }
 

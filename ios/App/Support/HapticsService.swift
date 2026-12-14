@@ -1,6 +1,8 @@
+import Observation
 import UIKit
 
 @MainActor
+@Observable
 final class HapticsService {
     private let preferences: PreferencesStore
 
