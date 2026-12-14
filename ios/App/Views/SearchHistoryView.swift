@@ -1,4 +1,3 @@
-import SoundsibleContract
 import SoundsibleCore
 import SwiftUI
 
@@ -23,12 +22,12 @@ struct SearchHistoryView<Content: View>: View {
     }
 
     private var history: RecentMusicSearches {
-        (try? JSONDecoder().decode(RecentMusicSearches.self, from: savedHistory)) ?? RecentMusicSearches()
+        SearchHistoryStorage.decode(savedHistory)
     }
 
     var body: some View {
         content
-            .searchable(text: $query, prompt: Text(prompt))
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(prompt))
             .searchSuggestions {
                 if recordsMusic, SearchHistoryPolicy.trimmedQuery(query).isEmpty,
                    history.enabled, !history.queries.isEmpty {
@@ -48,9 +47,7 @@ struct SearchHistoryView<Content: View>: View {
                                     Image(systemName: "xmark")
                                         .frame(minWidth: 44, minHeight: 44)
                                 }
-                                .accessibilityLabel(StationMessages.text(Message(
-                                    catalogue: "main", key: "search.removeRecent", params: ["query": recent]
-                                )))
+                                .accessibilityLabel(StationMessages.main("search.removeRecent", params: ["query": recent]))
                             }
                             .buttonStyle(.borderless)
                         }
@@ -75,9 +72,7 @@ struct SearchHistoryView<Content: View>: View {
                         Button(role: .destructive) {
                             update { $0.clear() }
                         } label: {
-                            Text(StationMessages.text(Message(
-                                catalogue: "native", key: "search.clearHistory", params: [:]
-                            )))
+                            Text(StationMessages.native("search.clearHistory"))
                         }
                         .disabled(history.queries.isEmpty)
                     } label: {
@@ -88,12 +83,7 @@ struct SearchHistoryView<Content: View>: View {
     }
 
     private func update(_ change: (inout RecentMusicSearches) -> Void) {
-        let current = history
-        var next = current
-        change(&next)
-        if next != current, let data = try? JSONEncoder().encode(next) {
-            savedHistory = data
-        }
+        SearchHistoryStorage.mutate($savedHistory, change)
     }
 }
 

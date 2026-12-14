@@ -76,6 +76,22 @@ final class TrackShareTests: XCTestCase {
         ))
     }
 
+    func testParseRoundTripsGeneratedURLAndLegacySharedFragment() throws {
+        let capsule = try XCTUnwrap(TrackSharePolicy.capsule(
+            video: "dQw4w9WgXcQ", rawTitle: "Never Gonna", rawArtist: "Rick", rawAlbum: "Single", duration: 212
+        ))
+        let parsedDirect = try XCTUnwrap(TrackSharePolicy.parse(try XCTUnwrap(capsule.url)))
+        XCTAssertEqual(parsedDirect, capsule)
+
+        let fragment = try XCTUnwrap(capsule.url?.fragment)
+        let token = String(fragment.dropFirst(2))
+        let legacyURL = try XCTUnwrap(URL(string: "https://station.example/player/#/?shared=\(token)"))
+        XCTAssertEqual(TrackSharePolicy.parse(legacyURL), capsule)
+
+        let appSchemeURL = try XCTUnwrap(URL(string: "soundsible://open?t=\(token)"))
+        XCTAssertEqual(TrackSharePolicy.parse(appSchemeURL), capsule)
+    }
+
     private func payload(_ url: URL) throws -> [String: Any] {
         let fragment = try XCTUnwrap(url.fragment)
         XCTAssertTrue(fragment.hasPrefix("t="))

@@ -36,6 +36,9 @@ TARGETS = {
     "downloader_preferences": ("swift",),
     "events": ("typescript", "swift"),
     "lyrics": ("typescript", "swift"),
+    "migration": ("swift",),
+    "scrobble": ("swift",),
+    "station_admin": ("swift",),
     "track_metadata": ("typescript", "swift"),
     "pages": ("typescript", "swift", "kotlin"),
     "session": ("typescript", "swift", "kotlin"),
@@ -43,15 +46,7 @@ TARGETS = {
 }
 
 
-SWIFT_DEFINITIONS = {
-    # Commands return a listening plan for Radio. Its wire types are shared
-    # with DJ, including the optional analysis and transition fields.
-    "dj": (
-        "DjAnalysis", "DjMetricCoverage", "DjRouteKind", "DjTransitionPlan",
-        "ListeningPlanIntent", "ListeningPlanItem", "ListeningPlanProfile", "ListeningPlanResponse",
-    ),
-    "events": ("DeviceCommand", "PlaybackRegistration"),
-}
+SWIFT_DEFINITIONS = {}
 
 
 def outputs(contracts: Registry | None = None) -> dict[Path, str]:

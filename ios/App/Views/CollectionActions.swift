@@ -3,10 +3,6 @@ import SoundsibleContract
 import SoundsibleCore
 import SwiftUI
 
-func collectionText(_ key: String, _ params: [String: String] = [:]) -> String {
-    StationMessages.text(Message(catalogue: "main", key: key, params: params))
-}
-
 extension AppModel {
     var canManageCollection: Bool {
         canWriteLibrary && stationFailure == nil && collectionFailure == nil
@@ -94,6 +90,7 @@ final class CollectionControls {
 
     func perform(
         _ verb: CommandVerb, _ request: CommandRequest, on model: AppModel,
+        presentsAlert: Bool = true,
         onFailure: @MainActor (Error) -> Void = { _ in },
         completion: @MainActor () -> Void = {}
     ) async {
@@ -104,7 +101,9 @@ final class CollectionControls {
             try await run(verb, request, on: model)
             completion()
         } catch {
-            self.error = error.localizedDescription
+            if presentsAlert {
+                self.error = error.localizedDescription
+            }
             onFailure(error)
         }
     }
@@ -139,7 +138,7 @@ struct DuplicatePlaylistButton: View {
                 )
                 Task { await controls.perform(.duplicatePlaylist, request, on: model) }
             } label: {
-                Label(collectionText("playlistActions.duplicate"), systemImage: "plus.square.on.square")
+                Label(StationMessages.main("playlistActions.duplicate"), systemImage: "plus.square.on.square")
             }
             .disabled(controls.busy)
         }
@@ -169,7 +168,7 @@ struct CollectionActionButtons: View {
             Button {
                 controls.sheet = .trackMetadata(file, generation: model.pairingGeneration)
             } label: {
-                Label(collectionText("trackActions.editData"), systemImage: "pencil")
+                Label(StationMessages.main("trackActions.editData"), systemImage: "pencil")
             }
             .disabled(controls.busy)
         }
@@ -183,14 +182,14 @@ struct CollectionActionButtons: View {
             } else {
                 Button(role: .destructive) {
                     controls.confirmation = CollectionControls.Confirmation(
-                        title: collectionText("collection.unsave"),
+                        title: StationMessages.main("collection.unsave"),
                         message: String(localized: "Remove “\(title)” from your library?"),
-                        button: collectionText("trackActions.deleteConfirm")
+                        button: StationMessages.main("trackActions.deleteConfirm")
                     ) {
                         Task { await controls.perform(.unsave, CommandRequest(ref: ref), on: model) }
                     }
                 } label: {
-                    Label(collectionText("collection.unsave"), systemImage: "minus.circle")
+                    Label(StationMessages.main("collection.unsave"), systemImage: "minus.circle")
                 }
                 .disabled(controls.busy)
             }
@@ -205,7 +204,7 @@ struct CollectionActionButtons: View {
             Button {
                 controls.sheet = .pickPlaylist(song: ref)
             } label: {
-                Label(collectionText("trackActions.addToPlaylist"), systemImage: "text.badge.plus")
+                Label(StationMessages.main("trackActions.addToPlaylist"), systemImage: "text.badge.plus")
             }
             .disabled(controls.busy)
         }
@@ -215,7 +214,7 @@ struct CollectionActionButtons: View {
         Button {
             Task { await controls.perform(verb, CommandRequest(ref: ref), on: model) }
         } label: {
-            Label(collectionText(key), systemImage: symbol)
+            Label(StationMessages.main(key), systemImage: symbol)
         }
         .disabled(controls.busy)
     }
@@ -234,12 +233,7 @@ private struct CollectionPresentation: ViewModifier {
         content
             .overlay(alignment: .bottom) {
                 if controls.busy {
-                    ProgressView()
-                        .accessibilityLabel("Updating collection")
-                        .padding()
-                        .background(.regularMaterial, in: .capsule)
-                        .padding()
-                        .allowsHitTesting(false)
+                    BusyPillOverlay(accessibilityLabel: String(localized: "Updating collection"))
                 }
             }
             .sheet(item: $controls.sheet) { destination in
@@ -253,10 +247,7 @@ private struct CollectionPresentation: ViewModifier {
             }
             .confirmationDialog(
                 controls.confirmation?.title ?? "",
-                isPresented: Binding(
-                    get: { controls.confirmation != nil },
-                    set: { if !$0 { controls.confirmation = nil } }
-                ),
+                isPresented: .isPresent($controls.confirmation),
                 titleVisibility: .visible,
                 presenting: controls.confirmation
             ) { confirmation in
@@ -264,14 +255,7 @@ private struct CollectionPresentation: ViewModifier {
             } message: { confirmation in
                 Text(confirmation.message)
             }
-            .alert("Could not complete the action", isPresented: Binding(
-                get: { controls.error != nil },
-                set: { if !$0 { controls.error = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(controls.error ?? "")
-            }
+            .errorAlert(message: $controls.error)
     }
 }
 
@@ -303,8 +287,8 @@ private struct PlaylistCommandSheet: View {
     }
 
     private var title: String {
-        if !showingName { return collectionText("trackActions.addToPlaylist") }
-        return collectionText(renaming == nil ? "playlists.new" : "playlistActions.renameTitle")
+        if !showingName { return StationMessages.main("trackActions.addToPlaylist") }
+        return StationMessages.main(renaming == nil ? "playlists.new" : "playlistActions.renameTitle")
     }
 
     private var nameInput: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -314,7 +298,7 @@ private struct PlaylistCommandSheet: View {
             Group {
                 if showingName {
                     Form {
-                        TextField(collectionText("playlists.newPlaceholder"), text: $name)
+                        TextField(StationMessages.main("playlists.newPlaceholder"), text: $name)
                             .focused($nameFocused)
                             .submitLabel(.done)
                             .onSubmit { if canSubmitName { submitName() } }
@@ -340,7 +324,7 @@ private struct PlaylistCommandSheet: View {
                 }
                 if showingName {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(collectionText(renaming == nil ? "playlists.newConfirm" : "playlistActions.renameConfirm")) {
+                        Button(StationMessages.main(renaming == nil ? "playlists.newConfirm" : "playlistActions.renameConfirm")) {
                             submitName()
                         }
                         .disabled(!canSubmitName)
@@ -348,7 +332,7 @@ private struct PlaylistCommandSheet: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if busy { ProgressView().padding().background(.regularMaterial, in: .capsule) }
+                if busy { BusyPillOverlay() }
             }
             .disabled(busy)
         }
@@ -366,7 +350,7 @@ private struct PlaylistCommandSheet: View {
                     name = ""
                     creatingFromPicker = true
                 } label: {
-                    Label(collectionText("playlists.new"), systemImage: "plus")
+                    Label(StationMessages.main("playlists.new"), systemImage: "plus")
                 }
             }
             let playlists = model.collection?.playlists ?? []
@@ -378,7 +362,7 @@ private struct PlaylistCommandSheet: View {
                 Button(createdPlaylist.name) { add(to: createdPlaylist.ref) }
                     .disabled(!model.canManageCollection)
             } else if playlists.isEmpty {
-                Text(collectionText("playlistPicker.empty")).foregroundStyle(.secondary)
+                Text(StationMessages.main("playlistPicker.empty")).foregroundStyle(.secondary)
             }
         }
     }

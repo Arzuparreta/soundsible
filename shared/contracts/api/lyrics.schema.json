@@ -27,6 +27,90 @@
         }
       }
     },
+    "RichSyncedGranularity": {
+      "enum": [
+        "syllable",
+        "word"
+      ]
+    },
+    "RichSyncedSegment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x"
+      ],
+      "properties": {
+        "t": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Segment start time in milliseconds."
+        },
+        "e": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Segment end time in milliseconds."
+        },
+        "x": {
+          "type": "string",
+          "description": "Segment text."
+        }
+      }
+    },
+    "RichSyncedLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "t",
+        "s"
+      ],
+      "properties": {
+        "t": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Line start time in milliseconds."
+        },
+        "e": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Line end time in milliseconds."
+        },
+        "bg": {
+          "type": "boolean",
+          "description": "Backing vocal line."
+        },
+        "s": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RichSyncedSegment"
+          }
+        }
+      }
+    },
+    "RichSyncedLyrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lines"
+      ],
+      "properties": {
+        "granularity": {
+          "$ref": "#/$defs/RichSyncedGranularity"
+        },
+        "dur": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Track duration in seconds reported by the rich lyrics provider."
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RichSyncedLine"
+          }
+        }
+      }
+    },
     "LyricsReadResponse": {
       "type": "object",
       "required": [
@@ -82,6 +166,21 @@
             "integer",
             "null"
           ]
+        },
+        "enriching": {
+          "type": "boolean",
+          "description": "Phase 2 word or syllable timing enrichment is still in progress."
+        },
+        "rich_synced": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RichSyncedLyrics"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional per-word or per-syllable karaoke timing."
         }
       }
     },

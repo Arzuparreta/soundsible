@@ -3,13 +3,23 @@
 import Foundation
 
 public struct TrackShareCapsule: Codable, Equatable, Sendable {
-    let v: Int
-    let kind: String
-    let yt: String
-    let title: String
-    let artist: String
-    let album: String?
-    let duration: Double?
+    public let v: Int
+    public let kind: String
+    public let yt: String
+    public let title: String
+    public let artist: String
+    public let album: String?
+    public let duration: Double?
+
+    public init(v: Int, kind: String, yt: String, title: String, artist: String, album: String?, duration: Double?) {
+        self.v = v
+        self.kind = kind
+        self.yt = yt
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.duration = duration
+    }
 
     public var url: URL? {
         let encoder = JSONEncoder()
@@ -27,6 +37,72 @@ public enum TrackSharePolicy {
     public static func text(title: String, artist: String?) -> String {
         guard let artist, !artist.isEmpty else { return title }
         return title + " — " + artist
+    }
+
+    public static func parse(_ url: URL) -> TrackShareCapsule? {
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        var token: String?
+        if let fragment = components?.fragment, !fragment.isEmpty {
+            let trimmed = fragment.hasPrefix("?") ? String(fragment.dropFirst()) : fragment
+            if let qIndex = trimmed.firstIndex(of: "?") {
+                let fragQuery = URLComponents(string: "https://local.invalid?" + String(trimmed[trimmed.index(after: qIndex)...]))
+                token = fragQuery?.queryItems?.first(where: { $0.name == "shared" || $0.name == "t" })?.value
+            }
+            if token == nil {
+                let fragPairs = URLComponents(string: "https://local.invalid?" + trimmed)
+                token = fragPairs?.queryItems?.first(where: { $0.name == "t" || $0.name == "shared" })?.value
+            }
+        }
+        if token == nil {
+            token = components?.queryItems?.first(where: { $0.name == "shared" || $0.name == "t" })?.value
+        }
+        guard let encoded = token, !encoded.isEmpty, encoded.utf8.count <= 4096,
+              encoded.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil else {
+            return nil
+        }
+        var base64 = encoded.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        let remainder = base64.count % 4
+        if remainder != 0 {
+            base64 += String(repeating: "=", count: 4 - remainder)
+        }
+        guard let data = Data(base64Encoded: base64), data.count <= 2048,
+              let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        let allowedKeys: Set<String> = ["v", "kind", "yt", "title", "artist", "album", "duration"]
+        guard Set(raw.keys).isSubset(of: allowedKeys),
+              (raw["v"] as? Int) == 1,
+              (raw["kind"] as? String) == "music",
+              let yt = raw["yt"] as? String, validVideo(yt),
+              let title = cleanText(raw["title"] as? String),
+              let rawArtist = raw["artist"] as? String else {
+            return nil
+        }
+        let trimmedArtist = rawArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedArtist.utf16.count <= 256 else { return nil }
+        let album: String?
+        if let rawAlbum = raw["album"] {
+            guard let validAlbum = cleanText(rawAlbum as? String) else { return nil }
+            album = validAlbum
+        } else {
+            album = nil
+        }
+        let duration: Double?
+        if let rawDuration = raw["duration"] {
+            guard let num = rawDuration as? Double, num.isFinite, num >= 0, num <= 86400 else { return nil }
+            duration = num
+        } else {
+            duration = nil
+        }
+        return TrackShareCapsule(
+            v: 1,
+            kind: "music",
+            yt: yt,
+            title: title,
+            artist: trimmedArtist,
+            album: album,
+            duration: duration
+        )
     }
 
     static func capsule(

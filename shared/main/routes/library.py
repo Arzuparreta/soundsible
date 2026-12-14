@@ -669,7 +669,8 @@ def lyrics_by_ref(ref: str):
         return jsonify(error="Invalid lyrics reference", code="invalid_ref"), 400
 
     track, source, video_id, persist = _lyrics_rendition(parsed)
-    payload, status = _ref_lyrics(track, source, video_id, persist)
+    refresh = request.args.get("refresh") in ("1", "true")
+    payload, status = _ref_lyrics(track, source, video_id, persist, refresh=refresh)
     result = jsonify({
         "status": payload["status"],
         "lines": display_lyric_lines(payload["rich_synced"], payload["synced"]),
@@ -679,6 +680,8 @@ def lyrics_by_ref(ref: str):
         "timing_safe": payload["timing_safe"],
         "synced_duration": payload["synced_duration"],
         "offset_ms": payload["offset_ms"],
+        "enriching": payload["enriching"],
+        "rich_synced": payload["rich_synced"],
         "timing_editable": bool(track is not None or video_id) and SCOPE_LIBRARY_WRITE in request_account_scopes(),
     })
     result.status_code = status
@@ -719,11 +722,11 @@ def _lyrics_rendition(ref):
     return track, source, video_id, persist
 
 
-def _ref_lyrics(track, source, video_id, persist):
+def _ref_lyrics(track, source, video_id, persist, *, refresh=False):
     from shared.deezer_catalog import duration_seconds
 
     if track is not None:
-        return _track_lyrics(track)
+        return _track_lyrics(track, refresh=refresh)
     unavailable = _lyrics_payload(status="unavailable"), 200
     if not source:
         return unavailable
@@ -737,7 +740,7 @@ def _ref_lyrics(track, source, video_id, persist):
     # A description can find the song's text even when the audio rendition is
     # selected later by Media. It cannot certify timing or name an offset.
     source_kind = source.get("playback_source_kind") if video_id else "unverified"
-    return _metadata_lyrics(artist, title, source.get("album"), duration, source_kind, video_id, persist=persist)
+    return _metadata_lyrics(artist, title, source.get("album"), duration, source_kind, video_id, persist=persist, refresh=refresh)
 
 
 #: Further than any intro or coda a cut adds; anything beyond is a typo.

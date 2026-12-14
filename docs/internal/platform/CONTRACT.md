@@ -113,6 +113,20 @@ file Refs and requires `library:write`.
 `downloader_preferences` advertises `GET` and `POST` on
 `/api/v1/downloads/preferences`. These exchange download quality and automatic
 update settings through `admin:instance` or `download:configure`.
+`playback_settings` advertises `GET /api/v1/session/playback-settings` and the
+`set_volume_leveling` / `set_dj_mixing` Commands (`station:playback`) for
+account-synchronized audio preferences.
+`scrobbling`, `account_admin`, `library_maintenance`, `subsonic_access`, and
+`library_migration` advertise station settings and administration surfaces
+gated by the account's scopes and station configuration.
+
+## Versioned Session Auth & Preferences
+
+`POST /api/v1/session/login`, `POST /api/v1/session/invite-accept`,
+`POST /api/v1/session/password`, and `POST /api/v1/session/logout` provide
+token-backed authentication and password rotation for native clients without
+cookie dependencies. `GET /api/v1/session/playback-settings` returns
+`autoplay_enabled`, `volume_leveling`, and `dj_mixing`.
 
 ## The route catalog
 
@@ -568,3 +582,7 @@ density recipes and motion timings across platforms.
   `accent`, `accent-hover`, `accent-press`, `accent-ink`, `accent-ink-hover`),
   so every platform's artwork-accent implementation matches the web's contrast
   envelope ([artwork accent handoff](../ui/ARTWORK_ACCENT_HANDOFF.md)).
+- **Custom theme vectors.**
+  [`shared/contracts/design/custom_theme_vectors.json`](../../../shared/contracts/design/custom_theme_vectors.json)
+  pins contrast-verified palette derivations from canvas and accent seed colors across
+  web (`ui_web/src/boot/customColors.js`) and native iOS (`CustomThemeColor`).

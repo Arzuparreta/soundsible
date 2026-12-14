@@ -52,7 +52,13 @@
         "playlist_duplication",
         "playlist_reordering",
         "playlist_artwork",
-        "track_metadata_editing"
+        "track_metadata_editing",
+        "scrobbling",
+        "account_admin",
+        "playback_settings",
+        "library_maintenance",
+        "subsonic_access",
+        "library_migration"
       ]
     },
     "ContractVerdict": {
@@ -334,6 +340,76 @@
           "type": "string",
           "description": "This device's media key, shown once. Append it as ?key= to media paths (/api/v1/media/...) when the player cannot send the device's credential. It reads only audio and artwork, and stops working when the device's credential is revoked or a new key is minted."
         }
+      }
+    },
+    "StationUserSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "username",
+        "display_name",
+        "role",
+        "has_password"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "username": { "type": "string" },
+        "display_name": { "type": "string" },
+        "avatar_color": { "type": ["string", "null"] },
+        "role": { "type": "string" },
+        "has_password": { "type": "boolean" },
+        "created_at": { "type": ["string", "null"] },
+        "disabled": { "type": "boolean" }
+      }
+    },
+    "SessionAuthResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "token",
+        "token_id",
+        "user",
+        "requires_login"
+      ],
+      "properties": {
+        "token": {
+          "type": "string",
+          "description": "Revocable Bearer token for this signed-in device session."
+        },
+        "token_id": {
+          "type": "string"
+        },
+        "user": {
+          "$ref": "#/$defs/StationUserSummary"
+        },
+        "requires_login": {
+          "type": "boolean"
+        }
+      }
+    },
+    "SessionLogoutResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": { "type": "string" }
+      }
+    },
+    "PlaybackSettingsResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "autoplay_enabled",
+        "volume_leveling",
+        "dj_mixing"
+      ],
+      "properties": {
+        "autoplay_enabled": { "type": "boolean" },
+        "volume_leveling": { "type": "boolean" },
+        "dj_mixing": { "type": "boolean" }
       }
     }
   }

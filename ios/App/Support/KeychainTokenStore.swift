@@ -9,6 +9,8 @@ import SoundsibleCore
 /// resume after a reboot in a car dock, without somebody unlocking the phone
 /// first.
 nonisolated final class KeychainTokenStore: TokenStore, @unchecked Sendable {
+    static let shared = KeychainTokenStore()
+
     private let service = "com.soundsible.player.connection"
     private let account = "paired-device"
     private let lock = NSLock()

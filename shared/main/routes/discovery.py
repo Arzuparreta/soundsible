@@ -79,6 +79,20 @@ def session_discovery_settings():
     return response
 
 
+@discovery_bp.route("/api/v1/session/playback-settings", methods=["GET"])
+@rate_limit("playback_settings_v1_get", limit=60, window_sec=60)
+@require_library_read
+def session_playback_settings():
+    settings = load_discovery_settings()
+    response = jsonify(
+        autoplay_enabled=bool(settings.get("autoplay_enabled", True)),
+        volume_leveling=bool(settings.get("volume_leveling", True)),
+        dj_mixing=bool(settings.get("dj_mixing", True)),
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @discovery_bp.route("/api/discovery/settings", methods=["PATCH"])
 @rate_limit("discovery_settings_patch", limit=30, window_sec=60)
 def discovery_settings_patch():

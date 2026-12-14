@@ -13,7 +13,7 @@ export interface DjMetricCoverage {
   start: number;
   end: number;
   pulse_unit: "quarter" | "dotted_quarter" | null;
-  beats_per_bar: number;
+  beats_per_bar: number | null;
   subdivision: number | null;
   pulse_confidence: number;
   metre_confidence: number;

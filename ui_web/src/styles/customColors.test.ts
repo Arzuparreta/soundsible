@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { URL as NodeURL } from 'node:url';
 import { contrast, deriveCustomColors, parseCustomColors } from '../boot/customColors.js';
 import { colour, over, contrast as compositeContrast } from './testing/tokens';
 
@@ -48,5 +50,25 @@ it('uses one HEX pair for both explicit canvas variants', () => {
   for (const { tokens } of [light, dark]) {
     expect(contrast(tokens['accent-ink'], tokens['selection-bg'])).toBeGreaterThanOrEqual(4.5);
     expect(contrast(tokens['ink-on-accent'], tokens['accent-press'])).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+it('matches the shared custom theme contract vectors', () => {
+  const raw = readFileSync(new NodeURL('../../../shared/contracts/design/custom_theme_vectors.json', import.meta.url), 'utf8');
+  const { vectors } = JSON.parse(raw) as {
+    vectors: Array<{
+      name: string;
+      canvas: string;
+      accent: string;
+      requested_scheme: 'light' | 'dark' | null;
+      expected_scheme: 'light' | 'dark';
+      tokens: Record<string, string>;
+    }>;
+  };
+  expect(vectors.length).toBeGreaterThan(0);
+  for (const vector of vectors) {
+    const out = deriveCustomColors({ canvas: vector.canvas, accent: vector.accent }, vector.requested_scheme ?? undefined);
+    expect(out.scheme, vector.name).toBe(vector.expected_scheme);
+    expect(out.tokens, vector.name).toEqual(vector.tokens);
   }
 });

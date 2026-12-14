@@ -1,6 +1,21 @@
 import Foundation
+import SoundsibleCore
+import SwiftUI
 
 enum SearchHistoryStorage {
+    static func decode(_ data: Data) -> RecentMusicSearches {
+        (try? JSONDecoder().decode(RecentMusicSearches.self, from: data)) ?? RecentMusicSearches()
+    }
+
+    @MainActor
+    static func mutate(_ data: Binding<Data>, _ change: (inout RecentMusicSearches) -> Void) {
+        let before = decode(data.wrappedValue)
+        var history = before
+        change(&history)
+        guard history != before, let encoded = try? JSONEncoder().encode(history) else { return }
+        data.wrappedValue = encoded
+    }
+
     static func historyKey(owner: String) -> String {
         "music-search-history.\(owner)"
     }

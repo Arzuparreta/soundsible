@@ -5,24 +5,32 @@ import UIKit
 
 struct MediaArtwork: View {
     let path: MediaPath?
-    @Environment(PlayerModel.self) private var player
+    var tier: ArtworkTier = .card
+    var seed: String? = nil
+
+    @Environment(AppModel.self) private var app
     @Environment(\.loadsRailArtworkOnVisibility) private var loadsOnVisibility
     @State private var loaded: (path: MediaPath, image: UIImage)?
     @State private var hasBeenVisible = false
-    private let design = DesignAppearance()
 
     private var requestPath: MediaPath? {
         loadsOnVisibility && !hasBeenVisible ? nil : path
     }
 
     var body: some View {
-        Rectangle()
-            .fill(design.palette.bgRaised.swiftUIColor)
+        let syncImage = path.flatMap { app.artworkService?.cachedImage(for: $0, tier: tier) }
+        Color.clear
             .overlay {
-                if let loaded, loaded.path == path {
-                    Image(uiImage: loaded.image).resizable().scaledToFill()
+                if let image = (loaded?.path == path ? loaded?.image : nil) ?? syncImage {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
                 } else {
-                    Image(systemName: "music.note").foregroundStyle(.secondary)
+                    CoverGradient(seed: seed ?? path ?? "soundsible")
+                        .overlay {
+                            Image(systemName: "music.note")
+                                .foregroundStyle(.white.opacity(0.65))
+                        }
                 }
             }
             .clipped()
@@ -30,28 +38,90 @@ struct MediaArtwork: View {
             .onScrollVisibilityChange(threshold: 0.1) { visible in
                 if loadsOnVisibility && visible { hasBeenVisible = true }
             }
-            .task(id: requestPath) { [requestPath] in
-                guard let path = requestPath,
-                      let image = await player.contentArtwork(path), !Task.isCancelled else { return }
-                loaded = (path, image)
+        .task(id: requestPath) { [requestPath] in
+            guard let path = requestPath,
+                  let service = app.artworkService else { return }
+            if loaded?.path == path { return }
+            if let cached = service.cachedImage(for: path, tier: tier) {
+                loaded = (path, cached)
+                return
             }
+            guard let image = await service.image(for: path, tier: tier),
+                  !Task.isCancelled else { return }
+            loaded = (path, image)
+        }
     }
 }
 
-struct ArtworkMediaRow: View {
+struct ArtworkMediaRow<Trailing: View>: View {
     let title: String
     let subtitle: String
+    var annotation: String? = nil
     let artwork: MediaPath?
-    let duration: Int?
-    let isDownloaded: Bool
+    var artworkSize: CGFloat? = nil
+    var isRound: Bool = false
+    var index: Int? = nil
+    var duration: Int? = nil
+    var isDownloaded: Bool = false
+    var isPlaying: Bool = false
+    var isDimmed: Bool = false
+    @ViewBuilder var trailing: () -> Trailing
+    private let design = DesignAppearance()
 
     var body: some View {
-        HStack(spacing: 12) {
-            MediaArtwork(path: artwork)
-                .frame(width: 40, height: 40)
-                .clipShape(.rect(cornerRadius: DesignTokens.radiusSm))
-            MediaRow(title: title, subtitle: subtitle, duration: duration, isDownloaded: isDownloaded)
+        let side = artworkSize ?? design.density.coverSm
+        let radius = isRound ? DesignTokens.radiusFull : DesignTokens.radiusSm
+        MediaRow(
+            title: title,
+            subtitle: subtitle,
+            annotation: annotation,
+            index: index,
+            duration: duration,
+            isDownloaded: isDownloaded,
+            isPlaying: isPlaying,
+            isDimmed: isDimmed,
+            offlineLabel: StationMessages.main("library.filterDownloaded")
+        ) {
+            MediaArtwork(path: artwork, tier: .thumbnail, seed: title)
+                .frame(width: side, height: side)
+                .clipShape(.rect(cornerRadius: radius))
+                .overlay {
+                    RoundedRectangle(cornerRadius: radius)
+                        .stroke(design.palette.hairlineSoft.swiftUIColor, lineWidth: 1)
+                }
+        } trailing: {
+            trailing()
         }
-        .contentShape(Rectangle())
+    }
+}
+
+extension ArtworkMediaRow where Trailing == EmptyView {
+    init(
+        title: String,
+        subtitle: String,
+        annotation: String? = nil,
+        artwork: MediaPath?,
+        artworkSize: CGFloat? = nil,
+        isRound: Bool = false,
+        index: Int? = nil,
+        duration: Int? = nil,
+        isDownloaded: Bool = false,
+        isPlaying: Bool = false,
+        isDimmed: Bool = false
+    ) {
+        self.init(
+            title: title,
+            subtitle: subtitle,
+            annotation: annotation,
+            artwork: artwork,
+            artworkSize: artworkSize,
+            isRound: isRound,
+            index: index,
+            duration: duration,
+            isDownloaded: isDownloaded,
+            isPlaying: isPlaying,
+            isDimmed: isDimmed,
+            trailing: { EmptyView() }
+        )
     }
 }

@@ -9,6 +9,34 @@ export interface LyricsReadLine {
   text: string;
 }
 
+export type RichSyncedGranularity = "syllable" | "word";
+
+export interface RichSyncedSegment {
+  /** Segment start time in milliseconds. */
+  t?: number;
+  /** Segment end time in milliseconds. */
+  e?: number;
+  /** Segment text. */
+  x: string;
+}
+
+export interface RichSyncedLine {
+  /** Line start time in milliseconds. */
+  t: number;
+  /** Line end time in milliseconds. */
+  e?: number;
+  /** Backing vocal line. */
+  bg?: boolean;
+  s: RichSyncedSegment[];
+}
+
+export interface RichSyncedLyrics {
+  granularity?: RichSyncedGranularity;
+  /** Track duration in seconds reported by the rich lyrics provider. */
+  dur?: number | null;
+  lines: RichSyncedLine[];
+}
+
 export interface LyricsReadResponse {
   status: LyricsReadStatus;
   lines: LyricsReadLine[];
@@ -20,6 +48,10 @@ export interface LyricsReadResponse {
   timing_safe: boolean;
   synced_duration: number | null;
   offset_ms: number | null;
+  /** Phase 2 word or syllable timing enrichment is still in progress. */
+  enriching?: boolean;
+  /** Optional per-word or per-syllable karaoke timing. */
+  rich_synced?: RichSyncedLyrics | null;
 }
 
 export interface LyricsOffset {

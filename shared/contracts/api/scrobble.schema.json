@@ -1,0 +1,125 @@
+{
+  "title": "Scrobble",
+  "description": "Account scrobbling connections and status.",
+  "$defs": {
+    "ScrobbleServiceId": {
+      "enum": [
+        "listenbrainz",
+        "maloja",
+        "lastfm"
+      ]
+    },
+    "ScrobbleConnectionState": {
+      "enum": [
+        "ok",
+        "retrying",
+        "reconnect"
+      ]
+    },
+    "LastFmAppStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "configured",
+        "from_environment"
+      ],
+      "properties": {
+        "configured": {
+          "type": "boolean"
+        },
+        "from_environment": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ScrobbleServiceStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "service",
+        "connected"
+      ],
+      "properties": {
+        "service": {
+          "$ref": "#/$defs/ScrobbleServiceId"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "username": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "server": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/ScrobbleConnectionState"
+        },
+        "pending": {
+          "type": "integer"
+        },
+        "last_sent_at": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "authorizing": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ScrobbleStatusResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "services",
+        "custom_servers"
+      ],
+      "properties": {
+        "services": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScrobbleServiceStatus"
+          }
+        },
+        "custom_servers": {
+          "type": "boolean"
+        },
+        "lastfm_app": {
+          "$ref": "#/$defs/LastFmAppStatus"
+        }
+      }
+    },
+    "ScrobbleAuthorizeResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "url": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

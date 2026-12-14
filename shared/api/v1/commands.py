@@ -46,17 +46,13 @@ def _arguments(verb: str, body: dict) -> tuple[Ref, dict] | Response:
         ref = Ref.parse(body.get("ref") if isinstance(body.get("ref"), str) else "")
     except ValueError:
         return _error("ref must be a reference", "invalid_command")
-    if verb in ("set_autoplay_default", "set_discovery_learning"):
+    if verb in ("set_autoplay_default", "set_volume_leveling", "set_dj_mixing", "set_discovery_learning"):
         if body.keys() != {"ref", "enabled"} or not isinstance(body["enabled"], bool):
             return _error("enabled must be boolean", "invalid_command")
         return ref, {"enabled": body["enabled"]}
-    if verb == "revoke_paired_device":
+    if verb in ("revoke_paired_device", "reset_discovery_profile", "remove_download", "delete_from_library"):
         if body.keys() != {"ref"}:
-            return _error("Unexpected paired device command argument", "invalid_command")
-        return ref, {}
-    if verb == "reset_discovery_profile":
-        if body.keys() != {"ref"}:
-            return _error("Unexpected profile reset argument", "invalid_command")
+            return _error("Unexpected command argument", "invalid_command")
         return ref, {}
     if verb == "set_podcast_country":
         if body.keys() != {"ref", "country"} or not isinstance(body["country"], str):
@@ -116,7 +112,7 @@ def command(verb: str):
         if not paired_devices.can_manage(get_request_auth_context(), current_user_id()):
             return _error("Account device credential required", "device_credential_required", 403)
         return _run(verb)
-    if verb in ("set_autoplay_default", "set_discovery_learning", "reset_discovery_profile"):
+    if verb in ("set_autoplay_default", "set_volume_leveling", "set_dj_mixing", "set_discovery_learning", "reset_discovery_profile"):
         # These personal preferences and history belong to the account that can listen.
         return require_library_read(lambda: _run(verb))()
     return require_scope(commands.SCOPES[verb], allow_trusted_network=True)(lambda: _run(verb))()

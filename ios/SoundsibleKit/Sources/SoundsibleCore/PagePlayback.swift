@@ -86,6 +86,18 @@ public extension ListeningPlanItem {
 }
 
 public extension Page {
+    func sectionPlaysAsContext(_ sectionID: String) -> Bool {
+        switch (kind, sectionID) {
+        case (.catalogAlbum, "tracks"), (.album, "tracks"),
+             (.artist, "tracks"), (.artist, "top_tracks"),
+             (.catalogArtist, "tracks"), (.catalogArtist, "top_tracks"),
+             (.show, "episodes"), (.podcastChartEpisode, "episodes"):
+            return true
+        default:
+            return false
+        }
+    }
+
     func appending(_ next: Page) -> Page {
         guard ref == next.ref, kind == next.kind else { return self }
         var merged = self
@@ -100,6 +112,71 @@ public extension Page {
             }
         }
         return merged
+    }
+
+    /// Slices shelf cards for overview surfaces while keeping hero and explicitly expanded sections intact.
+    func preview(railLimit: Int = 10, rowLimit: Int = 5, expandedSectionIDs: Set<String> = []) -> Page {
+        var copy = self
+        for idx in copy.sections.indices {
+            if expandedSectionIDs.contains(copy.sections[idx].id) { continue }
+            switch copy.sections[idx].layout {
+            case .rail, .grid, .gridRound:
+                if railLimit < copy.sections[idx].cards.count {
+                    copy.sections[idx].cards = Array(copy.sections[idx].cards.prefix(max(0, railLimit)))
+                }
+            case .rows, .unknown:
+                if rowLimit < copy.sections[idx].cards.count {
+                    copy.sections[idx].cards = Array(copy.sections[idx].cards.prefix(max(0, rowLimit)))
+                }
+            case .hero:
+                break
+            }
+        }
+        return copy
+    }
+
+    /// Identifiers of sections that hold more items than the overview preview threshold.
+    func expandableSectionIDs(limit: Int = 5) -> Set<String> {
+        expandableSectionIDs(shelfLimit: limit, rowLimit: limit)
+    }
+
+    /// Identifiers of collapsible sections that exceed their layout-specific thresholds, excluding heroes.
+    func expandableSectionIDs(shelfLimit: Int, rowLimit: Int) -> Set<String> {
+        Set(
+            sections.filter { section in
+                switch section.layout {
+                case .rail, .grid, .gridRound:
+                    return section.cards.count > shelfLimit
+                case .rows, .unknown:
+                    return section.cards.count > rowLimit
+                case .hero:
+                    return false
+                }
+            }.map(\.id)
+        )
+    }
+
+    /// Returns a copy filtered to a single section when `sectionID` is provided.
+    func filtering(sectionID: String?) -> Page {
+        guard let sectionID else { return self }
+        var copy = self
+        copy.sections = sections.filter { $0.id == sectionID }
+        return copy
+    }
+
+    /// Projects a single section for its expanded view, widening `.rail` to `.grid` while preserving `.gridRound`.
+    func expanded(sectionID: String) -> Page? {
+        guard var section = sections.first(where: { $0.id == sectionID }),
+              !section.cards.isEmpty else {
+            return nil
+        }
+        section.title = nil
+        if section.layout == .rail {
+            section.layout = .grid
+        }
+        var copy = self
+        copy.sections = [section]
+        return copy
     }
 }
 

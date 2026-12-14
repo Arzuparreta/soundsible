@@ -5,11 +5,7 @@ import SoundsibleCore
 import SoundsibleDesign
 import SwiftUI
 
-/// The system output picker — AirPlay 2 speakers, the car, headphones.
-///
-/// It is `AVRoutePickerView` and nothing else: routing is the system's to
-/// decide, and an app that builds its own list gets one that is wrong the moment
-/// a speaker appears.
+/// System AirPlay / Bluetooth / headphone route picker.
 struct RoutePickerButton: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
@@ -24,42 +20,46 @@ struct RoutePickerButton: UIViewRepresentable {
 
 private struct SystemVolumeSlider: UIViewRepresentable {
     func makeUIView(context: Context) -> MPVolumeView {
-        let volume = MPVolumeView()
-        volume.showsRouteButton = false
-        return volume
+        MPVolumeView()
     }
 
     func updateUIView(_ view: MPVolumeView, context: Context) {}
 }
 
 struct NowPlayingView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(PlayerModel.self) private var player
+
+    var body: some View {
+        let resolved = player.resolvedCurrentDisplay(in: model.collection)
+        NowPlayingBody(resolved: resolved)
+            .artworkAccent(for: resolved.artwork)
+    }
+}
+
+private struct NowPlayingBody: View {
+    let resolved: (title: String, artist: String, artwork: MediaPath?, stationFile: CollectionSong?)
+
     @Environment(PlayerModel.self) private var player
     @Environment(AppModel.self) private var model
+    @Environment(PreferencesStore.self) private var preferences
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorSchemeContrast) private var contrast
-    @AppStorage(AppearanceStorage.accentSource) private var accentSource = AccentSource.builtInDefault
 
-    @State private var remotePlaybackSelection: PlayOnDeviceSelection?
     @State private var scrubbing: Double?
     @State private var showsQueue = false
     @State private var showsLyrics = false
-    @State private var collectionControls = CollectionControls()
-    @State private var radioError: String?
-    @State private var artworkSeed: (path: String, color: SRGBColor)?
+    @State private var showsConnect = false
+    @State private var showsDjWorkspace = false
+    @State private var interactions = PageInteractionController()
     private let design = DesignAppearance()
 
-    private var artworkPath: String? {
-        accentSource.usesArtwork(highContrast: contrast == .increased) ? currentArtwork : nil
-    }
-
     private var accent: Color {
-        guard let artworkSeed, artworkSeed.path == artworkPath else { return design.palette.accentInk.swiftUIColor }
-        return ArtworkAccent(seed: artworkSeed.color, canvas: design.palette.bgBase, isDark: design.isDark).accentInk.swiftUIColor
+        design.resolvedAccentInk.swiftUIColor
     }
 
     var body: some View {
         GeometryReader { geometry in
-            let artworkSize = min(360, max(0, geometry.size.width - 64), max(144, geometry.size.height * 0.43))
+            let artworkSize = min(360, max(0, geometry.size.width - 64), max(144, geometry.size.height * 0.42))
             ScrollView {
                 playerContent(artworkSize: artworkSize)
                     .frame(maxWidth: 560)
@@ -68,70 +68,50 @@ struct NowPlayingView: View {
             }
         }
         .presentationDragIndicator(.visible)
-        .collectionPresentation(collectionControls)
-        .playOnDevicePicker($remotePlaybackSelection)
+        .pageInteractions(interactions)
         .sheet(isPresented: $showsQueue) {
             PlaybackQueueView()
         }
         .sheet(isPresented: $showsLyrics) {
             NowPlayingLyricsView()
         }
-        .task(id: artworkPath) { [path = artworkPath] in
-            artworkSeed = nil
-            guard let path,
-                  let seed = await player.artworkSeed(for: path), !Task.isCancelled else { return }
-            artworkSeed = (path, seed)
+        .sheet(isPresented: $showsConnect) {
+            ConnectSheet()
         }
-        .alert("Could not start Radio", isPresented: Binding(
-            get: { radioError != nil },
-            set: { if !$0 { radioError = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(radioError ?? "")
+        .sheet(isPresented: $showsDjWorkspace) {
+            NavigationStack {
+                DjWorkspaceView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(StationMessages.native("common.done")) { showsDjWorkspace = false }
+                        }
+                    }
+            }
         }
     }
 
     private func playerContent(artworkSize: CGFloat) -> some View {
-        VStack(spacing: 20) {
-            HStack {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.down")
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel("Close Now Playing")
-                Spacer()
-                collectionTools
-                if model.capabilities.contains(.lyricsRead), player.lyricsRef != nil {
-                    Button { showsLyrics = true } label: {
-                        Image(systemName: "quote.bubble")
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel(StationMessages.main("nowPlaying.lyricsLabel"))
-                }
-                Button { showsQueue = true } label: {
-                    Image(systemName: "list.bullet")
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(StationMessages.shell("nowPlaying.queue"))
-            }
-            .font(.headline)
-            .buttonStyle(.plain)
-            .padding(.horizontal, 20)
+        VStack(spacing: 18) {
+            topHeaderBar
 
-            MediaArtwork(path: currentArtwork)
+            MediaArtwork(path: resolved.artwork, tier: .hero, seed: resolved.title.isEmpty ? player.current?.title : resolved.title)
                 .frame(width: artworkSize, height: artworkSize)
                 .clipShape(.rect(cornerRadius: DesignTokens.radiusMd))
+                .overlay {
+                    RoundedRectangle(cornerRadius: DesignTokens.radiusMd)
+                        .stroke(design.palette.hairlineSoft.swiftUIColor, lineWidth: 1)
+                }
+                .shadow(radius: 12, y: 6)
 
             VStack(spacing: 6) {
-                Text(currentStationFile?.title ?? player.current?.title ?? "Nothing playing")
+                Text(player.current == nil ? StationMessages.shell("nowPlaying.nothingPlaying") : resolved.title)
                     .font(.title2.weight(.semibold))
                     .multilineTextAlignment(.center)
-                Text(currentStationFile?.artist ?? player.current?.artist ?? "")
+                Text(player.current == nil ? "" : resolved.artist)
                     .foregroundStyle(.secondary)
+
+                statusBadgesRow
+
                 if let error = player.playbackError {
                     Text(error)
                         .font(.callout)
@@ -143,99 +123,248 @@ struct NowPlayingView: View {
 
             scrubber
 
-            HStack(spacing: 44) {
-                if player.isPodcast {
-                    Button { player.skipPodcast(by: -PodcastPolicy.skipSeconds) } label: {
-                        Image(systemName: "gobackward.15").font(.title)
-                    }
-                    .accessibilityLabel(Text("shell.podcasts.skipBack", tableName: "Station"))
-                } else {
-                    Button { player.previous() } label: {
-                        Image(systemName: "backward.fill").font(.title)
-                    }
-                    .accessibilityLabel("Previous Track")
-                }
-                Button { player.toggle() } label: {
-                    Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 64))
-                        .foregroundStyle(accent)
-                }
-                .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-                if player.isPodcast {
-                    Button { player.skipPodcast(by: PodcastPolicy.skipSeconds) } label: {
-                        Image(systemName: "goforward.15").font(.title)
-                    }
-                    .accessibilityLabel(Text("shell.podcasts.skipForward", tableName: "Station"))
-                } else {
-                    Button { player.next() } label: {
-                        Image(systemName: "forward.fill").font(.title)
-                    }
-                    .accessibilityLabel("Next Track")
-                    .disabled(player.queue.upNext == nil)
-                }
-            }
-            .buttonStyle(.plain)
+            transportControls
 
-            HStack(spacing: 32) {
-                Button {
-                    player.setShuffled(!player.isShuffled)
-                } label: {
-                    Image(systemName: "shuffle")
-                        .foregroundStyle(player.isShuffled ? Color.accentColor : .secondary)
-                }
-                .accessibilityLabel("Shuffle")
-                .accessibilityValue(player.isShuffled ? "On" : "Off")
-                Button {
-                    player.repeatMode = player.repeatMode.next
-                } label: {
-                    Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
-                        .foregroundStyle(player.repeatMode == .off ? .secondary : Color.accentColor)
-                }
-                // The symbol's own label read "Repeat 1" with repeat off.
-                .accessibilityLabel("Repeat")
-                .accessibilityValue(player.repeatMode == .off ? "Off" : player.repeatMode == .all ? "All" : "One")
-                if model.capabilities.contains(.radio), let seed = player.current, seed.radioRef != nil {
-                    Button {
-                        if player.radioSeed != nil {
-                            player.stopRadio()
-                        } else {
-                            Task {
-                                do { try await player.startRadio(from: seed) }
-                                catch { radioError = error.localizedDescription }
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "dot.radiowaves.left.and.right")
-                            .foregroundStyle(player.radioSeed != nil ? Color.accentColor : .secondary)
-                    }
-                    .accessibilityLabel(player.radioSeed == nil ? "Start Radio" : "Stop Radio")
-                }
-                RoutePickerButton()
-                    .frame(width: 28, height: 28)
-                    .accessibilityLabel("Choose where to play")
-            }
-            .buttonStyle(.plain)
-            .font(.title3)
+            secondaryControls
 
             SystemVolumeSlider()
                 .frame(height: 32)
                 .padding(.horizontal, 32)
-
         }
         .padding(.vertical, 16)
     }
 
-    private var currentStationFile: CollectionSong? {
-        guard let item = player.current, let collection = model.collection,
-              let ref = item.stationFileRef ?? collection.itemRef(for: item) else { return nil }
-        return collection.editableMusicFile(ref: ref, trackID: item.trackID)
+    private var topHeaderBar: some View {
+        HStack {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.down")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(StationMessages.shell("common.close"))
+
+            Spacer()
+
+            collectionTools
+
+            if model.capabilities.contains(.lyricsRead), player.lyricsRef != nil {
+                Button { showsLyrics = true } label: {
+                    Image(systemName: "quote.bubble")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(StationMessages.main("nowPlaying.lyricsLabel"))
+            }
+
+            Button { showsQueue = true } label: {
+                Image(systemName: "list.bullet")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(StationMessages.shell("nowPlaying.queue"))
+        }
+        .font(.headline)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 20)
     }
 
-    private var currentArtwork: MediaPath? {
-        if let file = currentStationFile, file.artworkRevision != nil {
-            return model.collection?.fileArtwork(file)
+    @ViewBuilder
+    private var statusBadgesRow: some View {
+        HStack(spacing: 8) {
+            if player.djActive {
+                Button { showsDjWorkspace = true } label: {
+                    StatusTag(
+                        StationMessages.native("nav.dj"),
+                        tone: player.djSession.transitionPhase == .mixing ? .accent : .info,
+                        systemImage: "wand.and.stars"
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+            if player.volumeLevelingEnabled, !player.isPodcast, let item = player.current,
+               LoudnessPolicy.isMeasured(lufs: item.loudnessLufs, peakDbtp: item.loudnessPeakDbtp) {
+                let db = LoudnessPolicy.levelGainDb(lufs: item.loudnessLufs, peakDbtp: item.loudnessPeakDbtp)
+                StatusTag(
+                    StationMessages.native("playback.loudnessActive", params: ["db": String(format: "%.1f", db)]),
+                    tone: .neutral,
+                    systemImage: "waveform.path.ecg"
+                )
+            }
+            if let rem = player.sleepTimerRemainingSec {
+                StatusTag(
+                    StationMessages.native("playback.sleepRemaining", params: ["time": DurationFormatter.formatClock(Double(rem))]),
+                    tone: .warning,
+                    systemImage: "moon.zzz"
+                )
+            } else if player.sleepTimerEndOfTrack {
+                StatusTag(StationMessages.native("playback.sleepEndOfTrack"), tone: .warning, systemImage: "moon.zzz")
+            }
         }
-        return player.current?.artworkURL
+    }
+
+    private var transportControls: some View {
+        HStack(spacing: 44) {
+            if player.isPodcast {
+                Button {
+                    model.haptics.impact(.light)
+                    player.skipPodcastBack()
+                } label: {
+                    Image(systemName: skipSymbol(forward: false, seconds: Int(preferences.podcastSkipBackSec)))
+                        .font(.title)
+                }
+                .accessibilityLabel(StationMessages.shell("podcasts.skipBack"))
+            } else {
+                Button {
+                    model.haptics.impact(.light)
+                    player.previous()
+                } label: {
+                    Image(systemName: "backward.fill").font(.title)
+                }
+                .accessibilityLabel(StationMessages.shell("common.prev"))
+            }
+
+            Button {
+                model.haptics.impact(.medium)
+                player.toggle()
+            } label: {
+                Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                    .font(.system(size: 64))
+                    .foregroundStyle(accent)
+            }
+            .accessibilityLabel(player.isPlaying ? StationMessages.shell("common.pause") : StationMessages.shell("common.play"))
+
+            if player.isPodcast {
+                Button {
+                    model.haptics.impact(.light)
+                    player.skipPodcastForward()
+                } label: {
+                    Image(systemName: skipSymbol(forward: true, seconds: Int(preferences.podcastSkipForwardSec)))
+                        .font(.title)
+                }
+                .accessibilityLabel(StationMessages.shell("podcasts.skipForward"))
+            } else {
+                Button {
+                    model.haptics.impact(.light)
+                    player.next()
+                } label: {
+                    Image(systemName: "forward.fill").font(.title)
+                }
+                .accessibilityLabel(StationMessages.shell("common.next"))
+                .disabled(player.queue.upNext == nil)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var secondaryControls: some View {
+        HStack(spacing: 24) {
+            Button {
+                model.haptics.selection()
+                player.setShuffled(!player.isShuffled)
+            } label: {
+                Image(systemName: "shuffle")
+                    .foregroundStyle(player.isShuffled ? Color.accentColor : .secondary)
+            }
+            .accessibilityLabel(StationMessages.shell("nowPlaying.shuffle"))
+
+            Button {
+                model.haptics.selection()
+                player.repeatMode = player.repeatMode.next
+            } label: {
+                Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
+                    .foregroundStyle(player.repeatMode == .off ? .secondary : Color.accentColor)
+            }
+            .accessibilityLabel(StationMessages.shell("nowPlaying.repeat"))
+
+            speedMenu
+
+            sleepTimerMenu
+
+            if model.capabilities.contains(.radio), let seed = player.current, seed.radioRef != nil {
+                Button {
+                    if player.radioSeed != nil {
+                        player.stopRadio()
+                    } else {
+                        Task {
+                            do { try await player.startRadio(from: seed) }
+                            catch { interactions.actionFailure = error.localizedDescription }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "dot.radiowaves.left.and.right")
+                        .foregroundStyle(player.radioSeed != nil ? Color.accentColor : .secondary)
+                }
+                .accessibilityLabel(StationMessages.shell("nowPlaying.radioQueue"))
+            }
+
+            if model.canUseDj {
+                Button { showsDjWorkspace = true } label: {
+                    Image(systemName: "wand.and.stars")
+                        .foregroundStyle(player.djActive ? Color.accentColor : .secondary)
+                }
+                .accessibilityLabel(StationMessages.native("nav.dj"))
+            }
+
+            if model.capabilities.contains(.remote) {
+                Button { showsConnect = true } label: {
+                    Image(systemName: "hifispeaker.and.homepod")
+                        .foregroundStyle(player.remoteControl.target == .local ? .secondary : Color.accentColor)
+                }
+                .accessibilityLabel(StationMessages.shell("deviceSheet.title"))
+            }
+
+            RoutePickerButton()
+                .frame(width: 28, height: 28)
+                .accessibilityLabel(StationMessages.native("playback.airplay"))
+        }
+        .buttonStyle(.plain)
+        .font(.title3)
+    }
+
+    private var speedMenu: some View {
+        let presets: [Double] = player.isPodcast
+            ? [0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
+            : [0.75, 1.0, 1.25, 1.5, 2.0]
+        return Menu {
+            ForEach(presets, id: \.self) { rate in
+                Button {
+                    player.setPlaybackSpeed(rate)
+                } label: {
+                    if abs(player.effectivePlaybackSpeed - rate) < 0.01 {
+                        Label("\(rate, specifier: "%.2g")x", systemImage: "checkmark")
+                    } else {
+                        Text("\(rate, specifier: "%.2g")x")
+                    }
+                }
+            }
+        } label: {
+            Text("\(player.effectivePlaybackSpeed, specifier: "%.2g")x")
+                .font(.caption.monospacedDigit().weight(.semibold))
+                .foregroundStyle(abs(player.effectivePlaybackSpeed - 1.0) > 0.01 ? Color.accentColor : .secondary)
+        }
+        .accessibilityLabel(StationMessages.native("playback.speed"))
+    }
+
+    private var sleepTimerMenu: some View {
+        Menu {
+            if player.sleepTimerRemainingSec != nil || player.sleepTimerEndOfTrack {
+                Button(StationMessages.native("playback.sleepOff"), role: .destructive) {
+                    player.cancelSleepTimer()
+                }
+            }
+            ForEach([15, 30, 45, 60], id: \.self) { mins in
+                Button(StationMessages.native("playback.sleepMinutes", params: ["minutes": "\(mins)"])) {
+                    player.startSleepTimer(minutes: mins)
+                }
+            }
+            Button(StationMessages.native("playback.sleepEndOfTrack")) {
+                player.setSleepTimerEndOfTrack()
+            }
+        } label: {
+            Image(systemName: (player.sleepTimerRemainingSec != nil || player.sleepTimerEndOfTrack) ? "moon.zzz.fill" : "moon.zzz")
+                .foregroundStyle((player.sleepTimerRemainingSec != nil || player.sleepTimerEndOfTrack) ? Color.accentColor : .secondary)
+        }
+        .accessibilityLabel(StationMessages.native("playback.sleepTimer"))
     }
 
     @ViewBuilder
@@ -249,8 +378,9 @@ struct NowPlayingView: View {
             if let ref, actions.contains(.favourite) || actions.contains(.unfavourite) {
                 let marked = actions.contains(.unfavourite)
                 Button {
+                    model.haptics.impact(.light)
                     Task {
-                        await collectionControls.perform(
+                        await interactions.collectionControls.perform(
                             marked ? .unfavourite : .favourite, CommandRequest(ref: ref), on: model
                         )
                     }
@@ -260,18 +390,20 @@ struct NowPlayingView: View {
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
-                .disabled(collectionControls.busy)
-                .accessibilityLabel(collectionText(marked ? "trackActions.removeFav" : "trackActions.addFav"))
+                .disabled(interactions.collectionControls.busy)
+                .accessibilityLabel(StationMessages.main(marked ? "trackActions.removeFav" : "trackActions.addFav"))
                 .accessibilityAddTraits(marked ? .isSelected : [])
             }
-            let hasCollectionMenu = (model.canEditTrackMetadata && currentStationFile != nil)
+            let hasCollectionMenu = (model.canEditTrackMetadata && resolved.stationFile != nil)
                 || actions.contains(where: { $0 == .save || $0 == .unsave || $0 == .addToPlaylist })
             Menu {
                 TrackShareAction(item: item)
-                PlayOnDeviceAction(item: item, selection: $remotePlaybackSelection)
+                PlayOnDeviceAction(item: item, selection: $interactions.remotePlaybackSelection)
+                DjTrackActions(item: item, fromCurrent: true, onError: { interactions.actionFailure = $0 })
+                StartRadioAction(item: item, onError: { interactions.actionFailure = $0 })
                 if hasCollectionMenu, let ref {
                     CollectionActionButtons(
-                        ref: ref, title: item.title, actions: [], controls: collectionControls,
+                        ref: ref, title: item.title, actions: [], controls: interactions.collectionControls,
                         keys: keys, includesFavourite: false, metadataRef: item.stationFileRef, trackID: item.trackID
                     )
                 }
@@ -302,9 +434,9 @@ struct NowPlayingView: View {
             .disabled(player.durationSec == nil)
 
             HStack {
-                Text(clock(scrubbing ?? player.positionSec))
+                Text(DurationFormatter.formatClock(scrubbing ?? player.positionSec))
                 Spacer()
-                Text(player.durationSec.map(clock) ?? "--:--")
+                Text(player.durationSec.map(DurationFormatter.formatClock) ?? "--:--")
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
@@ -312,10 +444,14 @@ struct NowPlayingView: View {
         .padding(.horizontal, 32)
     }
 
-    private func clock(_ seconds: Double) -> String {
-        guard seconds.isFinite, seconds >= 0 else { return "--:--" }
-        let total = Int(seconds)
-        return String(format: "%d:%02d", total / 60, total % 60)
+    private func skipSymbol(forward: Bool, seconds: Int) -> String {
+        let prefix = forward ? "goforward" : "gobackward"
+        switch seconds {
+        case 5, 10, 15, 30, 45, 60, 75, 90:
+            return "\(prefix).\(seconds)"
+        default:
+            return prefix
+        }
     }
 }
 

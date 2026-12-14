@@ -1,0 +1,206 @@
+{
+  "title": "Migration",
+  "description": "Library migration import jobs and track resolution decisions.",
+  "$defs": {
+    "MigrationJobState": {
+      "enum": [
+        "analyzed",
+        "queued",
+        "running",
+        "paused",
+        "needs_review",
+        "completed",
+        "partial",
+        "cancelled",
+        "failed"
+      ]
+    },
+    "MigrationTrackState": {
+      "enum": [
+        "existing",
+        "pending",
+        "resolving",
+        "downloading",
+        "completed",
+        "needs_review",
+        "unavailable",
+        "skipped",
+        "failed"
+      ]
+    },
+    "MigrationPlaylistSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "name",
+        "track_count",
+        "track_keys",
+        "is_favourites"
+      ],
+      "properties": {
+        "source_id": { "type": "string" },
+        "name": { "type": "string" },
+        "track_count": { "type": "integer" },
+        "track_keys": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "is_favourites": { "type": "boolean" }
+      }
+    },
+    "MigrationManifestSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "track_count",
+        "library_count",
+        "favourite_count",
+        "playlists",
+        "warnings"
+      ],
+      "properties": {
+        "track_count": { "type": "integer" },
+        "library_count": { "type": "integer" },
+        "favourite_count": { "type": "integer" },
+        "playlists": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/MigrationPlaylistSummary" }
+        },
+        "warnings": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "MigrationCandidate": {
+      "type": "object",
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "kind": { "type": "string" },
+        "track_id": { "type": ["string", "null"] },
+        "video_id": { "type": ["string", "null"] },
+        "title": { "type": "string" },
+        "artist": { "type": ["string", "null"] },
+        "album": { "type": ["string", "null"] },
+        "duration": { "type": "number" },
+        "thumbnail": { "type": ["string", "null"] },
+        "confidence": { "type": "number" }
+      }
+    },
+    "MigrationTrackRow": {
+      "type": "object",
+      "required": [
+        "source_key",
+        "state",
+        "confidence",
+        "candidates"
+      ],
+      "properties": {
+        "source_key": { "type": "string" },
+        "source": {
+          "type": ["object", "null"],
+          "additionalProperties": {}
+        },
+        "state": { "$ref": "#/$defs/MigrationTrackState" },
+        "matched_track_id": { "type": ["string", "null"] },
+        "confidence": { "type": "number" },
+        "candidates": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/MigrationCandidate" }
+        },
+        "selected": {
+          "type": ["object", "null"],
+          "additionalProperties": {}
+        },
+        "error": { "type": ["string", "null"] }
+      }
+    },
+    "MigrationSelection": {
+      "type": "object",
+      "properties": {
+        "include_library": { "type": "boolean" },
+        "playlist_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "MigrationJob": {
+      "type": "object",
+      "required": [
+        "id",
+        "provider",
+        "source_name",
+        "state",
+        "manifest",
+        "counts",
+        "selected_counts",
+        "selected_track_count",
+        "estimated_download_bytes",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "provider": { "type": "string" },
+        "source_name": { "type": "string" },
+        "state": { "$ref": "#/$defs/MigrationJobState" },
+        "manifest": { "$ref": "#/$defs/MigrationManifestSummary" },
+        "selection": { "$ref": "#/$defs/MigrationSelection" },
+        "playlist_names": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": { "type": "integer" }
+        },
+        "selected_counts": {
+          "type": "object",
+          "additionalProperties": { "type": "integer" }
+        },
+        "selected_track_count": { "type": "integer" },
+        "estimated_download_bytes": { "type": "integer" },
+        "tracks": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": { "$ref": "#/$defs/MigrationTrackRow" }
+            },
+            { "type": "null" }
+          ]
+        },
+        "created_at": { "type": "integer" },
+        "updated_at": { "type": "integer" },
+        "error": { "type": ["string", "null"] }
+      }
+    },
+    "MigrationJobsResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "jobs"
+      ],
+      "properties": {
+        "jobs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/MigrationJob" }
+        }
+      }
+    },
+    "MigrationJobResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "job"
+      ],
+      "properties": {
+        "job": { "$ref": "#/$defs/MigrationJob" },
+        "created": { "type": "boolean" }
+      }
+    }
+  }
+}

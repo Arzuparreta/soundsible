@@ -156,6 +156,15 @@ export interface PlaybackRegistration {
 /** The track a device publishes as playing, in the shape that device's player holds it (docs/internal/remote/CONTRACT.md). Only the id is promised. */
 export interface PlaybackTrack {
   id: string;
+  title?: string | null;
+  artist?: string | null;
+  album?: string | null;
+  duration?: number | null;
+  source?: string | null;
+  cover?: string | null;
+  media_ref?: string | null;
+  media_kind?: string | null;
+  youtube_id?: string | null;
 }
 
 export type PlayingMode = "normal" | "dj" | "radio" | "podcast";

@@ -11,12 +11,12 @@ import FoundationNetworking
 /// so this type carries requests and decodes answers and holds no opinion about
 /// what the library means.
 public actor SoundsibleClient {
-    private let transport: HTTPTransport
-    private let tokenStore: TokenStore
-    private let decoder: JSONDecoder
-    private let encoder: JSONEncoder
-    private var mediaCredential: (station: ServerConnection, id: UUID, task: Task<MediaAccess, Error>)?
-    private var lyricsWrite: (id: UUID, task: Task<Int?, Error>)?
+    let transport: HTTPTransport
+    let tokenStore: TokenStore
+    let decoder: JSONDecoder
+    let encoder: JSONEncoder
+    var mediaCredential: (station: ServerConnection, id: UUID, task: Task<MediaAccess, Error>)?
+    var lyricsWrite: (id: UUID, task: Task<Int?, Error>)?
 
     public init(transport: HTTPTransport, tokenStore: TokenStore) {
         self.transport = transport
@@ -225,20 +225,6 @@ public actor SoundsibleClient {
         return try decode(DownloaderPreferences.self, from: data)
     }
 
-    public func lyrics(ref: String, using station: ServerConnection? = nil) async throws -> LyricsDocument {
-        guard let encoded = ref.addingPercentEncoding(withAllowedCharacters: .soundsibleRefSegment) else {
-            throw SoundsibleError.transport("Could not encode the content reference.")
-        }
-        // A reopened reader should see any save still finishing from the previous view.
-        if let lyricsWrite { _ = await lyricsWrite.task.result }
-        try Task.checkCancellation()
-        if let station, station != connection { throw CancellationError() }
-        let (data, _) = try await perform("GET", "/api/v1/lyrics/\(encoded)", body: nil, using: station)
-        try Task.checkCancellation()
-        if let station, station != connection { throw CancellationError() }
-        return LyricsDocument(try decode(LyricsReadResponse.self, from: data))
-    }
-
     private func page(path: String, query: [URLQueryItem], using station: ServerConnection? = nil) async throws -> Page {
         var target = URLComponents()
         target.percentEncodedPath = path
@@ -403,15 +389,12 @@ public actor SoundsibleClient {
                 app_access: true
             )
         )
-        var request = URLRequest(
-            url: URL(string: "/api/pairing/sessions/claim", relativeTo: baseURL)!.absoluteURL
+        let (data, _) = try await performPublic(
+            "POST",
+            path: "/api/pairing/sessions/claim",
+            baseURL: baseURL,
+            body: body
         )
-        request.httpMethod = "POST"
-        request.httpBody = body
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        let (data, response) = try await transport.send(request)
-        try Self.throwIfFailed(data: data, response: response, decoder: decoder)
 
         struct ClaimResponse: Decodable {
             let token: String?
@@ -424,22 +407,23 @@ public actor SoundsibleClient {
 
     // MARK: - Plumbing
 
-    private func get<T: Decodable>(_ path: String) async throws -> T {
-        let (data, _) = try await perform("GET", path, body: nil)
+    func get<T: Decodable>(_ path: String, using station: ServerConnection? = nil) async throws -> T {
+        let (data, _) = try await perform("GET", path, body: nil, using: station)
         return try decode(T.self, from: data)
     }
 
     @discardableResult
-    private func send(_ method: String, _ path: String, body: Data?) async throws -> Data {
-        let (data, _) = try await perform(method, path, body: body)
+    func send(_ method: String, _ path: String, body: Data?, using station: ServerConnection? = nil) async throws -> Data {
+        let (data, _) = try await perform(method, path, body: body, using: station)
         return data
     }
 
-    private func perform(
+    func perform(
         _ method: String,
         _ path: String,
         body: Data?,
         contentType: String = "application/json",
+        extraHeaders: [String: String] = [:],
         idempotencyKey: UUID? = nil,
         using station: ServerConnection? = nil,
         acceptsNotModified: Bool = false,
@@ -464,6 +448,9 @@ public actor SoundsibleClient {
         if let idempotencyKey {
             request.setValue(idempotencyKey.uuidString, forHTTPHeaderField: "Idempotency-Key")
         }
+        for (header, value) in extraHeaders {
+            request.setValue(value, forHTTPHeaderField: header)
+        }
 
         let (data, response) = try await transport.send(request)
         if acceptsNotModified, response.statusCode == 304 { return (data, response) }
@@ -472,7 +459,36 @@ public actor SoundsibleClient {
         return (data, response)
     }
 
-    private func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+    func performPublic(
+        _ method: String,
+        path: String,
+        baseURL: URL,
+        body: Data? = nil,
+        contentType: String = "application/json",
+        extraHeaders: [String: String] = [:],
+        timeout: TimeInterval? = nil
+    ) async throws -> (Data, HTTPURLResponse) {
+        guard let url = URL(string: path, relativeTo: baseURL)?.absoluteURL else {
+            throw SoundsibleError.transport("Could not build a URL for \(path)")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        if let timeout { request.timeoutInterval = timeout }
+        request.httpBody = body
+        if body != nil {
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        }
+        request.setValue(String(Self.contractMajor), forHTTPHeaderField: "X-Soundsible-Contract")
+        for (header, value) in extraHeaders {
+            request.setValue(value, forHTTPHeaderField: header)
+        }
+
+        let (data, response) = try await transport.send(request)
+        try Self.throwIfFailed(data: data, response: response, decoder: decoder)
+        return (data, response)
+    }
+
+    func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
         do {
             return try decoder.decode(type, from: data)
         } catch {
@@ -486,10 +502,13 @@ public actor SoundsibleClient {
         decoder: JSONDecoder
     ) throws {
         guard !(200..<300).contains(response.statusCode) else { return }
-        if response.statusCode == 401 || response.statusCode == 403 {
+        if response.statusCode == 401 {
             throw SoundsibleError.unauthorized
         }
         let message = (try? decoder.decode(ErrorBody.self, from: data))?.error ?? ""
+        if response.statusCode == 403 {
+            throw SoundsibleError.forbidden(message)
+        }
         throw SoundsibleError.http(status: response.statusCode, message: message)
     }
 }
@@ -498,92 +517,4 @@ extension CharacterSet {
     static let soundsibleRefSegment = CharacterSet(
         charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:"
     )
-}
-
-extension SoundsibleClient {
-    public func setLyricsOffset(_ offsetMs: Int?, ref: Ref, using station: ServerConnection) async throws -> Int? {
-        guard let encoded = ref.addingPercentEncoding(withAllowedCharacters: .soundsibleRefSegment) else {
-            throw SoundsibleError.transport("Could not encode the content reference.")
-        }
-        let previous = lyricsWrite?.task
-        let id = UUID()
-        let task = Task {
-            if let previous { _ = await previous.result }
-            guard station == connection else { throw CancellationError() }
-            let body = try encoder.encode(["offset_ms": offsetMs])
-            let (data, _) = try await perform("PUT", "/api/v1/lyrics/\(encoded)/offset", body: body, using: station)
-            return try decode(LyricsOffset.self, from: data).offsetMs
-        }
-        lyricsWrite = (id, task)
-        defer { if lyricsWrite?.id == id { lyricsWrite = nil } }
-        return try await task.value
-    }
-}
-
-extension SoundsibleClient {
-    public func editTrackMetadata(
-        _ title: String, artist: String, album: String, albumArtist: String?,
-        ref: Ref, using station: ServerConnection
-    ) async throws {
-        let body = try encoder.encode(["title": title, "artist": artist, "album": album, "album_artist": albumArtist])
-        try await writeTrackMetadata("metadata", ref: ref, body: body, using: station)
-    }
-
-    public func uploadTrackArtwork(_ image: Data, ref: Ref, using station: ServerConnection) async throws {
-        let boundary = UUID().uuidString
-        var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cover.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8)
-        body.append(image)
-        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
-        try await writeTrackMetadata("cover", ref: ref, body: body,
-                                     contentType: "multipart/form-data; boundary=\(boundary)", using: station)
-    }
-
-    public func removeTrackArtwork(ref: Ref, using station: ServerConnection) async throws {
-        try await writeTrackMetadata("cover/none", ref: ref, body: nil, using: station)
-    }
-
-    private func writeTrackMetadata(
-        _ operation: String, ref: Ref, body: Data?, contentType: String = "application/json",
-        using station: ServerConnection
-    ) async throws {
-        guard ref.hasPrefix("file:"), let encoded = ref.addingPercentEncoding(withAllowedCharacters: .soundsibleRefSegment),
-              station == connection else { throw CancellationError() }
-        let (data, _) = try await perform(
-            "POST", "/api/v1/library/files/\(encoded)/\(operation)", body: body, contentType: contentType, using: station
-        )
-        let result = try decode(TrackMetadataResult.self, from: data)
-        guard result.status == "success", result.ref == ref else {
-            throw SoundsibleError.decoding("The station did not confirm the file change.")
-        }
-    }
-}
-
-extension SoundsibleClient {
-    public func playbackDevices(using station: ServerConnection) async throws -> [PlaybackDevice] {
-        try Task.checkCancellation()
-        guard connection == station else { throw CancellationError() }
-        let (data, _) = try await perform("GET", "/api/devices", body: nil, using: station)
-        return try decode(PlaybackDeviceList.self, from: data).devices
-    }
-
-    public func playOnDevice(
-        _ deviceID: String, track: RemotePlaybackTrack, using station: ServerConnection
-    ) async throws -> RemotePlaybackAnswer {
-        try Task.checkCancellation()
-        guard connection == station else { throw CancellationError() }
-        guard !deviceID.isEmpty,
-              let segment = deviceID.addingPercentEncoding(withAllowedCharacters: .soundsibleRefSegment) else {
-            throw SoundsibleError.transport("Could not encode the playback device ID.")
-        }
-        let body = try encoder.encode(RemotePlayRequest(track: track))
-        let (data, response) = try await perform(
-            "POST", "/api/devices/\(segment)/commands", body: body, using: station,
-            acceptsCommandFailure: true, timeout: 10
-        )
-        let answer = try decode(RemotePlaybackAnswer.self, from: data)
-        guard (200..<300).contains(response.statusCode) == (answer.status == .applied) else {
-            throw SoundsibleError.decoding("Playback command status did not match its HTTP response.")
-        }
-        return answer
-    }
 }

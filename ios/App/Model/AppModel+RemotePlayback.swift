@@ -1,4 +1,5 @@
 import Foundation
+import SoundsibleContract
 import SoundsibleCore
 
 extension AppModel {
@@ -9,6 +10,10 @@ extension AppModel {
               account.scopes.contains("playback:control"),
               capabilities.contains(.remote) else { return nil }
         return "\(pairingGeneration):\(account.id)"
+    }
+
+    var canControlRemote: Bool {
+        remotePlaybackOwner != nil
     }
 
     private func remotePlaybackStation(owner: String) throws -> ServerConnection {

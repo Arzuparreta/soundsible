@@ -6,7 +6,7 @@ struct MusicSearchCategoryPicker: View {
     @Binding var selection: MusicSearchCategory
 
     var body: some View {
-        Picker(StationMessages.shell("nav.search"), selection: $selection) {
+        Picker(StationMessages.native("nav.search"), selection: $selection) {
             ForEach(MusicSearchCategory.allCases, id: \.self) { category in
                 Text(StationMessages.main(category.labelKey)).tag(category)
             }
@@ -33,9 +33,7 @@ struct MusicSearchSectionAction: View {
 
     private func label(for category: MusicSearchCategory) -> String {
         if category == .songs, let total = section.total {
-            return StationMessages.text(Message(
-                catalogue: "main", key: "search.seeAllSongs", params: ["count": String(total)]
-            ))
+            return StationMessages.main("search.seeAllSongs", params: ["count": String(total)])
         }
         return StationMessages.shell("searchHome.seeAll")
     }

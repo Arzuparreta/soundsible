@@ -31,7 +31,7 @@ final class NowPlayingPublisher {
         positionSec: Double,
         rate: Double,
         artworkURL: URL?,
-        artworkLoader: ArtworkLoader
+        artworkService: ArtworkService
     ) {
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: item.title,
@@ -61,7 +61,7 @@ final class NowPlayingPublisher {
         }
         center.nowPlayingInfo = info
 
-        loadArtwork(for: item, url: artworkURL, loader: artworkLoader)
+        loadArtwork(for: item, url: artworkURL, service: artworkService)
     }
 
     /// Update position and rate without rebuilding the whole payload.
@@ -91,7 +91,7 @@ final class NowPlayingPublisher {
         MPMediaItemArtwork(boundsSize: image.size) { _ in image }
     }
 
-    private func loadArtwork(for item: CarItem, url: URL?, loader: ArtworkLoader) {
+    private func loadArtwork(for item: CarItem, url: URL?, service: ArtworkService) {
         artworkTask?.cancel()
         artworkItemID = item.id
         guard let url else {
@@ -102,7 +102,7 @@ final class NowPlayingPublisher {
         }
 
         artworkTask = Task { [weak self] in
-            guard let image = await loader.image(at: url) else { return }
+            guard let image = await service.image(at: url, maxPixels: 640) else { return }
             guard !Task.isCancelled else { return }
             guard let self, self.artworkItemID == item.id else { return }
 

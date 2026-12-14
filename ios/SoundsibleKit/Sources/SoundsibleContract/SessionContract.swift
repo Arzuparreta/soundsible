@@ -71,6 +71,12 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
     case playlistReordering
     case playlistArtwork
     case trackMetadataEditing
+    case scrobbling
+    case accountAdmin
+    case playbackSettings
+    case libraryMaintenance
+    case subsonicAccess
+    case libraryMigration
     /// A value a newer engine sent that this build does not know.
     case unknown(String)
 
@@ -104,6 +110,12 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case "playlist_reordering": self = .playlistReordering
         case "playlist_artwork": self = .playlistArtwork
         case "track_metadata_editing": self = .trackMetadataEditing
+        case "scrobbling": self = .scrobbling
+        case "account_admin": self = .accountAdmin
+        case "playback_settings": self = .playbackSettings
+        case "library_maintenance": self = .libraryMaintenance
+        case "subsonic_access": self = .subsonicAccess
+        case "library_migration": self = .libraryMigration
         default: self = .unknown(rawValue)
         }
     }
@@ -138,6 +150,12 @@ public enum Capability: Codable, Equatable, Hashable, Sendable {
         case .playlistReordering: "playlist_reordering"
         case .playlistArtwork: "playlist_artwork"
         case .trackMetadataEditing: "track_metadata_editing"
+        case .scrobbling: "scrobbling"
+        case .accountAdmin: "account_admin"
+        case .playbackSettings: "playback_settings"
+        case .libraryMaintenance: "library_maintenance"
+        case .subsonicAccess: "subsonic_access"
+        case .libraryMigration: "library_migration"
         case let .unknown(value): value
         }
     }
@@ -492,5 +510,90 @@ public struct MediaKeyResponse: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case key
+    }
+}
+
+public struct StationUserSummary: Codable, Equatable, Sendable {
+    public var id: String
+    public var username: String
+    public var displayName: String
+    public var avatarColor: String?
+    public var role: String
+    public var hasPassword: Bool
+    public var createdAt: String?
+    public var disabled: Bool?
+
+    public init(id: String, username: String, displayName: String, avatarColor: String? = nil, role: String, hasPassword: Bool, createdAt: String? = nil, disabled: Bool? = nil) {
+        self.id = id
+        self.username = username
+        self.displayName = displayName
+        self.avatarColor = avatarColor
+        self.role = role
+        self.hasPassword = hasPassword
+        self.createdAt = createdAt
+        self.disabled = disabled
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case username
+        case displayName = "display_name"
+        case avatarColor = "avatar_color"
+        case role
+        case hasPassword = "has_password"
+        case createdAt = "created_at"
+        case disabled
+    }
+}
+
+public struct SessionAuthResponse: Codable, Equatable, Sendable {
+    /// Revocable Bearer token for this signed-in device session.
+    public var token: String
+    public var tokenId: String
+    public var user: StationUserSummary
+    public var requiresLogin: Bool
+
+    public init(token: String, tokenId: String, user: StationUserSummary, requiresLogin: Bool) {
+        self.token = token
+        self.tokenId = tokenId
+        self.user = user
+        self.requiresLogin = requiresLogin
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case token
+        case tokenId = "token_id"
+        case user
+        case requiresLogin = "requires_login"
+    }
+}
+
+public struct SessionLogoutResponse: Codable, Equatable, Sendable {
+    public var status: String
+
+    public init(status: String) {
+        self.status = status
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case status
+    }
+}
+
+public struct PlaybackSettingsResponse: Codable, Equatable, Sendable {
+    public var autoplayEnabled: Bool
+    public var volumeLeveling: Bool
+    public var djMixing: Bool
+
+    public init(autoplayEnabled: Bool, volumeLeveling: Bool, djMixing: Bool) {
+        self.autoplayEnabled = autoplayEnabled
+        self.volumeLeveling = volumeLeveling
+        self.djMixing = djMixing
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case autoplayEnabled = "autoplay_enabled"
+        case volumeLeveling = "volume_leveling"
+        case djMixing = "dj_mixing"
     }
 }

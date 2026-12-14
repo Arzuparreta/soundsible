@@ -1,6 +1,7 @@
 import PhotosUI
 import SoundsibleContract
 import SoundsibleCore
+import SoundsibleDesign
 import SwiftUI
 import UIKit
 
@@ -17,6 +18,7 @@ struct TrackMetadataSheet: View {
     @State private var photo: PhotosPickerItem?
     @State private var busy = false
     @State private var failure: String?
+    private let design = DesignAppearance()
 
     init(file: CollectionSong, generation: UUID) {
         self.file = file
@@ -38,10 +40,15 @@ struct TrackMetadataSheet: View {
                 Section {
                     MediaArtwork(path: currentFile.flatMap { model.collection?.fileArtwork($0) })
                         .frame(width: 84, height: 84)
+                        .clipShape(.rect(cornerRadius: DesignTokens.radiusMd))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: DesignTokens.radiusMd)
+                                .stroke(design.palette.hairlineSoft.swiftUIColor, lineWidth: 1)
+                        }
                     PhotosPicker(selection: $photo, matching: .images) {
-                        Label(collectionText("metadataEditor.uploadCover"), systemImage: "photo")
+                        Label(StationMessages.main("metadataEditor.uploadCover"), systemImage: "photo")
                     }
-                    Button(collectionText("metadataEditor.removeCover"), role: .destructive) {
+                    Button(StationMessages.main("metadataEditor.removeCover"), role: .destructive) {
                         write { station, ref in
                             try await model.client.removeTrackArtwork(ref: ref, using: station)
                         }
@@ -49,24 +56,26 @@ struct TrackMetadataSheet: View {
                 }
                 .disabled(busy || currentFile == nil || !model.canEditTrackMetadata)
                 Section {
-                    TextField(collectionText("metadataEditor.fieldTitle"), text: $title)
-                    TextField(collectionText("metadataEditor.fieldArtist"), text: $artist)
-                    TextField(collectionText("metadataEditor.fieldAlbum"), text: $album)
-                    TextField(collectionText("metadataEditor.fieldAlbumArtist"), text: $albumArtist)
+                    TextField(StationMessages.main("metadataEditor.fieldTitle"), text: $title)
+                    TextField(StationMessages.main("metadataEditor.fieldArtist"), text: $artist)
+                    TextField(StationMessages.main("metadataEditor.fieldAlbum"), text: $album)
+                    TextField(StationMessages.main("metadataEditor.fieldAlbumArtist"), text: $albumArtist)
                 }
                 .disabled(busy || currentFile == nil || !model.canEditTrackMetadata)
-                if busy { ProgressView() }
-                if let failure { Label(failure, systemImage: "exclamationmark.circle") }
+                FormNoticeSection(message: failure)
             }
-            .navigationTitle(collectionText("metadataEditor.title"))
+            .overlay(alignment: .bottom) {
+                if busy { BusyPillOverlay() }
+            }
+            .navigationTitle(StationMessages.main("metadataEditor.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(collectionText("metadataEditor.cancel")) { dismiss() }
+                    Button(StationMessages.main("metadataEditor.cancel")) { dismiss() }
                         .disabled(busy)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(collectionText("metadataEditor.save"), action: save)
+                    Button(StationMessages.main("metadataEditor.save"), action: save)
                         .disabled(busy || currentFile == nil || !model.canEditTrackMetadata)
                 }
             }
