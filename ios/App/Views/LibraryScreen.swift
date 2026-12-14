@@ -205,7 +205,7 @@ struct LibraryScreen: View {
         }
         .searchable(
             text: $filterText,
-            prompt: Text(filter != nil ? StationMessages.main("library.filterCollection") : StationMessages.shell("nav.search"))
+            prompt: Text(filter != nil ? StationMessages.main("library.filterCollection") : StationMessages.native("nav.search"))
         )
     }
 
@@ -483,12 +483,14 @@ struct LibraryScreen: View {
                 guard case let .paired(connection) = model.phase else { return }
                 offline.pin(collectionID: activeID, items: playableItems, connection: connection)
             } label: {
-                Label(StationMessages.main("library.filterDownloaded"), systemImage: "arrow.down.circle")
+                Label(StationMessages.native("offline.saveCollection"), systemImage: "arrow.down.circle")
             }
-            Button(role: .destructive) {
-                offline.unpin(collectionID: activeID)
-            } label: {
-                Label(StationMessages.main("savedEntities.remove"), systemImage: "trash")
+            if playableItems.contains(where: offline.isAvailableOffline) {
+                Button(role: .destructive) {
+                    offline.unpin(collectionID: activeID)
+                } label: {
+                    Label(StationMessages.native("offline.removeCollection"), systemImage: "trash")
+                }
             }
         }
     }

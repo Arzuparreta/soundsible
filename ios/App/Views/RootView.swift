@@ -4,12 +4,19 @@ import SoundsibleDesign
 import SwiftUI
 
 struct RootView: View {
+    private enum CompactTabSlot: Hashable {
+        case tab(AppTabID)
+        case more
+    }
+
     @Environment(AppModel.self) private var model
     @Environment(PlayerModel.self) private var player
     @Environment(PreferencesStore.self) private var preferences
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var selectedTab: AppTabID = .home
+    @State private var compactSlot: CompactTabSlot = .tab(.home)
+    @State private var morePath = NavigationPath()
     @State private var hasPickedInitialTab = false
     @State private var showNowPlaying = false
     @State private var showConnect = false
@@ -84,6 +91,22 @@ struct RootView: View {
                     selectedTab = available.first ?? .library
                     sidebarSelection = selectedTab
                 }
+            }
+            selectCompactTab(selectedTab)
+        }
+        .onChange(of: selectedTab) { _, tab in
+            selectCompactTab(tab)
+        }
+        .onChange(of: compactSlot) { _, slot in
+            if case let .tab(tab) = slot, selectedTab != tab {
+                selectedTab = tab
+            }
+        }
+        .onChange(of: orderedCompactTabs) { _, tabs in
+            let hasMore = tabs.count > 5
+            let primary = hasMore ? Array(tabs.prefix(4)) : tabs
+            if case let .tab(current) = compactSlot, !primary.contains(current) {
+                selectCompactTab(current)
             }
         }
         .background {
@@ -196,14 +219,45 @@ struct RootView: View {
         return player.current != nil
     }
 
+    private func selectCompactTab(_ tab: AppTabID) {
+        let tabs = orderedCompactTabs
+        if tabs.count <= 5 || tabs.prefix(4).contains(tab) {
+            compactSlot = .tab(tab)
+        } else {
+            compactSlot = .more
+            morePath = NavigationPath([tab])
+        }
+    }
+
     @ViewBuilder
     private func compactTabs(connection: ServerConnection) -> some View {
-        let content = TabView(selection: $selectedTab) {
-            ForEach(orderedCompactTabs) { tab in
-                Tab(tabTitle(tab), systemImage: tabIcon(tab), value: tab) {
+        let tabs = orderedCompactTabs
+        let hasMore = tabs.count > 5
+        let primarySlots = hasMore ? Array(tabs.prefix(4)) : tabs
+        let overflowTabs = hasMore ? Array(tabs.dropFirst(4)) : []
+
+        let content = TabView(selection: $compactSlot) {
+            ForEach(primarySlots) { tab in
+                Tab(tabTitle(tab), systemImage: tabIcon(tab), value: CompactTabSlot.tab(tab)) {
                     NavigationStack {
                         tabRootView(tab, connection: connection)
                             .withAppNavigationDestinations()
+                    }
+                }
+            }
+            if hasMore {
+                Tab(StationMessages.native("nav.more"), systemImage: "ellipsis", value: CompactTabSlot.more) {
+                    NavigationStack(path: $morePath) {
+                        List(overflowTabs) { tab in
+                            NavigationLink(value: tab) {
+                                Label(tabTitle(tab), systemImage: tabIcon(tab))
+                            }
+                        }
+                        .navigationTitle(StationMessages.native("nav.more"))
+                        .navigationDestination(for: AppTabID.self) { tab in
+                            tabRootView(tab, connection: connection)
+                        }
+                        .withAppNavigationDestinations()
                     }
                 }
             }
@@ -309,7 +363,7 @@ struct RootView: View {
         case .podcasts: StationMessages.main("nav.podcasts")
         case .dj: StationMessages.native("nav.dj")
         case .downloads: StationMessages.native("nav.downloads")
-        case .search: StationMessages.shell("nav.search")
+        case .search: StationMessages.native("nav.search")
         case .settings: StationMessages.shell("nav.settings")
         }
     }

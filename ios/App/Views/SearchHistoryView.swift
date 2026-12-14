@@ -28,7 +28,7 @@ struct SearchHistoryView<Content: View>: View {
 
     var body: some View {
         content
-            .searchable(text: $query, prompt: Text(prompt))
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(prompt))
             .searchSuggestions {
                 if recordsMusic, SearchHistoryPolicy.trimmedQuery(query).isEmpty,
                    history.enabled, !history.queries.isEmpty {

@@ -237,7 +237,7 @@ struct AppearanceSettingsView: View {
         case .podcasts: StationMessages.main("nav.podcasts")
         case .dj: StationMessages.native("nav.dj")
         case .downloads: StationMessages.native("nav.downloads")
-        case .search: StationMessages.shell("nav.search")
+        case .search: StationMessages.native("nav.search")
         case .settings: StationMessages.shell("settings.title")
         }
     }

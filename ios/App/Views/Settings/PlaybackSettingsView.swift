@@ -89,7 +89,7 @@ struct PlaybackSettingsView: View {
                     step: 5
                 ) {
                     LabeledContent(
-                        StationMessages.shell("podcasts.skipBack"),
+                        StationMessages.native("podcasts.skipBack"),
                         value: StationMessages.native("playback.seconds", params: ["n": "\(Int(preferences.podcastSkipBackSec))"])
                     )
                 }
@@ -103,14 +103,12 @@ struct PlaybackSettingsView: View {
                     step: 5
                 ) {
                     LabeledContent(
-                        StationMessages.shell("podcasts.skipForward"),
+                        StationMessages.native("podcasts.skipForward"),
                         value: StationMessages.native("playback.seconds", params: ["n": "\(Int(preferences.podcastSkipForwardSec))"])
                     )
                 }
             } header: {
                 Text(StationMessages.main("nav.podcasts"))
-            } footer: {
-                Text(StationMessages.shell("podcasts.skipBack"))
             }
 
             Section {

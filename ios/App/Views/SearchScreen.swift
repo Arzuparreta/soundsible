@@ -99,17 +99,21 @@ struct SearchScreen: View {
                     recordsMusic: !usesYouTubeSearch,
                     prompt: usesYouTubeSearch
                         ? StationMessages.main("search.searchInYt")
-                        : StationMessages.shell("nav.search"),
+                        : StationMessages.shell("search.placeholder"),
                     submit: { if usesYouTubeSearch { submittedYouTubeTerm = searchTerm } }
                 ) {
                     content
                 }
             } else {
                 content
-                    .searchable(text: $query, prompt: Text(StationMessages.shell("nav.search")))
+                    .searchable(
+                        text: $query,
+                        placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: Text(StationMessages.shell("search.placeholder"))
+                    )
             }
         }
-        .navigationTitle(StationMessages.shell("nav.search"))
+        .navigationTitle(StationMessages.native("nav.search"))
         .navigationBarTitleDisplayMode(.large)
         .onChange(of: searchTerm) { _, term in
             if submittedYouTubeTerm != term { submittedYouTubeTerm = nil }
@@ -122,13 +126,7 @@ struct SearchScreen: View {
 
     @ViewBuilder
     private var offlineIdleView: some View {
-        if model.capabilities.contains(.discoveryPages) {
-            NoticeBanner(
-                tone: .info,
-                message: StationMessages.shell("search.placeholder")
-            )
-            .padding(.horizontal, design.density.gutter)
-        } else if let collection = model.collection {
+        if let collection = model.collection {
             let favs = collection.items(for: "favourites").items.prefix(8)
             if !favs.isEmpty {
                 SectionView(title: StationMessages.shell("nav.favourites")) {
@@ -146,7 +144,19 @@ struct SearchScreen: View {
                     }
                 }
                 .padding(.horizontal, design.density.gutter)
+            } else {
+                ContentUnavailableView(
+                    StationMessages.native("nav.search"),
+                    systemImage: "magnifyingglass",
+                    description: Text(StationMessages.shell("search.placeholder"))
+                )
             }
+        } else {
+            ContentUnavailableView(
+                StationMessages.native("nav.search"),
+                systemImage: "magnifyingglass",
+                description: Text(StationMessages.shell("search.placeholder"))
+            )
         }
     }
 

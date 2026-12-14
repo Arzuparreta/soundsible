@@ -1074,6 +1074,42 @@ const nativeStrings = {
     fr: 'Recharger la session',
     zh: '重新加载站点会话',
   },
+  'native.nav.search': {
+    en: 'Search',
+    es: 'Buscar',
+    fr: 'Rechercher',
+    zh: '搜索',
+  },
+  'native.nav.more': {
+    en: 'More',
+    es: 'Más',
+    fr: 'Plus',
+    zh: '更多',
+  },
+  'native.offline.saveCollection': {
+    en: 'Download for offline',
+    es: 'Descargar sin conexión',
+    fr: 'Télécharger hors ligne',
+    zh: '离线下载',
+  },
+  'native.offline.removeCollection': {
+    en: 'Remove offline downloads',
+    es: 'Eliminar descargas sin conexión',
+    fr: 'Supprimer les téléchargements hors ligne',
+    zh: '移除离线下载',
+  },
+  'native.podcasts.skipBack': {
+    en: 'Skip back',
+    es: 'Retroceder',
+    fr: 'Reculer',
+    zh: '快退',
+  },
+  'native.podcasts.skipForward': {
+    en: 'Skip forward',
+    es: 'Avanzar',
+    fr: 'Avancer',
+    zh: '快进',
+  },
 };
 const strings = {};
 const placeholder = /\{([a-zA-Z][a-zA-Z0-9_]*)\}/g;
