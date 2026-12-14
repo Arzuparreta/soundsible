@@ -39,7 +39,7 @@ public struct Rail<Data: RandomAccessCollection, ID: Hashable, CardContent: View
             }
         } else {
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: design.density.browseCardGap) {
+                HStack(alignment: .top, spacing: design.density.browseCardGap) {
                     ForEach(data, id: id) { element in
                         card(element)
                             .frame(width: design.density.browseCardMin)

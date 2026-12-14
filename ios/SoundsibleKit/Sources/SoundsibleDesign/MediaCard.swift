@@ -56,6 +56,7 @@ public struct MediaCard<Artwork: View>: View {
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(isPlaying ? design.resolvedAccentInk.swiftUIColor : design.palette.inkPrimary.swiftUIColor)
                 .lineLimit(2)
+                .multilineTextAlignment(.leading)
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
                     .font(.caption)
@@ -66,12 +67,14 @@ public struct MediaCard<Artwork: View>: View {
                 Text(detail)
                     .font(.caption)
                     .foregroundStyle(design.palette.inkTertiary.swiftUIColor)
+                    .multilineTextAlignment(.leading)
             }
             if let note, !note.isEmpty {
                 Text(note)
                     .font(.caption)
                     .foregroundStyle(design.palette.inkTertiary.swiftUIColor)
                     .lineLimit(2)
+                    .multilineTextAlignment(.leading)
             }
         }
         // The column width determines the square artwork. Let the card grow
