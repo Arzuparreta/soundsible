@@ -730,8 +730,8 @@ extension CarItem {
         let resolvedRef: Ref?
         if let mediaRef, !mediaRef.isEmpty {
             resolvedRef = mediaRef
-        } else if let pendingCatalogID {
-            resolvedRef = pendingCatalogID.hasPrefix("catalog_track:") ? pendingCatalogID : "catalog_track:\(pendingCatalogID)"
+        } else if let pendingCatalogID, pendingCatalogID.hasPrefix("catalog_track:") {
+            resolvedRef = pendingCatalogID
         } else if isPodcast, let guid = episodeGUID ?? Optional(id) {
             resolvedRef = "episode:\(guid)"
         } else if source == "local" {
@@ -742,23 +742,15 @@ extension CarItem {
             resolvedRef = nil
         }
 
-        let streamURL: String? = {
-            if let resolvedRef {
-                return MediaAccess.prefix + resolvedRef
-            }
-            if source == "preview",
-               let vid = youtubeID ?? (YouTubeInput.videoID(id, allowVideoID: true) == id ? id : nil) {
-                return "/api/preview/stream/\(vid)"
-            }
-            return nil
-        }()
+        let previewVideoID: String? = if source == "preview" {
+            YouTubeInput.videoID(id, allowVideoID: true) ?? youtubeID
+        } else {
+            nil
+        }
 
-        let artworkURL: String? = {
-            if let resolvedRef {
-                return MediaAccess.prefix + resolvedRef + "/artwork"
-            }
-            return nil
-        }()
+        let streamURL: String? = resolvedRef.map { MediaAccess.prefix + $0 }
+
+        let artworkURL: String? = resolvedRef.map { MediaAccess.prefix + $0 + "/artwork" }
 
         let podcastKeys: [[String]]? = isPodcast ? PodcastProgressStore.episodeKeys(
             enclosure: enclosure,
@@ -767,9 +759,11 @@ extension CarItem {
             guid: episodeGUID ?? id
         ) : nil
 
-        let collectionKeys: [String]? = youtubeID.map { ["yt:\($0)"] }
+        let resolvedYoutubeID = previewVideoID ?? youtubeID
+        let collectionKeys: [String]? = resolvedYoutubeID.map { ["yt:\($0)"] }
         let evidence = ListeningEvidence(
-            youtubeID: youtubeID ?? (source == "preview" && !isPodcast ? id : nil),
+            youtubeID: resolvedYoutubeID,
+            deezerID: pendingCatalogID,
             podcastFeedID: feedID,
             podcastEpisodeID: episodeGUID
         )
@@ -792,7 +786,7 @@ extension CarItem {
             podcastProgressKeys: podcastKeys,
             listeningEvidence: evidence,
             isBrowsable: false,
-            isPlayable: streamURL != nil
+            isPlayable: streamURL != nil || resolvedYoutubeID != nil || pendingCatalogID != nil
         )
     }
 }

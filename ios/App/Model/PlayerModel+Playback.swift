@@ -315,20 +315,54 @@ extension PlayerModel {
         let intent = UUID()
         pendingPagePlayback = intent
         defer { if pendingPagePlayback == intent { pendingPagePlayback = nil } }
-        if !offline.isAvailableOffline(items[index]) {
+        let resolvedItems = await resolvePlayableItems(items)
+        guard !Task.isCancelled, pendingPagePlayback == intent else { return }
+        if !offline.isAvailableOffline(resolvedItems[index]) {
             let access = try await client.mediaAccess()
             guard !Task.isCancelled, pendingPagePlayback == intent else { return }
             mediaAccess = access
             offline.updateMediaAccess(access)
         }
         play(
-            items: items,
+            items: resolvedItems,
             startingAt: index,
             title: title,
             from: positionSec,
             shuffled: shuffled,
             listeningSource: listeningSource
         )
+    }
+
+    func resolvePlayableItem(_ item: CarItem) async -> CarItem {
+        guard mediaPath(for: item) == nil,
+              !offline.isAvailableOffline(item),
+              let client else {
+            return item
+        }
+        if let vid = item.listeningEvidence?.youtubeID {
+            if let page = try? await client.searchPage(vid, mode: .youtubeVideo),
+               let resolved = page.sections.flatMap(\.items).compactMap(\.playbackItem).first {
+                return resolved
+            }
+        }
+        let query = [item.title, item.artist].filter { !$0.isEmpty }.joined(separator: " ")
+        if !query.isEmpty,
+           let page = try? await client.searchPage(query, mode: .music),
+           let resolved = page.sections.flatMap(\.items).compactMap(\.playbackItem).first {
+            return resolved
+        }
+        return item
+    }
+
+    func resolvePlayableItems(_ items: [CarItem]) async -> [CarItem] {
+        guard items.contains(where: { mediaPath(for: $0) == nil && !offline.isAvailableOffline($0) }) else {
+            return items
+        }
+        var output = items
+        for i in output.indices where mediaPath(for: output[i]) == nil && !offline.isAvailableOffline(output[i]) {
+            output[i] = await resolvePlayableItem(output[i])
+        }
+        return output
     }
 
     func contentArtwork(_ path: MediaPath?) async -> UIImage? {
@@ -477,6 +511,22 @@ extension PlayerModel {
 
     func request(_ item: CarItem, playNext: Bool) {
         guard item.isPlayable else { return }
+        if djSession.isActive {
+            let nextIdx = djSession.currentIndex + 1
+            let beforeID = playNext && djSession.route.indices.contains(nextIdx)
+                ? djSession.route[nextIdx].queueID
+                : nil
+            Task { [weak self] in
+                guard let self else { return }
+                let resolved = await self.resolvePlayableItem(item)
+                do {
+                    try await self.placeInDjRoute(tracks: [resolved], beforeQueueID: beforeID)
+                } catch {
+                    Log.dj.error("DJ route placement failed: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+            return
+        }
         if queue.isEmpty {
             play(items: [item], startingAt: 0)
             return

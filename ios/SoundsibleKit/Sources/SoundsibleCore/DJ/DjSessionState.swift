@@ -200,4 +200,64 @@ public struct DjSessionState: Equatable, Sendable {
             "staleSeams": .array([]),
         ]
     }
+
+    public mutating func restoreWorkspace(
+        _ workspace: [String: JSONValue]?,
+        collection: SyncCollection?
+    ) {
+        guard let workspace else { return }
+        if case let .array(rawSources)? = workspace["sources"] {
+            var restoredSources: [DjSourceEntry] = []
+            var maxActivation = 0
+            for raw in rawSources {
+                guard case let .object(obj) = raw,
+                      case let .string(label)? = obj["label"] else { continue }
+                let id: String = if case let .string(rawID)? = obj["id"], !rawID.isEmpty {
+                    rawID
+                } else {
+                    UUID().uuidString
+                }
+                let activation: Int = if case let .number(num)? = obj["activation"], num.isFinite {
+                    Int(num)
+                } else {
+                    maxActivation + 1
+                }
+                maxActivation = max(maxActivation, activation)
+                var sourceTracks: [CarItem] = []
+                if case let .array(rawTracks)? = obj["tracks"] {
+                    for rawTrack in rawTracks {
+                        if case let .object(trackObj) = rawTrack,
+                           let car = CarItem.fromWireTrack(trackObj, collection: collection) {
+                            sourceTracks.append(car)
+                        }
+                    }
+                }
+                restoredSources.append(
+                    DjSourceEntry(id: id, label: label, activation: activation, tracks: sourceTracks)
+                )
+            }
+            sources = restoredSources
+            nextActivation = max(nextActivation, maxActivation + 1)
+        }
+
+        if case let .array(rawHeard)? = workspace["heard"] {
+            var restoredHeard: [CarItem] = []
+            for entry in rawHeard {
+                if case let .object(obj) = entry {
+                    if let full = CarItem.fromWireTrack(obj, collection: collection) {
+                        restoredHeard.append(full)
+                    } else if case let .string(id)? = obj["id"],
+                              let synced = collection?.song(sourceID: id),
+                              let playable = collection?.playable(synced) {
+                        restoredHeard.append(playable)
+                    }
+                } else if case let .string(id) = entry,
+                          let synced = collection?.song(sourceID: id),
+                          let playable = collection?.playable(synced) {
+                    restoredHeard.append(playable)
+                }
+            }
+            heard = Array(restoredHeard.suffix(15))
+        }
+    }
 }

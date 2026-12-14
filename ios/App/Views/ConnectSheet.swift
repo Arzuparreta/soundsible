@@ -152,7 +152,10 @@ struct ConnectSheet: View {
                         .frame(width: 28)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(device.deviceName.isEmpty ? StationMessages.shell("deviceSheet.fallbackDevice") : device.deviceName)
+                        let deviceLabel = device.deviceName.isEmpty
+                            ? StationMessages.shell("deviceSheet.fallbackDevice")
+                            : device.deviceName
+                        Text(deviceLabel)
                             .font(.body.weight(.medium))
                             .foregroundStyle(isOnline ? .primary : .secondary)
                         if let playing = device.playing {
@@ -161,11 +164,11 @@ struct ConnectSheet: View {
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         } else if !isOnline {
-                            Text(StationMessages.shell("deviceSheet.offline"))
+                            Text(StationMessages.shell("deviceSheet.offline", params: ["device": deviceLabel]))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         } else if !isRemoteControlled {
-                            Text(StationMessages.shell("deviceSheet.unsupported"))
+                            Text(StationMessages.shell("deviceSheet.unsupported", params: ["device": deviceLabel]))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }

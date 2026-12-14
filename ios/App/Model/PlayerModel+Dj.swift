@@ -10,7 +10,6 @@ extension PlayerModel {
         let playable = tracks.filter(\.isPlayable)
         guard !playable.isEmpty else { return }
 
-        let generation = UUID().uuidString
         cancelDjTasks()
         clearRadio()
         resetAutoplay()
@@ -50,8 +49,8 @@ extension PlayerModel {
             return
         }
 
-        let openingItem = planResponse.opening?.playbackItem ?? playable.first
         let collectionMap = collection
+        let openingItem = planResponse.opening?.playbackItem(collection: collectionMap) ?? playable.first
         let routeItems: [DjRouteEntry] = planResponse.items.compactMap { item in
             guard let car = item.playbackItem(collection: collectionMap) else { return nil }
             let proposal = DjTransitionProposal(
@@ -104,7 +103,6 @@ extension PlayerModel {
 
         djSession.phase = planResponse.degraded ? .degraded : (djSession.route.isEmpty ? .exhausted : .ready)
         queue = PlayQueue(occurrences: occurrences, currentIndex: occurrences.isEmpty ? nil : 0, repeatMode: .off)
-        let _ = generation
         startCurrent()
     }
 
@@ -218,10 +216,11 @@ extension PlayerModel {
     func placeInDjRoute(tracks: [CarItem], beforeQueueID: String?) async throws {
         let playable = tracks.filter(\.isPlayable)
         guard !playable.isEmpty else { return }
-        guard djSession.isActive, let client, let station = connection else {
+        guard djSession.isActive else {
             request(playable[0], playNext: beforeQueueID != nil)
             return
         }
+        guard let client, let station = connection else { return }
         let seedItem = djSession.route.last(where: { $0.queueID == djSession.currentQueueID })?.item ?? current
         guard let seedItem else { return }
 
@@ -556,8 +555,9 @@ extension PlayerModel {
         restored.isActive = true
         restored.phase = .ready
         restored.mixing = djMixingEnabled
-        restored.currentQueueID = imported.queue.currentOccurrence?.queueID
-        restored.route = imported.queue.entries.map { occ in
+        restored.currentQueueID = queue.currentOccurrence?.queueID
+        restored.restoreWorkspace(imported.autoWorkspace, collection: collectionProvider?())
+        restored.route = queue.entries.map { occ in
             DjRouteEntry(
                 queueID: occ.queueID,
                 item: occ.item,

@@ -67,10 +67,11 @@ struct LibraryMaintenanceView: View {
     private var scanSection: some View {
         Section {
             if let scan = stationSettings.libraryScanStatus {
+                let isScanning = ["queued", "scanning", "running"].contains(scan.state)
                 HStack {
                     Text(StationMessages.shell("settings.rescan"))
                     Spacer()
-                    StatusTag(scan.state, tone: scan.state == "running" ? .accent : .neutral)
+                    StatusTag(scan.state, tone: isScanning ? .accent : .neutral)
                 }
                 if scan.discovered > 0 {
                     LabeledContent(
@@ -80,7 +81,7 @@ struct LibraryMaintenanceView: View {
                             params: ["processed": "\(scan.processed)", "total": "\(scan.discovered)"]
                         )
                     )
-                    if scan.state == "running" {
+                    if isScanning {
                         ProgressView(value: Double(scan.processed), total: Double(max(scan.discovered, 1)))
                     }
                 }
@@ -177,7 +178,28 @@ struct LibraryMaintenanceView: View {
         defer { busyAction = false }
         do {
             try await stationSettings.triggerLibraryScan(using: model.client, station: station)
-            statusMessage = StationMessages.main("settings.toast.scanned")
+            for _ in 0..<40 {
+                guard let scan = stationSettings.libraryScanStatus else { break }
+                if !["queued", "scanning", "running"].contains(scan.state) { break }
+                try? await Task.sleep(for: .milliseconds(500))
+                await stationSettings.refreshLibraryMaintenance(using: model.client, station: station)
+            }
+            if let scan = stationSettings.libraryScanStatus,
+               !["queued", "scanning", "running"].contains(scan.state) {
+                if scan.state == "failed" {
+                    statusIsError = true
+                    statusMessage = scan.error ?? StationMessages.main("settings.toast.scanFailed")
+                } else {
+                    statusMessage = StationMessages.main(
+                        "settings.toast.scanned",
+                        params: [
+                            "added": "\(scan.added)",
+                            "failed": "\(scan.failed)",
+                            "updated": "\(scan.updated)",
+                        ]
+                    )
+                }
+            }
             await model.refreshCollection()
         } catch {
             Log.network.error("Library rescan failed: \(error.localizedDescription, privacy: .public)")
@@ -210,7 +232,7 @@ struct LibraryMaintenanceView: View {
         do {
             let result = try await model.client.purgeMissingLibraryFiles(using: station)
             let count = result.removed ?? 0
-            statusMessage = "\(StationMessages.main("settings.toast.purged")) (\(count))"
+            statusMessage = StationMessages.main("settings.toast.purged", params: ["count": "\(count)"])
             await model.refreshCollection()
         } catch {
             Log.network.error("Purge missing failed: \(error.localizedDescription, privacy: .public)")

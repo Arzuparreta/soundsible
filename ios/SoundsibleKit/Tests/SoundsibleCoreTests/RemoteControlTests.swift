@@ -190,4 +190,65 @@ final class RemoteControlTests: XCTestCase {
             XCTAssertNil(store.resumeCandidate(ownDeviceID: "iphone", localHasPlayback: false))
         }
     }
+
+    func testWireTrackPreviewPrefersIdAndPendingCatalogDoesNotFabricateCatalogTrack() {
+        let preview = CarItem.fromWireTrack([
+            "id": .string("dQw4w9WgXcQ"),
+            "source": .string("preview"),
+            "youtube_id": .string("staleSeed99"),
+            "title": .string("Preview Cut"),
+            "artist": .string("Artist"),
+        ])
+        XCTAssertNotNil(preview)
+        XCTAssertEqual(preview?.listeningEvidence?.youtubeID, "dQw4w9WgXcQ")
+        XCTAssertNil(preview?.streamURL)
+        XCTAssertEqual(preview?.isPlayable, true)
+
+        let pending = CarItem.fromWireTrack([
+            "id": .string("pending-1"),
+            "source": .string("preview"),
+            "title": .string("Pending Cut"),
+            "artist": .string("Artist"),
+            "pendingResolve": .object(["catalogItemId": .string("12345678")]),
+        ])
+        XCTAssertNotNil(pending)
+        XCTAssertNil(pending?.streamURL)
+        XCTAssertEqual(pending?.listeningEvidence?.deezerID, "12345678")
+        XCTAssertEqual(pending?.isPlayable, true)
+    }
+
+    func testExportAndImportSessionRoundTripsAutoModeAndDjWorkspace() throws {
+        let track = CarItem(
+            id: "f1",
+            kind: "track",
+            trackID: "f1",
+            title: "Opening Cut",
+            artist: "DJ",
+            streamURL: "/api/v1/media/file:f1",
+            isPlayable: true
+        )
+        var dj = DjSessionState()
+        dj.isActive = true
+        _ = dj.addSource(label: "Warmup", tracks: [track])
+        dj.recordHeard(track)
+
+        let queue = PlayQueue(items: [track], startIndex: 0)
+        let exported = try XCTUnwrap(queue.exportSession(
+            positionSec: 12.5,
+            isPlaying: true,
+            mode: "auto",
+            radioSeed: nil,
+            autoWorkspace: dj.exportWorkspace()
+        ))
+
+        let imported = try XCTUnwrap(PlayQueue.importSession(exported, collection: nil))
+        XCTAssertEqual(imported.mode, "auto")
+        XCTAssertNotNil(imported.autoWorkspace)
+
+        var restored = DjSessionState()
+        restored.restoreWorkspace(imported.autoWorkspace, collection: nil)
+        XCTAssertEqual(restored.sources.count, 1)
+        XCTAssertEqual(restored.sources.first?.label, "Warmup")
+        XCTAssertEqual(restored.sources.first?.tracks.first?.title, "Opening Cut")
+    }
 }

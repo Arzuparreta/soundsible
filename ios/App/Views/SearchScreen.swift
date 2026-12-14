@@ -125,7 +125,7 @@ struct SearchScreen: View {
         if model.capabilities.contains(.discoveryPages) {
             NoticeBanner(
                 tone: .info,
-                message: StationMessages.shell("searchHome.exploreFrom")
+                message: StationMessages.shell("search.placeholder")
             )
             .padding(.horizontal, design.density.gutter)
         } else if let collection = model.collection {

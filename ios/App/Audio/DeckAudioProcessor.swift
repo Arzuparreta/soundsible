@@ -79,105 +79,15 @@ nonisolated final class DeckAudioProcessor: @unchecked Sendable {
         }
     }
 
-    @MainActor
     func makeAudioMix(for track: AVAssetTrack) -> AVAudioMix? {
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
             clientInfo: Unmanaged.passUnretained(context).toOpaque(),
-            init: { _, clientInfo, tapStorageOut in
-                guard let clientInfo else { return }
-                let ctx = Unmanaged<TapContext>.fromOpaque(clientInfo).takeUnretainedValue()
-                tapStorageOut.pointee = Unmanaged.passRetained(ctx).toOpaque()
-            },
-            finalize: { tap in
-                let storage = MTAudioProcessingTapGetStorage(tap)
-                Unmanaged<TapContext>.fromOpaque(storage).release()
-            },
-            prepare: { tap, maxFrames, processingFormat in
-                let ctx = Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
-                let asbd = processingFormat.pointee
-                let isPCM = asbd.mFormatID == kAudioFormatLinearPCM
-                let isFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0 && asbd.mBitsPerChannel == 32
-                ctx.isFloatPCM = isPCM && isFloat
-                ctx.isNonInterleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0
-                ctx.sampleRate = Double(max(8_000, asbd.mSampleRate))
-                ctx.channels = Int(min(2, max(1, asbd.mChannelsPerFrame)))
-                ctx.maxFrames = Int(max(0, maxFrames))
-                let needed = ctx.maxFrames * 2
-                if ctx.interleavedScratch.count < needed {
-                    ctx.interleavedScratch = [Float](repeating: 0, count: needed)
-                }
-                ctx.effects.configure(sampleRate: ctx.sampleRate, channels: ctx.channels)
-                ctx.limiter.configure(sampleRate: ctx.sampleRate)
-            },
-            unprepare: { tap in
-                let ctx = Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
-                ctx.effects.reset()
-                ctx.limiter.reset()
-            },
-            process: { tap, numberFrames, _, bufferListInOut, numberFramesOut, flagsOut in
-                let ctx = Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
-                var sourceFlags: MTAudioProcessingTapFlags = 0
-                var framesRead: CMItemCount = 0
-                let status = MTAudioProcessingTapGetSourceAudio(
-                    tap, numberFrames, bufferListInOut, &sourceFlags, nil, &framesRead
-                )
-                flagsOut.pointee = sourceFlags
-                numberFramesOut.pointee = framesRead
-                guard status == noErr, framesRead > 0, ctx.isFloatPCM else { return }
-
-                let params = ctx.paramLock.withLock { $0 }
-                guard params.requiresProcessing else { return }
-
-                let frames = min(Int(framesRead), ctx.maxFrames)
-                let ch = ctx.channels
-                guard frames > 0, ch > 0 else { return }
-
-                let abl = UnsafeMutableAudioBufferListPointer(bufferListInOut)
-                guard !abl.isEmpty else { return }
-
-                ctx.effects.dryGain = params.dryGain
-                ctx.effects.level = params.loudnessLinearGain
-                ctx.effects.setLowShelf(db: params.lowDb)
-                ctx.effects.setLowpass(frequencyHz: params.filterHz)
-                ctx.effects.setEchoDelay(seconds: params.echoDelaySeconds)
-                ctx.effects.echoWet = params.echoWet
-                ctx.limiter.setMixActive(params.mixActive)
-
-                if !ctx.isNonInterleaved, abl.count >= 1,
-                   let data = abl[0].mData?.assumingMemoryBound(to: Float.self),
-                   Int(abl[0].mDataByteSize) >= frames * ch * MemoryLayout<Float>.size {
-                    ctx.effects.process(interleaved: data, frameCount: frames, channels: ch)
-                    ctx.limiter.process(interleaved: data, frameCount: frames, channels: ch)
-                    return
-                }
-
-                guard ctx.interleavedScratch.count >= frames * ch else { return }
-                let bufferCount = min(ch, abl.count)
-                guard bufferCount > 0 else { return }
-
-                ctx.interleavedScratch.withUnsafeMutableBufferPointer { scratch in
-                    guard let basePtr = scratch.baseAddress else { return }
-                    for c in 0..<bufferCount {
-                        guard let src = abl[c].mData?.assumingMemoryBound(to: Float.self),
-                              Int(abl[c].mDataByteSize) >= frames * MemoryLayout<Float>.size else { return }
-                        for f in 0..<frames {
-                            basePtr[f * bufferCount + c] = src[f]
-                        }
-                    }
-
-                    ctx.effects.process(interleaved: basePtr, frameCount: frames, channels: bufferCount)
-                    ctx.limiter.process(interleaved: basePtr, frameCount: frames, channels: bufferCount)
-
-                    for c in 0..<bufferCount {
-                        guard let dst = abl[c].mData?.assumingMemoryBound(to: Float.self),
-                              Int(abl[c].mDataByteSize) >= frames * MemoryLayout<Float>.size else { continue }
-                        for f in 0..<frames {
-                            dst[f] = basePtr[f * bufferCount + c]
-                        }
-                    }
-                }
-            }
+            init: Self.tapInit,
+            finalize: Self.tapFinalize,
+            prepare: Self.tapPrepare,
+            unprepare: Self.tapUnprepare,
+            process: Self.tapProcess
         )
 
         var tapRef: Unmanaged<MTAudioProcessingTap>?
@@ -197,5 +107,104 @@ nonisolated final class DeckAudioProcessor: @unchecked Sendable {
         let mix = AVMutableAudioMix()
         mix.inputParameters = [inputParams]
         return mix
+    }
+
+    private static let tapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, tapStorageOut in
+        guard let clientInfo else { return }
+        let ctx = Unmanaged<TapContext>.fromOpaque(clientInfo).takeUnretainedValue()
+        tapStorageOut.pointee = Unmanaged.passRetained(ctx).toOpaque()
+    }
+
+    private static let tapFinalize: MTAudioProcessingTapFinalizeCallback = { tap in
+        let storage = MTAudioProcessingTapGetStorage(tap)
+        Unmanaged<TapContext>.fromOpaque(storage).release()
+    }
+
+    private static let tapPrepare: MTAudioProcessingTapPrepareCallback = { tap, maxFrames, processingFormat in
+        let ctx = Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
+        let asbd = processingFormat.pointee
+        let isPCM = asbd.mFormatID == kAudioFormatLinearPCM
+        let isFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0 && asbd.mBitsPerChannel == 32
+        ctx.isFloatPCM = isPCM && isFloat
+        ctx.isNonInterleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0
+        ctx.sampleRate = Double(max(8_000, asbd.mSampleRate))
+        ctx.channels = Int(min(2, max(1, asbd.mChannelsPerFrame)))
+        ctx.maxFrames = Int(max(0, maxFrames))
+        let needed = ctx.maxFrames * 2
+        if ctx.interleavedScratch.count < needed {
+            ctx.interleavedScratch = [Float](repeating: 0, count: needed)
+        }
+        ctx.effects.configure(sampleRate: ctx.sampleRate, channels: ctx.channels)
+        ctx.limiter.configure(sampleRate: ctx.sampleRate)
+    }
+
+    private static let tapUnprepare: MTAudioProcessingTapUnprepareCallback = { tap in
+        let ctx = Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
+        ctx.effects.reset()
+        ctx.limiter.reset()
+    }
+
+    private static let tapProcess: MTAudioProcessingTapProcessCallback = { tap, numberFrames, _, bufferListInOut, numberFramesOut, flagsOut in
+        let ctx = Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
+        var sourceFlags: MTAudioProcessingTapFlags = 0
+        var framesRead: CMItemCount = 0
+        let status = MTAudioProcessingTapGetSourceAudio(
+            tap, numberFrames, bufferListInOut, &sourceFlags, nil, &framesRead
+        )
+        flagsOut.pointee = sourceFlags
+        numberFramesOut.pointee = framesRead
+        guard status == noErr, framesRead > 0, ctx.isFloatPCM else { return }
+
+        let params = ctx.paramLock.withLock { $0 }
+        guard params.requiresProcessing else { return }
+
+        let frames = min(Int(framesRead), ctx.maxFrames)
+        let ch = ctx.channels
+        guard frames > 0, ch > 0 else { return }
+
+        let abl = UnsafeMutableAudioBufferListPointer(bufferListInOut)
+        guard !abl.isEmpty else { return }
+
+        ctx.effects.dryGain = params.dryGain
+        ctx.effects.level = params.loudnessLinearGain
+        ctx.effects.setLowShelf(db: params.lowDb)
+        ctx.effects.setLowpass(frequencyHz: params.filterHz)
+        ctx.effects.setEchoDelay(seconds: params.echoDelaySeconds)
+        ctx.effects.echoWet = params.echoWet
+        ctx.limiter.setMixActive(params.mixActive)
+
+        if !ctx.isNonInterleaved, abl.count >= 1,
+           let data = abl[0].mData?.assumingMemoryBound(to: Float.self),
+           Int(abl[0].mDataByteSize) >= frames * ch * MemoryLayout<Float>.size {
+            ctx.effects.process(interleaved: data, frameCount: frames, channels: ch)
+            ctx.limiter.process(interleaved: data, frameCount: frames, channels: ch)
+            return
+        }
+
+        guard ctx.interleavedScratch.count >= frames * ch else { return }
+        let bufferCount = min(ch, abl.count)
+        guard bufferCount > 0 else { return }
+
+        ctx.interleavedScratch.withUnsafeMutableBufferPointer { scratch in
+            guard let basePtr = scratch.baseAddress else { return }
+            for c in 0..<bufferCount {
+                guard let src = abl[c].mData?.assumingMemoryBound(to: Float.self),
+                      Int(abl[c].mDataByteSize) >= frames * MemoryLayout<Float>.size else { return }
+                for f in 0..<frames {
+                    basePtr[f * bufferCount + c] = src[f]
+                }
+            }
+
+            ctx.effects.process(interleaved: basePtr, frameCount: frames, channels: bufferCount)
+            ctx.limiter.process(interleaved: basePtr, frameCount: frames, channels: bufferCount)
+
+            for c in 0..<bufferCount {
+                guard let dst = abl[c].mData?.assumingMemoryBound(to: Float.self),
+                      Int(abl[c].mDataByteSize) >= frames * MemoryLayout<Float>.size else { continue }
+                for f in 0..<frames {
+                    dst[f] = basePtr[f * bufferCount + c]
+                }
+            }
+        }
     }
 }

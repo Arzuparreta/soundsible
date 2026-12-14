@@ -4,13 +4,13 @@ import SoundsibleContract
 /// Recording evidence furnished by a Page, plan or Sync row. Older cached
 /// rows can still report their known track ID and display credit.
 public struct ListeningEvidence: Codable, Equatable, Sendable {
-    let youtubeID: String?
-    let deezerID: String?
-    let deezerArtistID: String?
-    let isrc: String?
-    let mbid: String?
-    let podcastFeedID: String?
-    let podcastEpisodeID: String?
+    public let youtubeID: String?
+    public let deezerID: String?
+    public let deezerArtistID: String?
+    public let isrc: String?
+    public let mbid: String?
+    public let podcastFeedID: String?
+    public let podcastEpisodeID: String?
 
     public init(
         youtubeID: String? = nil, deezerID: String? = nil, deezerArtistID: String? = nil,

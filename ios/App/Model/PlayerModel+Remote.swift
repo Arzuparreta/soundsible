@@ -182,7 +182,7 @@ extension PlayerModel {
         let sessionPayload = queue.exportSession(
             positionSec: positionSec,
             isPlaying: isPlaying,
-            mode: djSession.isActive ? "auto_mode" : "now_playing",
+            mode: djSession.isActive ? "auto" : "now_playing",
             radioSeed: radioSeed.map(PlayQueue.wireTrack(for:)),
             autoWorkspace: djSession.isActive ? djSession.exportWorkspace() : nil
         )
@@ -261,10 +261,23 @@ extension PlayerModel {
             }
 
         case let .queueAdd(rawTrack, position):
-            guard let item = CarItem.fromWireTrack(rawTrack, collection: collection) else {
+            guard let rawItem = CarItem.fromWireTrack(rawTrack, collection: collection) else {
                 return .rejected(reason: "invalid")
             }
-            request(item, playNext: position == .next)
+            let item = await resolvePlayableItem(rawItem)
+            if djSession.isActive {
+                let nextIdx = djSession.currentIndex + 1
+                let beforeID = position == .next && djSession.route.indices.contains(nextIdx)
+                    ? djSession.route[nextIdx].queueID
+                    : nil
+                do {
+                    try await placeInDjRoute(tracks: [item], beforeQueueID: beforeID)
+                } catch {
+                    return .rejected(reason: "failed")
+                }
+            } else {
+                request(item, playNext: position == .next)
+            }
 
         case let .queueMove(queueID, beforeQueueID):
             guard current != nil,
@@ -365,7 +378,7 @@ extension PlayerModel {
             guard let exported = queue.exportSession(
                 positionSec: positionSec,
                 isPlaying: isPlaying,
-                mode: djSession.isActive ? "auto_mode" : "now_playing",
+                mode: djSession.isActive ? "auto" : "now_playing",
                 radioSeed: radioSeed.map(PlayQueue.wireTrack(for:)),
                 autoWorkspace: djSession.isActive ? djSession.exportWorkspace() : nil
             ) else {
@@ -382,10 +395,28 @@ extension PlayerModel {
             resetAutoplay()
             if imported.mode == "radio", let seed = imported.radioSeed,
                let seedItem = CarItem.fromWireTrack(seed, collection: collection) {
-                radioSeed = seedItem
+                radioSeed = await resolvePlayableItem(seedItem)
             }
-            queue = imported.queue
-            if imported.mode == "auto_mode" {
+            let resolvedEntries = await resolvePlayableItems(imported.queue.entries.map(\.item))
+            let rebuiltOccurrences = zip(imported.queue.entries, resolvedEntries).map { occ, item in
+                QueueOccurrence(
+                    id: occ.id,
+                    item: item,
+                    lane: occ.lane,
+                    generatedBy: occ.generatedBy,
+                    remoteID: occ.queueID,
+                    djRouteKind: occ.djRouteKind,
+                    djOwnerQueueID: occ.djOwnerQueueID
+                )
+            }
+            queue = PlayQueue(
+                occurrences: rebuiltOccurrences,
+                currentIndex: imported.queue.currentIndex,
+                repeatMode: imported.queue.repeatMode,
+                isShuffled: imported.queue.isShuffled,
+                contextTitle: imported.queue.contextTitle
+            )
+            if imported.mode == "auto" {
                 restoreDjSession(from: imported)
             }
             if let client, mediaAccess == nil {

@@ -409,7 +409,7 @@ private struct TimedLyricsView: View {
 
     private func karaokeWordsView(_ words: [RichWordGroup], position: Double, isBackground: Bool) -> some View {
         let font: Font = (isBackground ? Font.title3 : Font.title2).weight(.bold)
-        return WrappingWordRow(horizontalSpacing: 5, verticalSpacing: 4) {
+        return WrappingRowLayout(horizontalSpacing: 5, verticalSpacing: 4) {
             ForEach(Array(words.enumerated()), id: \.offset) { _, word in
                 HStack(spacing: 0) {
                     ForEach(Array(word.segments.enumerated()), id: \.offset) { _, segment in
@@ -431,48 +431,6 @@ private struct TimedLyricsView: View {
     private func center(_ index: Int?, in proxy: ScrollViewProxy, animated: Bool) {
         withAnimation(animated && !design.effectiveReduceMotion ? .easeInOut(duration: 0.25) : nil) {
             proxy.scrollTo(index ?? 0, anchor: .center)
-        }
-    }
-}
-
-private struct WrappingWordRow: Layout {
-    var horizontalSpacing: CGFloat = 5
-    var verticalSpacing: CGFloat = 4
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxWidth = proposal.width ?? .infinity
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var rowHeight: CGFloat = 0
-        var width: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x > 0 && x + size.width > maxWidth {
-                x = 0
-                y += rowHeight + verticalSpacing
-                rowHeight = 0
-            }
-            width = max(width, x + size.width)
-            x += size.width + horizontalSpacing
-            rowHeight = max(rowHeight, size.height)
-        }
-        return CGSize(width: maxWidth.isFinite ? maxWidth : width, height: y + rowHeight)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX
-        var y = bounds.minY
-        var rowHeight: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x > bounds.minX && x + size.width > bounds.maxX {
-                x = bounds.minX
-                y += rowHeight + verticalSpacing
-                rowHeight = 0
-            }
-            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + horizontalSpacing
-            rowHeight = max(rowHeight, size.height)
         }
     }
 }

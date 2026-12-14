@@ -137,7 +137,7 @@ struct DjWorkspaceView: View {
                         } label: {
                             Image(systemName: "trash")
                         }
-                        .accessibilityLabel("\(StationMessages.main("autoMode.source.remove")) \(source.label)")
+                        .accessibilityLabel(StationMessages.main("autoMode.source.remove", params: ["title": source.label]))
                     }
                 }
             }

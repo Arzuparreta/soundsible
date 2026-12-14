@@ -381,25 +381,19 @@ final class AppModel {
 
     func playSharedTrack(_ capsule: TrackShareCapsule) async throws {
         if let tracks = collection?.items(for: "all-tracks").items,
-           let idx = tracks.firstIndex(where: { $0.listeningEvidence?.youtubeID == capsule.yt }) {
+           let idx = tracks.firstIndex(where: {
+               $0.collectionKeys?.contains("yt:\(capsule.yt)") == true
+                   || $0.listeningEvidence?.youtubeID == capsule.yt
+           }) {
             try await player.playCollection(tracks, startingAt: idx, title: capsule.title)
             return
         }
-        let item = CarItem(
-            id: "catalog_track:\(capsule.yt)",
-            kind: "track",
-            title: capsule.title,
-            subtitle: capsule.artist,
-            artist: capsule.artist,
-            album: capsule.album ?? "",
-            durationSec: capsule.duration.map { Int($0.rounded()) },
-            artworkURL: MediaAccess.prefix + "catalog_track:\(capsule.yt)/artwork",
-            streamURL: MediaAccess.prefix + "catalog_track:\(capsule.yt)",
-            listeningEvidence: ListeningEvidence(youtubeID: capsule.yt),
-            trackShareCapsule: capsule,
-            isPlayable: true
-        )
-        try await player.playCollection([item], startingAt: 0, title: capsule.title)
+        let page = try await client.searchPage(capsule.yt, mode: .youtubeVideo)
+        let resolved = page.sections.flatMap(\.items).compactMap(\.playbackItem)
+        guard !resolved.isEmpty else {
+            throw SoundsibleError.transport("Could not resolve shared track.")
+        }
+        try await player.playCollection(resolved, startingAt: 0, title: capsule.title)
     }
 
     func unpair() async {

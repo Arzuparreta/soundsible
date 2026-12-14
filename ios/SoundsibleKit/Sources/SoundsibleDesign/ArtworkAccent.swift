@@ -20,11 +20,11 @@ public struct SRGBColor: Equatable, Hashable, Sendable {
 
     public var hex: String { String(format: "#%02x%02x%02x", red, green, blue) }
 
-    func withOpacity(_ alpha: Double) -> Self {
+    public func withOpacity(_ alpha: Double) -> Self {
         Self(red, green, blue, opacity: opacity * alpha)
     }
 
-    func blend(toward end: Self, by amount: Double) -> Self {
+    public func blend(toward end: Self, by amount: Double) -> Self {
         func mix(_ start: Int, _ finish: Int) -> Int {
             Int((Double(start) + Double(finish - start) * amount).rounded())
         }

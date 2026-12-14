@@ -5,7 +5,6 @@ import SwiftUI
 
 struct DiscoverScreen: View {
     @Environment(AppModel.self) private var model
-    @Environment(PlayerModel.self) private var player
 
     @State private var discovery = DiscoveryPageState()
     @State private var interactions = PageInteractionController()

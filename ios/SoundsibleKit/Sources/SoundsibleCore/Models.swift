@@ -19,8 +19,8 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
     public let collectionKeys: [String]?
     public let loudnessLufs: Double?
     public let loudnessPeakDbtp: Double?
-    let trackShareCapsule: TrackShareCapsule?
-    let listeningEvidence: ListeningEvidence?
+    public let trackShareCapsule: TrackShareCapsule?
+    public let listeningEvidence: ListeningEvidence?
     public let podcastProgressKeys: [[String]]?
     public let isBrowsable: Bool
     public let isPlayable: Bool

@@ -73,7 +73,7 @@ final class StationSocket {
         }
         socket.on(clientEvent: .error) { payload, _ in
             MainActor.assumeIsolated {
-                Log.socket.error("Socket error: \(String(describing: payload.first), privacy: .public)")
+                Log.socket.error("Socket error: \(String(describing: payload.first), privacy: .private)")
             }
         }
         socket.on("device_command") { [weak self] payload, ack in
@@ -216,6 +216,10 @@ final class StationSocket {
                 return
             }
             let result = await self.onCommand(command, instanceID)
+            guard !self.isDisconnected, !Task.isCancelled else {
+                ackBox.ack.with(["status": "rejected", "reason": "invalid_state"])
+                return
+            }
             ackBox.ack.with(result.payload())
         }
     }
