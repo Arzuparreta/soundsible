@@ -114,15 +114,20 @@ public extension Page {
         return merged
     }
 
-    /// Slices shelf cards for overview surfaces while keeping hero sections intact.
-    func preview(railLimit: Int = 10, rowLimit: Int = 5) -> Page {
+    /// Slices shelf cards for overview surfaces while keeping hero and explicitly expanded sections intact.
+    func preview(railLimit: Int = 10, rowLimit: Int = 5, expandedSectionIDs: Set<String> = []) -> Page {
         var copy = self
         for idx in copy.sections.indices {
+            if expandedSectionIDs.contains(copy.sections[idx].id) { continue }
             switch copy.sections[idx].layout {
             case .rail, .grid, .gridRound:
-                copy.sections[idx].cards = Array(copy.sections[idx].cards.prefix(max(0, railLimit)))
+                if railLimit < copy.sections[idx].cards.count {
+                    copy.sections[idx].cards = Array(copy.sections[idx].cards.prefix(max(0, railLimit)))
+                }
             case .rows, .unknown:
-                copy.sections[idx].cards = Array(copy.sections[idx].cards.prefix(max(0, rowLimit)))
+                if rowLimit < copy.sections[idx].cards.count {
+                    copy.sections[idx].cards = Array(copy.sections[idx].cards.prefix(max(0, rowLimit)))
+                }
             case .hero:
                 break
             }
@@ -132,7 +137,23 @@ public extension Page {
 
     /// Identifiers of sections that hold more items than the overview preview threshold.
     func expandableSectionIDs(limit: Int = 5) -> Set<String> {
-        Set(sections.filter { $0.cards.count > limit }.map(\.id))
+        expandableSectionIDs(shelfLimit: limit, rowLimit: limit)
+    }
+
+    /// Identifiers of collapsible sections that exceed their layout-specific thresholds, excluding heroes.
+    func expandableSectionIDs(shelfLimit: Int, rowLimit: Int) -> Set<String> {
+        Set(
+            sections.filter { section in
+                switch section.layout {
+                case .rail, .grid, .gridRound:
+                    return section.cards.count > shelfLimit
+                case .rows, .unknown:
+                    return section.cards.count > rowLimit
+                case .hero:
+                    return false
+                }
+            }.map(\.id)
+        )
     }
 
     /// Returns a copy filtered to a single section when `sectionID` is provided.

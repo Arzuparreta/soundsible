@@ -62,12 +62,16 @@ struct EntityPageScreen: View {
                 } else {
                     let isCatalogArtist = page.kind == .catalogArtist
                     PageRenderer(
-                        page: page,
+                        page: isCatalogArtist
+                            ? page.preview(railLimit: .max, rowLimit: 5, expandedSectionIDs: expandedSections)
+                            : page,
                         interactions: interactions,
                         isSectionExpanded: { section in
                             isCatalogArtist ? expandedSections.contains(section.id) : section.layout != .rail
                         },
-                        expandableSections: isCatalogArtist ? page.expandableSectionIDs(limit: 4) : [],
+                        expandableSections: isCatalogArtist
+                            ? page.expandableSectionIDs(shelfLimit: 4, rowLimit: 5)
+                            : [],
                         onExpandSection: { section, _ in
                             if expandedSections.contains(section.id) {
                                 expandedSections.remove(section.id)

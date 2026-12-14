@@ -95,4 +95,36 @@ struct PageShelfPolicyTests {
         #expect(page.expanded(sectionID: "empty_shelf") == nil)
         #expect(page.expanded(sectionID: "missing") == nil)
     }
+
+    @Test func previewHonorsExpandedSectionsAndFullShelves() throws {
+        let page = try samplePage()
+
+        let collapsed = page.preview(railLimit: .max, rowLimit: 5, expandedSectionIDs: [])
+        #expect(collapsed.sections[0].cards.count == 2)
+        #expect(collapsed.sections[1].cards.count == 12)
+        #expect(collapsed.sections[2].cards.count == 7)
+        #expect(collapsed.sections[3].cards.count == 5)
+
+        let expandedRows = page.preview(railLimit: .max, rowLimit: 5, expandedSectionIDs: ["tracks"])
+        #expect(expandedRows.sections[3].cards.count == 8)
+    }
+
+    @Test func expandableSectionIDsUseLayoutThresholdsAndExcludeHero() throws {
+        let artistPage = try JSONDecoder().decode(Page.self, from: Data("""
+        {
+            "kind": "catalog_artist",
+            "partial": false,
+            "generated_at": 1,
+            "sections": [
+                {"id": "latest", "layout": "hero", "cards": \(cardsJSON(prefix: "catalog_album:l", count: 6))},
+                {"id": "top_tracks", "layout": "rows", "cards": \(cardsJSON(prefix: "catalog_track:p", count: 5))},
+                {"id": "more_tracks", "layout": "rows", "cards": \(cardsJSON(prefix: "catalog_track:m", count: 6))},
+                {"id": "albums", "layout": "grid", "cards": \(cardsJSON(prefix: "catalog_album:al", count: 5))},
+                {"id": "related", "layout": "grid_round", "cards": \(cardsJSON(prefix: "catalog_artist:rel", count: 4))}
+            ]
+        }
+        """.utf8))
+
+        #expect(artistPage.expandableSectionIDs(shelfLimit: 4, rowLimit: 5) == ["albums", "more_tracks"])
+    }
 }
