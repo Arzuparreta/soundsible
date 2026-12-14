@@ -19,24 +19,25 @@ struct MediaArtwork: View {
 
     var body: some View {
         let syncImage = path.flatMap { app.artworkService?.cachedImage(for: $0, tier: tier) }
-        Group {
-            if let image = (loaded?.path == path ? loaded?.image : nil) ?? syncImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                CoverGradient(seed: seed ?? path ?? "soundsible")
-                    .overlay {
-                        Image(systemName: "music.note")
-                            .foregroundStyle(.white.opacity(0.65))
-                    }
+        Color.clear
+            .overlay {
+                if let image = (loaded?.path == path ? loaded?.image : nil) ?? syncImage {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    CoverGradient(seed: seed ?? path ?? "soundsible")
+                        .overlay {
+                            Image(systemName: "music.note")
+                                .foregroundStyle(.white.opacity(0.65))
+                        }
+                }
             }
-        }
-        .clipped()
-        .accessibilityHidden(true)
-        .onScrollVisibilityChange(threshold: 0.1) { visible in
-            if loadsOnVisibility && visible { hasBeenVisible = true }
-        }
+            .clipped()
+            .accessibilityHidden(true)
+            .onScrollVisibilityChange(threshold: 0.1) { visible in
+                if loadsOnVisibility && visible { hasBeenVisible = true }
+            }
         .task(id: requestPath) { [requestPath] in
             guard let path = requestPath,
                   let service = app.artworkService else { return }

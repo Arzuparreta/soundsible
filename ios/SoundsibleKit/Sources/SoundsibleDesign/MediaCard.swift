@@ -34,8 +34,11 @@ public struct MediaCard<Artwork: View>: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: design.density.spaceXs) {
-            artwork
+            Color.clear
                 .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    artwork
+                }
                 .clipShape(.rect(cornerRadius: round ? DesignTokens.radiusFull : DesignTokens.radiusSm))
                 .overlay {
                     if isPlaying {

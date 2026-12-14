@@ -88,8 +88,11 @@ public struct EntityHero<Artwork: View, Actions: View, Accessory: View>: View {
     }
 
     private var artworkView: some View {
-        artwork
+        Color.clear
             .frame(width: artworkFrameSize, height: artworkFrameSize)
+            .overlay {
+                artwork
+            }
             .clipShape(.rect(cornerRadius: artworkCornerRadius))
     }
 
