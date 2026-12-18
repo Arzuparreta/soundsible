@@ -223,14 +223,49 @@ conflicts. A wave starts when the previous one is merged and green.
 
 | Wave | Workers (slice → owned paths) | Model |
 | --- | --- | --- |
-| 1 | **Snapshots** R0a → `.github/workflows/ios-snapshots.yml`, `ios/project.yml` (test target only), `ios/Snapshots/` · **Contract** R0b+R1+R2 → `SoundsibleKit/Sources/SoundsibleCore/` (client, DJ), `SoundsibleKit/Tests/`, minimal call-site changes in `App/Model/PlayerModel+Dj.swift` · **Design foundation** R3+R4+R5 → `SoundsibleKit/Sources/SoundsibleDesign/`, `SoundsibleKit/Tests/SoundsibleDesignTests/`, `scripts/ios_icons.*`, `App/Resources/` (fonts, icons, accent) | Opus for Contract and Design, Sonnet for Snapshots |
-| 2 | **Architecture** R6 → all of `ios/App/` (moves into `Services/`, `Features/`, `App/`; splits `AppModel` and `PlayerModel`; typed routes; `PlayableItem`). One worker: it reshapes every file, so it cannot share the tree. Behaviour and visuals unchanged. | Opus |
-| 3 | **Shell** R7 → `App/App/`, `Features/Pairing/` · **Player** R8+R9 → `Features/Player/`, `Features/Queue/`, `Features/Lyrics/`, `Features/DJ/`, `SoundsibleDesign/Player/` · **Browse** R10a → `Features/Home/`, `Features/Search/`, `Features/Podcasts/` · **Collection** R10b → `Features/Library/`, `Features/Collection/`, `Features/Entity/` · **Settings** R10c → `Features/Settings/`, `Features/Devices/` | Opus for Player, Sonnet for the rest |
+| 1 | **Snapshots** R0a → `.github/workflows/ios-snapshots.yml`, `ios/project.yml` (test target only), `ios/Snapshots/` · **Contract** R0b+R1+R2 → `SoundsibleKit/Sources/SoundsibleCore/` (client, DJ), `SoundsibleKit/Tests/`, minimal call-site changes in `App/Model/PlayerModel+Dj.swift` · **Design foundation** R3+R4+R5 → `SoundsibleKit/Sources/SoundsibleDesign/`, `SoundsibleKit/Tests/SoundsibleDesignTests/`, `scripts/ios_icons.*`, `App/Resources/` (fonts, icons, accent) | Sonnet for all three |
+| 2 | **Architecture** R6 → all of `ios/App/` (moves into `Services/`, `Features/`, `App/`; splits `AppModel` and `PlayerModel`; typed routes; `PlayableItem`). One worker: it reshapes every file, so it cannot share the tree. Behaviour and visuals unchanged. | Opus (the only Opus worker in the plan) |
+| 3 | **Shell** R7 → `App/App/`, `Features/Pairing/` · **Player** R8+R9 → `Features/Player/`, `Features/Queue/`, `Features/Lyrics/`, `Features/DJ/`, `SoundsibleDesign/Player/` · **Browse** R10a → `Features/Home/`, `Features/Search/`, `Features/Podcasts/` · **Collection** R10b → `Features/Library/`, `Features/Collection/`, `Features/Entity/` · **Settings** R10c → `Features/Settings/`, `Features/Devices/` | Sonnet for all five |
 | 4 | Lead: R11 efficiency fixes found in waves 2–3, R12 iPhone walkthrough, docs, PR | — |
 
 A worker that needs a primitive another worker owns writes it locally in its
 own feature folder, reports it, and the lead moves it into
 `SoundsibleDesign` when merging.
+
+### Cost rules
+
+These rules come from the first lead session (2026-12-18), which spent
+tokens and produced nothing: it launched wave 1 with two Opus workers, the
+owner objected to the cost, the lead stopped the workers before the owner
+had answered, then resumed them, and the owner paused the rework and had
+wave 1 reverted. Every
+worker had already read its context from scratch, so each stop and resume
+paid for it again.
+
+- **Model.** Workers run Sonnet. Opus is used for one worker only:
+  Architecture (R6). A slice moves to Opus only after it has failed twice on
+  Sonnet, and the lead records why in the iteration log.
+- **Effort.** Workers run at `medium` effort (pass `effort: "medium"` when
+  spawning). No worker runs at `high` or above.
+- **Launch.** Before a wave starts, the lead posts one line to the owner
+  with the workers, their models and their effort, then launches without
+  waiting. The owner sees the cost before it is spent, and nothing pauses.
+- **Never stop a running worker over cost.** A running worker has already
+  paid for its context; stopping it throws that away and resuming it pays
+  again. Let it finish, and apply a cheaper model or effort to the next
+  spawn. Stop a worker only when it is doing the wrong thing.
+- **Owner questions come first.** When the owner questions a decision
+  mid-run, answer it and wait for the owner's reply before changing what is
+  running. Do not act on a guess about what the owner wants.
+- **Fewer cold starts.** The brief carries the few facts a worker needs
+  (header format, file paths, token names), so the worker does not open this
+  handoff or `DESIGN_SYSTEM.md` to find them. Two small workers that each
+  read the same large document cost more than one that reads it once.
+- **Worktrees from the rework branch.** The `Agent` tool's
+  `isolation: "worktree"` branches from `main`, not from `feat/ios-rework`
+  (it happened in the first session). The lead creates each worktree
+  itself, `git worktree add -b ios-rework/<slice> <path> origin/feat/ios-rework`,
+  and gives the worker its path, instead of using that option.
 
 ### Briefs and reports
 
@@ -271,7 +306,8 @@ secret card.
 ### Starting a session
 
 The lead's first actions: `git fetch origin`, check out `feat/ios-rework`,
-read this file's status table, decisions and operating model (not the
+read this file's status table, decisions, operating model and
+[cost rules](#cost-rules) (not the
 findings in full), run `scripts/ios_device.sh doctor`, then start the next
 open wave.
 
@@ -295,6 +331,7 @@ open wave.
 | 2026-12-18 | Rework on `feat/ios-rework` from `main` at `369174d1`; pushed continuously; one PR at the end. |
 | 2026-12-18 | Operating model: one lead agent delegates to parallel workers in worktrees by wave; the owner keeps the iPhone connected during sessions and reviews everything at the end. |
 | 2026-12-18 | Until the owner's final review, Q1–Q8 proceed on their recommendations. |
+| 2026-12-18 | Rework paused by the owner after the first lead session; the plan stays as written. Workers run Sonnet at medium effort, with Opus only for Architecture (R6); see [cost rules](#cost-rules). |
 
 ## Iteration log
 
@@ -302,3 +339,4 @@ open wave.
 | --- | --- |
 | 2026-12-18 | Study of `369174d1`: findings F1–F27, target layering, surface list and plan R0–R12. Baseline Kit tests pass in Docker. |
 | 2026-12-18 | Operating model, waves, briefs, checks and session start recorded. Dedicated smoke token minted; F1 reproduced on the local engine and on the iPhone; F28 found. Device loop verified end to end. |
+| 2026-12-18 | First lead session: wave 1 launched with two Opus workers and one Sonnet worker, stopped, resumed, then reverted on the owner's request; nothing was merged and every R-item is still open. The `ios-rework/*` branches, worktrees and CI runs were removed. Cost rules recorded. |
