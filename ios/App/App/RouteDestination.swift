@@ -20,6 +20,8 @@ struct RouteDestination: View {
             DjWorkspaceView()
         case .settings:
             SettingsView()
+        case let .destination(tab):
+            TabDestinationView(tab: tab)
         }
     }
 }

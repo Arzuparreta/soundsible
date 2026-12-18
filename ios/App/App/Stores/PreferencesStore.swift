@@ -121,6 +121,8 @@ final class PreferencesStore {
         didSet { defaults.set(crossfadeSeconds, forKey: Keys.crossfadeSeconds) }
     }
 
+    /// The tab bar's destinations, in order. Invalid or older choices resolve
+    /// to the defaults through `TabBarPolicy`.
     var primaryTabs: [AppTabID] {
         didSet {
             if let data = try? JSONEncoder().encode(primaryTabs) {
@@ -189,13 +191,9 @@ final class PreferencesStore {
             .flatMap(AlbumBrowsePolicy.Sort.init(rawValue:)) ?? AlbumBrowsePolicy.defaultSort
         self.libraryAlbumFilter = defaults.string(forKey: Keys.libraryAlbumFilter) ?? ""
 
-        if let data = defaults.data(forKey: Keys.primaryTabs),
-           let decoded = try? JSONDecoder().decode([AppTabID].self, from: data),
-           !decoded.isEmpty {
-            self.primaryTabs = decoded
-        } else {
-            self.primaryTabs = AppTabID.defaultPrimaryTabs
-        }
+        let stored = defaults.data(forKey: Keys.primaryTabs)
+            .flatMap { try? JSONDecoder().decode([String].self, from: $0) }
+        self.primaryTabs = TabBarPolicy.resolve(stored: stored)
     }
 
     func resetAppearanceDefaults() {
@@ -207,5 +205,9 @@ final class PreferencesStore {
         highContrast = false
         reduceMotion = false
         largerTapTargets = false
+    }
+
+    func resetTabBar() {
+        primaryTabs = TabBarPolicy.defaults
     }
 }

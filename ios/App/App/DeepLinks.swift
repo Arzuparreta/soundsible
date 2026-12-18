@@ -55,7 +55,8 @@ enum DeepLinkRouter {
         case "home":
             return .tab(.home)
         case "discover":
-            return .tab(.discover)
+            // Discover is Search's idle state.
+            return .tab(.search)
         case "library":
             return .tab(.library)
         case "podcasts":
@@ -68,6 +69,8 @@ enum DeepLinkRouter {
             return .tab(.search)
         case "settings":
             return .tab(.settings)
+        case "favourites", "playlists", "songs", "albums", "artists", "bookmarks", "live":
+            return AppTabID(rawValue: head).map(DeepLinkTarget.tab)
         default:
             return nil
         }

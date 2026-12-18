@@ -4,23 +4,15 @@ import SoundsibleDesign
 import SwiftUI
 
 struct RootView: View {
-    private enum CompactTabSlot: Hashable {
-        case tab(AppTabID)
-        case more
-    }
-
     @Environment(AppModel.self) private var model
     @Environment(PlaybackController.self) private var player
     @Environment(PreferencesStore.self) private var preferences
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var selectedTab: AppTabID = .home
-    @State private var compactSlot: CompactTabSlot = .tab(.home)
-    @State private var morePath = NavigationPath()
     @State private var hasPickedInitialTab = false
     @State private var showNowPlaying = false
     @State private var showConnect = false
-    @State private var sidebarSelection: AppTabID? = .home
     @State private var deepLinkSheetDestination: Route?
 
     var body: some View {
@@ -62,6 +54,8 @@ struct RootView: View {
                     }
             }
         }
+        .soundsibleTheme()
+        .modifier(ThemeChromeSync())
         .environment(\.themeColorMode, preferences.themeMode)
         .environment(\.customThemeSeeds, preferences.customSeeds)
         .environment(\.customThemeScheme, preferences.customScheme)
@@ -76,40 +70,20 @@ struct RootView: View {
     private func pairedShell(connection: ServerConnection) -> some View {
         Group {
             if horizontalSizeClass == .regular {
-                splitLayout(connection: connection)
+                splitLayout
             } else {
-                compactTabs(connection: connection)
+                compactTabs
             }
         }
         .onAppear {
             if !hasPickedInitialTab {
                 hasPickedInitialTab = true
-                let available = model.session.availableTabs
-                if let first = preferences.primaryTabs.first(where: { available.contains($0) }) {
-                    selectedTab = first
-                    sidebarSelection = first
-                } else {
-                    selectedTab = available.first ?? .library
-                    sidebarSelection = selectedTab
-                }
+                selectedTab = barTabs.first ?? .library
             }
-            selectCompactTab(selectedTab)
+            keepSelectionInBar()
         }
-        .onChange(of: selectedTab) { _, tab in
-            selectCompactTab(tab)
-        }
-        .onChange(of: compactSlot) { _, slot in
-            if case let .tab(tab) = slot, selectedTab != tab {
-                selectedTab = tab
-            }
-        }
-        .onChange(of: orderedCompactTabs) { _, tabs in
-            let hasMore = tabs.count > 5
-            let primary = hasMore ? Array(tabs.prefix(4)) : tabs
-            if case let .tab(current) = compactSlot, !primary.contains(current) {
-                selectCompactTab(current)
-            }
-        }
+        .onChange(of: barTabs) { _, _ in keepSelectionInBar() }
+        .onChange(of: horizontalSizeClass) { _, _ in keepSelectionInBar() }
         .background {
             keyboardShortcutButtons
         }
@@ -118,20 +92,47 @@ struct RootView: View {
         }
     }
 
+    /// The tab bar's destinations as the station allows them.
+    private var barTabs: [AppTabID] {
+        TabBarPolicy.bar(preferred: preferences.primaryTabs, available: model.session.availableTabs)
+    }
+
+    /// The sidebar lists the bar first, then everything else the station offers.
+    private var sidebarTabs: [AppTabID] {
+        let bar = barTabs
+        return bar + model.session.availableTabs.filter { !bar.contains($0) }
+    }
+
+    /// The compact layout can only show what is in the bar.
+    private func keepSelectionInBar() {
+        guard horizontalSizeClass != .regular else { return }
+        let bar = barTabs
+        if !bar.contains(selectedTab), let first = bar.first {
+            selectedTab = first
+        }
+    }
+
+    /// Opens a destination: selects it when this layout can show it, and
+    /// presents it over the current tab otherwise.
+    private func open(_ tab: AppTabID) {
+        guard model.session.availableTabs.contains(tab) else { return }
+        if horizontalSizeClass == .regular || barTabs.contains(tab) {
+            selectedTab = tab
+        } else {
+            deepLinkSheetDestination = .destination(tab)
+        }
+    }
+
     private func consumePendingDeepLink() async {
         guard case .paired = model.session.phase, let target = model.deepLinks.pendingDeepLink else { return }
         switch target {
         case let .tab(tab):
             model.deepLinks.pendingDeepLink = nil
-            if model.session.availableTabs.contains(tab) {
-                selectedTab = tab
-                sidebarSelection = tab
-            }
+            open(tab)
         case .dj:
             model.deepLinks.pendingDeepLink = nil
-            if model.session.availableTabs.contains(.dj) {
-                selectedTab = .dj
-                sidebarSelection = .dj
+            if model.session.canUseDj {
+                deepLinkSheetDestination = .djWorkspace
             }
         case let .entity(ref, title):
             model.deepLinks.pendingDeepLink = nil
@@ -164,55 +165,20 @@ struct RootView: View {
         }
     }
 
-    private var orderedCompactTabs: [AppTabID] {
-        let available = model.session.availableTabs
-        let enabled = Set(available)
-        var ordered = preferences.primaryTabs.filter { enabled.contains($0) }
-        for tab in available where !ordered.contains(tab) {
-            ordered.append(tab)
-        }
-        return ordered
-    }
-
-    private func selectCompactTab(_ tab: AppTabID) {
-        let tabs = orderedCompactTabs
-        if tabs.count <= 5 || tabs.prefix(4).contains(tab) {
-            compactSlot = .tab(tab)
-        } else {
-            compactSlot = .more
-            morePath = NavigationPath([tab])
-        }
-    }
-
     @ViewBuilder
-    private func compactTabs(connection: ServerConnection) -> some View {
-        let tabs = orderedCompactTabs
-        let hasMore = tabs.count > 5
-        let primarySlots = hasMore ? Array(tabs.prefix(4)) : tabs
-        let overflowTabs = hasMore ? Array(tabs.dropFirst(4)) : []
-
-        let content = TabView(selection: $compactSlot) {
-            ForEach(primarySlots) { tab in
-                Tab(tab.title, systemImage: tab.systemImage, value: CompactTabSlot.tab(tab)) {
+    private var compactTabs: some View {
+        let content = TabView(selection: $selectedTab) {
+            ForEach(barTabs) { tab in
+                Tab(value: tab) {
                     NavigationStack {
-                        tabRootView(tab, connection: connection)
+                        TabDestinationView(tab: tab)
                             .withAppNavigationDestinations()
                     }
-                }
-            }
-            if hasMore {
-                Tab(StationMessages.native("nav.more"), systemImage: "ellipsis", value: CompactTabSlot.more) {
-                    NavigationStack(path: $morePath) {
-                        List(overflowTabs) { tab in
-                            NavigationLink(value: tab) {
-                                Label(tab.title, systemImage: tab.systemImage)
-                            }
-                        }
-                        .navigationTitle(StationMessages.native("nav.more"))
-                        .navigationDestination(for: AppTabID.self) { tab in
-                            tabRootView(tab, connection: connection)
-                        }
-                        .withAppNavigationDestinations()
+                } label: {
+                    Label {
+                        Text(tab.title)
+                    } icon: {
+                        TabGlyphView(glyph: tab.glyph)
                     }
                 }
             }
@@ -231,19 +197,30 @@ struct RootView: View {
         }
     }
 
-    private func splitLayout(connection: ServerConnection) -> some View {
+    private var splitLayout: some View {
         NavigationSplitView {
-            List(model.session.availableTabs, id: \.self, selection: $sidebarSelection) { tab in
-                Label(tab.title, systemImage: tab.systemImage)
-                    .tag(tab)
+            List(
+                sidebarTabs,
+                id: \.self,
+                selection: Binding<AppTabID?>(
+                    get: { selectedTab },
+                    set: { if let tab = $0 { selectedTab = tab } }
+                )
+            ) { tab in
+                Label {
+                    Text(tab.title)
+                } icon: {
+                    TabGlyphView(glyph: tab.glyph)
+                }
+                .tag(tab)
             }
             .navigationTitle("Soundsible")
         } detail: {
-            let active = sidebarSelection ?? .home
             NavigationStack {
-                tabRootView(active, connection: connection)
+                TabDestinationView(tab: selectedTab)
                     .withAppNavigationDestinations()
             }
+            .id(selectedTab)
         }
         .safeAreaInset(edge: .bottom) {
             if player.hasActiveMiniPlayer {
@@ -251,30 +228,6 @@ struct RootView: View {
                     .background(.regularMaterial)
                     .overlay(alignment: .top) { Divider() }
             }
-        }
-    }
-
-    @ViewBuilder
-    private func tabRootView(_ tab: AppTabID, connection: ServerConnection) -> some View {
-        switch tab {
-        case .home:
-            HomeScreen(model: HomeModel(app: model))
-        case .discover:
-            DiscoverScreen()
-        case .library:
-            LibraryScreen(model: LibraryModel(section: nil, title: connection.label, app: model))
-        case .podcasts:
-            PodcastsTabScreen()
-                .id(model.session.podcastDirectoryScope)
-        case .dj:
-            DjWorkspaceView()
-        case .downloads:
-            DownloadsSettingsView()
-                .id(model.session.pairingGeneration)
-        case .search:
-            SearchScreen(model: SearchModel(app: model))
-        case .settings:
-            SettingsView()
         }
     }
 
@@ -300,8 +253,7 @@ struct RootView: View {
             Button("") { player.previous() }
                 .keyboardShortcut(.leftArrow, modifiers: .command)
             Button("") {
-                selectedTab = .search
-                sidebarSelection = .search
+                open(.search)
             }
             .keyboardShortcut("f", modifiers: .command)
         }
