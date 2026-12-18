@@ -1,0 +1,5 @@
+[
+  {"ref": "device:3f1c", "name": "Ana's iPhone", "device_type": "ios", "last_used_at": "2026-12-18 21:04:11", "is_current": true},
+  {"ref": "device:9a72", "name": "Living room tablet", "device_type": "android", "last_used_at": "2026-12-15 08:30:02", "is_current": false},
+  {"ref": "device:c04e", "name": "Kitchen display", "device_type": "web", "last_used_at": null, "is_current": false}
+]

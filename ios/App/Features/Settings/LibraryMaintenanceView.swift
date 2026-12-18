@@ -4,32 +4,34 @@ import SoundsibleDesign
 import SwiftUI
 
 struct LibraryMaintenanceView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(StationSettingsStore.self) private var stationSettings
+    @Environment(AppModel.self) private var app
 
-    @State private var loading = false
-    @State private var runner = SettingsActionRunner()
+    @State private var screen = LibraryMaintenanceModel()
     @State private var confirmPurge = false
     @State private var confirmRepair = false
 
+    private var stationSettings: StationSettingsStore { app.stationSettings }
+
     var body: some View {
-        Form {
+        List {
             scanSection
             loudnessSection
             repairSection
-            SettingsNoticeSection(notice: runner.notice)
+            SettingsNoticeSection(notice: screen.runner.notice)
         }
-        .navigationTitle(StationMessages.shell("settings.libraryCard"))
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await refresh() }
-        .refreshable { await refresh() }
+        .settingsScreen(StationMessages.shell("settings.libraryCard"))
+        .task {
+            screen.bind(app)
+            await screen.refresh()
+        }
+        .refreshable { await screen.refresh() }
         .confirmationDialog(
             StationMessages.main("settings.purgeTitle"),
             isPresented: $confirmPurge,
             titleVisibility: .visible
         ) {
             Button(StationMessages.main("settings.purgeConfirm"), role: .destructive) {
-                Task { await purgeMissing() }
+                Task { await screen.purgeMissing() }
             }
             Button(StationMessages.shell("common.cancel"), role: .cancel) {}
         } message: {
@@ -41,7 +43,7 @@ struct LibraryMaintenanceView: View {
             titleVisibility: .visible
         ) {
             Button(StationMessages.main("settings.repairConfirm"), role: .destructive) {
-                Task { await repairLibrary(dryRun: false) }
+                Task { await screen.repairLibrary(dryRun: false) }
             }
             Button(StationMessages.shell("common.cancel"), role: .cancel) {}
         } message: {
@@ -49,18 +51,17 @@ struct LibraryMaintenanceView: View {
         }
     }
 
-    @ViewBuilder
     private var scanSection: some View {
-        Section {
+        SettingsSection(StationMessages.shell("settings.group.sync"), footer: StationMessages.shell("settings.note.sync")) {
             if let scan = stationSettings.libraryScanStatus {
-                let isScanning = ["queued", "scanning", "running"].contains(scan.state)
-                HStack {
-                    Text(StationMessages.shell("settings.rescan"))
-                    Spacer()
-                    StatusTag(scan.state, tone: isScanning ? .accent : .neutral)
-                }
+                let isScanning = LibraryMaintenanceModel.isScanning(scan.state)
+                SettingsTagRow(
+                    title: StationMessages.shell("settings.rescan"),
+                    tag: scan.state,
+                    tone: isScanning ? .accent : .neutral
+                )
                 if scan.discovered > 0 {
-                    LabeledContent(
+                    SettingsValueRow(
                         StationMessages.shell("common.loading"),
                         value: StationMessages.native(
                             "maintenance.scanProgress",
@@ -69,167 +70,73 @@ struct LibraryMaintenanceView: View {
                     )
                     if isScanning {
                         ProgressView(value: Double(scan.processed), total: Double(max(scan.discovered, 1)))
+                            .settingsRowChrome()
                     }
                 }
                 if let error = scan.error, !error.isEmpty {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(.red)
+                    Text(error).themedFont(.caption, ink: .danger).settingsRowChrome()
                 }
-            } else if loading {
-                ProgressView(StationMessages.shell("common.loading"))
+            } else if screen.loading {
+                SettingsLoadingRow()
             }
 
-            Button(StationMessages.shell("settings.rescan")) {
-                Task { await rescan() }
+            SettingsActionRow(StationMessages.shell("settings.rescan")) {
+                Task { await screen.rescan() }
             }
-            .disabled(runner.isWorking)
+            .disabled(screen.runner.isWorking)
 
-            Button(StationMessages.native("settings.reloadStation")) {
-                Task { await reloadStation() }
+            SettingsActionRow(StationMessages.native("settings.reloadStation")) {
+                Task { await screen.reloadStation() }
             }
-            .disabled(runner.isWorking)
-        } header: {
-            Text(StationMessages.shell("settings.group.sync"))
-        } footer: {
-            Text(StationMessages.shell("settings.note.sync"))
+            .disabled(screen.runner.isWorking)
         }
     }
 
-    @ViewBuilder
     private var loudnessSection: some View {
-        Section {
+        SettingsSection(StationMessages.native("maintenance.loudness")) {
             if let loudness = stationSettings.loudnessStatus {
-                HStack {
-                    Text(StationMessages.native("maintenance.loudness"))
-                    Spacer()
-                    StatusTag(loudness.activity, tone: loudness.enabled ? .accent : .neutral)
-                }
+                SettingsTagRow(
+                    title: StationMessages.native("maintenance.loudness"),
+                    tag: loudness.activity,
+                    tone: loudness.enabled ? .accent : .neutral
+                )
                 if let measured = loudness.measured {
-                    LabeledContent(StationMessages.native("maintenance.measured"), value: "\(measured)")
+                    SettingsValueRow(StationMessages.native("maintenance.measured"), value: "\(measured)")
                 }
                 if let pending = loudness.pending, pending > 0 {
-                    LabeledContent(StationMessages.native("maintenance.pending"), value: "\(pending)")
+                    SettingsValueRow(StationMessages.native("maintenance.pending"), value: "\(pending)")
                 }
                 if let unmeasurable = loudness.unmeasurable, unmeasurable > 0 {
-                    LabeledContent(StationMessages.native("maintenance.unmeasurable"), value: "\(unmeasurable)")
+                    SettingsValueRow(StationMessages.native("maintenance.unmeasurable"), value: "\(unmeasurable)")
                 }
                 if let failed = loudness.failed, failed > 0 {
-                    LabeledContent(StationMessages.native("maintenance.failed"), value: "\(failed)")
+                    SettingsValueRow(StationMessages.native("maintenance.failed"), value: "\(failed)")
                 }
             } else {
-                Text(StationMessages.shell("common.loading"))
-                    .foregroundStyle(.secondary)
+                SettingsCaptionRow(StationMessages.shell("common.loading"))
             }
-        } header: {
-            Text(StationMessages.native("maintenance.loudness"))
         }
     }
 
     private var repairSection: some View {
-        Section {
-            Button(StationMessages.native("maintenance.dryRun")) {
-                Task { await repairLibrary(dryRun: true) }
+        SettingsSection(
+            StationMessages.shell("settings.group.maintenance"),
+            footer: StationMessages.shell("settings.note.maintenance")
+        ) {
+            SettingsActionRow(StationMessages.native("maintenance.dryRun")) {
+                Task { await screen.repairLibrary(dryRun: true) }
             }
-            .disabled(runner.isWorking)
+            .disabled(screen.runner.isWorking)
 
-            Button(StationMessages.shell("settings.repair"), role: .destructive) {
+            SettingsActionRow(StationMessages.shell("settings.repair"), role: .destructive) {
                 confirmRepair = true
             }
-            .disabled(runner.isWorking)
+            .disabled(screen.runner.isWorking)
 
-            Button(StationMessages.shell("settings.purgeFiles"), role: .destructive) {
+            SettingsActionRow(StationMessages.shell("settings.purgeFiles"), role: .destructive) {
                 confirmPurge = true
             }
-            .disabled(runner.isWorking)
-        } header: {
-            Text(StationMessages.shell("settings.group.maintenance"))
-        } footer: {
-            Text(StationMessages.shell("settings.note.maintenance"))
-        }
-    }
-
-    private func refresh() async {
-        guard let station = model.session.pairedConnection else { return }
-        loading = true
-        defer { loading = false }
-        await stationSettings.refreshLibraryMaintenance(using: model.client, station: station)
-    }
-
-    private func rescan() async {
-        guard let station = model.session.pairedConnection else { return }
-        await runner.perform(
-            logLabel: "Library rescan",
-            failureMessage: StationMessages.main("settings.toast.scanFailed"),
-            pendingMessage: StationMessages.main("settings.toast.scanning")
-        ) {
-            try await stationSettings.triggerLibraryScan(using: model.client, station: station)
-            for _ in 0..<40 {
-                guard let scan = stationSettings.libraryScanStatus else { break }
-                if !["queued", "scanning", "running"].contains(scan.state) { break }
-                try? await Task.sleep(for: .milliseconds(500))
-                await stationSettings.refreshLibraryMaintenance(using: model.client, station: station)
-            }
-            if let scan = stationSettings.libraryScanStatus,
-               !["queued", "scanning", "running"].contains(scan.state) {
-                if scan.state == "failed" {
-                    runner.setError(scan.error ?? StationMessages.main("settings.toast.scanFailed"))
-                } else {
-                    runner.setInfo(StationMessages.main(
-                        "settings.toast.scanned",
-                        params: [
-                            "added": "\(scan.added)",
-                            "failed": "\(scan.failed)",
-                            "updated": "\(scan.updated)",
-                        ]
-                    ))
-                }
-            }
-            await model.collectionStore.refresh()
-        }
-    }
-
-    private func reloadStation() async {
-        await runner.perform(
-            logLabel: "Reload station",
-            pendingMessage: StationMessages.main("settings.toast.syncing")
-        ) {
-            await model.refreshSession()
-            await refresh()
-            if let failure = model.collectionStore.collectionFailure {
-                runner.setError(failure)
-            } else {
-                runner.setInfo(StationMessages.main("settings.toast.synced"))
-            }
-        }
-    }
-
-    private func purgeMissing() async {
-        guard let station = model.session.pairedConnection else { return }
-        await runner.perform(
-            logLabel: "Purge missing",
-            failureMessage: StationMessages.main("settings.toast.purgeFailed"),
-            pendingMessage: StationMessages.main("settings.toast.purging")
-        ) {
-            let result = try await model.client.purgeMissingLibraryFiles(using: station)
-            let count = result.removed ?? 0
-            runner.setInfo(StationMessages.main("settings.toast.purged", params: ["count": "\(count)"]))
-            await model.collectionStore.refresh()
-        }
-    }
-
-    private func repairLibrary(dryRun: Bool) async {
-        guard let station = model.session.pairedConnection else { return }
-        await runner.perform(
-            logLabel: "Library repair",
-            failureMessage: StationMessages.main("settings.toast.repairFailed"),
-            pendingMessage: StationMessages.main(dryRun ? "settings.toast.repairScanning" : "settings.toast.repairing")
-        ) {
-            _ = try await model.client.repairLibrary(dryRun: dryRun, using: station)
-            runner.setInfo(StationMessages.main(dryRun ? "settings.toast.repairScanned" : "settings.toast.repaired"))
-            if !dryRun {
-                await model.collectionStore.refresh()
-            }
+            .disabled(screen.runner.isWorking)
         }
     }
 }

@@ -4,75 +4,64 @@ import SoundsibleDesign
 import SwiftUI
 
 struct ScrobbleSettingsView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(StationSettingsStore.self) private var stationSettings
+    @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
 
-    @State private var loading = false
-    @State private var runner = SettingsActionRunner()
+    @State private var screen = ScrobbleSettingsModel()
 
-    @State private var lbToken = ""
-    @State private var lbServer = ""
-    @State private var malojaServer = ""
-    @State private var malojaToken = ""
-    @State private var lfmApiKey = ""
-    @State private var lfmApiSecret = ""
-    @State private var confirmDisconnect: ScrobbleServiceStatus?
+    private var stationSettings: StationSettingsStore { app.stationSettings }
 
     var body: some View {
-        Form {
+        @Bindable var form = screen
+        List {
             if let status = stationSettings.scrobbleStatus {
                 ForEach(status.services, id: \.service) { service in
                     serviceSection(service, customServers: status.customServers)
                 }
 
-                if model.session.isAdmin, let app = status.lastfmApp {
-                    lastFmAdminSection(app)
+                if app.session.isAdmin, let lastFmApp = status.lastfmApp {
+                    lastFmAdminSection(lastFmApp)
                 }
 
-                Section {
-                    Text(StationMessages.shell("scrobbling.whatNote"))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    LabeledContent(
+                SettingsSection(StationMessages.shell("scrobbling.whatGroup")) {
+                    SettingsCaptionRow(StationMessages.shell("scrobbling.whatNote"))
+                    SettingsValueRow(
                         StationMessages.shell("scrobbling.countsAfter"),
                         value: StationMessages.shell("scrobbling.countsAfterValue")
                     )
-                    LabeledContent(
+                    SettingsValueRow(
                         StationMessages.shell("scrobbling.podcasts"),
                         value: StationMessages.shell("scrobbling.podcastsValue")
                     )
-                } header: {
-                    Text(StationMessages.shell("scrobbling.whatGroup"))
                 }
-            } else if loading {
-                Section {
-                    ProgressView(StationMessages.shell("common.loading"))
-                }
+            } else if screen.loading {
+                SettingsSection { SettingsLoadingRow() }
             }
 
-            SettingsNoticeSection(notice: runner.notice)
-            if stationSettings.scrobbleStatus == nil && !loading && runner.errorMessage != nil {
-                Section {
-                    Button(StationMessages.shell("common.retry")) { Task { await refresh() } }
+            SettingsNoticeSection(notice: screen.runner.notice)
+            if stationSettings.scrobbleStatus == nil && !screen.loading && screen.runner.errorMessage != nil {
+                SettingsSection {
+                    SettingsActionRow(StationMessages.shell("common.retry")) { Task { await screen.refresh() } }
                 }
             }
         }
-        .navigationTitle(StationMessages.shell("scrobbling.title"))
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await refresh() }
-        .refreshable { await refresh() }
+        .settingsScreen(StationMessages.shell("scrobbling.title"))
+        .task {
+            screen.bind(app)
+            await screen.refresh()
+        }
+        .refreshable { await screen.refresh() }
         .confirmationDialog(
             StationMessages.shell(
                 "scrobbling.disconnectTitle",
-                params: ["service": serviceDisplayName(confirmDisconnect?.service ?? .lastfm)]
+                params: ["service": serviceDisplayName(screen.confirmDisconnect?.service ?? .lastfm)]
             ),
-            isPresented: .isPresent($confirmDisconnect),
+            isPresented: .isPresent($form.confirmDisconnect),
             titleVisibility: .visible,
-            presenting: confirmDisconnect
+            presenting: screen.confirmDisconnect
         ) { target in
             Button(StationMessages.shell("scrobbling.disconnect"), role: .destructive) {
-                Task { await disconnect(target.service) }
+                Task { await screen.disconnect(target.service) }
             }
             Button(StationMessages.shell("common.cancel"), role: .cancel) {}
         } message: { target in
@@ -84,15 +73,14 @@ struct ScrobbleSettingsView: View {
         }
     }
 
-    @ViewBuilder
     private func serviceSection(_ item: ScrobbleServiceStatus, customServers: Bool) -> some View {
-        Section {
+        SettingsSection(serviceDisplayName(item.service), footer: serviceNote(item.service)) {
             HStack {
-                Text(serviceDisplayName(item.service))
-                    .font(.headline)
+                Text(serviceDisplayName(item.service)).themedFont(.title, weight: .semibold)
                 Spacer()
                 serviceBadge(item)
             }
+            .settingsRowChrome()
 
             if item.connected {
                 connectedDetails(item)
@@ -101,14 +89,8 @@ struct ScrobbleSettingsView: View {
             }
 
             if let err = item.error, !err.isEmpty {
-                Text(err)
-                    .font(.caption)
-                    .foregroundStyle(.red)
+                Text(err).themedFont(.caption, ink: .danger).settingsRowChrome()
             }
-        } header: {
-            Text(serviceDisplayName(item.service))
-        } footer: {
-            Text(serviceNote(item.service))
         }
     }
 
@@ -116,87 +98,84 @@ struct ScrobbleSettingsView: View {
     private func connectedDetails(_ item: ScrobbleServiceStatus) -> some View {
         let user = item.username ?? ""
         if let server = item.server, !server.isEmpty {
-            Text(StationMessages.shell("scrobbling.connectedOn", params: ["name": user, "server": server]))
-                .font(.subheadline)
+            SettingsCaptionRow(StationMessages.shell("scrobbling.connectedOn", params: ["name": user, "server": server]))
         } else if !user.isEmpty {
-            Text(StationMessages.shell("scrobbling.connectedAs", params: ["name": user]))
-                .font(.subheadline)
+            SettingsCaptionRow(StationMessages.shell("scrobbling.connectedAs", params: ["name": user]))
         }
 
-        Toggle(StationMessages.shell("scrobbling.send"), isOn: Binding(
+        SettingsToggleRow(StationMessages.shell("scrobbling.send"), isOn: Binding(
             get: { item.enabled ?? true },
-            set: { enabled in Task { await setEnabled(item.service, enabled: enabled) } }
+            set: { enabled in Task { await screen.setEnabled(item.service, enabled: enabled) } }
         ))
 
         if let pending = item.pending, pending > 0 {
-            LabeledContent(
+            SettingsValueRow(
                 StationMessages.shell("scrobbling.status"),
                 value: StationMessages.native("scrobble.pendingCount", params: ["n": "\(pending)"])
             )
-            Button(StationMessages.shell("scrobbling.retryNow")) {
-                Task { await retry(item.service) }
+            SettingsActionRow(StationMessages.shell("scrobbling.retryNow")) {
+                Task { await screen.retry(item.service) }
             }
         }
 
         if item.state == .reconnect {
             Text(StationMessages.shell("scrobbling.reconnectHint", params: ["service": serviceDisplayName(item.service)]))
-                .font(.caption)
-                .foregroundStyle(.orange)
+                .themedFont(.caption, ink: .warning)
+                .settingsRowChrome()
         }
 
-        Button(StationMessages.shell("scrobbling.disconnect"), role: .destructive) {
-            confirmDisconnect = item
+        SettingsActionRow(StationMessages.shell("scrobbling.disconnect"), role: .destructive) {
+            screen.confirmDisconnect = item
         }
     }
 
     @ViewBuilder
     private func connectControls(_ item: ScrobbleServiceStatus, customServers: Bool) -> some View {
+        @Bindable var form = screen
         switch item.service {
         case .listenbrainz:
-            SecureField(StationMessages.shell("scrobbling.userToken"), text: $lbToken)
+            SecureField(StationMessages.shell("scrobbling.userToken"), text: $form.lbToken)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .settingsRowChrome()
             if customServers {
-                TextField(StationMessages.shell("scrobbling.listenbrainzOtherServer"), text: $lbServer)
+                SettingsFieldRow(placeholder: StationMessages.shell("scrobbling.listenbrainzOtherServer"), text: $form.lbServer)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             }
-            Button(StationMessages.shell("scrobbling.connect")) {
-                Task { await connectListenBrainz() }
+            SettingsActionRow(StationMessages.shell("scrobbling.connect")) {
+                Task { await screen.connectListenBrainz() }
             }
-            .disabled(lbToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(!screen.canConnectListenBrainz)
 
         case .maloja:
-            TextField(StationMessages.shell("scrobbling.serverAddress"), text: $malojaServer)
+            SettingsFieldRow(placeholder: StationMessages.shell("scrobbling.serverAddress"), text: $form.malojaServer)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            SecureField(StationMessages.shell("scrobbling.apiKey"), text: $malojaToken)
+            SecureField(StationMessages.shell("scrobbling.apiKey"), text: $form.malojaToken)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            Button(StationMessages.shell("scrobbling.connect")) {
-                Task { await connectMaloja() }
+                .settingsRowChrome()
+            SettingsActionRow(StationMessages.shell("scrobbling.connect")) {
+                Task { await screen.connectMaloja() }
             }
-            .disabled(
-                malojaServer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    || malojaToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            )
+            .disabled(!screen.canConnectMaloja)
 
         case .lastfm:
             if item.available == false {
-                Text(StationMessages.shell("scrobbling.lastfmAskAdmin"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                SettingsCaptionRow(StationMessages.shell("scrobbling.lastfmAskAdmin"))
             } else {
-                Button(StationMessages.shell("scrobbling.lastfmOpen")) {
-                    Task { await authorizeLastFm() }
+                SettingsActionRow(StationMessages.shell("scrobbling.lastfmOpen")) {
+                    Task {
+                        if let url = await screen.authorizeLastFm() { openURL(url) }
+                    }
                 }
                 if item.authorizing == true {
-                    Button(StationMessages.shell("scrobbling.lastfmFinish")) {
-                        Task { await completeLastFm() }
+                    SettingsActionRow(StationMessages.shell("scrobbling.lastfmFinish")) {
+                        Task { await screen.completeLastFm() }
                     }
-                    .buttonStyle(.borderedProminent)
                 }
             }
 
@@ -205,33 +184,32 @@ struct ScrobbleSettingsView: View {
         }
     }
 
-    private func lastFmAdminSection(_ app: LastFmAppStatus) -> some View {
-        Section {
-            if app.fromEnvironment {
-                Text(StationMessages.shell("scrobbling.fromEnvironment"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+    private func lastFmAdminSection(_ lastFmApp: LastFmAppStatus) -> some View {
+        @Bindable var form = screen
+        return SettingsSection(
+            StationMessages.shell("scrobbling.lastfmAppGroup"),
+            footer: StationMessages.shell("scrobbling.lastfmAppNote")
+        ) {
+            if lastFmApp.fromEnvironment {
+                SettingsCaptionRow(StationMessages.shell("scrobbling.fromEnvironment"))
             } else {
-                TextField(StationMessages.shell("scrobbling.apiKey"), text: $lfmApiKey)
+                SettingsFieldRow(placeholder: StationMessages.shell("scrobbling.apiKey"), text: $form.lfmApiKey)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                SecureField(StationMessages.shell("scrobbling.sharedSecret"), text: $lfmApiSecret)
+                SecureField(StationMessages.shell("scrobbling.sharedSecret"), text: $form.lfmApiSecret)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                Button(StationMessages.shell(app.configured ? "scrobbling.lastfmReplaceApp" : "scrobbling.lastfmAddApp")) {
-                    Task { await saveLastFmApp() }
+                    .settingsRowChrome()
+                SettingsActionRow(StationMessages.shell(lastFmApp.configured ? "scrobbling.lastfmReplaceApp" : "scrobbling.lastfmAddApp")) {
+                    Task { await screen.saveLastFmApp() }
                 }
-                .disabled(lfmApiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || lfmApiSecret.isEmpty)
-                if app.configured {
-                    Button(StationMessages.shell("scrobbling.removeLastfmApp"), role: .destructive) {
-                        Task { await removeLastFmApp() }
+                .disabled(!screen.canSaveLastFmApp)
+                if lastFmApp.configured {
+                    SettingsActionRow(StationMessages.shell("scrobbling.removeLastfmApp"), role: .destructive) {
+                        Task { await screen.removeLastFmApp() }
                     }
                 }
             }
-        } header: {
-            Text(StationMessages.shell("scrobbling.lastfmAppGroup"))
-        } footer: {
-            Text(StationMessages.shell("scrobbling.lastfmAppNote"))
         }
     }
 
@@ -241,8 +219,6 @@ struct ScrobbleSettingsView: View {
             StatusTag(StationMessages.shell("common.close"), tone: .neutral)
         } else {
             switch item.state {
-            case .ok:
-                StatusTag(StationMessages.shell("scrobbling.stateOk"), tone: .success)
             case .retrying:
                 StatusTag(
                     StationMessages.shell(
@@ -277,100 +253,6 @@ struct ScrobbleSettingsView: View {
         case .maloja: StationMessages.shell("scrobbling.malojaNote")
         case .lastfm: StationMessages.shell("scrobbling.lastfmNote")
         case .unknown: ""
-        }
-    }
-
-    private func refresh() async {
-        guard let station = model.session.pairedConnection else { return }
-        loading = true
-        defer { loading = false }
-        await runner.perform(logLabel: "Scrobble status load") {
-            try await stationSettings.refreshScrobble(using: model.client, station: station)
-        }
-    }
-
-    private func connectListenBrainz() async {
-        let server = lbServer.trimmingCharacters(in: .whitespacesAndNewlines)
-        await performMutation(logLabel: "ListenBrainz connect") { station in
-            try await model.client.connectListenBrainz(
-                token: lbToken.trimmingCharacters(in: .whitespacesAndNewlines),
-                server: server.isEmpty ? nil : server,
-                using: station
-            )
-            lbToken = ""
-        }
-    }
-
-    private func connectMaloja() async {
-        await performMutation(logLabel: "Maloja connect") { station in
-            try await model.client.connectMaloja(
-                server: malojaServer.trimmingCharacters(in: .whitespacesAndNewlines),
-                token: malojaToken.trimmingCharacters(in: .whitespacesAndNewlines),
-                using: station
-            )
-            malojaToken = ""
-        }
-    }
-
-    private func authorizeLastFm() async {
-        await performMutation(logLabel: "Last.fm authorize") { station in
-            let url = try await model.client.authorizeLastFm(using: station)
-            openURL(url)
-        }
-    }
-
-    private func completeLastFm() async {
-        await performMutation(logLabel: "Last.fm complete") { station in
-            try await model.client.completeLastFm(using: station)
-        }
-    }
-
-    private func setEnabled(_ service: ScrobbleServiceId, enabled: Bool) async {
-        await performMutation(logLabel: "Scrobble toggle") { station in
-            try await model.client.setScrobbleEnabled(service, enabled: enabled, using: station)
-        }
-    }
-
-    private func retry(_ service: ScrobbleServiceId) async {
-        await performMutation(logLabel: "Scrobble retry") { station in
-            try await model.client.retryScrobble(service, using: station)
-        }
-    }
-
-    private func disconnect(_ service: ScrobbleServiceId) async {
-        await performMutation(logLabel: "Scrobble disconnect") { station in
-            try await model.client.disconnectScrobble(service, using: station)
-        }
-    }
-
-    private func saveLastFmApp() async {
-        await performMutation(logLabel: "Last.fm app setup") { station in
-            try await model.client.configureLastFmApp(
-                apiKey: lfmApiKey.trimmingCharacters(in: .whitespacesAndNewlines),
-                apiSecret: lfmApiSecret,
-                using: station
-            )
-            lfmApiKey = ""
-            lfmApiSecret = ""
-        }
-    }
-
-    private func removeLastFmApp() async {
-        await performMutation(logLabel: "Last.fm app removal") { station in
-            try await model.client.clearLastFmApp(using: station)
-        }
-    }
-
-    private func performMutation(
-        logLabel: String,
-        operation: @MainActor (ServerConnection) async throws -> Void
-    ) async {
-        guard let station = model.session.pairedConnection else { return }
-        let succeeded = await runner.perform(logLabel: logLabel) {
-            try await operation(station)
-        }
-        if succeeded {
-            await refresh()
         }
     }
 }

@@ -1,214 +1,124 @@
 import SoundsibleContract
 import SoundsibleCore
+import SoundsibleDesign
 import SwiftUI
 
 struct DiscoveryPodcastSettingsView: View {
-    @Environment(AppModel.self) private var model
+    @Environment(AppModel.self) private var app
 
     var body: some View {
-        Form {
-            if let owner = model.session.discoverySettingsScope {
-                RecommendationSettingsFormSection(owner: owner)
+        List {
+            if let owner = app.session.discoverySettingsScope {
+                RecommendationSettingsSection(owner: owner)
                     .id("rec-\(owner)")
             }
 
-            if let owner = model.session.podcastDirectoryScope {
-                PodcastCountryFormSection(owner: owner)
+            if let owner = app.session.podcastDirectoryScope {
+                PodcastCountrySection(owner: owner)
                     .id("pod-\(owner)")
             }
 
-            if let owner = model.session.searchHistoryOwner {
-                SearchHistoryFormSection(owner: owner)
+            if let owner = app.session.searchHistoryOwner {
+                SearchHistorySection(owner: owner)
                     .id("hist-\(owner)")
             }
         }
-        .navigationTitle(StationMessages.shell("settings.discovery"))
-        .navigationBarTitleDisplayMode(.inline)
+        .settingsScreen(StationMessages.shell("settings.discovery"))
     }
 }
 
-private struct RecommendationSettingsFormSection: View {
-    let owner: AccountScope
-
-    @Environment(AppModel.self) private var model
-    @State private var learning: Bool?
-    @State private var pendingLearning: Bool?
-    @State private var loading = false
+private struct RecommendationSettingsSection: View {
+    @Environment(AppModel.self) private var app
+    @State private var screen: RecommendationSettingsModel
     @State private var loadAttempt = 0
-    @State private var loadFailed = false
-    @State private var writeFailed = false
-    @State private var confirmReset = false
-    @State private var resetDone = false
-    @State private var pendingResetKey: UUID?
 
-    private var disabled: Bool { loading || loadFailed || model.accountSettings.isSavingDiscoverySettings }
+    init(owner: AccountScope) {
+        _screen = State(initialValue: RecommendationSettingsModel(owner: owner))
+    }
 
     var body: some View {
-        Section {
-            if let learning {
-                Toggle(isOn: Binding(
-                    get: { pendingLearning ?? learning },
-                    set: { updateLearning($0) }
-                )) {
-                    Text(StationMessages.shell("settings.learnActivity"))
-                }
-                .disabled(disabled)
+        @Bindable var form = screen
+        SettingsSection(
+            StationMessages.shell("settings.group.recommendations"),
+            footer: StationMessages.shell("settings.learnActivityNote")
+        ) {
+            if let learning = screen.learning {
+                SettingsToggleRow(StationMessages.shell("settings.learnActivity"), isOn: Binding(
+                    get: { screen.pendingLearning ?? learning },
+                    set: { value in Task { await screen.updateLearning(value) } }
+                ))
+                .disabled(screen.disabled)
 
-                Button(StationMessages.shell("settings.resetLearning"), role: .destructive) {
-                    confirmReset = true
+                SettingsActionRow(StationMessages.shell("settings.resetLearning"), role: .destructive) {
+                    screen.confirmReset = true
                 }
-                .disabled(disabled)
+                .disabled(screen.disabled)
             }
-            DiscoverySettingStatusRows(
-                isBusy: loading || model.accountSettings.isSavingDiscoverySettings,
-                loadFailed: loadFailed,
-                writeFailed: writeFailed,
-                doneMessage: resetDone ? StationMessages.main("settings.resetLearningDone") : nil,
+            SettingsStatusRows(
+                isBusy: screen.isBusy,
+                loadFailed: screen.loadFailed,
+                writeFailed: screen.writeFailed,
+                doneMessage: screen.resetDone ? StationMessages.main("settings.resetLearningDone") : nil,
                 onRetry: { loadAttempt += 1 }
             )
-        } header: {
-            Text(StationMessages.shell("settings.group.recommendations"))
-        } footer: {
-            Text(StationMessages.shell("settings.learnActivityNote"))
         }
-        .task(id: loadAttempt) { await load() }
-        .onChange(of: model.accountSettings.discoveryRevision) {
-            loadAttempt += 1
+        .task(id: loadAttempt) {
+            screen.bind(app)
+            await screen.load()
         }
+        .onChange(of: app.accountSettings.discoveryRevision) { loadAttempt += 1 }
         .confirmationDialog(
             StationMessages.shell("settings.resetLearning"),
-            isPresented: $confirmReset,
+            isPresented: $form.confirmReset,
             titleVisibility: .visible
         ) {
             Button(StationMessages.shell("settings.resetLearning"), role: .destructive) {
-                updateLearning(nil)
+                Task { await screen.updateLearning(nil) }
             }
             Button(StationMessages.shell("common.cancel"), role: .cancel) {}
         } message: {
             Text(StationMessages.shell("settings.resetLearningConfirm"))
         }
     }
-
-    private func load() async {
-        guard model.session.discoverySettingsScope == owner,
-              let station = model.session.pairedConnection else { return }
-        loading = true
-        loadFailed = false
-        defer { if !Task.isCancelled { loading = false } }
-        do {
-            let settings = try await model.client.discoverySettings(using: station)
-            guard !Task.isCancelled, model.session.discoverySettingsScope == owner else { return }
-            learning = settings.learningEnabled
-        } catch {
-            guard !Task.isCancelled, model.session.discoverySettingsScope == owner else { return }
-            Log.network.error("Discovery settings load failed: \(error.localizedDescription, privacy: .public)")
-            loadFailed = true
-        }
-    }
-
-    private func updateLearning(_ enabled: Bool?) {
-        guard !disabled, enabled == nil || enabled != learning else { return }
-        let key = enabled == nil ? (pendingResetKey ?? UUID()) : UUID()
-        if enabled == nil { pendingResetKey = key }
-        pendingLearning = enabled
-        writeFailed = false
-        resetDone = false
-        Task {
-            defer { pendingLearning = nil }
-            do {
-                try await model.accountSettings.updateDiscoveryLearning(enabled, scope: owner, key: key)
-                if let enabled {
-                    learning = enabled
-                } else {
-                    pendingResetKey = nil
-                    resetDone = true
-                }
-            } catch is CancellationError {
-                return
-            } catch {
-                guard model.session.discoverySettingsScope == owner else { return }
-                Log.network.error("Discovery settings update failed: \(error.localizedDescription, privacy: .public)")
-                writeFailed = true
-            }
-        }
-    }
 }
 
-private struct PodcastCountryFormSection: View {
-    let owner: AccountScope
-
-    @Environment(AppModel.self) private var model
-    @State private var settings: PodcastCountrySettingsResponse?
+private struct PodcastCountrySection: View {
+    @Environment(AppModel.self) private var app
+    @State private var screen: PodcastCountryModel
     @State private var loadAttempt = 0
-    @State private var loading = false
-    @State private var loadFailed = false
-    @State private var writeFailed = false
+
+    init(owner: AccountScope) {
+        _screen = State(initialValue: PodcastCountryModel(owner: owner))
+    }
 
     var body: some View {
-        Section {
-            if let settings {
+        SettingsSection(StationMessages.main("nav.podcasts"), footer: StationMessages.shell("podcasts.countryHint")) {
+            if let settings = screen.settings {
                 PodcastCountryPicker(countries: settings.countries, country: Binding(
-                    get: { self.settings?.country ?? settings.country },
-                    set: { country in Task { await save(country) } }
+                    get: { screen.settings?.country ?? settings.country },
+                    set: { country in Task { await screen.save(country) } }
                 ))
-                .disabled(loading || loadFailed || model.accountSettings.isSavingPodcastCountry || !model.session.canWriteLibrary)
+                .settingsRowChrome()
+                .disabled(screen.disabled)
             }
-            DiscoverySettingStatusRows(
-                isBusy: loading || model.accountSettings.isSavingPodcastCountry,
-                loadFailed: loadFailed,
-                writeFailed: writeFailed,
+            SettingsStatusRows(
+                isBusy: screen.isBusy,
+                loadFailed: screen.loadFailed,
+                writeFailed: screen.writeFailed,
                 onRetry: { loadAttempt += 1 }
             )
-        } header: {
-            Text(StationMessages.main("nav.podcasts"))
-        } footer: {
-            Text(StationMessages.shell("podcasts.countryHint"))
         }
-        .task(id: loadAttempt) { await load() }
-        .onChange(of: model.accountSettings.podcastCountryRevision) {
-            if let country = model.accountSettings.changedPodcastCountry, settings?.countries.contains(country) == true {
-                settings?.country = country
-            }
-            loadAttempt += 1
+        .task(id: loadAttempt) {
+            screen.bind(app)
+            await screen.load()
         }
-    }
-
-    private func load() async {
-        guard model.session.podcastDirectoryScope == owner, let station = model.session.pairedConnection else { return }
-        let revision = model.accountSettings.podcastCountryRevision
-        loading = true
-        loadFailed = false
-        defer { if !Task.isCancelled { loading = false } }
-        do {
-            let response = try await model.client.podcastCountrySettings(using: station)
-            guard !Task.isCancelled, model.session.podcastDirectoryScope == owner,
-                  revision == model.accountSettings.podcastCountryRevision else { return }
-            settings = response
-        } catch {
-            guard !Task.isCancelled, model.session.podcastDirectoryScope == owner else { return }
-            Log.network.error("Podcast country read failed: \(error.localizedDescription, privacy: .public)")
-            loadFailed = true
-        }
-    }
-
-    private func save(_ country: String) async {
-        guard let settings, settings.country != country, settings.countries.contains(country),
-              !loading, !loadFailed, !model.accountSettings.isSavingPodcastCountry else { return }
-        writeFailed = false
-        do {
-            try await model.accountSettings.updatePodcastCountry(country, scope: owner)
-            self.settings?.country = country
-        } catch is CancellationError {
-            return
-        } catch {
-            guard model.session.podcastDirectoryScope == owner else { return }
-            Log.network.error("Podcast country save failed: \(error.localizedDescription, privacy: .public)")
-            writeFailed = true
+        .onChange(of: app.accountSettings.podcastCountryRevision) {
+            Task { await screen.countryChangedElsewhere() }
         }
     }
 }
 
-private struct SearchHistoryFormSection: View {
+private struct SearchHistorySection: View {
     @AppStorage private var savedHistory: Data
     @State private var cleared = false
 
@@ -221,29 +131,24 @@ private struct SearchHistoryFormSection: View {
     }
 
     var body: some View {
-        Section {
-            Toggle(isOn: Binding(
+        SettingsSection(
+            StationMessages.shell("settings.group.searchHistory"),
+            footer: StationMessages.shell("settings.note.searchHistory")
+        ) {
+            SettingsToggleRow(StationMessages.shell("settings.searchHistory"), isOn: Binding(
                 get: { history.enabled },
                 set: { enabled in update { $0.setEnabled(enabled) } }
-            )) {
-                Text(StationMessages.shell("settings.searchHistory"))
-            }
+            ))
 
-            Button(StationMessages.native("search.clearHistory"), role: .destructive) {
+            SettingsActionRow(StationMessages.native("search.clearHistory"), role: .destructive) {
                 update { $0.clear() }
                 cleared = true
             }
             .disabled(history.queries.isEmpty)
 
             if cleared && history.queries.isEmpty {
-                Text(StationMessages.native("common.done"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                SettingsCaptionRow(StationMessages.native("common.done"))
             }
-        } header: {
-            Text(StationMessages.shell("settings.group.searchHistory"))
-        } footer: {
-            Text(StationMessages.shell("settings.note.searchHistory"))
         }
     }
 
@@ -252,7 +157,7 @@ private struct SearchHistoryFormSection: View {
     }
 }
 
-private struct DiscoverySettingStatusRows: View {
+private struct SettingsStatusRows: View {
     let isBusy: Bool
     let loadFailed: Bool
     let writeFailed: Bool
@@ -261,20 +166,16 @@ private struct DiscoverySettingStatusRows: View {
 
     var body: some View {
         if isBusy {
-            ProgressView()
+            SettingsLoadingRow()
         }
         if loadFailed {
-            Text(StationMessages.shell("common.loadFailed"))
-                .foregroundStyle(.secondary)
-            Button(StationMessages.shell("common.retry"), action: onRetry)
+            SettingsRetryRow(message: StationMessages.shell("common.loadFailed"), onRetry: onRetry)
         }
         if writeFailed {
-            Text(StationMessages.shell("settings.toast.notSaved"))
-                .foregroundStyle(.secondary)
+            SettingsCaptionRow(StationMessages.shell("settings.toast.notSaved"))
         }
         if let doneMessage {
-            Text(doneMessage)
-                .foregroundStyle(.secondary)
+            SettingsCaptionRow(doneMessage)
         }
     }
 }

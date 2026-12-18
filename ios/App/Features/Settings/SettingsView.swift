@@ -3,44 +3,9 @@ import SoundsibleCore
 import SoundsibleDesign
 import SwiftUI
 
+/// The settings index: native grouped rows in the web's section order.
 struct SettingsView: View {
-    private enum SettingsRoute: String, Hashable, Identifiable {
-        case account
-        case users
-        case devices
-        case scrobbling
-        case subsonic
-        case playback
-        case appearance
-        case discovery
-        case offline
-        case downloads
-        case maintenance
-        case migration
-        case system
-
-        var id: String { rawValue }
-    }
-
-    private struct Item: Identifiable {
-        let route: SettingsRoute
-        let title: String
-        let subtitle: String
-        let systemImage: String
-        let badge: String?
-        let keywords: [String]
-
-        var id: SettingsRoute { route }
-
-        func matches(_ query: String) -> Bool {
-            if query.isEmpty { return true }
-            if title.localizedCaseInsensitiveContains(query) { return true }
-            if subtitle.localizedCaseInsensitiveContains(query) { return true }
-            return keywords.contains { $0.localizedCaseInsensitiveContains(query) }
-        }
-    }
-
-    @Environment(AppModel.self) private var model
+    @Environment(AppModel.self) private var app
     @Environment(OfflineStore.self) private var offline
 
     @State private var query = ""
@@ -52,83 +17,43 @@ struct SettingsView: View {
     var body: some View {
         List {
             let q = trimmedQuery
-            let account = accountItems.filter { $0.matches(q) }
-            let playback = playbackItems.filter { $0.matches(q) }
-            let system = systemItems.filter { $0.matches(q) }
-            let totalMatches = account.count + playback.count + system.count
+            let groups = SettingsIndex(session: app.session, offline: offline).groups.map { group in
+                SettingsIndexGroup(title: group.title, items: group.items.filter { $0.matches(q) })
+            }
+            let totalMatches = groups.reduce(0) { $0 + $1.items.count }
 
             if !q.isEmpty {
                 if totalMatches == 0 {
-                    ContentUnavailableView(
-                        StationMessages.shell("settings.searchNoResults", params: ["query": q]),
-                        systemImage: "magnifyingglass"
-                    )
+                    SettingsSearchEmpty(query: q)
                 } else {
-                    Section {
-                        Text(
+                    SettingsSection {
+                        SettingsCaptionRow(
                             totalMatches == 1
                                 ? StationMessages.shell("settings.searchCountOne")
                                 : StationMessages.shell("settings.searchCount", params: ["count": "\(totalMatches)"])
                         )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     }
                 }
             }
 
-            if !account.isEmpty {
-                Section(StationMessages.native("settings.groupAccount")) {
-                    ForEach(account) { row($0) }
-                }
-            }
-
-            if !playback.isEmpty {
-                Section(StationMessages.native("settings.groupPlayback")) {
-                    ForEach(playback) { row($0) }
-                }
-            }
-
-            if !system.isEmpty {
-                Section(StationMessages.native("settings.groupSystem")) {
-                    ForEach(system) { row($0) }
+            ForEach(groups.filter { !$0.items.isEmpty }) { group in
+                SettingsSection(group.title) {
+                    ForEach(group.items) { item in
+                        NavigationLink {
+                            destination(for: item.route)
+                        } label: {
+                            SettingsIndexRow(item: item)
+                        }
+                    }
                 }
             }
         }
-        .navigationTitle(StationMessages.shell("settings.title"))
-        .navigationBarTitleDisplayMode(.inline)
+        .settingsScreen(StationMessages.shell("settings.title"))
         .searchable(
             text: $query,
             placement: .navigationBarDrawer(displayMode: .automatic),
             prompt: Text(StationMessages.native("settings.searchPlaceholder"))
         )
-    }
-
-    private func row(_ item: Item) -> some View {
-        NavigationLink {
-            destination(for: item.route)
-        } label: {
-            Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text(item.title)
-                        Spacer()
-                        if let badge = item.badge {
-                            Text(badge)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    if !item.subtitle.isEmpty {
-                        Text(item.subtitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
-                }
-            } icon: {
-                Image(systemName: item.systemImage)
-            }
-        }
     }
 
     @ViewBuilder
@@ -153,11 +78,11 @@ struct SettingsView: View {
         case .offline:
             if let owner = offline.owner {
                 OfflineStorageSettingsView(owner: owner)
-                    .id(model.session.pairingGeneration)
+                    .id(app.session.pairingGeneration)
             }
         case .downloads:
             DownloadsSettingsView()
-                .id(model.session.pairingGeneration)
+                .id(app.session.pairingGeneration)
         case .maintenance:
             LibraryMaintenanceView()
         case .migration:
@@ -166,193 +91,75 @@ struct SettingsView: View {
             StationSystemView()
         }
     }
+}
 
-    private var accountItems: [Item] {
-        var items: [Item] = [
-            Item(
-                route: .account,
-                title: StationMessages.shell("account.title"),
-                subtitle: model.session.stationAccount.map { "\($0.displayName) (@\($0.username))" }
-                    ?? StationMessages.shell("settings.blurb.account"),
-                systemImage: "person.crop.circle",
-                badge: nil,
-                keywords: [
-                    StationMessages.shell("settings.searchAliases.password"),
-                    StationMessages.shell("settings.searchAliases.signOut"),
-                ]
-            ),
-            Item(
-                route: .devices,
-                title: StationMessages.shell("settings.devices"),
-                subtitle: StationMessages.shell("settings.blurb.devices"),
-                systemImage: "iphone.and.arrow.forward",
-                badge: nil,
-                keywords: [
-                    StationMessages.shell("settings.searchAliases.deviceName"),
-                    StationMessages.shell("settings.searchAliases.pairedDevices"),
-                ]
-            ),
-        ]
+private struct SettingsSearchEmpty: View {
+    let query: String
 
-        if model.session.isAdmin {
-            items.insert(
-                Item(
-                    route: .users,
-                    title: StationMessages.shell("users.title"),
-                    subtitle: StationMessages.shell("settings.blurb.users"),
-                    systemImage: "person.2",
-                    badge: nil,
-                    keywords: [StationMessages.shell("settings.searchAliases.users")]
-                ),
-                at: 1
-            )
-        }
-
-        if model.session.capabilities.contains(.scrobbling) {
-            items.append(
-                Item(
-                    route: .scrobbling,
-                    title: StationMessages.shell("scrobbling.title"),
-                    subtitle: StationMessages.shell("settings.blurb.scrobbling"),
-                    systemImage: "arrow.triangle.2.circlepath",
-                    badge: nil,
-                    keywords: [StationMessages.shell("settings.searchAliases.scrobbling")]
-                )
-            )
-        }
-
-        if model.session.capabilities.contains(.subsonicAccess) {
-            items.append(
-                Item(
-                    route: .subsonic,
-                    title: StationMessages.main("subsonic.title"),
-                    subtitle: StationMessages.shell("settings.blurb.subsonic"),
-                    systemImage: "server.rack",
-                    badge: nil,
-                    keywords: ["Subsonic", "OpenSubsonic"]
-                )
-            )
-        }
-
-        return items
-    }
-
-    private var playbackItems: [Item] {
-        var items: [Item] = [
-            Item(
-                route: .playback,
-                title: StationMessages.shell("settings.playback"),
-                subtitle: StationMessages.shell("settings.blurb.playback"),
-                systemImage: "play.circle",
-                badge: nil,
-                keywords: [
-                    StationMessages.shell("settings.searchAliases.autoplay"),
-                    StationMessages.shell("settings.volumeLevelingSearch"),
-                    StationMessages.shell("settings.djMixingSearch"),
-                    StationMessages.shell("settings.searchAliases.haptics"),
-                ]
-            ),
-            Item(
-                route: .appearance,
-                title: StationMessages.shell("settings.appearance"),
-                subtitle: StationMessages.shell("settings.blurb.appearance"),
-                systemImage: "paintbrush",
-                badge: nil,
-                keywords: [
-                    StationMessages.shell("settings.searchAliases.theme"),
-                    StationMessages.shell("settings.searchAliases.highContrast"),
-                    StationMessages.shell("settings.searchAliases.interfaceSize"),
-                    StationMessages.shell("settings.searchAliases.bottomBar"),
-                ]
-            ),
-        ]
-
-        if model.session.discoverySettingsScope != nil || model.session.podcastDirectoryScope != nil || model.session.searchHistoryOwner != nil {
-            items.append(
-                Item(
-                    route: .discovery,
-                    title: StationMessages.shell("settings.discovery"),
-                    subtitle: StationMessages.shell("settings.learnActivityNote"),
-                    systemImage: "sparkles",
-                    badge: nil,
-                    keywords: [
-                        StationMessages.shell("settings.searchAliases.learnActivity"),
-                        StationMessages.shell("settings.searchAliases.searchHistory"),
-                        StationMessages.main("nav.podcasts"),
-                    ]
-                )
-            )
-        }
-
-        return items
-    }
-
-    private var systemItems: [Item] {
-        var items: [Item] = []
-
-        if let owner = offline.owner, !owner.isEmpty {
-            items.append(
-                Item(
-                    route: .offline,
-                    title: StationMessages.native("offline.title"),
-                    subtitle: StationMessages.native("offline.storageUsed"),
-                    systemImage: "arrow.down.circle.dotted",
-                    badge: AppFormatters.bytes(offline.usedBytes),
-                    keywords: [StationMessages.native("offline.limit")]
-                )
-            )
-        }
-
-        if model.session.capabilities.contains(.downloadQueue) || model.session.downloaderPreferencesScope != nil {
-            items.append(
-                Item(
-                    route: .downloads,
-                    title: StationMessages.shell("settings.downloads"),
-                    subtitle: StationMessages.shell("settings.blurb.downloads"),
-                    systemImage: "square.and.arrow.down",
-                    badge: nil,
-                    keywords: [StationMessages.shell("settings.searchAliases.quality")]
-                )
-            )
-        }
-
-        if model.session.capabilities.contains(.libraryMaintenance) {
-            items.append(
-                Item(
-                    route: .maintenance,
-                    title: StationMessages.shell("settings.libraryCard"),
-                    subtitle: StationMessages.shell("settings.blurb.library"),
-                    systemImage: "wrench.and.screwdriver",
-                    badge: nil,
-                    keywords: [StationMessages.shell("settings.searchAliases.rescan")]
-                )
-            )
-        }
-
-        if model.session.capabilities.contains(.libraryMigration) {
-            items.append(
-                Item(
-                    route: .migration,
-                    title: StationMessages.main("migrate.title"),
-                    subtitle: StationMessages.shell("settings.importNote"),
-                    systemImage: "tray.and.arrow.down",
-                    badge: nil,
-                    keywords: [StationMessages.shell("settings.searchAliases.import")]
-                )
-            )
-        }
-
-        items.append(
-            Item(
-                route: .system,
-                title: StationMessages.shell("settings.about"),
-                subtitle: StationMessages.shell("settings.blurb.about"),
-                systemImage: "info.circle",
-                badge: AppFormatters.appVersion,
-                keywords: [StationMessages.shell("settings.searchAliases.version")]
-            )
+    var body: some View {
+        ContentUnavailableView(
+            StationMessages.shell("settings.searchNoResults", params: ["query": query]),
+            systemImage: "magnifyingglass"
         )
+        .listRowBackground(Color.clear)
+    }
+}
 
-        return items
+/// One index row: a toned glyph tile, the title and what it holds, and a
+/// value when the row has one. The list draws the chevron.
+struct SettingsIndexRow: View {
+    let item: SettingsIndexItem
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: theme.density.spaceMd) {
+            SettingsGlyphTile(glyph: item.glyph, tone: item.tone)
+            VStack(alignment: .leading, spacing: theme.density.space2xs) {
+                Text(item.title).themedFont(.title, weight: .medium, ink: .primary)
+                if !item.subtitle.isEmpty {
+                    Text(item.subtitle).themedFont(.label, ink: .secondary).lineLimit(2)
+                }
+            }
+            Spacer(minLength: theme.density.spaceSm)
+            if let badge = item.badge {
+                Text(badge).themedFont(.body, ink: .secondary)
+            }
+        }
+        .settingsRowChrome()
+    }
+}
+
+/// The web's `catIcon`: the glyph on a plate washed in the section's tone.
+struct SettingsGlyphTile: View {
+    let glyph: SettingsGlyph
+    let tone: SettingsTone
+    @Environment(\.theme) private var theme
+
+    private var colors: (ink: Color, wash: Color) {
+        let palette = theme.palette
+        switch tone {
+        case .accent: return (theme.accentInk.swiftUIColor, theme.accent.withOpacity(0.18).swiftUIColor)
+        case .info: return (palette.info.swiftUIColor, palette.info.withOpacity(0.22).swiftUIColor)
+        case .success: return (palette.success.swiftUIColor, palette.success.withOpacity(0.18).swiftUIColor)
+        case .warning: return (palette.warning.swiftUIColor, palette.warning.withOpacity(0.18).swiftUIColor)
+        case .neutral: return (palette.inkSecondary.swiftUIColor, palette.bgActive.swiftUIColor)
+        }
+    }
+
+    var body: some View {
+        let side = theme.density.iconMd + theme.density.spaceMd
+        ZStack {
+            RoundedRectangle(cornerRadius: DesignTokens.radiusSm, style: .continuous).fill(colors.wash)
+            Group {
+                switch glyph {
+                case let .icon(icon):
+                    IconView(icon, size: theme.density.iconMd)
+                default:
+                    SVGGlyph(parts: glyph.parts ?? [], size: theme.density.iconMd)
+                }
+            }
+            .foregroundStyle(colors.ink)
+        }
+        .frame(width: side, height: side)
     }
 }

@@ -35,6 +35,7 @@ struct RevealablePasswordField: View {
             .textContentType(contentType)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
+            .themedFont(.body)
 
             Button {
                 isRevealed.toggle()
@@ -55,8 +56,7 @@ struct PasswordMismatchCaption: View {
     var body: some View {
         if !repeatPassword.isEmpty && password != repeatPassword {
             Text(StationMessages.shell("password.mismatch"))
-                .font(.caption)
-                .foregroundStyle(.red)
+                .themedFont(.caption, ink: .danger)
         }
     }
 }
