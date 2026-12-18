@@ -223,21 +223,37 @@ conflicts. A wave starts when the previous one is merged and green.
 
 | Wave | Workers (slice → owned paths) | Model |
 | --- | --- | --- |
-| 1 | **Snapshots** R0a → `.github/workflows/ios-snapshots.yml`, `ios/project.yml` (test target only), `ios/Snapshots/` · **Contract** R0b+R1+R2 → `SoundsibleKit/Sources/SoundsibleCore/` (client, DJ), `SoundsibleKit/Tests/`, minimal call-site changes in `App/Model/PlayerModel+Dj.swift` · **Design foundation** R3+R4+R5 → `SoundsibleKit/Sources/SoundsibleDesign/`, `SoundsibleKit/Tests/SoundsibleDesignTests/`, `scripts/ios_icons.*`, `App/Resources/` (fonts, icons, accent) | Opus for Contract and Design, Sonnet for Snapshots |
+| 1 | **Snapshots** R0a → `.github/workflows/ios-snapshots.yml`, `ios/project.yml` (test target only), `ios/Snapshots/` · **Contract** R0b+R1+R2 → `SoundsibleKit/Sources/SoundsibleCore/` (client, DJ), `SoundsibleKit/Tests/`, minimal call-site changes in `App/Model/PlayerModel+Dj.swift` · **Design foundation** R3+R4+R5 → `SoundsibleKit/Sources/SoundsibleDesign/`, `SoundsibleKit/Tests/SoundsibleDesignTests/`, `scripts/ios_icons.*`, `App/Resources/` (fonts, icons, accent) | Sonnet |
 | 2 | **Architecture** R6 → all of `ios/App/` (moves into `Services/`, `Features/`, `App/`; splits `AppModel` and `PlayerModel`; typed routes; `PlayableItem`). One worker: it reshapes every file, so it cannot share the tree. Behaviour and visuals unchanged. | Opus |
-| 3 | **Shell** R7 → `App/App/`, `Features/Pairing/` · **Player** R8+R9 → `Features/Player/`, `Features/Queue/`, `Features/Lyrics/`, `Features/DJ/`, `SoundsibleDesign/Player/` · **Browse** R10a → `Features/Home/`, `Features/Search/`, `Features/Podcasts/` · **Collection** R10b → `Features/Library/`, `Features/Collection/`, `Features/Entity/` · **Settings** R10c → `Features/Settings/`, `Features/Devices/` | Opus for Player, Sonnet for the rest |
+| 3 | **Shell** R7 → `App/App/`, `Features/Pairing/` · **Player** R8+R9 → `Features/Player/`, `Features/Queue/`, `Features/Lyrics/`, `Features/DJ/`, `SoundsibleDesign/Player/` · **Browse** R10a → `Features/Home/`, `Features/Search/`, `Features/Podcasts/` · **Collection** R10b → `Features/Library/`, `Features/Collection/`, `Features/Entity/` · **Settings** R10c → `Features/Settings/`, `Features/Devices/` | Sonnet |
 | 4 | Lead: R11 efficiency fixes found in waves 2–3, R12 iPhone walkthrough, docs, PR | — |
 
 A worker that needs a primitive another worker owns writes it locally in its
 own feature folder, reports it, and the lead moves it into
 `SoundsibleDesign` when merging.
 
+### Orchestration
+
+- Run workers in parallel only where the work is genuinely independent, and
+  give each the cheapest model that does its slice well: Sonnet for most,
+  Opus for the one slice that reshapes the whole app (R6).
+- Each brief carries what the worker needs, so no worker re-reads what the
+  lead has already read.
+- Do not interrupt running workers. A change of plan applies to the next
+  launch.
+
+The `Agent` tool's `isolation: "worktree"` branches from `main`. Create each
+worker's worktree from the rework branch instead
+(`git worktree add -b ios-rework/<slice> <path> origin/feat/ios-rework`) and
+give the worker its path.
+
 ### Briefs and reports
 
 A brief is self-contained and short: the slice's goal, the findings it
 closes (by F-number), owned paths, the web files to mirror, the checks to
 run, and "do not read" pointers (this handoff's other sections, unrelated
-features). It cites file paths, never pastes their contents.
+features). It states the facts the worker needs (formats, names, decisions)
+and cites paths for the code to change, rather than pasting file contents.
 
 A report is at most ~200 words: branch and head SHA, what changed by area,
 checks run with results, anything left open, and any primitive it added
@@ -302,3 +318,4 @@ open wave.
 | --- | --- |
 | 2026-12-18 | Study of `369174d1`: findings F1–F27, target layering, surface list and plan R0–R12. Baseline Kit tests pass in Docker. |
 | 2026-12-18 | Operating model, waves, briefs, checks and session start recorded. Dedicated smoke token minted; F1 reproduced on the local engine and on the iPhone; F28 found. Device loop verified end to end. |
+| 2026-12-18 | Orchestration principles recorded after a first lead session that was reverted with nothing merged; every R-item is still open. |
