@@ -20,7 +20,10 @@ struct HomeScreen: View {
                     .padding(.horizontal, design.density.gutter)
             }
 
-            quickAccessShortcuts
+            HomeShortcutsSection(
+                title: StationMessages.main("savedEntities.library"),
+                shortcuts: model.shortcuts
+            )
 
             if let page = model.page, model.hasPageContent {
                 PageRenderer(page: page, interactions: interactions)
@@ -47,7 +50,7 @@ struct HomeScreen: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: Route.settings) {
-                    Image(systemName: "gearshape")
+                    IconView(.navigationSettings)
                 }
                 .accessibilityLabel(StationMessages.shell("nav.settings"))
             }
@@ -64,33 +67,6 @@ struct HomeScreen: View {
         }
         .refreshable {
             await model.refresh()
-        }
-    }
-
-    private var quickAccessShortcuts: some View {
-        ScrollableChipBar {
-            if model.canUseDj {
-                NavigationLink(value: Route.djWorkspace) {
-                    Label(
-                        model.isDjActive ? StationMessages.main("autoMode.enter") : StationMessages.native("nav.dj"),
-                        systemImage: "wand.and.stars"
-                    )
-                    .chipChrome()
-                }
-                .buttonStyle(.plain)
-            }
-            NavigationLink(value: Route.collection(.favourites, title: StationMessages.shell("nav.favourites"))) {
-                Label(StationMessages.shell("nav.favourites"), systemImage: "heart")
-                    .chipChrome()
-            }
-            .buttonStyle(.plain)
-            if model.offlineTrackCount > 0 {
-                NavigationLink(value: Route.collection(.offline, title: StationMessages.main("library.filterDownloaded"))) {
-                    Label("\(StationMessages.main("library.filterDownloaded")) (\(model.offlineTrackCount))", systemImage: "arrow.down.circle")
-                        .chipChrome()
-                }
-                .buttonStyle(.plain)
-            }
         }
     }
 
@@ -132,30 +108,7 @@ struct HomeScreen: View {
             LoadFailureView(message: error) {
                 Task { await model.loadHome(refresh: false) }
             }
+            .padding(.horizontal, design.density.gutter)
         }
-    }
-}
-
-struct ResumeBannerCard: View {
-    @Environment(PlaybackController.self) private var player
-    let candidate: ResumeBannerCandidate
-
-    var body: some View {
-        let title = StationMessages.shell("resumeBanner.fromDevice", params: ["device": candidate.deviceName])
-        let bodyText = "\(candidate.trackTitle) · \(candidate.artist)"
-        NoticeBanner(
-            tone: .accent,
-            title: title,
-            message: bodyText,
-            systemImage: "hifispeaker.and.homepod",
-            actionTitle: StationMessages.shell("resumeBanner.resume"),
-            onAction: {
-                Task { await player.remote.transferHere(from: candidate.deviceID) }
-            },
-            dismissLabel: StationMessages.shell("resumeBanner.no"),
-            onDismiss: {
-                player.remote.dismissResumeBanner(candidate)
-            }
-        )
     }
 }

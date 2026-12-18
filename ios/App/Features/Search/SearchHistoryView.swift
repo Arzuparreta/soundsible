@@ -1,4 +1,5 @@
 import SoundsibleCore
+import SoundsibleDesign
 import SwiftUI
 
 struct SearchHistoryView<Content: View>: View {
@@ -38,13 +39,13 @@ struct SearchHistoryView<Content: View>: View {
                                     query = recent
                                     update { $0.commit(recent) }
                                 } label: {
-                                    Label(recent, systemImage: "magnifyingglass")
+                                    Label { Text(recent) } icon: { IconView(.search, size: 16) }
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 }
                                 Button {
                                     update { $0.remove(recent) }
                                 } label: {
-                                    Image(systemName: "xmark")
+                                    IconView(.close, size: 16)
                                         .frame(minWidth: 44, minHeight: 44)
                                 }
                                 .accessibilityLabel(StationMessages.main("search.removeRecent", params: ["query": recent]))

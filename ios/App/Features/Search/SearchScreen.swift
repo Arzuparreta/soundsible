@@ -21,7 +21,7 @@ struct SearchScreen: View {
                     offlineSearchResults(term: lookup.term, stationFailure: failure)
                 } else if let filtered = model.displayedPage(for: lookup) {
                     if filtered.sections.isEmpty {
-                        ContentUnavailableView.search(text: model.searchTerm)
+                        noResults(for: lookup)
                     } else {
                         PageRenderer(
                             page: filtered,
@@ -37,8 +37,14 @@ struct SearchScreen: View {
                 }
             } else if model.usesYouTubeSearch, model.hasCommittedQuery {
                 Text(StationMessages.native("search.submitYouTube"))
-                    .foregroundStyle(.secondary)
+                    .font(design.font(.body))
+                    .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
                     .padding(.horizontal, design.density.gutter)
+            } else if model.showsDiscover {
+                DiscoverContent(model: model.discover, interactions: interactions)
+                if model.discover.failedWithoutPage {
+                    offlineIdleView
+                }
             } else {
                 offlineIdleView
             }
@@ -51,7 +57,7 @@ struct SearchScreen: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             if model.lookup?.mode == .music {
                 MusicSearchCategoryPicker(selection: $model.category)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, design.density.spaceSm)
                     .background(.bar)
             }
         }
@@ -83,7 +89,25 @@ struct SearchScreen: View {
         .task(id: model.lookup) {
             await model.load(model.lookup)
         }
+        .safeAreaInset(edge: .bottom) {
+            if model.lookup == nil { DiscoverUndoBar(model: model.discover) }
+        }
         .pageInteractions(interactions)
+        .refreshable {
+            if model.lookup == nil {
+                await model.discover.load(refresh: true)
+            } else {
+                await model.reload()
+            }
+        }
+    }
+
+    private func noResults(for lookup: SearchModel.Lookup) -> some View {
+        EmptyState(
+            icon: .search,
+            title: StationMessages.main(lookup.mode == .music ? "search.catalogNoResults" : "search.ytNoResults")
+        )
+        .padding(.top, design.density.space2xl)
     }
 
     @ViewBuilder
@@ -107,10 +131,10 @@ struct SearchScreen: View {
     }
 
     private var searchIdleEmptyView: some View {
-        ContentUnavailableView(
-            StationMessages.native("nav.search"),
-            systemImage: "magnifyingglass",
-            description: Text(StationMessages.shell("search.placeholder"))
+        EmptyState(
+            icon: .search,
+            title: StationMessages.native("nav.search"),
+            message: StationMessages.shell("search.placeholder")
         )
     }
 
@@ -123,7 +147,7 @@ struct SearchScreen: View {
                     Task { await model.reload() }
                 }
                 if localSongs.isEmpty {
-                    ContentUnavailableView.search(text: model.searchTerm)
+                    EmptyState(icon: .search, title: StationMessages.main("search.catalogNoResults"))
                 } else {
                     TrackListSection(
                         title: StationMessages.main("library.songs"),
@@ -146,10 +170,9 @@ struct SearchScreen: View {
     @ViewBuilder
     private var searchSourceSwitcher: some View {
         if model.showsSourceSwitcher {
-            Button(StationMessages.main(model.usesYouTubeSearch ? "search.backToMusic" : "search.searchInYt")) {
+            ActionButton(StationMessages.main(model.usesYouTubeSearch ? "search.backToMusic" : "search.searchInYt")) {
                 model.toggleYouTubeSearch()
             }
-            .buttonStyle(.bordered)
         }
     }
 }

@@ -44,14 +44,13 @@ struct LoadFailureView: View {
     let retry: () -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
-            ContentUnavailableView(
-                StationMessages.shell("common.loadFailed"),
-                systemImage: "wifi.exclamationmark",
-                description: Text(message)
-            )
-            Button(StationMessages.shell("common.retry"), action: retry)
-        }
+        EmptyState(
+            icon: .info,
+            title: StationMessages.shell("common.loadFailed"),
+            message: message,
+            actionTitle: StationMessages.shell("common.retry"),
+            action: retry
+        )
     }
 }
 
