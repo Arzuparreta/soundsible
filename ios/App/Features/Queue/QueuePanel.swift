@@ -3,13 +3,14 @@ import SoundsibleCore
 import SoundsibleDesign
 import SwiftUI
 
-struct PlaybackQueueView: View {
+/// The queue as a panel inside Now Playing: requests, the context, Radio and
+/// autoplay, or the DJ route while a session runs.
+struct QueuePanel: View {
     @Environment(PlaybackController.self) private var player
     @Environment(OfflineStore.self) private var offline
-    @Environment(\.dismiss) private var dismiss
-
     @State private var remotePlaybackSelection: PlayOnDeviceSelection?
     @State private var isReordering = false
+    private let design = DesignAppearance()
 
     var body: some View {
         let upcoming = Dictionary(grouping: player.queue.upcoming, by: \.section)
@@ -22,7 +23,8 @@ struct PlaybackQueueView: View {
             repeatOff: player.queue.repeatMode == .off
         )
 
-        NavigationStack {
+        VStack(spacing: 0) {
+            panelHeader(canReorder: !player.dj.isActive && !player.queue.upcoming.isEmpty)
             List {
                 if player.dj.isActive {
                     djRouteSection
@@ -55,34 +57,36 @@ struct PlaybackQueueView: View {
                 }
             }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
             .environment(\.editMode, .constant(isReordering ? .active : .inactive))
             .overlay {
                 if !player.dj.isActive && sections.isEmpty {
-                    ContentUnavailableView(
-                        StationMessages.shell("nowPlaying.queueEmpty"),
-                        systemImage: "music.note.list"
-                    )
-                }
-            }
-            .navigationTitle(StationMessages.shell("nowPlaying.queue"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !player.dj.isActive && !player.queue.upcoming.isEmpty {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button {
-                            isReordering.toggle()
-                        } label: {
-                            Text(isReordering ? StationMessages.native("common.done") : StationMessages.native("queue.reorder"))
-                        }
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(StationMessages.native("common.done")) { dismiss() }
+                    EmptyState(icon: .queueList, title: StationMessages.shell("nowPlaying.queueEmpty"))
                 }
             }
         }
-        .presentationDragIndicator(.visible)
         .playOnDevicePicker($remotePlaybackSelection)
+    }
+
+    private func panelHeader(canReorder: Bool) -> some View {
+        HStack {
+            Text(StationMessages.shell("nowPlaying.queue"))
+                .font(design.font(.h2))
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            if canReorder {
+                Button {
+                    isReordering.toggle()
+                } label: {
+                    Text(isReordering ? StationMessages.native("common.done") : StationMessages.native("queue.reorder"))
+                        .font(design.font(.label, weight: .semibold))
+                        .foregroundStyle(design.resolvedAccentInk.swiftUIColor)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, design.density.spaceXl)
     }
 
     private var djRouteSection: some View {
@@ -90,7 +94,9 @@ struct PlaybackQueueView: View {
         return Section {
             if upcoming.isEmpty {
                 Text(StationMessages.main("autoMode.mobile.routeEmpty"))
-                    .foregroundStyle(.secondary)
+                    .font(design.font(.label))
+                    .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
+                    .listRowBackground(Color.clear)
             } else {
                 rows(upcoming, allowReorder: false, showBridgeBadge: true)
             }
@@ -106,12 +112,17 @@ struct PlaybackQueueView: View {
         return Section {
             if entries.isEmpty {
                 Text(StationMessages.shell("nowPlaying.contextNoUpcoming"))
-                    .foregroundStyle(.secondary)
+                    .font(design.font(.label))
+                    .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
+                    .listRowBackground(Color.clear)
             }
             rows(entries, allowReorder: true)
         } header: {
             HStack {
-                Text(title).accessibilityAddTraits(.isHeader)
+                Text(title)
+                    .font(design.font(.label, weight: .semibold))
+                    .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Menu {
                     Button(role: .destructive) {
@@ -120,7 +131,8 @@ struct PlaybackQueueView: View {
                         Label(StationMessages.shell("nowPlaying.contextRemove", params: ["name": title]), systemImage: "trash")
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    IconView(.more, size: design.density.iconMd)
+                        .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
                 }
                 .accessibilityLabel("\(StationMessages.shell("common.more")): \(title)")
             }
@@ -131,8 +143,9 @@ struct PlaybackQueueView: View {
         Section {
             if let seed = player.radio.seed {
                 Text(StationMessages.shell("nowPlaying.radioBasedOn", params: ["title": seed.title]))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(design.font(.caption))
+                    .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
+                    .listRowBackground(Color.clear)
                 if entries.isEmpty, player.radio.isPlanning {
                     ProgressView().accessibilityLabel(StationMessages.shell("omnibar.findingMore"))
                 }
@@ -159,8 +172,9 @@ struct PlaybackQueueView: View {
         let after = lastContext.map { player.queue.contextTitle ?? $0.item.title } ?? fallback
         return Section {
             Text(StationMessages.shell(enabled ? "nowPlaying.autoplayAfter" : "nowPlaying.autoplayStops", params: ["name": after]))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(design.font(.caption))
+                .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
+                .listRowBackground(Color.clear)
             if entries.isEmpty, player.autoplay.isPlanning {
                 ProgressView().accessibilityLabel(StationMessages.shell("nowPlaying.findingSimilar"))
             }
@@ -182,10 +196,15 @@ struct PlaybackQueueView: View {
             ? key : "shell.\(key)"
         return HStack {
             Text(StationMessages.localized(resolved))
+                .font(design.font(.label, weight: .semibold))
+                .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             control()
+                .font(design.font(.label, weight: .semibold))
+                .foregroundStyle(design.resolvedAccentInk.swiftUIColor)
         }
+        .textCase(nil)
     }
 
     private func rows(_ entries: [QueueOccurrence], allowReorder: Bool, showBridgeBadge: Bool = false) -> some View {
@@ -235,6 +254,8 @@ struct PlaybackQueueView: View {
                     }
                 }
             }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 Button(role: .destructive) {
                     if showBridgeBadge {
