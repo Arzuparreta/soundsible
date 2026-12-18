@@ -60,13 +60,10 @@ public struct DesignAppearance: DynamicProperty {
     }
 
     public var palette: DesignTokens.Palette {
-        if effectiveHighContrast {
-            return isDark ? DesignTokens.highContrast : DesignTokens.lightHighContrast
-        }
-        if let customDerivation {
+        if !effectiveHighContrast, let customDerivation {
             return customDerivation.palette
         }
-        return isDark ? DesignTokens.dark : DesignTokens.light
+        return Theme.builtInPalette(isDark: isDark, highContrast: effectiveHighContrast)
     }
 
     public var artworkSeed: SRGBColor? {
@@ -92,12 +89,12 @@ public struct DesignAppearance: DynamicProperty {
     }
 
     public var density: DesignTokens.Density {
-        if size.isAccessibilitySize { return DesignTokens.large }
-        if compactDensityOverride {
-            return largerTapTargetsOverride ? DesignTokens.normal : DesignTokens.compact
-        }
-        if largerTapTargetsOverride { return DesignTokens.normal }
-        return size > .large ? DesignTokens.normal : DesignTokens.compact
+        Theme.resolveDensity(
+            isAccessibilitySize: size.isAccessibilitySize,
+            isLargerThanDefault: size > .large,
+            compactOverride: compactDensityOverride,
+            largerTapTargets: largerTapTargetsOverride
+        )
     }
 }
 

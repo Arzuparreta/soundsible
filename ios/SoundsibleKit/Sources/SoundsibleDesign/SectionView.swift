@@ -31,7 +31,7 @@ public struct SectionView<ActionContent: View, Content: View>: View {
                         HStack(alignment: .firstTextBaseline, spacing: design.density.spaceSm) {
                             if let title, !title.isEmpty {
                                 Text(title)
-                                    .font(.headline)
+                                    .font(design.font(.h2))
                                     .foregroundStyle(design.palette.inkPrimary.swiftUIColor)
                                     .accessibilityAddTraits(.isHeader)
                             }
@@ -41,7 +41,7 @@ public struct SectionView<ActionContent: View, Content: View>: View {
                     }
                     if let note, !note.isEmpty {
                         Text(note)
-                            .font(.caption)
+                            .font(design.font(.caption))
                             .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
                     }
                 }

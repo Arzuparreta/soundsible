@@ -9,7 +9,7 @@ public struct ActionButton: View {
     }
 
     private let title: String
-    private let systemImage: String?
+    private let glyph: DesignGlyph?
     private let tone: Tone
     private let isLoading: Bool
     private let isPressed: Bool
@@ -27,7 +27,25 @@ public struct ActionButton: View {
         action: @escaping () -> Void
     ) {
         self.title = title
-        self.systemImage = systemImage
+        self.glyph = systemImage.map { .system($0) }
+        self.tone = tone
+        self.isLoading = isLoading
+        self.isPressed = isPressed
+        self.compactLabelOnly = compactLabelOnly
+        self.action = action
+    }
+
+    public init(
+        _ title: String,
+        icon: SoundsibleIcon,
+        tone: Tone = .secondary,
+        isLoading: Bool = false,
+        isPressed: Bool = false,
+        compactLabelOnly: Bool = false,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.glyph = .icon(icon)
         self.tone = tone
         self.isLoading = isLoading
         self.isPressed = isPressed
@@ -44,13 +62,12 @@ public struct ActionButton: View {
                         size: design.density.iconSm,
                         tone: tone == .primary ? .onAccent : .standard
                     )
-                } else if let systemImage {
-                    Image(systemName: systemImage)
-                        .font(.subheadline.weight(.semibold))
+                } else if let glyph {
+                    GlyphView(glyph: glyph, size: design.density.iconSm)
                 }
                 if !compactLabelOnly {
                     Text(title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(design.font(.label, weight: .semibold))
                         .lineLimit(1)
                 }
             }
@@ -110,13 +127,21 @@ private struct CircularActionChromeModifier: ViewModifier {
 }
 
 public struct IconAction: View {
-    private let systemImage: String
+    private let glyph: DesignGlyph
     private let label: String
     private let isActive: Bool
     private let action: () -> Void
+    private let design = DesignAppearance()
 
     public init(systemImage: String, label: String, isActive: Bool = false, action: @escaping () -> Void) {
-        self.systemImage = systemImage
+        self.glyph = .system(systemImage)
+        self.label = label
+        self.isActive = isActive
+        self.action = action
+    }
+
+    public init(icon: SoundsibleIcon, label: String, isActive: Bool = false, action: @escaping () -> Void) {
+        self.glyph = .icon(icon)
         self.label = label
         self.isActive = isActive
         self.action = action
@@ -124,8 +149,7 @@ public struct IconAction: View {
 
     public var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
+            GlyphView(glyph: glyph, size: design.density.iconMd)
                 .modifier(CircularActionChromeModifier(isActive: isActive))
         }
         .buttonStyle(.plain)
@@ -158,8 +182,7 @@ public struct BookmarkButton: View {
                         tone: isBookmarked ? .onAccent : .standard
                     )
                 } else {
-                    Image(systemName: isBookmarked ? "bookmark.fill" : "bookmark")
-                        .font(.body.weight(.semibold))
+                    IconView(isBookmarked ? .pinFilled : .pin, size: design.density.iconMd)
                 }
             }
             .modifier(CircularActionChromeModifier(isActive: isBookmarked))
