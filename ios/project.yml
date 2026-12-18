@@ -56,6 +56,14 @@ targets:
           - UIInterfaceOrientationLandscapeRight
 
         # The whole point of the app: keep sounding once the screen locks.
+        # Plus Jakarta Sans, the web's typeface (OFL; ios/App/Resources/Fonts).
+        # Bundled as static weights so the PostScript names are stable.
+        UIAppFonts:
+          - PlusJakartaSans-Regular.ttf
+          - PlusJakartaSans-Medium.ttf
+          - PlusJakartaSans-SemiBold.ttf
+          - PlusJakartaSans-Bold.ttf
+
         UIBackgroundModes:
           - audio
 

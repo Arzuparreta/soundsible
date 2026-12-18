@@ -21,7 +21,7 @@ private struct ChipChromeModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .font(.subheadline.weight(.medium))
+            .font(design.font(.label, weight: .medium))
             .foregroundStyle(isSelected ? design.resolvedInkOnAccent.swiftUIColor : design.palette.inkPrimary.swiftUIColor)
             .padding(.horizontal, design.density.spaceMd)
             .frame(minHeight: design.density.pillH)
@@ -73,8 +73,7 @@ public struct Chip: View {
         Button(action: action) {
             HStack(spacing: design.density.spaceXs) {
                 if showCheckmark && isSelected {
-                    Image(systemName: "checkmark")
-                        .font(.caption.weight(.semibold))
+                    IconView(.check, size: design.density.iconSm)
                         .accessibilityHidden(true)
                 } else if let systemImage {
                     Image(systemName: systemImage)
@@ -85,7 +84,7 @@ public struct Chip: View {
                     .lineLimit(1)
                 if let count {
                     Text("\(count)")
-                        .font(.caption.monospacedDigit())
+                        .font(design.font(.caption).monospacedDigit())
                         .foregroundStyle(isSelected ? design.resolvedInkOnAccent.withOpacity(0.8).swiftUIColor : design.palette.inkTertiary.swiftUIColor)
                 }
             }

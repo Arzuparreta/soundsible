@@ -51,6 +51,146 @@ public struct SkeletonBone: View {
     }
 }
 
+/// Drives the shared shimmer phase; still under Reduce Motion.
+struct SkeletonPhase<Content: View>: View {
+    private let content: (Double) -> Content
+    private let design = DesignAppearance()
+
+    init(@ViewBuilder content: @escaping (Double) -> Content) {
+        self.content = content
+    }
+
+    var body: some View {
+        if design.effectiveReduceMotion {
+            content(0)
+        } else {
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                content((sin(context.date.timeIntervalSinceReferenceDate * 3.2) + 1) * 0.5)
+            }
+        }
+    }
+}
+
+/// Line-height-matched bone for a text role: same box the loaded text takes.
+private func textBone(_ role: TextRole, width: CGFloat? = nil, phase: Double, density: DesignTokens.Density) -> some View {
+    SkeletonBone(
+        width: width,
+        height: (role.size(in: density) * DesignTokens.lhSnug).rounded(),
+        cornerRadius: DesignTokens.radiusXs,
+        phase: phase
+    )
+}
+
+struct SkeletonRowContent: View {
+    let phase: Double
+    private let design = DesignAppearance()
+
+    var body: some View {
+        let d = design.density
+        HStack(spacing: d.spaceMd) {
+            SkeletonBone(width: d.coverSm, height: d.coverSm, cornerRadius: DesignTokens.radiusSm, phase: phase)
+            VStack(alignment: .leading, spacing: d.space2xs) {
+                textBone(.body, phase: phase, density: d)
+                textBone(.label, width: 120, phase: phase, density: d)
+            }
+            SkeletonBone(width: 36, height: d.textCaption, cornerRadius: DesignTokens.radiusXs, phase: phase)
+        }
+        .padding(.vertical, d.space2xs)
+        .frame(minHeight: design.theme.rowHeight)
+    }
+}
+
+struct SkeletonCardContent: View {
+    let round: Bool
+    let phase: Double
+    private let design = DesignAppearance()
+
+    var body: some View {
+        let d = design.density
+        let radius = round ? DesignTokens.radiusFull : DesignTokens.radiusMd
+        VStack(alignment: .leading, spacing: d.spaceSm) {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay { SkeletonBone(cornerRadius: radius, phase: phase) }
+            VStack(alignment: .leading, spacing: d.space2xs) {
+                textBone(.label, phase: phase, density: d)
+                textBone(.caption, width: 84, phase: phase, density: d)
+            }
+        }
+    }
+}
+
+struct SkeletonHeroContent: View {
+    let phase: Double
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private let design = DesignAppearance()
+
+    var body: some View {
+        let d = design.density
+        let side = EntityHeroMetrics.artworkSize(isRegular: sizeClass == .regular)
+        let layout = sizeClass == .regular ? AnyLayout(HStackLayout(alignment: .bottom, spacing: d.spaceLg)) : AnyLayout(VStackLayout(alignment: .leading, spacing: d.spaceMd))
+        layout {
+            SkeletonBone(width: side, height: side, cornerRadius: DesignTokens.radiusMd, phase: phase)
+            VStack(alignment: .leading, spacing: d.spaceXs) {
+                textBone(.caption, width: 72, phase: phase, density: d)
+                textBone(.h1, phase: phase, density: d)
+                textBone(.body, width: 160, phase: phase, density: d)
+                textBone(.caption, width: 120, phase: phase, density: d)
+                SkeletonBone(width: 200, height: d.controlH, cornerRadius: DesignTokens.radiusFull, phase: phase)
+                    .padding(.top, d.spaceSm)
+            }
+        }
+        .padding(.top, d.spaceSm)
+        .padding(.bottom, d.spaceMd)
+    }
+}
+
+/// One loading row in the loaded row's geometry (`rowH`, `coverSm`).
+public struct SkeletonRow: View {
+    public init() {}
+    public var body: some View {
+        SkeletonPhase { SkeletonRowContent(phase: $0) }
+            .accessibilityHidden(true)
+    }
+}
+
+/// A loading rail in the loaded rail's geometry (`browseCardMin` cards).
+public struct SkeletonRail: View {
+    private let count: Int
+    private let round: Bool
+    private let design = DesignAppearance()
+
+    public init(count: Int = 6, round: Bool = false) {
+        self.count = count
+        self.round = round
+    }
+
+    public var body: some View {
+        SkeletonPhase { phase in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: design.density.browseCardGap) {
+                    ForEach(0..<max(0, count), id: \.self) { _ in
+                        SkeletonCardContent(round: round, phase: phase)
+                            .frame(width: design.density.browseCardMin)
+                    }
+                }
+            }
+            .scrollDisabled(true)
+            .scrollClipDisabled()
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A loading entity header in the loaded hero's geometry.
+public struct SkeletonHero: View {
+    public init() {}
+    public var body: some View {
+        SkeletonPhase { SkeletonHeroContent(phase: $0) }
+            .accessibilityHidden(true)
+    }
+}
+
 public struct SkeletonSection: View {
     private let layout: SkeletonLayout
     private let showHeader: Bool
@@ -64,53 +204,25 @@ public struct SkeletonSection: View {
     }
 
     public var body: some View {
-        Group {
-            if design.effectiveReduceMotion {
-                sectionBody(phase: 0)
-            } else {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
-                    let phase = (sin(context.date.timeIntervalSinceReferenceDate * 3.2) + 1) * 0.5
-                    sectionBody(phase: phase)
-                }
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(loadingLabel)
+        SkeletonPhase { sectionBody(phase: $0) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(loadingLabel)
     }
 
     private func sectionBody(phase: Double) -> some View {
-        VStack(alignment: .leading, spacing: design.density.spaceSm) {
+        VStack(alignment: .leading, spacing: design.density.spaceMd) {
             if showHeader {
-                SkeletonBone(width: 140, height: 18, cornerRadius: DesignTokens.radiusXs, phase: phase)
+                textBone(.h2, width: 140, phase: phase, density: design.density)
             }
 
             switch layout {
             case .hero:
-                HStack(spacing: design.density.spaceMd) {
-                    SkeletonBone(width: 148, height: 148, cornerRadius: DesignTokens.radiusMd, phase: phase)
-                    VStack(alignment: .leading, spacing: design.density.spaceSm) {
-                        SkeletonBone(width: 96, height: 12, cornerRadius: DesignTokens.radiusXs, phase: phase)
-                        SkeletonBone(height: 22, cornerRadius: DesignTokens.radiusXs, phase: phase)
-                        SkeletonBone(width: 150, height: 14, cornerRadius: DesignTokens.radiusXs, phase: phase)
-                    }
-                }
+                SkeletonHeroContent(phase: phase)
 
             case let .rows(count):
-                VStack(spacing: design.density.spaceSm) {
+                VStack(spacing: design.density.listGap) {
                     ForEach(0..<max(0, count), id: \.self) { _ in
-                        HStack(spacing: design.density.spaceMd) {
-                            SkeletonBone(
-                                width: design.density.coverSm,
-                                height: design.density.coverSm,
-                                cornerRadius: DesignTokens.radiusSm,
-                                phase: phase
-                            )
-                            VStack(alignment: .leading, spacing: design.density.spaceXs) {
-                                SkeletonBone(height: 15, cornerRadius: DesignTokens.radiusXs, phase: phase)
-                                SkeletonBone(width: 120, height: 12, cornerRadius: DesignTokens.radiusXs, phase: phase)
-                            }
-                            SkeletonBone(width: 36, height: 12, cornerRadius: DesignTokens.radiusXs, phase: phase)
-                        }
+                        SkeletonRowContent(phase: phase)
                     }
                 }
 
@@ -118,7 +230,7 @@ public struct SkeletonSection: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: design.density.browseCardGap) {
                         ForEach(0..<max(0, count), id: \.self) { _ in
-                            cardSkeleton(round: round, phase: phase).frame(width: design.density.browseCardMin)
+                            SkeletonCardContent(round: round, phase: phase).frame(width: design.density.browseCardMin)
                         }
                     }
                 }
@@ -127,22 +239,9 @@ public struct SkeletonSection: View {
 
             case let .grid(count, round):
                 BrowseGrid(Array(0..<max(0, count)), id: \.self) { _ in
-                    cardSkeleton(round: round, phase: phase)
+                    SkeletonCardContent(round: round, phase: phase)
                 }
             }
-        }
-    }
-
-    private func cardSkeleton(round: Bool, phase: Double) -> some View {
-        let radius = round ? DesignTokens.radiusFull : DesignTokens.radiusMd
-        return VStack(alignment: .leading, spacing: design.density.spaceXs) {
-            Color.clear
-                .aspectRatio(1, contentMode: .fit)
-                .overlay {
-                    SkeletonBone(cornerRadius: radius, phase: phase)
-                }
-            SkeletonBone(height: 14, cornerRadius: DesignTokens.radiusXs, phase: phase)
-            SkeletonBone(width: 84, height: 12, cornerRadius: DesignTokens.radiusXs, phase: phase)
         }
     }
 }

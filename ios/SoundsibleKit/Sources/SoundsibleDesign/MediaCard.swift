@@ -56,26 +56,26 @@ public struct MediaCard<Artwork: View>: View {
                 }
             VStack(alignment: .leading, spacing: design.density.space2xs) {
                 Text(title)
-                    .font(.subheadline.weight(.medium))
+                    .font(design.font(.label, weight: .semibold))
                     .foregroundStyle(isPlaying ? design.resolvedAccentInk.swiftUIColor : design.palette.inkPrimary.swiftUIColor)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.caption)
+                        .font(design.font(.caption))
                         .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
                         .lineLimit(1)
                 }
                 if let detail, !detail.isEmpty {
                     Text(detail)
-                        .font(.caption)
+                        .font(design.font(.caption))
                         .foregroundStyle(design.palette.inkTertiary.swiftUIColor)
                         .lineLimit(1)
                         .multilineTextAlignment(.leading)
                 }
                 if let note, !note.isEmpty {
                     Text(note)
-                        .font(.caption)
+                        .font(design.font(.caption))
                         .foregroundStyle(design.palette.inkTertiary.swiftUIColor)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)

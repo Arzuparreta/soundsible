@@ -38,6 +38,9 @@ jobs:
       - name: Check strings exported from the web dictionaries
         run: node scripts/ios_strings.mjs --check
 
+      - name: Check icons exported from the web glyph set
+        run: node scripts/ios_icons.mjs --check
+
       - name: Check shared client policies
         run: node scripts/program_policy.mjs --check
 
