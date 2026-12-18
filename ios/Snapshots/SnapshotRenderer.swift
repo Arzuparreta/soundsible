@@ -23,7 +23,10 @@ enum SnapshotRenderer {
             .environment(\.colorScheme, dark ? .dark : .light)
         let controller = UIHostingController(rootView: root)
         controller.overrideUserInterfaceStyle = style
-        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+        // A window with no scene draws nothing, so attach to the host app's scene.
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow(frame: .zero)
+        window.frame = CGRect(origin: .zero, size: size)
         window.overrideUserInterfaceStyle = style
         window.rootViewController = controller
         window.makeKeyAndVisible()
@@ -40,10 +43,25 @@ enum SnapshotRenderer {
             window.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: true)
         }
         window.isHidden = true
-        guard let png = image.pngData(), image.size.width > 0, png.count > 1000 else {
+        guard let png = image.pngData(), image.size.width > 0, hasContent(image) else {
             throw SnapshotError.emptyImage
         }
         return png
+    }
+
+    /// A blank render is a failure: sample a coarse grid for a second colour.
+    private static func hasContent(_ image: UIImage) -> Bool {
+        guard let cg = image.cgImage else { return false }
+        let w = 64, h = 128
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(
+            data: &pixels, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return false }
+        ctx.interpolationQuality = .none
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let first = Array(pixels[0..<4])
+        return stride(from: 4, to: pixels.count, by: 4).contains { Array(pixels[$0..<$0 + 4]) != first }
     }
 
     static func write(_ png: Data, name: String, dark: Bool) throws {
