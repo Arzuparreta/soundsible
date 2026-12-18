@@ -225,7 +225,12 @@ final class AppModel {
             let session = try await client.stationSession()
             guard isCurrentPairing(connection, generation: generation) else { return }
             if !session.requiresUpdate {
-                guard try await client.verifyPairing() else { throw SoundsibleError.unauthorized }
+                do {
+                    guard try await client.verifyPairing() else { throw SoundsibleError.unauthorized }
+                } catch SoundsibleError.forbidden {
+                    // A signed-in session is not a paired device, so there is
+                    // nothing to verify; the handshake above already proved the token.
+                }
             }
             guard isCurrentPairing(connection, generation: generation) else { return }
             stationSession = session

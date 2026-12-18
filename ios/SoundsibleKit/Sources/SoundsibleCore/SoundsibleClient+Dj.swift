@@ -129,7 +129,6 @@ public struct DjPlacementRequestEntry: Encodable, Sendable {
 }
 
 extension SoundsibleClient {
-    private static let djWorkHeaders = ["X-Soundsible-Work": "1"]
 
     public func djPlan(
         sources: [DjSourceInput],
@@ -140,6 +139,7 @@ extension SoundsibleClient {
         exclude: [String] = [],
         limit: Int = 8,
         segmentIndex: Int = 0,
+        scope: DjWorkScope? = nil,
         using station: ServerConnection
     ) async throws -> DjRouteResponse {
         struct PlanBody: Encodable {
@@ -170,7 +170,7 @@ extension SoundsibleClient {
             "POST",
             "/api/discovery/music/dj-plan",
             body: body,
-            extraHeaders: Self.djWorkHeaders,
+            extraHeaders: scope?.headers ?? [:],
             using: station
         )
         return try decode(DjRouteResponse.self, from: data)
@@ -183,6 +183,7 @@ extension SoundsibleClient {
         requestedQueueId: String,
         beforeQueueId: String? = nil,
         exclude: [String] = [],
+        scope: DjWorkScope? = nil,
         using station: ServerConnection
     ) async throws -> DjPlacementResponse {
         struct PlaceBody: Encodable {
@@ -209,7 +210,7 @@ extension SoundsibleClient {
             "POST",
             "/api/discovery/music/dj-place",
             body: body,
-            extraHeaders: Self.djWorkHeaders,
+            extraHeaders: scope?.headers ?? [:],
             using: station
         )
         return try decode(DjPlacementResponse.self, from: data)
@@ -220,6 +221,7 @@ extension SoundsibleClient {
         route: [DjRouteOccurrenceInput],
         requests: [DjPlacementRequestEntry],
         exclude: [String] = [],
+        scope: DjWorkScope? = nil,
         using station: ServerConnection
     ) async throws -> [DjPlacementResponse] {
         struct PlaceGroupBody: Encodable {
@@ -237,7 +239,7 @@ extension SoundsibleClient {
             "POST",
             "/api/discovery/music/dj-place",
             body: body,
-            extraHeaders: Self.djWorkHeaders,
+            extraHeaders: scope?.headers ?? [:],
             using: station
         )
         return try decode(DjPlacementsResponse.self, from: data).placements
@@ -248,6 +250,7 @@ extension SoundsibleClient {
         route: [DjRouteOccurrenceInput],
         exclude: [String] = [],
         limit: Int? = nil,
+        scope: DjWorkScope? = nil,
         using station: ServerConnection
     ) async throws -> DjRepairResponse {
         struct RepairBody: Encodable {
@@ -263,7 +266,7 @@ extension SoundsibleClient {
             "POST",
             "/api/discovery/music/dj-repair",
             body: body,
-            extraHeaders: Self.djWorkHeaders,
+            extraHeaders: scope?.headers ?? [:],
             using: station
         )
         return try decode(DjRepairResponse.self, from: data)
@@ -272,6 +275,7 @@ extension SoundsibleClient {
     public func djTransition(
         from outgoing: DjSourceTrackInput,
         to incoming: DjSourceTrackInput,
+        scope: DjWorkScope? = nil,
         using station: ServerConnection
     ) async throws -> DjTransitionResponse {
         struct TransitionBody: Encodable {
@@ -285,7 +289,7 @@ extension SoundsibleClient {
             "POST",
             "/api/discovery/music/dj-transition",
             body: body,
-            extraHeaders: Self.djWorkHeaders,
+            extraHeaders: scope?.headers ?? [:],
             using: station
         )
         return try decode(DjTransitionResponse.self, from: data)
@@ -294,6 +298,7 @@ extension SoundsibleClient {
     public func djSyncWork(
         tracks: [DjSourceTrackInput],
         revision: Int,
+        scope: DjWorkScope? = nil,
         using station: ServerConnection
     ) async throws {
         struct WorkBody: Encodable {
@@ -303,19 +308,19 @@ extension SoundsibleClient {
         try Task.checkCancellation()
         guard station == connection else { throw CancellationError() }
         let body = try encoder.encode(WorkBody(tracks: tracks, revision: revision))
-        _ = try await perform("POST", "/api/discovery/music/dj-work", body: body, using: station)
+        _ = try await perform("POST", "/api/discovery/music/dj-work", body: body, extraHeaders: scope?.headers ?? [:], using: station)
     }
 
-    public func djCloseWork(using station: ServerConnection) async throws {
+    public func djCloseWork(scope: DjWorkScope? = nil, using station: ServerConnection) async throws {
         try Task.checkCancellation()
         guard station == connection else { throw CancellationError() }
-        _ = try await perform("POST", "/api/discovery/music/dj-work", body: Data("{\"active\":false}".utf8), using: station)
+        _ = try await perform("POST", "/api/discovery/music/dj-work", body: Data("{\"active\":false}".utf8), extraHeaders: scope?.headers ?? [:], using: station)
     }
 
-    public func djCancelWork(requestID: String, using station: ServerConnection) async throws {
+    public func djCancelWork(requestID: String, scope: DjWorkScope? = nil, using station: ServerConnection) async throws {
         try Task.checkCancellation()
         guard station == connection else { throw CancellationError() }
         let body = try encoder.encode(["cancel_request": requestID])
-        _ = try await perform("POST", "/api/discovery/music/dj-work", body: body, using: station)
+        _ = try await perform("POST", "/api/discovery/music/dj-work", body: body, extraHeaders: scope?.headers ?? [:], using: station)
     }
 }

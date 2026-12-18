@@ -13,6 +13,7 @@ extension PlayerModel {
         cancelDjTasks()
         clearRadio()
         resetAutoplay()
+        client.djWork.beginSession()
 
         var nextState = DjSessionState()
         nextState.isActive = true
@@ -24,10 +25,6 @@ extension PlayerModel {
         djError = nil
         djRefinedTransitionPair = nil
 
-        if mediaAccess == nil {
-            mediaAccess = try await client.mediaAccess()
-            offline.updateMediaAccess(mediaAccess)
-        }
         let collection = collectionProvider?()
         let wireSources = djSession.sources.map { src in
             DjSourceInput(
@@ -38,13 +35,23 @@ extension PlayerModel {
             )
         }
 
-        let planResponse = try await client.djPlan(
-            sources: wireSources,
-            sourcePolicy: "explicit",
-            limit: 8,
-            segmentIndex: 0,
-            using: station
-        )
+        let planResponse: DjRouteResponse
+        do {
+            if mediaAccess == nil {
+                mediaAccess = try await client.mediaAccess()
+                offline.updateMediaAccess(mediaAccess)
+            }
+            planResponse = try await client.djWork.plan(
+                sources: wireSources,
+                sourcePolicy: "explicit",
+                limit: 8,
+                segmentIndex: 0,
+                using: station
+            )
+        } catch {
+            failDjStart(error)
+            throw error
+        }
         guard djSession.isActive, djSession.sources.contains(where: { $0.id == source.id }) else {
             return
         }
@@ -112,6 +119,7 @@ extension PlayerModel {
         cancelDjTasks()
         clearRadio()
         resetAutoplay()
+        client.djWork.beginSession()
 
         var nextState = DjSessionState()
         nextState.isActive = true
@@ -131,14 +139,20 @@ extension PlayerModel {
                 tracks: src.tracks.map(\.djSourceTrack)
             )
         }
-        let response = try await client.djPlan(
-            sources: wireSources,
-            seed: current.djSourceTrack,
-            heard: djSession.heard.map(\.djSourceTrack),
-            sourcePolicy: "explicit",
-            limit: 8,
-            using: station
-        )
+        let response: DjRouteResponse
+        do {
+            response = try await client.djWork.plan(
+                sources: wireSources,
+                seed: current.djSourceTrack,
+                heard: djSession.heard.map(\.djSourceTrack),
+                sourcePolicy: "explicit",
+                limit: 8,
+                using: station
+            )
+        } catch {
+            failDjStart(error)
+            throw error
+        }
         let collection = collectionProvider?()
         let seedEntry = DjRouteEntry(
             queueID: occurrence.queueID,
@@ -176,7 +190,7 @@ extension PlayerModel {
         djRefinedTransitionPair = nil
         djError = nil
         if let station = connection, let client {
-            Task { try? await client.djCloseWork(using: station) }
+            Task { await client.djWork.endSession(using: station) }
         }
     }
 
@@ -232,7 +246,7 @@ extension PlayerModel {
                 beforeQueueId: beforeQueueID
             )
         }
-        let placements = try await client.djPlaceGroup(
+        let placements = try await client.djWork.placeGroup(
             seed: seedItem.djSourceTrack,
             route: djSession.route.map(\.routeOccurrenceInput),
             requests: requests,
@@ -302,7 +316,21 @@ extension PlayerModel {
         return true
     }
 
+    /// A plan that failed leaves the booth with the reason and a retry path
+    /// (`repairDjRoute` re-plans while the route is empty), never in `starting`.
+    func failDjStart(_ error: Error) {
+        guard !(error is CancellationError), djSession.isActive else { return }
+        Log.dj.error("DJ plan failed: \(error.localizedDescription, privacy: .public)")
+        djError = error.localizedDescription
+        djSession.phase = .degraded
+    }
+
     func repairDjRoute() async {
+        if djSession.isActive, djSession.route.isEmpty {
+            djError = nil
+            await replanDjDirection()
+            return
+        }
         guard djSession.isActive, !djSession.repairInFlight,
               let client, let station = connection,
               let seed = current else { return }
@@ -317,7 +345,7 @@ extension PlayerModel {
         let anchorItem = lockedPrefix.last?.item ?? seed
 
         do {
-            let response = try await client.djRepair(
+            let response = try await client.djWork.repair(
                 seed: anchorItem.djSourceTrack,
                 route: futureSlice.map(\.routeOccurrenceInput),
                 exclude: Array(exclude),
@@ -373,7 +401,7 @@ extension PlayerModel {
         let revision = djSession.revision
         djTasks["work"]?.cancel()
         djTasks["work"] = Task {
-            try? await client.djSyncWork(tracks: Array(future), revision: revision, using: station)
+            try? await client.djWork.syncWork(tracks: Array(future), revision: revision, using: station)
         }
     }
 
@@ -390,7 +418,7 @@ extension PlayerModel {
         djTasks["transition"]?.cancel()
         djTasks["transition"] = Task { [weak self] in
             do {
-                let response = try await client.djTransition(
+                let response = try await client.djWork.transition(
                     from: outgoingOcc.item.djSourceTrack,
                     to: incomingOcc.item.djSourceTrack,
                     using: station
@@ -475,7 +503,7 @@ extension PlayerModel {
             DjSourceInput(id: src.id, label: src.label, activation: src.activation, tracks: src.tracks.map(\.djSourceTrack))
         }
         do {
-            let response = try await client.djPlan(
+            let response = try await client.djWork.plan(
                 sources: wireSources,
                 seed: anchor?.djSourceTrack,
                 heard: djSession.heard.map(\.djSourceTrack),
