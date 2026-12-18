@@ -28,12 +28,12 @@ struct DownloadsSettingsView: View {
 
     var body: some View {
         Form {
-            if let owner = model.downloaderPreferencesOwner {
+            if let owner = model.session.downloaderPreferencesScope {
                 preferencesSection(owner: owner)
                     .id("dl-prefs-\(owner)")
             }
 
-            if model.capabilities.contains(.downloadQueue), let station = model.pairedConnection {
+            if model.session.capabilities.contains(.downloadQueue), let station = model.session.pairedConnection {
                 queueSection(station: station)
                 logsSection
             }
@@ -41,27 +41,27 @@ struct DownloadsSettingsView: View {
         .navigationTitle(StationMessages.shell("settings.downloads"))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable {
-            if let station = model.pairedConnection, model.capabilities.contains(.downloadQueue) {
+            if let station = model.session.pairedConnection, model.session.capabilities.contains(.downloadQueue) {
                 await refreshQueue(using: station)
             }
-            if let owner = model.downloaderPreferencesOwner {
+            if let owner = model.session.downloaderPreferencesScope {
                 await loadPreferences(owner: owner)
             }
         }
-        .task(id: model.downloaderPreferencesOwner) {
-            if let owner = model.downloaderPreferencesOwner {
+        .task(id: model.session.downloaderPreferencesScope) {
+            if let owner = model.session.downloaderPreferencesScope {
                 await loadPreferences(owner: owner)
             }
         }
         .task(id: pendingPrefUpdate) {
-            if let pendingPrefUpdate, let owner = model.downloaderPreferencesOwner {
+            if let pendingPrefUpdate, let owner = model.session.downloaderPreferencesScope {
                 await savePreferences(pendingPrefUpdate, owner: owner)
             }
         }
         .task(id: scenePhase) {
             guard scenePhase == .active,
-                  let station = model.pairedConnection,
-                  model.capabilities.contains(.downloadQueue) else { return }
+                  let station = model.session.pairedConnection,
+                  model.session.capabilities.contains(.downloadQueue) else { return }
             while !Task.isCancelled {
                 await refreshQueue(using: station)
                 do {
@@ -90,7 +90,7 @@ struct DownloadsSettingsView: View {
     }
 
     @ViewBuilder
-    private func preferencesSection(owner: String) -> some View {
+    private func preferencesSection(owner: AccountScope) -> some View {
         if let preferences {
             Section {
                 Picker(StationMessages.shell("settings.quality"), selection: Binding(
@@ -281,37 +281,37 @@ struct DownloadsSettingsView: View {
         pendingPrefUpdate = update
     }
 
-    private func loadPreferences(owner: String) async {
-        guard model.downloaderPreferencesOwner == owner, !loadingPrefs, pendingPrefUpdate == nil else { return }
+    private func loadPreferences(owner: AccountScope) async {
+        guard model.session.downloaderPreferencesScope == owner, !loadingPrefs, pendingPrefUpdate == nil else { return }
         loadingPrefs = true
         defer { loadingPrefs = false }
         do {
-            let loaded = try await model.readDownloaderPreferences(owner: owner)
-            guard model.downloaderPreferencesOwner == owner else { return }
+            let loaded = try await model.accountSettings.readDownloaderPreferences(scope: owner)
+            guard model.session.downloaderPreferencesScope == owner else { return }
             preferences = loaded
             prefsLoadFailed = false
             prefsSaveFailed = false
         } catch is CancellationError {
             return
         } catch {
-            guard model.downloaderPreferencesOwner == owner else { return }
+            guard model.session.downloaderPreferencesScope == owner else { return }
             Log.network.error("Downloader preferences load failed: \(error.localizedDescription, privacy: .public)")
             prefsLoadFailed = true
         }
     }
 
-    private func savePreferences(_ update: DownloaderPreferencesUpdate, owner: String) async {
+    private func savePreferences(_ update: DownloaderPreferencesUpdate, owner: AccountScope) async {
         defer { pendingPrefUpdate = nil }
-        guard model.downloaderPreferencesOwner == owner else { return }
+        guard model.session.downloaderPreferencesScope == owner else { return }
         prefsSaveFailed = false
         do {
-            let confirmed = try await model.saveDownloaderPreferences(update, owner: owner)
-            guard model.downloaderPreferencesOwner == owner else { return }
+            let confirmed = try await model.accountSettings.saveDownloaderPreferences(update, scope: owner)
+            guard model.session.downloaderPreferencesScope == owner else { return }
             preferences = confirmed
         } catch is CancellationError {
             return
         } catch {
-            guard model.downloaderPreferencesOwner == owner else { return }
+            guard model.session.downloaderPreferencesScope == owner else { return }
             Log.network.error("Downloader preferences save failed: \(error.localizedDescription, privacy: .public)")
             prefsSaveFailed = true
         }
@@ -360,7 +360,7 @@ struct DownloadsSettingsView: View {
         logLabel: String,
         operation: @MainActor (ServerConnection) async throws -> Void
     ) async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         do {
             try await operation(station)
             await refreshQueue(using: station)

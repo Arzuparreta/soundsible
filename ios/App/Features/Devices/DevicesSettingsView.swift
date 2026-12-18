@@ -7,7 +7,7 @@ import UIKit
 
 struct DevicesSettingsView: View {
     @Environment(AppModel.self) private var model
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
     @Environment(StationSettingsStore.self) private var stationSettings
     @Environment(\.locale) private var locale
 
@@ -32,12 +32,12 @@ struct DevicesSettingsView: View {
         Form {
             thisDeviceSection
 
-            if let owner = model.pairedDevicesOwner {
+            if let owner = model.session.pairedDevicesScope {
                 pairedDevicesSection(owner: owner)
                     .id("paired-\(owner)")
             }
 
-            if model.canWriteLibrary {
+            if model.session.canWriteLibrary {
                 pairingSessionsSection
                 tvApprovalSection
             }
@@ -45,8 +45,8 @@ struct DevicesSettingsView: View {
         .navigationTitle(StationMessages.shell("settings.devices"))
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear(perform: saveDeviceName)
-        .task(id: model.pairedDevicesOwner) {
-            if let owner = model.pairedDevicesOwner {
+        .task(id: model.session.pairedDevicesScope) {
+            if let owner = model.session.pairedDevicesScope {
                 await loadPairedDevices(owner: owner)
             }
         }
@@ -54,7 +54,7 @@ struct DevicesSettingsView: View {
             await loadPairingSessions()
         }
         .refreshable {
-            if let owner = model.pairedDevicesOwner {
+            if let owner = model.session.pairedDevicesScope {
                 await loadPairedDevices(owner: owner)
             }
             await loadPairingSessions()
@@ -74,7 +74,7 @@ struct DevicesSettingsView: View {
             presenting: selectedDevice
         ) { device in
             Button(StationMessages.shell("pairDevice.revokeConfirm"), role: .destructive) {
-                if let owner = model.pairedDevicesOwner {
+                if let owner = model.session.pairedDevicesScope {
                     Task { await revoke(device, owner: owner) }
                 }
             }
@@ -91,7 +91,7 @@ struct DevicesSettingsView: View {
         Section {
             TextField(StationMessages.shell("settings.deviceName"), text: $deviceName)
                 .onSubmit(saveDeviceName)
-            if let connection = model.pairedConnection {
+            if let connection = model.session.pairedConnection {
                 LabeledContent(StationMessages.shell("settings.connection")) {
                     Text(connection.baseURL.host ?? connection.baseURL.absoluteString)
                         .foregroundStyle(.secondary)
@@ -105,7 +105,7 @@ struct DevicesSettingsView: View {
     }
 
     @ViewBuilder
-    private func pairedDevicesSection(owner: String) -> some View {
+    private func pairedDevicesSection(owner: AccountScope) -> some View {
         Section {
             if loadingDevices {
                 ProgressView(StationMessages.shell("common.loading"))
@@ -262,7 +262,7 @@ struct DevicesSettingsView: View {
         let trimmed = deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != DeviceIdentity.name else { return }
         DeviceIdentity.name = trimmed
-        player.announceDevice()
+        player.presence.announce()
     }
 
     private func deviceDetails(for device: PairedDeviceSummary) -> String {
@@ -274,48 +274,48 @@ struct DevicesSettingsView: View {
         return "\(type) · \(used)"
     }
 
-    private func loadPairedDevices(owner: String) async {
+    private func loadPairedDevices(owner: AccountScope) async {
         loadingDevices = true
         devicesFailed = false
         defer { loadingDevices = false }
         do {
-            let loaded = try await model.readPairedDevices(owner: owner)
-            guard model.pairedDevicesOwner == owner else { return }
+            let loaded = try await model.accountSettings.readPairedDevices(scope: owner)
+            guard model.session.pairedDevicesScope == owner else { return }
             pairedDevices = loaded
         } catch is CancellationError {
             return
         } catch {
-            guard model.pairedDevicesOwner == owner else { return }
+            guard model.session.pairedDevicesScope == owner else { return }
             Log.network.error("Paired devices load failed: \(error.localizedDescription, privacy: .public)")
             devicesFailed = true
         }
     }
 
-    private func revoke(_ device: PairedDeviceSummary, owner: String) async {
+    private func revoke(_ device: PairedDeviceSummary, owner: AccountScope) async {
         revokeFailed = false
         do {
-            try await model.revokePairedDevice(device, owner: owner)
-            if model.pairedConnection != nil {
+            try await model.accountSettings.revokePairedDevice(device, scope: owner)
+            if model.session.pairedConnection != nil {
                 await loadPairedDevices(owner: owner)
             }
         } catch is CancellationError {
             return
         } catch {
-            guard model.pairedDevicesOwner == owner else { return }
+            guard model.session.pairedDevicesScope == owner else { return }
             Log.network.error("Device revocation failed: \(error.localizedDescription, privacy: .public)")
             revokeFailed = true
         }
     }
 
     private func loadPairingSessions() async {
-        guard let station = model.pairedConnection, model.canWriteLibrary else { return }
+        guard let station = model.session.pairedConnection, model.session.canWriteLibrary else { return }
         await sessionsRunner.perform(logLabel: "Pairing sessions load") {
             try await stationSettings.refreshPairingSessions(using: model.client, station: station)
         }
     }
 
     private func createPairingSession() async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         await sessionsRunner.perform(logLabel: "Create pairing session") {
             let created = try await model.client.createPairingSession(
                 autoConfirm: autoConfirmSession,
@@ -343,7 +343,7 @@ struct DevicesSettingsView: View {
         logLabel: String,
         operation: @MainActor (ServerConnection) async throws -> Void
     ) async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         await sessionsRunner.perform(logLabel: logLabel) {
             try await operation(station)
             try await stationSettings.refreshPairingSessions(using: model.client, station: station)
@@ -351,7 +351,7 @@ struct DevicesSettingsView: View {
     }
 
     private func lookupTv() async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         tvResultMessage = nil
         let succeeded = await tvRunner.perform(logLabel: "TV auth lookup") {
             tvLookup = try await model.client.tvAuthLookup(
@@ -365,11 +365,11 @@ struct DevicesSettingsView: View {
     }
 
     private func decideTv(approve: Bool) async {
-        guard let station = model.pairedConnection, let lookup = tvLookup else { return }
+        guard let station = model.session.pairedConnection, let lookup = tvLookup else { return }
         await tvRunner.perform(logLabel: "TV decision") {
             if approve {
                 let res = try await model.client.tvAuthApprove(code: lookup.code, using: station)
-                let accountName = model.stationAccount?.displayName ?? model.stationAccount?.username ?? ""
+                let accountName = model.session.stationAccount?.displayName ?? model.session.stationAccount?.username ?? ""
                 tvResultMessage = StationMessages.main(
                     "tvApprove.approvedBody",
                     params: ["device": res.deviceName ?? lookup.deviceName, "name": accountName]

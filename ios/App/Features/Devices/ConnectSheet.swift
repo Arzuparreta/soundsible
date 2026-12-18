@@ -5,7 +5,7 @@ import SwiftUI
 
 struct PlayOnDeviceSelection: Identifiable {
     let id = UUID()
-    let owner: String
+    let owner: AccountScope
     let track: RemotePlaybackTrack
 }
 
@@ -15,8 +15,8 @@ struct PlayOnDeviceAction: View {
     @Binding var selection: PlayOnDeviceSelection?
 
     var body: some View {
-        if let owner = model.remotePlaybackOwner,
-           let track = RemotePlaybackTrack(item: item, collection: model.collection) {
+        if let owner = model.playOnDevice.scope,
+           let track = RemotePlaybackTrack(item: item, collection: model.collectionStore.collection) {
             Button {
                 selection = PlayOnDeviceSelection(owner: owner, track: track)
             } label: {
@@ -36,7 +36,7 @@ extension View {
 
 struct ConnectSheet: View {
     @Environment(AppModel.self) private var model
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
     @Environment(\.dismiss) private var dismiss
 
     @State private var busy = false
@@ -51,7 +51,7 @@ struct ConnectSheet: View {
                 }
 
                 Section {
-                    let others = player.remoteControl.devices.filter { $0.deviceId != DeviceIdentity.id }
+                    let others = player.remote.control.devices.filter { $0.deviceId != DeviceIdentity.id }
                     if others.isEmpty {
                         Text(StationMessages.shell("deviceSheet.emptyOthers"))
                             .foregroundStyle(.secondary)
@@ -72,7 +72,7 @@ struct ConnectSheet: View {
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        Task { await player.refreshRemoteDevices() }
+                        Task { await player.remote.refreshDevices() }
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
@@ -80,17 +80,17 @@ struct ConnectSheet: View {
                 }
             }
             .task {
-                await player.refreshRemoteDevices()
+                await player.remote.refreshDevices()
             }
             .presentationDragIndicator(.visible)
         }
     }
 
     private var thisDeviceRow: some View {
-        let isLocalTarget = player.remoteControl.target == .local
+        let isLocalTarget = player.remote.control.target == .local
         return Button {
             Task {
-                await player.selectRemoteTarget(.local)
+                await player.remote.select(.local)
                 dismiss()
             }
         } label: {
@@ -126,7 +126,7 @@ struct ConnectSheet: View {
     }
 
     private func remoteDeviceRow(_ device: Device) -> some View {
-        let isSelected = player.remoteControl.target == .remote(device.deviceId)
+        let isSelected = player.remote.control.target == .remote(device.deviceId)
         let isOnline = device.online || device.socketActive
         let isRemoteControlled = (device.protocol ?? 0) >= 1 && !device.commands.isEmpty
 
@@ -134,7 +134,7 @@ struct ConnectSheet: View {
             Button {
                 guard isOnline && isRemoteControlled else { return }
                 Task {
-                    await player.selectRemoteTarget(.remote(device.deviceId))
+                    await player.remote.select(.remote(device.deviceId))
                     dismiss()
                 }
             } label: {
@@ -183,7 +183,7 @@ struct ConnectSheet: View {
                     if device.playing != nil {
                         Button(StationMessages.native("connect.transferTo")) {
                             performTransfer {
-                                await player.transferHere(from: device.deviceId)
+                                await player.remote.transferHere(from: device.deviceId)
                                 dismiss()
                             }
                         }
@@ -193,7 +193,7 @@ struct ConnectSheet: View {
                     if player.current != nil {
                         Button(StationMessages.shell("deviceSheet.moveHere")) {
                             performTransfer {
-                                await player.transferTo(device.deviceId)
+                                await player.remote.transfer(to: device.deviceId)
                                 dismiss()
                             }
                         }
@@ -283,7 +283,7 @@ private struct PlayOnDevicePicker: View {
         .task(id: target?.id) {
             if let target { await send(to: target) }
         }
-        .onChange(of: model.remotePlaybackOwner, initial: true) { _, owner in
+        .onChange(of: model.playOnDevice.scope, initial: true) { _, owner in
             if owner != selection.owner { dismiss() }
         }
         .interactiveDismissDisabled(target != nil)
@@ -314,7 +314,7 @@ private struct PlayOnDevicePicker: View {
     private func load() async {
         state = .loading
         do {
-            let devices = try await model.remotePlaybackDevices(owner: selection.owner)
+            let devices = try await model.playOnDevice.devices(in: selection.owner)
             state = .devices(devices)
         } catch {
             state = .loadFailed
@@ -325,7 +325,7 @@ private struct PlayOnDevicePicker: View {
         let name = label(for: device)
         state = .sending(name)
         do {
-            let answer = try await model.playRemotely(selection.track, on: device, owner: selection.owner)
+            let answer = try await model.playOnDevice.play(selection.track, on: device, in: selection.owner)
             let applied = answer.status == .applied
             let text = applied
                 ? message("playingOnDevice", device: name)

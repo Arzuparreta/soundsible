@@ -63,7 +63,7 @@ final class SpotlightIndexer {
             ))
         }
 
-        for album in collection.items(for: "albums").items {
+        for album in collection.items(in: .albums).items {
             guard entries.count < Self.maxIndexedItems else { break }
             entries.append(Entry(
                 uniqueIdentifier: "spotlight:album:\(album.id)",
@@ -74,7 +74,7 @@ final class SpotlightIndexer {
             ))
         }
 
-        for artist in collection.items(for: "artists").items {
+        for artist in collection.items(in: .artists).items {
             guard entries.count < Self.maxIndexedItems else { break }
             entries.append(Entry(
                 uniqueIdentifier: "spotlight:artist:\(artist.id)",
@@ -85,7 +85,7 @@ final class SpotlightIndexer {
             ))
         }
 
-        for song in collection.items(for: "all-tracks").items {
+        for song in collection.items(in: .allTracks).items {
             guard entries.count < Self.maxIndexedItems else { break }
             let id = song.trackID ?? song.id
             entries.append(Entry(

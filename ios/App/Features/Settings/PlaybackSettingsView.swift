@@ -5,7 +5,7 @@ import SwiftUI
 
 struct PlaybackSettingsView: View {
     @Environment(AppModel.self) private var model
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
     @Environment(PreferencesStore.self) private var preferences
     @Environment(StationSettingsStore.self) private var stationSettings
 
@@ -73,7 +73,7 @@ struct PlaybackSettingsView: View {
                 Stepper(
                     value: Binding(
                         get: { preferences.podcastSkipBackSec },
-                        set: { player.updatePodcastSkipPreferences(back: $0, forward: preferences.podcastSkipForwardSec) }
+                        set: { player.podcast.updateSkipPreferences(back: $0, forward: preferences.podcastSkipForwardSec) }
                     ),
                     in: 5...90,
                     step: 5
@@ -87,7 +87,7 @@ struct PlaybackSettingsView: View {
                 Stepper(
                     value: Binding(
                         get: { preferences.podcastSkipForwardSec },
-                        set: { player.updatePodcastSkipPreferences(back: preferences.podcastSkipBackSec, forward: $0) }
+                        set: { player.podcast.updateSkipPreferences(back: preferences.podcastSkipBackSec, forward: $0) }
                     ),
                     in: 5...90,
                     step: 5
@@ -126,28 +126,28 @@ struct PlaybackSettingsView: View {
     }
 
     private var showsStationSection: Bool {
-        player.canEditAutoplayDefault
-            || model.capabilities.contains(.playbackSettings)
-            || model.canUseDj
+        player.autoplay.canEditDefault
+            || model.session.capabilities.contains(.playbackSettings)
+            || model.session.canUseDj
     }
 
     @ViewBuilder
     private var stationSyncedSection: some View {
         Section {
-            if player.canEditAutoplayDefault {
-                if player.autoplayDefault != nil {
+            if player.autoplay.canEditDefault {
+                if player.autoplay.accountDefault != nil {
                     Toggle(isOn: Binding(
-                        get: { player.autoplayDefault ?? false },
-                        set: { player.setAutoplayDefault($0) }
+                        get: { player.autoplay.accountDefault ?? false },
+                        set: { player.autoplay.setDefault($0) }
                     )) {
                         ToggleSubtitleLabel(
                             title: StationMessages.shell("settings.autoplay"),
                             subtitle: StationMessages.shell("settings.note.autoplay")
                         )
                     }
-                    .disabled(player.isLoadingAutoplayDefault || player.isSavingAutoplayDefault
-                        || player.autoplaySettingsError == "common.loadFailed")
-                } else if player.isLoadingAutoplayDefault {
+                    .disabled(player.autoplay.isLoadingDefault || player.autoplay.isSavingDefault
+                        || player.autoplay.settingsError == "common.loadFailed")
+                } else if player.autoplay.isLoadingDefault {
                     HStack {
                         Text(StationMessages.shell("settings.autoplay"))
                         Spacer()
@@ -156,7 +156,7 @@ struct PlaybackSettingsView: View {
                 }
             }
 
-            if model.capabilities.contains(.playbackSettings),
+            if model.session.capabilities.contains(.playbackSettings),
                let settings = stationSettings.playbackSettings {
                 Toggle(isOn: Binding(
                     get: { settings.volumeLeveling },
@@ -164,7 +164,7 @@ struct PlaybackSettingsView: View {
                         Task {
                             await saveStationSetting(logLabel: "Volume leveling update") { station in
                                 try await stationSettings.setVolumeLeveling(enabled, using: model.client, station: station)
-                                player.setVolumeLevelingEnabled(enabled)
+                                player.loudness.setEnabled(enabled)
                             }
                         }
                     }
@@ -177,7 +177,7 @@ struct PlaybackSettingsView: View {
                 .disabled(stationSettings.isSavingPlayback)
             }
 
-            if model.capabilities.contains(.playbackSettings) || model.canUseDj,
+            if model.session.capabilities.contains(.playbackSettings) || model.session.canUseDj,
                let settings = stationSettings.playbackSettings {
                 Toggle(isOn: Binding(
                     get: { settings.djMixing },
@@ -185,7 +185,7 @@ struct PlaybackSettingsView: View {
                         Task {
                             await saveStationSetting(logLabel: "DJ mixing update") { station in
                                 try await stationSettings.setDjMixing(enabled, using: model.client, station: station)
-                                player.syncServerDjMixing(enabled)
+                                player.dj.syncServerMixing(enabled)
                             }
                         }
                     }
@@ -198,11 +198,11 @@ struct PlaybackSettingsView: View {
                 .disabled(stationSettings.isSavingPlayback)
             }
 
-            if let autoplayError = player.autoplaySettingsError {
+            if let autoplayError = player.autoplay.settingsError {
                 Text(StationMessages.shell(autoplayError))
                     .foregroundStyle(.secondary)
                 if autoplayError == "common.loadFailed" {
-                    Button(StationMessages.shell("common.retry")) { player.refreshAutoplayDefault() }
+                    Button(StationMessages.shell("common.retry")) { player.autoplay.refreshDefault() }
                 }
             }
 
@@ -217,13 +217,13 @@ struct PlaybackSettingsView: View {
     }
 
     private func loadStationSettings() async {
-        player.refreshAutoplayDefault()
-        guard let station = model.pairedConnection,
-              model.capabilities.contains(.playbackSettings) || model.canUseDj else { return }
+        player.autoplay.refreshDefault()
+        guard let station = model.session.pairedConnection,
+              model.session.capabilities.contains(.playbackSettings) || model.session.canUseDj else { return }
         await stationSettings.refreshPlaybackSettings(using: model.client, station: station)
         if let settings = stationSettings.playbackSettings {
-            player.setVolumeLevelingEnabled(settings.volumeLeveling)
-            player.syncServerDjMixing(settings.djMixing)
+            player.loudness.setEnabled(settings.volumeLeveling)
+            player.dj.syncServerMixing(settings.djMixing)
         }
     }
 
@@ -231,7 +231,7 @@ struct PlaybackSettingsView: View {
         logLabel: String,
         save: @MainActor (ServerConnection) async throws -> Void
     ) async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         stationWriteError = nil
         do {
             try await save(station)

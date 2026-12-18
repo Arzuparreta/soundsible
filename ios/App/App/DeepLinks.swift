@@ -103,3 +103,24 @@ enum DeepLinkRouter {
         return nil
     }
 }
+
+/// Deep links waiting for the shell: invites and pairing payloads go to the
+/// pairing screen, everything else to the paired shell once it can open them.
+@MainActor
+@Observable
+final class DeepLinkInbox {
+    var pendingDeepLink: DeepLinkTarget?
+    var pendingInvite: InviteLinkParser.Parsed?
+    var pendingPairPayload: PairingPayload?
+
+    func handle(_ target: DeepLinkTarget) {
+        switch target {
+        case let .invite(baseURL, token):
+            pendingInvite = InviteLinkParser.Parsed(baseURL: baseURL, token: token)
+        case let .pair(payload):
+            pendingPairPayload = payload
+        default:
+            pendingDeepLink = target
+        }
+    }
+}

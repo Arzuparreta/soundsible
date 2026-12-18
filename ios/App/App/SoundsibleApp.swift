@@ -46,13 +46,13 @@ struct SoundsibleApp: App {
                 }
                 .onOpenURL { url in
                     if let target = DeepLinkRouter.parse(url: url) {
-                        model.handleDeepLink(target)
+                        model.deepLinks.handle(target)
                     }
                 }
                 .onContinueUserActivity(CSSearchableItemActionType) { activity in
                     guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
                           let target = DeepLinkRouter.parseSpotlightIdentifier(id) else { return }
-                    model.handleDeepLink(target)
+                    model.deepLinks.handle(target)
                 }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -61,7 +61,7 @@ struct SoundsibleApp: App {
                 Task { await model.refreshSession() }
             }
             if phase == .background {
-                model.player.flushPodcastProgress()
+                model.player.podcast.flush()
             }
         }
     }

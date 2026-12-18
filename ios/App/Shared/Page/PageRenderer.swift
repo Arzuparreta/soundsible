@@ -3,33 +3,6 @@ import SoundsibleCore
 import SoundsibleDesign
 import SwiftUI
 
-enum AppDestination: Hashable, Identifiable {
-    case entity(Ref, title: String)
-    case playlist(Ref, title: String)
-    case librarySection(id: String, title: String)
-    case djWorkspace
-    case settings
-
-    var id: Self { self }
-
-    @MainActor
-    @ViewBuilder
-    func destinationView() -> some View {
-        switch self {
-        case let .entity(ref, title):
-            EntityPageScreen(ref: ref, fallbackTitle: title)
-        case let .playlist(ref, title):
-            LibraryScreen(sectionID: ref, title: title)
-        case let .librarySection(id, title):
-            LibraryScreen(sectionID: id, title: title)
-        case .djWorkspace:
-            DjWorkspaceView()
-        case .settings:
-            SettingsView()
-        }
-    }
-}
-
 @MainActor
 @Observable
 final class PageInteractionController {
@@ -40,15 +13,15 @@ final class PageInteractionController {
     var actionFailure: String?
 
     func requestDownload(_ ref: Ref, title: String, selection: String? = nil, model: AppModel) {
-        guard let station = model.pairedConnection else { return }
-        let generation = model.pairingGeneration
+        guard let station = model.session.pairedConnection else { return }
+        let generation = model.session.pairingGeneration
         downloads.request(
             ref,
             title: title,
             selection: selection,
             client: model.client,
             station: station,
-            isCurrent: { model.pairingGeneration == generation && model.phase == .paired(station) },
+            isCurrent: { model.session.pairingGeneration == generation && model.session.phase == .paired(station) },
             onError: { [weak self] message in self?.actionFailure = message }
         )
     }
@@ -76,7 +49,7 @@ struct PageRenderer: View {
     var onBeforePlayCard: ((PlayableItem) -> Void)? = nil
 
     @Environment(AppModel.self) private var model
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
     @Environment(OfflineStore.self) private var offline
     @Environment(\.locale) private var locale
 
@@ -133,13 +106,13 @@ struct PageRenderer: View {
         if value.actions.contains(.open) {
             if value.ref.hasPrefix("playlist:") {
                 let playlistCard = withSyncedPlaylistArtwork(value)
-                NavigationLink(value: AppDestination.playlist(value.ref, title: value.title)) {
+                NavigationLink(value: Route.playlist(value.ref, title: value.title)) {
                     cardLabel(playlistCard, presentation: presentation)
                 }
                 .buttonStyle(.plain)
                 .contextMenu { DuplicatePlaylistButton(ref: value.ref, controls: interactions.collectionControls) }
             } else {
-                NavigationLink(value: AppDestination.entity(value.ref, title: value.title)) {
+                NavigationLink(value: Route.page(value.ref, title: value.title)) {
                     cardLabel(value, presentation: presentation)
                 }
                 .buttonStyle(.plain)
@@ -230,7 +203,7 @@ struct PageRenderer: View {
             keys: card.collectionKeys ?? card.playable?.collectionKeys ?? [],
             metadataRef: card.playable?.ref
         )
-        if isDiscover, model.canWriteLibrary, let onFeedback {
+        if isDiscover, model.session.canWriteLibrary, let onFeedback {
             if card.actions.contains(.notInterested), let ref = card.feedbackRef {
                 Button {
                     onFeedback(.notInterested, ref)
@@ -266,14 +239,14 @@ struct PageRenderer: View {
             keys: keys,
             metadataRef: metadataRef
         )
-        if model.capabilities.contains(.podcasts), model.canWriteLibrary {
+        if model.session.capabilities.contains(.podcasts), model.session.canWriteLibrary {
             if actions.contains(.subscribe) {
                 subscriptionButton(StationMessages.main("podcasts.subscribe"), symbol: "plus", verb: .subscribe, ref: ref)
             } else if actions.contains(.unsubscribe) {
                 subscriptionButton(StationMessages.main("podcastShow.unsubscribe"), symbol: "minus", verb: .unsubscribe, ref: ref)
             }
         }
-        if model.capabilities.contains(.downloads), actions.contains(.download) {
+        if model.session.capabilities.contains(.downloads), actions.contains(.download) {
             Button {
                 interactions.requestDownload(ref, title: title, model: model)
             } label: {
@@ -289,7 +262,7 @@ struct PageRenderer: View {
                 guard interactions.pendingCommands.insert(ref).inserted else { return }
                 defer { interactions.pendingCommands.remove(ref) }
                 do {
-                    let result = try await model.changePodcastSubscription(verb, ref: ref)
+                    let result = try await model.accountSettings.changePodcastSubscription(verb, ref: ref)
                     if result.status == .done || result.status == .unchanged {
                         await onAfterCommand?()
                     }
@@ -322,14 +295,14 @@ struct PageRenderer: View {
     }
 
     private func withSyncedPlaylistArtwork(_ card: Card) -> Card {
-        guard let collection = model.collection, let playlist = collection.playlist(ref: card.ref) else { return card }
+        guard let collection = model.collectionStore.collection, let playlist = collection.playlist(ref: card.ref) else { return card }
         var copy = card
         copy.artwork = collection.playlistArtwork(playlist)
         return copy
     }
 
     private func withSyncedTrackMetadata(_ card: Card) -> Card {
-        guard let collection = model.collection,
+        guard let collection = model.collectionStore.collection,
               let file = collection.editableMusicFile(ref: card.playable?.ref ?? card.ref),
               file.metadataModifiedByUser == true else { return card }
         var copy = card
@@ -383,20 +356,14 @@ extension View {
     func pageInteractions(_ interactions: PageInteractionController) -> some View {
         modifier(PageInteractionModifier(interactions: interactions))
     }
-
-    func withAppNavigationDestinations() -> some View {
-        navigationDestination(for: AppDestination.self) { destination in
-            destination.destinationView()
-        }
-    }
 }
 
 struct StationUpdateBanner: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if model.stationSession?.requiresUpdate == true {
-            let text: String = switch model.stationSession {
+        if model.session.stationSession?.requiresUpdate == true {
+            let text: String = switch model.session.stationSession {
             case .updateApp:
                 String(localized: "Update Soundsible to connect to this station.")
             default:

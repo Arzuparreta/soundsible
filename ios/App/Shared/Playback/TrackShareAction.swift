@@ -9,7 +9,7 @@ struct TrackShareAction: View {
 
     var body: some View {
         let text = TrackSharePolicy.text(title: item.title, artist: item.artist)
-        if let url = item.trackShareURL(in: model.collection, heldTrackID: offline.heldTrackID(for: item)) {
+        if let url = item.trackShareURL(in: model.collectionStore.collection, heldTrackID: offline.heldTrackID(for: item)) {
             ShareLink(item: url, subject: Text(item.title), message: Text(text)) {
                 shareLabel
             }

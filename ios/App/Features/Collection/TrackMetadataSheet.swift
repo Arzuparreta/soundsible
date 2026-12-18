@@ -30,15 +30,15 @@ struct TrackMetadataSheet: View {
     }
 
     private var currentFile: CollectionSong? {
-        guard model.pairingGeneration == generation, let ref = file.fileRef else { return nil }
-        return model.collection?.editableMusicFile(ref: ref)
+        guard model.session.pairingGeneration == generation, let ref = file.fileRef else { return nil }
+        return model.collectionStore.collection?.editableMusicFile(ref: ref)
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    MediaArtwork(path: currentFile.flatMap { model.collection?.fileArtwork($0) })
+                    MediaArtwork(path: currentFile.flatMap { model.collectionStore.collection?.fileArtwork($0) })
                         .frame(width: 84, height: 84)
                         .clipShape(.rect(cornerRadius: DesignTokens.radiusMd))
                         .overlay {
@@ -54,14 +54,14 @@ struct TrackMetadataSheet: View {
                         }
                     }
                 }
-                .disabled(busy || currentFile == nil || !model.canEditTrackMetadata)
+                .disabled(busy || currentFile == nil || !model.collectionStore.canEditTrackMetadata)
                 Section {
                     TextField(StationMessages.main("metadataEditor.fieldTitle"), text: $title)
                     TextField(StationMessages.main("metadataEditor.fieldArtist"), text: $artist)
                     TextField(StationMessages.main("metadataEditor.fieldAlbum"), text: $album)
                     TextField(StationMessages.main("metadataEditor.fieldAlbumArtist"), text: $albumArtist)
                 }
-                .disabled(busy || currentFile == nil || !model.canEditTrackMetadata)
+                .disabled(busy || currentFile == nil || !model.collectionStore.canEditTrackMetadata)
                 FormNoticeSection(message: failure)
             }
             .overlay(alignment: .bottom) {
@@ -76,12 +76,12 @@ struct TrackMetadataSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(StationMessages.main("metadataEditor.save"), action: save)
-                        .disabled(busy || currentFile == nil || !model.canEditTrackMetadata)
+                        .disabled(busy || currentFile == nil || !model.collectionStore.canEditTrackMetadata)
                 }
             }
         }
         .interactiveDismissDisabled(busy)
-        .onChange(of: model.pairingGeneration) { _, value in
+        .onChange(of: model.session.pairingGeneration) { _, value in
             if value != generation { dismiss() }
         }
         .onChange(of: photo) { _, item in
@@ -115,13 +115,13 @@ struct TrackMetadataSheet: View {
         close: Bool = false,
         operation: @escaping @MainActor (ServerConnection, Ref) async throws -> Void
     ) {
-        guard !busy, model.canEditTrackMetadata, let ref = currentFile?.fileRef else { return }
+        guard !busy, model.collectionStore.canEditTrackMetadata, let ref = currentFile?.fileRef else { return }
         busy = true
         failure = nil
         Task {
             defer { busy = false }
             do {
-                try await model.writeTrackMetadata(ref: ref, generation: generation) { station in
+                try await model.collectionStore.writeTrackMetadata(ref: ref, generation: generation) { station in
                     try await operation(station, ref)
                 }
                 if close { dismiss() }

@@ -10,7 +10,7 @@ struct RootView: View {
     }
 
     @Environment(AppModel.self) private var model
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
     @Environment(PreferencesStore.self) private var preferences
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -21,11 +21,11 @@ struct RootView: View {
     @State private var showNowPlaying = false
     @State private var showConnect = false
     @State private var sidebarSelection: AppTabID? = .home
-    @State private var deepLinkSheetDestination: AppDestination?
+    @State private var deepLinkSheetDestination: Route?
 
     var body: some View {
         Group {
-            switch model.phase {
+            switch model.session.phase {
             case .checking:
                 ProgressView().controlSize(.large)
 
@@ -38,7 +38,7 @@ struct RootView: View {
                     .sheet(isPresented: $showConnect) { ConnectSheet() }
                     .sheet(item: $deepLinkSheetDestination) { destination in
                         NavigationStack {
-                            destination.destinationView()
+                            RouteDestination(route: destination)
                                 .withAppNavigationDestinations()
                                 .toolbar {
                                     ToolbarItem(placement: .cancellationAction) {
@@ -49,14 +49,14 @@ struct RootView: View {
                                 }
                         }
                     }
-                    .onChange(of: player.current == nil && player.remoteControl.target == .local) { _, isIdle in
+                    .onChange(of: player.current == nil && player.remote.control.target == .local) { _, isIdle in
                         if isIdle { showNowPlaying = false }
                     }
-                    .onChange(of: model.pendingDeepLink) { _, _ in
+                    .onChange(of: model.deepLinks.pendingDeepLink) { _, _ in
                         Task { await consumePendingDeepLink() }
                     }
-                    .onChange(of: model.collection != nil) { _, hasCollection in
-                        if hasCollection, model.pendingDeepLink != nil {
+                    .onChange(of: model.collectionStore.collection != nil) { _, hasCollection in
+                        if hasCollection, model.deepLinks.pendingDeepLink != nil {
                             Task { await consumePendingDeepLink() }
                         }
                     }
@@ -84,7 +84,7 @@ struct RootView: View {
         .onAppear {
             if !hasPickedInitialTab {
                 hasPickedInitialTab = true
-                let available = model.availableTabs
+                let available = model.session.availableTabs
                 if let first = preferences.primaryTabs.first(where: { available.contains($0) }) {
                     selectedTab = first
                     sidebarSelection = first
@@ -119,30 +119,30 @@ struct RootView: View {
     }
 
     private func consumePendingDeepLink() async {
-        guard case .paired = model.phase, let target = model.pendingDeepLink else { return }
+        guard case .paired = model.session.phase, let target = model.deepLinks.pendingDeepLink else { return }
         switch target {
         case let .tab(tab):
-            model.pendingDeepLink = nil
-            if model.availableTabs.contains(tab) {
+            model.deepLinks.pendingDeepLink = nil
+            if model.session.availableTabs.contains(tab) {
                 selectedTab = tab
                 sidebarSelection = tab
             }
         case .dj:
-            model.pendingDeepLink = nil
-            if model.availableTabs.contains(.dj) {
+            model.deepLinks.pendingDeepLink = nil
+            if model.session.availableTabs.contains(.dj) {
                 selectedTab = .dj
                 sidebarSelection = .dj
             }
         case let .entity(ref, title):
-            model.pendingDeepLink = nil
-            deepLinkSheetDestination = .entity(ref, title: title ?? ref)
+            model.deepLinks.pendingDeepLink = nil
+            deepLinkSheetDestination = .page(ref, title: title ?? ref)
         case let .playlist(ref, title):
-            model.pendingDeepLink = nil
-            let resolvedTitle = title ?? model.collection?.playlist(ref: ref)?.name ?? StationMessages.main("playlists.title")
+            model.deepLinks.pendingDeepLink = nil
+            let resolvedTitle = title ?? model.collectionStore.collection?.playlist(ref: ref)?.name ?? StationMessages.main("playlists.title")
             deepLinkSheetDestination = .playlist(ref, title: resolvedTitle)
         case let .playTrack(id):
-            guard let tracks = model.collection?.items(for: "all-tracks").items else { return }
-            model.pendingDeepLink = nil
+            guard let tracks = model.collectionStore.collection?.items(in: .allTracks).items else { return }
+            model.deepLinks.pendingDeepLink = nil
             if let idx = tracks.firstIndex(where: { $0.trackID == id || $0.itemID == id || $0.id == id }) {
                 do {
                     try await player.playCollection(tracks, startingAt: idx, title: StationMessages.shell("nav.library"))
@@ -152,7 +152,7 @@ struct RootView: View {
                 }
             }
         case let .sharedTrack(capsule):
-            model.pendingDeepLink = nil
+            model.deepLinks.pendingDeepLink = nil
             do {
                 try await model.playSharedTrack(capsule)
                 showNowPlaying = true
@@ -160,12 +160,12 @@ struct RootView: View {
                 Log.playback.error("Shared track deep link failed: \(error.localizedDescription, privacy: .public)")
             }
         case .invite, .pair:
-            model.pendingDeepLink = nil
+            model.deepLinks.pendingDeepLink = nil
         }
     }
 
     private var orderedCompactTabs: [AppTabID] {
-        let available = model.availableTabs
+        let available = model.session.availableTabs
         let enabled = Set(available)
         var ordered = preferences.primaryTabs.filter { enabled.contains($0) }
         for tab in available where !ordered.contains(tab) {
@@ -233,7 +233,7 @@ struct RootView: View {
 
     private func splitLayout(connection: ServerConnection) -> some View {
         NavigationSplitView {
-            List(model.availableTabs, id: \.self, selection: $sidebarSelection) { tab in
+            List(model.session.availableTabs, id: \.self, selection: $sidebarSelection) { tab in
                 Label(tab.title, systemImage: tab.systemImage)
                     .tag(tab)
             }
@@ -258,21 +258,21 @@ struct RootView: View {
     private func tabRootView(_ tab: AppTabID, connection: ServerConnection) -> some View {
         switch tab {
         case .home:
-            HomeScreen()
+            HomeScreen(model: HomeModel(app: model))
         case .discover:
             DiscoverScreen()
         case .library:
-            LibraryScreen(sectionID: nil, title: connection.label)
+            LibraryScreen(model: LibraryModel(section: nil, title: connection.label, app: model))
         case .podcasts:
             PodcastsTabScreen()
-                .id(model.podcastDirectoryOwner)
+                .id(model.session.podcastDirectoryScope)
         case .dj:
             DjWorkspaceView()
         case .downloads:
             DownloadsSettingsView()
-                .id(model.pairingGeneration)
+                .id(model.session.pairingGeneration)
         case .search:
-            SearchScreen()
+            SearchScreen(model: SearchModel(app: model))
         case .settings:
             SettingsView()
         }
@@ -281,7 +281,7 @@ struct RootView: View {
     private var miniPlayer: some View {
         MiniPlayerBar(
             onTap: {
-                if player.remoteControl.target == .local {
+                if player.remote.control.target == .local {
                     showNowPlaying = true
                 } else {
                     showConnect = true
@@ -308,92 +308,5 @@ struct RootView: View {
         .opacity(0)
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
-    }
-}
-
-struct MiniPlayerBar: View {
-    @Environment(AppModel.self) private var model
-    @Environment(PlayerModel.self) private var player
-    let onTap: () -> Void
-    let onConnect: () -> Void
-
-    private var isRemote: Bool {
-        player.remoteControl.target != .local
-    }
-
-    var body: some View {
-        let resolved = player.resolvedCurrentDisplay(in: model.collection)
-        let title = isRemote ? player.remoteDisplayTitle : resolved.title
-        let subtitle = isRemote ? player.remoteDisplaySubtitle : (player.playbackError ?? resolved.artist)
-        let artworkPath: MediaPath? = isRemote ? nil : resolved.artwork
-        let playing = isRemote ? player.remoteIsPlaying : player.isPlaying
-
-        HStack(spacing: 12) {
-            Button(action: onTap) {
-                HStack(spacing: 10) {
-                    MediaArtwork(path: artworkPath, tier: .thumbnail, seed: title)
-                        .frame(width: 32, height: 32)
-                        .clipShape(.rect(cornerRadius: DesignTokens.radiusXs))
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title)
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
-                        Text(subtitle)
-                            .font(.caption)
-                            .foregroundStyle((!isRemote && player.playbackError != nil) ? .red : .secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(StationMessages.shell("nowPlaying.panel.stage"))
-
-            if model.capabilities.contains(.remote) {
-                Button(action: onConnect) {
-                    Image(systemName: isRemote ? "hifispeaker.and.homepod.fill" : "hifispeaker.and.homepod")
-                        .font(.subheadline)
-                        .foregroundStyle(isRemote ? Color.accentColor : .secondary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(StationMessages.shell("deviceSheet.title"))
-            }
-
-            Button {
-                model.haptics.impact(.light)
-                if isRemote {
-                    Task {
-                        _ = await player.sendRemoteCommand(name: playing ? "transport.pause" : "transport.play")
-                    }
-                } else {
-                    player.toggle()
-                }
-            } label: {
-                Image(systemName: playing ? "pause.fill" : "play.fill")
-                    .font(.title3)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(playing
-                ? StationMessages.shell("common.pause")
-                : StationMessages.shell("common.play"))
-
-            Button {
-                model.haptics.impact(.light)
-                if isRemote {
-                    Task { _ = await player.sendRemoteCommand(name: "transport.next") }
-                } else {
-                    player.next()
-                }
-            } label: {
-                Image(systemName: "forward.fill").font(.title3)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(StationMessages.shell("common.next"))
-            .disabled(!isRemote && player.queue.upNext == nil)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
     }
 }

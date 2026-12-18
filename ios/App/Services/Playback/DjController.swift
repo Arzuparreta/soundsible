@@ -2,74 +2,82 @@ import Foundation
 import SoundsibleContract
 import SoundsibleCore
 
-extension PlayerModel {
+/// DJ mode: plans a route from the listener's sources, keeps it repaired and
+/// refined while it plays, and mixes each seam through the crossfader.
+@MainActor
+@Observable
+final class DjController: PlaybackCollaborator {
+    @ObservationIgnored weak var playerRef: PlaybackController?
+
+    var session = DjSessionState()
+    var lastError: String?
+    private(set) var mixingEnabled = true
+    let route = DjRouteEditor()
+    let seams = DjSeams()
+
+    var isActive: Bool { session.isActive }
+
+    /// The route entry after the current one, where "play next" lands.
+    var nextRouteQueueID: String? {
+        let nextIdx = session.currentIndex + 1
+        return session.route.indices.contains(nextIdx) ? session.route[nextIdx].queueID : nil
+    }
+
     // MARK: - Session Lifecycle
 
-    func startDj(tracks: [PlayableItem], label: String) async throws {
-        guard let client, let station = connection else { throw SoundsibleError.notConfigured }
+    func start(tracks: [PlayableItem], label: String) async throws {
+        let player = self.player
+        guard let client = player.client, let station = player.connection else { throw SoundsibleError.notConfigured }
         let playable = tracks.filter(\.isPlayable)
         guard !playable.isEmpty else { return }
 
-        cancelDjTasks()
-        clearRadio()
-        resetAutoplay()
+        seams.cancelTasks()
+        player.radio.clear()
+        player.autoplay.reset()
         client.djWork.beginSession()
 
         var nextState = DjSessionState()
         nextState.isActive = true
         nextState.phase = .starting
-        nextState.mixing = djMixingEnabled
+        nextState.mixing = mixingEnabled
         nextState.currentQueueID = nil
         let source = nextState.addSource(label: label, tracks: playable)
-        djSession = nextState
-        djError = nil
-        djRefinedTransitionPair = nil
+        session = nextState
+        lastError = nil
+        seams.forgetRefinedTransition()
 
-        let collection = collectionProvider?()
-        let wireSources = djSession.sources.map { src in
-            DjSourceInput(
-                id: src.id,
-                label: src.label,
-                activation: src.activation,
-                tracks: src.tracks.map(\.djSourceTrack)
-            )
-        }
-
+        let collection = player.collection
+        let sources = wireSources
         let planResponse: DjRouteResponse
         do {
-            if mediaAccess == nil {
-                mediaAccess = try await client.mediaAccess()
-                offline.updateMediaAccess(mediaAccess)
+            if player.media.access == nil {
+                let access = try await client.mediaAccess()
+                player.media.update(access)
             }
             planResponse = try await client.djWork.plan(
-                sources: wireSources,
+                sources: sources,
                 sourcePolicy: "explicit",
                 limit: 8,
                 segmentIndex: 0,
                 using: station
             )
         } catch {
-            failDjStart(error)
+            failStart(error)
             throw error
         }
-        guard djSession.isActive, djSession.sources.contains(where: { $0.id == source.id }) else {
+        guard session.isActive, session.sources.contains(where: { $0.id == source.id }) else {
             return
         }
 
-        let collectionMap = collection
-        let openingItem = planResponse.opening?.playbackItem(collection: collectionMap) ?? playable.first
+        let openingItem = planResponse.opening?.playbackItem(collection: collection) ?? playable.first
         let routeItems: [DjRouteEntry] = planResponse.items.compactMap { item in
-            guard let routeItem = item.playbackItem(collection: collectionMap) else { return nil }
-            let proposal = DjTransitionProposal(
-                fromKey: item.recommendationIdentity,
-                transition: item.transition
-            )
+            guard let routeItem = item.playbackItem(collection: collection) else { return nil }
             return DjRouteEntry(
                 queueID: item.requestId ?? UUID().uuidString,
                 item: routeItem,
                 kind: item.routeKind ?? .generated,
                 ownerQueueID: nil,
-                proposal: proposal,
+                proposal: DjTransitionProposal(fromKey: item.recommendationIdentity, transition: item.transition),
                 fromAnalysis: nil,
                 toAnalysis: item.analysis,
                 sourceSetLabel: item.sourceSetLabel,
@@ -87,11 +95,11 @@ extension PlayerModel {
                 sourceSetLabel: label
             )
             occurrences.append(QueueOccurrence(item: opening, lane: .generated, generatedBy: nil, remoteID: openQueueID, djRouteKind: .generated))
-            djSession.route = [entry] + routeItems
-            djSession.currentQueueID = openQueueID
+            session.route = [entry] + routeItems
+            session.currentQueueID = openQueueID
         } else {
-            djSession.route = routeItems
-            djSession.currentQueueID = routeItems.first?.queueID
+            session.route = routeItems
+            session.currentQueueID = routeItems.first?.queueID
         }
 
         for entry in routeItems {
@@ -108,52 +116,45 @@ extension PlayerModel {
             )
         }
 
-        djSession.phase = planResponse.degraded ? .degraded : (djSession.route.isEmpty ? .exhausted : .ready)
-        queue = PlayQueue(occurrences: occurrences, currentIndex: occurrences.isEmpty ? nil : 0, repeatMode: .off)
-        startCurrent()
+        session.phase = planResponse.degraded ? .degraded : (session.route.isEmpty ? .exhausted : .ready)
+        player.queue = PlayQueue(occurrences: occurrences, currentIndex: occurrences.isEmpty ? nil : 0, repeatMode: .off)
+        player.startCurrent()
     }
 
-    func startDjFromCurrent() async throws {
-        guard let current, let occurrence = queue.currentOccurrence,
-              let client, let station = connection else { return }
-        cancelDjTasks()
-        clearRadio()
-        resetAutoplay()
+    func startFromCurrent() async throws {
+        let player = self.player
+        guard let current = player.current, let occurrence = player.queue.currentOccurrence,
+              let client = player.client, let station = player.connection else { return }
+        seams.cancelTasks()
+        player.radio.clear()
+        player.autoplay.reset()
         client.djWork.beginSession()
 
         var nextState = DjSessionState()
         nextState.isActive = true
         nextState.phase = .starting
-        nextState.mixing = djMixingEnabled
+        nextState.mixing = mixingEnabled
         nextState.currentQueueID = occurrence.queueID
         _ = nextState.addSource(label: current.title, tracks: [current])
-        djSession = nextState
-        djError = nil
-        djRefinedTransitionPair = nil
+        session = nextState
+        lastError = nil
+        seams.forgetRefinedTransition()
 
-        let wireSources = djSession.sources.map { src in
-            DjSourceInput(
-                id: src.id,
-                label: src.label,
-                activation: src.activation,
-                tracks: src.tracks.map(\.djSourceTrack)
-            )
-        }
         let response: DjRouteResponse
         do {
             response = try await client.djWork.plan(
                 sources: wireSources,
                 seed: current.djSourceTrack,
-                heard: djSession.heard.map(\.djSourceTrack),
+                heard: session.heard.map(\.djSourceTrack),
                 sourcePolicy: "explicit",
                 limit: 8,
                 using: station
             )
         } catch {
-            failDjStart(error)
+            failStart(error)
             throw error
         }
-        let collection = collectionProvider?()
+        let collection = player.collection
         let seedEntry = DjRouteEntry(
             queueID: occurrence.queueID,
             item: current,
@@ -172,420 +173,110 @@ extension PlayerModel {
                 reason: item.reason
             )
         }
-        djSession.route = [seedEntry] + planned
-        djSession.phase = response.degraded ? .degraded : (planned.isEmpty ? .exhausted : .ready)
-        applyDjRouteToQueue(keepingCurrent: occurrence)
+        session.route = [seedEntry] + planned
+        session.phase = response.degraded ? .degraded : (planned.isEmpty ? .exhausted : .ready)
+        route.apply(keepingCurrent: occurrence)
     }
 
-    func stopDj() {
-        guard djSession.isActive else { return }
-        stopDjSilentlyIfActive()
-        publishStateToServer()
+    func stop() {
+        guard session.isActive else { return }
+        stopSilentlyIfActive()
+        player.presence.publishState()
     }
 
-    func stopDjSilentlyIfActive() {
-        cancelDjTasks()
-        guard djSession.isActive else { return }
-        djSession = DjSessionState()
-        djRefinedTransitionPair = nil
-        djError = nil
-        if let station = connection, let client {
+    func stopSilentlyIfActive() {
+        seams.cancelTasks()
+        guard session.isActive else { return }
+        session = DjSessionState()
+        seams.forgetRefinedTransition()
+        lastError = nil
+        if let station = player.connection, let client = player.client {
             Task { await client.djWork.endSession(using: station) }
         }
     }
 
-    func addDjSource(tracks: [PlayableItem], label: String) async throws {
+    /// Forgets the session without telling the station, for a detached player.
+    func reset() {
+        seams.cancelTasks()
+        session = DjSessionState()
+        seams.forgetRefinedTransition()
+    }
+
+    func addSource(tracks: [PlayableItem], label: String) async throws {
         let playable = tracks.filter(\.isPlayable)
         guard !playable.isEmpty else { return }
-        if !djSession.isActive {
-            try await startDj(tracks: playable, label: label)
+        if !session.isActive {
+            try await start(tracks: playable, label: label)
             return
         }
-        _ = djSession.addSource(label: label, tracks: playable)
-        await replanDjDirection()
+        _ = session.addSource(label: label, tracks: playable)
+        await route.replan()
     }
 
-    func removeDjSource(id: String) async throws {
-        guard djSession.isActive else { return }
-        guard djSession.removeSource(id: id) else { return }
-        if djSession.sources.isEmpty {
-            stopDj()
+    func removeSource(id: String) async throws {
+        guard session.isActive else { return }
+        guard session.removeSource(id: id) else { return }
+        if session.sources.isEmpty {
+            stop()
             return
         }
-        await replanDjDirection()
+        await route.replan()
     }
 
-    func changeDjSession(tracks: [PlayableItem], label: String) async throws {
+    func changeSession(tracks: [PlayableItem], label: String) async throws {
         let playable = tracks.filter(\.isPlayable)
         guard !playable.isEmpty else { return }
-        if !djSession.isActive {
-            try await startDj(tracks: playable, label: label)
+        if !session.isActive {
+            try await start(tracks: playable, label: label)
             return
         }
-        djSession.sources = []
-        _ = djSession.addSource(label: label, tracks: playable)
-        await replanDjDirection()
-    }
-
-    func placeInDjRoute(tracks: [PlayableItem], beforeQueueID: String?) async throws {
-        let playable = tracks.filter(\.isPlayable)
-        guard !playable.isEmpty else { return }
-        guard djSession.isActive else {
-            request(playable[0], playNext: beforeQueueID != nil)
-            return
-        }
-        guard let client, let station = connection else { return }
-        let seedItem = djSession.route.last(where: { $0.queueID == djSession.currentQueueID })?.item ?? current
-        guard let seedItem else { return }
-
-        let collection = collectionProvider?()
-        let requests: [DjPlacementRequestEntry] = playable.map { item in
-            DjPlacementRequestEntry(
-                track: item.djSourceTrack,
-                requestedQueueId: UUID().uuidString,
-                beforeQueueId: beforeQueueID
-            )
-        }
-        let placements = try await client.djWork.placeGroup(
-            seed: seedItem.djSourceTrack,
-            route: djSession.route.map(\.routeOccurrenceInput),
-            requests: requests,
-            exclude: djSession.heard.map(\.djSourceTrack).map(\.id),
-            using: station
-        )
-
-        var route = djSession.route
-        let floor = djSession.editableFromIndex - 1
-        for placement in placements {
-            let insertIdx = DjRoutePolicy.requestInsertion(
-                rows: route.map(\.policyRow),
-                floor: max(-1, floor),
-                before: placement.beforeQueueId
-            )
-            let inserted = placement.items.compactMap { item -> DjRouteEntry? in
-                guard let routeItem = item.playbackItem(collection: collection) else { return nil }
-                return DjRouteEntry(
-                    queueID: item.queueId ?? UUID().uuidString,
-                    item: routeItem,
-                    kind: DjRouteKind(rawValue: item.routeKind.rawValue),
-                    ownerQueueID: item.ownerQueueId,
-                    proposal: DjTransitionProposal(fromKey: seedItem.trackID ?? seedItem.id, transition: item.transition),
-                    toAnalysis: item.analysis,
-                    sourceSetLabel: item.sourceSetLabel,
-                    reason: item.reason
-                )
-            }
-            let safeIdx = min(max(djSession.editableFromIndex, insertIdx), route.count)
-            route.insert(contentsOf: inserted, at: safeIdx)
-        }
-        djSession.route = route
-        applyDjRouteToQueue(keepingCurrent: queue.currentOccurrence)
-    }
-
-    @discardableResult
-    func promoteDjEntry(queueID: String) -> Bool {
-        guard djSession.isActive else { return false }
-        let rows = djSession.route.map(\.policyRow)
-        let editable = djSession.editableFromIndex
-        let beforeKey = djSession.route.indices.contains(editable) ? djSession.route[editable].queueID : nil
-        guard let orderedKeys = DjRoutePolicy.moveBefore(
-            rows: rows,
-            target: queueID,
-            before: beforeKey,
-            floor: max(-1, editable - 1)
-        ) else {
-            return false
-        }
-        let byKey = Dictionary(uniqueKeysWithValues: djSession.route.map { ($0.queueID, $0) })
-        djSession.route = orderedKeys.compactMap { byKey[$0] }
-        applyDjRouteToQueue(keepingCurrent: queue.currentOccurrence)
-        return true
-    }
-
-    @discardableResult
-    func avoidDjEntry(queueID: String) async -> Bool {
-        guard djSession.isActive else { return false }
-        let rows = djSession.route.map(\.policyRow)
-        let removedKeys = Set(DjRoutePolicy.removed(rows: rows, target: queueID))
-        guard !removedKeys.isEmpty else { return false }
-        let protected = djSession.protectedKeys
-        guard removedKeys.isDisjoint(with: protected) else { return false }
-        djSession.route.removeAll { removedKeys.contains($0.queueID) }
-        applyDjRouteToQueue(keepingCurrent: queue.currentOccurrence)
-        await repairDjRoute()
-        return true
+        session.sources = []
+        _ = session.addSource(label: label, tracks: playable)
+        await route.replan()
     }
 
     /// A plan that failed leaves the booth with the reason and a retry path
-    /// (`repairDjRoute` re-plans while the route is empty), never in `starting`.
-    func failDjStart(_ error: Error) {
-        guard !(error is CancellationError), djSession.isActive else { return }
+    /// (`route.repair()` re-plans while the route is empty), never in `starting`.
+    private func failStart(_ error: Error) {
+        guard !(error is CancellationError), session.isActive else { return }
         Log.dj.error("DJ plan failed: \(error.localizedDescription, privacy: .public)")
-        djError = error.localizedDescription
-        djSession.phase = .degraded
+        lastError = error.localizedDescription
+        session.phase = .degraded
     }
 
-    func repairDjRoute() async {
-        if djSession.isActive, djSession.route.isEmpty {
-            djError = nil
-            await replanDjDirection()
-            return
-        }
-        guard djSession.isActive, !djSession.repairInFlight,
-              let client, let station = connection,
-              let seed = current else { return }
-        djSession.repairInFlight = true
-        defer { djSession.repairInFlight = false }
-        djSession.phase = .repairing
-
-        let editable = min(djSession.editableFromIndex, djSession.route.count)
-        let lockedPrefix = Array(djSession.route.prefix(editable))
-        let futureSlice = Array(djSession.route.dropFirst(editable))
-        let exclude = Set(djSession.heard.compactMap { $0.trackID ?? $0.id } + lockedPrefix.compactMap { $0.item.trackID ?? $0.item.id })
-        let anchorItem = lockedPrefix.last?.item ?? seed
-
-        do {
-            let response = try await client.djWork.repair(
-                seed: anchorItem.djSourceTrack,
-                route: futureSlice.map(\.routeOccurrenceInput),
-                exclude: Array(exclude),
-                limit: 8,
-                using: station
-            )
-            let collection = collectionProvider?()
-            let repairedTail = response.items.compactMap { item -> DjRouteEntry? in
-                guard let routeItem = item.playbackItem(collection: collection) else { return nil }
-                return DjRouteEntry(
-                    queueID: item.queueId ?? UUID().uuidString,
-                    item: routeItem,
-                    kind: item.routeKind,
-                    ownerQueueID: item.ownerQueueId,
-                    proposal: DjTransitionProposal(fromKey: anchorItem.trackID ?? anchorItem.id, transition: item.transition),
-                    toAnalysis: item.analysis,
-                    sourceSetLabel: item.sourceSetLabel,
-                    reason: item.reason
-                )
-            }
-            djSession.route = lockedPrefix + repairedTail
-            djSession.phase = response.degraded ? .degraded : (repairedTail.isEmpty ? .exhausted : .ready)
-            applyDjRouteToQueue(keepingCurrent: queue.currentOccurrence)
-        } catch {
-            Log.dj.error("DJ route repair failed: \(error.localizedDescription, privacy: .public)")
-            djError = error.localizedDescription
-            djSession.phase = .degraded
-        }
-    }
-
-    func setDjMixing(_ enabled: Bool) {
-        djMixingEnabled = enabled
-        djSession.mixing = enabled
-        if let client, let station = connection {
+    func setMixing(_ enabled: Bool) {
+        mixingEnabled = enabled
+        session.mixing = enabled
+        if let client = player.client, let station = player.connection {
             Task { try? await client.setDjMixing(enabled, using: station) }
         }
-        publishStateToServer()
+        player.presence.publishState()
     }
 
-    func syncServerDjMixing(_ enabled: Bool) {
-        djMixingEnabled = enabled
-        if djSession.isActive {
-            djSession.mixing = enabled
-        }
-    }
-
-    // MARK: - Execution & Seam Refinement
-
-    func syncDjWorkRunway() {
-        guard djSession.isActive, let client, let station = connection else { return }
-        let future = djSession.route.dropFirst(max(0, djSession.currentIndex + 1)).prefix(5).map(\.item.djSourceTrack)
-        guard !future.isEmpty else { return }
-        let revision = djSession.revision
-        djTasks["work"]?.cancel()
-        djTasks["work"] = Task {
-            try? await client.djWork.syncWork(tracks: Array(future), revision: revision, using: station)
+    func syncServerMixing(_ enabled: Bool) {
+        mixingEnabled = enabled
+        if session.isActive {
+            session.mixing = enabled
         }
     }
 
-    func refineUpcomingTransitionIfNeeded() {
-        guard djSession.isActive,
-              let outgoingOcc = queue.currentOccurrence,
-              let incomingOcc = queue.nextOccurrence,
-              let client, let station = connection else { return }
-        let pairKey = "\(outgoingOcc.queueID)->\(incomingOcc.queueID)"
-        guard djRefinedTransitionPair != pairKey else { return }
-        djRefinedTransitionPair = pairKey
+    // MARK: - Route & Queue
 
-        let outgoingKey = outgoingOcc.item.trackID ?? outgoingOcc.item.itemID ?? outgoingOcc.item.id
-        djTasks["transition"]?.cancel()
-        djTasks["transition"] = Task { [weak self] in
-            do {
-                let response = try await client.djWork.transition(
-                    from: outgoingOcc.item.djSourceTrack,
-                    to: incomingOcc.item.djSourceTrack,
-                    using: station
-                )
-                guard let self, !Task.isCancelled, self.djSession.isActive,
-                      self.queue.currentOccurrence?.id == outgoingOcc.id,
-                      let idx = self.djSession.route.firstIndex(where: { $0.queueID == incomingOcc.queueID }) else {
-                    return
-                }
-                self.djSession.route[idx].proposal = DjTransitionProposal(
-                    fromKey: outgoingKey,
-                    transition: response.transition
-                )
-                self.djSession.route[idx].fromAnalysis = response.analysis.from
-                self.djSession.route[idx].toAnalysis = response.analysis.to
-            } catch {
-                Log.dj.debug("DJ transition refinement failed: \(error.localizedDescription, privacy: .public)")
-            }
-        }
-    }
-
-    func triggerDjMixIfNeeded(at positionSec: Double) {
-        guard djSession.isActive,
-              !isCrossfading, !decks.isFading, isPlaying, repeatMode != .one,
-              let outgoingOcc = queue.currentOccurrence,
-              let incomingOcc = queue.nextOccurrence,
-              incomingOcc.item.kind != "podcast_episode",
-              let duration = durationSec, duration > 4.0 else {
-            return
-        }
-        let outgoingKey = outgoingOcc.item.trackID ?? outgoingOcc.item.itemID ?? outgoingOcc.item.id
-        let entry = djSession.route.first { $0.queueID == incomingOcc.queueID }
-        guard let resolved = DjPlanPolicy.resolve(
-            fromKey: outgoingKey,
-            durationSec: duration,
-            proposal: entry?.proposal,
-            mixing: djSession.mixing
-        ) else {
-            return
-        }
-
-        djSession.transitionTargetQueueID = incomingOcc.queueID
-        djSession.transitionAtSec = resolved.outCueSec
-
-        if djSession.mixing && resolved.outRate != 1.0 && positionSec >= resolved.rampStartSec {
-            let ramped = Float(resolved.outRate * Double(preferences.musicSpeed))
-            decks.setPlaybackRate(ramped, isPodcast: false)
-        }
-
-        guard positionSec >= resolved.outCueSec else { return }
-        guard resolved.overlapSec > 0 else {
-            // Direct cut: let AVPlayer finish outgoing track naturally and advance in `onPlaybackEnded`.
-            return
-        }
-        guard let asset = asset(for: incomingOcc.item) else { return }
-
-        isCrossfading = true
-        pendingCrossfade = incomingOcc.id
-        crossfadeOutgoingEnded = false
-        djSession.transitionPhase = .mixing
-        let run = listeningRun(for: incomingOcc, asset: asset)
-        if let run { listeningRuns[run.id] = run }
-        let gain = loudnessLinearGain(for: incomingOcc.item)
-        decks.djMix(
-            to: asset,
-            plan: resolved,
-            listeningID: run?.id,
-            incomingLoudnessLinearGain: gain
-        )
-    }
-
-    // MARK: - Helpers
-
-    func replanDjDirection() async {
-        guard djSession.isActive, !djSession.pendingDirection,
-              let client, let station = connection else { return }
-        djSession.pendingDirection = true
-        defer { djSession.pendingDirection = false }
-
-        let anchor = current
-        let wireSources = djSession.sources.map { src in
+    var wireSources: [DjSourceInput] {
+        session.sources.map { src in
             DjSourceInput(id: src.id, label: src.label, activation: src.activation, tracks: src.tracks.map(\.djSourceTrack))
         }
-        do {
-            let response = try await client.djWork.plan(
-                sources: wireSources,
-                seed: anchor?.djSourceTrack,
-                heard: djSession.heard.map(\.djSourceTrack),
-                sourcePolicy: "explicit",
-                limit: 8,
-                using: station
-            )
-            let collection = collectionProvider?()
-            let editable = min(djSession.editableFromIndex, djSession.route.count)
-            let locked = Array(djSession.route.prefix(editable))
-            let previousFuture = Array(djSession.route.dropFirst(editable))
-            let newEntries = response.items.compactMap { item -> DjRouteEntry? in
-                guard let routeItem = item.playbackItem(collection: collection) else { return nil }
-                return DjRouteEntry(
-                    queueID: item.requestId ?? UUID().uuidString,
-                    item: routeItem,
-                    kind: item.routeKind ?? .generated,
-                    proposal: DjTransitionProposal(fromKey: anchor?.trackID ?? anchor?.id ?? "", transition: item.transition),
-                    toAnalysis: item.analysis,
-                    sourceSetLabel: item.sourceSetLabel,
-                    reason: item.reason
-                )
-            }
-            if let mergedKeys = DjRoutePolicy.replan(
-                previous: previousFuture.map(\.policyRow),
-                generated: newEntries.map(\.policyRow)
-            ) {
-                let byKey = Dictionary(uniqueKeysWithValues: (previousFuture + newEntries).map { ($0.queueID, $0) })
-                djSession.route = locked + mergedKeys.compactMap { byKey[$0] }
-            } else {
-                djSession.route = locked + newEntries
-            }
-            djSession.phase = response.degraded ? .degraded : (djSession.route.isEmpty ? .exhausted : .ready)
-            applyDjRouteToQueue(keepingCurrent: queue.currentOccurrence)
-        } catch {
-            Log.dj.error("DJ direction replan failed: \(error.localizedDescription, privacy: .public)")
-            djError = error.localizedDescription
-        }
     }
 
-    func applyDjRouteToQueue(keepingCurrent: QueueOccurrence?) {
-        let currentKey = keepingCurrent?.queueID ?? djSession.currentQueueID
-        var newOccurrences: [QueueOccurrence] = []
-        var newIndex: Int?
-        for (idx, entry) in djSession.route.enumerated() {
-            let uuid = UUID(uuidString: entry.queueID) ?? UUID()
-            let occ = QueueOccurrence(
-                id: uuid,
-                item: entry.item,
-                lane: entry.kind == .user ? .manual : .generated,
-                generatedBy: nil,
-                remoteID: entry.queueID,
-                djRouteKind: entry.kind,
-                djOwnerQueueID: entry.ownerQueueID
-            )
-            if occ.queueID == currentKey {
-                newIndex = idx
-            }
-            newOccurrences.append(occ)
-        }
-        queue = PlayQueue(occurrences: newOccurrences, currentIndex: newIndex, repeatMode: .off)
-        preloadUpNext()
-        syncDjWorkRunway()
-        refineUpcomingTransitionIfNeeded()
-        publishStateToServer()
-    }
-
-    func syncDjRouteFromQueue() {
-        guard djSession.isActive else { return }
-        if let qid = queue.currentOccurrence?.queueID {
-            djSession.currentQueueID = qid
-        }
-    }
-
-    func restoreDjSession(from imported: ImportedPlaybackSession) {
+    func restoreSession(from imported: ImportedPlaybackSession) {
+        let player = self.player
         var restored = DjSessionState()
         restored.isActive = true
         restored.phase = .ready
-        restored.mixing = djMixingEnabled
-        restored.currentQueueID = queue.currentOccurrence?.queueID
-        restored.restoreWorkspace(imported.autoWorkspace, collection: collectionProvider?())
-        restored.route = queue.entries.map { occ in
+        restored.mixing = mixingEnabled
+        restored.currentQueueID = player.queue.currentOccurrence?.queueID
+        restored.restoreWorkspace(imported.autoWorkspace, collection: player.collection)
+        restored.route = player.queue.entries.map { occ in
             DjRouteEntry(
                 queueID: occ.queueID,
                 item: occ.item,
@@ -593,13 +284,6 @@ extension PlayerModel {
                 ownerQueueID: occ.djOwnerQueueID
             )
         }
-        djSession = restored
-    }
-
-    func cancelDjTasks() {
-        for (_, task) in djTasks {
-            task.cancel()
-        }
-        djTasks.removeAll()
+        session = restored
     }
 }

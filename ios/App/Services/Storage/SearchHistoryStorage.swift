@@ -17,7 +17,7 @@ enum SearchHistoryStorage {
     }
 
     static func historyKey(owner: String) -> String {
-        "music-search-history.\(owner)"
+        PreferenceKeys.searchHistory(owner: owner)
     }
 
     static func supportsSearch(owner: String) -> Bool {
@@ -34,6 +34,6 @@ enum SearchHistoryStorage {
     }
 
     private static func capabilityKey(owner: String) -> String {
-        "music-search-supported.\(owner)"
+        PreferenceKeys.searchSupported(owner: owner)
     }
 }

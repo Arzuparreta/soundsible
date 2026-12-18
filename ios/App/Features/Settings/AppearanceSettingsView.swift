@@ -194,7 +194,7 @@ struct AppearanceSettingsView: View {
             }
 
             let unused = AppTabID.allCases.filter {
-                $0 != .settings && !preferences.primaryTabs.contains($0) && $0.isAvailable(in: model)
+                $0 != .settings && !preferences.primaryTabs.contains($0) && $0.isAvailable(in: model.session)
             }
             if !unused.isEmpty && preferences.primaryTabs.count < 4 {
                 ForEach(unused) { tab in

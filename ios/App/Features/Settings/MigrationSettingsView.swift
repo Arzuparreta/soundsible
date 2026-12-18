@@ -19,7 +19,7 @@ struct MigrationSettingsView: View {
                 } label: {
                     Label(StationMessages.native("migration.chooseFile"), systemImage: "square.and.arrow.down")
                 }
-                .disabled(runner.isWorking || model.pairedConnection == nil)
+                .disabled(runner.isWorking || model.session.pairedConnection == nil)
 
                 if runner.isWorking {
                     ProgressView(StationMessages.shell("common.loading"))
@@ -81,7 +81,7 @@ struct MigrationSettingsView: View {
     }
 
     private func refresh() async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         do {
             try await stationSettings.refreshMigrationJobs(using: model.client, station: station)
             runner.clear()
@@ -92,7 +92,7 @@ struct MigrationSettingsView: View {
     }
 
     private func upload(fileURL: URL) async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         await runner.perform(logLabel: "Migration upload") {
             let accessed = fileURL.startAccessingSecurityScopedResource()
             defer {
@@ -272,7 +272,7 @@ private struct MigrationJobDetailView: View {
     }
 
     private func load() async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         do {
             try await stationSettings.loadMigrationJob(id: jobID, using: model.client, station: station)
             if let loaded = stationSettings.activeMigrationJob {
@@ -311,7 +311,7 @@ private struct MigrationJobDetailView: View {
                 playlistIDs: Array(selectedPlaylists),
                 using: station
             )
-            await model.refreshCollection()
+            await model.collectionStore.refresh()
             return updated
         }
     }
@@ -337,7 +337,7 @@ private struct MigrationJobDetailView: View {
         logLabel: String,
         operation: @MainActor (ServerConnection) async throws -> MigrationJob
     ) async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         await runner.perform(logLabel: logLabel) {
             job = try await operation(station)
         }

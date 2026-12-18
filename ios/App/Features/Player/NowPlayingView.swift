@@ -28,19 +28,19 @@ private struct SystemVolumeSlider: UIViewRepresentable {
 
 struct NowPlayingView: View {
     @Environment(AppModel.self) private var model
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
 
     var body: some View {
-        let resolved = player.resolvedCurrentDisplay(in: model.collection)
+        let resolved = CurrentTrackDisplay(item: player.current, collection: model.collectionStore.collection)
         NowPlayingBody(resolved: resolved)
             .artworkAccent(for: resolved.artwork)
     }
 }
 
 private struct NowPlayingBody: View {
-    let resolved: (title: String, artist: String, artwork: MediaPath?, stationFile: CollectionSong?)
+    let resolved: CurrentTrackDisplay
 
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
     @Environment(AppModel.self) private var model
     @Environment(PreferencesStore.self) private var preferences
     @Environment(\.dismiss) private var dismiss
@@ -147,7 +147,7 @@ private struct NowPlayingBody: View {
 
             collectionTools
 
-            if model.capabilities.contains(.lyricsRead), player.lyricsRef != nil {
+            if model.session.capabilities.contains(.lyricsRead), player.lyricsRef != nil {
                 Button { showsLyrics = true } label: {
                     Image(systemName: "quote.bubble")
                         .frame(width: 44, height: 44)
@@ -171,17 +171,17 @@ private struct NowPlayingBody: View {
     @ViewBuilder
     private var statusBadgesRow: some View {
         HStack(spacing: 8) {
-            if player.djActive {
+            if player.dj.isActive {
                 Button { showsDjWorkspace = true } label: {
                     StatusTag(
                         StationMessages.native("nav.dj"),
-                        tone: player.djSession.transitionPhase == .mixing ? .accent : .info,
+                        tone: player.dj.session.transitionPhase == .mixing ? .accent : .info,
                         systemImage: "wand.and.stars"
                     )
                 }
                 .buttonStyle(.plain)
             }
-            if player.volumeLevelingEnabled, !player.isPodcast, let item = player.current,
+            if player.loudness.isEnabled, !player.isPodcast, let item = player.current,
                LoudnessPolicy.isMeasured(lufs: item.loudnessLufs, peakDbtp: item.loudnessPeakDbtp) {
                 let db = LoudnessPolicy.levelGainDb(lufs: item.loudnessLufs, peakDbtp: item.loudnessPeakDbtp)
                 StatusTag(
@@ -190,13 +190,13 @@ private struct NowPlayingBody: View {
                     systemImage: "waveform.path.ecg"
                 )
             }
-            if let rem = player.sleepTimerRemainingSec {
+            if let rem = player.sleepTimer.remainingSec {
                 StatusTag(
                     StationMessages.native("playback.sleepRemaining", params: ["time": DurationFormatter.formatClock(Double(rem))]),
                     tone: .warning,
                     systemImage: "moon.zzz"
                 )
-            } else if player.sleepTimerEndOfTrack {
+            } else if player.sleepTimer.endOfTrack {
                 StatusTag(StationMessages.native("playback.sleepEndOfTrack"), tone: .warning, systemImage: "moon.zzz")
             }
         }
@@ -207,7 +207,7 @@ private struct NowPlayingBody: View {
             if player.isPodcast {
                 Button {
                     model.haptics.impact(.light)
-                    player.skipPodcastBack()
+                    player.podcast.skipBack()
                 } label: {
                     Image(systemName: skipSymbol(forward: false, seconds: Int(preferences.podcastSkipBackSec)))
                         .font(.title)
@@ -236,7 +236,7 @@ private struct NowPlayingBody: View {
             if player.isPodcast {
                 Button {
                     model.haptics.impact(.light)
-                    player.skipPodcastForward()
+                    player.podcast.skipForward()
                 } label: {
                     Image(systemName: skipSymbol(forward: true, seconds: Int(preferences.podcastSkipForwardSec)))
                         .font(.title)
@@ -280,35 +280,35 @@ private struct NowPlayingBody: View {
 
             sleepTimerMenu
 
-            if model.capabilities.contains(.radio), let seed = player.current, seed.radioRef != nil {
+            if model.session.capabilities.contains(.radio), let seed = player.current, seed.radioRef != nil {
                 Button {
-                    if player.radioSeed != nil {
-                        player.stopRadio()
+                    if player.radio.seed != nil {
+                        player.radio.stop()
                     } else {
                         Task {
-                            do { try await player.startRadio(from: seed) }
+                            do { try await player.radio.start(from: seed) }
                             catch { interactions.actionFailure = error.localizedDescription }
                         }
                     }
                 } label: {
                     Image(systemName: "dot.radiowaves.left.and.right")
-                        .foregroundStyle(player.radioSeed != nil ? Color.accentColor : .secondary)
+                        .foregroundStyle(player.radio.seed != nil ? Color.accentColor : .secondary)
                 }
                 .accessibilityLabel(StationMessages.shell("nowPlaying.radioQueue"))
             }
 
-            if model.canUseDj {
+            if model.session.canUseDj {
                 Button { showsDjWorkspace = true } label: {
                     Image(systemName: "wand.and.stars")
-                        .foregroundStyle(player.djActive ? Color.accentColor : .secondary)
+                        .foregroundStyle(player.dj.isActive ? Color.accentColor : .secondary)
                 }
                 .accessibilityLabel(StationMessages.native("nav.dj"))
             }
 
-            if model.capabilities.contains(.remote) {
+            if model.session.capabilities.contains(.remote) {
                 Button { showsConnect = true } label: {
                     Image(systemName: "hifispeaker.and.homepod")
-                        .foregroundStyle(player.remoteControl.target == .local ? .secondary : Color.accentColor)
+                        .foregroundStyle(player.remote.control.target == .local ? .secondary : Color.accentColor)
                 }
                 .accessibilityLabel(StationMessages.shell("deviceSheet.title"))
             }
@@ -347,22 +347,22 @@ private struct NowPlayingBody: View {
 
     private var sleepTimerMenu: some View {
         Menu {
-            if player.sleepTimerRemainingSec != nil || player.sleepTimerEndOfTrack {
+            if player.sleepTimer.remainingSec != nil || player.sleepTimer.endOfTrack {
                 Button(StationMessages.native("playback.sleepOff"), role: .destructive) {
-                    player.cancelSleepTimer()
+                    player.sleepTimer.cancel()
                 }
             }
             ForEach([15, 30, 45, 60], id: \.self) { mins in
                 Button(StationMessages.native("playback.sleepMinutes", params: ["minutes": "\(mins)"])) {
-                    player.startSleepTimer(minutes: mins)
+                    player.sleepTimer.start(minutes: mins)
                 }
             }
             Button(StationMessages.native("playback.sleepEndOfTrack")) {
-                player.setSleepTimerEndOfTrack()
+                player.sleepTimer.stopAtEndOfTrack()
             }
         } label: {
-            Image(systemName: (player.sleepTimerRemainingSec != nil || player.sleepTimerEndOfTrack) ? "moon.zzz.fill" : "moon.zzz")
-                .foregroundStyle((player.sleepTimerRemainingSec != nil || player.sleepTimerEndOfTrack) ? Color.accentColor : .secondary)
+            Image(systemName: (player.sleepTimer.remainingSec != nil || player.sleepTimer.endOfTrack) ? "moon.zzz.fill" : "moon.zzz")
+                .foregroundStyle((player.sleepTimer.remainingSec != nil || player.sleepTimer.endOfTrack) ? Color.accentColor : .secondary)
         }
         .accessibilityLabel(StationMessages.native("playback.sleepTimer"))
     }
@@ -370,10 +370,10 @@ private struct NowPlayingBody: View {
     @ViewBuilder
     private var collectionTools: some View {
         if let item = player.current {
-            let ref = model.collection?.itemRef(for: item)
+            let ref = model.collectionStore.collection?.itemRef(for: item)
             let keys = item.collectionKeys ?? []
             let actions = ref.map {
-                model.collectionActions(for: $0, declared: [], keys: keys, favouriteCanSave: true)
+                model.collectionStore.collectionActions(for: $0, declared: [], keys: keys, favouriteCanSave: true)
             } ?? []
             if let ref, actions.contains(.favourite) || actions.contains(.unfavourite) {
                 let marked = actions.contains(.unfavourite)
@@ -381,7 +381,7 @@ private struct NowPlayingBody: View {
                     model.haptics.impact(.light)
                     Task {
                         await interactions.collectionControls.perform(
-                            marked ? .unfavourite : .favourite, CommandRequest(ref: ref), on: model
+                            marked ? .unfavourite : .favourite, CommandRequest(ref: ref), on: model.collectionStore
                         )
                     }
                 } label: {
@@ -394,7 +394,7 @@ private struct NowPlayingBody: View {
                 .accessibilityLabel(StationMessages.main(marked ? "trackActions.removeFav" : "trackActions.addFav"))
                 .accessibilityAddTraits(marked ? .isSelected : [])
             }
-            let hasCollectionMenu = (model.canEditTrackMetadata && resolved.stationFile != nil)
+            let hasCollectionMenu = (model.collectionStore.canEditTrackMetadata && resolved.stationFile != nil)
                 || actions.contains(where: { $0 == .save || $0 == .unsave || $0 == .addToPlaylist })
             Menu {
                 TrackShareAction(item: item)

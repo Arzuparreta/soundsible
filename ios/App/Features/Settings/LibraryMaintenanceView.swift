@@ -150,14 +150,14 @@ struct LibraryMaintenanceView: View {
     }
 
     private func refresh() async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         loading = true
         defer { loading = false }
         await stationSettings.refreshLibraryMaintenance(using: model.client, station: station)
     }
 
     private func rescan() async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         await runner.perform(
             logLabel: "Library rescan",
             failureMessage: StationMessages.main("settings.toast.scanFailed"),
@@ -185,7 +185,7 @@ struct LibraryMaintenanceView: View {
                     ))
                 }
             }
-            await model.refreshCollection()
+            await model.collectionStore.refresh()
         }
     }
 
@@ -196,7 +196,7 @@ struct LibraryMaintenanceView: View {
         ) {
             await model.refreshSession()
             await refresh()
-            if let failure = model.collectionFailure {
+            if let failure = model.collectionStore.collectionFailure {
                 runner.setError(failure)
             } else {
                 runner.setInfo(StationMessages.main("settings.toast.synced"))
@@ -205,7 +205,7 @@ struct LibraryMaintenanceView: View {
     }
 
     private func purgeMissing() async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         await runner.perform(
             logLabel: "Purge missing",
             failureMessage: StationMessages.main("settings.toast.purgeFailed"),
@@ -214,12 +214,12 @@ struct LibraryMaintenanceView: View {
             let result = try await model.client.purgeMissingLibraryFiles(using: station)
             let count = result.removed ?? 0
             runner.setInfo(StationMessages.main("settings.toast.purged", params: ["count": "\(count)"]))
-            await model.refreshCollection()
+            await model.collectionStore.refresh()
         }
     }
 
     private func repairLibrary(dryRun: Bool) async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         await runner.perform(
             logLabel: "Library repair",
             failureMessage: StationMessages.main("settings.toast.repairFailed"),
@@ -228,7 +228,7 @@ struct LibraryMaintenanceView: View {
             _ = try await model.client.repairLibrary(dryRun: dryRun, using: station)
             runner.setInfo(StationMessages.main(dryRun ? "settings.toast.repairScanned" : "settings.toast.repaired"))
             if !dryRun {
-                await model.refreshCollection()
+                await model.collectionStore.refresh()
             }
         }
     }

@@ -45,11 +45,11 @@ struct EntityPageScreen: View {
         .task(id: ref) { await load(refresh: false) }
         .artworkAccent(for: page?.header?.artwork)
         .task(id: stationDownloadsOnly) {
-            if stationDownloadsOnly { await model.refreshCollection() }
+            if stationDownloadsOnly { await model.collectionStore.refresh() }
         }
         .refreshable {
             await load(refresh: page?.kind == .show)
-            await model.refreshCollection()
+            await model.collectionStore.refresh()
         }
         .pageInteractions(interactions)
     }
@@ -118,7 +118,7 @@ struct EntityPageScreen: View {
             page: page,
             query: episodeQuery,
             downloadedOnly: stationDownloadsOnly,
-            stationEpisodeGUIDs: stationDownloadsOnly ? (model.collection?.stationPodcastEpisodeGUIDs ?? []) : []
+            stationEpisodeGUIDs: stationDownloadsOnly ? (model.collectionStore.collection?.stationPodcastEpisodeGUIDs ?? []) : []
         )
         PageRenderer(page: filtered.page, interactions: interactions, onAfterCommand: {
             await load(refresh: true)

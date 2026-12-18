@@ -5,7 +5,7 @@ import SwiftUI
 
 struct PodcastsTabScreen: View {
     private struct Request: Equatable {
-        let owner: String
+        let owner: AccountScope
         let query: String
         let country: String?
         let genre: String?
@@ -29,14 +29,14 @@ struct PodcastsTabScreen: View {
     private let design = DesignAppearance()
 
     private var request: Request? {
-        guard let owner = model.podcastDirectoryOwner else { return nil }
+        guard let owner = model.session.podcastDirectoryScope else { return nil }
         return Request(
             owner: owner,
             query: query.trimmingCharacters(in: .whitespacesAndNewlines),
             country: country,
             genre: genre,
-            revision: model.podcastDirectoryRevision,
-            countryRevision: model.podcastCountryRevision
+            revision: model.accountSettings.podcastDirectoryRevision,
+            countryRevision: model.accountSettings.podcastCountryRevision
         )
     }
 
@@ -91,8 +91,8 @@ struct PodcastsTabScreen: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(
-                    value: AppDestination.librarySection(
-                        id: "station-podcasts",
+                    value: Route.collection(
+                        .stationPodcasts,
                         title: StationMessages.main("podcastShow.downloadedOnStation")
                     )
                 ) {
@@ -101,7 +101,7 @@ struct PodcastsTabScreen: View {
             }
         }
         .searchable(text: $query, prompt: Text(StationMessages.main("podcasts.searchPlaceholder")))
-        .onChange(of: model.podcastCountryRevision) { genre = nil }
+        .onChange(of: model.accountSettings.podcastCountryRevision) { genre = nil }
         .task(id: request) {
             guard let request, request != settledRequest else {
                 pendingPage?.cancel()
@@ -125,7 +125,7 @@ struct PodcastsTabScreen: View {
                             set: { selected in Task { await chooseCountry(selected) } }
                         )
                     )
-                    .disabled(model.isSavingPodcastCountry)
+                    .disabled(model.accountSettings.isSavingPodcastCountry)
                 }
                 Spacer()
                 let genres = currentPage?.podcasts?.genres ?? []
@@ -148,8 +148,8 @@ struct PodcastsTabScreen: View {
 
     private func selectedCountry(from pageCountry: String) -> String {
         if let country { return country }
-        if settledRequest?.countryRevision != model.podcastCountryRevision,
-           let changed = model.changedPodcastCountry {
+        if settledRequest?.countryRevision != model.accountSettings.podcastCountryRevision,
+           let changed = model.accountSettings.changedPodcastCountry {
             return changed
         }
         return pageCountry
@@ -198,16 +198,16 @@ struct PodcastsTabScreen: View {
     }
 
     private func chooseCountry(_ selected: String) async {
-        guard !model.isSavingPodcastCountry, let request, let details = page?.podcasts,
+        guard !model.accountSettings.isSavingPodcastCountry, let request, let details = page?.podcasts,
               details.countries.contains(selected), selected != selectedCountry(from: details.country) else { return }
         countryFailure = nil
-        if model.canWriteLibrary {
+        if model.session.canWriteLibrary {
             do {
-                try await model.updatePodcastCountry(selected, owner: request.owner)
+                try await model.accountSettings.updatePodcastCountry(selected, scope: request.owner)
             } catch is CancellationError {
                 return
             } catch {
-                if !Task.isCancelled && request.owner == model.podcastDirectoryOwner {
+                if !Task.isCancelled && request.owner == model.session.podcastDirectoryScope {
                     countryFailure = StationMessages.shell("settings.toast.notSaved")
                 }
                 return
@@ -225,7 +225,7 @@ struct PodcastsTabScreen: View {
     }
 
     private func load(_ request: Request, debounced: Bool = false) async {
-        guard request == self.request, let station = model.pairedConnection else { return }
+        guard request == self.request, let station = model.session.pairedConnection else { return }
         let loadID = UUID()
         pendingPage?.cancel()
         let client = model.client

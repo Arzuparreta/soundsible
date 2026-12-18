@@ -3,42 +3,63 @@ import SoundsibleContract
 import SoundsibleCore
 import SoundsibleDesign
 
-enum AppTabID: String, CaseIterable, Codable, Identifiable, Sendable {
-    case home
-    case discover
-    case library
-    case podcasts
-    case dj
-    case downloads
-    case search
-    case settings
+/// Every UserDefaults key the app writes, in one place.
+nonisolated enum PreferenceKeys {
+    static let themeMode = "com.soundsible.pref.themeMode"
+    static let customCanvas = "com.soundsible.pref.customCanvas"
+    static let customAccent = "com.soundsible.pref.customAccent"
+    static let customScheme = "com.soundsible.pref.customScheme"
+    static let compactDensity = "com.soundsible.pref.compactDensity"
+    static let highContrast = "com.soundsible.pref.highContrast"
+    static let reduceMotion = "com.soundsible.pref.reduceMotion"
+    static let accentSource = "com.soundsible.pref.accentSource"
+    static let hapticsEnabled = "com.soundsible.pref.haptics"
+    static let musicSpeed = "com.soundsible.pref.musicSpeed"
+    static let podcastSpeed = "com.soundsible.pref.podcastSpeed"
+    static let podcastSkipBack = "com.soundsible.pref.podcastSkipBack"
+    static let podcastSkipForward = "com.soundsible.pref.podcastSkipForward"
+    static let crossfadeSeconds = "com.soundsible.player.crossfade"
+    static let primaryTabs = "com.soundsible.pref.primaryTabs"
+    static let largerTapTargets = "com.soundsible.pref.largerTapTargets"
 
-    var id: String { rawValue }
+    // Library browsing, kept from the keys `@AppStorage` used before.
+    static let librarySegment = "library:segment"
+    static let librarySongsSort = "library:sort"
+    static let librarySongsFilter = "library:filter"
+    static let libraryAlbumSort = "library:albumSort"
+    static let libraryAlbumFilter = "library:albumFilter"
 
-    static let defaultPrimaryTabs: [AppTabID] = [.home, .discover, .library, .search]
+    /// Retired browse cache; `retired` marks it as claimed by the synced collection.
+    static let browseCacheOwner = "browse-cache-owner"
+
+    static let deviceID = "com.soundsible.player.device-id"
+    static let deviceName = "com.soundsible.player.device-name"
+
+    /// The offline storage budget from before budgets belonged to an owner.
+    static let legacyOfflineBudget = "com.soundsible.player.offline-budget"
+
+    static func offlineBudget(owner: String) -> String {
+        "\(legacyOfflineBudget).\(owner)"
+    }
+
+    /// The podcast-progress account verified for one pairing.
+    static func podcastOwner(fingerprint: String) -> String {
+        "com.soundsible.player.podcast-owner." + fingerprint
+    }
+
+    static func searchHistory(owner: String) -> String {
+        "music-search-history.\(owner)"
+    }
+
+    static func searchSupported(owner: String) -> String {
+        "music-search-supported.\(owner)"
+    }
 }
 
 @MainActor
 @Observable
 final class PreferencesStore {
-    private enum Keys {
-        static let themeMode = "com.soundsible.pref.themeMode"
-        static let customCanvas = "com.soundsible.pref.customCanvas"
-        static let customAccent = "com.soundsible.pref.customAccent"
-        static let customScheme = "com.soundsible.pref.customScheme"
-        static let compactDensity = "com.soundsible.pref.compactDensity"
-        static let highContrast = "com.soundsible.pref.highContrast"
-        static let reduceMotion = "com.soundsible.pref.reduceMotion"
-        static let accentSource = "com.soundsible.pref.accentSource"
-        static let hapticsEnabled = "com.soundsible.pref.haptics"
-        static let musicSpeed = "com.soundsible.pref.musicSpeed"
-        static let podcastSpeed = "com.soundsible.pref.podcastSpeed"
-        static let podcastSkipBack = "com.soundsible.pref.podcastSkipBack"
-        static let podcastSkipForward = "com.soundsible.pref.podcastSkipForward"
-        static let crossfadeSeconds = "com.soundsible.player.crossfade"
-        static let primaryTabs = "com.soundsible.pref.primaryTabs"
-        static let largerTapTargets = "com.soundsible.pref.largerTapTargets"
-    }
+    private typealias Keys = PreferenceKeys
 
     private let defaults: UserDefaults
 
@@ -112,6 +133,29 @@ final class PreferencesStore {
         didSet { defaults.set(largerTapTargets, forKey: Keys.largerTapTargets) }
     }
 
+    // MARK: - Library Browsing
+
+    /// The raw value of the Library tab's selected segment.
+    var librarySegment: String {
+        didSet { defaults.set(librarySegment, forKey: Keys.librarySegment) }
+    }
+
+    var librarySongsSort: LibrarySongsPolicy.Sort {
+        didSet { defaults.set(librarySongsSort.rawValue, forKey: Keys.librarySongsSort) }
+    }
+
+    var librarySongsFilter: String {
+        didSet { defaults.set(librarySongsFilter, forKey: Keys.librarySongsFilter) }
+    }
+
+    var libraryAlbumSort: AlbumBrowsePolicy.Sort {
+        didSet { defaults.set(libraryAlbumSort.rawValue, forKey: Keys.libraryAlbumSort) }
+    }
+
+    var libraryAlbumFilter: String {
+        didSet { defaults.set(libraryAlbumFilter, forKey: Keys.libraryAlbumFilter) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let modeRaw = defaults.string(forKey: Keys.themeMode) ?? ThemeColorMode.defaultMode.rawValue
@@ -137,6 +181,13 @@ final class PreferencesStore {
         self.podcastSkipForwardSec = max(5, min(90, fwd))
         self.crossfadeSeconds = defaults.object(forKey: Keys.crossfadeSeconds) as? Double ?? 0
         self.largerTapTargets = defaults.bool(forKey: Keys.largerTapTargets)
+        self.librarySegment = defaults.string(forKey: Keys.librarySegment) ?? "overview"
+        self.librarySongsSort = defaults.string(forKey: Keys.librarySongsSort)
+            .flatMap(LibrarySongsPolicy.Sort.init(rawValue:)) ?? .recent
+        self.librarySongsFilter = defaults.string(forKey: Keys.librarySongsFilter) ?? "all"
+        self.libraryAlbumSort = defaults.string(forKey: Keys.libraryAlbumSort)
+            .flatMap(AlbumBrowsePolicy.Sort.init(rawValue:)) ?? AlbumBrowsePolicy.defaultSort
+        self.libraryAlbumFilter = defaults.string(forKey: Keys.libraryAlbumFilter) ?? ""
 
         if let data = defaults.data(forKey: Keys.primaryTabs),
            let decoded = try? JSONDecoder().decode([AppTabID].self, from: data),

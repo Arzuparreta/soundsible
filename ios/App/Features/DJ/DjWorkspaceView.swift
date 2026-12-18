@@ -5,16 +5,16 @@ import SwiftUI
 
 struct DjWorkspaceView: View {
     @Environment(AppModel.self) private var model
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
 
     @State private var showsSourcePicker = false
     @State private var sourceError: String?
 
     var body: some View {
         List {
-            FormNoticeSection(message: player.djError ?? sourceError)
+            FormNoticeSection(message: player.dj.lastError ?? sourceError)
 
-            if player.djSession.isActive {
+            if player.dj.session.isActive {
                 statusSection
                 sourcesSection
                 routeSection
@@ -27,10 +27,10 @@ struct DjWorkspaceView: View {
         .sheet(isPresented: $showsSourcePicker) {
             DjSourcePickerSheet { tracks, label in
                 do {
-                    if player.djSession.isActive {
-                        try await player.addDjSource(tracks: tracks, label: label)
+                    if player.dj.session.isActive {
+                        try await player.dj.addSource(tracks: tracks, label: label)
                     } else {
-                        try await player.startDj(tracks: tracks, label: label)
+                        try await player.dj.start(tracks: tracks, label: label)
                     }
                     sourceError = nil
                 } catch {
@@ -55,7 +55,7 @@ struct DjWorkspaceView: View {
                     ) {
                         Task {
                             do {
-                                try await player.startDjFromCurrent()
+                                try await player.dj.startFromCurrent()
                                 sourceError = nil
                             } catch {
                                 sourceError = error.localizedDescription
@@ -80,7 +80,7 @@ struct DjWorkspaceView: View {
             HStack {
                 statusBadge
                 Spacer()
-                if player.djSession.transitionPhase == .mixing {
+                if player.dj.session.transitionPhase == .mixing {
                     StatusTag(StationMessages.main("autoMode.route.mixPending"), tone: .accent, systemImage: "waveform")
                 }
             }
@@ -88,22 +88,22 @@ struct DjWorkspaceView: View {
             Toggle(
                 StationMessages.native("dj.mixing"),
                 isOn: Binding(
-                    get: { player.djSession.mixing },
-                    set: { player.setDjMixing($0) }
+                    get: { player.dj.session.mixing },
+                    set: { player.dj.setMixing($0) }
                 )
             )
 
-            if player.djSession.phase == .degraded || player.djSession.phase == .exhausted {
+            if player.dj.session.phase == .degraded || player.dj.session.phase == .exhausted {
                 Button {
-                    Task { await player.repairDjRoute() }
+                    Task { await player.dj.route.repair() }
                 } label: {
                     Label(StationMessages.native("dj.repair"), systemImage: "wrench.and.screwdriver")
                 }
-                .disabled(player.djSession.repairInFlight)
+                .disabled(player.dj.session.repairInFlight)
             }
 
             Button(role: .destructive) {
-                player.stopDj()
+                player.dj.stop()
             } label: {
                 Label(StationMessages.native("dj.stop"), systemImage: "stop.circle")
             }
@@ -114,7 +114,7 @@ struct DjWorkspaceView: View {
 
     private var sourcesSection: some View {
         Section {
-            ForEach(player.djSession.sources) { source in
+            ForEach(player.dj.session.sources) { source in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(source.label)
@@ -124,10 +124,10 @@ struct DjWorkspaceView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if player.djSession.sources.count > 1 {
+                    if player.dj.session.sources.count > 1 {
                         Button(role: .destructive) {
                             Task {
-                                do { try await player.removeDjSource(id: source.id) }
+                                do { try await player.dj.removeSource(id: source.id) }
                                 catch { sourceError = error.localizedDescription }
                             }
                         } label: {
@@ -148,16 +148,16 @@ struct DjWorkspaceView: View {
     }
 
     private var routeSection: some View {
-        let route = player.djSession.route
-        let editableFrom = player.djSession.editableFromIndex
-        let currentIdx = player.djSession.currentIndex
+        let route = player.dj.session.route
+        let editableFrom = player.dj.session.editableFromIndex
+        let currentIdx = player.dj.session.currentIndex
         return Section {
             if route.isEmpty {
                 Text(StationMessages.main("autoMode.mobile.routeEmpty"))
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(Array(route.enumerated()), id: \.element.queueID) { idx, entry in
-                    let isCurrent = entry.queueID == player.djSession.currentQueueID
+                    let isCurrent = entry.queueID == player.dj.session.currentQueueID
                     let isPast = currentIdx >= 0 && idx < currentIdx
                     HStack(spacing: 8) {
                         ArtworkMediaRow(
@@ -177,12 +177,12 @@ struct DjWorkspaceView: View {
                         if idx >= editableFrom {
                             RowOverflowMenu(itemTitle: entry.item.title) {
                                 Button {
-                                    _ = player.promoteDjEntry(queueID: entry.queueID)
+                                    _ = player.dj.route.promote(queueID: entry.queueID)
                                 } label: {
                                     Label(StationMessages.native("dj.promote"), systemImage: "arrow.up.to.line")
                                 }
                                 Button(role: .destructive) {
-                                    Task { _ = await player.avoidDjEntry(queueID: entry.queueID) }
+                                    Task { _ = await player.dj.route.avoid(queueID: entry.queueID) }
                                 } label: {
                                     Label(StationMessages.main("autoMode.route.remove"), systemImage: "minus.circle")
                                 }
@@ -197,7 +197,7 @@ struct DjWorkspaceView: View {
     }
 
     private var statusBadge: some View {
-        switch player.djSession.phase {
+        switch player.dj.session.phase {
         case .idle:
             StatusTag(StationMessages.native("nav.dj"), tone: .neutral)
         case .starting:
@@ -224,17 +224,17 @@ private struct DjSourcePickerSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if let playlists = model.collection?.playlists, !playlists.isEmpty {
+                if let playlists = model.collectionStore.collection?.playlists, !playlists.isEmpty {
                     Section(StationMessages.main("library.playlists")) {
                         ForEach(playlists, id: \.ref) { playlist in
-                            let tracks = model.collection?.items(for: playlist.ref).items ?? []
+                            let tracks = model.collectionStore.collection?.items(for: playlist.ref).items ?? []
                             Button {
                                 pick(tracks: tracks, label: playlist.name)
                             } label: {
                                 ArtworkMediaRow(
                                     title: playlist.name,
                                     subtitle: "\(tracks.count)",
-                                    artwork: model.collection?.playlistArtwork(playlist),
+                                    artwork: model.collectionStore.collection?.playlistArtwork(playlist),
                                     artworkSize: 40
                                 )
                             }
@@ -243,10 +243,10 @@ private struct DjSourcePickerSheet: View {
                     }
                 }
 
-                if let albums = model.collection?.items(for: "albums").items, !albums.isEmpty {
+                if let albums = model.collectionStore.collection?.items(in: .albums).items, !albums.isEmpty {
                     Section(StationMessages.main("library.albums")) {
                         ForEach(albums.prefix(40), id: \.id) { album in
-                            let tracks = model.collection?.items(for: album.id).items ?? []
+                            let tracks = model.collectionStore.collection?.items(for: album.id).items ?? []
                             Button {
                                 pick(tracks: tracks, label: album.title)
                             } label: {
@@ -262,7 +262,7 @@ private struct DjSourcePickerSheet: View {
                     }
                 }
 
-                if let allSongs = model.collection?.items(for: "all-tracks").items, !allSongs.isEmpty {
+                if let allSongs = model.collectionStore.collection?.items(in: .allTracks).items, !allSongs.isEmpty {
                     Section(StationMessages.main("library.songs")) {
                         Button(StationMessages.main("library.songs")) {
                             pick(tracks: Array(allSongs.prefix(100)), label: StationMessages.main("library.songs"))

@@ -114,7 +114,7 @@ struct OfflineStorageSettingsView: View {
         return VStack(alignment: .leading, spacing: 6) {
             identity(title: transfer.title, artist: transfer.artist, trackID: transfer.trackID)
             if transfer.failed == true {
-                if transfer.mediaPath != nil, let connection = model.pairedConnection {
+                if transfer.mediaPath != nil, let connection = model.session.pairedConnection {
                     Button(StationMessages.shell("common.retry")) {
                         offline.retry(row.id, connection: connection)
                     }
@@ -141,7 +141,7 @@ struct OfflineStorageSettingsView: View {
     }
 
     private func identity(title: String?, artist: String?, trackID: String) -> some View {
-        let song = title == nil ? model.collection?.song(sourceID: trackID) : nil
+        let song = title == nil ? model.collectionStore.collection?.song(sourceID: trackID) : nil
         let displayTitle = title ?? song?.title
         let details = displayTitle == nil ? trackID : (artist ?? song?.artist)
         return VStack(alignment: .leading) {

@@ -6,12 +6,12 @@ import SwiftUI
 struct PlaybackRequestActions: View {
     let item: PlayableItem
     let actions: [Action]
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
 
     var body: some View {
         if actions.contains(.playNext) {
             Button {
-                player.request(item, playNext: true)
+                player.upcoming.request(item, playNext: true)
             } label: {
                 Label(StationMessages.main("trackActions.playNext"),
                       systemImage: "text.line.first.and.arrowtriangle.forward")
@@ -19,7 +19,7 @@ struct PlaybackRequestActions: View {
         }
         if actions.contains(.addToQueue) {
             Button {
-                player.request(item, playNext: false)
+                player.upcoming.request(item, playNext: false)
             } label: {
                 Label(StationMessages.main("trackActions.addToQueue"),
                       systemImage: "text.append")

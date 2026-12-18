@@ -13,7 +13,7 @@ struct PlaylistArtworkSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if let collection = model.collection, let playlist = collection.playlist(ref: ref),
+                if let collection = model.collectionStore.collection, let playlist = collection.playlist(ref: ref),
                    let ids = collection.playlistItemIDs(playlist) {
                     let current = collection.customPlaylistArtworkID(playlist)
                     let items = collection.items(for: ref).items
@@ -25,7 +25,7 @@ struct PlaylistArtworkSheet: View {
                         }
                     }
                     .accessibilityAddTraits(current == nil ? .isSelected : [])
-                    .disabled(controls.busy || current == nil || !model.canEditPlaylists)
+                    .disabled(controls.busy || current == nil || !model.collectionStore.canEditPlaylists)
 
                     if items.isEmpty {
                         Text(StationMessages.main("coverPicker.empty")).foregroundStyle(.secondary)
@@ -41,7 +41,7 @@ struct PlaylistArtworkSheet: View {
                                 }
                             }
                             .accessibilityAddTraits(current == id ? .isSelected : [])
-                            .disabled(controls.busy || current == id || !model.canEditPlaylists)
+                            .disabled(controls.busy || current == id || !model.collectionStore.canEditPlaylists)
                         }
                     }
                 } else {
@@ -65,7 +65,7 @@ struct PlaylistArtworkSheet: View {
     }
 
     private var title: String {
-        guard let playlist = model.collection?.playlist(ref: ref) else {
+        guard let playlist = model.collectionStore.collection?.playlist(ref: ref) else {
             return StationMessages.main("playlistActions.changeCover")
         }
         return StationMessages.main("coverPicker.header", params: ["name": playlist.name])
@@ -79,14 +79,14 @@ struct PlaylistArtworkSheet: View {
     }
 
     private func save(_ choice: String, ids: [String]) {
-        guard !controls.busy, model.capabilities.contains(.playlistArtwork) else { return }
+        guard !controls.busy, model.session.capabilities.contains(.playlistArtwork) else { return }
         failure = nil
         controls.busy = true
         Task {
             defer { controls.busy = false }
             do {
                 try await controls.run(
-                    .updatePlaylist, CommandRequest(ref: ref, expectedTrackIds: ids, coverTrackId: choice), on: model
+                    .updatePlaylist, CommandRequest(ref: ref, expectedTrackIds: ids, coverTrackId: choice), on: model.collectionStore
                 )
                 dismiss()
             } catch {

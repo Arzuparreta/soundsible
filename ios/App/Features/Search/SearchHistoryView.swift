@@ -13,7 +13,7 @@ struct SearchHistoryView<Content: View>: View {
         owner: String, query: Binding<String>, recordsMusic: Bool, prompt: String,
         submit: @escaping () -> Void, @ViewBuilder content: () -> Content
     ) {
-        _savedHistory = AppStorage(wrappedValue: Data(), SearchHistoryStorage.historyKey(owner: owner))
+        _savedHistory = AppStorage(wrappedValue: Data(), PreferenceKeys.searchHistory(owner: owner))
         _query = query
         self.recordsMusic = recordsMusic
         self.prompt = prompt

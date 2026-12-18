@@ -153,11 +153,11 @@ struct SettingsView: View {
         case .offline:
             if let owner = offline.owner {
                 OfflineStorageSettingsView(owner: owner)
-                    .id(model.pairingGeneration)
+                    .id(model.session.pairingGeneration)
             }
         case .downloads:
             DownloadsSettingsView()
-                .id(model.pairingGeneration)
+                .id(model.session.pairingGeneration)
         case .maintenance:
             LibraryMaintenanceView()
         case .migration:
@@ -172,7 +172,7 @@ struct SettingsView: View {
             Item(
                 route: .account,
                 title: StationMessages.shell("account.title"),
-                subtitle: model.stationAccount.map { "\($0.displayName) (@\($0.username))" }
+                subtitle: model.session.stationAccount.map { "\($0.displayName) (@\($0.username))" }
                     ?? StationMessages.shell("settings.blurb.account"),
                 systemImage: "person.crop.circle",
                 badge: nil,
@@ -194,7 +194,7 @@ struct SettingsView: View {
             ),
         ]
 
-        if model.isAdmin {
+        if model.session.isAdmin {
             items.insert(
                 Item(
                     route: .users,
@@ -208,7 +208,7 @@ struct SettingsView: View {
             )
         }
 
-        if model.capabilities.contains(.scrobbling) {
+        if model.session.capabilities.contains(.scrobbling) {
             items.append(
                 Item(
                     route: .scrobbling,
@@ -221,7 +221,7 @@ struct SettingsView: View {
             )
         }
 
-        if model.capabilities.contains(.subsonicAccess) {
+        if model.session.capabilities.contains(.subsonicAccess) {
             items.append(
                 Item(
                     route: .subsonic,
@@ -267,7 +267,7 @@ struct SettingsView: View {
             ),
         ]
 
-        if model.discoverySettingsOwner != nil || model.podcastDirectoryOwner != nil || model.searchHistoryOwner != nil {
+        if model.session.discoverySettingsScope != nil || model.session.podcastDirectoryScope != nil || model.session.searchHistoryOwner != nil {
             items.append(
                 Item(
                     route: .discovery,
@@ -303,7 +303,7 @@ struct SettingsView: View {
             )
         }
 
-        if model.capabilities.contains(.downloadQueue) || model.downloaderPreferencesOwner != nil {
+        if model.session.capabilities.contains(.downloadQueue) || model.session.downloaderPreferencesScope != nil {
             items.append(
                 Item(
                     route: .downloads,
@@ -316,7 +316,7 @@ struct SettingsView: View {
             )
         }
 
-        if model.capabilities.contains(.libraryMaintenance) {
+        if model.session.capabilities.contains(.libraryMaintenance) {
             items.append(
                 Item(
                     route: .maintenance,
@@ -329,7 +329,7 @@ struct SettingsView: View {
             )
         }
 
-        if model.capabilities.contains(.libraryMigration) {
+        if model.session.capabilities.contains(.libraryMigration) {
             items.append(
                 Item(
                     route: .migration,

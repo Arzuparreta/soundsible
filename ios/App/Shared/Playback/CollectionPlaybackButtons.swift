@@ -33,7 +33,7 @@ extension View {
 private struct ArtworkAccentModifier: ViewModifier {
     let path: MediaPath?
 
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
     @State private var accentSeed: SRGBColor?
 
     func body(content: Content) -> some View {
@@ -187,7 +187,7 @@ struct TrackListSection: View {
     var onBeforePlay: ((PlayableItem) -> Void)? = nil
 
     @Environment(AppModel.self) private var model
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
     @Environment(OfflineStore.self) private var offline
 
     var body: some View {
@@ -236,7 +236,7 @@ struct CollectionPlaybackButtons: View {
     let onError: (String) -> Void
 
     @Environment(AppModel.self) private var model
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
 
     private var playableItems: [PlayableItem] {
         items.filter(\.isPlayable)
@@ -276,11 +276,11 @@ struct CollectionPlaybackButtons: View {
                     }
                 }
             }
-            if showsDj && model.canUseDj {
+            if showsDj && model.session.canUseDj {
                 ActionButton(djButtonTitle, systemImage: "wand.and.stars") {
                     model.haptics.impact(.medium)
                     Task {
-                        do { try await player.startDj(tracks: tracks, label: title) }
+                        do { try await player.dj.start(tracks: tracks, label: title) }
                         catch { onError(error.localizedDescription) }
                     }
                 }
@@ -319,14 +319,14 @@ struct DjTrackActions: View {
     let onError: (String) -> Void
 
     @Environment(AppModel.self) private var model
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
 
     var body: some View {
-        if model.canUseDj, item.kind != "podcast_episode" {
+        if model.session.canUseDj, item.kind != "podcast_episode" {
             if fromCurrent {
                 Button {
                     Task {
-                        do { try await player.startDjFromCurrent() }
+                        do { try await player.dj.startFromCurrent() }
                         catch { onError(error.localizedDescription) }
                     }
                 } label: {
@@ -335,16 +335,16 @@ struct DjTrackActions: View {
             } else {
                 Button {
                     Task {
-                        do { try await player.startDj(tracks: [item], label: item.title) }
+                        do { try await player.dj.start(tracks: [item], label: item.title) }
                         catch { onError(error.localizedDescription) }
                     }
                 } label: {
                     Label(StationMessages.main("musicExplorer.startDjFromSong"), systemImage: "wand.and.stars")
                 }
-                if player.djSession.isActive {
+                if player.dj.session.isActive {
                     Button {
                         Task {
-                            do { try await player.placeInDjRoute(tracks: [item], beforeQueueID: nil) }
+                            do { try await player.dj.route.place(tracks: [item], beforeQueueID: nil) }
                             catch { onError(error.localizedDescription) }
                         }
                     } label: {
@@ -361,13 +361,13 @@ struct StartRadioAction: View {
     let onError: (String) -> Void
 
     @Environment(AppModel.self) private var model
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
 
     var body: some View {
-        if model.capabilities.contains(.radio), item.radioRef != nil {
+        if model.session.capabilities.contains(.radio), item.radioRef != nil {
             Button {
                 Task {
-                    do { try await player.startRadio(from: item) }
+                    do { try await player.radio.start(from: item) }
                     catch { onError(error.localizedDescription) }
                 }
             } label: {

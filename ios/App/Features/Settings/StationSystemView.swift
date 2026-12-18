@@ -43,7 +43,7 @@ struct StationSystemView: View {
     private var versionsSection: some View {
         Section {
             LabeledContent(StationMessages.native("settings.appVersion"), value: AppFormatters.appVersion)
-            if case let .compatible(session) = model.pairedConnection != nil ? model.stationSession : nil {
+            if case let .compatible(session) = model.session.pairedConnection != nil ? model.session.stationSession : nil {
                 LabeledContent(StationMessages.native("settings.stationVersion"), value: session.engineVersion)
             }
             if let release, release.isNewer(than: AppFormatters.appVersion), let latest = release.latest {
@@ -152,7 +152,7 @@ struct StationSystemView: View {
 
     private func refresh() async {
         release = try? await model.client.latestRelease()
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         async let u: Void = loadUpdates(using: station)
         async let c: Void = loadComponents(using: station)
         _ = await (u, c)
@@ -175,7 +175,7 @@ struct StationSystemView: View {
     }
 
     private func checkUpdates() async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         checkingUpdates = true
         defer { checkingUpdates = false }
         await runner.perform(
@@ -187,7 +187,7 @@ struct StationSystemView: View {
     }
 
     private func applyUpdate() async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         applyingUpdate = true
         defer { applyingUpdate = false }
         let succeeded = await runner.perform(logLabel: "Apply station update") {
@@ -222,7 +222,7 @@ struct StationSystemView: View {
         refreshSession: Bool = false,
         action: @MainActor (ServerConnection) async throws -> Void
     ) async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         busyComponentID = component.id
         defer { busyComponentID = nil }
         await runner.perform(

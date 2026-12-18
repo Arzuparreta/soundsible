@@ -5,7 +5,7 @@ import SwiftUI
 
 struct NowPlayingLyricsView: View {
     @Environment(AppModel.self) private var model
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
     @Environment(\.dismiss) private var dismiss
 
     @State private var manualRefresh = UUID()
@@ -19,11 +19,11 @@ struct NowPlayingLyricsView: View {
     }
 
     private var sourceID: SourceID? {
-        guard model.capabilities.contains(.lyricsRead),
-              model.pairedConnection != nil, let ref = player.lyricsRef else { return nil }
+        guard model.session.capabilities.contains(.lyricsRead),
+              model.session.pairedConnection != nil, let ref = player.lyricsRef else { return nil }
         return SourceID(
-            pairing: model.pairingGeneration,
-            account: model.lyricsAccountID,
+            pairing: model.session.pairingGeneration,
+            account: model.session.lyricsAccountID,
             occurrence: player.queue.currentOccurrence?.id,
             ref: ref,
             refreshToken: manualRefresh
@@ -48,15 +48,15 @@ struct NowPlayingLyricsView: View {
                     Divider()
                 }
 
-                if let sourceID, let connection = model.pairedConnection {
+                if let sourceID, let connection = model.session.pairedConnection {
                     LyricsReader(
                         load: { refresh in
                             try await model.client.lyrics(ref: sourceID.ref, refresh: refresh, using: connection)
                         },
                         initialRefresh: forceRefresh,
-                        canWrite: model.canWriteLibrary,
+                        canWrite: model.session.canWriteLibrary,
                         save: { offset in
-                            guard self.sourceID == sourceID, model.canWriteLibrary else { throw CancellationError() }
+                            guard self.sourceID == sourceID, model.session.canWriteLibrary else { throw CancellationError() }
                             let saved = try await model.client.setLyricsOffset(offset, ref: sourceID.ref, using: connection)
                             guard self.sourceID == sourceID else { throw CancellationError() }
                             return saved
@@ -85,7 +85,7 @@ struct NowPlayingLyricsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    if model.capabilities.contains(.lyricsRead), player.lyricsRef != nil {
+                    if model.session.capabilities.contains(.lyricsRead), player.lyricsRef != nil {
                         Button {
                             manualRefresh = UUID()
                         } label: {
@@ -222,7 +222,7 @@ private struct LyricsReader: View {
 }
 
 private struct TimedLyricsView: View {
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
     private let design = DesignAppearance()
 
     @State var document: LyricsDocument

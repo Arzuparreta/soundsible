@@ -3,36 +3,6 @@ import SoundsibleContract
 import SoundsibleCore
 import SwiftUI
 
-extension AppModel {
-    var canManageCollection: Bool {
-        canWriteLibrary && stationFailure == nil && collectionFailure == nil
-    }
-
-    var canEditPlaylists: Bool {
-        canManageCollection && capabilities.contains(.playlistEditing)
-    }
-
-    var canDuplicatePlaylists: Bool {
-        canManageCollection && capabilities.contains(.playlistDuplication)
-    }
-
-    var canReorderPlaylists: Bool {
-        canManageCollection && capabilities.contains(.playlistReordering)
-    }
-
-    func collectionActions(
-        for ref: Ref, declared: [Action], keys: [String] = [], favouriteCanSave: Bool = false
-    ) -> [Action] {
-        guard let collection else { return [] }
-        let actions = collection.collectionActions(
-            for: ref, declared: declared, canWrite: canManageCollection, keys: keys, favouriteCanSave: favouriteCanSave
-        )
-        return actions.filter { action in
-            action != .addToPlaylist || canEditPlaylists || !collection.playlists.isEmpty
-        }
-    }
-}
-
 /// Presentation state owned by the screen, so a context menu can dismiss
 /// without dismissing the picker or losing command feedback.
 @Observable
@@ -68,19 +38,19 @@ final class CollectionControls {
     var busy = false
 
     @discardableResult
-    func run(_ verb: CommandVerb, _ request: CommandRequest, on model: AppModel) async throws -> CommandResult {
-        guard model.canManageCollection else { throw CollectionActionError.unavailable }
+    func run(_ verb: CommandVerb, _ request: CommandRequest, on store: CollectionStore) async throws -> CommandResult {
+        guard store.canManageCollection else { throw CollectionActionError.unavailable }
         switch verb {
         case .createPlaylist, .updatePlaylist, .deletePlaylist:
-            guard model.canEditPlaylists else { throw CollectionActionError.unavailable }
+            guard store.canEditPlaylists else { throw CollectionActionError.unavailable }
         case .duplicatePlaylist:
-            guard model.canDuplicatePlaylists else { throw CollectionActionError.unavailable }
+            guard store.canDuplicatePlaylists else { throw CollectionActionError.unavailable }
         case .reorderPlaylists:
-            guard model.canReorderPlaylists else { throw CollectionActionError.unavailable }
+            guard store.canReorderPlaylists else { throw CollectionActionError.unavailable }
         default:
             break
         }
-        let result = try await model.performCollectionCommand(verb, request)
+        let result = try await store.perform(verb, request)
         switch result.status {
         case .done, .unchanged: return result
         case .needsReview: throw CollectionActionError.needsReview
@@ -89,7 +59,7 @@ final class CollectionControls {
     }
 
     func perform(
-        _ verb: CommandVerb, _ request: CommandRequest, on model: AppModel,
+        _ verb: CommandVerb, _ request: CommandRequest, on store: CollectionStore,
         presentsAlert: Bool = true,
         onFailure: @MainActor (Error) -> Void = { _ in },
         completion: @MainActor () -> Void = {}
@@ -98,7 +68,7 @@ final class CollectionControls {
         busy = true
         defer { busy = false }
         do {
-            try await run(verb, request, on: model)
+            try await run(verb, request, on: store)
             completion()
         } catch {
             if presentsAlert {
@@ -127,7 +97,7 @@ struct DuplicatePlaylistButton: View {
     let controls: CollectionControls
 
     var body: some View {
-        if model.canDuplicatePlaylists {
+        if model.collectionStore.canDuplicatePlaylists {
             Button {
                 let request = CommandRequest(
                     ref: ref,
@@ -136,7 +106,7 @@ struct DuplicatePlaylistButton: View {
                         catalogue: "shell", key: "toast.playlistDuplicateSuffixN", params: ["n": "{n}"]
                     ))
                 )
-                Task { await controls.perform(.duplicatePlaylist, request, on: model) }
+                Task { await controls.perform(.duplicatePlaylist, request, on: model.collectionStore) }
             } label: {
                 Label(StationMessages.main("playlistActions.duplicate"), systemImage: "plus.square.on.square")
             }
@@ -162,11 +132,11 @@ struct CollectionActionButtons: View {
     }
 
     var body: some View {
-        let available = model.collectionActions(for: ref, declared: actions, keys: keys)
-        if model.canEditTrackMetadata,
-           let file = model.collection?.editableMusicFile(ref: metadataRef ?? ref, trackID: trackID) {
+        let available = model.collectionStore.collectionActions(for: ref, declared: actions, keys: keys)
+        if model.collectionStore.canEditTrackMetadata,
+           let file = model.collectionStore.collection?.editableMusicFile(ref: metadataRef ?? ref, trackID: trackID) {
             Button {
-                controls.sheet = .trackMetadata(file, generation: model.pairingGeneration)
+                controls.sheet = .trackMetadata(file, generation: model.session.pairingGeneration)
             } label: {
                 Label(StationMessages.main("trackActions.editData"), systemImage: "pencil")
             }
@@ -186,7 +156,7 @@ struct CollectionActionButtons: View {
                         message: String(localized: "Remove “\(title)” from your library?"),
                         button: StationMessages.main("trackActions.deleteConfirm")
                     ) {
-                        Task { await controls.perform(.unsave, CommandRequest(ref: ref), on: model) }
+                        Task { await controls.perform(.unsave, CommandRequest(ref: ref), on: model.collectionStore) }
                     }
                 } label: {
                     Label(StationMessages.main("collection.unsave"), systemImage: "minus.circle")
@@ -212,7 +182,7 @@ struct CollectionActionButtons: View {
 
     private func button(_ key: String, symbol: String, verb: CommandVerb) -> some View {
         Button {
-            Task { await controls.perform(verb, CommandRequest(ref: ref), on: model) }
+            Task { await controls.perform(verb, CommandRequest(ref: ref), on: model.collectionStore) }
         } label: {
             Label(StationMessages.main(key), systemImage: symbol)
         }
@@ -344,7 +314,7 @@ private struct PlaylistCommandSheet: View {
     private var picker: some View {
         List {
             if let failure { errorLabel(failure) }
-            if model.canEditPlaylists {
+            if model.collectionStore.canEditPlaylists {
                 Button {
                     failure = nil
                     name = ""
@@ -353,14 +323,14 @@ private struct PlaylistCommandSheet: View {
                     Label(StationMessages.main("playlists.new"), systemImage: "plus")
                 }
             }
-            let playlists = model.collection?.playlists ?? []
+            let playlists = model.collectionStore.collection?.playlists ?? []
             ForEach(playlists, id: \.ref) { playlist in
                 Button(playlist.name) { add(to: playlist.ref) }
-                    .disabled(!model.canManageCollection)
+                    .disabled(!model.collectionStore.canManageCollection)
             }
             if let createdPlaylist, !playlists.contains(where: { $0.ref == createdPlaylist.ref }) {
                 Button(createdPlaylist.name) { add(to: createdPlaylist.ref) }
-                    .disabled(!model.canManageCollection)
+                    .disabled(!model.collectionStore.canManageCollection)
             } else if playlists.isEmpty {
                 Text(StationMessages.main("playlistPicker.empty")).foregroundStyle(.secondary)
             }
@@ -373,7 +343,7 @@ private struct PlaylistCommandSheet: View {
     }
 
     private var canSubmitName: Bool {
-        !busy && model.canEditPlaylists && !nameInput.isEmpty && nameInput != renaming?.name
+        !busy && model.collectionStore.canEditPlaylists && !nameInput.isEmpty && nameInput != renaming?.name
     }
 
     private func submitName() {
@@ -382,17 +352,17 @@ private struct PlaylistCommandSheet: View {
             if case let .renamePlaylist(playlist, expectedIDs) = destination {
                 try await controls.run(
                     .updatePlaylist, CommandRequest(ref: playlist.ref, name: submittedName, expectedTrackIds: expectedIDs),
-                    on: model
+                    on: model.collectionStore
                 )
             } else {
                 let result = try await controls.run(
-                    .createPlaylist, CommandRequest(ref: "station:collection", name: submittedName), on: model
+                    .createPlaylist, CommandRequest(ref: "station:collection", name: submittedName), on: model.collectionStore
                 )
                 if let song {
                     guard let ref = result.item else { throw CollectionActionError.incomplete }
                     createdPlaylist = (ref, submittedName)
                     creatingFromPicker = false
-                    try await controls.run(.addToPlaylist, CommandRequest(ref: song, playlist: ref), on: model)
+                    try await controls.run(.addToPlaylist, CommandRequest(ref: song, playlist: ref), on: model.collectionStore)
                 }
             }
         }
@@ -401,7 +371,7 @@ private struct PlaylistCommandSheet: View {
     private func add(to playlist: Ref) {
         guard let song else { return }
         run {
-            try await controls.run(.addToPlaylist, CommandRequest(ref: song, playlist: playlist), on: model)
+            try await controls.run(.addToPlaylist, CommandRequest(ref: song, playlist: playlist), on: model.collectionStore)
         }
     }
 

@@ -17,7 +17,7 @@ struct SubsonicSettingsView: View {
 
     var body: some View {
         Form {
-            if let station = model.pairedConnection {
+            if let station = model.session.pairedConnection {
                 Section {
                     LabeledContent(StationMessages.main("subsonic.server")) {
                         Text(station.baseURL.absoluteString)
@@ -27,7 +27,7 @@ struct SubsonicSettingsView: View {
                         UIPasteboard.general.string = station.baseURL.absoluteString
                         copiedFlag = true
                     }
-                    if let user = stationSettings.subsonicStatus?.username ?? model.stationAccount?.username {
+                    if let user = stationSettings.subsonicStatus?.username ?? model.session.stationAccount?.username {
                         LabeledContent(StationMessages.main("subsonic.username"), value: user)
                     }
                 } header: {
@@ -123,7 +123,7 @@ struct SubsonicSettingsView: View {
     }
 
     private func refresh() async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         loading = true
         defer { loading = false }
         await runner.perform(logLabel: "Subsonic status load") {
@@ -132,7 +132,7 @@ struct SubsonicSettingsView: View {
     }
 
     private func rotatePassword() async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         copiedFlag = false
         await runner.perform(logLabel: "Subsonic password rotation") {
             try await stationSettings.rotateSubsonic(using: model.client, station: station)
@@ -141,7 +141,7 @@ struct SubsonicSettingsView: View {
     }
 
     private func revokePassword() async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         generatedPassword = nil
         await runner.perform(logLabel: "Subsonic password revocation") {
             try await stationSettings.revokeSubsonic(using: model.client, station: station)

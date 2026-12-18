@@ -3,8 +3,8 @@ import UIKit
 
 /// Who this phone says it is to the engine.
 enum DeviceIdentity {
-    private static let idKey = "com.soundsible.player.device-id"
-    private static let nameKey = "com.soundsible.player.device-name"
+    private static let idKey = PreferenceKeys.deviceID
+    private static let nameKey = PreferenceKeys.deviceName
 
     /// Stable across relaunches, or the engine's device registry grows a new row
     /// every time the app starts and handoff begins targeting devices that no

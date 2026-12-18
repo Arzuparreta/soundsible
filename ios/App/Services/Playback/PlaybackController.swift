@@ -1,24 +1,21 @@
 import AVFoundation
 import Foundation
-import os
 import SoundsibleContract
 import SoundsibleCore
 import SoundsibleDesign
-import SwiftUI
-import UIKit
 
-/// Coordinates playback across DualDeckPlayer, PlayQueue, Remote Control,
-/// Podcast progress, ReplayGain 2.0 loudness, DJ mode, and listening events.
+/// The Program and the decks: what plays, in which order, and the transport
+/// that moves through it.
+///
+/// Everything else a playing device does is a collaborator that owns its own
+/// state: `radio` and `autoplay` extend the Program, `dj` plans and mixes a
+/// route, `remote` controls another device, `presence` publishes this device
+/// and executes commands sent to it, `podcast` keeps episode progress,
+/// `loudness` levels volume, `listening` reports listening events and
+/// `sleepTimer` stops playback later.
 @MainActor
 @Observable
-final class PlayerModel {
-    struct ListeningRun {
-        let id: UUID
-        let occurrenceID: UUID
-        let duration: Double
-        var playback: ListeningPlayback
-    }
-
+final class PlaybackController {
     var current: PlayableItem?
     var isPlaying = false
     var positionSec: Double = 0
@@ -26,6 +23,81 @@ final class PlayerModel {
     /// Why the current track stopped, shown under its title until something else plays.
     var playbackError: String?
     var queue = PlayQueue()
+    var retryMediaAccess = false
+
+    let decks = DualDeckPlayer()
+    let offline: OfflineStore
+    let preferences: PreferencesStore
+
+    let media: MediaResolver
+    let upcoming: UpcomingQueue
+    let driver: DeckDriver
+    let system: SystemMediaControls
+    let crossfader: Crossfader
+    let radio: RadioProgram
+    let autoplay: AutoplayProgram
+    let dj: DjController
+    let remote: RemoteControlController
+    let presence: DevicePresence
+    let podcast: PodcastProgressTracker
+    let loudness: LoudnessController
+    let listening: ListeningReporter
+    let sleepTimer: SleepTimer
+
+    private(set) var connection: ServerConnection?
+    private(set) var client: SoundsibleClient?
+    private(set) var artworkService: ArtworkService?
+    private(set) var socket: StationSocket?
+
+    @ObservationIgnored private var collectionProvider: (() -> SyncCollection?)?
+    /// The page or Radio playback a listener asked for while its media access loads.
+    @ObservationIgnored var pendingPagePlayback: UUID?
+
+    init(offline: OfflineStore, preferences: PreferencesStore = PreferencesStore()) {
+        self.offline = offline
+        self.preferences = preferences
+        self.media = MediaResolver(offline: offline)
+        self.upcoming = UpcomingQueue()
+        self.driver = DeckDriver()
+        self.system = SystemMediaControls()
+        self.crossfader = Crossfader()
+        self.radio = RadioProgram()
+        self.autoplay = AutoplayProgram()
+        self.dj = DjController()
+        self.remote = RemoteControlController()
+        self.presence = DevicePresence()
+        self.podcast = PodcastProgressTracker()
+        self.loudness = LoudnessController()
+        self.listening = ListeningReporter()
+        self.sleepTimer = SleepTimer()
+
+        upcoming.bind(to: self)
+        driver.bind(to: self)
+        system.bind(to: self)
+        crossfader.bind(to: self)
+        radio.bind(to: self)
+        autoplay.bind(to: self)
+        dj.bind(to: self)
+        dj.route.bind(to: self)
+        dj.seams.bind(to: self)
+        remote.bind(to: self)
+        presence.bind(to: self)
+        podcast.bind(to: self)
+        loudness.bind(to: self)
+        listening.bind(to: self)
+        sleepTimer.onExpire = { [weak self] in self?.pause() }
+
+        system.commands.updateSkipIntervals(
+            back: preferences.podcastSkipBackSec,
+            forward: preferences.podcastSkipForwardSec
+        )
+        listening.wire(decks)
+        crossfader.wire(decks)
+        driver.wire(decks)
+        system.wire()
+    }
+
+    // MARK: - Derived State
 
     var crossfadeSeconds: Double {
         get { preferences.crossfadeSeconds }
@@ -45,8 +117,15 @@ final class PlayerModel {
 
     var isShuffled: Bool { queue.isShuffled }
     var isPodcast: Bool { current?.kind == "podcast_episode" }
-    var canUseRemote: Bool { isRemoteEnabled }
-    var djActive: Bool { djSession.isActive }
+    var collection: SyncCollection? { collectionProvider?() }
+
+    var effectivePlaybackSpeed: Double {
+        isPodcast ? preferences.podcastSpeed : preferences.musicSpeed
+    }
+
+    var hasActiveMiniPlayer: Bool {
+        remote.isControllingRemote ? remote.hasRemotePlayback : current != nil
+    }
 
     func isCurrent(_ item: PlayableItem) -> Bool {
         guard let current else { return false }
@@ -57,165 +136,18 @@ final class PlayerModel {
         return false
     }
 
-    var hasActiveMiniPlayer: Bool {
-        if remoteControl.target != .local {
-            return remoteControl.watchedState?.track != nil
-                || remoteControl.targetDevice?.playing != nil
-        }
-        return current != nil
-    }
-
-    var remoteDisplayTitle: String {
-        remoteControl.watchedState?.track?.title
-            ?? remoteControl.targetDevice?.playing?.track.title
-            ?? remoteControl.targetDevice?.deviceName
-            ?? StationMessages.shell("deviceSheet.fallbackDevice")
-    }
-
-    var remoteDisplaySubtitle: String {
-        let artist = remoteControl.watchedState?.track?.artist
-            ?? remoteControl.targetDevice?.playing?.track.artist
-            ?? ""
-        let device = remoteControl.targetDevice?.deviceName ?? ""
-        if !device.isEmpty {
-            return StationMessages.native("connect.controllingRemote", params: ["device": device])
-                + (artist.isEmpty ? "" : " · \(artist)")
-        }
-        return artist
-    }
-
-    var remoteIsPlaying: Bool {
-        remoteControl.watchedState?.isPlaying
-            ?? remoteControl.targetDevice?.playing?.isPlaying
-            ?? false
-    }
-
-    func editableStationFile(for item: PlayableItem?, in collection: SyncCollection?) -> CollectionSong? {
-        guard let item, let collection,
-              let ref = item.stationFileRef ?? collection.itemRef(for: item) else { return nil }
-        return collection.editableMusicFile(ref: ref, trackID: item.trackID)
-    }
-
-    func resolvedCurrentDisplay(in collection: SyncCollection?) -> (
-        title: String,
-        artist: String,
-        artwork: MediaPath?,
-        stationFile: CollectionSong?
-    ) {
-        let stationFile = editableStationFile(for: current, in: collection)
-        let title = stationFile?.title ?? current?.title ?? ""
-        let artist = stationFile?.artist ?? current?.artist ?? ""
-        let artwork: MediaPath? = {
-            if let stationFile, stationFile.artworkRevision != nil {
-                return collection?.fileArtwork(stationFile)
-            }
-            return current?.artworkURL
-        }()
-        return (title, artist, artwork, stationFile)
-    }
-
     var lyricsRef: Ref? {
-        guard let current, !isPodcast, let path = mediaPath(for: current) else { return nil }
+        guard let current, !isPodcast, let path = media.path(for: current) else { return nil }
         let ref = String(path.dropFirst(MediaAccess.prefix.count))
         guard ref.hasPrefix("item:") || ref.hasPrefix("file:") || ref.hasPrefix("catalog_track:") else { return nil }
         return ref
     }
 
-    let decks = DualDeckPlayer()
-    let session = AudioSessionController()
-    let nowPlaying = NowPlayingPublisher()
-    let commands = RemoteCommandBridge()
-    let offline: OfflineStore
-    let preferences: PreferencesStore
-
-    // MARK: - Subsystems & Internal State
-
-    @ObservationIgnored let podcastProgress = PodcastProgressStore()
-    @ObservationIgnored var podcastProgressOwner: String?
-    @ObservationIgnored var podcastPairingKey: String?
-    @ObservationIgnored var lastPodcastCheckpoint: ContinuousClock.Instant = .now
-    @ObservationIgnored var hasPodcastProgress = false
-    @ObservationIgnored var podcastFinished = false
-    @ObservationIgnored var podcastEndSeekPosition: Double?
-
-    @ObservationIgnored var listeningAccount: String?
-    @ObservationIgnored var listeningGeneration = UUID()
-    @ObservationIgnored var listeningRuns: [UUID: ListeningRun] = [:]
-    @ObservationIgnored var retryListeningRun: ListeningRun?
-    @ObservationIgnored var listeningSelection: (occurrenceID: UUID, source: String)?
-
-    var connection: ServerConnection?
-    var client: SoundsibleClient?
-    @ObservationIgnored var collectionProvider: (() -> SyncCollection?)?
-    var mediaAccess: MediaAccess?
-    @ObservationIgnored var mediaTransition: Task<Void, Never>?
-    var retryMediaAccess = false
-    @ObservationIgnored var pendingPagePlayback: UUID?
-    var artworkService: ArtworkService?
-    var socket: StationSocket?
-    var isRemoteEnabled = false
-
-    private(set) var instanceID = UUID().uuidString
-    @ObservationIgnored var publicationSeq = 0
-    @ObservationIgnored var publicationTail: Task<Int?, Error>?
-    @ObservationIgnored var pausedByInterruption = false
-    @ObservationIgnored var statePublishTask: Task<Void, Never>?
-    @ObservationIgnored var lastStatePublish: ContinuousClock.Instant?
-    @ObservationIgnored var pendingCrossfade: UUID?
-    @ObservationIgnored var crossfadeOutgoingEnded = false
-    @ObservationIgnored var isCrossfading = false
-
-    var radioSeed: PlayableItem?
-    @ObservationIgnored var radioRefillTask: Task<Void, Never>?
-    @ObservationIgnored var waitingForRadio = false
-    var isPlanningRadio: Bool { radioRefillTask != nil }
-
-    var supportsAutoplay = false
-    var autoplayPreference = AutoplayPreference()
-    var canEditAutoplayDefault = false
-    var autoplaySettingsError: String?
-    @ObservationIgnored var autoplaySettingsTask: Task<Void, Never>?
-    @ObservationIgnored var autoplaySaveTask: Task<Void, Never>?
-    @ObservationIgnored var autoplayRefillTask: Task<Void, Never>?
-    @ObservationIgnored var autoplayPlanningRef: Ref?
-    @ObservationIgnored var exhaustedAutoplayRequest: CommandRequest?
-    @ObservationIgnored var waitingForAutoplay = false
-
-    var autoplayEnabled: Bool { autoplayPreference.isEnabled }
-    var isPlanningAutoplay: Bool { autoplayRefillTask != nil }
-    var autoplayDefault: Bool? { autoplayPreference.accountDefault }
-    var isLoadingAutoplayDefault: Bool { autoplaySettingsTask != nil }
-    var isSavingAutoplayDefault: Bool { autoplaySaveTask != nil }
-
-    var volumeLevelingEnabled = false
-    var djMixingEnabled = true
-    var djSession = DjSessionState()
-    var djError: String?
-    @ObservationIgnored var djTasks: [String: Task<Void, Never>] = [:]
-    @ObservationIgnored var djRefinedTransitionPair: String?
-
-    @ObservationIgnored var sleepTimerTask: Task<Void, Never>?
-    var sleepTimerRemainingSec: Int?
-    var sleepTimerEndOfTrack = false
-
-    var remoteControl = RemoteControlStore()
-    var remoteDisplayTick = 0
-    @ObservationIgnored var remoteTickTask: Task<Void, Never>?
-
-    @ObservationIgnored var loudnessRequestTask: Task<Void, Never>?
-    @ObservationIgnored var requestedLoudnessIDs: Set<String> = []
-
-    init(offline: OfflineStore, preferences: PreferencesStore = PreferencesStore()) {
-        self.offline = offline
-        self.preferences = preferences
-        commands.updateSkipIntervals(
-            back: preferences.podcastSkipBackSec,
-            forward: preferences.podcastSkipForwardSec
-        )
-        wireDecks()
-        wireSession()
-        wireCommands()
+    func artworkSeed(for path: MediaPath) async -> SRGBColor? {
+        await artworkService?.seed(for: path, tier: .thumbnail)
     }
+
+    // MARK: - Station Lifecycle
 
     func configureCollectionProvider(_ provider: @escaping () -> SyncCollection?) {
         collectionProvider = provider
@@ -228,25 +160,21 @@ final class PlayerModel {
         artworkService: ArtworkService,
         socket: StationSocket
     ) {
-        configureListening(account: nil)
+        listening.configure(account: nil)
         if let previous = self.connection {
-            configureAutoplay(supported: false)
+            autoplay.configure(supported: false)
             if previous != connection { stop() }
         }
         self.connection = connection
         self.client = client
         self.artworkService = artworkService
         self.socket = socket
-        let fingerprint = CredentialHash.owner(for: connection)
-        let pairingKey = "com.soundsible.player.podcast-owner." + fingerprint
-        podcastPairingKey = pairingKey
-        podcastProgressOwner = UserDefaults.standard.string(forKey: pairingKey)
-        instanceID = UUID().uuidString
-        publicationSeq = 0
-        publicationTail = nil
-        mediaAccess = nil
+        media.client = client
+        podcast.attach(to: connection)
+        presence.resetForStation()
+        media.forgetAccess()
         retryMediaAccess = false
-        announceDevice()
+        presence.announce()
     }
 
     /// Updates credentials seamlessly after in-place token rotation (`changePassword`),
@@ -256,267 +184,253 @@ final class PlayerModel {
         artworkService: ArtworkService,
         socket: StationSocket
     ) {
-        let oldKey = podcastPairingKey
-        let newFingerprint = CredentialHash.owner(for: updated)
-        let newKey = "com.soundsible.player.podcast-owner." + newFingerprint
-        if let oldKey, oldKey != newKey, let owner = podcastProgressOwner {
-            UserDefaults.standard.set(owner, forKey: newKey)
-        }
+        podcast.rotate(to: updated)
         self.connection = updated
         self.artworkService = artworkService
         self.socket = socket
-        self.podcastPairingKey = newKey
-        self.mediaAccess = nil
-        offline.updateMediaAccess(nil)
-        announceDevice()
-    }
-
-    func announceDevice() {
-        if let socket, isRemoteEnabled {
-            socket.register(includeRemoteCommands: true)
-            return
-        }
-        guard let client else { return }
-        let registration = DeviceRegistration(deviceID: DeviceIdentity.id, deviceName: DeviceIdentity.name)
-        Task {
-            try? await client.registerDevice(registration)
-        }
+        media.update(nil)
+        presence.announce()
     }
 
     func detach() {
-        configureListening(account: nil)
-        setRemoteEnabled(false)
-        configureAutoplay(supported: false)
-        cancelDjTasks()
-        djSession = DjSessionState()
-        djRefinedTransitionPair = nil
-        stopRemoteDisplayTicker()
-        remoteControl = RemoteControlStore()
+        listening.configure(account: nil)
+        remote.setEnabled(false)
+        autoplay.configure(supported: false)
+        dj.reset()
+        remote.reset()
         stop()
-        session.deactivate()
+        system.deactivateSession()
         connection = nil
-        podcastProgressOwner = nil
-        podcastPairingKey = nil
+        podcast.detach()
         client = nil
-        mediaAccess = nil
-        offline.updateMediaAccess(nil)
+        media.client = nil
+        media.update(nil)
         artworkService = nil
         socket = nil
     }
 
-    func setRemoteEnabled(_ enabled: Bool) {
-        isRemoteEnabled = enabled
-        socket?.register(includeRemoteCommands: enabled)
-        if !enabled {
-            remoteControl = RemoteControlStore()
-            stopRemoteDisplayTicker()
+    // MARK: - Starting Playback
+
+    func play(
+        items: [PlayableItem],
+        startingAt index: Int,
+        title: String? = nil,
+        from positionSec: Double? = nil,
+        shuffled: Bool = false,
+        listeningSource: String? = nil,
+        autoplayStartPaused: Bool = false
+    ) {
+        pendingPagePlayback = nil
+        guard items.indices.contains(index), items[index].isPlayable else { return }
+        dj.stopSilentlyIfActive()
+        radio.clear()
+        autoplay.reset()
+        let playableIndex = items.prefix(index).filter(\.isPlayable).count
+        queue.replaceContext(with: items, startingAt: playableIndex, title: title, shuffled: shuffled)
+        listening.select(queue.currentOccurrence, source: listeningSource)
+        startCurrent(from: positionSec, autoPause: autoplayStartPaused)
+    }
+
+    func play(cards: [Card], startingAt index: Int, title: String?, podcastShow: ShowDetails? = nil) async throws {
+        guard cards.indices.contains(index), cards[index].playbackItem != nil else { return }
+        let items = cards.compactMap { $0.playbackItem(podcastShow: podcastShow) }
+        let occurrence = cards[..<index].count { $0.playable != nil }
+        try await playCollection(items, startingAt: occurrence, title: title)
+    }
+
+    func playCollection(
+        _ items: [PlayableItem],
+        startingAt index: Int,
+        title: String? = nil,
+        from positionSec: Double? = nil,
+        shuffled: Bool = false,
+        listeningSource: String? = nil
+    ) async throws {
+        guard items.indices.contains(index), let client else { return }
+        let intent = UUID()
+        pendingPagePlayback = intent
+        defer { if pendingPagePlayback == intent { pendingPagePlayback = nil } }
+        let resolvedItems = await media.resolve(items)
+        guard !Task.isCancelled, pendingPagePlayback == intent else { return }
+        if !offline.isAvailableOffline(resolvedItems[index]) {
+            let access = try await client.mediaAccess()
+            guard !Task.isCancelled, pendingPagePlayback == intent else { return }
+            media.update(access)
+        }
+        play(
+            items: resolvedItems,
+            startingAt: index,
+            title: title,
+            from: positionSec,
+            shuffled: shuffled,
+            listeningSource: listeningSource
+        )
+    }
+
+    // MARK: - Transport
+
+    func setPlaybackSpeed(_ speed: Double) {
+        let bounded = isPodcast ? max(0.5, min(3.0, speed)) : max(0.5, min(2.5, speed))
+        if isPodcast {
+            preferences.podcastSpeed = bounded
+        } else {
+            preferences.musicSpeed = bounded
+        }
+        decks.setPlaybackRate(Float(bounded), isPodcast: isPodcast)
+        system.publishProgress()
+        presence.publishState()
+    }
+
+    func toggle() {
+        isPlaying || driver.isTransitioning ? pause() : resume()
+    }
+
+    func resume() {
+        guard current != nil else { return }
+        guard !driver.isTransitioning else { return }
+        autoplay.waiting = false
+        guard decks.hasPlayableItem, !retryMediaAccess, playbackError == nil else {
+            startCurrent(from: positionSec)
+            return
+        }
+        if podcast.finished || decks.hasReachedEnd {
+            startCurrent(from: 0)
+            return
+        }
+        system.activateSession()
+        listening.resetClock()
+        decks.setPlaybackRate(Float(effectivePlaybackSpeed), isPodcast: isPodcast)
+        decks.resume()
+        isPlaying = true
+        system.forgetInterruption()
+        system.publishProgress()
+        presence.publishState()
+    }
+
+    func pause() {
+        listening.resetClock()
+        podcast.checkpoint()
+        driver.cancelTransition()
+        decks.pause()
+        crossfader.reset()
+        if dj.isActive { dj.seams.resetTransition() }
+        radio.waiting = false
+        autoplay.waiting = false
+        isPlaying = false
+        system.publishProgress()
+        presence.publishState()
+    }
+
+    func stop() {
+        podcast.checkpoint()
+        sleepTimer.cancel()
+        podcast.reset()
+        pendingPagePlayback = nil
+        driver.cancelTransition()
+        retryMediaAccess = false
+        radio.clear()
+        autoplay.reset()
+        dj.stopSilentlyIfActive()
+        queue = PlayQueue()
+        listening.clearPlayback()
+        decks.stop()
+        crossfader.reset()
+        isPlaying = false
+        current = nil
+        positionSec = 0
+        durationSec = nil
+        playbackError = nil
+        system.clearNowPlaying()
+        system.refreshCommandAvailability()
+        presence.cancelPendingPublish()
+        if socket != nil { presence.publishState() }
+    }
+
+    func next() {
+        if let id = decks.activeListeningID {
+            listening.finish(id: id, duration: decks.durationSec, skipped: true)
+        }
+        if dj.isActive, let outgoing = current {
+            dj.session.recordHeard(outgoing)
+        }
+        guard queue.skipForward() != nil else { return }
+        startCurrent()
+    }
+
+    func previous() {
+        let former = queue.currentOccurrence?.id
+        guard queue.skipBackward(positionSec: positionSec) != nil else { return }
+        if queue.currentOccurrence?.id == former {
+            seek(to: 0)
+        } else {
+            startCurrent()
         }
     }
 
-    // MARK: - Wiring
+    func seek(to seconds: Double) {
+        guard seconds.isFinite else { return }
+        var target = seconds
+        if isPodcast {
+            guard decks.hasPlayableItem, let bounded = podcast.prepareSeek(to: target) else { return }
+            target = bounded
+        }
+        listening.resetClock()
+        decks.discardCrossfade()
+        crossfader.reset()
+        if dj.isActive { dj.seams.resetTransition() }
+        decks.seek(to: target)
+        positionSec = target
+        podcast.checkpoint()
+        system.publishProgress()
+        presence.publishState()
+    }
 
-    private func wireDecks() {
-        decks.onListeningSample = { [weak self] id, position, duration, audible in
-            guard let self else { return }
-            let total = duration ?? self.listeningRuns[id]?.duration ?? 0
-            guard let result = self.listeningRuns[id]?.playback.sample(
-                position: position, duration: total, audible: audible
-            ) else { return }
-            self.sendListening(result.0, result.1)
-        }
-        decks.onListeningEnded = { [weak self] id, duration in
-            self?.finishListening(id: id, duration: duration, skipped: false)
-        }
-        decks.onListeningFailed = { [weak self] id in
-            guard let self, var run = self.listeningRuns.removeValue(forKey: id) else { return }
-            run.playback.failed()
-            if self.decks.activeListeningID == id { self.retryListeningRun = run }
-        }
-        decks.onListeningRetired = { [weak self] id in
-            self?.listeningRuns.removeValue(forKey: id)
-        }
+    // MARK: - Queue Editing
 
-        decks.onProgress = { [weak self] position in
-            guard let self else { return }
-            self.positionSec = position
-            if self.durationSec == nil || self.isPodcast,
-               let duration = self.decks.durationSec {
-                self.durationSec = duration
-            }
-            if let target = self.podcastEndSeekPosition, position > target + 0.05 {
-                self.podcastEndSeekPosition = nil
-            }
-            if self.isPodcast, self.isPlaying, position > 0, self.podcastEndSeekPosition == nil {
-                self.hasPodcastProgress = true
-                if self.lastPodcastCheckpoint.duration(to: .now) >= .seconds(PodcastPolicy.checkpointSeconds) {
-                    self.checkpointPodcastProgress()
-                }
-            }
+    func setShuffled(_ shuffled: Bool) {
+        queue.setShuffled(shuffled)
+        loudness.applyCurrentGain()
+        queueDidChange()
+    }
 
-            if self.isPlaying,
-               let last = self.lastStatePublish,
-               last.duration(to: .now) >= .seconds(15) {
-                self.publishStateToServer()
-            }
-
-            if self.djSession.isActive {
-                self.triggerDjMixIfNeeded(at: position)
-            } else if self.crossfadeSeconds > 0,
-                      let duration = self.durationSec,
-                      duration - position <= self.crossfadeSeconds,
-                      self.queue.upNext != nil,
-                      self.isPlaying {
-                self.beginCrossfadeToNext()
-            }
+    func queueDidChange() {
+        autoplay.refillWhenNeeded()
+        crossfader.discardIfStale()
+        if radio.waiting || autoplay.waiting, queue.advanceAfterPlaybackEnded() != nil {
+            radio.waiting = false
+            autoplay.waiting = false
+            startCurrent()
+            return
         }
-
-        decks.onPlaybackEnded = { [weak self] in
-            guard let self else { return }
-            if self.isCrossfading, self.pendingCrossfade != nil {
-                self.crossfadeOutgoingEnded = true
-                return
-            }
-            if self.isPodcast {
-                self.podcastFinished = self.podcastEndSeekPosition == nil
-                if self.podcastFinished { self.checkpointPodcastProgress(completed: true) }
-            }
-            if self.sleepTimerEndOfTrack {
-                self.sleepTimerEndOfTrack = false
-                self.sleepTimerTask?.cancel()
-                self.sleepTimerTask = nil
-                self.sleepTimerRemainingSec = nil
-                self.pause()
-                return
-            }
-            if self.djSession.isActive, let ended = self.current {
-                self.djSession.recordHeard(ended)
-            }
-            guard self.queue.advanceAfterPlaybackEnded() != nil else {
-                self.pause()
-                self.refillRadioWhenNeeded()
-                self.refillAutoplayWhenNeeded()
-                self.waitingForRadio = self.radioRefillTask != nil
-                self.waitingForAutoplay = self.autoplayRefillTask != nil
-                if self.djSession.isActive {
-                    Task { await self.repairDjRoute() }
-                }
-                return
-            }
-            self.startCurrent()
+        system.refreshCommandAvailability()
+        preloadUpNext()
+        loudness.requestLookahead()
+        if dj.isActive {
+            dj.route.syncFromQueue()
         }
+        presence.publishState()
+    }
 
-        decks.onCrossfadeHandover = { [weak self] in
-            guard let self, let pending = self.pendingCrossfade else { return }
-            if self.djSession.isActive, let previous = self.current {
-                self.djSession.recordHeard(previous)
-            }
-            guard self.queue.nextOccurrence?.id == pending,
-                  let item = self.queue.skipForward() else {
-                self.pendingCrossfade = nil
-                self.isCrossfading = false
-                self.djSession.transitionPhase = .idle
-                self.djSession.transitionTargetQueueID = nil
-                self.djSession.transitionAtSec = nil
-                return
-            }
-            self.pendingCrossfade = nil
-            self.crossfadeOutgoingEnded = false
-            self.isCrossfading = false
-            self.current = item
-            if self.djSession.isActive {
-                self.djSession.currentQueueID = self.queue.currentOccurrence?.queueID
-                self.djSession.transitionPhase = .idle
-                self.djSession.transitionTargetQueueID = nil
-                self.djSession.transitionAtSec = nil
-            }
-            self.durationSec = self.decks.durationSec ?? item.durationSec.map(Double.init)
-            self.applyCurrentLoudnessGain()
-            self.publishNowPlaying(for: item)
-            self.refreshCommandAvailability()
-            if let trackID = self.offline.heldTrackID(for: item) { self.offline.markPlayed(trackID) }
-            self.publishStateToServer()
-            self.refillRadioWhenNeeded()
-            self.refillAutoplayWhenNeeded()
-            self.requestLookaheadLoudness()
-        }
+    // MARK: - Decks
 
-        decks.onCrossfadeFinished = { [weak self] in
-            guard let self else { return }
-            self.preloadUpNext()
-            if self.djSession.isActive {
-                self.syncDjWorkRunway()
-                self.refineUpcomingTransitionIfNeeded()
-            }
-        }
+    func startCurrent(from requestedStart: Double? = nil, autoPause: Bool = false) {
+        driver.startCurrent(from: requestedStart, autoPause: autoPause)
+    }
 
-        decks.onCrossfadeFailed = { [weak self] error in
-            guard let self else { return }
-            let detail = error.map { Self.playbackFailureCode($0) } ?? "incoming deck did not become playable"
-            Log.playback.error("Crossfade preparation failed: \(detail, privacy: .public)")
-            self.pendingCrossfade = nil
-            self.isCrossfading = false
-            if self.djSession.isActive {
-                self.djSession.transitionPhase = .idle
-                self.djSession.transitionTargetQueueID = nil
-                self.djSession.transitionAtSec = nil
-            }
-            if self.crossfadeOutgoingEnded {
-                self.crossfadeOutgoingEnded = false
-                guard self.queue.skipForward() != nil else {
-                    self.pause()
-                    return
-                }
-                self.startCurrent()
-            }
-        }
+    func preloadUpNext() {
+        driver.preloadUpNext()
+    }
 
-        decks.onPlaybackFailed = { [weak self] error in
-            guard let self else { return }
-            let detail = error.map { Self.playbackFailureCode($0) } ?? "no reason given"
-            Log.playback.error("Playback of \(self.current?.id ?? "?", privacy: .public) failed: \(detail, privacy: .public)")
-            self.playbackError = "This track could not be played."
-            self.retryMediaAccess = self.current.map { !self.offline.isAvailableOffline($0) } ?? false
-            self.pause()
-        }
+    func publishNowPlaying(for item: PlayableItem) {
+        system.publishNowPlaying(for: item)
+    }
+
+    func refreshCommandAvailability() {
+        system.refreshCommandAvailability()
     }
 
     static func playbackFailureCode(_ error: Error) -> String {
         let error = error as NSError
         return "\(error.domain) (\(error.code))"
-    }
-
-    private func wireSession() {
-        session.onInterruptionBegan = { [weak self] in
-            guard let self, self.isPlaying else { return }
-            self.pausedByInterruption = true
-            self.pause()
-        }
-        session.onInterruptionEnded = { [weak self] shouldResume in
-            guard let self, self.pausedByInterruption else { return }
-            self.pausedByInterruption = false
-            if shouldResume { self.resume() }
-        }
-        session.onRouteGone = { [weak self] in
-            self?.pause()
-        }
-    }
-
-    private func wireCommands() {
-        commands.connect(
-            RemoteCommandBridge.Handlers(
-                play: { [weak self] in self?.resume() },
-                pause: { [weak self] in self?.pause() },
-                toggle: { [weak self] in self?.toggle() },
-                next: { [weak self] in self?.next() },
-                previous: { [weak self] in self?.previous() },
-                seek: { [weak self] position in self?.seek(to: position) },
-                skipForward: { [weak self] interval in
-                    self?.skipPodcast(by: interval)
-                },
-                skipBackward: { [weak self] interval in
-                    self?.skipPodcast(by: -interval)
-                }
-            )
-        )
     }
 }

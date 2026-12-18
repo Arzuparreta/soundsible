@@ -4,7 +4,7 @@ import SoundsibleDesign
 import SwiftUI
 
 struct PlaybackQueueView: View {
-    @Environment(PlayerModel.self) private var player
+    @Environment(PlaybackController.self) private var player
     @Environment(OfflineStore.self) private var offline
     @Environment(\.dismiss) private var dismiss
 
@@ -16,15 +16,15 @@ struct PlaybackQueueView: View {
         let sections = queueSections(
             hasRequests: upcoming[.requests] != nil,
             hasCollection: upcoming[.collection] != nil || player.queue.repeatsContext,
-            hasRadio: upcoming[.radio] != nil || player.radioSeed != nil,
-            supportsAutoplay: player.supportsAutoplay && !player.djActive,
+            hasRadio: upcoming[.radio] != nil || player.radio.seed != nil,
+            supportsAutoplay: player.autoplay.isSupported && !player.dj.isActive,
             isMusic: player.queue.current.map { $0.kind != "podcast_episode" } ?? false,
             repeatOff: player.queue.repeatMode == .off
         )
 
         NavigationStack {
             List {
-                if player.djActive {
+                if player.dj.isActive {
                     djRouteSection
                 } else {
                     ForEach(sections, id: \.self) { section in
@@ -35,7 +35,7 @@ struct PlaybackQueueView: View {
                             } header: {
                                 sectionHeading("nowPlaying.manualQueue") {
                                     Button(StationMessages.shell("nowPlaying.clearRequestsAction"), role: .destructive) {
-                                        player.clearRequests()
+                                        player.upcoming.clearRequests()
                                     }
                                     .accessibilityLabel(StationMessages.shell("nowPlaying.clearManualQueue"))
                                 }
@@ -57,7 +57,7 @@ struct PlaybackQueueView: View {
             .listStyle(.plain)
             .environment(\.editMode, .constant(isReordering ? .active : .inactive))
             .overlay {
-                if !player.djActive && sections.isEmpty {
+                if !player.dj.isActive && sections.isEmpty {
                     ContentUnavailableView(
                         StationMessages.shell("nowPlaying.queueEmpty"),
                         systemImage: "music.note.list"
@@ -67,7 +67,7 @@ struct PlaybackQueueView: View {
             .navigationTitle(StationMessages.shell("nowPlaying.queue"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if !player.djActive && !player.queue.upcoming.isEmpty {
+                if !player.dj.isActive && !player.queue.upcoming.isEmpty {
                     ToolbarItem(placement: .topBarLeading) {
                         Button {
                             isReordering.toggle()
@@ -115,7 +115,7 @@ struct PlaybackQueueView: View {
                 Spacer()
                 Menu {
                     Button(role: .destructive) {
-                        player.removeContext()
+                        player.upcoming.removeContext()
                     } label: {
                         Label(StationMessages.shell("nowPlaying.contextRemove", params: ["name": title]), systemImage: "trash")
                     }
@@ -129,11 +129,11 @@ struct PlaybackQueueView: View {
 
     private func radioSection(_ entries: [QueueOccurrence]) -> some View {
         Section {
-            if let seed = player.radioSeed {
+            if let seed = player.radio.seed {
                 Text(StationMessages.shell("nowPlaying.radioBasedOn", params: ["title": seed.title]))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                if entries.isEmpty, player.isPlanningRadio {
+                if entries.isEmpty, player.radio.isPlanning {
                     ProgressView().accessibilityLabel(StationMessages.shell("omnibar.findingMore"))
                 }
             }
@@ -141,7 +141,7 @@ struct PlaybackQueueView: View {
         } header: {
             sectionHeading("nowPlaying.radioQueue") {
                 Button(StationMessages.shell("nowPlaying.stopRadioAction")) {
-                    player.stopRadio()
+                    player.radio.stop()
                 }
                 .accessibilityLabel(StationMessages.shell("nowPlaying.stopRadio"))
             }
@@ -153,7 +153,7 @@ struct PlaybackQueueView: View {
         lastContext: QueueOccurrence?,
         lastRequest: QueueOccurrence?
     ) -> some View {
-        let enabled = player.autoplayEnabled
+        let enabled = player.autoplay.isEnabled
         let fallback = lastRequest?.item.title ?? player.queue.current?.title
             ?? StationMessages.shell("nowPlaying.contextUntitled")
         let after = lastContext.map { player.queue.contextTitle ?? $0.item.title } ?? fallback
@@ -161,14 +161,14 @@ struct PlaybackQueueView: View {
             Text(StationMessages.shell(enabled ? "nowPlaying.autoplayAfter" : "nowPlaying.autoplayStops", params: ["name": after]))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            if entries.isEmpty, player.isPlanningAutoplay {
+            if entries.isEmpty, player.autoplay.isPlanning {
                 ProgressView().accessibilityLabel(StationMessages.shell("nowPlaying.findingSimilar"))
             }
             rows(entries, allowReorder: true)
         } header: {
             sectionHeading("nowPlaying.autoplay") {
                 Button(StationMessages.shell(enabled ? "nowPlaying.turnOff" : "nowPlaying.turnOn")) {
-                    player.setAutoplay(!enabled)
+                    player.autoplay.setEnabled(!enabled)
                 }
                 .accessibilityLabel(StationMessages.shell(
                     enabled ? "nowPlaying.autoplayTurnOff" : "nowPlaying.autoplayTurnOn"
@@ -193,7 +193,7 @@ struct PlaybackQueueView: View {
             let item = occurrence.item
             HStack {
                 Button {
-                    player.playUpcoming(occurrence.id)
+                    player.upcoming.play(occurrence.id)
                 } label: {
                     ArtworkMediaRow(
                         title: item.title,
@@ -215,19 +215,19 @@ struct PlaybackQueueView: View {
                         PlayOnDeviceAction(item: item, selection: $remotePlaybackSelection)
                         if allowReorder && index > 0 {
                             Button(StationMessages.shell("musicList.moveUp"), systemImage: "arrow.up") {
-                                player.swapUpcoming(occurrence.id, entries[index - 1].id)
+                                player.upcoming.swap(occurrence.id, entries[index - 1].id)
                             }
                         }
                         if allowReorder && index + 1 < entries.count {
                             Button(StationMessages.shell("musicList.moveDown"), systemImage: "arrow.down") {
-                                player.swapUpcoming(occurrence.id, entries[index + 1].id)
+                                player.upcoming.swap(occurrence.id, entries[index + 1].id)
                             }
                         }
                         Button(role: .destructive) {
                             if showBridgeBadge {
-                                Task { _ = await player.avoidDjEntry(queueID: occurrence.queueID) }
+                                Task { _ = await player.dj.route.avoid(queueID: occurrence.queueID) }
                             } else {
-                                player.removeUpcoming(occurrence.id)
+                                player.upcoming.remove(occurrence.id)
                             }
                         } label: {
                             Label(StationMessages.shell("nowPlaying.removeFromQueue"), systemImage: "trash")
@@ -238,9 +238,9 @@ struct PlaybackQueueView: View {
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 Button(role: .destructive) {
                     if showBridgeBadge {
-                        Task { _ = await player.avoidDjEntry(queueID: occurrence.queueID) }
+                        Task { _ = await player.dj.route.avoid(queueID: occurrence.queueID) }
                     } else {
-                        player.removeUpcoming(occurrence.id)
+                        player.upcoming.remove(occurrence.id)
                     }
                 } label: {
                     Label(StationMessages.shell("nowPlaying.removeFromQueue"), systemImage: "trash")
@@ -252,7 +252,7 @@ struct PlaybackQueueView: View {
             let movedID = entries[fromIndex].id
             let targetBefore: UUID? = destination < entries.count ? entries[destination].id : nil
             if targetBefore != movedID {
-                _ = player.moveUpcoming(movedID, before: targetBefore)
+                _ = player.upcoming.move(movedID, before: targetBefore)
             }
         }
     }

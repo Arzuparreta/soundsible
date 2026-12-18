@@ -116,7 +116,7 @@ final class OfflineStore {
 
         var legacyOwner = try? String(contentsOf: legacyMarker, encoding: .utf8)
         if legacyOwner == nil, !FileManager.default.fileExists(atPath: legacyMarker.path) {
-            let previous = UserDefaults.standard.string(forKey: "browse-cache-owner")
+            let previous = UserDefaults.standard.string(forKey: PreferenceKeys.browseCacheOwner)
             let canClaim = allowLegacy && (previous == nil || previous == "retired" || previous == next)
             let claim = canClaim ? next : "retired"
             if recordLegacyOwner(claim) { legacyOwner = claim }
@@ -584,10 +584,10 @@ final class OfflineStore {
         try? url.setResourceValues(values)
     }
 
-    private static let legacyBudgetKey = "com.soundsible.player.offline-budget"
+    private static let legacyBudgetKey = PreferenceKeys.legacyOfflineBudget
 
     private static func budgetKey(for owner: String) -> String {
-        "\(legacyBudgetKey).\(owner)"
+        PreferenceKeys.offlineBudget(owner: owner)
     }
 
     private static func storedBudget(for owner: String?) -> Int64? {

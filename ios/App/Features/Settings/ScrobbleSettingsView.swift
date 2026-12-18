@@ -26,7 +26,7 @@ struct ScrobbleSettingsView: View {
                     serviceSection(service, customServers: status.customServers)
                 }
 
-                if model.isAdmin, let app = status.lastfmApp {
+                if model.session.isAdmin, let app = status.lastfmApp {
                     lastFmAdminSection(app)
                 }
 
@@ -281,7 +281,7 @@ struct ScrobbleSettingsView: View {
     }
 
     private func refresh() async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         loading = true
         defer { loading = false }
         await runner.perform(logLabel: "Scrobble status load") {
@@ -365,7 +365,7 @@ struct ScrobbleSettingsView: View {
         logLabel: String,
         operation: @MainActor (ServerConnection) async throws -> Void
     ) async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         let succeeded = await runner.perform(logLabel: logLabel) {
             try await operation(station)
         }

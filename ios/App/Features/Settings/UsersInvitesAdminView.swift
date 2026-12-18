@@ -18,7 +18,7 @@ struct UsersInvitesAdminView: View {
 
     var body: some View {
         Form {
-            if model.isAdmin {
+            if model.session.isAdmin {
                 invitesSection
                 usersSection
             } else {
@@ -147,7 +147,7 @@ struct UsersInvitesAdminView: View {
     }
 
     private func userRow(_ user: StationUserSummary) -> some View {
-        let isSelf = user.id == model.stationAccount?.id
+        let isSelf = user.id == model.session.stationAccount?.id
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -199,7 +199,7 @@ struct UsersInvitesAdminView: View {
     }
 
     private func refresh() async {
-        guard let station = model.pairedConnection, model.isAdmin else { return }
+        guard let station = model.session.pairedConnection, model.session.isAdmin else { return }
         loading = true
         defer { loading = false }
         await runner.perform(logLabel: "Users/invites load") {
@@ -270,7 +270,7 @@ struct UsersInvitesAdminView: View {
         failureMessage: String? = nil,
         operation: @MainActor (ServerConnection) async throws -> Void
     ) async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         let succeeded = await runner.perform(logLabel: logLabel, failureMessage: failureMessage) {
             try await operation(station)
         }

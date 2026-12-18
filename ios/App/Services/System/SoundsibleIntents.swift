@@ -12,14 +12,14 @@ final class SoundsibleAppBridge {
     private init() {}
 
     func playMusic() async -> String {
-        guard let model = appModel, case .paired = model.phase else {
+        guard let model = appModel, case .paired = model.session.phase else {
             return StationMessages.native("siri.noActiveQueue")
         }
         if model.player.current != nil {
             model.player.resume()
             return model.player.current?.title ?? StationMessages.shell("common.play")
         }
-        let tracks = model.collection?.items(for: "all-tracks").items ?? []
+        let tracks = model.collectionStore.collection?.items(in: .allTracks).items ?? []
         guard !tracks.isEmpty else {
             return StationMessages.native("siri.noActiveQueue")
         }
@@ -60,16 +60,16 @@ final class SoundsibleAppBridge {
     }
 
     func startDjMode() async -> String {
-        guard let model = appModel, case .paired = model.phase else {
+        guard let model = appModel, case .paired = model.session.phase else {
             return StationMessages.native("siri.noActiveQueue")
         }
-        let tracks = model.collection?.items(for: "radio").items ?? []
+        let tracks = model.collectionStore.collection?.items(in: .radio).items ?? []
         let seeds = Array(tracks.prefix(5))
         guard !seeds.isEmpty else {
             return StationMessages.native("siri.noActiveQueue")
         }
         do {
-            try await model.player.startDj(tracks: seeds, label: StationMessages.native("nav.dj"))
+            try await model.player.dj.start(tracks: seeds, label: StationMessages.native("nav.dj"))
             return StationMessages.native("siri.djTitle")
         } catch {
             Log.playback.error("Siri startDj failed: \(error.localizedDescription, privacy: .public)")
@@ -79,8 +79,8 @@ final class SoundsibleAppBridge {
 
     func playPlaylist(named name: String) async -> String {
         guard let model = appModel,
-              case .paired = model.phase,
-              let collection = model.collection else {
+              case .paired = model.session.phase,
+              let collection = model.collectionStore.collection else {
             return StationMessages.native("siri.noActiveQueue")
         }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)

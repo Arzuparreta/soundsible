@@ -22,7 +22,7 @@ struct AccountSettingsView: View {
 
     var body: some View {
         Form {
-            if let account = model.stationAccount {
+            if let account = model.session.stationAccount {
                 Section {
                     LabeledContent(StationMessages.shell("account.name"), value: account.displayName)
                     LabeledContent(StationMessages.shell("account.username"), value: "@\(account.username)")
@@ -89,7 +89,7 @@ struct AccountSettingsView: View {
             }
 
             Section {
-                if model.stationAccount != nil {
+                if model.session.stationAccount != nil {
                     Button(StationMessages.shell("account.signOut"), role: .destructive) {
                         confirmSignOut = true
                     }
@@ -102,7 +102,7 @@ struct AccountSettingsView: View {
         .navigationTitle(StationMessages.shell("account.title"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: syncProfileFields)
-        .onChange(of: model.stationAccount) { _, _ in syncProfileFields() }
+        .onChange(of: model.session.stationAccount) { _, _ in syncProfileFields() }
         .confirmationDialog(StationMessages.shell("account.signOut"), isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button(StationMessages.shell("account.signOut"), role: .destructive) {
                 Task { await model.logout() }
@@ -126,13 +126,13 @@ struct AccountSettingsView: View {
     }
 
     private func syncProfileFields() {
-        guard let account = model.stationAccount else { return }
+        guard let account = model.session.stationAccount else { return }
         displayName = account.displayName
         username = account.username
     }
 
     private func saveProfile() async {
-        guard let station = model.pairedConnection else { return }
+        guard let station = model.session.pairedConnection else { return }
         let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
         let succeeded = await profileRunner.perform(

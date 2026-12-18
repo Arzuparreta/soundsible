@@ -50,7 +50,7 @@ struct PlaylistTracksEditorSheet: View {
             .playlistEditorChrome(
                 title: playlist.name,
                 controls: controls,
-                canSave: model.canEditPlaylists,
+                canSave: model.collectionStore.canEditPlaylists,
                 onSave: save
             )
             .onAppear(perform: loadEntries)
@@ -58,7 +58,7 @@ struct PlaylistTracksEditorSheet: View {
     }
 
     private func loadEntries() {
-        guard let collection = model.collection,
+        guard let collection = model.collectionStore.collection,
               let ids = collection.playlistItemIDs(playlist) else { return }
         expectedIDs = ids
         let rows = collection.items(for: playlist.ref).items
@@ -79,7 +79,7 @@ struct PlaylistTracksEditorSheet: View {
             await controls.perform(
                 .updatePlaylist,
                 CommandRequest(ref: playlist.ref, expectedTrackIds: expectedIDs, trackIds: nextIDs),
-                on: model,
+                on: model.collectionStore,
                 presentsAlert: false,
                 onFailure: { error in failure = error.localizedDescription },
                 completion: { dismiss() }
@@ -105,7 +105,7 @@ struct PlaylistOrderEditorSheet: View {
                     ArtworkMediaRow(
                         title: playlist.name,
                         subtitle: "",
-                        artwork: model.collection?.playlistArtwork(playlist),
+                        artwork: model.collectionStore.collection?.playlistArtwork(playlist),
                         artworkSize: 40
                     )
                 }
@@ -117,11 +117,11 @@ struct PlaylistOrderEditorSheet: View {
             .playlistEditorChrome(
                 title: StationMessages.main("playlists.title"),
                 controls: controls,
-                canSave: model.canReorderPlaylists,
+                canSave: model.collectionStore.canReorderPlaylists,
                 onSave: save
             )
             .onAppear {
-                let current = model.collection?.playlists ?? []
+                let current = model.collectionStore.collection?.playlists ?? []
                 expectedOrder = current
                 playlists = current
             }
@@ -142,7 +142,7 @@ struct PlaylistOrderEditorSheet: View {
                     expectedOrder: expectedOrder.map(\.name),
                     order: playlists.map(\.name)
                 ),
-                on: model,
+                on: model.collectionStore,
                 presentsAlert: false,
                 onFailure: { error in failure = error.localizedDescription },
                 completion: { dismiss() }

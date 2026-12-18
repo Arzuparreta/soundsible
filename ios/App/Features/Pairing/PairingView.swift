@@ -47,7 +47,7 @@ struct PairingView: View {
             Form {
                 Section {
                     Button {
-                        model.lastError = nil
+                        model.session.lastError = nil
                         localValidationError = nil
                         isScanning = true
                     } label: {
@@ -66,7 +66,7 @@ struct PairingView: View {
                     }
                     .pickerStyle(.segmented)
                     .onChange(of: entryMode) { _, _ in
-                        model.lastError = nil
+                        model.session.lastError = nil
                         localValidationError = nil
                     }
 
@@ -92,7 +92,7 @@ struct PairingView: View {
                     }
                 }
 
-                FormNoticeSection(message: localValidationError ?? model.lastError)
+                FormNoticeSection(message: localValidationError ?? model.session.lastError)
             }
             .navigationTitle("Soundsible")
             .disabled(isWorking)
@@ -108,10 +108,10 @@ struct PairingView: View {
                 }
             }
             .onAppear(perform: consumePendingOnboarding)
-            .onChange(of: model.pendingInvite) { _, _ in
+            .onChange(of: model.deepLinks.pendingInvite) { _, _ in
                 consumePendingOnboarding()
             }
-            .onChange(of: model.pendingPairPayload) { _, _ in
+            .onChange(of: model.deepLinks.pendingPairPayload) { _, _ in
                 consumePendingOnboarding()
             }
         }
@@ -259,8 +259,8 @@ struct PairingView: View {
     }
 
     private func consumePendingOnboarding() {
-        if let invite = model.pendingInvite {
-            model.pendingInvite = nil
+        if let invite = model.deepLinks.pendingInvite {
+            model.deepLinks.pendingInvite = nil
             entryMode = .invite
             inviteInput = invite.token
             if let base = invite.baseURL {
@@ -271,8 +271,8 @@ struct PairingView: View {
             }
             return
         }
-        if let payload = model.pendingPairPayload {
-            model.pendingPairPayload = nil
+        if let payload = model.deepLinks.pendingPairPayload {
+            model.deepLinks.pendingPairPayload = nil
             entryMode = .code
             code = payload.code
             if let base = payload.baseURL {
@@ -303,7 +303,7 @@ struct PairingView: View {
             Task { await verifyInvite() }
             return
         }
-        model.lastError = StationMessages.native("auth.invalidQR")
+        model.session.lastError = StationMessages.native("auth.invalidQR")
     }
 
     private func pairWithCode() async {
@@ -311,7 +311,7 @@ struct PairingView: View {
         localValidationError = nil
         isWorking = true
         defer { isWorking = false }
-        _ = await model.pair(baseURL: url, code: code.trimmingCharacters(in: .whitespacesAndNewlines))
+        _ = await model.pairing.pair(baseURL: url, code: code.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     private func signIn() async {
@@ -319,7 +319,7 @@ struct PairingView: View {
         localValidationError = nil
         isWorking = true
         defer { isWorking = false }
-        let ok = await model.login(
+        let ok = await model.pairing.login(
             baseURL: url,
             username: username.trimmingCharacters(in: .whitespacesAndNewlines),
             password: password
@@ -358,7 +358,7 @@ struct PairingView: View {
         localValidationError = nil
         isWorking = true
         defer { isWorking = false }
-        _ = await model.acceptInvite(
+        _ = await model.pairing.acceptInvite(
             baseURL: url,
             token: resolvedInviteToken,
             username: username.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -371,7 +371,7 @@ struct PairingView: View {
         localValidationError = nil
         isWorking = true
         defer { isWorking = false }
-        _ = await model.pairManually(baseURL: url, token: manualToken.trimmingCharacters(in: .whitespacesAndNewlines))
+        _ = await model.pairing.pairManually(baseURL: url, token: manualToken.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }
 

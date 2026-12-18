@@ -24,17 +24,17 @@ struct DiscoveryPodcastSettingsView: View {
 
     var body: some View {
         Form {
-            if let owner = model.discoverySettingsOwner {
+            if let owner = model.session.discoverySettingsScope {
                 RecommendationSettingsFormSection(owner: owner)
                     .id("rec-\(owner)")
             }
 
-            if let owner = model.podcastDirectoryOwner {
+            if let owner = model.session.podcastDirectoryScope {
                 PodcastCountryFormSection(owner: owner)
                     .id("pod-\(owner)")
             }
 
-            if let owner = model.searchHistoryOwner {
+            if let owner = model.session.searchHistoryOwner {
                 SearchHistoryFormSection(owner: owner)
                     .id("hist-\(owner)")
             }
@@ -45,7 +45,7 @@ struct DiscoveryPodcastSettingsView: View {
 }
 
 private struct RecommendationSettingsFormSection: View {
-    let owner: String
+    let owner: AccountScope
 
     @Environment(AppModel.self) private var model
     @State private var learning: Bool?
@@ -58,7 +58,7 @@ private struct RecommendationSettingsFormSection: View {
     @State private var resetDone = false
     @State private var pendingResetKey: UUID?
 
-    private var disabled: Bool { loading || loadFailed || model.isSavingDiscoverySettings }
+    private var disabled: Bool { loading || loadFailed || model.accountSettings.isSavingDiscoverySettings }
 
     var body: some View {
         Section {
@@ -77,7 +77,7 @@ private struct RecommendationSettingsFormSection: View {
                 .disabled(disabled)
             }
             DiscoverySettingStatusRows(
-                isBusy: loading || model.isSavingDiscoverySettings,
+                isBusy: loading || model.accountSettings.isSavingDiscoverySettings,
                 loadFailed: loadFailed,
                 writeFailed: writeFailed,
                 doneMessage: resetDone ? StationMessages.main("settings.resetLearningDone") : nil,
@@ -89,7 +89,7 @@ private struct RecommendationSettingsFormSection: View {
             Text(StationMessages.shell("settings.learnActivityNote"))
         }
         .task(id: loadAttempt) { await load() }
-        .onChange(of: model.discoveryRevision) {
+        .onChange(of: model.accountSettings.discoveryRevision) {
             loadAttempt += 1
         }
         .confirmationDialog(
@@ -107,17 +107,17 @@ private struct RecommendationSettingsFormSection: View {
     }
 
     private func load() async {
-        guard model.discoverySettingsOwner == owner,
-              let station = model.pairedConnection else { return }
+        guard model.session.discoverySettingsScope == owner,
+              let station = model.session.pairedConnection else { return }
         loading = true
         loadFailed = false
         defer { if !Task.isCancelled { loading = false } }
         do {
             let settings = try await model.client.discoverySettings(using: station)
-            guard !Task.isCancelled, model.discoverySettingsOwner == owner else { return }
+            guard !Task.isCancelled, model.session.discoverySettingsScope == owner else { return }
             learning = settings.learningEnabled
         } catch {
-            guard !Task.isCancelled, model.discoverySettingsOwner == owner else { return }
+            guard !Task.isCancelled, model.session.discoverySettingsScope == owner else { return }
             Log.network.error("Discovery settings load failed: \(error.localizedDescription, privacy: .public)")
             loadFailed = true
         }
@@ -133,7 +133,7 @@ private struct RecommendationSettingsFormSection: View {
         Task {
             defer { pendingLearning = nil }
             do {
-                try await model.updateDiscoveryLearning(enabled, owner: owner, key: key)
+                try await model.accountSettings.updateDiscoveryLearning(enabled, scope: owner, key: key)
                 if let enabled {
                     learning = enabled
                 } else {
@@ -143,7 +143,7 @@ private struct RecommendationSettingsFormSection: View {
             } catch is CancellationError {
                 return
             } catch {
-                guard model.discoverySettingsOwner == owner else { return }
+                guard model.session.discoverySettingsScope == owner else { return }
                 Log.network.error("Discovery settings update failed: \(error.localizedDescription, privacy: .public)")
                 writeFailed = true
             }
@@ -152,7 +152,7 @@ private struct RecommendationSettingsFormSection: View {
 }
 
 private struct PodcastCountryFormSection: View {
-    let owner: String
+    let owner: AccountScope
 
     @Environment(AppModel.self) private var model
     @State private var settings: PodcastCountrySettingsResponse?
@@ -168,10 +168,10 @@ private struct PodcastCountryFormSection: View {
                     get: { self.settings?.country ?? settings.country },
                     set: { country in Task { await save(country) } }
                 ))
-                .disabled(loading || loadFailed || model.isSavingPodcastCountry || !model.canWriteLibrary)
+                .disabled(loading || loadFailed || model.accountSettings.isSavingPodcastCountry || !model.session.canWriteLibrary)
             }
             DiscoverySettingStatusRows(
-                isBusy: loading || model.isSavingPodcastCountry,
+                isBusy: loading || model.accountSettings.isSavingPodcastCountry,
                 loadFailed: loadFailed,
                 writeFailed: writeFailed,
                 onRetry: { loadAttempt += 1 }
@@ -182,8 +182,8 @@ private struct PodcastCountryFormSection: View {
             Text(StationMessages.shell("podcasts.countryHint"))
         }
         .task(id: loadAttempt) { await load() }
-        .onChange(of: model.podcastCountryRevision) {
-            if let country = model.changedPodcastCountry, settings?.countries.contains(country) == true {
+        .onChange(of: model.accountSettings.podcastCountryRevision) {
+            if let country = model.accountSettings.changedPodcastCountry, settings?.countries.contains(country) == true {
                 settings?.country = country
             }
             loadAttempt += 1
@@ -191,18 +191,18 @@ private struct PodcastCountryFormSection: View {
     }
 
     private func load() async {
-        guard model.podcastDirectoryOwner == owner, let station = model.pairedConnection else { return }
-        let revision = model.podcastCountryRevision
+        guard model.session.podcastDirectoryScope == owner, let station = model.session.pairedConnection else { return }
+        let revision = model.accountSettings.podcastCountryRevision
         loading = true
         loadFailed = false
         defer { if !Task.isCancelled { loading = false } }
         do {
             let response = try await model.client.podcastCountrySettings(using: station)
-            guard !Task.isCancelled, model.podcastDirectoryOwner == owner,
-                  revision == model.podcastCountryRevision else { return }
+            guard !Task.isCancelled, model.session.podcastDirectoryScope == owner,
+                  revision == model.accountSettings.podcastCountryRevision else { return }
             settings = response
         } catch {
-            guard !Task.isCancelled, model.podcastDirectoryOwner == owner else { return }
+            guard !Task.isCancelled, model.session.podcastDirectoryScope == owner else { return }
             Log.network.error("Podcast country read failed: \(error.localizedDescription, privacy: .public)")
             loadFailed = true
         }
@@ -210,15 +210,15 @@ private struct PodcastCountryFormSection: View {
 
     private func save(_ country: String) async {
         guard let settings, settings.country != country, settings.countries.contains(country),
-              !loading, !loadFailed, !model.isSavingPodcastCountry else { return }
+              !loading, !loadFailed, !model.accountSettings.isSavingPodcastCountry else { return }
         writeFailed = false
         do {
-            try await model.updatePodcastCountry(country, owner: owner)
+            try await model.accountSettings.updatePodcastCountry(country, scope: owner)
             self.settings?.country = country
         } catch is CancellationError {
             return
         } catch {
-            guard model.podcastDirectoryOwner == owner else { return }
+            guard model.session.podcastDirectoryScope == owner else { return }
             Log.network.error("Podcast country save failed: \(error.localizedDescription, privacy: .public)")
             writeFailed = true
         }

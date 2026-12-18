@@ -14,9 +14,9 @@ struct DiscoverScreen: View {
     private let design = DesignAppearance()
 
     private var context: DiscoveryPageState.Context? {
-        guard model.capabilities.contains(.discoveryPages),
-              let station = model.pairedConnection else { return nil }
-        return .init(surface: .discover, owner: model.cacheOwner(for: station), revision: model.discoveryRevision)
+        guard model.session.capabilities.contains(.discoveryPages),
+              let station = model.session.pairedConnection else { return nil }
+        return .init(surface: .discover, owner: model.session.cacheOwner(for: station), revision: model.accountSettings.discoveryRevision)
     }
 
     var body: some View {
@@ -132,7 +132,7 @@ struct DiscoverScreen: View {
 
     @ViewBuilder
     private var feedbackUndoBar: some View {
-        if model.canWriteLibrary, discovery.context == context,
+        if model.session.canWriteLibrary, discovery.context == context,
            discovery.failedCommand != nil || discovery.pendingUndo != nil {
             HStack {
                 Text(StationMessages.main(discovery.failedCommand != nil ? "trackActions.feedbackFailed" : "trackActions.feedbackSaved"))
@@ -163,19 +163,19 @@ struct DiscoverScreen: View {
     }
 
     private func loadDiscovery(refresh: Bool) async {
-        guard let context, let station = model.pairedConnection else { return }
+        guard let context, let station = model.session.pairedConnection else { return }
         await discovery.load(context, client: model.client, station: station, refresh: refresh) {
             self.context == context
         }
     }
 
     private func sendFeedback(_ verb: CommandVerb, ref: Ref) async {
-        guard model.canWriteLibrary, let context, discovery.context == context,
-              let station = model.pairedConnection else { return }
+        guard model.session.canWriteLibrary, let context, discovery.context == context,
+              let station = model.session.pairedConnection else { return }
         let command = DiscoveryPageState.Command(verb: verb, ref: ref)
         do {
             try await discovery.send(command, client: model.client, station: station) {
-                self.context == context && model.phase == .paired(station) && model.canWriteLibrary
+                self.context == context && model.session.phase == .paired(station) && model.session.canWriteLibrary
             }
         } catch {
             if !Task.isCancelled && self.context == context {
