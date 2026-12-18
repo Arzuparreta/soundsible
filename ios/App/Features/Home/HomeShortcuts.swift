@@ -17,7 +17,7 @@ struct HomeShortcutsSection: View {
             ) {
                 ForEach(shortcuts) { shortcut in
                     NavigationLink(value: shortcut.route) {
-                        HomeShortcutTile(icon: shortcut.icon, title: shortcut.title)
+                        HomeShortcutTile(icon: shortcut.icon, title: shortcut.title, count: shortcut.count)
                     }
                     .buttonStyle(.plain)
                 }
@@ -30,6 +30,7 @@ struct HomeShortcutsSection: View {
 struct HomeShortcutTile: View {
     let icon: SoundsibleIcon
     let title: String
+    var count: Int? = nil
     private let design = DesignAppearance()
 
     var body: some View {
@@ -41,6 +42,11 @@ struct HomeShortcutTile: View {
                 .foregroundStyle(design.palette.inkPrimary.swiftUIColor)
                 .lineLimit(1)
             Spacer(minLength: 0)
+            if let count {
+                Text("\(count)")
+                    .font(design.font(.caption).monospacedDigit())
+                    .foregroundStyle(design.palette.inkTertiary.swiftUIColor)
+            }
         }
         .padding(.horizontal, design.density.spaceMd)
         .padding(.vertical, design.density.spaceSm)

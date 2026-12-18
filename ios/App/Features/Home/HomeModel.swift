@@ -75,7 +75,8 @@ final class HomeModel {
             tiles.append(HomeShortcut(
                 id: "downloaded",
                 icon: .download,
-                title: "\(title) (\(offlineTrackCount))",
+                title: title,
+                count: offlineTrackCount,
                 route: .collection(.offline, title: title)
             ))
         }
@@ -142,5 +143,6 @@ struct HomeShortcut: Identifiable {
     let id: String
     let icon: SoundsibleIcon
     let title: String
+    var count: Int? = nil
     let route: Route
 }

@@ -68,7 +68,7 @@ private enum BrowseSnapshot {
         [
             HomeShortcut(id: "dj", icon: .similarMusic, title: "DJ", route: .djWorkspace),
             HomeShortcut(id: "fav", icon: .heart, title: "Favourites", route: .collection(.favourites, title: "Favourites")),
-            HomeShortcut(id: "dl", icon: .download, title: "Downloaded (42)", route: .collection(.offline, title: "Downloaded")),
+            HomeShortcut(id: "dl", icon: .download, title: "Downloaded", count: 42, route: .collection(.offline, title: "Downloaded")),
         ]
     }
 
