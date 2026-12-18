@@ -1,0 +1,21 @@
+import SoundsibleContract
+import SoundsibleCore
+import SoundsibleDesign
+import SwiftUI
+
+struct RowOverflowMenu<Content: View>: View {
+    let itemTitle: String
+    @ViewBuilder var content: () -> Content
+    private let design = DesignAppearance()
+
+    var body: some View {
+        Menu {
+            content()
+        } label: {
+            Image(systemName: "ellipsis")
+                .frame(width: design.density.controlH, height: design.density.controlH)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("\(StationMessages.shell("common.more")): \(itemTitle)")
+    }
+}

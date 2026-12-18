@@ -175,18 +175,18 @@ final class DjEngineTests: XCTestCase {
 
     func testSessionStateSourcesAndHeardCap() {
         var session = DjSessionState()
-        let t1 = CarItem(id: "t1", kind: "track", trackID: "f1", title: "One", isPlayable: true)
+        let t1 = PlayableItem(id: "t1", kind: "track", trackID: "f1", title: "One", isPlayable: true)
         let s1 = session.addSource(label: "Warmup", tracks: [t1])
         XCTAssertEqual(s1.activation, 1)
         for i in 0..<20 {
-            session.recordHeard(CarItem(id: "h\(i)", kind: "track", trackID: "fh\(i)", title: "H\(i)", isPlayable: true))
+            session.recordHeard(PlayableItem(id: "h\(i)", kind: "track", trackID: "fh\(i)", title: "H\(i)", isPlayable: true))
         }
         XCTAssertEqual(session.heard.count, 15)
         XCTAssertEqual(session.exportWorkspace()["sources"] != nil, true)
     }
 
     func testDjPlanAdaptersRoundTripSourceAndRoute() throws {
-        let item = CarItem(
+        let item = PlayableItem(
             id: "item:1",
             kind: "track",
             trackID: "file_42",
@@ -249,12 +249,12 @@ final class DjEngineTests: XCTestCase {
         }
         """
         let routeItem = try JSONDecoder().decode(DjRouteItem.self, from: Data(payload.utf8))
-        let car = routeItem.playbackItem(collection: nil)
-        XCTAssertNotNil(car)
-        XCTAssertEqual(car?.title, "Catalog Cut")
-        XCTAssertEqual(car?.loudnessLufs, -12.0)
-        XCTAssertEqual(car?.loudnessPeakDbtp, -1.0)
-        XCTAssertEqual(car?.listeningEvidence?.youtubeID, "abc")
+        let playable = routeItem.playbackItem(collection: nil)
+        XCTAssertNotNil(playable)
+        XCTAssertEqual(playable?.title, "Catalog Cut")
+        XCTAssertEqual(playable?.loudnessLufs, -12.0)
+        XCTAssertEqual(playable?.loudnessPeakDbtp, -1.0)
+        XCTAssertEqual(playable?.listeningEvidence?.youtubeID, "abc")
 
         let openingPayload = """
         {

@@ -73,8 +73,8 @@ final class RemoteControlTests: XCTestCase {
     }
 
     func testPlayQueueMoveUpcomingRespectsLanesAndRoundTripsSession() throws {
-        func song(_ id: String, trackID: String) -> CarItem {
-            CarItem(
+        func song(_ id: String, trackID: String) -> PlayableItem {
+            PlayableItem(
                 id: id,
                 kind: "track",
                 trackID: trackID,
@@ -192,7 +192,7 @@ final class RemoteControlTests: XCTestCase {
     }
 
     func testWireTrackPreviewPrefersIdAndPendingCatalogDoesNotFabricateCatalogTrack() {
-        let preview = CarItem.fromWireTrack([
+        let preview = PlayableItem.fromWireTrack([
             "id": .string("dQw4w9WgXcQ"),
             "source": .string("preview"),
             "youtube_id": .string("staleSeed99"),
@@ -204,7 +204,7 @@ final class RemoteControlTests: XCTestCase {
         XCTAssertNil(preview?.streamURL)
         XCTAssertEqual(preview?.isPlayable, true)
 
-        let pending = CarItem.fromWireTrack([
+        let pending = PlayableItem.fromWireTrack([
             "id": .string("pending-1"),
             "source": .string("preview"),
             "title": .string("Pending Cut"),
@@ -218,7 +218,7 @@ final class RemoteControlTests: XCTestCase {
     }
 
     func testExportAndImportSessionRoundTripsAutoModeAndDjWorkspace() throws {
-        let track = CarItem(
+        let track = PlayableItem(
             id: "f1",
             kind: "track",
             trackID: "f1",

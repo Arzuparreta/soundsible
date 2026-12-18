@@ -1,7 +1,7 @@
 import Foundation
 import SoundsibleContract
 
-public extension CarItem {
+public extension PlayableItem {
     /// Wire representation for station DJ planning requests.
     var djSourceTrack: DjSourceTrackInput {
         let fallbackDuration = durationSec.map(Double.init)
@@ -39,8 +39,8 @@ public extension DjRouteEntry {
 }
 
 public extension DjRouteItem {
-    func playbackItem(collection: SyncCollection? = nil) -> CarItem? {
-        DjPlanAdapters.makeCarItem(
+    func playbackItem(collection: SyncCollection? = nil) -> PlayableItem? {
+        DjPlanAdapters.makePlayableItem(
             id: id,
             trackId: trackId,
             itemId: itemId,
@@ -60,8 +60,8 @@ public extension DjRouteItem {
 }
 
 public extension DjPlacementItem {
-    func playbackItem(collection: SyncCollection? = nil) -> CarItem? {
-        DjPlanAdapters.makeCarItem(
+    func playbackItem(collection: SyncCollection? = nil) -> PlayableItem? {
+        DjPlanAdapters.makePlayableItem(
             id: id,
             trackId: trackId,
             itemId: itemId,
@@ -81,8 +81,8 @@ public extension DjPlacementItem {
 }
 
 public extension DjRepairItem {
-    func playbackItem(collection: SyncCollection? = nil) -> CarItem? {
-        DjPlanAdapters.makeCarItem(
+    func playbackItem(collection: SyncCollection? = nil) -> PlayableItem? {
+        DjPlanAdapters.makePlayableItem(
             id: id,
             trackId: trackId,
             itemId: itemId,
@@ -102,8 +102,8 @@ public extension DjRepairItem {
 }
 
 public extension ListeningPlanItem {
-    func playbackItem(collection: SyncCollection?) -> CarItem? {
-        DjPlanAdapters.makeCarItem(
+    func playbackItem(collection: SyncCollection?) -> PlayableItem? {
+        DjPlanAdapters.makePlayableItem(
             id: id,
             trackId: trackId,
             itemId: itemId,
@@ -123,7 +123,7 @@ public extension ListeningPlanItem {
 }
 
 private enum DjPlanAdapters {
-    static func makeCarItem(
+    static func makePlayableItem(
         id: String,
         trackId: String?,
         itemId: String?,
@@ -138,7 +138,7 @@ private enum DjPlanAdapters {
         externalIds: [String: JSONValue?]?,
         playable: Playable?,
         collection: SyncCollection?
-    ) -> CarItem? {
+    ) -> PlayableItem? {
         if let song = collection?.song(sourceID: id)
             ?? trackId.flatMap({ collection?.song(sourceID: $0) })
             ?? itemId.flatMap({ collection?.song(sourceID: $0) }),
@@ -180,7 +180,7 @@ private enum DjPlanAdapters {
             podcastEpisodeID: base.listeningEvidence?.podcastEpisodeID
         )
         let resolvedDuration = base.durationSec ?? duration.flatMap { Int(exactly: $0.rounded(.towardZero)) }
-        return CarItem(
+        return PlayableItem(
             id: base.id,
             kind: base.kind,
             trackID: base.trackID,

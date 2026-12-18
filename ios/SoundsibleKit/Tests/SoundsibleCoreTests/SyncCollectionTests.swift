@@ -112,7 +112,7 @@ final class SyncCollectionTests: XCTestCase {
           {"id":"file", "title":"Áloe", "stream_url":"/api/static/stream/file"}
         ]
         """.utf8)
-        let items = try JSONDecoder().decode([CarItem].self, from: data)
+        let items = try JSONDecoder().decode([PlayableItem].self, from: data)
         let locale = Locale(identifier: "es")
         let all = SyncCollection.cachedLibrarySongs(items, favourites: [items[1]], sort: .fav, filter: "all", locale: locale)
         XCTAssertEqual(all.map(\.id), ["file", "video"])

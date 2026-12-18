@@ -2,7 +2,7 @@ import Foundation
 import SoundsibleContract
 
 /// A library or playback row. Its coding keys also read old offline browse caches.
-public struct CarItem: Codable, Equatable, Identifiable, Sendable {
+public struct PlayableItem: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let kind: String
     /// Stable account element; trackID and streamURL describe its selected audio.
@@ -126,10 +126,10 @@ public struct CarItem: Codable, Equatable, Identifiable, Sendable {
 }
 
 /// The projected collection rows, also used to read the old offline browse cache.
-public struct CarItemsResponse: Codable, Equatable, Sendable {
+public struct PlayableItemsResponse: Codable, Equatable, Sendable {
     public let id: String?
     public let title: String?
-    public let items: [CarItem]
+    public let items: [PlayableItem]
     public let status: String?
     public let playbackState: RemotePlaybackState?
     /// Rows in the whole collection; present only on a paged answer.
@@ -143,7 +143,7 @@ public struct CarItemsResponse: Codable, Equatable, Sendable {
     init(
         id: String?,
         title: String?,
-        items: [CarItem],
+        items: [PlayableItem],
         status: String?,
         playbackState: RemotePlaybackState?,
         total: Int?

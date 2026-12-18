@@ -30,7 +30,7 @@ public struct PodcastProgressStore {
         parts.map { "\($0.utf8.count):\($0)" }.joined()
     }
 
-    private func keys(for item: CarItem) -> Set<String> {
+    private func keys(for item: PlayableItem) -> Set<String> {
         guard item.kind == "podcast_episode" else { return [] }
         var keys = item.podcastProgressKeys ?? []
         if let itemID = item.itemID { keys.append(["item", itemID]) }
@@ -48,7 +48,7 @@ public struct PodcastProgressStore {
         return records
     }
 
-    public func position(for item: CarItem, owner: String) -> Double {
+    public func position(for item: PlayableItem, owner: String) -> Double {
         let keys = keys(for: item)
         guard !keys.isEmpty else { return 0 }
         let records = records(owner: owner)
@@ -56,7 +56,7 @@ public struct PodcastProgressStore {
         return PodcastPolicy.resumePosition(record.position, completed: record.completed)
     }
 
-    public func save(_ item: CarItem, owner: String, position: Double, duration: Double, completed: Bool) {
+    public func save(_ item: PlayableItem, owner: String, position: Double, duration: Double, completed: Bool) {
         var keys = keys(for: item)
         guard !keys.isEmpty, let position = PodcastPolicy.progressPosition(position, duration: duration) else { return }
         let existing = records(owner: owner)

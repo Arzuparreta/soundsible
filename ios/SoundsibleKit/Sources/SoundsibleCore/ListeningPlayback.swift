@@ -26,7 +26,7 @@ public struct ListeningEvidence: Codable, Equatable, Sendable {
     }
 }
 
-public extension CarItem {
+public extension PlayableItem {
     func listeningPayload(source: String, localTrackID: String? = nil) -> ListeningEventPayload {
         let podcast = kind == "podcast_episode"
         // A saved copy from another recording can fulfil an item. Only claim

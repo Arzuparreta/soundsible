@@ -25,7 +25,7 @@ final class RemotePlaybackTests: XCTestCase {
             XCTAssertEqual(track.source, .local)
         }
 
-        let captured = CarItem(
+        let captured = PlayableItem(
             id: "different-collection-id", kind: "track", trackID: "alternate-file", title: "Song",
             streamURL: MediaAccess.prefix + "item:~opaque", isPlayable: true
         )
@@ -58,7 +58,7 @@ final class RemotePlaybackTests: XCTestCase {
         ])
         let station = ServerConnection(baseURL: URL(string: "https://station.example")!, token: "paired")
         let client = SoundsibleClient(transport: transport, tokenStore: InMemoryTokenStore(connection: station))
-        let item = CarItem(
+        let item = PlayableItem(
             id: "collection-id", kind: "track", trackID: "file-id", title: "Song",
             streamURL: "/api/static/stream/file-id?token=private", isPlayable: true
         )
@@ -111,7 +111,7 @@ final class RemotePlaybackTests: XCTestCase {
     func testStreamedPodcastUsesAnEnclosureAndNeverTheStationMediaPath() throws {
         let enclosure = "https://feed.example/episode.mp3"
         let ref = "episode:~opaque"
-        let item = CarItem(
+        let item = PlayableItem(
             id: ref, kind: "podcast_episode", title: "Episode", artist: "Show",
             streamURL: MediaAccess.prefix + ref,
             podcastProgressKeys: [["enclosure", enclosure], ["feed", "https://feed.example/rss", "episode-guid"]],
@@ -147,7 +147,7 @@ final class RemotePlaybackTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 1)
     }
 
-    private func pageItem(_ ref: Ref, itemID: String? = nil, keys: [String]? = nil, artist: String = "Artist") -> CarItem {
+    private func pageItem(_ ref: Ref, itemID: String? = nil, keys: [String]? = nil, artist: String = "Artist") -> PlayableItem {
         Card(
             ref: ref, title: "Song", subtitle: artist,
             playable: Playable(ref: ref, media: MediaAccess.prefix + ref, itemId: itemID, collectionKeys: keys),

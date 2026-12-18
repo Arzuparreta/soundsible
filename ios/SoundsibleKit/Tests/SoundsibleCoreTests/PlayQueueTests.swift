@@ -1,8 +1,8 @@
 import XCTest
 @testable import SoundsibleCore
 
-private func track(_ id: String) -> CarItem {
-    CarItem(
+private func track(_ id: String) -> PlayableItem {
+    PlayableItem(
         id: id,
         kind: "track",
         trackID: id,
@@ -12,8 +12,8 @@ private func track(_ id: String) -> CarItem {
     )
 }
 
-private func collection(_ id: String) -> CarItem {
-    CarItem(id: id, kind: "collection", title: id, isBrowsable: true, isPlayable: false)
+private func collection(_ id: String) -> PlayableItem {
+    PlayableItem(id: id, kind: "collection", title: id, isBrowsable: true, isPlayable: false)
 }
 
 final class PlayQueueTests: XCTestCase {
@@ -196,7 +196,7 @@ final class PlayQueueTests: XCTestCase {
         queue.skipForward()
         XCTAssertEqual(queue.autoplayPlanRequest?.ref, "item:d")
 
-        let episode = CarItem(id: "episode:1", kind: "podcast_episode", title: "Episode", isPlayable: true)
+        let episode = PlayableItem(id: "episode:1", kind: "podcast_episode", title: "Episode", isPlayable: true)
         queue.playNext([episode])
         XCTAssertNil(queue.autoplayPlanRequest)
         queue.skipForward()

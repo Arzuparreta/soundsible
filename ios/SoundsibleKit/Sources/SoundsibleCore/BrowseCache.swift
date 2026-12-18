@@ -14,15 +14,15 @@ public struct BrowseCache: Sendable {
     }
 
     /// `nil` is the root, `/api/car/home`.
-    public func save(_ response: CarItemsResponse, for itemID: String?) {
+    public func save(_ response: PlayableItemsResponse, for itemID: String?) {
         guard let data = try? JSONEncoder().encode(response) else { return }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? data.write(to: url(for: itemID), options: .atomic)
     }
 
-    public func load(_ itemID: String?) -> CarItemsResponse? {
+    public func load(_ itemID: String?) -> PlayableItemsResponse? {
         guard let data = try? Data(contentsOf: url(for: itemID)) else { return nil }
-        return try? JSONDecoder().decode(CarItemsResponse.self, from: data)
+        return try? JSONDecoder().decode(PlayableItemsResponse.self, from: data)
     }
 
     public func removeAll() {
