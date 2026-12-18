@@ -40,7 +40,7 @@ public extension DjRouteEntry {
 
 public extension DjRouteItem {
     func playbackItem(collection: SyncCollection? = nil) -> PlayableItem? {
-        DjPlanAdapters.makeCarItem(
+        DjPlanAdapters.makePlayableItem(
             id: id,
             trackId: trackId,
             itemId: itemId,
@@ -61,7 +61,7 @@ public extension DjRouteItem {
 
 public extension DjPlacementItem {
     func playbackItem(collection: SyncCollection? = nil) -> PlayableItem? {
-        DjPlanAdapters.makeCarItem(
+        DjPlanAdapters.makePlayableItem(
             id: id,
             trackId: trackId,
             itemId: itemId,
@@ -82,7 +82,7 @@ public extension DjPlacementItem {
 
 public extension DjRepairItem {
     func playbackItem(collection: SyncCollection? = nil) -> PlayableItem? {
-        DjPlanAdapters.makeCarItem(
+        DjPlanAdapters.makePlayableItem(
             id: id,
             trackId: trackId,
             itemId: itemId,
@@ -103,7 +103,7 @@ public extension DjRepairItem {
 
 public extension ListeningPlanItem {
     func playbackItem(collection: SyncCollection?) -> PlayableItem? {
-        DjPlanAdapters.makeCarItem(
+        DjPlanAdapters.makePlayableItem(
             id: id,
             trackId: trackId,
             itemId: itemId,
@@ -123,7 +123,7 @@ public extension ListeningPlanItem {
 }
 
 private enum DjPlanAdapters {
-    static func makeCarItem(
+    static func makePlayableItem(
         id: String,
         trackId: String?,
         itemId: String?,
