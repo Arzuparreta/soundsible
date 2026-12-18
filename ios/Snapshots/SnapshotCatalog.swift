@@ -18,6 +18,7 @@ enum SnapshotCatalog {
         SnapshotCase(name: "rail-cards") { AnyView(RailCards()) },
         SnapshotCase(name: "entity-hero") { AnyView(HeroPage()) },
         SnapshotCase(name: "notices-tags") { AnyView(NoticesAndTags()) },
+        SnapshotCase(name: "design-gallery") { AnyView(DesignGallery().soundsibleTheme()) },
     ]
 }
 
