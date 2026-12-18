@@ -73,7 +73,7 @@ struct LibraryScreen: View {
         hasAlbumBrowseMetadata ? AlbumBrowsePolicy.Filter(stored: albumsFilter) : .none
     }
 
-    private var items: [CarItem] {
+    private var items: [PlayableItem] {
         guard let id = activeID else {
             return model.collection?.items(for: nil).items ?? []
         }
@@ -84,7 +84,7 @@ struct LibraryScreen: View {
         return model.collection?.items(for: id).items ?? []
     }
 
-    private var displayedItems: [CarItem] {
+    private var displayedItems: [PlayableItem] {
         if isAlbums {
             return model.collection?.libraryAlbums(sort: albumsSort, filter: activeAlbumFilter, locale: locale) ?? items
         }
@@ -98,7 +98,7 @@ struct LibraryScreen: View {
         BrowseCollectionFilter(destination: activeID)
     }
 
-    private var playableItems: [CarItem] {
+    private var playableItems: [PlayableItem] {
         displayedItems.filter(\.isPlayable)
     }
 
@@ -239,7 +239,7 @@ struct LibraryScreen: View {
     }
 
     @ViewBuilder
-    private func rowView(for item: CarItem, at playbackIdx: Int, list: [CarItem]) -> some View {
+    private func rowView(for item: PlayableItem, at playbackIdx: Int, list: [PlayableItem]) -> some View {
         if item.isBrowsable {
             NavigationLink(value: destination(for: item)) {
                 ArtworkMediaRow(
@@ -273,7 +273,7 @@ struct LibraryScreen: View {
         }
     }
 
-    private func destination(for item: CarItem) -> AppDestination {
+    private func destination(for item: PlayableItem) -> AppDestination {
         if item.id.hasPrefix("show:") || activeID == "bookmarks" {
             return .entity(item.id, title: item.title)
         }
@@ -284,7 +284,7 @@ struct LibraryScreen: View {
     }
 
     @ViewBuilder
-    private func songMenu(for item: CarItem) -> some View {
+    private func songMenu(for item: PlayableItem) -> some View {
         if item.isPlayable && activeID != "radio" {
             PlaybackRequestActions(item: item, actions: [.playNext, .addToQueue])
             PlayOnDeviceAction(item: item, selection: $interactions.remotePlaybackSelection)
@@ -501,7 +501,7 @@ struct LibraryScreen: View {
         }
     }
 
-    private func play(_ items: [CarItem], startingAt idx: Int, shuffled: Bool = false) {
+    private func play(_ items: [PlayableItem], startingAt idx: Int, shuffled: Bool = false) {
         Task {
             do {
                 guard items.indices.contains(idx) else { return }
@@ -516,7 +516,7 @@ struct LibraryScreen: View {
         }
     }
 
-    private func browsableTitle(_ item: CarItem) -> String {
+    private func browsableTitle(_ item: PlayableItem) -> String {
         switch item.id {
         case "all-tracks": StationMessages.main("library.songs")
         case "bookmarks": StationMessages.main("savedEntities.title")

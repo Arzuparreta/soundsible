@@ -12,7 +12,7 @@ extension PlayerModel {
         retryListeningRun = nil
     }
 
-    func recordSearchSelection(_ item: CarItem) {
+    func recordSearchSelection(_ item: PlayableItem) {
         guard item.kind != "podcast_episode",
               !item.artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

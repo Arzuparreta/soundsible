@@ -23,11 +23,11 @@ enum SnapshotCatalog {
 }
 
 enum Fixtures {
-    static func tracks() throws -> [CarItem] {
+    static func tracks() throws -> [PlayableItem] {
         guard let url = Bundle(for: SnapshotTests.self).url(forResource: "tracks", withExtension: "json") else {
             throw SnapshotError.missingFixture("tracks.json")
         }
-        return try JSONDecoder().decode([CarItem].self, from: Data(contentsOf: url))
+        return try JSONDecoder().decode([PlayableItem].self, from: Data(contentsOf: url))
     }
 }
 

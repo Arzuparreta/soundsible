@@ -8,14 +8,14 @@ final class PodcastProgressTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
 
-        let streamed = CarItem(
+        let streamed = PlayableItem(
             id: "episode:streamed", kind: "podcast_episode", title: "Episode",
             podcastProgressKeys: PodcastProgressStore.episodeKeys(
                 enclosure: "https://example.com/audio", feed: "https://example.com/feed",
                 subscription: "subscription", guid: "episode"
             )
         )
-        let downloaded = CarItem(
+        let downloaded = PlayableItem(
             id: "downloaded", kind: "podcast_episode", title: "Episode",
             podcastProgressKeys: PodcastProgressStore.episodeKeys(
                 enclosure: nil, feed: nil, subscription: "subscription", guid: "episode"

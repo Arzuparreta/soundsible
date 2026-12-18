@@ -25,8 +25,8 @@ final class ProgramConformanceTests: XCTestCase {
         let vectors = try JSONDecoder().decode(Vectors.self, from: data)
         XCTAssertEqual(vectors.version, 1)
 
-        func items(_ ids: [String]) -> [CarItem] {
-            ids.map { CarItem(id: $0, kind: "track", title: $0, isPlayable: true) }
+        func items(_ ids: [String]) -> [PlayableItem] {
+            ids.map { PlayableItem(id: $0, kind: "track", title: $0, isPlayable: true) }
         }
 
         for vector in vectors.cases {

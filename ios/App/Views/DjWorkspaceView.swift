@@ -218,7 +218,7 @@ private struct DjSourcePickerSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
-    let onSelect: @MainActor ([CarItem], String) async -> Void
+    let onSelect: @MainActor ([PlayableItem], String) async -> Void
     @State private var busy = false
 
     var body: some View {
@@ -282,7 +282,7 @@ private struct DjSourcePickerSheet: View {
         }
     }
 
-    private func pick(tracks: [CarItem], label: String) {
+    private func pick(tracks: [PlayableItem], label: String) {
         guard !busy else { return }
         busy = true
         Task {

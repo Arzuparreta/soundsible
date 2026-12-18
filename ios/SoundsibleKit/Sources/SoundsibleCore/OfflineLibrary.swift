@@ -66,7 +66,7 @@ public struct OfflineLibrary: Equatable, Sendable {
     }
 
     /// Resolve the persisted item/source association without changing copied bytes.
-    public func heldTrackID(for item: CarItem) -> String? {
+    public func heldTrackID(for item: PlayableItem) -> String? {
         if let source = item.trackID, tracks[source] != nil { return source }
         if item.streamURL?.hasPrefix(MediaAccess.prefix + "file:") == true { return nil }
         guard let itemID = item.itemID else { return nil }
@@ -82,9 +82,9 @@ public struct OfflineLibrary: Equatable, Sendable {
     /// pinning a playlist that overlaps another costs only the difference.
     public mutating func pin(
         collectionID: String,
-        items: [CarItem]
-    ) -> [CarItem] {
-        var missing: [CarItem] = []
+        items: [PlayableItem]
+    ) -> [PlayableItem] {
+        var missing: [PlayableItem] = []
         for item in items where item.isPlayable {
             guard let trackID = item.trackID ?? (item.kind == "track" ? item.id : nil) else {
                 continue

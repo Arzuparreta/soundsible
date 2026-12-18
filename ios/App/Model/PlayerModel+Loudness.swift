@@ -10,7 +10,7 @@ extension PlayerModel {
         preloadUpNext()
     }
 
-    func loudnessLinearGain(for item: CarItem) -> Double {
+    func loudnessLinearGain(for item: PlayableItem) -> Double {
         let contextItems = queue.entries.filter { $0.lane == .context }.map(\.item)
         let albums = Set(contextItems.map(\.album).filter { !$0.isEmpty })
         let isAlbumContext = albums.count == 1

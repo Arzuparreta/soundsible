@@ -179,12 +179,12 @@ extension ExpandedShelfView where BottomInset == EmptyView {
 
 struct TrackListSection: View {
     let title: String
-    let items: [CarItem]
+    let items: [PlayableItem]
     var collectionTitle: String? = nil
     var listeningSource: String? = nil
     var limit: Int? = nil
     @Bindable var interactions: PageInteractionController
-    var onBeforePlay: ((CarItem) -> Void)? = nil
+    var onBeforePlay: ((PlayableItem) -> Void)? = nil
 
     @Environment(AppModel.self) private var model
     @Environment(PlayerModel.self) private var player
@@ -227,18 +227,18 @@ struct TrackListSection: View {
 }
 
 struct CollectionPlaybackButtons: View {
-    let items: [CarItem]
+    let items: [PlayableItem]
     let title: String
     var showsShuffle: Bool = true
     var showsDj: Bool = true
     var djButtonTitle: String = StationMessages.main("autoMode.startDj")
-    var playOverride: (@MainActor ([CarItem], Int, Bool) async throws -> Void)? = nil
+    var playOverride: (@MainActor ([PlayableItem], Int, Bool) async throws -> Void)? = nil
     let onError: (String) -> Void
 
     @Environment(AppModel.self) private var model
     @Environment(PlayerModel.self) private var player
 
-    private var playableItems: [CarItem] {
+    private var playableItems: [PlayableItem] {
         items.filter(\.isPlayable)
     }
 
@@ -290,12 +290,12 @@ struct CollectionPlaybackButtons: View {
 }
 
 struct CollectionPlaybackActionBar: View {
-    let items: [CarItem]
+    let items: [PlayableItem]
     let title: String
     var showsShuffle: Bool = true
     var showsDj: Bool = true
     var djButtonTitle: String = StationMessages.main("autoMode.startDj")
-    var playOverride: (@MainActor ([CarItem], Int, Bool) async throws -> Void)? = nil
+    var playOverride: (@MainActor ([PlayableItem], Int, Bool) async throws -> Void)? = nil
     let onError: (String) -> Void
 
     var body: some View {
@@ -314,7 +314,7 @@ struct CollectionPlaybackActionBar: View {
 }
 
 struct DjTrackActions: View {
-    let item: CarItem
+    let item: PlayableItem
     var fromCurrent: Bool = false
     let onError: (String) -> Void
 
@@ -357,7 +357,7 @@ struct DjTrackActions: View {
 }
 
 struct StartRadioAction: View {
-    let item: CarItem
+    let item: PlayableItem
     let onError: (String) -> Void
 
     @Environment(AppModel.self) private var model

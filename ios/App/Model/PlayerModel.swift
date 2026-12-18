@@ -19,7 +19,7 @@ final class PlayerModel {
         var playback: ListeningPlayback
     }
 
-    var current: CarItem?
+    var current: PlayableItem?
     var isPlaying = false
     var positionSec: Double = 0
     var durationSec: Double?
@@ -48,7 +48,7 @@ final class PlayerModel {
     var canUseRemote: Bool { isRemoteEnabled }
     var djActive: Bool { djSession.isActive }
 
-    func isCurrent(_ item: CarItem) -> Bool {
+    func isCurrent(_ item: PlayableItem) -> Bool {
         guard let current else { return false }
         if current.id == item.id { return true }
         if let currentTrackID = current.trackID, let candidate = item.trackID, currentTrackID == candidate {
@@ -90,7 +90,7 @@ final class PlayerModel {
             ?? false
     }
 
-    func editableStationFile(for item: CarItem?, in collection: SyncCollection?) -> CollectionSong? {
+    func editableStationFile(for item: PlayableItem?, in collection: SyncCollection?) -> CollectionSong? {
         guard let item, let collection,
               let ref = item.stationFileRef ?? collection.itemRef(for: item) else { return nil }
         return collection.editableMusicFile(ref: ref, trackID: item.trackID)
@@ -165,7 +165,7 @@ final class PlayerModel {
     @ObservationIgnored var crossfadeOutgoingEnded = false
     @ObservationIgnored var isCrossfading = false
 
-    var radioSeed: CarItem?
+    var radioSeed: PlayableItem?
     @ObservationIgnored var radioRefillTask: Task<Void, Never>?
     @ObservationIgnored var waitingForRadio = false
     var isPlanningRadio: Bool { radioRefillTask != nil }

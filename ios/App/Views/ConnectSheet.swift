@@ -11,7 +11,7 @@ struct PlayOnDeviceSelection: Identifiable {
 
 struct PlayOnDeviceAction: View {
     @Environment(AppModel.self) private var model
-    let item: CarItem
+    let item: PlayableItem
     @Binding var selection: PlayOnDeviceSelection?
 
     var body: some View {

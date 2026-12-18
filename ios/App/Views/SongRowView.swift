@@ -4,7 +4,7 @@ import SoundsibleDesign
 import SwiftUI
 
 struct SongRowView<MenuContent: View>: View {
-    let item: CarItem
+    let item: PlayableItem
     var index: Int? = nil
     var showArtwork: Bool = true
     var isPlaying: Bool = false

@@ -5,7 +5,7 @@ import SoundsibleCore
 extension PlayerModel {
     // MARK: - Session Lifecycle
 
-    func startDj(tracks: [CarItem], label: String) async throws {
+    func startDj(tracks: [PlayableItem], label: String) async throws {
         guard let client, let station = connection else { throw SoundsibleError.notConfigured }
         let playable = tracks.filter(\.isPlayable)
         guard !playable.isEmpty else { return }
@@ -59,14 +59,14 @@ extension PlayerModel {
         let collectionMap = collection
         let openingItem = planResponse.opening?.playbackItem(collection: collectionMap) ?? playable.first
         let routeItems: [DjRouteEntry] = planResponse.items.compactMap { item in
-            guard let car = item.playbackItem(collection: collectionMap) else { return nil }
+            guard let routeItem = item.playbackItem(collection: collectionMap) else { return nil }
             let proposal = DjTransitionProposal(
                 fromKey: item.recommendationIdentity,
                 transition: item.transition
             )
             return DjRouteEntry(
                 queueID: item.requestId ?? UUID().uuidString,
-                item: car,
+                item: routeItem,
                 kind: item.routeKind ?? .generated,
                 ownerQueueID: nil,
                 proposal: proposal,
@@ -161,10 +161,10 @@ extension PlayerModel {
             sourceSetLabel: current.title
         )
         let planned = response.items.compactMap { item -> DjRouteEntry? in
-            guard let car = item.playbackItem(collection: collection) else { return nil }
+            guard let routeItem = item.playbackItem(collection: collection) else { return nil }
             return DjRouteEntry(
                 queueID: item.requestId ?? UUID().uuidString,
-                item: car,
+                item: routeItem,
                 kind: item.routeKind ?? .generated,
                 proposal: DjTransitionProposal(fromKey: current.trackID ?? current.id, transition: item.transition),
                 toAnalysis: item.analysis,
@@ -194,7 +194,7 @@ extension PlayerModel {
         }
     }
 
-    func addDjSource(tracks: [CarItem], label: String) async throws {
+    func addDjSource(tracks: [PlayableItem], label: String) async throws {
         let playable = tracks.filter(\.isPlayable)
         guard !playable.isEmpty else { return }
         if !djSession.isActive {
@@ -215,7 +215,7 @@ extension PlayerModel {
         await replanDjDirection()
     }
 
-    func changeDjSession(tracks: [CarItem], label: String) async throws {
+    func changeDjSession(tracks: [PlayableItem], label: String) async throws {
         let playable = tracks.filter(\.isPlayable)
         guard !playable.isEmpty else { return }
         if !djSession.isActive {
@@ -227,7 +227,7 @@ extension PlayerModel {
         await replanDjDirection()
     }
 
-    func placeInDjRoute(tracks: [CarItem], beforeQueueID: String?) async throws {
+    func placeInDjRoute(tracks: [PlayableItem], beforeQueueID: String?) async throws {
         let playable = tracks.filter(\.isPlayable)
         guard !playable.isEmpty else { return }
         guard djSession.isActive else {
@@ -263,10 +263,10 @@ extension PlayerModel {
                 before: placement.beforeQueueId
             )
             let inserted = placement.items.compactMap { item -> DjRouteEntry? in
-                guard let car = item.playbackItem(collection: collection) else { return nil }
+                guard let routeItem = item.playbackItem(collection: collection) else { return nil }
                 return DjRouteEntry(
                     queueID: item.queueId ?? UUID().uuidString,
-                    item: car,
+                    item: routeItem,
                     kind: DjRouteKind(rawValue: item.routeKind.rawValue),
                     ownerQueueID: item.ownerQueueId,
                     proposal: DjTransitionProposal(fromKey: seedItem.trackID ?? seedItem.id, transition: item.transition),
@@ -354,10 +354,10 @@ extension PlayerModel {
             )
             let collection = collectionProvider?()
             let repairedTail = response.items.compactMap { item -> DjRouteEntry? in
-                guard let car = item.playbackItem(collection: collection) else { return nil }
+                guard let routeItem = item.playbackItem(collection: collection) else { return nil }
                 return DjRouteEntry(
                     queueID: item.queueId ?? UUID().uuidString,
-                    item: car,
+                    item: routeItem,
                     kind: item.routeKind,
                     ownerQueueID: item.ownerQueueId,
                     proposal: DjTransitionProposal(fromKey: anchorItem.trackID ?? anchorItem.id, transition: item.transition),
@@ -516,10 +516,10 @@ extension PlayerModel {
             let locked = Array(djSession.route.prefix(editable))
             let previousFuture = Array(djSession.route.dropFirst(editable))
             let newEntries = response.items.compactMap { item -> DjRouteEntry? in
-                guard let car = item.playbackItem(collection: collection) else { return nil }
+                guard let routeItem = item.playbackItem(collection: collection) else { return nil }
                 return DjRouteEntry(
                     queueID: item.requestId ?? UUID().uuidString,
-                    item: car,
+                    item: routeItem,
                     kind: item.routeKind ?? .generated,
                     proposal: DjTransitionProposal(fromKey: anchor?.trackID ?? anchor?.id ?? "", transition: item.transition),
                     toAnalysis: item.analysis,

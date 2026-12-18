@@ -1,8 +1,8 @@
 import XCTest
 @testable import SoundsibleCore
 
-private func track(_ id: String) -> CarItem {
-    CarItem(id: id, kind: "track", trackID: id, title: id, isPlayable: true)
+private func track(_ id: String) -> PlayableItem {
+    PlayableItem(id: id, kind: "track", trackID: id, title: id, isPlayable: true)
 }
 
 final class OfflineLibraryTests: XCTestCase {

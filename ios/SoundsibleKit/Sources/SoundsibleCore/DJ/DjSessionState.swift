@@ -20,9 +20,9 @@ public struct DjSourceEntry: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let label: String
     public var activation: Int
-    public let tracks: [CarItem]
+    public let tracks: [PlayableItem]
 
-    public init(id: String = UUID().uuidString, label: String, activation: Int, tracks: [CarItem]) {
+    public init(id: String = UUID().uuidString, label: String, activation: Int, tracks: [PlayableItem]) {
         self.id = id
         self.label = label
         self.activation = activation
@@ -32,7 +32,7 @@ public struct DjSourceEntry: Codable, Equatable, Identifiable, Sendable {
 
 public struct DjRouteEntry: Equatable, Identifiable, Sendable {
     public let queueID: String
-    public let item: CarItem
+    public let item: PlayableItem
     public var kind: DjRouteKind
     public var ownerQueueID: String?
     public var proposal: DjTransitionProposal?
@@ -54,7 +54,7 @@ public struct DjRouteEntry: Equatable, Identifiable, Sendable {
 
     public init(
         queueID: String = UUID().uuidString,
-        item: CarItem,
+        item: PlayableItem,
         kind: DjRouteKind,
         ownerQueueID: String? = nil,
         proposal: DjTransitionProposal? = nil,
@@ -80,7 +80,7 @@ public struct DjSessionState: Equatable, Sendable {
     public var phase: DjPhase = .idle
     public var mixing: Bool = true
     public var sources: [DjSourceEntry] = []
-    public var heard: [CarItem] = []
+    public var heard: [PlayableItem] = []
     public var route: [DjRouteEntry] = []
     public var currentQueueID: String?
     public var nextActivation: Int = 1
@@ -123,7 +123,7 @@ public struct DjSessionState: Equatable, Sendable {
         return DjRoutePolicy.editableFrom(rows: route.map(\.policyRow), current: cur, floor: floor)
     }
 
-    public mutating func addSource(label: String, tracks: [CarItem]) -> DjSourceEntry {
+    public mutating func addSource(label: String, tracks: [PlayableItem]) -> DjSourceEntry {
         let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
         let source = DjSourceEntry(
             label: trimmed.isEmpty ? "DJ Set" : trimmed,
@@ -151,7 +151,7 @@ public struct DjSessionState: Equatable, Sendable {
         return false
     }
 
-    public mutating func recordHeard(_ item: CarItem) {
+    public mutating func recordHeard(_ item: PlayableItem) {
         let key = item.trackID ?? item.id
         heard.removeAll { ($0.trackID ?? $0.id) == key }
         heard.append(item)
@@ -223,12 +223,12 @@ public struct DjSessionState: Equatable, Sendable {
                     maxActivation + 1
                 }
                 maxActivation = max(maxActivation, activation)
-                var sourceTracks: [CarItem] = []
+                var sourceTracks: [PlayableItem] = []
                 if case let .array(rawTracks)? = obj["tracks"] {
                     for rawTrack in rawTracks {
                         if case let .object(trackObj) = rawTrack,
-                           let car = CarItem.fromWireTrack(trackObj, collection: collection) {
-                            sourceTracks.append(car)
+                           let track = PlayableItem.fromWireTrack(trackObj, collection: collection) {
+                            sourceTracks.append(track)
                         }
                     }
                 }
@@ -241,10 +241,10 @@ public struct DjSessionState: Equatable, Sendable {
         }
 
         if case let .array(rawHeard)? = workspace["heard"] {
-            var restoredHeard: [CarItem] = []
+            var restoredHeard: [PlayableItem] = []
             for entry in rawHeard {
                 if case let .object(obj) = entry {
-                    if let full = CarItem.fromWireTrack(obj, collection: collection) {
+                    if let full = PlayableItem.fromWireTrack(obj, collection: collection) {
                         restoredHeard.append(full)
                     } else if case let .string(id)? = obj["id"],
                               let synced = collection?.song(sourceID: id),

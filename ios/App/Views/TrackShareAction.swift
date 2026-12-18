@@ -2,7 +2,7 @@ import SoundsibleCore
 import SwiftUI
 
 struct TrackShareAction: View {
-    let item: CarItem
+    let item: PlayableItem
 
     @Environment(AppModel.self) private var model
     @Environment(OfflineStore.self) private var offline

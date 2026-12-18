@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The same request verbs apply to a station Page and a local Sync row.
 struct PlaybackRequestActions: View {
-    let item: CarItem
+    let item: PlayableItem
     let actions: [Action]
     @Environment(PlayerModel.self) private var player
 

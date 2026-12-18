@@ -77,7 +77,7 @@ extension PlayerModel {
         queueDidChange()
     }
 
-    func startRadio(from seed: CarItem) async throws {
+    func startRadio(from seed: PlayableItem) async throws {
         guard let ref = seed.radioRef, let client else { return }
         stopDjSilentlyIfActive()
         let intent = UUID()
@@ -275,7 +275,7 @@ extension PlayerModel {
     // MARK: - Starting Playback & Queue Operations
 
     func play(
-        items: [CarItem],
+        items: [PlayableItem],
         startingAt index: Int,
         title: String? = nil,
         from positionSec: Double? = nil,
@@ -304,7 +304,7 @@ extension PlayerModel {
     }
 
     func playCollection(
-        _ items: [CarItem],
+        _ items: [PlayableItem],
         startingAt index: Int,
         title: String? = nil,
         from positionSec: Double? = nil,
@@ -333,7 +333,7 @@ extension PlayerModel {
         )
     }
 
-    func resolvePlayableItem(_ item: CarItem) async -> CarItem {
+    func resolvePlayableItem(_ item: PlayableItem) async -> PlayableItem {
         guard mediaPath(for: item) == nil,
               !offline.isAvailableOffline(item),
               let client else {
@@ -354,7 +354,7 @@ extension PlayerModel {
         return item
     }
 
-    func resolvePlayableItems(_ items: [CarItem]) async -> [CarItem] {
+    func resolvePlayableItems(_ items: [PlayableItem]) async -> [PlayableItem] {
         guard items.contains(where: { mediaPath(for: $0) == nil && !offline.isAvailableOffline($0) }) else {
             return items
         }
@@ -509,7 +509,7 @@ extension PlayerModel {
         queueDidChange()
     }
 
-    func request(_ item: CarItem, playNext: Bool) {
+    func request(_ item: PlayableItem, playNext: Bool) {
         guard item.isPlayable else { return }
         if djSession.isActive {
             let nextIdx = djSession.currentIndex + 1
@@ -722,7 +722,7 @@ extension PlayerModel {
         }
     }
 
-    func asset(for item: CarItem) -> AVAsset? {
+    func asset(for item: PlayableItem) -> AVAsset? {
         if let trackID = offline.heldTrackID(for: item), let local = offline.localURL(for: trackID) {
             Log.playback.info("\(item.id, privacy: .public) plays from its download")
             return AVURLAsset(url: local)
@@ -731,7 +731,7 @@ extension PlayerModel {
         return AVURLAsset(url: url)
     }
 
-    func mediaPath(for item: CarItem) -> MediaPath? {
+    func mediaPath(for item: PlayableItem) -> MediaPath? {
         item.streamURL.flatMap { $0.hasPrefix(MediaAccess.prefix) ? $0 : nil }
             ?? item.radioRef.map { MediaAccess.prefix + $0 }
     }
@@ -748,7 +748,7 @@ extension PlayerModel {
         )
     }
 
-    func publishNowPlaying(for item: CarItem) {
+    func publishNowPlaying(for item: PlayableItem) {
         guard let artworkService else { return }
         let artworkURL = item.artworkURL.flatMap { artworkService.url(for: $0, tier: .hero) }
             ?? item.artworkURL.flatMap { connection?.resolve($0) }

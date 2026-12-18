@@ -155,12 +155,12 @@ final class OfflineStore {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
-    func heldTrackID(for item: CarItem) -> String? {
+    func heldTrackID(for item: PlayableItem) -> String? {
         guard let source = library.heldTrackID(for: item), localURL(for: source) != nil else { return nil }
         return source
     }
 
-    func isAvailableOffline(_ item: CarItem) -> Bool { heldTrackID(for: item) != nil }
+    func isAvailableOffline(_ item: PlayableItem) -> Bool { heldTrackID(for: item) != nil }
 
     func isAvailableOffline(_ trackID: String) -> Bool {
         localURL(for: trackID) != nil
@@ -242,7 +242,7 @@ final class OfflineStore {
         completion?()
     }
 
-    func pin(collectionID: String, items: [CarItem], connection: ServerConnection) {
+    func pin(collectionID: String, items: [PlayableItem], connection: ServerConnection) {
         guard owner == CredentialHash.owner(for: connection) else { return }
         for track in library.tracks.values where localURL(for: track.trackID) == nil {
             library.forget(track.trackID)

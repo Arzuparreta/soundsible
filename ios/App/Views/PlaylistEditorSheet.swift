@@ -6,7 +6,7 @@ import SwiftUI
 struct PlaylistTracksEditorSheet: View {
     struct Entry: Identifiable {
         let id: Int
-        let item: CarItem?
+        let item: PlayableItem?
         let itemID: String
     }
 

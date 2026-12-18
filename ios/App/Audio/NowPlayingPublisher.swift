@@ -26,7 +26,7 @@ final class NowPlayingPublisher {
 
     /// Publish a track. Call on every track change.
     func publish(
-        item: CarItem,
+        item: PlayableItem,
         durationSec: Double?,
         positionSec: Double,
         rate: Double,
@@ -91,7 +91,7 @@ final class NowPlayingPublisher {
         MPMediaItemArtwork(boundsSize: image.size) { _ in image }
     }
 
-    private func loadArtwork(for item: CarItem, url: URL?, service: ArtworkService) {
+    private func loadArtwork(for item: PlayableItem, url: URL?, service: ArtworkService) {
         artworkTask?.cancel()
         artworkItemID = item.id
         guard let url else {

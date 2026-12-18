@@ -247,7 +247,7 @@ extension PlayerModel {
             repeatMode = mode
 
         case let .playTracks(rawTracks, index, context):
-            let items = rawTracks.compactMap { CarItem.fromWireTrack($0, collection: collection) }
+            let items = rawTracks.compactMap { PlayableItem.fromWireTrack($0, collection: collection) }
             guard !items.isEmpty else { return .rejected(reason: "invalid") }
             let clamped = min(max(0, index), items.count - 1)
             let title: String? = {
@@ -261,7 +261,7 @@ extension PlayerModel {
             }
 
         case let .queueAdd(rawTrack, position):
-            guard let rawItem = CarItem.fromWireTrack(rawTrack, collection: collection) else {
+            guard let rawItem = PlayableItem.fromWireTrack(rawTrack, collection: collection) else {
                 return .rejected(reason: "invalid")
             }
             let item = await resolvePlayableItem(rawItem)
@@ -296,7 +296,7 @@ extension PlayerModel {
             playUpcoming(target.id)
 
         case let .radioStart(rawTrack):
-            guard let item = CarItem.fromWireTrack(rawTrack, collection: collection) else {
+            guard let item = PlayableItem.fromWireTrack(rawTrack, collection: collection) else {
                 return .rejected(reason: "invalid")
             }
             do {
@@ -309,7 +309,7 @@ extension PlayerModel {
             stopRadio()
 
         case let .djStart(rawTracks, label):
-            let items = rawTracks.compactMap { CarItem.fromWireTrack($0, collection: collection) }
+            let items = rawTracks.compactMap { PlayableItem.fromWireTrack($0, collection: collection) }
             guard !items.isEmpty else { return .rejected(reason: "invalid") }
             do {
                 try await startDj(tracks: items, label: label)
@@ -329,7 +329,7 @@ extension PlayerModel {
             stopDj()
 
         case let .djPlace(rawTracks, beforeQueueID):
-            let items = rawTracks.compactMap { CarItem.fromWireTrack($0, collection: collection) }
+            let items = rawTracks.compactMap { PlayableItem.fromWireTrack($0, collection: collection) }
             guard !items.isEmpty else { return .rejected(reason: "invalid") }
             do {
                 try await placeInDjRoute(tracks: items, beforeQueueID: beforeQueueID)
@@ -344,7 +344,7 @@ extension PlayerModel {
             guard await avoidDjEntry(queueID: queueID) else { return .rejected(reason: "invalid_state") }
 
         case let .djAddSource(rawTracks, label):
-            let items = rawTracks.compactMap { CarItem.fromWireTrack($0, collection: collection) }
+            let items = rawTracks.compactMap { PlayableItem.fromWireTrack($0, collection: collection) }
             guard !items.isEmpty else { return .rejected(reason: "invalid") }
             do {
                 try await addDjSource(tracks: items, label: label)
@@ -360,7 +360,7 @@ extension PlayerModel {
             }
 
         case let .djChangeSession(rawTracks, label):
-            let items = rawTracks.compactMap { CarItem.fromWireTrack($0, collection: collection) }
+            let items = rawTracks.compactMap { PlayableItem.fromWireTrack($0, collection: collection) }
             guard !items.isEmpty else { return .rejected(reason: "invalid") }
             do {
                 try await changeDjSession(tracks: items, label: label)
@@ -394,7 +394,7 @@ extension PlayerModel {
             clearRadio()
             resetAutoplay()
             if imported.mode == "radio", let seed = imported.radioSeed,
-               let seedItem = CarItem.fromWireTrack(seed, collection: collection) {
+               let seedItem = PlayableItem.fromWireTrack(seed, collection: collection) {
                 radioSeed = await resolvePlayableItem(seedItem)
             }
             let resolvedEntries = await resolvePlayableItems(imported.queue.entries.map(\.item))

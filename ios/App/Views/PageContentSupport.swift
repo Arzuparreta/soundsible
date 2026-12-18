@@ -73,7 +73,7 @@ struct PageRenderer: View {
     var onFeedback: ((CommandVerb, Ref) -> Void)? = nil
     var feedbackBusy: Bool = false
     var onAfterCommand: (() async -> Void)? = nil
-    var onBeforePlayCard: ((CarItem) -> Void)? = nil
+    var onBeforePlayCard: ((PlayableItem) -> Void)? = nil
 
     @Environment(AppModel.self) private var model
     @Environment(PlayerModel.self) private var player
@@ -305,7 +305,7 @@ struct PageRenderer: View {
         .disabled(interactions.pendingCommands.contains(ref))
     }
 
-    private func playCard(item: CarItem, section: PageSection, index: Int) {
+    private func playCard(item: PlayableItem, section: PageSection, index: Int) {
         onBeforePlayCard?(item)
         let source = listeningSource ?? (page.kind == .discover ? "discover" : nil)
         Task {
