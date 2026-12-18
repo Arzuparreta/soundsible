@@ -44,6 +44,17 @@ def _environ(host="192.168.1.10:5005", remote="192.168.1.20", **extra):
     # A forwarded host is only believed from a peer on this machine, LAN or tailnet.
     ("https://evil.example",
      _environ(host="81.2.69.160:5005", remote="81.2.69.161", HTTP_X_FORWARDED_HOST="evil.example"), False),
+    # The iOS app's socket client sends the socket URL itself as `Origin`.
+    ("wss://station.tail1234.ts.net",
+     _environ(host="127.0.0.1:5005", remote="127.0.0.1",
+              HTTP_X_FORWARDED_HOST="station.tail1234.ts.net", HTTP_X_FORWARDED_PROTO="https"), True),
+    ("ws://192.168.1.10:5005", _environ(), True),
+    # Its scheme still has to match the one the request arrived on.
+    ("ws://station.tail1234.ts.net",
+     _environ(host="127.0.0.1:5005", remote="127.0.0.1",
+              HTTP_X_FORWARDED_HOST="station.tail1234.ts.net", HTTP_X_FORWARDED_PROTO="https"), False),
+    ("wss://192.168.1.10:5005", _environ(), False),
+    ("wss://evil.example", _environ(), False),
     # The configured list, for pages on another LAN address.
     ("http://192.168.1.30:8080", _environ(), True),
     # Anything else.
@@ -81,6 +92,8 @@ def test_loopback_engine_allows_only_localhost_pages(monkeypatch, isolated_runti
 @pytest.mark.parametrize("headers, status", [
     ({"Origin": "https://evil.example"}, 400),
     ({"Origin": "http://localhost"}, 200),
+    # The iOS app's Starscream socket names its own `ws(s)://` URL.
+    ({"Origin": "ws://localhost"}, 200),
     # Native clients (OkHttp) send no Origin.
     ({}, 200),
 ])

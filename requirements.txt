@@ -35,7 +35,7 @@ pillow>=13.0.0             # Image processing (covers, branding)
 watchdog>=3.0.0            # Folder monitoring
 
 # Downloader (shared/downloader)
-yt-dlp==2026.12.6          # YouTube Downloader; startup auto-update is optional
+yt-dlp==2026.12.12         # YouTube Downloader; startup auto-update is optional
 curl-cffi==0.17.0          # Current browser impersonation for yt-dlp
 python-dotenv>=1.0.0       # Environment variables
 gevent>=24.2.0            # Async networking for SocketIO (concurrent requests)

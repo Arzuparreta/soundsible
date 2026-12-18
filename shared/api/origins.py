@@ -106,6 +106,12 @@ def _matches(origin: str, patterns: Sequence[OriginPattern]) -> bool:
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 
+#: Native WebSocket clients (Starscream, under socket.io-client-swift in the
+#: iOS app) put the socket URL's own scheme in `Origin`. A browser always sends
+#: the page's `http(s)` origin and no page has a `ws(s)` origin, so reading one
+#: as its HTTP counterpart lets no page in that a check would otherwise refuse.
+_SOCKET_SCHEMES = {"ws": "http", "wss": "https"}
+
 
 def _first(value: object) -> str:
     return str(value or "").split(",", 1)[0].strip().lower()
@@ -133,13 +139,16 @@ def _is_same_origin(origin: str, environ: Mapping[str, object]) -> bool:
     with `X-Forwarded-Host` and `X-Forwarded-Proto`; the same headers from any
     other peer are not believed. A TLS-terminating proxy that sends no
     `X-Forwarded-Proto` makes the player's `https://` page look like another
-    origin: such a proxy needs that header or its address configured.
+    origin: such a proxy needs that header or its address configured. A native
+    client's `wss://` (or `ws://`) origin counts as the `https://` (or
+    `http://`) one on the same host and port.
     """
     try:
         parts = urlsplit(origin)
     except ValueError:
         return False
-    wanted = _endpoint(parts.scheme, parts.netloc)
+    origin_scheme = parts.scheme.lower()
+    wanted = _endpoint(_SOCKET_SCHEMES.get(origin_scheme, origin_scheme), parts.netloc)
     if wanted is None:
         return False
     trusted = is_trusted_network(environ.get("REMOTE_ADDR"))
