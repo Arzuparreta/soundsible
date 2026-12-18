@@ -1,0 +1,66 @@
+name: iOS snapshots
+
+# Renders app views with fixture data on an iPhone simulator, in dark and
+# light, and uploads the PNGs so they can be compared with web screenshots.
+# Nothing is compared here: there are no reference images, and the job fails
+# only when a view cannot be rendered.
+on:
+  push:
+    branches: [feat/ios-rework]
+    paths: ["ios/**", ".github/workflows/ios-snapshots.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios-snapshots.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-snapshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snapshots:
+    name: snapshots
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Show the toolchain
+        run: xcodebuild -version
+
+      - name: Install build tools
+        run: brew install xcodegen xcbeautify
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: xcodegen generate --spec project.yml
+
+      - name: Render the snapshots
+        working-directory: ios
+        env:
+          TEST_RUNNER_SNAPSHOT_DIR: ${{ runner.temp }}/ios-snapshots
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ios-snapshots"
+          # The first available iPhone, so a runner image change cannot break
+          # the job by retiring a named device.
+          device="$(xcrun simctl list devices available | grep -E '^\s+iPhone' | head -1 | sed -E 's/^\s+(.*) \([0-9A-F-]{36}\).*/\1/')"
+          test -n "$device" || { echo "::error::No iPhone simulator is available"; exit 1; }
+          echo "Simulator: $device"
+          xcodebuild test \
+            -project Soundsible.xcodeproj \
+            -scheme SoundsibleSnapshots \
+            -destination "platform=iOS Simulator,name=$device" \
+            -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify --renderer github-actions
+          ls -l "$RUNNER_TEMP/ios-snapshots"
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ios-snapshots
+          path: ${{ runner.temp }}/ios-snapshots
+          if-no-files-found: error
+          retention-days: 14
