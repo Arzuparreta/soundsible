@@ -57,10 +57,11 @@ The rework is done when all of these hold:
 
 | # | Finding | Evidence |
 | --- | --- | --- |
-| F1 | **DJ fails with "invalid work owner".** The client sends `X-Soundsible-Work: 1`. The engine parses the header as JSON and reads `value["client"]` and `value["epoch"]`; an integer raises `TypeError`, answered as `400 {"error": "invalid work owner"}` on `dj-plan`, `dj-place`, `dj-repair` and `dj-transition`. | `SoundsibleClient+Dj.swift` (`djWorkHeaders`), `shared/work_scope.py` |
+| F1 | **DJ fails with "invalid work owner".** The client sends `X-Soundsible-Work: 1`. The engine parses the header as JSON and reads `value["client"]` and `value["epoch"]`; an integer raises `TypeError`, answered as `400 {"error": "invalid work owner"}` on `dj-plan`, `dj-place`, `dj-repair` and `dj-transition`. Reproduced on the local engine on 2026-12-18: the same request with `{"client","epoch"}` passes the owner check. | `SoundsibleClient+Dj.swift` (`djWorkHeaders`), `shared/work_scope.py` |
 | F2 | DJ work is not owned the way the engine expects. `dj-work` sync is sent without the header, so it lands on a `legacy-…` owner different from the planning calls; there is no `X-Soundsible-Work-Request` id per plan/place/repair, so a superseded request is never cancelled; no `X-Soundsible-Dj-Rates` (the web sends `fixed` on Apple mobile). | web `lib/http.ts`, `lib/sessionWork.ts` |
 | F3 | DJ ignores `warming`/`retry_after`. A plan that answers `warming: true` with no items is treated as an exhausted route. | `PlayerModel+Dj.swift`; web `stores/dj.ts` phases |
 | F4 | DJ is a separate re-implementation: `SoundsibleCore/DJ/*` (1.4 k lines) plus `PlayerModel+Dj.swift` (577 lines) mirror the web's `stores/dj.ts` (1.7 k lines) by hand, with no shared vectors beyond the queue ones. Behaviour drift is unmeasured. | `ios/SoundsibleKit/Sources/SoundsibleCore/DJ/` |
+| F28 | **Signed-in accounts lose the session.** A token from `POST /api/v1/session/login` (onboarding's sign-in mode) is not a paired-device token, so `GET /api/pairing/verify` answers `403 Paired device token required`. `AppModel.refreshSession()` verifies before it stores the handshake, so the error lands in `stationFailure` and capabilities stay empty. Reproduced on the local engine on 2026-12-18; the app-side consequence is read from the code and has to be confirmed on the phone. | `SoundsibleClient.verifyPairing()`, `shared/api/routes/pairing.py` (`require_pairing_scope`) |
 | F5 | Nothing checks the app's requests against a live engine. Unit tests stub the transport, so a header or body the engine rejects (F1) passes CI. | `SoundsibleClientTests.swift` |
 
 The remaining client paths all exist in `shared/contracts/routes.json`; F1 is a
@@ -200,6 +201,80 @@ screens are checked against web screenshots before they are marked done.
 R0–R2 come first because every later step is judged by them. R3–R5 precede
 the screens because the screens are built from them.
 
+## Operating model
+
+The owner launches one lead agent per working session and keeps the iPhone
+connected over USB while it runs. The owner reviews once, at the end; nobody
+waits for approval between items. The lead decides, delegates and integrates;
+workers implement. The aim is the best result for the fewest tokens: no agent
+reads what another has already distilled.
+
+### Roles
+
+| Role | Does | Does not |
+| --- | --- | --- |
+| Lead | Reads this handoff, plans the wave, writes worker briefs, merges worker branches into `feat/ios-rework`, runs CI, compares snapshots with the web, drives the iPhone, updates this file. | Implement slices; read whole source files a worker already owns. |
+| Worker | Implements one slice in its own worktree on `ios-rework/<slice>`, runs the slice's checks, commits, pushes its branch, reports. | Edit this handoff, touch files outside its ownership, start subagents. |
+
+### Waves
+
+Workers in one wave own disjoint paths, so they run in parallel without
+conflicts. A wave starts when the previous one is merged and green.
+
+| Wave | Workers (slice → owned paths) | Model |
+| --- | --- | --- |
+| 1 | **Snapshots** R0a → `.github/workflows/ios-snapshots.yml`, `ios/project.yml` (test target only), `ios/Snapshots/` · **Contract** R0b+R1+R2 → `SoundsibleKit/Sources/SoundsibleCore/` (client, DJ), `SoundsibleKit/Tests/`, minimal call-site changes in `App/Model/PlayerModel+Dj.swift` · **Design foundation** R3+R4+R5 → `SoundsibleKit/Sources/SoundsibleDesign/`, `SoundsibleKit/Tests/SoundsibleDesignTests/`, `scripts/ios_icons.*`, `App/Resources/` (fonts, icons, accent) | Opus for Contract and Design, Sonnet for Snapshots |
+| 2 | **Architecture** R6 → all of `ios/App/` (moves into `Services/`, `Features/`, `App/`; splits `AppModel` and `PlayerModel`; typed routes; `PlayableItem`). One worker: it reshapes every file, so it cannot share the tree. Behaviour and visuals unchanged. | Opus |
+| 3 | **Shell** R7 → `App/App/`, `Features/Pairing/` · **Player** R8+R9 → `Features/Player/`, `Features/Queue/`, `Features/Lyrics/`, `Features/DJ/`, `SoundsibleDesign/Player/` · **Browse** R10a → `Features/Home/`, `Features/Search/`, `Features/Podcasts/` · **Collection** R10b → `Features/Library/`, `Features/Collection/`, `Features/Entity/` · **Settings** R10c → `Features/Settings/`, `Features/Devices/` | Opus for Player, Sonnet for the rest |
+| 4 | Lead: R11 efficiency fixes found in waves 2–3, R12 iPhone walkthrough, docs, PR | — |
+
+A worker that needs a primitive another worker owns writes it locally in its
+own feature folder, reports it, and the lead moves it into
+`SoundsibleDesign` when merging.
+
+### Briefs and reports
+
+A brief is self-contained and short: the slice's goal, the findings it
+closes (by F-number), owned paths, the web files to mirror, the checks to
+run, and "do not read" pointers (this handoff's other sections, unrelated
+features). It cites file paths, never pastes their contents.
+
+A report is at most ~200 words: branch and head SHA, what changed by area,
+checks run with results, anything left open, and any primitive it added
+outside its ownership. The lead reads reports, `git diff --stat`, and only
+the hunks it needs to judge.
+
+### Checks
+
+| Check | Who | When |
+| --- | --- | --- |
+| `SoundsibleKit` tests: `docker run --rm -v "$REPO:/work:ro" -v "$SCRATCH/swiftbuild:/build" -w /work/ios/SoundsibleKit swift:6.3 swift test --parallel --scratch-path /build` | Every worker touching `SoundsibleKit` | Before each commit |
+| Live contract smoke against the engine on `127.0.0.1:5005`, with the dedicated device token in `~/.config/soundsible-dev/ios-smoke.json` (`base_url`, `token`; mode 600, outside the repo; device "ios-rework smoke", revocable from the account's devices). It is a sign-in token, not a paired-device one (see F28). | Contract worker, then the lead after each wave | R1/R2 and wave ends |
+| App build: `gh workflow run ios-build.yml --ref <branch>` (the workflow only runs on PRs by itself; macOS minutes are free on this public repository) | Every worker touching `ios/App` or `SoundsibleDesign` | Before reporting |
+| Simulator snapshots (R0a), dark and light, compared with the web at the same viewport | Lead | Each wave end |
+| iPhone: `scripts/ios_device.sh install run:<id>`, screenshots at 1/3 size | Lead | Waves 3 and 4 |
+
+Web reference images come from the dev server with fixtures
+(`SOUNDSIBLE_DEV_ENGINE=http://127.0.0.1:9 npm run dev`, Playwright at the
+iPhone viewport); both sides use the contract examples in
+`shared/contracts/api/examples/` where they can.
+
+### Device preparation
+
+Installs go through `plumesign` with the free Apple ID saved in
+`~/.config/PlumeImpactor/`; every `install` signs again, so an expired
+SideStore certificate does not block the loop. `usbmuxd` starts when the
+phone is plugged in (its unit is static). If `plumesign` asks to sign in
+again, only the owner can answer the two-factor prompt: ask once, through the
+secret card.
+
+### Starting a session
+
+The lead's first actions: `git fetch origin`, check out `feat/ios-rework`,
+read this file's status table, decisions and operating model (not the
+findings in full), run `scripts/ios_device.sh doctor`, then start the next
+open wave.
+
 ## Open decisions
 
 | # | Question | Recommendation |
@@ -218,9 +293,12 @@ the screens because the screens are built from them.
 | Date | Decision |
 | --- | --- |
 | 2026-12-18 | Rework on `feat/ios-rework` from `main` at `369174d1`; pushed continuously; one PR at the end. |
+| 2026-12-18 | Operating model: one lead agent delegates to parallel workers in worktrees by wave; the owner keeps the iPhone connected during sessions and reviews everything at the end. |
+| 2026-12-18 | Until the owner's final review, Q1–Q8 proceed on their recommendations. |
 
 ## Iteration log
 
 | Date | Change |
 | --- | --- |
 | 2026-12-18 | Study of `369174d1`: findings F1–F27, target layering, surface list and plan R0–R12. Baseline Kit tests pass in Docker. |
+| 2026-12-18 | Operating model, waves, briefs, checks and session start recorded. Dedicated smoke token minted; F1 reproduced on the local engine; F28 found. |
