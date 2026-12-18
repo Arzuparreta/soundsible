@@ -184,12 +184,12 @@ screens are checked against web screenshots before they are marked done.
 
 | # | Item | Status |
 | --- | --- | --- |
-| R0 | Verification loop: Kit tests in Docker; live contract smoke (`SoundsibleKit` test target gated by `SOUNDSIBLE_SMOKE_URL`/token, run against a local engine); iOS Simulator snapshot job on `macos-26` that renders each feature view with fixture data in dark and light and uploads PNGs; iPhone walkthrough script | open |
-| R1 | DJ contract: `DjWorkClient` with `{"client","epoch"}` owner, per-request ids and cancellation, rates header, `dj-work` under the same owner, warming retries; smoke-tested end to end | open |
-| R2 | Contract sweep: every `SoundsibleClient` call exercised by the smoke run; fix what the engine rejects | open |
-| R3 | Theme foundation: `Theme` environment, canvas, token accent (drop gold `AccentColor`), Plus Jakarta Sans with token sizes mapped to Dynamic Type, motion tokens, nav/tab bar appearance from tokens | open |
-| R4 | Icon set generated from `ui_web/src/design/icons.tsx` into template vector assets (`scripts/ios_icons.*`, checked in CI like strings and tokens) | open |
-| R5 | Primitive catalog: one `MediaRow`, `MediaCard`, `Rail`, `SectionView`, `EntityHero`, `ActionBar`, `Chip`, `HoldingButton`, `Notice`, `EmptyState`, skeletons in loaded geometry, `SearchField`, settings rows; debug gallery screen used by the snapshot job | open |
+| R0 | Verification loop: Kit tests in Docker; live contract smoke (`SoundsibleKit` test target gated by `SOUNDSIBLE_SMOKE_URL`/token, run against a local engine); iOS Simulator snapshot job on `macos-26` that renders each feature view with fixture data in dark and light and uploads PNGs; iPhone walkthrough script | done (wave 1) except the walkthrough script, which lands with R12: `SoundsibleSmokeTests` (5 tests, skipped calls listed in `SkippedCalls.swift`), `ios-snapshots.yml` + `ios/Snapshots/SnapshotCatalog.swift` |
+| R1 | DJ contract: `DjWorkClient` with `{"client","epoch"}` owner, per-request ids and cancellation, rates header, `dj-work` under the same owner, warming retries; smoke-tested end to end | done (wave 1): `DjWorkClient`; plan → work → place → repair → transition pass against the local engine; a failed plan ends degraded and retryable |
+| R2 | Contract sweep: every `SoundsibleClient` call exercised by the smoke run; fix what the engine rejects | done (wave 1): 38 reads and the safe writes pass; F28 handled in `refreshSession` (verify 403 = not a paired device) |
+| R3 | Theme foundation: `Theme` environment, canvas, token accent (drop gold `AccentColor`), Plus Jakarta Sans with token sizes mapped to Dynamic Type, motion tokens, nav/tab bar appearance from tokens | done (wave 1): `Theme`, `.soundsibleTheme()`, `ThemeChrome.apply`, Jakarta TTFs, neutral `AccentColor`; the app adopts them in waves 2–3 |
+| R4 | Icon set generated from `ui_web/src/design/icons.tsx` into template vector assets (`scripts/ios_icons.*`, checked in CI like strings and tokens) | done (wave 1): 55 imagesets, `SoundsibleIcon`, `ios_icons.mjs --check` in `ios-build.yml` |
+| R5 | Primitive catalog: one `MediaRow`, `MediaCard`, `Rail`, `SectionView`, `EntityHero`, `ActionBar`, `Chip`, `HoldingButton`, `Notice`, `EmptyState`, skeletons in loaded geometry, `SearchField`, settings rows; debug gallery screen used by the snapshot job | done (wave 1): `DesignGallery` in the snapshot catalog; spacing/radius tokens only partly adopted |
 | R6 | App architecture: composition root, `AccountScope`, feature folders with screen models, `PlaybackController` split, typed routes, `PlayableItem` rename | open |
 | R7 | Navigation: configurable tab bar with web defaults, Library hub, Discover into Search, DJ out of the tab bar | open |
 | R8 | Player: mini-player capsule, single Now Playing surface with backdrop, stage, Normal/DJ switch, in-surface Lyrics and Queue panels, devices | open |
@@ -319,3 +319,4 @@ open wave.
 | 2026-12-18 | Study of `369174d1`: findings F1–F27, target layering, surface list and plan R0–R12. Baseline Kit tests pass in Docker. |
 | 2026-12-18 | Operating model, waves, briefs, checks and session start recorded. Dedicated smoke token minted; F1 reproduced on the local engine and on the iPhone; F28 found. Device loop verified end to end. |
 | 2026-12-18 | Orchestration principles recorded after a first lead session that was reverted with nothing merged; every R-item is still open. |
+| 2026-12-18 | Wave 1 merged (`ios-rework/contract`, `design`, `snapshots`): R0 (minus walkthrough script), R1–R5 done. Kit tests, live smoke (5/5), `ios-build.yml` 50354549078 and `ios-snapshots.yml` 50354551596 green on `3e472dfc`. The snapshot job's first run once hung on runner loss and passed on rerun. |
