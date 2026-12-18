@@ -12,7 +12,8 @@ struct RowOverflowMenu<Content: View>: View {
         Menu {
             content()
         } label: {
-            Image(systemName: "ellipsis")
+            IconView(.more, size: design.density.iconMd)
+                .foregroundStyle(design.palette.inkTertiary.swiftUIColor)
                 .frame(width: design.density.controlH, height: design.density.controlH)
                 .contentShape(Rectangle())
         }
