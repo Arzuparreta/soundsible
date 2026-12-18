@@ -1,3 +1,4 @@
+import SoundsibleDesign
 import SwiftUI
 
 /// A glyph from the web's settings icon set (`settingsIcon` in
@@ -17,7 +18,8 @@ struct SVGGlyph: View {
     var size: CGFloat
 
     var body: some View {
-        Canvas { context, canvasSize in
+        let parts = parts
+        return Canvas { context, canvasSize in
             let scale = canvasSize.width / 24
             let line = StrokeStyle(lineWidth: 2 * scale, lineCap: .round, lineJoin: .round)
             let transform = CGAffineTransform(scaleX: scale, y: scale)
@@ -49,7 +51,7 @@ struct SVGGlyph: View {
 }
 
 /// SVG path data (`M L H V C A Z`, absolute and relative) as a SwiftUI `Path`.
-enum SVGPathData {
+nonisolated enum SVGPathData {
     static func path(_ data: String) -> Path {
         var scanner = Scanner(data)
         var path = Path()
@@ -144,7 +146,7 @@ enum SVGPathData {
         }
     }
 
-    private struct Scanner {
+    private nonisolated struct Scanner {
         private let characters: [Character]
         private var index = 0
 
