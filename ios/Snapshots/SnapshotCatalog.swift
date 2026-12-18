@@ -3,8 +3,9 @@ import SoundsibleDesign
 import SwiftUI
 @testable import Soundsible
 
-/// Every view that is rendered in CI, in dark and light. To add a case, append
-/// one `SnapshotCase` to `all`; fixtures live in `Snapshots/Fixtures/`.
+/// Every view that is rendered in CI, in dark and light. Primitive cases are
+/// in `primitives`; each feature slice appends to its own list in
+/// `Snapshots/Cases/`. Fixtures live in `Snapshots/Fixtures/`.
 struct SnapshotCase {
     let name: String
     let view: @MainActor () -> AnyView
@@ -12,7 +13,12 @@ struct SnapshotCase {
 
 enum SnapshotCatalog {
     @MainActor
-    static let all: [SnapshotCase] = [
+    static var all: [SnapshotCase] {
+        primitives + shell + player + browse + collection + settings
+    }
+
+    @MainActor
+    static let primitives: [SnapshotCase] = [
         SnapshotCase(name: "song-rows") { AnyView(SongRows()) },
         SnapshotCase(name: "media-rows") { AnyView(MediaRows()) },
         SnapshotCase(name: "rail-cards") { AnyView(RailCards()) },
