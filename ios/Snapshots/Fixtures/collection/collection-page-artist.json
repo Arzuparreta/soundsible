@@ -1,0 +1,182 @@
+{
+  "kind": "artist",
+  "ref": "artist:miles-davis",
+  "title": "Miles Davis",
+  "header": {
+    "title": "Miles Davis",
+    "subtitle": null,
+    "description": null,
+    "artwork": null,
+    "date": null,
+    "actions": [
+      "save"
+    ]
+  },
+  "sections": [
+    {
+      "id": "top_tracks",
+      "title": {
+        "catalogue": "main",
+        "key": "artist.topTracks",
+        "params": {}
+      },
+      "layout": "rows",
+      "note": null,
+      "total": null,
+      "cards": [
+        {
+          "ref": "item:md0",
+          "title": "So What",
+          "subtitle": "Miles Davis",
+          "artwork": null,
+          "date": null,
+          "index": 1,
+          "badges": [
+            "in_library"
+          ],
+          "playable": {
+            "ref": "item:md0",
+            "media": "/api/v1/media/item:md0",
+            "duration": 562
+          },
+          "actions": [
+            "play",
+            "play_next",
+            "add_to_queue",
+            "share"
+          ]
+        },
+        {
+          "ref": "item:md1",
+          "title": "Freddie Freeloader",
+          "subtitle": "Miles Davis",
+          "artwork": null,
+          "date": null,
+          "index": 2,
+          "badges": [],
+          "playable": {
+            "ref": "item:md1",
+            "media": "/api/v1/media/item:md1",
+            "duration": 587
+          },
+          "actions": [
+            "play",
+            "play_next",
+            "add_to_queue",
+            "share"
+          ]
+        },
+        {
+          "ref": "item:md2",
+          "title": "Blue in Green",
+          "subtitle": "Miles Davis",
+          "artwork": null,
+          "date": null,
+          "index": 3,
+          "badges": [
+            "in_library"
+          ],
+          "playable": {
+            "ref": "item:md2",
+            "media": "/api/v1/media/item:md2",
+            "duration": 337
+          },
+          "actions": [
+            "play",
+            "play_next",
+            "add_to_queue",
+            "share"
+          ]
+        },
+        {
+          "ref": "item:md3",
+          "title": "All Blues",
+          "subtitle": "Miles Davis",
+          "artwork": null,
+          "date": null,
+          "index": 4,
+          "badges": [],
+          "playable": {
+            "ref": "item:md3",
+            "media": "/api/v1/media/item:md3",
+            "duration": 696
+          },
+          "actions": [
+            "play",
+            "play_next",
+            "add_to_queue",
+            "share"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "albums",
+      "title": {
+        "catalogue": "main",
+        "key": "library.albums",
+        "params": {}
+      },
+      "layout": "grid",
+      "note": null,
+      "total": null,
+      "cards": [
+        {
+          "ref": "album:m0",
+          "title": "Kind of Blue",
+          "subtitle": null,
+          "artwork": null,
+          "date": "1959",
+          "index": null,
+          "badges": [],
+          "playable": null,
+          "actions": [
+            "open"
+          ]
+        },
+        {
+          "ref": "album:m1",
+          "title": "Bitches Brew",
+          "subtitle": null,
+          "artwork": null,
+          "date": "1970",
+          "index": null,
+          "badges": [],
+          "playable": null,
+          "actions": [
+            "open"
+          ]
+        },
+        {
+          "ref": "album:m2",
+          "title": "Sketches of Spain",
+          "subtitle": null,
+          "artwork": null,
+          "date": "1960",
+          "index": null,
+          "badges": [],
+          "playable": null,
+          "actions": [
+            "open"
+          ]
+        },
+        {
+          "ref": "album:m3",
+          "title": "Milestones",
+          "subtitle": null,
+          "artwork": null,
+          "date": "1958",
+          "index": null,
+          "badges": [],
+          "playable": null,
+          "actions": [
+            "open"
+          ]
+        }
+      ]
+    }
+  ],
+  "cursor": null,
+  "partial": false,
+  "generated_at": 1765238400
+}

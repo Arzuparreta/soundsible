@@ -3,85 +3,75 @@ import SoundsibleCore
 import SoundsibleDesign
 import SwiftUI
 
+/// An entity page for a route: builds its model from the app.
 struct EntityPageScreen: View {
     let ref: Ref
     let fallbackTitle: String
 
-    @Environment(AppModel.self) private var model
+    @Environment(AppModel.self) private var app
 
-    @State private var page: Page?
-    @State private var loading = true
-    @State private var nextPageLoading = false
-    @State private var failure: String?
-    @State private var episodeQuery = ""
-    @State private var stationDownloadsOnly = false
-    @State private var expandedSections: Set<String> = []
+    var body: some View {
+        EntityPageContent(model: EntityPageModel(ref: ref, fallbackTitle: fallbackTitle, app: app))
+            .id(ref)
+    }
+}
+
+/// Hero, actions and the page's own sections, drawn by the shared page
+/// renderer.
+struct EntityPageContent: View {
+    @State private var model: EntityPageModel
     @State private var interactions = PageInteractionController()
-    @State private var requestID = UUID()
+    @State private var decodeBudget = ArtworkDecodeBudget(limit: 6)
     private let design = DesignAppearance()
+
+    init(model: EntityPageModel) {
+        _model = State(initialValue: model)
+    }
 
     var body: some View {
         Group {
-            if page?.kind == .show {
-                baseScrollView
+            if model.isShow {
+                scrollContent
                     .searchable(
-                        text: $episodeQuery,
+                        text: $model.episodeQuery,
                         placement: .navigationBarDrawer(displayMode: .always),
                         prompt: Text(StationMessages.main("library.filterLoadedEpisodes"))
                     )
             } else {
-                baseScrollView
+                scrollContent
             }
         }
-        .navigationTitle(page?.title ?? fallbackTitle)
+        .soundsibleCanvas()
+        .navigationTitle(model.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if page?.kind == .show {
+            if model.isShow {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Toggle(StationMessages.main("podcastShow.downloadedOnStation"), isOn: $stationDownloadsOnly)
+                    Toggle(StationMessages.main("podcastShow.downloadedOnStation"), isOn: $model.stationDownloadsOnly)
                 }
             }
         }
-        .task(id: ref) { await load(refresh: false) }
-        .artworkAccent(for: page?.header?.artwork)
-        .task(id: stationDownloadsOnly) {
-            if stationDownloadsOnly { await model.collectionStore.refresh() }
-        }
-        .refreshable {
-            await load(refresh: page?.kind == .show)
-            await model.collectionStore.refresh()
-        }
+        .task(id: model.ref) { await model.load(refresh: false) }
+        .artworkAccent(for: model.page?.header?.artwork)
+        .task(id: model.stationDownloadsOnly) { await model.stationDownloadsFilterChanged() }
+        .refreshable { await model.refresh() }
         .pageInteractions(interactions)
+        .artworkDecodeBudget(decodeBudget)
     }
 
-    private var baseScrollView: some View {
+    private var scrollContent: some View {
         StationPageScrollView {
-            if let page {
-                if page.kind == .show {
-                    podcastShowContent(page)
+            if let page = model.displayPage {
+                if model.isShow {
+                    podcastShowContent
                 } else {
-                    let isCatalogArtist = page.kind == .catalogArtist
                     PageRenderer(
-                        page: isCatalogArtist
-                            ? page.preview(railLimit: .max, rowLimit: 5, expandedSectionIDs: expandedSections)
-                            : page,
+                        page: page,
                         interactions: interactions,
-                        isSectionExpanded: { section in
-                            isCatalogArtist ? expandedSections.contains(section.id) : section.layout != .rail
-                        },
-                        expandableSections: isCatalogArtist
-                            ? page.expandableSectionIDs(shelfLimit: 4, rowLimit: 5)
-                            : [],
-                        onExpandSection: { section, _ in
-                            if expandedSections.contains(section.id) {
-                                expandedSections.remove(section.id)
-                            } else {
-                                expandedSections.insert(section.id)
-                            }
-                        },
-                        onAfterCommand: {
-                            await load(refresh: false)
-                        }
+                        isSectionExpanded: { model.isSectionExpanded($0) },
+                        expandableSections: model.expandableSections,
+                        onExpandSection: { section, _ in model.toggleSection(section) },
+                        onAfterCommand: { await model.load(refresh: false) }
                     )
                 }
 
@@ -90,85 +80,68 @@ struct EntityPageScreen: View {
                         .padding(.horizontal, design.density.gutter)
                 }
 
-                if page.cursor != nil {
-                    Button(
-                        page.kind == .show
-                            ? StationMessages.main("podcastShow.loadMore")
-                            : StationMessages.shell("searchHome.seeAll")
+                if model.page?.cursor != nil {
+                    ActionButton(
+                        model.isShow ? StationMessages.main("podcastShow.loadMore") : StationMessages.shell("searchHome.seeAll"),
+                        isLoading: model.nextPageLoading
                     ) {
-                        Task { await loadNextPage() }
+                        Task { interactions.actionFailure = await model.loadNextPage() }
                     }
-                    .buttonStyle(.bordered)
-                    .disabled(nextPageLoading)
                     .padding(.horizontal, design.density.gutter)
                 }
-            } else if loading {
-                PageSkeletonPlaceholder(layouts: [.hero, .rows(count: 6)], showFirstHeader: false)
-            } else if let failure {
-                LoadFailureView(message: failure) {
-                    Task { await load(refresh: false) }
+            } else if model.loading {
+                EntityPageSkeleton()
+            } else if let failure = model.failure {
+                EmptyState(
+                    icon: .refresh,
+                    title: StationMessages.shell("common.loadFailed"),
+                    message: failure,
+                    actionTitle: StationMessages.shell("common.retry")
+                ) {
+                    Task { await model.load(refresh: false) }
                 }
             }
         }
     }
 
     @ViewBuilder
-    private func podcastShowContent(_ page: Page) -> some View {
-        let filtered = PodcastShowFilter(
-            page: page,
-            query: episodeQuery,
-            downloadedOnly: stationDownloadsOnly,
-            stationEpisodeGUIDs: stationDownloadsOnly ? (model.collectionStore.collection?.stationPodcastEpisodeGUIDs ?? []) : []
-        )
-        PageRenderer(page: filtered.page, interactions: interactions, onAfterCommand: {
-            await load(refresh: true)
-        })
-        switch filtered.emptyState {
-        case .noEpisodes:
-            ContentUnavailableView(StationMessages.main("podcastShow.empty"), systemImage: "headphones")
-        case .noDownloads:
-            ContentUnavailableView {
-                Label(StationMessages.main("podcastShow.noDownloaded"), systemImage: "arrow.down.circle")
-            } description: {
-                EmptyView()
-            } actions: {
-                Button(StationMessages.main("podcastShow.showAll")) {
-                    stationDownloadsOnly = false
+    private var podcastShowContent: some View {
+        if let filtered = model.showFilter {
+            PageRenderer(page: filtered.page, interactions: interactions, onAfterCommand: {
+                await model.load(refresh: true)
+            })
+            switch filtered.emptyState {
+            case .noEpisodes:
+                EmptyState(icon: .source, title: StationMessages.main("podcastShow.empty"))
+            case .noDownloads:
+                EmptyState(
+                    icon: .download,
+                    title: StationMessages.main("podcastShow.noDownloaded"),
+                    actionTitle: StationMessages.main("podcastShow.showAll")
+                ) {
+                    model.stationDownloadsOnly = false
                 }
+            case .noMatches:
+                EmptyState(icon: .search, title: StationMessages.main("library.noCollectionMatches"))
+            case nil:
+                EmptyView()
             }
-        case .noMatches:
-            ContentUnavailableView(StationMessages.main("library.noCollectionMatches"), systemImage: "magnifyingglass")
-        case nil:
-            EmptyView()
         }
     }
+}
 
-    private func load(refresh: Bool) async {
-        let currentRequest = UUID()
-        requestID = currentRequest
-        if page == nil || refresh { loading = true }
-        failure = nil
-        defer { if requestID == currentRequest { loading = false } }
-        do {
-            let fetched = try await model.client.page(ref: ref, refresh: refresh)
-            guard !Task.isCancelled, requestID == currentRequest else { return }
-            page = fetched
-        } catch {
-            guard !Task.isCancelled, requestID == currentRequest else { return }
-            failure = error.localizedDescription
-        }
-    }
+/// The loading state of an entity page, in the loaded page's geometry.
+struct EntityPageSkeleton: View {
+    private let design = DesignAppearance()
 
-    private func loadNextPage() async {
-        guard !nextPageLoading, let initial = page, let pageRef = initial.ref, let cursor = initial.cursor else { return }
-        nextPageLoading = true
-        defer { nextPageLoading = false }
-        do {
-            let next = try await model.client.page(ref: pageRef, cursor: cursor)
-            guard page == initial else { return }
-            page = initial.appending(next)
-        } catch {
-            interactions.actionFailure = error.localizedDescription
+    var body: some View {
+        VStack(alignment: .leading, spacing: design.density.spaceLg) {
+            SkeletonHero()
+            SkeletonSection(
+                layout: .rows(count: 6), showHeader: false,
+                loadingLabel: StationMessages.shell("common.loading")
+            )
         }
+        .padding(.horizontal, design.density.gutter)
     }
 }

@@ -1,0 +1,58 @@
+[
+  {
+    "id": "album:0",
+    "kind": "collection",
+    "title": "Kind of Blue",
+    "subtitle": "Miles Davis",
+    "is_browsable": true
+  },
+  {
+    "id": "album:1",
+    "kind": "collection",
+    "title": "Giant Steps",
+    "subtitle": "John Coltrane",
+    "is_browsable": true
+  },
+  {
+    "id": "album:2",
+    "kind": "collection",
+    "title": "Time Out",
+    "subtitle": "The Dave Brubeck Quartet",
+    "is_browsable": true
+  },
+  {
+    "id": "album:3",
+    "kind": "collection",
+    "title": "A Love Supreme",
+    "subtitle": "John Coltrane",
+    "is_browsable": true
+  },
+  {
+    "id": "album:4",
+    "kind": "collection",
+    "title": "Blue Train",
+    "subtitle": "John Coltrane",
+    "is_browsable": true
+  },
+  {
+    "id": "album:5",
+    "kind": "collection",
+    "title": "Mingus Ah Um",
+    "subtitle": "Charles Mingus",
+    "is_browsable": true
+  },
+  {
+    "id": "album:6",
+    "kind": "collection",
+    "title": "Moanin'",
+    "subtitle": "Art Blakey & The Jazz Messengers",
+    "is_browsable": true
+  },
+  {
+    "id": "album:7",
+    "kind": "collection",
+    "title": "Head Hunters",
+    "subtitle": "Herbie Hancock",
+    "is_browsable": true
+  }
+]

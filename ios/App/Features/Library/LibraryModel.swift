@@ -2,34 +2,6 @@ import Foundation
 import SoundsibleContract
 import SoundsibleCore
 
-/// The segments across the top of the Library tab. Each one but the overview
-/// is a section of the synced collection.
-enum LibraryTopSegment: String, CaseIterable, Identifiable {
-    case overview = "overview"
-    case songs = "all-tracks"
-    case albums = "albums"
-    case artists = "artists"
-    case playlists = "playlists"
-    case favourites = "favourites"
-    case saved = "bookmarks"
-    case offline = "offline"
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .overview: StationMessages.shell("nav.library")
-        case .songs: StationMessages.main("library.songs")
-        case .albums: StationMessages.main("library.albums")
-        case .artists: StationMessages.main("library.artists")
-        case .playlists: StationMessages.main("library.playlists")
-        case .favourites: StationMessages.shell("nav.favourites")
-        case .saved: StationMessages.main("savedEntities.title")
-        case .offline: StationMessages.main("library.filterDownloaded")
-        }
-    }
-}
-
 /// The Library tab, or one section of the collection pushed from anywhere:
 /// what it lists and in which order, what the listener may change there, and
 /// how its rows play.
@@ -47,6 +19,16 @@ final class LibraryModel {
     private let preferences: PreferencesStore
     private let player: PlaybackController
 
+    /// Bumped when the synced collection or the offline library changes: the
+    /// stand-in for the Sync cursor the collection does not expose.
+    private var sourceVersion = 0
+    @ObservationIgnored private var cachedBase: LibraryProjection.Key?
+    @ObservationIgnored private var cachedText: String?
+    @ObservationIgnored private var cachedItems: [PlayableItem] = []
+    @ObservationIgnored private var cachedPlayable: [PlayableItem] = []
+    @ObservationIgnored private var cachedHasOffline = false
+    @ObservationIgnored private var cachedProjection: LibraryProjection?
+
     init(section: CollectionSection?, title: String, app: AppModel) {
         self.section = section
         self.title = title
@@ -55,14 +37,22 @@ final class LibraryModel {
         self.offline = app.offline
         self.preferences = app.preferences
         self.player = app.player
+        observeSources()
+    }
+
+    private func observeSources() {
+        withObservationTracking {
+            _ = collectionStore.collection
+            _ = offline.library
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.sourceVersion &+= 1
+                self?.observeSources()
+            }
+        }
     }
 
     // MARK: - Browsing Preferences
-
-    var selectedSegment: LibraryTopSegment {
-        get { LibraryTopSegment(rawValue: preferences.librarySegment) ?? .overview }
-        set { preferences.librarySegment = newValue.rawValue }
-    }
 
     var songsSort: LibrarySongsPolicy.Sort {
         get { preferences.librarySongsSort }
@@ -95,10 +85,7 @@ final class LibraryModel {
     private var collection: SyncCollection? { collectionStore.collection }
 
     /// The collection section on screen, `nil` for the overview.
-    var activeID: String? {
-        if let section { return section.rawValue }
-        return selectedSegment == .overview ? nil : selectedSegment.rawValue
-    }
+    var activeID: String? { section?.rawValue }
 
     var isTabRoot: Bool { section == nil }
     var playlist: SyncPlaylist? { activeID.flatMap { collection?.playlist(ref: $0) } }
@@ -114,41 +101,55 @@ final class LibraryModel {
         BrowseCollectionFilter(destination: activeID)
     }
 
-    private var items: [PlayableItem] {
-        guard let id = activeID else {
-            return collection?.items(for: nil).items ?? []
+    /// The rows on screen with everything derived from them, computed only
+    /// when the collection, the sort, the filter or the search text changes.
+    func projection(locale: Locale) -> LibraryProjection {
+        let base = LibraryProjection.Key(
+            version: sourceVersion, section: activeID, localeID: locale.identifier,
+            albumSort: preferences.libraryAlbumSort, albumFilter: activeAlbumFilter,
+            songsSort: songsSort, songsFilter: preferences.librarySongsFilter
+        )
+        if cachedBase != base {
+            let items = displayedItems(locale: locale)
+            let playable = items.filter(\.isPlayable)
+            cachedItems = items
+            cachedPlayable = playable
+            cachedHasOffline = playable.contains(where: offline.isAvailableOffline)
+            cachedBase = base
+            cachedText = nil
         }
-        if id == CollectionSection.offline.rawValue {
+        if cachedText != filterText || cachedProjection == nil {
+            let rows = BrowseCollectionFilter.rows(cachedItems, filter: filter, text: filterText)
+            cachedProjection = LibraryProjection(
+                rows: rows, playbackList: rows.map(\.item),
+                playable: cachedPlayable, hasOfflineCopies: cachedHasOffline
+            )
+            cachedText = filterText
+        }
+        return cachedProjection ?? LibraryProjection(rows: [], playbackList: [], playable: [], hasOfflineCopies: false)
+    }
+
+    private func displayedItems(locale: Locale) -> [PlayableItem] {
+        guard let id = activeID else { return collection?.items(for: nil).items ?? [] }
+        switch id {
+        case CollectionSection.albums.rawValue:
+            return collection?.libraryAlbums(sort: preferences.libraryAlbumSort, filter: activeAlbumFilter, locale: locale)
+                ?? collection?.items(for: id).items ?? []
+        case CollectionSection.allTracks.rawValue:
+            return collection?.librarySongs(sort: songsSort, filter: preferences.librarySongsFilter, locale: locale)
+                ?? collection?.items(for: id).items ?? []
+        case CollectionSection.offline.rawValue:
             let syncedSongs = collection?.items(in: .allTracks).items ?? []
             return syncedSongs.filter { offline.isAvailableOffline($0) }
+        default:
+            return collection?.items(for: id).items ?? []
         }
-        return collection?.items(for: id).items ?? []
-    }
-
-    func displayedItems(locale: Locale) -> [PlayableItem] {
-        if isAlbums {
-            return collection?.libraryAlbums(sort: preferences.libraryAlbumSort, filter: activeAlbumFilter, locale: locale) ?? items
-        }
-        if isSongs {
-            return collection?.librarySongs(sort: songsSort, filter: preferences.librarySongsFilter, locale: locale) ?? items
-        }
-        return items
-    }
-
-    func rows(locale: Locale) -> [BrowseCollectionFilter.Row] {
-        BrowseCollectionFilter.rows(displayedItems(locale: locale), filter: filter, text: filterText)
-    }
-
-    private func playableItems(locale: Locale) -> [PlayableItem] {
-        displayedItems(locale: locale).filter(\.isPlayable)
     }
 
     var resolvedTitle: String {
-        if let section {
-            if let playlist { return playlist.name }
-            return collection?.items(in: section).title ?? title
-        }
-        return selectedSegment.title
+        guard let section else { return StationMessages.shell("nav.library") }
+        if let playlist { return playlist.name }
+        return collection?.items(in: section).title ?? title
     }
 
     var requiresStationUpdate: Bool { session.stationSession?.requiresUpdate == true }
@@ -163,6 +164,27 @@ final class LibraryModel {
 
     // MARK: - Rows
 
+    /// One entry per destination, in the web's order: the collection first,
+    /// then what the station adds. Downloads is the offline songs.
+    var hubEntries: [LibraryHubEntry] {
+        guard let collection else { return [] }
+        let items = collection.items(for: nil).items
+        var entries = items.map { item in
+            LibraryHubEntry(id: item.id, title: browsableTitle(item), route: destination(for: item))
+        }
+        entries.append(LibraryHubEntry(
+            id: CollectionSection.offline.rawValue,
+            title: StationMessages.main("library.downloads"),
+            route: .collection(.offline, title: StationMessages.main("library.downloads"))
+        ))
+        return entries.enumerated()
+            .sorted { (LibraryHubEntry.rank($0.element.id), $0.offset) < (LibraryHubEntry.rank($1.element.id), $1.offset) }
+            .map(\.element)
+    }
+
+    /// The hub shows a skeleton while the first load is in flight.
+    var isLoadingCollection: Bool { collection == nil && collectionFailure == nil }
+
     func destination(for item: PlayableItem) -> Route {
         if item.id.hasPrefix("show:") || activeID == CollectionSection.bookmarks.rawValue {
             return .page(item.id, title: item.title)
@@ -175,6 +197,8 @@ final class LibraryModel {
 
     func browsableTitle(_ item: PlayableItem) -> String {
         switch item.id {
+        case "favourites": StationMessages.shell("nav.favourites")
+        case "podcasts": StationMessages.main("library.podcasts")
         case "all-tracks": StationMessages.main("library.songs")
         case "bookmarks": StationMessages.main("savedEntities.title")
         case "albums": StationMessages.main("library.albums")
@@ -212,16 +236,16 @@ final class LibraryModel {
     }
 
     func canSaveOffline(locale: Locale) -> Bool {
-        activeID != nil && !playableItems(locale: locale).isEmpty
+        activeID != nil && !projection(locale: locale).playable.isEmpty
     }
 
     func hasOfflineCopies(locale: Locale) -> Bool {
-        playableItems(locale: locale).contains(where: offline.isAvailableOffline)
+        projection(locale: locale).hasOfflineCopies
     }
 
     func saveOffline(locale: Locale) {
         guard let activeID, let connection = session.pairedConnection else { return }
-        offline.pin(collectionID: activeID, items: playableItems(locale: locale), connection: connection)
+        offline.pin(collectionID: activeID, items: projection(locale: locale).playable, connection: connection)
     }
 
     func removeOffline() {

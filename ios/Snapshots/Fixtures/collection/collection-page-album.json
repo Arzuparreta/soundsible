@@ -1,0 +1,190 @@
+{
+  "kind": "album",
+  "ref": "album:kind-of-blue",
+  "title": "Kind of Blue",
+  "header": {
+    "title": "Kind of Blue",
+    "subtitle": "Miles Davis",
+    "description": "Recorded in two sessions in 1959, a landmark of modal jazz. Its five tracks were mostly played from sketches handed to the band on the day.",
+    "artwork": null,
+    "date": "1959",
+    "actions": [
+      "save",
+      "download"
+    ]
+  },
+  "sections": [
+    {
+      "id": "tracks",
+      "title": null,
+      "layout": "rows",
+      "note": null,
+      "total": null,
+      "cards": [
+        {
+          "ref": "item:kb0",
+          "title": "So What",
+          "subtitle": "Miles Davis",
+          "artwork": null,
+          "date": null,
+          "index": 1,
+          "badges": [
+            "in_library"
+          ],
+          "playable": {
+            "ref": "item:kb0",
+            "media": "/api/v1/media/item:kb0",
+            "duration": 562
+          },
+          "actions": [
+            "play",
+            "play_next",
+            "add_to_queue",
+            "share"
+          ]
+        },
+        {
+          "ref": "item:kb1",
+          "title": "Freddie Freeloader",
+          "subtitle": "Miles Davis",
+          "artwork": null,
+          "date": null,
+          "index": 2,
+          "badges": [],
+          "playable": {
+            "ref": "item:kb1",
+            "media": "/api/v1/media/item:kb1",
+            "duration": 587
+          },
+          "actions": [
+            "play",
+            "play_next",
+            "add_to_queue",
+            "share"
+          ]
+        },
+        {
+          "ref": "item:kb2",
+          "title": "Blue in Green",
+          "subtitle": "Miles Davis",
+          "artwork": null,
+          "date": null,
+          "index": 3,
+          "badges": [
+            "in_library"
+          ],
+          "playable": {
+            "ref": "item:kb2",
+            "media": "/api/v1/media/item:kb2",
+            "duration": 337
+          },
+          "actions": [
+            "play",
+            "play_next",
+            "add_to_queue",
+            "share"
+          ]
+        },
+        {
+          "ref": "item:kb3",
+          "title": "All Blues",
+          "subtitle": "Miles Davis",
+          "artwork": null,
+          "date": null,
+          "index": 4,
+          "badges": [],
+          "playable": {
+            "ref": "item:kb3",
+            "media": "/api/v1/media/item:kb3",
+            "duration": 696
+          },
+          "actions": [
+            "play",
+            "play_next",
+            "add_to_queue",
+            "share"
+          ]
+        },
+        {
+          "ref": "item:kb4",
+          "title": "Flamenco Sketches",
+          "subtitle": "Miles Davis",
+          "artwork": null,
+          "date": null,
+          "index": 5,
+          "badges": [
+            "in_library"
+          ],
+          "playable": {
+            "ref": "item:kb4",
+            "media": "/api/v1/media/item:kb4",
+            "duration": 566
+          },
+          "actions": [
+            "play",
+            "play_next",
+            "add_to_queue",
+            "share"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "more_by_artist",
+      "title": {
+        "catalogue": "main",
+        "key": "album.moreBy",
+        "params": {
+          "artist": "Miles Davis"
+        }
+      },
+      "layout": "rail",
+      "note": null,
+      "total": null,
+      "cards": [
+        {
+          "ref": "album:m0",
+          "title": "Bitches Brew",
+          "subtitle": "Miles Davis",
+          "artwork": null,
+          "date": "1970",
+          "index": null,
+          "badges": [],
+          "playable": null,
+          "actions": [
+            "open"
+          ]
+        },
+        {
+          "ref": "album:m1",
+          "title": "Sketches of Spain",
+          "subtitle": "Miles Davis",
+          "artwork": null,
+          "date": "1960",
+          "index": null,
+          "badges": [],
+          "playable": null,
+          "actions": [
+            "open"
+          ]
+        },
+        {
+          "ref": "album:m2",
+          "title": "Milestones",
+          "subtitle": "Miles Davis",
+          "artwork": null,
+          "date": "1958",
+          "index": null,
+          "badges": [],
+          "playable": null,
+          "actions": [
+            "open"
+          ]
+        }
+      ]
+    }
+  ],
+  "cursor": null,
+  "partial": false,
+  "generated_at": 1765238400
+}

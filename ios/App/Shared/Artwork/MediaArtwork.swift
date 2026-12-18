@@ -8,7 +8,8 @@ struct MediaArtwork: View {
     var tier: ArtworkTier = .card
     var seed: String? = nil
 
-    @Environment(AppModel.self) private var app
+    @Environment(AppModel.self) private var app: AppModel?
+    @Environment(\.artworkDecodeBudget) private var budget
     @Environment(\.loadsRailArtworkOnVisibility) private var loadsOnVisibility
     @State private var loaded: (path: MediaPath, image: UIImage)?
     @State private var hasBeenVisible = false
@@ -18,10 +19,9 @@ struct MediaArtwork: View {
     }
 
     var body: some View {
-        let syncImage = path.flatMap { app.artworkService?.cachedImage(for: $0, tier: tier) }
         Color.clear
             .overlay {
-                if let image = (loaded?.path == path ? loaded?.image : nil) ?? syncImage {
+                if let image = loaded?.path == path ? loaded?.image : nil {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
@@ -40,13 +40,16 @@ struct MediaArtwork: View {
             }
         .task(id: requestPath) { [requestPath] in
             guard let path = requestPath,
-                  let service = app.artworkService else { return }
+                  let service = app?.artworkService else { return }
             if loaded?.path == path { return }
             if let cached = service.cachedImage(for: path, tier: tier) {
                 loaded = (path, cached)
                 return
             }
-            guard let image = await service.image(for: path, tier: tier),
+            await budget.acquire()
+            defer { budget.release() }
+            guard !Task.isCancelled,
+                  let image = await service.image(for: path, tier: tier),
                   !Task.isCancelled else { return }
             loaded = (path, image)
         }
