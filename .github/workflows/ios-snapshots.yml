@@ -58,7 +58,15 @@ jobs:
             | xcbeautify --renderer github-actions
           ls -l "$RUNNER_TEMP/ios-snapshots"
 
+      - name: Collect crash reports
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/ios-snapshots/crash"
+          cp ~/Library/Logs/DiagnosticReports/* "$RUNNER_TEMP/ios-snapshots/crash/" 2>/dev/null || true
+          ls -l "$RUNNER_TEMP/ios-snapshots" || true
+
       - uses: actions/upload-artifact@v7.0.2
+        if: always()
         with:
           name: ios-snapshots
           path: ${{ runner.temp }}/ios-snapshots
