@@ -98,6 +98,10 @@ private enum PlayerSnapshot {
         ))
     }
 
+    /// The renderer's window clips the frame by the top safe area, so the
+    /// dock would be cut off without this.
+    private static let bottomInset: CGFloat = 70
+
     static func host<Content: View>(_ model: AppModel, @ViewBuilder content: () -> Content) -> AnyView {
         AnyView(
             content()
@@ -107,6 +111,7 @@ private enum PlayerSnapshot {
                 .environment(model.preferences)
                 .environment(model.stationSettings)
                 .environment(model.haptics)
+                .padding(.bottom, bottomInset)
                 .soundsibleTheme()
         )
     }

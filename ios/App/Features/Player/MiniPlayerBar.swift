@@ -108,9 +108,14 @@ struct MiniPlayerBar: View {
             .opacity(!isRemote && player.queue.upNext == nil ? 0.4 : 1)
         }
         .padding(.horizontal, design.density.spaceLg)
-        .padding(.vertical, design.density.spaceXs)
+        .padding(.top, design.density.spaceSm)
+        .padding(.bottom, design.density.spaceMd)
         .overlay(alignment: .bottom) {
-            if !isRemote { MiniProgressLine().padding(.horizontal, design.density.spaceXl) }
+            if !isRemote {
+                MiniProgressLine()
+                    .padding(.horizontal, design.density.spaceXl)
+                    .padding(.bottom, design.density.spaceXs)
+            }
         }
     }
 }

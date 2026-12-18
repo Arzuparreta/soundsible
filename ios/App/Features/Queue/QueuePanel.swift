@@ -58,6 +58,8 @@ struct QueuePanel: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .environment(\.defaultMinListRowHeight, 0)
+            .listSectionSpacing(.compact)
             .environment(\.editMode, .constant(isReordering ? .active : .inactive))
             .overlay {
                 if !player.dj.isActive && sections.isEmpty {
@@ -87,6 +89,7 @@ struct QueuePanel: View {
             }
         }
         .padding(.horizontal, design.density.spaceXl)
+        .padding(.top, design.density.spaceSm)
     }
 
     private var djRouteSection: some View {
@@ -256,6 +259,7 @@ struct QueuePanel: View {
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 12))
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 Button(role: .destructive) {
                     if showBridgeBadge {

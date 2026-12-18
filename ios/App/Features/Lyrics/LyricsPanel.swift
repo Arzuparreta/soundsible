@@ -99,6 +99,7 @@ struct LyricsPanel: View {
             }
         }
         .padding(.horizontal, design.density.spaceXl)
+        .padding(.top, design.density.spaceSm)
     }
 
     private static let initialToken = UUID()
