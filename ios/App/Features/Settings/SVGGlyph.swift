@@ -18,34 +18,30 @@ struct SVGGlyph: View {
     var size: CGFloat
 
     var body: some View {
-        let parts = parts
-        return Canvas { context, canvasSize in
-            let scale = canvasSize.width / 24
-            let line = StrokeStyle(lineWidth: 2 * scale, lineCap: .round, lineJoin: .round)
-            let transform = CGAffineTransform(scaleX: scale, y: scale)
-            for part in parts {
+        // Built from `Path` values on the main actor: a `Canvas` renderer may
+        // run off it, which a main-actor default isolation does not allow.
+        let transform = CGAffineTransform(scaleX: size / 24, y: size / 24)
+        let line = StrokeStyle(lineWidth: 2 * size / 24, lineCap: .round, lineJoin: .round)
+        return ZStack {
+            ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
                 switch part {
                 case let .path(d):
-                    context.stroke(SVGPathData.path(d).applying(transform), with: .foreground, style: line)
+                    SVGPathData.path(d).applying(transform).stroke(style: line)
                 case let .filledPath(d):
-                    context.fill(SVGPathData.path(d).applying(transform), with: .foreground)
+                    SVGPathData.path(d).applying(transform).fill()
                 case let .circle(cx, cy, r):
-                    let rect = CGRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r)
-                    context.stroke(Path(ellipseIn: rect).applying(transform), with: .foreground, style: line)
+                    Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r))
+                        .applying(transform).stroke(style: line)
                 case let .rect(x, y, width, height, radius):
-                    let rect = CGRect(x: x, y: y, width: width, height: height)
-                    context.stroke(
-                        Path(roundedRect: rect, cornerRadius: radius).applying(transform),
-                        with: .foreground,
-                        style: line
-                    )
+                    Path(roundedRect: CGRect(x: x, y: y, width: width, height: height), cornerRadius: radius)
+                        .applying(transform).stroke(style: line)
                 case let .dot(cx, cy):
-                    let rect = CGRect(x: cx - 1, y: cy - 1, width: 2, height: 2)
-                    context.fill(Path(ellipseIn: rect).applying(transform), with: .foreground)
+                    Path(ellipseIn: CGRect(x: cx - 1, y: cy - 1, width: 2, height: 2))
+                        .applying(transform).fill()
                 }
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: size, height: size, alignment: .topLeading)
         .accessibilityHidden(true)
     }
 }
