@@ -48,7 +48,7 @@ The rework is done when all of these hold:
 | --- | --- |
 | `swift test` for `SoundsibleKit` (Docker `swift:6.3`, repo mounted read-only, `--scratch-path` outside it) | passes |
 | App build | Only on the `macos-26` runner (`ios-build.yml`); no local toolchain |
-| iPhone | Not connected during the study (`usbmuxd` not running) |
+| iPhone | iPhone 14 connected 2026-12-18: `doctor` all ok, the nightly IPA of `369174d1` (run 50277628252) installs with `plumesign`, launches, and screenshots. Home shows the system light canvas, a gold tab tint and a **More** tab (F6, F11, F12). |
 | Size | 39 k lines of Swift outside the string catalog: app target 18 k, `SoundsibleKit` 21 k |
 
 ## Findings
@@ -57,7 +57,7 @@ The rework is done when all of these hold:
 
 | # | Finding | Evidence |
 | --- | --- | --- |
-| F1 | **DJ fails with "invalid work owner".** The client sends `X-Soundsible-Work: 1`. The engine parses the header as JSON and reads `value["client"]` and `value["epoch"]`; an integer raises `TypeError`, answered as `400 {"error": "invalid work owner"}` on `dj-plan`, `dj-place`, `dj-repair` and `dj-transition`. Reproduced on the local engine on 2026-12-18: the same request with `{"client","epoch"}` passes the owner check. | `SoundsibleClient+Dj.swift` (`djWorkHeaders`), `shared/work_scope.py` |
+| F1 | **DJ fails with "invalid work owner".** The client sends `X-Soundsible-Work: 1`. The engine parses the header as JSON and reads `value["client"]` and `value["epoch"]`; an integer raises `TypeError`, answered as `400 {"error": "invalid work owner"}` on `dj-plan`, `dj-place`, `dj-repair` and `dj-transition`. Reproduced on the local engine on 2026-12-18: the same request with `{"client","epoch"}` passes the owner check. Reproduced on the iPhone the same day: picking a playlist as a source logs `POST /api/discovery/music/dj-plan -> 400`, shows the error, and leaves the booth on "Building the DJ route" forever: a failed plan never leaves the `starting` phase. | `SoundsibleClient+Dj.swift` (`djWorkHeaders`), `shared/work_scope.py` |
 | F2 | DJ work is not owned the way the engine expects. `dj-work` sync is sent without the header, so it lands on a `legacy-…` owner different from the planning calls; there is no `X-Soundsible-Work-Request` id per plan/place/repair, so a superseded request is never cancelled; no `X-Soundsible-Dj-Rates` (the web sends `fixed` on Apple mobile). | web `lib/http.ts`, `lib/sessionWork.ts` |
 | F3 | DJ ignores `warming`/`retry_after`. A plan that answers `warming: true` with no items is treated as an exhausted route. | `PlayerModel+Dj.swift`; web `stores/dj.ts` phases |
 | F4 | DJ is a separate re-implementation: `SoundsibleCore/DJ/*` (1.4 k lines) plus `PlayerModel+Dj.swift` (577 lines) mirror the web's `stores/dj.ts` (1.7 k lines) by hand, with no shared vectors beyond the queue ones. Behaviour drift is unmeasured. | `ios/SoundsibleKit/Sources/SoundsibleCore/DJ/` |
@@ -301,4 +301,4 @@ open wave.
 | Date | Change |
 | --- | --- |
 | 2026-12-18 | Study of `369174d1`: findings F1–F27, target layering, surface list and plan R0–R12. Baseline Kit tests pass in Docker. |
-| 2026-12-18 | Operating model, waves, briefs, checks and session start recorded. Dedicated smoke token minted; F1 reproduced on the local engine; F28 found. |
+| 2026-12-18 | Operating model, waves, briefs, checks and session start recorded. Dedicated smoke token minted; F1 reproduced on the local engine and on the iPhone; F28 found. Device loop verified end to end. |
