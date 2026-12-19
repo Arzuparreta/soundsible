@@ -31,7 +31,7 @@ final class TrackShareTests: XCTestCase {
         XCTAssertEqual(capsule["album"] as? String, "Álbum 日本")
         XCTAssertEqual(capsule["duration"] as? Double, 213.5)
 
-        let cached = try JSONDecoder().decode(CarItem.self, from: JSONEncoder().encode(item))
+        let cached = try JSONDecoder().decode(PlayableItem.self, from: JSONEncoder().encode(item))
         XCTAssertEqual(try payload(XCTUnwrap(cached.trackShareURL(in: nil)))["yt"] as? String, "dQw4w9WgXcQ")
     }
 

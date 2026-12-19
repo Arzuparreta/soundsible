@@ -11,10 +11,10 @@ import Testing
 
 @Test func browseFilterKeepsOccurrencesAndUsesTheVisiblePlaybackIndex() {
     let source = [
-        CarItem(id: "hidden", kind: "track", title: "Hidden"),
-        CarItem(id: "repeat", kind: "track", title: "First copy", albumArtist: "Björk", isPlayable: true),
-        CarItem(id: "other", kind: "track", title: "Unavailable", artist: "Björk"),
-        CarItem(id: "repeat", kind: "track", title: "Second copy", album: "Björk", isPlayable: true),
+        PlayableItem(id: "hidden", kind: "track", title: "Hidden"),
+        PlayableItem(id: "repeat", kind: "track", title: "First copy", albumArtist: "Björk", isPlayable: true),
+        PlayableItem(id: "other", kind: "track", title: "Unavailable", artist: "Björk"),
+        PlayableItem(id: "repeat", kind: "track", title: "Second copy", album: "Björk", isPlayable: true),
     ]
     let filter = BrowseCollectionFilter(destination: "playlist:saved")
     let all = BrowseCollectionFilter.rows(source, filter: filter, text: " ")
@@ -30,7 +30,7 @@ import Testing
 }
 
 @Test func browseFilterUsesTheFieldsOfTheCurrentCollection() {
-    let source = [CarItem(id: "album:1", kind: "collection", title: "Debut", subtitle: "Björk")]
+    let source = [PlayableItem(id: "album:1", kind: "collection", title: "Debut", subtitle: "Björk")]
     #expect(BrowseCollectionFilter.rows(source, filter: .bookmarks, text: "debut bjork").count == 1)
     #expect(BrowseCollectionFilter.rows(source, filter: .names, text: "bjork").isEmpty)
     #expect(BrowseCollectionFilter.rows(source, filter: .shows, text: "bjork").count == 1)

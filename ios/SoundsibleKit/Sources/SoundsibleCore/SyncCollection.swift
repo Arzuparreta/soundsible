@@ -93,7 +93,7 @@ public struct SyncCollection: Sendable {
         filesByID[sourceID] ?? bySource[sourceID]
     }
 
-    public func albumGroup(for item: CarItem) -> SyncLibraryGroup? {
+    public func albumGroup(for item: PlayableItem) -> SyncLibraryGroup? {
         guard let albums = document.albums else { return nil }
         if let trackID = item.trackID,
            let direct = albums.first(where: { $0.fileIds.contains(trackID) }) {
@@ -109,7 +109,7 @@ public struct SyncCollection: Sendable {
         return nil
     }
 
-    public func artistGroup(for item: CarItem) -> SyncLibraryGroup? {
+    public func artistGroup(for item: PlayableItem) -> SyncLibraryGroup? {
         guard let artists = document.artists else { return nil }
         if let trackID = item.trackID,
            let direct = artists.first(where: { $0.fileIds.contains(trackID) }) {
@@ -120,15 +120,15 @@ public struct SyncCollection: Sendable {
         return artists.first { $0.name.caseInsensitiveCompare(target) == .orderedSame }
     }
 
-    public func albumRef(for item: CarItem) -> Ref? {
+    public func albumRef(for item: PlayableItem) -> Ref? {
         albumGroup(for: item)?.ref
     }
 
-    public func artistRef(for item: CarItem) -> Ref? {
+    public func artistRef(for item: PlayableItem) -> Ref? {
         artistGroup(for: item)?.ref
     }
 
-    public func albumSiblings(for item: CarItem) -> (contextId: String?, readings: [LoudnessReading]) {
+    public func albumSiblings(for item: PlayableItem) -> (contextId: String?, readings: [LoudnessReading]) {
         guard let group = albumGroup(for: item) else { return (nil, []) }
         let readings = group.fileIds.compactMap { fileID -> LoudnessReading? in
             guard let song = filesByID[fileID] else { return nil }
@@ -192,7 +192,7 @@ public struct SyncCollection: Sendable {
         filesByID[id]?.trackShareCapsule
     }
 
-    fileprivate func trackShareCapsule(for item: CarItem) -> TrackShareCapsule? {
+    fileprivate func trackShareCapsule(for item: PlayableItem) -> TrackShareCapsule? {
         guard let path = item.streamURL, path.hasPrefix(MediaAccess.prefix) else { return nil }
         let ref = String(path.dropFirst(MediaAccess.prefix.count))
         // Match the source named by playback. In particular, a file Ref must
@@ -202,7 +202,7 @@ public struct SyncCollection: Sendable {
     }
 
     /// The stable command target, even when playback refers to an exact file.
-    public func itemRef(for item: CarItem) -> Ref? {
+    public func itemRef(for item: PlayableItem) -> Ref? {
         if let itemID = item.itemID, let ref = byItem[itemID]?.ref { return ref }
         guard let path = item.streamURL, path.hasPrefix(MediaAccess.prefix) else { return nil }
         let ref = String(path.dropFirst(MediaAccess.prefix.count))
@@ -271,8 +271,8 @@ public struct SyncCollection: Sendable {
         document.playlists.map { (Self.legacyPlaylistID(name: $0.name), $0.ref) }
     }
 
-    public func items(for destination: String?, resume: RemotePlaybackState? = nil) -> CarItemsResponse {
-        let items: [CarItem]
+    public func items(for destination: String?, resume: RemotePlaybackState? = nil) -> PlayableItemsResponse {
+        let items: [PlayableItem]
         var title: String?
         switch destination {
         case nil:
@@ -295,7 +295,7 @@ public struct SyncCollection: Sendable {
             items = document.saved.filter(\.favourite).compactMap { byItem[$0.itemId].map(playable) }
         case "playlists":
             items = document.playlists.map {
-                CarItem(id: $0.ref, kind: "collection", title: $0.name, subtitle: "",
+                PlayableItem(id: $0.ref, kind: "collection", title: $0.name, subtitle: "",
                         artworkURL: playlistArtwork($0), isBrowsable: true)
             }
         case "bookmarks":
@@ -337,7 +337,7 @@ public struct SyncCollection: Sendable {
             title = group?.name
             items = group?.fileIds.compactMap { filesByID[$0] }.map { playable($0, exactFile: true) } ?? []
         }
-        return CarItemsResponse(id: destination, title: title, items: items, status: "ok", playbackState: resume, total: items.count)
+        return PlayableItemsResponse(id: destination, title: title, items: items, status: "ok", playbackState: resume, total: items.count)
     }
 
     public var hasAlbumBrowseMetadata: Bool { document.albumGenres != nil }
@@ -350,7 +350,7 @@ public struct SyncCollection: Sendable {
 
     public func libraryAlbums(
         sort: AlbumBrowsePolicy.Sort, filter: AlbumBrowsePolicy.Filter, locale: Locale
-    ) -> [CarItem] {
+    ) -> [PlayableItem] {
         AlbumBrowsePolicy.project(
             document.albums ?? [],
             sort: hasAlbumBrowseMetadata ? sort : Self.legacyAlbumSort(sort),
@@ -360,8 +360,8 @@ public struct SyncCollection: Sendable {
     }
 
     public static func cachedLibraryAlbums(
-        _ items: [CarItem], sort: AlbumBrowsePolicy.Sort, locale: Locale
-    ) -> [CarItem] {
+        _ items: [PlayableItem], sort: AlbumBrowsePolicy.Sort, locale: Locale
+    ) -> [PlayableItem] {
         AlbumBrowsePolicy.project(
             items, sort: legacyAlbumSort(sort), filter: .none,
             title: \.title, artist: \.subtitle, browse: { _ in nil }, locale: locale
@@ -376,7 +376,7 @@ public struct SyncCollection: Sendable {
     /// The generic collection projection remains available to other surfaces.
     public func librarySongs(
         sort: LibrarySongsPolicy.Sort, filter: String, locale: Locale
-    ) -> [CarItem] {
+    ) -> [PlayableItem] {
         let songs = document.items.filter { song in
             song.inLibrary != false && song.mediaKind != "podcast_episode"
                 && (song.podcastEpisodeGuid ?? "").isEmpty
@@ -392,8 +392,8 @@ public struct SyncCollection: Sendable {
     /// Older browse caches have their original newest-first order and media
     /// paths. Use those paths and cached account favourites when present.
     public static func cachedLibrarySongs(
-        _ items: [CarItem], favourites: [CarItem], sort: LibrarySongsPolicy.Sort, filter: String, locale: Locale
-    ) -> [CarItem] {
+        _ items: [PlayableItem], favourites: [PlayableItem], sort: LibrarySongsPolicy.Sort, filter: String, locale: Locale
+    ) -> [PlayableItem] {
         let favouriteIDs = Set(favourites.map { $0.itemID ?? $0.id })
         let songs = items.filter { item in
             let path = item.streamURL ?? ""
@@ -407,30 +407,30 @@ public struct SyncCollection: Sendable {
         )
     }
 
-    private func folder(_ id: String, _ title: String, subtitle: String = "") -> CarItem {
-        CarItem(id: id, kind: "collection", title: title, subtitle: subtitle, isBrowsable: true)
+    private func folder(_ id: String, _ title: String, subtitle: String = "") -> PlayableItem {
+        PlayableItem(id: id, kind: "collection", title: title, subtitle: subtitle, isBrowsable: true)
     }
 
-    private func libraryFolder(_ group: SyncLibraryGroup) -> CarItem {
+    private func libraryFolder(_ group: SyncLibraryGroup) -> PlayableItem {
         let artwork = group.fileIds.first.flatMap { filesByID[$0]?.fileRef }
-        return CarItem(id: group.ref, kind: "collection", title: group.name, subtitle: group.subtitle ?? "",
+        return PlayableItem(id: group.ref, kind: "collection", title: group.name, subtitle: group.subtitle ?? "",
                        artworkURL: artwork.map { MediaAccess.prefix + $0 + "/artwork" }, isBrowsable: true)
     }
 
-    private func previewResume(_ state: RemotePlaybackState?) -> [CarItem] {
+    private func previewResume(_ state: RemotePlaybackState?) -> [PlayableItem] {
         guard let state, let track = state.track,
               case let .string(ref)? = track["media_ref"], ref.hasPrefix("catalog_track:"),
               case let .string(title)? = track["title"] else { return [] }
         var artist = ""
         if case let .string(name)? = track["artist"] { artist = name }
-        return [CarItem(id: ref, kind: "playable", trackID: state.trackID, title: title, subtitle: artist, artist: artist,
+        return [PlayableItem(id: ref, kind: "playable", trackID: state.trackID, title: title, subtitle: artist, artist: artist,
                         artworkURL: MediaAccess.prefix + ref + "/artwork", streamURL: MediaAccess.prefix + ref,
                         isPlayable: true)]
     }
 
-    func playable(_ song: CollectionSong) -> CarItem { playable(song, exactFile: false) }
+    func playable(_ song: CollectionSong) -> PlayableItem { playable(song, exactFile: false) }
 
-    private func playable(_ song: CollectionSong, exactFile: Bool) -> CarItem {
+    private func playable(_ song: CollectionSong, exactFile: Bool) -> PlayableItem {
         let itemID = song.itemId ?? song.id
         let ref = (exactFile ? song.fileRef : nil) ?? song.ref
         let revisedArtwork = filesByID[song.id].flatMap { file in
@@ -439,7 +439,7 @@ public struct SyncCollection: Sendable {
         let podcastKeys = song.mediaKind == "podcast_episode" ? PodcastProgressStore.episodeKeys(
             enclosure: nil, feed: song.podcastRssUrl, subscription: song.podcastFeedId, guid: song.podcastEpisodeGuid
         ) : nil
-        return CarItem(
+        return PlayableItem(
             id: itemID, kind: song.mediaKind ?? "track", trackID: song.id, itemID: itemID,
             title: song.title, subtitle: [song.artist, song.album ?? ""].filter { !$0.isEmpty }.joined(separator: " - "),
             artist: song.artist, album: song.album ?? "", albumArtist: song.albumArtist,
@@ -471,7 +471,7 @@ private extension CollectionSong {
     }
 }
 
-extension CarItem {
+extension PlayableItem {
     public func trackShareURL(in collection: SyncCollection?, heldTrackID: String? = nil) -> URL? {
         guard isPlayable, kind != "podcast_episode", podcastProgressKeys == nil else { return nil }
         if let heldTrackID, heldTrackID != trackID {

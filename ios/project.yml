@@ -55,6 +55,14 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
 
+        # Plus Jakarta Sans, the web's typeface (OFL; ios/App/Resources/Fonts).
+        # Bundled as static weights so the PostScript names are stable.
+        UIAppFonts:
+          - PlusJakartaSans-Regular.ttf
+          - PlusJakartaSans-Medium.ttf
+          - PlusJakartaSans-SemiBold.ttf
+          - PlusJakartaSans-Bold.ttf
+
         # The whole point of the app: keep sounding once the screen locks.
         UIBackgroundModes:
           - audio
@@ -118,3 +126,36 @@ targets:
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: ""
         CODE_SIGN_ENTITLEMENTS: ""
+
+  # Renders app views with fixture data on a simulator (ios-snapshots.yml).
+  # Hosted by the app so `@testable import Soundsible` sees its types.
+  SoundsibleSnapshots:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Snapshots
+    dependencies:
+      - target: Soundsible
+      - package: SoundsibleKit
+        product: SoundsibleCore
+      - package: SoundsibleKit
+        product: SoundsibleDesign
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.soundsible.snapshots
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+
+schemes:
+  SoundsibleSnapshots:
+    build:
+      targets:
+        Soundsible: all
+        SoundsibleSnapshots: [test]
+    test:
+      targets:
+        - SoundsibleSnapshots

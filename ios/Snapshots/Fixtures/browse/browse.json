@@ -1,0 +1,55 @@
+{
+  "resume": {"device": "Living room", "title": "Blue in Green", "artist": "Miles Davis"},
+  "home": [
+    {"title": "Made for you", "layout": "rail", "cards": [
+      {"title": "Daily Mix 1", "subtitle": "Miles Davis, John Coltrane", "hue": 0.58},
+      {"title": "Late Night Jazz", "subtitle": "Playlist", "hue": 0.72},
+      {"title": "Focus", "subtitle": "Playlist", "hue": 0.35},
+      {"title": "Rediscover", "subtitle": "Your library", "hue": 0.08}
+    ]},
+    {"title": "New releases", "layout": "rail", "cards": [
+      {"title": "Kind of Blue (Legacy)", "subtitle": "Miles Davis", "hue": 0.6},
+      {"title": "Giant Steps", "subtitle": "John Coltrane", "hue": 0.12},
+      {"title": "Time Out", "subtitle": "The Dave Brubeck Quartet", "hue": 0.9},
+      {"title": "Mingus Ah Um", "subtitle": "Charles Mingus", "hue": 0.45}
+    ]}
+  ],
+  "discover": [
+    {"title": "Artists for you", "layout": "round", "cards": [
+      {"title": "Miles Davis", "hue": 0.58},
+      {"title": "John Coltrane", "hue": 0.12},
+      {"title": "Bill Evans", "hue": 0.8},
+      {"title": "Charles Mingus", "hue": 0.45}
+    ]},
+    {"title": "Recommended albums", "layout": "rail", "cards": [
+      {"title": "Kind of Blue", "subtitle": "Miles Davis", "hue": 0.6},
+      {"title": "A Love Supreme", "subtitle": "John Coltrane", "hue": 0.3},
+      {"title": "Waltz for Debby", "subtitle": "Bill Evans", "hue": 0.85},
+      {"title": "Time Out", "subtitle": "The Dave Brubeck Quartet", "hue": 0.05}
+    ]}
+  ],
+  "results": [
+    {"title": "Songs", "layout": "rows", "cards": [
+      {"title": "Blue in Green", "subtitle": "Miles Davis", "hue": 0.6, "duration": 337},
+      {"title": "So What", "subtitle": "Miles Davis", "hue": 0.6, "duration": 562},
+      {"title": "Freddie Freeloader", "subtitle": "Miles Davis", "hue": 0.6, "duration": 586}
+    ]},
+    {"title": "Albums", "layout": "rail", "cards": [
+      {"title": "Kind of Blue", "subtitle": "Miles Davis", "hue": 0.6},
+      {"title": "Sketches of Spain", "subtitle": "Miles Davis", "hue": 0.1},
+      {"title": "Bitches Brew", "subtitle": "Miles Davis", "hue": 0.95}
+    ]}
+  ],
+  "podcasts": [
+    {"title": "Your shows", "layout": "rail", "cards": [
+      {"title": "Jazz Conversations", "subtitle": "Radio Nova", "hue": 0.55},
+      {"title": "The Daily Listen", "subtitle": "Studio 9", "hue": 0.15},
+      {"title": "Deep Cuts", "subtitle": "Vinyl Club", "hue": 0.8}
+    ]},
+    {"title": "Top shows in Spain", "layout": "rail", "cards": [
+      {"title": "Historia en Voz Alta", "subtitle": "Casa Editorial", "hue": 0.3},
+      {"title": "Música y Más", "subtitle": "Onda 4", "hue": 0.7},
+      {"title": "Tiempo de Jazz", "subtitle": "Radio Sur", "hue": 0.95}
+    ]}
+  ]
+}

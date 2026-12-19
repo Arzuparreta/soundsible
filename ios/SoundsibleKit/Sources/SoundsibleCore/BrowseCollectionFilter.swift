@@ -23,12 +23,12 @@ public enum BrowseCollectionFilter: Equatable {
         }
 
         public let id: ID
-        public let item: CarItem
+        public let item: PlayableItem
         /// Position in the displayed playback source, including unavailable rows.
         public let playbackIndex: Int
     }
 
-    public static func rows(_ source: [CarItem], filter: Self?, text: String) -> [Row] {
+    public static func rows(_ source: [PlayableItem], filter: Self?, text: String) -> [Row] {
         let query = filter == nil ? "" : CollectionSearchPolicy.normalize(text)
         var occurrences: [String: Int] = [:]
         var result: [Row] = []
@@ -42,7 +42,7 @@ public enum BrowseCollectionFilter: Equatable {
         return result
     }
 
-    private func fields(for item: CarItem) -> [String?] {
+    private func fields(for item: PlayableItem) -> [String?] {
         switch self {
         case .tracks: [item.title, item.artist, item.album, item.albumArtist]
         case .names, .episodes: [item.title]

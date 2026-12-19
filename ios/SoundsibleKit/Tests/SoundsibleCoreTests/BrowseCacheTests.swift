@@ -13,13 +13,13 @@ final class BrowseCacheTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private func response(_ ids: [String], title: String? = nil) -> CarItemsResponse {
+    private func response(_ ids: [String], title: String? = nil) -> PlayableItemsResponse {
         let data = Data("""
         {"title":\(title.map { "\"\($0)\"" } ?? "null"),"items":[\(ids.map {
             #"{"id":"\#($0)","kind":"track","track_id":"\#($0)","title":"\#($0)","stream_url":"/api/static/stream/\#($0)","is_playable":true}"#
         }.joined(separator: ","))],"status":"ok"}
         """.utf8)
-        return try! JSONDecoder().decode(CarItemsResponse.self, from: data)
+        return try! JSONDecoder().decode(PlayableItemsResponse.self, from: data)
     }
 
     func testANodeComesBackAsItWasSaved() {

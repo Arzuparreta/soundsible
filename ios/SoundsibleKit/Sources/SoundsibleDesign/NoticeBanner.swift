@@ -32,38 +32,39 @@ public struct NoticeBanner: View {
         self.onDismiss = onDismiss
     }
 
-    private var defaultSymbol: String? {
+    private var defaultIcon: SoundsibleIcon? {
         switch tone {
         case .neutral: nil
-        case .accent, .info: "info.circle.fill"
-        case .success: "checkmark.circle.fill"
-        case .warning: "exclamationmark.triangle.fill"
-        case .danger: "exclamationmark.octagon.fill"
+        case .accent, .info, .warning, .danger: .info
+        case .success: .check
         }
     }
 
     public var body: some View {
         HStack(alignment: .top, spacing: design.density.spaceMd) {
-            if let symbol = systemImage ?? defaultSymbol {
-                Image(systemName: symbol)
+            if let systemImage {
+                Image(systemName: systemImage)
                     .foregroundStyle(tone.foregroundColor(in: design))
-                    .font(.body)
+                    .font(design.font(.body))
                     .accessibilityHidden(true)
+            } else if let defaultIcon {
+                IconView(defaultIcon, size: design.density.iconMd)
+                    .foregroundStyle(tone.foregroundColor(in: design))
             }
 
             VStack(alignment: .leading, spacing: design.density.spaceXs) {
                 if let title, !title.isEmpty {
                     Text(title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(design.font(.label, weight: .semibold))
                         .foregroundStyle(design.palette.inkPrimary.swiftUIColor)
                 }
                 Text(message)
-                    .font(.callout)
+                    .font(design.font(.label))
                     .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
                     .fixedSize(horizontal: false, vertical: true)
                 if let actionTitle, let onAction {
                     Button(actionTitle, action: onAction)
-                        .font(.callout.weight(.semibold))
+                        .font(design.font(.label, weight: .semibold))
                         .foregroundStyle(tone.foregroundColor(in: design))
                         .padding(.top, design.density.space2xs)
                 }
@@ -73,8 +74,7 @@ public struct NoticeBanner: View {
 
             if let onDismiss {
                 Button(action: onDismiss) {
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.semibold))
+                    IconView(.close, size: design.density.iconSm)
                         .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
                         .frame(minWidth: design.density.controlH, minHeight: design.density.controlH)
                         .contentShape(Rectangle())
@@ -96,4 +96,9 @@ public struct NoticeBanner: View {
         .accessibilityElement(children: .contain)
     }
 }
+#endif
+
+#if canImport(SwiftUI)
+/// The catalog name of the web's `Notice`.
+public typealias Notice = NoticeBanner
 #endif

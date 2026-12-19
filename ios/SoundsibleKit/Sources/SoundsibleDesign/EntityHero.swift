@@ -48,7 +48,7 @@ public struct EntityHero<Artwork: View, Actions: View, Accessory: View>: View {
     }
 
     private var artworkFrameSize: CGFloat {
-        sizeClass == .regular ? 176 : 148
+        EntityHeroMetrics.artworkSize(isRegular: sizeClass == .regular)
     }
 
     private var artworkCornerRadius: CGFloat {
@@ -105,32 +105,32 @@ public struct EntityHero<Artwork: View, Actions: View, Accessory: View>: View {
         VStack(alignment: .leading, spacing: design.density.spaceXs) {
             if let kind, !kind.isEmpty {
                 Text(kind.uppercased())
-                    .font(.caption.weight(.semibold))
+                    .font(design.font(.caption, weight: .semibold))
                     .foregroundStyle(design.palette.inkTertiary.swiftUIColor)
                     .tracking(0.6)
             }
 
             Text(title)
-                .font(.title.bold())
+                .font(design.font(.h1))
                 .foregroundStyle(design.palette.inkPrimary.swiftUIColor)
                 .accessibilityAddTraits(.isHeader)
 
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(.subheadline.weight(.medium))
+                    .font(design.font(.body, weight: .medium))
                     .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
             }
 
             if !meta.isEmpty {
                 Text(meta.joined(separator: " · "))
-                    .font(.caption)
+                    .font(design.font(.caption))
                     .foregroundStyle(design.palette.inkTertiary.swiftUIColor)
             }
 
             if let description, !description.isEmpty {
                 VStack(alignment: .leading, spacing: design.density.space2xs) {
                     Text(description)
-                        .font(.callout)
+                        .font(design.font(.label))
                         .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
                         .lineLimit(descriptionExpanded ? nil : 3)
                     if !moreLabel.isEmpty, !lessLabel.isEmpty, description.count > 120 {
@@ -139,7 +139,7 @@ public struct EntityHero<Artwork: View, Actions: View, Accessory: View>: View {
                                 descriptionExpanded.toggle()
                             }
                         }
-                        .font(.caption.weight(.semibold))
+                        .font(design.font(.label, weight: .semibold))
                         .foregroundStyle(design.resolvedAccentInk.swiftUIColor)
                         .buttonStyle(.plain)
                     }

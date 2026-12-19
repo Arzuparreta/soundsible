@@ -1,6 +1,6 @@
 import SoundsibleContract
 
-public extension CarItem {
+public extension PlayableItem {
     var radioRef: Ref? {
         guard kind != "podcast_episode" else { return nil }
         if id.hasPrefix("catalog_track:") { return id }
@@ -15,9 +15,9 @@ public extension CarItem {
 
 public extension Card {
     /// Convert a Page card to the native player's input, preserving collection identity.
-    var playbackItem: CarItem? { playbackItem(podcastShow: nil) }
+    var playbackItem: PlayableItem? { playbackItem(podcastShow: nil) }
 
-    func playbackItem(podcastShow: ShowDetails?) -> CarItem? {
+    func playbackItem(podcastShow: ShowDetails?) -> PlayableItem? {
         guard let playable else { return nil }
         let isPodcast = episode != nil || playable.ref.hasPrefix("episode:")
         // Early Pages used a bare collection ID for addressable items.
@@ -30,7 +30,7 @@ public extension Card {
         let keys = playable.collectionKeys ?? []
         let video = playable.ref.hasPrefix("catalog_track:") && keys.count == 1 && keys[0].hasPrefix("yt:")
             ? String(keys[0].dropFirst(3)) : nil
-        return CarItem(
+        return PlayableItem(
             id: playable.ref,
             kind: isPodcast ? "podcast_episode" : "playable",
             trackID: catalog?.trackId,
@@ -74,7 +74,7 @@ public extension Card {
 }
 
 public extension ListeningPlanItem {
-    var playbackItem: CarItem? {
+    var playbackItem: PlayableItem? {
         guard let playable else { return nil }
         let card = Card(
             ref: playable.ref, title: title, subtitle: artist,

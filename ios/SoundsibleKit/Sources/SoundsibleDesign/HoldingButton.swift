@@ -73,8 +73,7 @@ public struct HoldingButton: View {
                     .frame(width: slotSize, height: slotSize)
                 } else {
                     Button(action: action) {
-                        Image(systemName: symbol)
-                            .font(.system(size: iconSize, weight: .semibold))
+                        IconView(symbol, size: iconSize)
                             .foregroundStyle(foreground)
                             .frame(width: slotSize, height: slotSize)
                             .contentShape(Rectangle())
@@ -97,12 +96,11 @@ public struct HoldingButton: View {
         }
     }
 
-    private var symbol: String {
+    private var symbol: SoundsibleIcon {
         switch state {
-        case .unsaved: "plus"
-        case .streaming: "arrow.down.circle"
-        case .downloading: "arrow.down.circle"
-        case .owned: "checkmark"
+        case .unsaved: .plus
+        case .streaming, .downloading: .download
+        case .owned: .check
         }
     }
 

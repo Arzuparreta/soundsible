@@ -1,0 +1,7 @@
+[
+  {"id": "t1", "kind": "track", "title": "Blue in Green", "subtitle": "Miles Davis", "artist": "Miles Davis", "album": "Kind of Blue", "duration_sec": 337, "is_playable": true},
+  {"id": "t2", "kind": "track", "title": "So What", "subtitle": "Miles Davis", "artist": "Miles Davis", "album": "Kind of Blue", "duration_sec": 562, "is_playable": true},
+  {"id": "t3", "kind": "track", "title": "Giant Steps", "subtitle": "John Coltrane", "artist": "John Coltrane", "album": "Giant Steps", "duration_sec": 287, "is_playable": true},
+  {"id": "t4", "kind": "track", "title": "Take Five", "subtitle": "The Dave Brubeck Quartet", "artist": "The Dave Brubeck Quartet", "album": "Time Out", "duration_sec": 324, "is_playable": true},
+  {"id": "t5", "kind": "track", "title": "A Love Supreme, Pt. I: Acknowledgement", "subtitle": "John Coltrane", "artist": "John Coltrane", "album": "A Love Supreme", "duration_sec": 465, "is_playable": true}
+]

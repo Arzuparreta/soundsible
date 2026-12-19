@@ -14,7 +14,7 @@ final class ListeningPlaybackTests: XCTestCase {
         let outcome: ListeningEvent?
     }
 
-    private let song = CarItem(
+    private let song = PlayableItem(
         id: "shelf-1", kind: "music", trackID: "file-1", title: "Green Onions", artist: "Booker T. & the M.G.'s",
         durationSec: 180, listeningEvidence: ListeningEvidence(youtubeID: "0oox9bJaGJ8"), isPlayable: true
     )

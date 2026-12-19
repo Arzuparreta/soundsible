@@ -13,7 +13,7 @@ public enum QueueLane: String, Codable, Sendable {
 /// address the occurrence so each request keeps its own place in the program.
 public struct QueueOccurrence: Equatable, Identifiable, Sendable {
     public let id: UUID
-    public let item: CarItem
+    public let item: PlayableItem
     public let lane: QueueLane
     public let generatedBy: PlanIntent?
     public let remoteID: String?
@@ -28,7 +28,7 @@ public struct QueueOccurrence: Equatable, Identifiable, Sendable {
 
     public init(
         id: UUID = UUID(),
-        item: CarItem,
+        item: PlayableItem,
         lane: QueueLane,
         generatedBy: PlanIntent? = nil,
         remoteID: String? = nil,
@@ -64,7 +64,7 @@ public struct PlayQueue: Equatable, Sendable {
     /// A shuffled walk through occurrence IDs keeps edits independent of the order displayed.
     private var shuffleOrder: [UUID] = []
 
-    public init(items: [CarItem] = [], startIndex: Int? = nil, repeatMode: RepeatMode = .off) {
+    public init(items: [PlayableItem] = [], startIndex: Int? = nil, repeatMode: RepeatMode = .off) {
         entries = Self.occurrences(items, in: .context)
         currentIndex = if let startIndex, entries.indices.contains(startIndex) {
             startIndex
@@ -96,7 +96,7 @@ public struct PlayQueue: Equatable, Sendable {
 
     /// Select a new context while keeping the user's pending requests.
     public mutating func replaceContext(
-        with items: [CarItem], startingAt index: Int, title: String? = nil, shuffled: Bool = false
+        with items: [PlayableItem], startingAt index: Int, title: String? = nil, shuffled: Bool = false
     ) {
         let requests = upcoming.filter { $0.lane == .manual }
         self = PlayQueue(items: items, startIndex: index, repeatMode: repeatMode)
@@ -111,11 +111,11 @@ public struct PlayQueue: Equatable, Sendable {
         }
     }
 
-    public var items: [CarItem] { entries.map(\.item) }
+    public var items: [PlayableItem] { entries.map(\.item) }
     public var isEmpty: Bool { entries.isEmpty }
     public var count: Int { entries.count }
-    public var current: CarItem? { currentOccurrence?.item }
-    public var upNext: CarItem? { nextOccurrence?.item }
+    public var current: PlayableItem? { currentOccurrence?.item }
+    public var upNext: PlayableItem? { nextOccurrence?.item }
 
     public var currentOccurrence: QueueOccurrence? {
         currentIndex.map { entries[$0] }
@@ -145,13 +145,13 @@ public struct PlayQueue: Equatable, Sendable {
     }
 
     @discardableResult
-    public mutating func advanceAfterPlaybackEnded() -> CarItem? {
+    public mutating func advanceAfterPlaybackEnded() -> PlayableItem? {
         if repeatMode == .one { return current }
         return skipForward()
     }
 
     @discardableResult
-    public mutating func skipForward() -> CarItem? {
+    public mutating func skipForward() -> PlayableItem? {
         if let next = nextOccurrenceAfterCurrent {
             currentIndex = next
         } else if let first = firstRepeatedIndex {
@@ -166,7 +166,7 @@ public struct PlayQueue: Equatable, Sendable {
     }
 
     @discardableResult
-    public mutating func skipBackward(positionSec: Double = 0) -> CarItem? {
+    public mutating func skipBackward(positionSec: Double = 0) -> PlayableItem? {
         guard positionSec <= 3, let currentIndex else { return current }
         if isShuffled, let occurrence = currentOccurrence,
            let position = shuffleOrder.firstIndex(of: occurrence.id) {
@@ -188,22 +188,22 @@ public struct PlayQueue: Equatable, Sendable {
         currentIndex = index
     }
 
-    public mutating func append(contentsOf newItems: [CarItem]) {
+    public mutating func append(contentsOf newItems: [PlayableItem]) {
         let added = Self.occurrences(newItems, in: .context)
         entries.append(contentsOf: added)
         if currentIndex == nil, !entries.isEmpty { currentIndex = 0 }
         if isShuffled { shuffleOrder.append(contentsOf: added.map(\.id).shuffled()) }
     }
 
-    public mutating func playNext(_ newItems: [CarItem]) {
+    public mutating func playNext(_ newItems: [PlayableItem]) {
         insertRequests(newItems, afterQueuedRequests: false)
     }
 
-    public mutating func addRequests(_ newItems: [CarItem]) {
+    public mutating func addRequests(_ newItems: [PlayableItem]) {
         insertRequests(newItems, afterQueuedRequests: true)
     }
 
-    private mutating func insertRequests(_ newItems: [CarItem], afterQueuedRequests: Bool) {
+    private mutating func insertRequests(_ newItems: [PlayableItem], afterQueuedRequests: Bool) {
         let added = Self.occurrences(newItems, in: .manual)
         guard !added.isEmpty else { return }
         guard let current = currentOccurrence else {
@@ -223,7 +223,7 @@ public struct PlayQueue: Equatable, Sendable {
     }
 
     /// Keep the current occurrence and any listener requests or chosen context.
-    public mutating func replaceGenerated(with newItems: [CarItem]) {
+    public mutating func replaceGenerated(with newItems: [PlayableItem]) {
         discardUpcoming(in: .generated)
         appendGenerated(newItems)
     }
@@ -377,7 +377,7 @@ public struct PlayQueue: Equatable, Sendable {
         currentIndex = currentID.flatMap { index(of: $0) }
     }
 
-    public mutating func appendGenerated(_ newItems: [CarItem], from intent: PlanIntent = .radio) {
+    public mutating func appendGenerated(_ newItems: [PlayableItem], from intent: PlanIntent = .radio) {
         let added = Self.occurrences(newItems, in: .generated, generatedBy: intent)
         entries.append(contentsOf: added)
         if isShuffled { shuffleOrder.append(contentsOf: added.map(\.id)) }
@@ -418,7 +418,7 @@ public struct PlayQueue: Equatable, Sendable {
     }
 
     private static func occurrences(
-        _ items: [CarItem], in lane: QueueLane, generatedBy: PlanIntent? = nil
+        _ items: [PlayableItem], in lane: QueueLane, generatedBy: PlanIntent? = nil
     ) -> [QueueOccurrence] {
         items.filter(\.isPlayable).map { QueueOccurrence(item: $0, lane: lane, generatedBy: generatedBy) }
     }
@@ -516,7 +516,7 @@ public struct PlayQueue: Equatable, Sendable {
             var occurrences: [QueueOccurrence] = []
             for entryVal in rawQueue.prefix(46) {
                 guard case let .object(entry) = entryVal,
-                      let item = CarItem.fromWireTrack(entry, collection: collection) else { continue }
+                      let item = PlayableItem.fromWireTrack(entry, collection: collection) else { continue }
                 let rawQueueID = stringValue(entry["queueId"])
                 let queueID = (rawQueueID?.isEmpty == false) ? rawQueueID! : UUID().uuidString
                 guard seenIDs.insert(queueID).inserted else { return nil }
@@ -585,7 +585,7 @@ public struct PlayQueue: Equatable, Sendable {
         }
 
         if case let .object(track)? = state["track"],
-           let item = CarItem.fromWireTrack(track, collection: collection) {
+           let item = PlayableItem.fromWireTrack(track, collection: collection) {
             return ImportedPlaybackSession(
                 queue: PlayQueue(items: [item], startIndex: 0),
                 positionSec: rawPos,
@@ -598,7 +598,7 @@ public struct PlayQueue: Equatable, Sendable {
         return nil
     }
 
-    public static func wireTrack(for item: CarItem) -> [String: JSONValue] {
+    public static func wireTrack(for item: PlayableItem) -> [String: JSONValue] {
         let ref = MediaAccess.ref(from: item.streamURL) ?? item.id
         let isPodcast = item.kind == "podcast_episode" || ref.hasPrefix("episode:")
         let keys = item.collectionKeys ?? []
@@ -683,13 +683,13 @@ public struct PlayQueue: Equatable, Sendable {
     }
 }
 
-extension CarItem {
-    /// Convert a remote wire track (`shared/remote/CONTRACT.md`) into a local playable `CarItem`,
+extension PlayableItem {
+    /// Convert a remote wire track (`shared/remote/CONTRACT.md`) into a local playable `PlayableItem`,
     /// preferring an exact match in `collection` when one is synced.
     public static func fromWireTrack(
         _ raw: [String: JSONValue],
         collection: SyncCollection? = nil
-    ) -> CarItem? {
+    ) -> PlayableItem? {
         func str(_ key: String) -> String? {
             guard case let .string(value)? = raw[key] else { return nil }
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -768,7 +768,7 @@ extension CarItem {
             podcastEpisodeID: episodeGUID
         )
 
-        return CarItem(
+        return PlayableItem(
             id: itemID ?? id,
             kind: isPodcast ? "podcast_episode" : "track",
             trackID: source == "local" ? id : nil,

@@ -42,6 +42,11 @@
   adapters for audio, system integration and offline I/O. Verify the changed
   flow in iOS and the other affected consumers.
 
+- iOS rework (the app's design system, navigation, player, DJ, architecture
+  and efficiency on `feat/ios-rework`): read `docs/internal/ios/REWORK_HANDOFF.md`
+  before working on the iOS app, and update its status table, decisions and
+  iteration log as items change.
+
 - iOS app on a real iPhone from Linux (installing builds, driving the app,
   logs, crash reports): read `docs/internal/ios/DEVELOPMENT.md` and use
   `scripts/ios_device.sh`. There is no iOS Simulator on Linux.

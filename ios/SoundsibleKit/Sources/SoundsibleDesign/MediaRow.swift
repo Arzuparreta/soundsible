@@ -46,7 +46,7 @@ public struct MediaRow<Leading: View, Trailing: View>: View {
         HStack(spacing: design.density.spaceMd) {
             if let index {
                 Text("\(index)")
-                    .font(.caption.monospacedDigit())
+                    .font(design.font(.caption).monospacedDigit())
                     .foregroundStyle(isPlaying ? design.resolvedAccentInk.swiftUIColor : design.palette.inkTertiary.swiftUIColor)
                     .frame(minWidth: 24, alignment: .trailing)
                     .opacity(isDimmed ? 0.55 : 1)
@@ -59,25 +59,24 @@ public struct MediaRow<Leading: View, Trailing: View>: View {
             VStack(alignment: .leading, spacing: design.density.space2xs) {
                 HStack(spacing: design.density.spaceXs) {
                     if isPlaying {
-                        Image(systemName: "speaker.wave.2.fill")
-                            .font(.caption)
+                        IconView(.volume, size: design.density.iconSm)
                             .foregroundStyle(design.resolvedAccentInk.swiftUIColor)
                             .accessibilityHidden(true)
                     }
                     Text(title)
-                        .fontWeight(isPlaying ? .semibold : .regular)
+                        .font(design.font(.body, weight: isPlaying ? .semibold : .medium))
                         .foregroundStyle(isPlaying ? design.resolvedAccentInk.swiftUIColor : design.palette.inkPrimary.swiftUIColor)
                         .lineLimit(1)
                 }
                 if !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.caption)
+                        .font(design.font(.label))
                         .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
                         .lineLimit(1)
                 }
                 if let annotation, !annotation.isEmpty {
                     Text(annotation)
-                        .font(.caption2)
+                        .font(design.font(.caption))
                         .foregroundStyle(design.palette.inkTertiary.swiftUIColor)
                         .lineLimit(1)
                 }
@@ -87,8 +86,7 @@ public struct MediaRow<Leading: View, Trailing: View>: View {
             Spacer(minLength: 0)
 
             if isDownloaded {
-                Image(systemName: "arrow.down.circle.fill")
-                    .font(.caption)
+                IconView(.check, size: design.density.iconSm)
                     .foregroundStyle(design.palette.downloadInk.swiftUIColor)
                     .accessibilityHidden(offlineLabel.isEmpty)
                     .accessibilityLabel(offlineLabel)
@@ -96,7 +94,7 @@ public struct MediaRow<Leading: View, Trailing: View>: View {
 
             if let duration {
                 Text(formattedDuration(duration))
-                    .font(.caption.monospacedDigit())
+                    .font(design.font(.caption).monospacedDigit())
                     .foregroundStyle(design.palette.inkTertiary.swiftUIColor)
             }
 
@@ -105,7 +103,7 @@ public struct MediaRow<Leading: View, Trailing: View>: View {
             }
         }
         .padding(.vertical, design.density.space2xs)
-        .frame(minHeight: max(design.density.controlH, design.density.rowH - design.density.spaceSm * 2))
+        .frame(minHeight: design.theme.rowHeight)
         .contentShape(Rectangle())
     }
 

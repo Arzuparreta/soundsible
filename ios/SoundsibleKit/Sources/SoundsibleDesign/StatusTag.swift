@@ -59,7 +59,7 @@ public struct StatusTag: View {
                     .font(.caption2.weight(.semibold))
             }
             Text(text)
-                .font(.caption2.weight(.semibold))
+                .font(design.font(.tiny, weight: .semibold))
                 .lineLimit(1)
         }
         .foregroundStyle(fg)

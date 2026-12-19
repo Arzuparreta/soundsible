@@ -17,12 +17,20 @@ public actor SoundsibleClient {
     let encoder: JSONEncoder
     var mediaCredential: (station: ServerConnection, id: UUID, task: Task<MediaAccess, Error>)?
     var lyricsWrite: (id: UUID, task: Task<Int?, Error>)?
+    /// The DJ's work identity, request ids and warming retries.
+    public nonisolated let djWork: DjWorkClient
 
     public init(transport: HTTPTransport, tokenStore: TokenStore) {
+        self.init(transport: transport, tokenStore: tokenStore, djWork: DjWorkClient())
+    }
+
+    init(transport: HTTPTransport, tokenStore: TokenStore, djWork: DjWorkClient) {
         self.transport = transport
         self.tokenStore = tokenStore
         self.decoder = JSONDecoder()
         self.encoder = JSONEncoder()
+        self.djWork = djWork
+        djWork.attach(self)
     }
 
     public var connection: ServerConnection? {

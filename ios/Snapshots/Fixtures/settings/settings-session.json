@@ -1,0 +1,19 @@
+{
+  "engine_version": "0.30.0",
+  "contract": {"current": 1, "served": [0, 1], "client": 1, "verdict": "ok"},
+  "requires_login": true,
+  "account": {
+    "id": "7d3c8a8e-4d0c-4f7e-9a51-2f7f4f8b0c11",
+    "username": "ana",
+    "display_name": "Ana",
+    "role": "admin",
+    "scopes": ["download:add", "library:read", "library:write", "playback:control"]
+  },
+  "products": [{"id": "soundsible-main", "name": "Soundsible"}],
+  "capabilities": [
+    "remote", "paired_device_management", "downloads", "download_queue", "downloader_preferences",
+    "offline", "search", "discover", "discovery_settings", "podcast_directory", "radio", "autoplay",
+    "dj", "podcasts", "lyrics", "scrobbling", "account_admin", "playback_settings",
+    "library_maintenance", "subsonic_access", "library_migration"
+  ]
+}

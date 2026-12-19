@@ -89,7 +89,7 @@ public struct RemotePlaybackTrack: Encodable, Sendable {
         case episodeGUID = "podcast_episode_guid"
     }
 
-    public init?(item: CarItem, collection: SyncCollection?) {
+    public init?(item: PlayableItem, collection: SyncCollection?) {
         guard item.isPlayable, !item.isBrowsable else { return nil }
         let ref = item.streamURL.flatMap { path in
             path.hasPrefix(MediaAccess.prefix) ? String(path.dropFirst(MediaAccess.prefix.count)) : nil
