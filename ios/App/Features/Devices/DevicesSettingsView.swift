@@ -1,81 +1,74 @@
-import CoreImage.CIFilterBuiltins
 import SoundsibleContract
 import SoundsibleCore
 import SoundsibleDesign
 import SwiftUI
-import UIKit
 
 struct DevicesSettingsView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(PlaybackController.self) private var player
-    @Environment(StationSettingsStore.self) private var stationSettings
-    @Environment(\.locale) private var locale
+    private let fixture: [PairedDeviceSummary]?
 
-    @State private var deviceName = DeviceIdentity.name
-    @State private var pairedDevices: [PairedDeviceSummary]?
-    @State private var selectedDevice: PairedDeviceSummary?
-    @State private var confirmRevocation = false
-    @State private var loadingDevices = false
-    @State private var devicesFailed = false
-    @State private var revokeFailed = false
-
-    @State private var sessionsRunner = SettingsActionRunner()
-    @State private var autoConfirmSession = true
-    @State private var activeQrSession: StationPairingSession?
-
-    @State private var tvCode = ""
-    @State private var tvLookup: TvAuthLookupResponse?
-    @State private var tvResultMessage: String?
-    @State private var tvRunner = SettingsActionRunner()
+    /// `fixture` stands in for the station's paired devices (previews and snapshots).
+    init(fixture: [PairedDeviceSummary]? = nil) {
+        self.fixture = fixture
+    }
 
     var body: some View {
-        Form {
-            thisDeviceSection
+        ScreenHost(make: { [fixture] in DevicesSettingsModel(fixture: fixture) }) {
+            DevicesSettingsContent(screen: $0)
+        }
+    }
+}
 
-            if let owner = model.session.pairedDevicesScope {
+private struct DevicesSettingsContent: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.locale) private var locale
+
+    let screen: DevicesSettingsModel
+
+    var body: some View {
+        @Bindable var form = screen
+        List {
+            thisDeviceSection(form: screen)
+
+            if let owner = app.session.pairedDevicesScope {
                 pairedDevicesSection(owner: owner)
                     .id("paired-\(owner)")
             }
 
-            if model.session.canWriteLibrary {
-                pairingSessionsSection
-                tvApprovalSection
+            if app.session.canWriteLibrary {
+                DevicesPairingSection(screen: screen)
+                DevicesTvApprovalSection(screen: screen)
             }
         }
-        .navigationTitle(StationMessages.shell("settings.devices"))
-        .navigationBarTitleDisplayMode(.inline)
-        .onDisappear(perform: saveDeviceName)
-        .task(id: model.session.pairedDevicesScope) {
-            if let owner = model.session.pairedDevicesScope {
-                await loadPairedDevices(owner: owner)
+        .settingsScreen(StationMessages.shell("settings.devices"))
+        .onAppear { screen.bind(app) }
+        .onDisappear { screen.saveDeviceName() }
+        .task(id: app.session.pairedDevicesScope) {
+            screen.bind(app)
+            if let owner = app.session.pairedDevicesScope {
+                await screen.loadPairedDevices(owner: owner)
             }
         }
         .task {
-            await loadPairingSessions()
+            screen.bind(app)
+            await screen.loadPairingSessions()
         }
-        .refreshable {
-            if let owner = model.session.pairedDevicesScope {
-                await loadPairedDevices(owner: owner)
-            }
-            await loadPairingSessions()
-        }
-        .sheet(item: Binding(
-            get: { activeQrSession.map { IdentifiableSession(session: $0) } },
-            set: { wrapper in activeQrSession = wrapper?.session }
-        )) { wrapper in
-            PairingQRCodeSheet(session: wrapper.session) {
-                activeQrSession = nil
+        .refreshable { await screen.refreshAll() }
+        .sheet(isPresented: .isPresent($form.activeQrSession)) {
+            if let session = screen.activeQrSession {
+                PairingQRCodeSheet(session: session) {
+                    screen.activeQrSession = nil
+                }
             }
         }
         .confirmationDialog(
             StationMessages.shell("pairDevice.revokeTitle"),
-            isPresented: $confirmRevocation,
+            isPresented: .isPresent($form.revocationTarget),
             titleVisibility: .visible,
-            presenting: selectedDevice
+            presenting: screen.revocationTarget
         ) { device in
             Button(StationMessages.shell("pairDevice.revokeConfirm"), role: .destructive) {
-                if let owner = model.session.pairedDevicesScope {
-                    Task { await revoke(device, owner: owner) }
+                if let owner = app.session.pairedDevicesScope {
+                    Task { await screen.revoke(device, owner: owner) }
                 }
             }
             Button(StationMessages.shell("common.cancel"), role: .cancel) {}
@@ -87,182 +80,69 @@ struct DevicesSettingsView: View {
         }
     }
 
-    private var thisDeviceSection: some View {
-        Section {
-            TextField(StationMessages.shell("settings.deviceName"), text: $deviceName)
-                .onSubmit(saveDeviceName)
-            if let connection = model.session.pairedConnection {
-                LabeledContent(StationMessages.shell("settings.connection")) {
-                    Text(connection.baseURL.host ?? connection.baseURL.absoluteString)
-                        .foregroundStyle(.secondary)
-                }
+    private func thisDeviceSection(form: DevicesSettingsModel) -> some View {
+        @Bindable var form = form
+        return SettingsSection(
+            StationMessages.shell("settings.group.thisDevice"),
+            footer: StationMessages.shell("settings.note.device")
+        ) {
+            SettingsFieldRow(placeholder: StationMessages.shell("settings.deviceName"), text: $form.deviceName)
+                .onSubmit { screen.saveDeviceName() }
+            if let connection = app.session.pairedConnection {
+                SettingsValueRow(
+                    StationMessages.shell("settings.connection"),
+                    value: connection.baseURL.host ?? connection.baseURL.absoluteString
+                )
             }
-        } header: {
-            Text(StationMessages.shell("settings.group.thisDevice"))
-        } footer: {
-            Text(StationMessages.shell("settings.note.device"))
         }
     }
 
-    @ViewBuilder
     private func pairedDevicesSection(owner: AccountScope) -> some View {
-        Section {
-            if loadingDevices {
-                ProgressView(StationMessages.shell("common.loading"))
+        SettingsSection(StationMessages.shell("settings.pairedDevices")) {
+            if screen.loadingDevices {
+                SettingsLoadingRow()
             }
-            if devicesFailed {
-                Text(StationMessages.shell("common.loadFailed"))
-                    .foregroundStyle(.secondary)
-                Button(StationMessages.shell("common.retry")) {
-                    Task { await loadPairedDevices(owner: owner) }
+            if screen.devicesFailed {
+                SettingsRetryRow(message: StationMessages.shell("common.loadFailed")) {
+                    Task { await screen.loadPairedDevices(owner: owner) }
                 }
             }
-            if revokeFailed {
+            if screen.revokeFailed {
                 FormNoticeBanner(tone: .danger, message: StationMessages.shell("pairDevice.revokeFailed"))
             }
-            if let pairedDevices {
-                if pairedDevices.isEmpty && !loadingDevices && !devicesFailed {
-                    Text(StationMessages.shell("pairDevice.empty"))
-                        .foregroundStyle(.secondary)
+            if let pairedDevices = screen.pairedDevices {
+                if pairedDevices.isEmpty && !screen.loadingDevices && !screen.devicesFailed {
+                    SettingsCaptionRow(StationMessages.shell("pairDevice.empty"))
                 }
                 ForEach(pairedDevices, id: \.ref) { device in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(device.name ?? StationMessages.shell("pairDevice.pairedFallback"))
-                                .font(.body.weight(.medium))
-                            Spacer()
-                            if device.isCurrent {
-                                StatusTag(StationMessages.shell("settings.group.thisDevice"), tone: .accent)
-                            }
-                        }
-                        Text(deviceDetails(for: device))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Button(StationMessages.shell("pairDevice.revoke"), role: .destructive) {
-                            selectedDevice = device
-                            confirmRevocation = true
-                        }
-                        .font(.subheadline)
-                        .buttonStyle(.borderless)
-                        .disabled(loadingDevices || devicesFailed)
-                    }
-                    .padding(.vertical, 2)
+                    pairedDeviceRow(device)
                 }
             }
-        } header: {
-            Text(StationMessages.shell("settings.pairedDevices"))
         }
     }
 
-    private var pairingSessionsSection: some View {
-        Section {
-            Toggle(StationMessages.native("devices.autoConfirm"), isOn: $autoConfirmSession)
-            Button(StationMessages.native("devices.createSession")) {
-                Task { await createPairingSession() }
+    private func pairedDeviceRow(_ device: PairedDeviceSummary) -> some View {
+        SettingsRow(
+            device.name ?? StationMessages.shell("pairDevice.pairedFallback"),
+            subtitle: deviceDetails(for: device),
+            icon: .device
+        ) {
+            if device.isCurrent {
+                StatusTag(StationMessages.shell("settings.group.thisDevice"), tone: .accent)
             }
-            .disabled(sessionsRunner.isWorking)
-
-            if let sessionsError = sessionsRunner.errorMessage {
-                FormNoticeBanner(tone: .warning, message: sessionsError)
-            }
-
-            ForEach(stationSettings.pairingSessions, id: \.sessionId) { session in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(session.code)
-                            .font(.headline.monospaced())
-                            .textSelection(.enabled)
-                        Spacer()
-                        StatusTag(session.status, tone: session.status == "claimed" ? .warning : .neutral)
-                    }
-                    if let name = session.deviceName, !name.isEmpty {
-                        Text(name)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    HStack(spacing: 12) {
-                        Button(StationMessages.shell("pairDevice.copy")) {
-                            UIPasteboard.general.string = session.code
-                        }
-                        .buttonStyle(.borderless)
-
-                        if session.connect?.qrText != nil {
-                            Button(StationMessages.native("auth.scanQR")) {
-                                activeQrSession = session
-                            }
-                            .buttonStyle(.borderless)
-                        }
-
-                        if session.status == "claimed" {
-                            Button(StationMessages.main("tvApprove.approve")) {
-                                Task { await confirmSession(session) }
-                            }
-                            .buttonStyle(.borderless)
-                        }
-
-                        if session.status == "pending" || session.status == "claimed" {
-                            Button(StationMessages.shell("pairDevice.cancel"), role: .destructive) {
-                                Task { await cancelSession(session) }
-                            }
-                            .buttonStyle(.borderless)
-                        }
-                    }
-                    .font(.subheadline)
-                }
-                .padding(.vertical, 2)
-            }
-        } header: {
-            Text(StationMessages.shell("pairDevice.pairNew"))
-        } footer: {
-            Text(StationMessages.shell("settings.pairNote"))
         }
-    }
-
-    private var tvApprovalSection: some View {
-        Section {
-            TextField(StationMessages.main("tvApprove.codePlaceholder"), text: $tvCode)
-                .textInputAutocapitalization(.characters)
-                .autocorrectionDisabled()
-            Button(tvRunner.isWorking ? StationMessages.main("tvApprove.lookingUp") : StationMessages.main("tvApprove.lookup")) {
-                Task { await lookupTv() }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(StationMessages.shell("pairDevice.revoke"), role: .destructive) {
+                screen.revocationTarget = device
             }
-            .disabled(tvRunner.isWorking || tvCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-            if let tvLookup {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(tvLookup.deviceName).font(.headline)
-                    HStack(spacing: 16) {
-                        Button(StationMessages.main("tvApprove.approve")) {
-                            Task { await decideTv(approve: true) }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        Button(StationMessages.main("tvApprove.deny"), role: .destructive) {
-                            Task { await decideTv(approve: false) }
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                    .disabled(tvRunner.isWorking)
-                }
-            }
-
-            if let tvResultMessage {
-                FormNoticeBanner(tone: .info, message: tvResultMessage)
-            }
-            if let tvError = tvRunner.errorMessage {
-                FormNoticeBanner(tone: .danger, message: tvError)
-            }
-        } header: {
-            Text(StationMessages.shell("settings.group.tv"))
-        } footer: {
-            Text(StationMessages.shell("settings.tvApproveHint"))
+            .disabled(screen.loadingDevices || screen.devicesFailed)
         }
-    }
-
-    private func saveDeviceName() {
-        let trimmed = deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed != DeviceIdentity.name else { return }
-        DeviceIdentity.name = trimmed
-        player.presence.announce()
+        .contextMenu {
+            Button(StationMessages.shell("pairDevice.revoke"), role: .destructive) {
+                screen.revocationTarget = device
+            }
+            .disabled(screen.loadingDevices || screen.devicesFailed)
+        }
     }
 
     private func deviceDetails(for device: PairedDeviceSummary) -> String {
@@ -272,167 +152,5 @@ struct DevicesSettingsView: View {
         ) ?? StationMessages.shell("pairDevice.never")
         let used = StationMessages.shell("pairDevice.lastUsed", params: ["when": when])
         return "\(type) · \(used)"
-    }
-
-    private func loadPairedDevices(owner: AccountScope) async {
-        loadingDevices = true
-        devicesFailed = false
-        defer { loadingDevices = false }
-        do {
-            let loaded = try await model.accountSettings.readPairedDevices(scope: owner)
-            guard model.session.pairedDevicesScope == owner else { return }
-            pairedDevices = loaded
-        } catch is CancellationError {
-            return
-        } catch {
-            guard model.session.pairedDevicesScope == owner else { return }
-            Log.network.error("Paired devices load failed: \(error.localizedDescription, privacy: .public)")
-            devicesFailed = true
-        }
-    }
-
-    private func revoke(_ device: PairedDeviceSummary, owner: AccountScope) async {
-        revokeFailed = false
-        do {
-            try await model.accountSettings.revokePairedDevice(device, scope: owner)
-            if model.session.pairedConnection != nil {
-                await loadPairedDevices(owner: owner)
-            }
-        } catch is CancellationError {
-            return
-        } catch {
-            guard model.session.pairedDevicesScope == owner else { return }
-            Log.network.error("Device revocation failed: \(error.localizedDescription, privacy: .public)")
-            revokeFailed = true
-        }
-    }
-
-    private func loadPairingSessions() async {
-        guard let station = model.session.pairedConnection, model.session.canWriteLibrary else { return }
-        await sessionsRunner.perform(logLabel: "Pairing sessions load") {
-            try await stationSettings.refreshPairingSessions(using: model.client, station: station)
-        }
-    }
-
-    private func createPairingSession() async {
-        guard let station = model.session.pairedConnection else { return }
-        await sessionsRunner.perform(logLabel: "Create pairing session") {
-            let created = try await model.client.createPairingSession(
-                autoConfirm: autoConfirmSession,
-                displayActive: true,
-                using: station
-            )
-            try await stationSettings.refreshPairingSessions(using: model.client, station: station)
-            activeQrSession = created
-        }
-    }
-
-    private func confirmSession(_ session: StationPairingSession) async {
-        await performSessionMutation(logLabel: "Confirm pairing session") { station in
-            _ = try await model.client.confirmPairingSession(sessionID: session.sessionId, using: station)
-        }
-    }
-
-    private func cancelSession(_ session: StationPairingSession) async {
-        await performSessionMutation(logLabel: "Cancel pairing session") { station in
-            _ = try await model.client.cancelPairingSession(sessionID: session.sessionId, using: station)
-        }
-    }
-
-    private func performSessionMutation(
-        logLabel: String,
-        operation: @MainActor (ServerConnection) async throws -> Void
-    ) async {
-        guard let station = model.session.pairedConnection else { return }
-        await sessionsRunner.perform(logLabel: logLabel) {
-            try await operation(station)
-            try await stationSettings.refreshPairingSessions(using: model.client, station: station)
-        }
-    }
-
-    private func lookupTv() async {
-        guard let station = model.session.pairedConnection else { return }
-        tvResultMessage = nil
-        let succeeded = await tvRunner.perform(logLabel: "TV auth lookup") {
-            tvLookup = try await model.client.tvAuthLookup(
-                code: tvCode.trimmingCharacters(in: .whitespacesAndNewlines),
-                using: station
-            )
-        }
-        if !succeeded {
-            tvLookup = nil
-        }
-    }
-
-    private func decideTv(approve: Bool) async {
-        guard let station = model.session.pairedConnection, let lookup = tvLookup else { return }
-        await tvRunner.perform(logLabel: "TV decision") {
-            if approve {
-                let res = try await model.client.tvAuthApprove(code: lookup.code, using: station)
-                let accountName = model.session.stationAccount?.displayName ?? model.session.stationAccount?.username ?? ""
-                tvResultMessage = StationMessages.main(
-                    "tvApprove.approvedBody",
-                    params: ["device": res.deviceName ?? lookup.deviceName, "name": accountName]
-                )
-            } else {
-                _ = try await model.client.tvAuthDeny(code: lookup.code, using: station)
-                tvResultMessage = StationMessages.main("tvApprove.deniedBody")
-            }
-            tvLookup = nil
-            tvCode = ""
-        }
-    }
-}
-
-private struct IdentifiableSession: Identifiable {
-    let session: StationPairingSession
-    var id: String { session.sessionId }
-}
-
-private struct PairingQRCodeSheet: View {
-    let session: StationPairingSession
-    let onDone: () -> Void
-
-    private let context = CIContext()
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 20) {
-                Text(StationMessages.shell("pairDevice.pairTitle"))
-                    .font(.title2.bold())
-                if let qrText = session.connect?.qrText ?? session.connect?.playerUrl,
-                   let image = renderQR(qrText) {
-                    Image(uiImage: image)
-                        .interpolation(.none)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 220, height: 220)
-                        .padding()
-                        .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
-                Text(session.code)
-                    .font(.title3.monospaced().bold())
-                    .textSelection(.enabled)
-                Button(StationMessages.shell("pairDevice.copy")) {
-                    UIPasteboard.general.string = session.code
-                }
-                .buttonStyle(.borderedProminent)
-            }
-            .padding()
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(StationMessages.native("common.done"), action: onDone)
-                }
-            }
-        }
-    }
-
-    private func renderQR(_ text: String) -> UIImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(text.utf8)
-        filter.correctionLevel = "M"
-        guard let output = filter.outputImage,
-              let cgImage = context.createCGImage(output, from: output.extent) else { return nil }
-        return UIImage(cgImage: cgImage)
     }
 }

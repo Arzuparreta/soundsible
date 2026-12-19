@@ -3,55 +3,67 @@ import SoundsibleCore
 import SoundsibleDesign
 import SwiftUI
 
+/// Where playback happens: this device, or another one on the station.
 struct ConnectSheet: View {
-    @Environment(AppModel.self) private var model
+    var body: some View {
+        ScreenHost(make: ConnectSheetModel.init) { ConnectSheetContent(screen: $0) }
+    }
+}
+
+private struct ConnectSheetContent: View {
+    @Environment(AppModel.self) private var app
     @Environment(PlaybackController.self) private var player
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
 
-    @State private var busy = false
+    let screen: ConnectSheetModel
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                SettingsSection(StationMessages.shell("settings.group.thisDevice")) {
                     thisDeviceRow
-                } header: {
-                    Text(StationMessages.shell("settings.group.thisDevice"))
                 }
 
-                Section {
+                SettingsSection(StationMessages.shell("deviceSheet.title")) {
                     let others = player.remote.control.devices.filter { $0.deviceId != DeviceIdentity.id }
                     if others.isEmpty {
-                        Text(StationMessages.shell("deviceSheet.emptyOthers"))
-                            .foregroundStyle(.secondary)
+                        SettingsCaptionRow(StationMessages.shell("deviceSheet.emptyOthers"))
                     } else {
                         ForEach(others, id: \.deviceId) { device in
                             remoteDeviceRow(device)
                         }
                     }
-                } header: {
-                    Text(StationMessages.shell("deviceSheet.title"))
                 }
             }
-            .navigationTitle(StationMessages.shell("deviceSheet.title"))
-            .navigationBarTitleDisplayMode(.inline)
+            .settingsScreen(StationMessages.shell("deviceSheet.title"))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(StationMessages.native("common.done")) { dismiss() }
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        Task { await player.remote.refreshDevices() }
+                        Task { await screen.refreshDevices() }
                     } label: {
-                        Image(systemName: "arrow.clockwise")
+                        IconView(.refresh)
                     }
                     .accessibilityLabel(StationMessages.shell("common.reload"))
                 }
             }
             .task {
-                await player.remote.refreshDevices()
+                screen.bind(app)
+                await screen.refreshDevices()
             }
             .presentationDragIndicator(.visible)
+        }
+    }
+
+    private func deviceLabel(_ title: String, _ detail: String?, online: Bool = true) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).themedFont(.title, weight: .medium, ink: online ? .primary : .secondary)
+            if let detail {
+                Text(detail).themedFont(.caption, ink: .secondary).lineLimit(1)
+            }
         }
     }
 
@@ -59,90 +71,65 @@ struct ConnectSheet: View {
         let isLocalTarget = player.remote.control.target == .local
         return Button {
             Task {
-                await player.remote.select(.local)
+                await screen.select(.local)
                 dismiss()
             }
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone")
-                    .font(.title3)
-                    .foregroundStyle(isLocalTarget ? Color.accentColor : .secondary)
-                    .frame(width: 28)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(DeviceIdentity.name)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(.primary)
-                    if let current = player.current {
-                        Text("\(current.title) · \(current.artist)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    } else {
-                        Text(StationMessages.shell("deviceSheet.useThisDevice"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+            HStack(spacing: theme.density.spaceMd) {
+                IconView(.device, size: theme.density.iconMd)
+                    .foregroundStyle(isLocalTarget ? theme.accent.swiftUIColor : theme.palette.inkSecondary.swiftUIColor)
+                    .frame(width: theme.density.iconLg)
+                deviceLabel(
+                    DeviceIdentity.name,
+                    player.current.map { "\($0.title) · \($0.artist)" } ?? StationMessages.shell("deviceSheet.useThisDevice")
+                )
                 Spacer()
                 if isLocalTarget {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(Color.accentColor)
+                    IconView(.check, size: theme.density.iconMd)
+                        .foregroundStyle(theme.accent.swiftUIColor)
                 }
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .settingsRowChrome()
     }
 
     private func remoteDeviceRow(_ device: Device) -> some View {
         let isSelected = player.remote.control.target == .remote(device.deviceId)
         let isOnline = device.online || device.socketActive
         let isRemoteControlled = (device.protocol ?? 0) >= 1 && !device.commands.isEmpty
+        let label = device.deviceName.isEmpty ? StationMessages.shell("deviceSheet.fallbackDevice") : device.deviceName
+        let detail: String? = if let playing = device.playing {
+            "\(playing.track.title ?? "") · \(playing.track.artist ?? "")"
+        } else if !isOnline {
+            StationMessages.shell("deviceSheet.offline", params: ["device": label])
+        } else if !isRemoteControlled {
+            StationMessages.shell("deviceSheet.unsupported", params: ["device": label])
+        } else {
+            nil
+        }
 
         return VStack(alignment: .leading, spacing: 8) {
             Button {
                 guard isOnline && isRemoteControlled else { return }
                 Task {
-                    await player.remote.select(.remote(device.deviceId))
+                    await screen.select(.remote(device.deviceId))
                     dismiss()
                 }
             } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: symbol(for: device))
-                        .font(.title3)
-                        .foregroundStyle(isSelected ? Color.accentColor : (isOnline ? .primary : .secondary))
-                        .frame(width: 28)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        let deviceLabel = device.deviceName.isEmpty
-                            ? StationMessages.shell("deviceSheet.fallbackDevice")
-                            : device.deviceName
-                        Text(deviceLabel)
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(isOnline ? .primary : .secondary)
-                        if let playing = device.playing {
-                            Text("\(playing.track.title ?? "") · \(playing.track.artist ?? "")")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        } else if !isOnline {
-                            Text(StationMessages.shell("deviceSheet.offline", params: ["device": deviceLabel]))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else if !isRemoteControlled {
-                            Text(StationMessages.shell("deviceSheet.unsupported", params: ["device": deviceLabel]))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
+                HStack(spacing: theme.density.spaceMd) {
+                    IconView(.outputDevice, size: theme.density.iconMd)
+                        .foregroundStyle(isSelected ? theme.accent.swiftUIColor : theme.palette.inkSecondary.swiftUIColor)
+                        .frame(width: theme.density.iconLg)
+                    deviceLabel(label, detail, online: isOnline)
                     Spacer()
-
                     if isSelected {
-                        Image(systemName: "checkmark")
-                            .foregroundStyle(Color.accentColor)
+                        IconView(.check, size: theme.density.iconMd)
+                            .foregroundStyle(theme.accent.swiftUIColor)
                     }
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(!isOnline || !isRemoteControlled)
@@ -151,49 +138,28 @@ struct ConnectSheet: View {
                 HStack(spacing: 10) {
                     if device.playing != nil {
                         Button(StationMessages.native("connect.transferTo")) {
-                            performTransfer {
-                                await player.remote.transferHere(from: device.deviceId)
+                            Task {
+                                await screen.transferHere(from: device.deviceId)
                                 dismiss()
                             }
                         }
-                        .font(.caption.weight(.semibold))
                         .buttonStyle(.bordered)
                     }
                     if player.current != nil {
                         Button(StationMessages.shell("deviceSheet.moveHere")) {
-                            performTransfer {
-                                await player.remote.transfer(to: device.deviceId)
+                            Task {
+                                await screen.transfer(to: device.deviceId)
                                 dismiss()
                             }
                         }
-                        .font(.caption.weight(.semibold))
                         .buttonStyle(.borderedProminent)
                     }
                 }
-                .disabled(busy)
+                .themedFont(.caption, weight: .semibold)
+                .disabled(screen.isTransferring)
             }
         }
         .padding(.vertical, 4)
-    }
-
-    private func performTransfer(_ op: @escaping @MainActor () async -> Void) {
-        guard !busy else { return }
-        busy = true
-        Task {
-            defer { busy = false }
-            await op()
-        }
-    }
-
-    private func symbol(for device: Device) -> String {
-        if device.formFactor == .tv { return "tv" }
-        switch device.deviceType {
-        case .desktop: return "desktopcomputer"
-        case .ios: return device.formFactor == .tablet ? "ipad" : "iphone"
-        case .android: return device.formFactor == .tablet ? "apps.ipad" : "smartphone"
-        case .car: return "car.fill"
-        case .mobile: return device.formFactor == .tablet ? "ipad" : "iphone"
-        case .web, .agent, .unknown: return "globe"
-        }
+        .settingsRowChrome()
     }
 }

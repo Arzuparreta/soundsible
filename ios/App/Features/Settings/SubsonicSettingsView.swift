@@ -2,107 +2,61 @@ import SoundsibleContract
 import SoundsibleCore
 import SoundsibleDesign
 import SwiftUI
-import UIKit
 
 struct SubsonicSettingsView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(StationSettingsStore.self) private var stationSettings
+    var body: some View {
+        ScreenHost(make: SubsonicSettingsModel.init) { SubsonicSettingsViewContent(screen: $0) }
+    }
+}
 
-    @State private var loading = false
-    @State private var runner = SettingsActionRunner()
-    @State private var generatedPassword: String?
+private struct SubsonicSettingsViewContent: View {
+    @Environment(AppModel.self) private var app
+
+    let screen: SubsonicSettingsModel
     @State private var confirmRotate = false
     @State private var confirmRevoke = false
-    @State private var copiedFlag = false
+
+    private var stationSettings: StationSettingsStore { app.stationSettings }
 
     var body: some View {
-        Form {
-            if let station = model.session.pairedConnection {
-                Section {
-                    LabeledContent(StationMessages.main("subsonic.server")) {
-                        Text(station.baseURL.absoluteString)
-                            .textSelection(.enabled)
+        List {
+            if let station = app.session.pairedConnection {
+                SettingsSection(StationMessages.main("subsonic.title"), footer: StationMessages.main("subsonic.note")) {
+                    SettingsValueRow(StationMessages.main("subsonic.server"), value: station.baseURL.absoluteString)
+                    SettingsActionRow(StationMessages.main("subsonic.copyServer")) {
+                        screen.copy(station.baseURL.absoluteString)
                     }
-                    Button(StationMessages.main("subsonic.copyServer")) {
-                        UIPasteboard.general.string = station.baseURL.absoluteString
-                        copiedFlag = true
+                    if let user = stationSettings.subsonicStatus?.username ?? app.session.stationAccount?.username {
+                        SettingsValueRow(StationMessages.main("subsonic.username"), value: user)
                     }
-                    if let user = stationSettings.subsonicStatus?.username ?? model.session.stationAccount?.username {
-                        LabeledContent(StationMessages.main("subsonic.username"), value: user)
-                    }
-                } header: {
-                    Text(StationMessages.main("subsonic.title"))
-                } footer: {
-                    Text(StationMessages.main("subsonic.note"))
                 }
             }
 
             if let status = stationSettings.subsonicStatus {
-                Section {
-                    if let password = generatedPassword {
-                        FormNoticeBanner(tone: .info, message: StationMessages.main("subsonic.passwordShownOnceHint"))
-                        LabeledContent(StationMessages.main("subsonic.password")) {
-                            Text(password)
-                                .font(.body.monospaced())
-                                .textSelection(.enabled)
-                        }
-                        Button(StationMessages.main("subsonic.copyPassword")) {
-                            UIPasteboard.general.string = password
-                            copiedFlag = true
-                        }
-                    }
-
-                    Button(StationMessages.main(status.configured ? "subsonic.regenerate" : "subsonic.generate")) {
-                        if status.configured {
-                            confirmRotate = true
-                        } else {
-                            Task { await rotatePassword() }
-                        }
-                    }
-
-                    if status.configured {
-                        if let lastUsed = status.lastUsedAt {
-                            LabeledContent(StationMessages.main("subsonic.lastUsed"), value: lastUsed)
-                        }
-                        if let lastClient = status.lastClient {
-                            LabeledContent(StationMessages.main("subsonic.lastClient"), value: lastClient)
-                        }
-                        Button(StationMessages.main("subsonic.revoke"), role: .destructive) {
-                            confirmRevoke = true
-                        }
-                    }
-                } header: {
-                    Text(StationMessages.main("subsonic.password"))
-                } footer: {
-                    Text(StationMessages.main("subsonic.passwordNote"))
-                }
-            } else if loading {
-                Section {
-                    ProgressView(StationMessages.shell("common.loading"))
-                }
+                passwordSection(status)
+            } else if screen.loading {
+                SettingsSection { SettingsLoadingRow() }
             }
 
-            if copiedFlag {
-                Section {
-                    Text(StationMessages.native("common.done"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+            if screen.copied {
+                SettingsSection { SettingsCaptionRow(StationMessages.native("common.done")) }
             }
 
-            SettingsNoticeSection(notice: runner.notice)
+            SettingsNoticeSection(notice: screen.runner.notice)
         }
-        .navigationTitle(StationMessages.main("subsonic.title"))
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await refresh() }
-        .refreshable { await refresh() }
+        .settingsScreen(StationMessages.main("subsonic.title"))
+        .task {
+            screen.bind(app)
+            await screen.refresh()
+        }
+        .refreshable { await screen.refresh() }
         .confirmationDialog(
             StationMessages.main("subsonic.replaceTitle"),
             isPresented: $confirmRotate,
             titleVisibility: .visible
         ) {
             Button(StationMessages.main("subsonic.regenerate"), role: .destructive) {
-                Task { await rotatePassword() }
+                Task { await screen.rotatePassword() }
             }
             Button(StationMessages.shell("common.cancel"), role: .cancel) {}
         } message: {
@@ -114,7 +68,7 @@ struct SubsonicSettingsView: View {
             titleVisibility: .visible
         ) {
             Button(StationMessages.main("subsonic.revoke"), role: .destructive) {
-                Task { await revokePassword() }
+                Task { await screen.revokePassword() }
             }
             Button(StationMessages.shell("common.cancel"), role: .cancel) {}
         } message: {
@@ -122,29 +76,40 @@ struct SubsonicSettingsView: View {
         }
     }
 
-    private func refresh() async {
-        guard let station = model.session.pairedConnection else { return }
-        loading = true
-        defer { loading = false }
-        await runner.perform(logLabel: "Subsonic status load") {
-            try await stationSettings.refreshSubsonic(using: model.client, station: station)
-        }
-    }
+    private func passwordSection(_ status: SubsonicAccessStatus) -> some View {
+        SettingsSection(StationMessages.main("subsonic.password"), footer: StationMessages.main("subsonic.passwordNote")) {
+            if let password = screen.generatedPassword {
+                FormNoticeBanner(tone: .info, message: StationMessages.main("subsonic.passwordShownOnceHint"))
+                HStack {
+                    Text(StationMessages.main("subsonic.password"))
+                    Spacer()
+                    Text(password).themedFont(.mono).textSelection(.enabled)
+                }
+                .settingsRowChrome()
+                SettingsActionRow(StationMessages.main("subsonic.copyPassword")) {
+                    screen.copy(password)
+                }
+            }
 
-    private func rotatePassword() async {
-        guard let station = model.session.pairedConnection else { return }
-        copiedFlag = false
-        await runner.perform(logLabel: "Subsonic password rotation") {
-            try await stationSettings.rotateSubsonic(using: model.client, station: station)
-            generatedPassword = stationSettings.subsonicStatus?.password
-        }
-    }
+            SettingsActionRow(StationMessages.main(status.configured ? "subsonic.regenerate" : "subsonic.generate")) {
+                if status.configured {
+                    confirmRotate = true
+                } else {
+                    Task { await screen.rotatePassword() }
+                }
+            }
 
-    private func revokePassword() async {
-        guard let station = model.session.pairedConnection else { return }
-        generatedPassword = nil
-        await runner.perform(logLabel: "Subsonic password revocation") {
-            try await stationSettings.revokeSubsonic(using: model.client, station: station)
+            if status.configured {
+                if let lastUsed = status.lastUsedAt {
+                    SettingsValueRow(StationMessages.main("subsonic.lastUsed"), value: lastUsed)
+                }
+                if let lastClient = status.lastClient {
+                    SettingsValueRow(StationMessages.main("subsonic.lastClient"), value: lastClient)
+                }
+                SettingsActionRow(StationMessages.main("subsonic.revoke"), role: .destructive) {
+                    confirmRevoke = true
+                }
+            }
         }
     }
 }
