@@ -5,7 +5,8 @@
 Soundsible has three car-facing layers in its implementation and plans:
 
 > The native iOS app has run on an iPhone. The native car controls still need
-> a physical CarPlay run.
+> a physical CarPlay run. A CarPlay app of its own is not planned; see
+> [CarPlay Target](#carplay-target).
 
 1. **Phone native player surfaces**: Bluetooth, USB, lock screen, and car media screens that mirror the phone's Now Playing state.
 2. **Native companion apps**: iOS first, Android later.
@@ -96,32 +97,24 @@ cannot honour are disabled rather than left on.
 
 ## CarPlay Target
 
-**Blocked, and not by us.** The `com.apple.developer.carplay-audio` entitlement
-is granted only to apps published on the App Store, and Soundsible is not going
-there: guideline 5.2.3 forbids downloading media from YouTube, which is what
-Soundsible does. The app is distributed by sideloading instead (see
-[IOS.md](IOS.md)).
+**Not planned.** A CarPlay app needs the `com.apple.developer.carplay-audio`
+entitlement. Apple grants it after reviewing a request, only to members of the
+paid Apple Developer Program; a free Apple ID cannot sign an app with it, and
+the official guide's testing path (CarPlay Simulator, iOS 27 and later) also
+needs a Mac with the iPhone attached. Soundsible is distributed by sideloading
+with a free Apple ID (see [IOS.md](IOS.md)) and does not pay for the
+membership, so the CarPlay app is out of scope.
 
 This costs less than it sounds. A CarPlay app would add **browsing your library
 on the car screen**. Everything else a car shows — title, artist, artwork, a
-progress bar that tracks, transport buttons on the wheel, and Soundsible's Now
-Playing screen inside CarPlay itself — comes from `MPNowPlayingInfoCenter` and
-`MPRemoteCommandCenter`, is implemented without that entitlement, but has never been tested in the
-native Soundsible app on a device.
+progress bar that tracks, transport buttons on the wheel, and Soundsible in
+CarPlay's Now Playing screen — comes from `MPNowPlayingInfoCenter` and
+`MPRemoteCommandCenter`, is implemented without that entitlement, but has never
+been tested in the native Soundsible app on a device.
 
-If Soundsible ever ships through **AltStore PAL** (EU marketplaces, 99 €/year,
-Notarization checks security rather than content) that is still not the App
-Store, so the entitlement stays out of reach. The tree below is what a CarPlay
-target would render if that ever changes:
-
-- Home
-- Favourites
-- Playlists
-- Recently Played
-- Podcasts
-- Radio Seeds
-
-Avoid rich/free-form UI on the car display. Search and complex discovery should remain on the phone or desktop unless the official CarPlay templates allow the interaction safely.
+Choosing music in the car goes through **Siri** instead: App Shortcuts that
+carry playlist, artist, album and podcast names in their phrases, which need no
+entitlement (see [IOS.md](IOS.md#siri)).
 
 ## Android Target
 

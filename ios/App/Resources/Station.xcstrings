@@ -35526,6 +35526,64 @@
         }
       }
     },
+    "native.siri.settingsTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri & Shortcuts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri y Atajos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri et Raccourcis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri 与快捷指令"
+          }
+        }
+      }
+    },
+    "native.siri.settingsFooter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say these to Siri, in the car too. The Shortcuts app lists every Soundsible action, for automations such as resuming playback when CarPlay connects."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Díselas a Siri, también en el coche. La app Atajos muestra todas las acciones de Soundsible, para automatizaciones como seguir escuchando al conectar CarPlay."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dites-les à Siri, en voiture aussi. L’app Raccourcis liste toutes les actions de Soundsible, pour des automatisations comme reprendre la lecture quand CarPlay se connecte."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以对 Siri 说这些话，在车里也可以。快捷指令 App 列出了 Soundsible 的所有操作，可用于自动化，例如连接 CarPlay 时继续播放。"
+          }
+        }
+      }
+    },
     "native.siri.entity.playlist": {
       "extractionState": "manual",
       "localizations": {

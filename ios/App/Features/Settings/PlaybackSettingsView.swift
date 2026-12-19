@@ -1,3 +1,4 @@
+import AppIntents
 import SoundsibleContract
 import SoundsibleCore
 import SoundsibleDesign
@@ -70,6 +71,13 @@ private struct PlaybackSettingsViewContent: View {
                     subtitle: StationMessages.native("haptics.subtitle"),
                     isOn: $prefs.hapticsEnabled
                 )
+            }
+
+            SettingsSection(StationMessages.native("siri.settingsTitle"), footer: StationMessages.native("siri.settingsFooter")) {
+                SiriTipView(intent: ContinueListeningIntent())
+                SiriTipView(intent: SearchAndPlayIntent())
+                ShortcutsLink()
+                    .frame(maxWidth: .infinity)
             }
         }
         .settingsScreen(StationMessages.shell("settings.playback"))

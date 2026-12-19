@@ -64,6 +64,17 @@ export const siriStrings = {
     en: 'Sleep timer', es: 'Temporizador de apagado', fr: 'Minuteur de veille', zh: '睡眠定时',
   },
 
+  // The Siri section of the playback settings.
+  'native.siri.settingsTitle': {
+    en: 'Siri & Shortcuts', es: 'Siri y Atajos', fr: 'Siri et Raccourcis', zh: 'Siri 与快捷指令',
+  },
+  'native.siri.settingsFooter': {
+    en: 'Say these to Siri, in the car too. The Shortcuts app lists every Soundsible action, for automations such as resuming playback when CarPlay connects.',
+    es: 'Díselas a Siri, también en el coche. La app Atajos muestra todas las acciones de Soundsible, para automatizaciones como seguir escuchando al conectar CarPlay.',
+    fr: 'Dites-les à Siri, en voiture aussi. L\u2019app Raccourcis liste toutes les actions de Soundsible, pour des automatisations comme reprendre la lecture quand CarPlay se connecte.',
+    zh: '可以对 Siri 说这些话，在车里也可以。快捷指令 App 列出了 Soundsible 的所有操作，可用于自动化，例如连接 CarPlay 时继续播放。',
+  },
+
   // Entities and parameters.
   'native.siri.entity.playlist': { en: 'Playlist', es: 'Lista', fr: 'Playlist', zh: '歌单' },
   'native.siri.entity.artist': { en: 'Artist', es: 'Artista', fr: 'Artiste', zh: '歌手' },
