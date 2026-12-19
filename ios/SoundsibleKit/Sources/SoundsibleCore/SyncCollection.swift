@@ -49,6 +49,12 @@ public struct SyncCollection: Sendable {
 
     public var playlists: [SyncPlaylist] { document.playlists }
 
+    /// The library's album groups, in the catalog's order.
+    public var albumGroups: [SyncLibraryGroup] { document.albums ?? [] }
+
+    /// The library's artist groups, in the catalog's order.
+    public var artistGroups: [SyncLibraryGroup] { document.artists ?? [] }
+
     public func playlist(ref: Ref) -> SyncPlaylist? {
         playlists.first { $0.ref == ref }
     }

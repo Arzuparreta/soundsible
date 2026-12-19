@@ -25,6 +25,8 @@ final class AppModel {
     private let spotlightIndexer: SpotlightIndexer
     private(set) var artworkService: ArtworkService?
     @ObservationIgnored private var stationSocket: StationSocket?
+    @ObservationIgnored private var preparation: Task<Void, Never>?
+    @ObservationIgnored private var backgroundRefresh: Task<Void, Never>?
 
     init(tokenStore: TokenStore = KeychainTokenStore.shared) {
         let client = SoundsibleClient(
@@ -51,6 +53,9 @@ final class AppModel {
 
         let collectionStore = self.collectionStore
         player.configureCollectionProvider { collectionStore.collection }
+        collectionStore.onCollectionChange = { collection in
+            SiriVocabulary.shared.update(from: collection)
+        }
         pairing.adopt = { [weak self] connection in
             guard let self else { return false }
             self.adopt(connection)
@@ -65,13 +70,52 @@ final class AppModel {
     // MARK: - Lifecycle
 
     func start() async {
-        guard let connection = session.tokenStore.load() else {
-            session.markUnpaired()
+        await ensurePrepared()
+        await refreshSession()
+    }
+
+    /// Adopts the stored pairing and the cached collection, once per process.
+    ///
+    /// Everything that can act without a window waits on this: the phone UI,
+    /// and Siri and Shortcuts, which launch the app in the background with no
+    /// scene at all. It needs no network, so a request made in a car out of
+    /// range of the station still finds the library and its offline copies.
+    func ensurePrepared() async {
+        if let preparation {
+            await preparation.value
             return
         }
-        adopt(connection)
-        await collectionStore.loadCached(using: connection, generation: session.pairingGeneration)
-        await refreshSession()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            guard let connection = self.session.tokenStore.load() else {
+                self.session.markUnpaired()
+                return
+            }
+            self.adopt(connection)
+            await self.collectionStore.loadCached(using: connection, generation: self.session.pairingGeneration)
+        }
+        preparation = task
+        await task.value
+    }
+
+    /// Runs the handshake for a process that has no window to run it.
+    ///
+    /// Siri can start the app straight into the background, where neither the
+    /// launch task nor a scene becoming active asks the station what this
+    /// account may do. Actions that depend on it (saving a favourite, DJ)
+    /// wait here; a failed handshake is retried by the next caller.
+    func ensureSessionRefreshed() async {
+        guard session.stationSession == nil else { return }
+        if let backgroundRefresh {
+            await backgroundRefresh.value
+            return
+        }
+        let task = Task { [weak self] in
+            await self?.refreshSession()
+            self?.backgroundRefresh = nil
+        }
+        backgroundRefresh = task
+        await task.value
     }
 
     /// The station handshake: what it allows decides what every feature offers.

@@ -45,6 +45,14 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Soundsible
+        # Siri phrases say the app's name (`.applicationName`); these are the
+        # ways a speech recogniser in any of the app's languages tends to hear
+        # an English word it does not know.
+        INAlternativeAppNames:
+          - INAlternativeAppName: Sound Sible
+            INAlternativeAppNamePronunciationHint: sound sible
+          - INAlternativeAppName: Sounds Ible
+            INAlternativeAppNamePronunciationHint: sounds ible
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true

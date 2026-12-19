@@ -82,6 +82,7 @@ The [iPhone walkthrough](#native-player-product-primitives) records its own base
 | I42 | Choose a version for an ambiguous catalog download on iOS | Implemented over catalog acquisition through typed Commands. See [offline, device playback and catalog download acceptance](#ios-offline-device-playback-and-catalog-download-acceptance). |
 | I43 | Learn from listening on iOS | Implemented through a typed account-scoped input to the existing Discovery signal service. See [iOS listening acceptance](#ios-listening-acceptance). |
 | I44 | Full iOS SwiftUI feature parity (onboarding, Settings & admin, Scrobble, Subsonic, library migration, 60fps karaoke lyrics, Custom Theme Studio, multi-stage DJ, Connect transfer/control, deep links, Siri App Intents, Spotlight) | Implemented on `feat/ios-complete-parity` across `SoundsibleContract`, `SoundsibleCore`, `SoundsibleDesign`, and `ios/App/` with shared policies and 4-locale generated strings; physical iPhone acceptance and CI validation tracked below. |
+| I46 | Siri: App Shortcuts that play playlists, artists, albums, library shelves and podcasts by name, search and play, Radio, DJ and Favourites, in the four app languages, working from a background launch and offline | Implemented on `feat/ios-siri`. See [Siri on iOS](../ios/SIRI.md). Voice acceptance on the iPhone is pending. |
 | W1 | Web routes split into a screen model and a view | done 2026-12-10 — Search, Album, Artist and PodcastShow keep resources and intents in `*Screen.ts`; the routes draw with the existing primitives. The module boundary test checks the four routes. |
 | W2 | Web renders server Pages for search, album, artist and podcast show | done 2026-12-10 — the four screen models read typed Pages on v1 stations and adapt them to the shared web views. The previous major remains available to older clients. Direct Page rendering and the remaining TV reads are tracked below. |
 | W3 | Platform-neutral primitive catalog with a web ↔ SwiftUI mapping | done 2026-12-09 — platform-neutral anatomy, states, accessibility, Web ↔ SwiftUI mapping (including native iOS 26 chrome idioms), `SectionLayout` rendering rules and all 16 `pages.Action` placements in [design system](../ui/DESIGN_SYSTEM.md#platform-neutral-primitive-catalog-web--swiftui) |
@@ -524,7 +525,7 @@ ios/App/                screens (content via PageView, collection, tool), Apple-
   (I3) and Radio (I4) exercise Pages, Media, Commands and the generated lane.
 - **Native surfaces** the web cannot offer, each consuming the same channels
   (I9): lock screen and Control Center (Program), CarPlay Now Playing
-  (Program; browsing stays blocked by the entitlement, see
+  (Program; a CarPlay app is not planned, see
   [car integration](../../CAR_INTEGRATION.md)), App Intents for Siri and
   Shortcuts (Commands), Home Screen widgets (Sync, Program), a share
   extension that sends a link to the station (Commands: catalog resolve and
@@ -543,8 +544,8 @@ ios/App/                screens (content via PageView, collection, tool), Apple-
 | Lock screen and Control Center | Program through MediaPlayer | Metadata and transport implemented. Exercise artwork, interruptions, and queue boundaries after the platform migration. |
 | AirPlay | Program through the system route picker | Implemented. Confirm an actual route handoff. |
 | CarPlay Now Playing | Program through MediaPlayer | Native publishing implemented. Head-unit testing pending. |
-| CarPlay browsing | Pages, Sync, Media | Waiting on Apple's CarPlay audio entitlement. |
-| Siri and Shortcuts | Local Program actions and station Commands through App Intents | Backlog. Validate intent availability and transport semantics when the app is backgrounded. |
+| CarPlay browsing | Pages, Sync, Media | Not planned (2026-12-19): the entitlement needs the paid Apple Developer Program, which the project does not pay for. Car browsing goes through Siri. |
+| Siri and Shortcuts | Sync names, Pages search and podcast shows, Program actions and station Commands through App Intents | Implemented (I46): ten App Shortcuts with named parameters, more actions in Shortcuts, background launch without a scene. Voice acceptance on the iPhone is pending; see [Siri on iOS](../ios/SIRI.md). |
 | Widgets | Sync and Program snapshots | Backlog. Store account-scoped summaries for the extension. |
 | Share extension | Commands for resolving or saving the shared link | Backlog. Pairing and account isolation need extension-level acceptance. |
 | Background downloads | Media and the offline index | The app schedules collection copies in a background URLSession and persists pending transfers across relaunch. Physical acceptance of locked and suspended transfers is pending. |
@@ -1131,6 +1132,7 @@ pull request, one impact label, all checks green on the latest head.
 | 2026-12-12 | I23, I24 | Generate the built-in scheme mapping and artwork accent rules for Swift and web. | iOS stores the choices on the device. Native system appearance, contrast and the shared palette supply the default and fallbacks. |
 | 2026-12-12 | I25 | Store the default Autoplay with the account, and keep the active Program's choice on the device. | Native Settings is gated by `autoplay_settings`. The command and web Settings share preference persistence and cache effects. |
 | 2026-12-09 | X1 | `/api/discover/feed`, `/api/discover/warm` and `tests/test_discover_feed_route.py` are deleted. | Done in E1's pull request; the expansion functions the Discover feed uses stay. |
+| 2026-12-19 | I46 | No CarPlay app. The owner will not pay for the Apple Developer Program, and the `carplay-audio` entitlement exists only there. Car use goes through Now Playing, the remote commands and Siri. | Siri is built on App Shortcuts, which a free Apple ID can sign and classic Siri runs on any iPhone. The iOS 27 audio schemas and MediaIntents need Apple Intelligence hardware and are not adopted until a device can verify them. |
 
 ### Q8 analysis: Android's packaged web bundle
 
@@ -1393,6 +1395,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-13 | Added I43. Native playback submits measured listening and direct search intent through the account's existing Discovery learning setting. |
 | 2026-12-13 | Added I44. Completed native iOS feature parity (additive v1 auth & playback-settings routes, Scrobble/Migration/StationAdmin contracts, shared ReplayGain loudness/karaoke/track-share policies and custom theme test vectors, `SoundsibleDesign` primitive catalog and custom theme palette, hardened `SoundsibleCore` clients and DJ engine, 60fps karaoke lyrics, persistent Connect remote control & transfer, 4-mode onboarding, searchable Settings & admin surfaces, `soundsible://` deep links, Siri App Intents, and CoreSpotlight library indexing). |
 | 2026-12-19 | Added I45. The iOS rework adopts the shared design system, the web's navigation and player model, and a layered app target; see the [rework handoff](../ios/REWORK_HANDOFF.md). |
+| 2026-12-19 | Added I46 (Siri on iOS) and recorded that a CarPlay app is not planned. |
 
 ## Sources
 

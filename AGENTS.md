@@ -47,6 +47,10 @@
   before working on the iOS app, and update its status table, decisions and
   iteration log as items change.
 
+- Siri on iOS (App Shortcuts, App Intents, the phrases in `scripts/ios_siri.mjs`):
+  read `docs/internal/ios/SIRI.md` before changing it, and update its
+  verification table as checks pass.
+
 - iOS app on a real iPhone from Linux (installing builds, driving the app,
   logs, crash reports): read `docs/internal/ios/DEVELOPMENT.md` and use
   `scripts/ios_device.sh`. There is no iOS Simulator on Linux.

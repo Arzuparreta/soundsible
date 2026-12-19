@@ -73,24 +73,66 @@ paired-device token with the `library:read` scope.
 
 The credential lives in the Keychain and is only ever sent to your own server.
 
+## Siri
+
+Siri plays from your library without opening the app, with the phone locked
+and in the car. Say the phrase with the app's name in it; Siri learns your
+playlist, artist, album and podcast names from the library, so the name goes
+right inside the phrase:
+
+| Say | What happens |
+|---|---|
+| "Play *Road trip* on Soundsible" | Plays that playlist. "Play the playlist *…*" works too. |
+| "Play *Queen* on Soundsible" / "Play music by *Queen* on Soundsible" | Shuffles that artist's songs. |
+| "Play the album *Abbey Road* on Soundsible" | Plays the album in order. |
+| "Play my favourites on Soundsible" | Also "my library" and "my downloads"; "Shuffle *…*" shuffles. |
+| "Keep listening on Soundsible" | Resumes what was paused, or the last song you played on any device. |
+| "Play the latest episode of *The Daily* on Soundsible" | Plays the newest episode of a show you follow. |
+| "Search Soundsible" | Siri asks what you want to hear and plays the best match. |
+| "Start a radio on Soundsible" | A radio from the song that is playing. |
+| "I like this song on Soundsible" | Adds the song that is playing to Favourites. |
+| "Start DJ mode on Soundsible" | A DJ session from your favourites. |
+
+The phrases exist in English, Spanish, French and Chinese and follow Siri's
+language: in Spanish, "Pon *Road trip* en Soundsible", "Pon mis favoritos en
+Soundsible", "Sigue escuchando en Soundsible", "Busca en Soundsible". **Settings →
+Playback → Siri & Shortcuts** shows them on the phone.
+
+"Pause", "next song", "go back" and the volume work with any app that is
+playing, Soundsible included, with no phrase of its own.
+
+Out of reach of your station, the phrases fall back to the music downloaded to
+the phone.
+
+The **Shortcuts** app lists every Soundsible action, including adding the
+playing song to a playlist, shuffle and a sleep timer. A personal automation
+such as *When CarPlay connects → Keep listening* starts the music as you get in
+the car.
+
+What Siri cannot do here is "play *something*" without naming Soundsible:
+choosing a default music app needs either a paid Apple developer account or
+Apple Intelligence hardware.
+
 ## In the car
 
-The intended flow is to connect through Bluetooth, USB or CarPlay and start
-playback from the phone. None of the following has been tested on a device.
-
-Implementation intent:
+Connect through Bluetooth, USB or CarPlay, wired or wireless, and start
+playback from the phone or with Siri. Physical CarPlay validation is still
+pending.
 
 | | |
 |---|---|
 | Title, artist, album and artwork on the head unit | Implemented in code; unverified |
 | Progress bar that tracks the song | Implemented in code; unverified |
 | Play, pause, next, previous from the wheel or dashboard | Implemented in code; unverified |
-| Soundsible's Now Playing screen inside CarPlay | Implemented in code; unverified |
-| **Browsing your library from the car screen** | ❌ |
+| Soundsible in CarPlay's Now Playing screen | Implemented in code; unverified |
+| Choosing music by voice | Siri, as above |
+| **Browsing your library from the car screen** | Not planned |
 
-That last one is a **CarPlay app**, which needs the `carplay-audio` entitlement.
-Apple grants it only to apps published on the App Store, so it is out of reach on
-this distribution route. Everything above it needs no entitlement at all — it is
+Browsing on the car screen needs a CarPlay app, and a CarPlay app needs the
+`carplay-audio` entitlement. Apple grants it, after a review, only to members of
+the paid Apple Developer Program, and a free Apple ID cannot sign an app with
+it. Soundsible does not pay for that membership, so this one is off the table.
+Everything else in the table needs no entitlement: it is
 `MPNowPlayingInfoCenter` and `MPRemoteCommandCenter`, the same system APIs that
 drive the lock screen.
 
@@ -130,7 +172,7 @@ The trade is honest and worth stating plainly:
 | Apple Developer Program | 99 €/year | Not needed |
 | The app can be itself | No | Yes |
 | Install | One tap | SideStore, and a 7-day renewal |
-| CarPlay browse screen | Possible | No |
+| CarPlay browse screen | Possible, after Apple's review | No |
 
 The bottom row is not the whole story: **AltStore PAL** buys back most of what
 sideloading costs, without cutting anything out of the app. It is prepared and
