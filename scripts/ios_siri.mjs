@@ -150,6 +150,12 @@ export const siriStrings = {
     fr: 'Ce n’est pas disponible sur votre station.',
     zh: '你的站点不支持这项操作。',
   },
+  'native.siri.readOnly': {
+    en: 'This iPhone can play your library but not change it.',
+    es: 'Este iPhone puede reproducir tu biblioteca, pero no modificarla.',
+    fr: 'Cet iPhone peut lire votre bibliothèque, mais pas la modifier.',
+    zh: '这台 iPhone 可以播放你的资料库，但不能修改它。',
+  },
   'native.siri.nothingPlaying': {
     en: 'Nothing is playing right now.',
     es: 'Ahora mismo no suena nada.',

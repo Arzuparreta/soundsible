@@ -192,7 +192,7 @@ final class SiriActions {
     func favouriteCurrent() async -> String {
         guard let app = await readyApp() else { return Self.notPaired }
         guard let item = app.player.current else { return Self.say("siri.nothingPlaying") }
-        await app.ensureSessionRefreshed()
+        if let refusal = await libraryWriteRefusal(in: app) { return refusal }
         let store = app.collectionStore
         guard let ref = store.collection?.itemRef(for: item) else { return Self.say("siri.unavailable") }
         let actions = store.collectionActions(for: ref, declared: [], keys: item.collectionKeys ?? [], favouriteCanSave: true)
@@ -210,7 +210,7 @@ final class SiriActions {
     func addCurrent(toPlaylist id: String) async -> String {
         guard let app = await readyApp() else { return Self.notPaired }
         guard let item = app.player.current else { return Self.say("siri.nothingPlaying") }
-        await app.ensureSessionRefreshed()
+        if let refusal = await libraryWriteRefusal(in: app) { return refusal }
         let store = app.collectionStore
         guard let collection = store.collection,
               let playlist = collection.playlist(ref: id),
@@ -264,6 +264,17 @@ final class SiriActions {
     }
 
     // MARK: - Support
+
+    /// Why a change to the library cannot happen, said before anything else
+    /// is looked up: a pairing without `library:write` hides the same
+    /// controls in the app.
+    private func libraryWriteRefusal(in app: AppModel) async -> String? {
+        await app.ensureSessionRefreshed()
+        if app.session.stationSession == nil || app.session.stationFailure != nil {
+            return Self.say("siri.stationUnreachable")
+        }
+        return app.session.canWriteLibrary ? nil : Self.say("siri.readOnly")
+    }
 
     private func readyApp() async -> AppModel? {
         guard let app else { return nil }

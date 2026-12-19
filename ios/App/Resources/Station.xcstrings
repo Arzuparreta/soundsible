@@ -36309,6 +36309,35 @@
         }
       }
     },
+    "native.siri.readOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This iPhone can play your library but not change it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este iPhone puede reproducir tu biblioteca, pero no modificarla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cet iPhone peut lire votre bibliothèque, mais pas la modifier."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 iPhone 可以播放你的资料库，但不能修改它。"
+          }
+        }
+      }
+    },
     "native.siri.nothingPlaying": {
       "extractionState": "manual",
       "localizations": {

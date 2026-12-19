@@ -80,13 +80,33 @@ shows two Siri tips and a link to the app's page in Shortcuts.
 | `SpokenNameMatch` tests (Docker `swift:6.3`) | pass |
 | `ios_strings.mjs --check` | pass |
 | App build (`ios-build.yml`) | see the pull request |
-| Shortcuts app lists the ten shortcuts in the phone's language | pending |
-| Each shortcut runs from the Shortcuts app with the app killed, phone locked | pending |
+| Shortcuts app lists the ten shortcuts in the phone's language | pass (iPhone 14, iOS 27.3, English, 2026-12-19): playlists, artists, albums, the three shelves and podcast shows appear as parameterised tiles |
+| Settings → Playback shows the Siri section and opens the Shortcuts app | pass (same device) |
+| Keep listening, app killed | pass: resumes the station's last song; falls back to shuffled favourites when that song is not in the synced collection |
+| Playlist, artist, album, downloads shelf, latest podcast episode, app killed | pass |
+| Start a radio, app running | pass |
+| Start DJ mode | pass after the `DjWorkClient` fix below; failed with 409 `obsolete_work` before it |
+| Like this song | refuses on a pairing without `library:write` (the phone's pairing has `library:read` and `playback:control` only), as the player hides its heart; with write access: pending |
+| Search and play | pending: needs typed or spoken text, which cannot be driven from Linux |
+| Shortcuts with the phone locked | pending |
 | Each phrase by voice, Spanish Siri, in the car over CarPlay | pending (owner) |
 
 Voice cannot be driven from Linux. The Shortcuts app can: open it with
 `scripts/ios_device.sh`, tap a Soundsible shortcut, then read
 `scripts/ios_device.sh logs` (category `playback`) and the Now Playing state.
+
+The first DJ start after every relaunch failed with 409 `obsolete_work`, in the
+app as well as from Siri: `DjWorkClient` kept its work client name in
+`UserDefaults` while counting epochs from zero in each process, and the engine
+refuses an epoch lower than the last one it saw for a name. The name is now new
+in every process, as on the web and Android.
+
+When the anisette servers built into plumesign are down (`Anisette error:
+Request Error error decoding response body`), `scripts/ios_device.sh install`
+cannot sign. On 2026-12-19 both were down while `https://ani.sidestore.io`
+answered; a local proxy that forwarded plumesign's anisette requests there
+(`HTTPS_PROXY` plus `SSL_CERT_FILE` with a throwaway CA) got the install
+through. It is not kept in the repository.
 
 ## Open items
 
