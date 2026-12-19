@@ -4,9 +4,15 @@ import SoundsibleDesign
 import SwiftUI
 
 struct LibraryMaintenanceView: View {
+    var body: some View {
+        ScreenHost(make: LibraryMaintenanceModel.init) { LibraryMaintenanceViewContent(screen: $0) }
+    }
+}
+
+private struct LibraryMaintenanceViewContent: View {
     @Environment(AppModel.self) private var app
 
-    @State private var screen = LibraryMaintenanceModel()
+    let screen: LibraryMaintenanceModel
     @State private var confirmPurge = false
     @State private var confirmRepair = false
 

@@ -4,9 +4,15 @@ import SoundsibleDesign
 import SwiftUI
 
 struct SubsonicSettingsView: View {
+    var body: some View {
+        ScreenHost(make: SubsonicSettingsModel.init) { SubsonicSettingsViewContent(screen: $0) }
+    }
+}
+
+private struct SubsonicSettingsViewContent: View {
     @Environment(AppModel.self) private var app
 
-    @State private var screen = SubsonicSettingsModel()
+    let screen: SubsonicSettingsModel
     @State private var confirmRotate = false
     @State private var confirmRevoke = false
 

@@ -5,9 +5,15 @@ import SwiftUI
 import UIKit
 
 struct UsersInvitesAdminView: View {
+    var body: some View {
+        ScreenHost(make: UsersInvitesAdminModel.init) { UsersInvitesAdminViewContent(screen: $0) }
+    }
+}
+
+private struct UsersInvitesAdminViewContent: View {
     @Environment(AppModel.self) private var app
 
-    @State private var screen = UsersInvitesAdminModel()
+    let screen: UsersInvitesAdminModel
     @State private var showingCreateUser = false
 
     var body: some View {

@@ -4,9 +4,15 @@ import SoundsibleDesign
 import SwiftUI
 
 struct AccountSettingsView: View {
+    var body: some View {
+        ScreenHost(make: AccountSettingsModel.init) { AccountSettingsViewContent(screen: $0) }
+    }
+}
+
+private struct AccountSettingsViewContent: View {
     @Environment(AppModel.self) private var app
 
-    @State private var screen = AccountSettingsModel()
+    let screen: AccountSettingsModel
     @State private var confirmSignOut = false
     @State private var confirmUnpair = false
 

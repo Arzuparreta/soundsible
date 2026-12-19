@@ -5,9 +5,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct MigrationSettingsView: View {
+    var body: some View {
+        ScreenHost(make: MigrationSettingsModel.init) { MigrationSettingsViewContent(screen: $0) }
+    }
+}
+
+private struct MigrationSettingsViewContent: View {
     @Environment(AppModel.self) private var app
 
-    @State private var screen = MigrationSettingsModel()
+    let screen: MigrationSettingsModel
     @State private var pickingFile = false
 
     var body: some View {

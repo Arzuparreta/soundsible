@@ -5,12 +5,18 @@ import SwiftUI
 
 /// Where playback happens: this device, or another one on the station.
 struct ConnectSheet: View {
+    var body: some View {
+        ScreenHost(make: ConnectSheetModel.init) { ConnectSheetContent(screen: $0) }
+    }
+}
+
+private struct ConnectSheetContent: View {
     @Environment(AppModel.self) private var app
     @Environment(PlaybackController.self) private var player
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
 
-    @State private var screen = ConnectSheetModel()
+    let screen: ConnectSheetModel
 
     var body: some View {
         NavigationStack {

@@ -3,17 +3,21 @@ import SoundsibleDesign
 import SwiftUI
 
 struct OfflineStorageSettingsView: View {
-    @Environment(AppModel.self) private var app
-
-    @State private var screen: OfflineStorageModel
-    @State private var confirmRemoveAll = false
-
     let owner: String
 
-    init(owner: String) {
-        self.owner = owner
-        _screen = State(initialValue: OfflineStorageModel(owner: owner))
+    var body: some View {
+        ScreenHost(make: { [owner] in OfflineStorageModel(owner: owner) }) {
+            OfflineStorageContent(screen: $0, owner: owner)
+        }
     }
+}
+
+private struct OfflineStorageContent: View {
+    @Environment(AppModel.self) private var app
+
+    let screen: OfflineStorageModel
+    let owner: String
+    @State private var confirmRemoveAll = false
 
     private var offline: OfflineStore { app.offline }
 

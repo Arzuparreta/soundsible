@@ -4,18 +4,29 @@ import SoundsibleDesign
 import SwiftUI
 
 struct DownloadsSettingsView: View {
+    private let fixture: DownloaderPreferences?
+
+    /// `fixture` stands in for the station's preferences (previews and snapshots).
+    init(fixture: DownloaderPreferences? = nil) {
+        self.fixture = fixture
+    }
+
+    var body: some View {
+        ScreenHost(make: { [fixture] in DownloadsSettingsModel(fixture: fixture) }) {
+            DownloadsSettingsContent(screen: $0)
+        }
+    }
+}
+
+private struct DownloadsSettingsContent: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase
 
-    @State private var screen: DownloadsSettingsModel
+    let screen: DownloadsSettingsModel
     @State private var confirmClearQueue = false
     @State private var showLogs = false
 
     private var stationSettings: StationSettingsStore { app.stationSettings }
-
-    init(screen: DownloadsSettingsModel = DownloadsSettingsModel()) {
-        _screen = State(initialValue: screen)
-    }
 
     var body: some View {
         @Bindable var form = screen

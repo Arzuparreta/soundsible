@@ -3,10 +3,16 @@ import SoundsibleDesign
 import SwiftUI
 
 struct AppearanceSettingsView: View {
+    var body: some View {
+        ScreenHost(make: AppearanceSettingsModel.init) { AppearanceSettingsViewContent(screen: $0) }
+    }
+}
+
+private struct AppearanceSettingsViewContent: View {
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
 
-    @State private var screen = AppearanceSettingsModel()
+    let screen: AppearanceSettingsModel
 
     private var preferences: PreferencesStore { app.preferences }
 

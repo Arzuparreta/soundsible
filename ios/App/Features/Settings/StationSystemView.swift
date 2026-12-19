@@ -4,9 +4,15 @@ import SoundsibleDesign
 import SwiftUI
 
 struct StationSystemView: View {
+    var body: some View {
+        ScreenHost(make: StationSystemModel.init) { StationSystemViewContent(screen: $0) }
+    }
+}
+
+private struct StationSystemViewContent: View {
     @Environment(AppModel.self) private var app
 
-    @State private var screen = StationSystemModel()
+    let screen: StationSystemModel
 
     private var stationSettings: StationSettingsStore { app.stationSettings }
 

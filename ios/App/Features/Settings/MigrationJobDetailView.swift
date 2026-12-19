@@ -5,13 +5,19 @@ import SwiftUI
 
 /// One import job: progress, what to import, and the tracks to review.
 struct MigrationJobDetailView: View {
+    let jobID: String
+
+    var body: some View {
+        ScreenHost(make: { [jobID] in MigrationJobModel(jobID: jobID) }) {
+            MigrationJobDetailContent(screen: $0)
+        }
+    }
+}
+
+private struct MigrationJobDetailContent: View {
     @Environment(AppModel.self) private var app
 
-    @State private var screen: MigrationJobModel
-
-    init(jobID: String) {
-        _screen = State(initialValue: MigrationJobModel(jobID: jobID))
-    }
+    let screen: MigrationJobModel
 
     var body: some View {
         List {

@@ -28,13 +28,19 @@ struct DiscoveryPodcastSettingsView: View {
 }
 
 private struct RecommendationSettingsSection: View {
-    @Environment(AppModel.self) private var app
-    @State private var screen: RecommendationSettingsModel
-    @State private var loadAttempt = 0
+    let owner: AccountScope
 
-    init(owner: AccountScope) {
-        _screen = State(initialValue: RecommendationSettingsModel(owner: owner))
+    var body: some View {
+        ScreenHost(make: { [owner] in RecommendationSettingsModel(owner: owner) }) {
+            RecommendationSettingsContent(screen: $0)
+        }
     }
+}
+
+private struct RecommendationSettingsContent: View {
+    @Environment(AppModel.self) private var app
+    let screen: RecommendationSettingsModel
+    @State private var loadAttempt = 0
 
     var body: some View {
         @Bindable var form = screen
@@ -83,13 +89,19 @@ private struct RecommendationSettingsSection: View {
 }
 
 private struct PodcastCountrySection: View {
-    @Environment(AppModel.self) private var app
-    @State private var screen: PodcastCountryModel
-    @State private var loadAttempt = 0
+    let owner: AccountScope
 
-    init(owner: AccountScope) {
-        _screen = State(initialValue: PodcastCountryModel(owner: owner))
+    var body: some View {
+        ScreenHost(make: { [owner] in PodcastCountryModel(owner: owner) }) {
+            PodcastCountryContent(screen: $0)
+        }
     }
+}
+
+private struct PodcastCountryContent: View {
+    @Environment(AppModel.self) private var app
+    let screen: PodcastCountryModel
+    @State private var loadAttempt = 0
 
     var body: some View {
         SettingsSection(StationMessages.main("nav.podcasts"), footer: StationMessages.shell("podcasts.countryHint")) {

@@ -4,9 +4,15 @@ import SoundsibleDesign
 import SwiftUI
 
 struct PlaybackSettingsView: View {
+    var body: some View {
+        ScreenHost(make: PlaybackSettingsModel.init) { PlaybackSettingsViewContent(screen: $0) }
+    }
+}
+
+private struct PlaybackSettingsViewContent: View {
     @Environment(AppModel.self) private var app
 
-    @State private var screen = PlaybackSettingsModel()
+    let screen: PlaybackSettingsModel
 
     private var player: PlaybackController { app.player }
     private var preferences: PreferencesStore { app.preferences }

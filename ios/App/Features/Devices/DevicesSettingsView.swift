@@ -4,14 +4,25 @@ import SoundsibleDesign
 import SwiftUI
 
 struct DevicesSettingsView: View {
+    private let fixture: [PairedDeviceSummary]?
+
+    /// `fixture` stands in for the station's paired devices (previews and snapshots).
+    init(fixture: [PairedDeviceSummary]? = nil) {
+        self.fixture = fixture
+    }
+
+    var body: some View {
+        ScreenHost(make: { [fixture] in DevicesSettingsModel(fixture: fixture) }) {
+            DevicesSettingsContent(screen: $0)
+        }
+    }
+}
+
+private struct DevicesSettingsContent: View {
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
 
-    @State private var screen: DevicesSettingsModel
-
-    init(screen: DevicesSettingsModel = DevicesSettingsModel()) {
-        _screen = State(initialValue: screen)
-    }
+    let screen: DevicesSettingsModel
 
     var body: some View {
         @Bindable var form = screen

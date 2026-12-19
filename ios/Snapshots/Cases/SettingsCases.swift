@@ -17,12 +17,12 @@ extension SnapshotCatalog {
         },
         SnapshotCase(name: "settings-devices") {
             SettingsSnapshots.screen {
-                DevicesSettingsView(screen: DevicesSettingsModel(fixture: SettingsSnapshots.pairedDevices))
+                DevicesSettingsView(fixture: SettingsSnapshots.pairedDevices)
             }
         },
         SnapshotCase(name: "settings-downloads") {
             SettingsSnapshots.screen {
-                DownloadsSettingsView(screen: DownloadsSettingsModel(fixture: SettingsSnapshots.downloaderPreferences))
+                DownloadsSettingsView(fixture: SettingsSnapshots.downloaderPreferences)
             }
         },
     ]

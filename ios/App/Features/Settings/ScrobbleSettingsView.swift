@@ -4,10 +4,16 @@ import SoundsibleDesign
 import SwiftUI
 
 struct ScrobbleSettingsView: View {
+    var body: some View {
+        ScreenHost(make: ScrobbleSettingsModel.init) { ScrobbleSettingsViewContent(screen: $0) }
+    }
+}
+
+private struct ScrobbleSettingsViewContent: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
 
-    @State private var screen = ScrobbleSettingsModel()
+    let screen: ScrobbleSettingsModel
 
     private var stationSettings: StationSettingsStore { app.stationSettings }
 
