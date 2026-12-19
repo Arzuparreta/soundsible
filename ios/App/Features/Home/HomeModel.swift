@@ -53,39 +53,35 @@ final class HomeModel {
 
     // MARK: - Shortcuts
 
-    /// The Library tiles: DJ when the station allows it, then the collection views.
+    /// The Library tiles, as on the web's Home: Songs, Albums, Artists,
+    /// Favourites, Playlists, and Podcasts where the station has a directory.
+    /// Downloaded follows when this phone holds offline copies.
     var shortcuts: [HomeShortcut] {
-        var tiles: [HomeShortcut] = []
-        if canUseDj {
+        func collection(_ section: CollectionSection, _ title: String, _ glyph: LibraryHubGlyph) -> HomeShortcut {
+            HomeShortcut(id: section.rawValue, glyph: glyph, title: title, route: .collection(section, title: title))
+        }
+        var tiles = [
+            collection(.allTracks, StationMessages.main("library.songs"), .songs),
+            collection(.albums, StationMessages.main("library.albums"), .icon(.album)),
+            collection(.artists, StationMessages.main("library.artists"), .icon(.artist)),
+            collection(.favourites, StationMessages.shell("nav.favourites"), .icon(.heart)),
+            collection(.playlists, StationMessages.main("library.playlists"), .icon(.playlist)),
+        ]
+        if AppTabID.podcasts.isAvailable(in: session) {
             tiles.append(HomeShortcut(
-                id: "dj",
-                icon: .similarMusic,
-                title: isDjActive ? StationMessages.main("autoMode.enter") : StationMessages.native("nav.dj"),
-                route: .djWorkspace
+                id: "podcasts", glyph: .podcasts, title: StationMessages.main("library.podcasts"),
+                route: .destination(.podcasts)
             ))
         }
-        tiles.append(HomeShortcut(
-            id: "favourites",
-            icon: .heart,
-            title: StationMessages.shell("nav.favourites"),
-            route: .collection(.favourites, title: StationMessages.shell("nav.favourites"))
-        ))
         if offlineTrackCount > 0 {
-            let title = StationMessages.main("library.filterDownloaded")
-            tiles.append(HomeShortcut(
-                id: "downloaded",
-                icon: .download,
-                title: title,
-                count: offlineTrackCount,
-                route: .collection(.offline, title: title)
-            ))
+            var downloaded = collection(.offline, StationMessages.main("library.filterDownloaded"), .icon(.download))
+            downloaded.count = offlineTrackCount
+            tiles.append(downloaded)
         }
         return tiles
     }
 
     var resumeCandidate: ResumeBannerCandidate? { player.remote.resumeCandidate }
-    var canUseDj: Bool { session.canUseDj }
-    var isDjActive: Bool { player.dj.isActive }
     var offlineTrackCount: Int { offline.library.tracks.count }
 
     // MARK: - Offline Fallback
@@ -141,7 +137,7 @@ final class HomeModel {
 /// One tile of Home's Library section.
 struct HomeShortcut: Identifiable {
     let id: String
-    let icon: SoundsibleIcon
+    let glyph: LibraryHubGlyph
     let title: String
     var count: Int? = nil
     let route: Route

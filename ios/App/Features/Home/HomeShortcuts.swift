@@ -3,21 +3,33 @@ import SoundsibleCore
 import SoundsibleDesign
 import SwiftUI
 
-/// Home's Library section: two columns of tiles, as on the web.
+/// Home's Library section: two columns of tiles, as on the web, and a link
+/// to the whole Library for the destinations the tiles and the tab bar leave
+/// out (bookmarks, radio, offline copies).
 struct HomeShortcutsSection: View {
     let title: String
     let shortcuts: [HomeShortcut]
+    var seeAll: Route? = nil
     private let design = DesignAppearance()
 
     var body: some View {
         SectionView(title: title) {
+            if let seeAll {
+                NavigationLink(value: seeAll) {
+                    Text(StationMessages.shell("searchHome.seeAll"))
+                        .font(design.font(.label, weight: .semibold))
+                        .foregroundStyle(design.resolvedAccentInk.swiftUIColor)
+                }
+                .buttonStyle(.plain)
+            }
+        } content: {
             LazyVGrid(
                 columns: [GridItem(.flexible(), spacing: design.density.spaceSm), GridItem(.flexible())],
                 spacing: design.density.spaceSm
             ) {
                 ForEach(shortcuts) { shortcut in
                     NavigationLink(value: shortcut.route) {
-                        HomeShortcutTile(icon: shortcut.icon, title: shortcut.title, count: shortcut.count)
+                        HomeShortcutTile(glyph: shortcut.glyph, title: shortcut.title, count: shortcut.count)
                     }
                     .buttonStyle(.plain)
                 }
@@ -28,14 +40,14 @@ struct HomeShortcutsSection: View {
 }
 
 struct HomeShortcutTile: View {
-    let icon: SoundsibleIcon
+    let glyph: LibraryHubGlyph
     let title: String
     var count: Int? = nil
     private let design = DesignAppearance()
 
     var body: some View {
         HStack(spacing: design.density.spaceSm) {
-            IconView(icon, size: design.density.iconLg)
+            LibraryHubGlyphView(glyph: glyph, size: design.density.iconLg)
                 .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
             Text(title)
                 .font(design.font(.body, weight: .semibold))

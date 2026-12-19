@@ -66,9 +66,13 @@ private enum BrowseSnapshot {
 
     static var shortcuts: [HomeShortcut] {
         [
-            HomeShortcut(id: "dj", icon: .similarMusic, title: "DJ", route: .djWorkspace),
-            HomeShortcut(id: "fav", icon: .heart, title: "Favourites", route: .collection(.favourites, title: "Favourites")),
-            HomeShortcut(id: "dl", icon: .download, title: "Downloaded", count: 42, route: .collection(.offline, title: "Downloaded")),
+            HomeShortcut(id: "songs", glyph: .songs, title: "Songs", route: .collection(.allTracks, title: "Songs")),
+            HomeShortcut(id: "albums", glyph: .icon(.album), title: "Albums", route: .collection(.albums, title: "Albums")),
+            HomeShortcut(id: "artists", glyph: .icon(.artist), title: "Artists", route: .collection(.artists, title: "Artists")),
+            HomeShortcut(id: "fav", glyph: .icon(.heart), title: "Favourites", route: .collection(.favourites, title: "Favourites")),
+            HomeShortcut(id: "playlists", glyph: .icon(.playlist), title: "Playlists", route: .collection(.playlists, title: "Playlists")),
+            HomeShortcut(id: "podcasts", glyph: .podcasts, title: "Podcasts", route: .destination(.podcasts)),
+            HomeShortcut(id: "dl", glyph: .icon(.download), title: "Downloaded", count: 42, route: .collection(.offline, title: "Downloaded")),
         ]
     }
 
@@ -103,14 +107,14 @@ private enum BrowseSnapshot {
                 onDismiss: {}
             )
             .padding(.horizontal, 16)
-            HomeShortcutsSection(title: "Library", shortcuts: shortcuts)
+            HomeShortcutsSection(title: "Library", shortcuts: shortcuts, seeAll: .destination(.library))
             sections(fixture.home)
         }
     }
 
     static func homeLoading() -> some View {
         screen("Home") {
-            HomeShortcutsSection(title: "Library", shortcuts: shortcuts)
+            HomeShortcutsSection(title: "Library", shortcuts: shortcuts, seeAll: .destination(.library))
             PageSkeletonPlaceholder(layouts: [.rail(count: 4), .rows(count: 4)])
         }
     }

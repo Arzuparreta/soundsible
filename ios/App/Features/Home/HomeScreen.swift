@@ -22,7 +22,8 @@ struct HomeScreen: View {
 
             HomeShortcutsSection(
                 title: StationMessages.main("savedEntities.library"),
-                shortcuts: model.shortcuts
+                shortcuts: model.shortcuts,
+                seeAll: .destination(.library)
             )
 
             if let page = model.page, model.hasPageContent {

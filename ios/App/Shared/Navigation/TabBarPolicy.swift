@@ -8,7 +8,7 @@ import Foundation
 enum TabBarPolicy {
     static let minimum = 3
     static let maximum = 5
-    static let defaults: [AppTabID] = [.home, .library, .search, .settings]
+    static let defaults: [AppTabID] = [.home, .favourites, .search, .settings]
 
     /// What an older build stored, mapped to today's destinations.
     private static let legacy: [String: AppTabID] = ["discover": .search]
