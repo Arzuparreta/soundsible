@@ -76,7 +76,7 @@ private struct OfflineStorageContent: View {
         let transfers = offline.transferRows.sorted { $0.id < $1.id }
         let active = transfers.filter { $0.download.failed != true }
         let failed = transfers.filter { $0.download.failed == true }
-        let ready = offline.library.tracks.values.sorted { $0.downloadedAt > $1.downloadedAt }
+        let ready = offline.tracksNewestFirst
         if active.isEmpty && failed.isEmpty && ready.isEmpty {
             SettingsSection { SettingsCaptionRow(StationMessages.native("offline.empty")) }
         }

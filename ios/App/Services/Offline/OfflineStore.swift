@@ -9,7 +9,22 @@ import SoundsibleCore
 @MainActor
 @Observable
 final class OfflineStore {
-    var library: OfflineLibrary
+    var library: OfflineLibrary {
+        didSet { newestFirstCache = nil }
+    }
+    @ObservationIgnored private var newestFirstCache: [OfflineTrack]?
+
+    /// The stored copies, most recently downloaded first. Sorted once per
+    /// change to the library rather than on every redraw of a list that
+    /// also shows transfer progress.
+    var tracksNewestFirst: [OfflineTrack] {
+        // Read the library first so observers track it on a cache hit too.
+        let library = self.library
+        if let newestFirstCache { return newestFirstCache }
+        let sorted = library.tracks.values.sorted { $0.downloadedAt > $1.downloadedAt }
+        newestFirstCache = sorted
+        return sorted
+    }
     static let shared = OfflineStore()
     static let sessionIdentifier = "com.soundsible.player.offline"
 
