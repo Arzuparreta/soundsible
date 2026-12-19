@@ -31,8 +31,11 @@ final class SearchModel {
     private let collectionStore: CollectionStore
     private let client: SoundsibleClient
     private let player: PlaybackController
+    /// The idle state: what Search shows while the query is empty.
+    let discover: DiscoverModel
 
     init(app: AppModel) {
+        self.discover = DiscoverModel(app: app)
         self.session = app.session
         self.collectionStore = app.collectionStore
         self.client = app.client
@@ -43,6 +46,7 @@ final class SearchModel {
 
     var searchTerm: String { SearchHistoryPolicy.trimmedQuery(query) }
     var hasCommittedQuery: Bool { SearchHistoryPolicy.committedQuery(searchTerm) != nil }
+    var showsDiscover: Bool { discover.supportsDiscovery }
     var supportsYouTubeSearch: Bool { session.capabilities.contains(.youtubeSearchPages) }
     var linkedVideoID: String? { supportsYouTubeSearch ? YouTubeInput.videoID(searchTerm) : nil }
     var usesYouTubeSearch: Bool { supportsYouTubeSearch && (searchesYouTube || linkedVideoID != nil) }

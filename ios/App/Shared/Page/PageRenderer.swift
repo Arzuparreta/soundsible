@@ -3,30 +3,6 @@ import SoundsibleCore
 import SoundsibleDesign
 import SwiftUI
 
-@MainActor
-@Observable
-final class PageInteractionController {
-    var collectionControls = CollectionControls()
-    var downloads = CatalogDownloadState()
-    var remotePlaybackSelection: PlayOnDeviceSelection?
-    var pendingCommands: Set<Ref> = []
-    var actionFailure: String?
-
-    func requestDownload(_ ref: Ref, title: String, selection: String? = nil, model: AppModel) {
-        guard let station = model.session.pairedConnection else { return }
-        let generation = model.session.pairingGeneration
-        downloads.request(
-            ref,
-            title: title,
-            selection: selection,
-            client: model.client,
-            station: station,
-            isCurrent: { model.session.pairingGeneration == generation && model.session.phase == .paired(station) },
-            onError: { [weak self] message in self?.actionFailure = message }
-        )
-    }
-}
-
 struct PageRenderer: View {
     struct ExpandedShelf: Identifiable, Hashable {
         let id: String
@@ -52,8 +28,10 @@ struct PageRenderer: View {
     @Environment(PlaybackController.self) private var player
     @Environment(OfflineStore.self) private var offline
     @Environment(\.locale) private var locale
+    private let design = DesignAppearance()
 
     var body: some View {
+        let _ = interactions.attach(model)
         PageView(
             page: page,
             message: localizedMessage,
@@ -95,7 +73,8 @@ struct PageRenderer: View {
             Button(actionLabel) {
                 onExpandSection(section, title)
             }
-            .font(.subheadline)
+            .font(design.font(.label, weight: .semibold))
+            .foregroundStyle(design.resolvedAccentInk.swiftUIColor)
             .accessibilityLabel("\(actionLabel) \(title)")
         )
     }
@@ -203,7 +182,7 @@ struct PageRenderer: View {
             keys: card.collectionKeys ?? card.playable?.collectionKeys ?? [],
             metadataRef: card.playable?.ref
         )
-        if isDiscover, model.session.canWriteLibrary, let onFeedback {
+        if isDiscover, interactions.canSendFeedback, let onFeedback {
             if card.actions.contains(.notInterested), let ref = card.feedbackRef {
                 Button {
                     onFeedback(.notInterested, ref)
@@ -239,41 +218,28 @@ struct PageRenderer: View {
             keys: keys,
             metadataRef: metadataRef
         )
-        if model.session.capabilities.contains(.podcasts), model.session.canWriteLibrary {
-            if actions.contains(.subscribe) {
-                subscriptionButton(StationMessages.main("podcasts.subscribe"), symbol: "plus", verb: .subscribe, ref: ref)
-            } else if actions.contains(.unsubscribe) {
-                subscriptionButton(StationMessages.main("podcastShow.unsubscribe"), symbol: "minus", verb: .unsubscribe, ref: ref)
+        if let verb = interactions.subscriptionVerb(actions) {
+            if verb == .subscribe {
+                subscriptionButton(StationMessages.main("podcasts.subscribe"), icon: .plus, verb: verb, ref: ref)
+            } else {
+                subscriptionButton(StationMessages.main("podcastShow.unsubscribe"), icon: .remove, verb: verb, ref: ref)
             }
         }
-        if model.session.capabilities.contains(.downloads), actions.contains(.download) {
+        if interactions.offersDownload(actions) {
             Button {
-                interactions.requestDownload(ref, title: title, model: model)
+                interactions.requestDownload(ref, title: title)
             } label: {
-                Label(StationMessages.main("downloads.title"), systemImage: "arrow.down.circle")
+                Label { Text(StationMessages.main("downloads.title")) } icon: { IconView(.download) }
             }
             .disabled(interactions.downloads.isPending(ref))
         }
     }
 
-    private func subscriptionButton(_ title: String, symbol: String, verb: CommandVerb, ref: Ref) -> some View {
+    private func subscriptionButton(_ title: String, icon: SoundsibleIcon, verb: CommandVerb, ref: Ref) -> some View {
         Button {
-            Task {
-                guard interactions.pendingCommands.insert(ref).inserted else { return }
-                defer { interactions.pendingCommands.remove(ref) }
-                do {
-                    let result = try await model.accountSettings.changePodcastSubscription(verb, ref: ref)
-                    if result.status == .done || result.status == .unchanged {
-                        await onAfterCommand?()
-                    }
-                } catch is CancellationError {
-                    return
-                } catch {
-                    interactions.actionFailure = error.localizedDescription
-                }
-            }
+            Task { await interactions.changeSubscription(verb, ref: ref, afterChange: onAfterCommand) }
         } label: {
-            Label(title, systemImage: symbol)
+            Label { Text(title) } icon: { IconView(icon) }
         }
         .disabled(interactions.pendingCommands.contains(ref))
     }
@@ -327,49 +293,5 @@ struct PageRenderer: View {
         default: nil
         }
         return [recordType, date.formatted(style)].compactMap { $0 }.joined(separator: " · ")
-    }
-}
-
-struct PageInteractionModifier: ViewModifier {
-    @Bindable var interactions: PageInteractionController
-    @Environment(AppModel.self) private var model
-
-    func body(content: Content) -> some View {
-        content
-            .collectionPresentation(interactions.collectionControls)
-            .playOnDevicePicker($interactions.remotePlaybackSelection)
-            .modifier(
-                CatalogDownloadPresentation(
-                    review: $interactions.downloads.review,
-                    select: { review, candidate in
-                        interactions.downloads.review = nil
-                        interactions.requestDownload(review.ref, title: review.title, selection: candidate.selection, model: model)
-                    },
-                    disappear: {}
-                )
-            )
-            .errorAlert(message: $interactions.actionFailure)
-    }
-}
-
-extension View {
-    func pageInteractions(_ interactions: PageInteractionController) -> some View {
-        modifier(PageInteractionModifier(interactions: interactions))
-    }
-}
-
-struct StationUpdateBanner: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        if model.session.stationSession?.requiresUpdate == true {
-            let text: String = switch model.session.stationSession {
-            case .updateApp:
-                String(localized: "Update Soundsible to connect to this station.")
-            default:
-                String(localized: "Update your Soundsible station server to connect.")
-            }
-            NoticeBanner(tone: .warning, message: text)
-        }
     }
 }

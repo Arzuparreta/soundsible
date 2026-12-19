@@ -24,10 +24,7 @@ struct ExpandedShelfView<BottomInset: View>: View {
                     feedbackBusy: feedbackBusy
                 )
             } else {
-                ContentUnavailableView(
-                    StationMessages.main("searchHome.sectionEmpty"),
-                    systemImage: "music.note.list"
-                )
+                EmptyState(icon: .playlist, title: StationMessages.main("searchHome.sectionEmpty"))
             }
         }
         .navigationTitle(shelf.title)

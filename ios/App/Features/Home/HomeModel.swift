@@ -1,6 +1,7 @@
 import Foundation
 import SoundsibleContract
 import SoundsibleCore
+import SoundsibleDesign
 
 /// Home: the station's home page, the independent new-releases shelf, and
 /// the synced favourites and playlists shown when the station cannot answer.
@@ -51,6 +52,36 @@ final class HomeModel {
     }
 
     // MARK: - Shortcuts
+
+    /// The Library tiles: DJ when the station allows it, then the collection views.
+    var shortcuts: [HomeShortcut] {
+        var tiles: [HomeShortcut] = []
+        if canUseDj {
+            tiles.append(HomeShortcut(
+                id: "dj",
+                icon: .similarMusic,
+                title: isDjActive ? StationMessages.main("autoMode.enter") : StationMessages.native("nav.dj"),
+                route: .djWorkspace
+            ))
+        }
+        tiles.append(HomeShortcut(
+            id: "favourites",
+            icon: .heart,
+            title: StationMessages.shell("nav.favourites"),
+            route: .collection(.favourites, title: StationMessages.shell("nav.favourites"))
+        ))
+        if offlineTrackCount > 0 {
+            let title = StationMessages.main("library.filterDownloaded")
+            tiles.append(HomeShortcut(
+                id: "downloaded",
+                icon: .download,
+                title: title,
+                count: offlineTrackCount,
+                route: .collection(.offline, title: title)
+            ))
+        }
+        return tiles
+    }
 
     var resumeCandidate: ResumeBannerCandidate? { player.remote.resumeCandidate }
     var canUseDj: Bool { session.canUseDj }
@@ -105,4 +136,13 @@ final class HomeModel {
         _ = await (home, releases)
         await collectionStore.refresh()
     }
+}
+
+/// One tile of Home's Library section.
+struct HomeShortcut: Identifiable {
+    let id: String
+    let icon: SoundsibleIcon
+    let title: String
+    var count: Int? = nil
+    let route: Route
 }
