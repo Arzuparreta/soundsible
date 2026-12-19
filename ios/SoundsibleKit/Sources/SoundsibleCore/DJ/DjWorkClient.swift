@@ -36,13 +36,17 @@ public struct DjWorkScope: Equatable, Sendable {
     }
 }
 
-/// Owns the work identity of the DJ on this install and what follows from it:
+/// Owns the work identity of the DJ in this process and what follows from it:
 /// one owner per session, one request id per plan/place/repair, the older
 /// request of a kind cancelled when a newer one starts, and bounded retries
 /// while the engine is still warming up.
+///
+/// The client name is new in every process, as on the web and Android. The
+/// engine keeps the highest epoch it has seen for a name and refuses lower
+/// ones as obsolete, while the epoch here starts again at zero: a name kept
+/// across launches made every DJ start after a relaunch fail with 409.
 public final class DjWorkClient: @unchecked Sendable {
     public static let maxWarmingRetries = 3
-    public static let clientDefaultsKey = "soundsible.dj.workClient"
 
     private enum Kind: Hashable { case plan, place, repair }
 
@@ -62,20 +66,11 @@ public final class DjWorkClient: @unchecked Sendable {
     init(
         clientID: String? = nil,
         rates: String = "fixed",
-        defaults: UserDefaults = .standard,
         sleep: @escaping @Sendable (Double) async throws -> Void = { seconds in
             try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
         }
     ) {
-        if let clientID {
-            self.clientID = clientID
-        } else if let stored = defaults.string(forKey: Self.clientDefaultsKey) {
-            self.clientID = stored
-        } else {
-            let fresh = "ios-\(UUID().uuidString.lowercased())"
-            defaults.set(fresh, forKey: Self.clientDefaultsKey)
-            self.clientID = fresh
-        }
+        self.clientID = clientID ?? "ios-\(UUID().uuidString.lowercased())"
         self.rates = rates
         self.sleep = sleep
     }

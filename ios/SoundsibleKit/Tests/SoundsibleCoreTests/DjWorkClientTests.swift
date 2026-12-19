@@ -82,6 +82,17 @@ final class DjWorkClientTests: XCTestCase {
         XCTAssertNotNil(id.range(of: "^[A-Za-z0-9_.-]{1,96}$", options: .regularExpression))
     }
 
+    /// The engine refuses an epoch lower than the last one it saw for a
+    /// client name, and every process starts counting again: a name kept
+    /// across launches failed the first DJ after a relaunch with 409.
+    func testEveryProcessDeclaresItsOwnClient() {
+        let first = DjWorkClient().scope
+        let second = DjWorkClient().scope
+        XCTAssertTrue(first.client.hasPrefix("ios-"))
+        XCTAssertNotEqual(first.client, second.client)
+        XCTAssertEqual(first.epoch, 0)
+    }
+
     func testWorkSyncAndCloseTravelUnderTheSameOwner() async throws {
         let transport = RoutingTransport([:])
         let (client, _) = make(transport)
