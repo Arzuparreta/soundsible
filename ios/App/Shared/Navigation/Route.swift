@@ -10,6 +10,8 @@ enum Route: Hashable, Identifiable {
     /// An entity page of any other kind the station serves.
     case entity(Ref, title: String)
     case djWorkspace
+    /// A tab-bar destination reached from somewhere else (Library, Settings, a deep link).
+    case destination(AppTabID)
     case settings
 
     var id: Self { self }
