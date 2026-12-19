@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFile, writeFile } from 'node:fs/promises';
+import { appShortcuts, siriStrings } from './ios_siri.mjs';
 
 // Keys used by native controls or emitted by the station's content pages.
 const catalogues = {
@@ -521,48 +522,6 @@ const nativeStrings = {
     es: 'Elegir archivo de exportación…',
     fr: 'Choisir un fichier d’exportation…',
     zh: '选择导出文件…',
-  },
-  'native.siri.playMusicTitle': {
-    en: 'Play music on Soundsible',
-    es: 'Reproducir música en Soundsible',
-    fr: 'Lire de la musique sur Soundsible',
-    zh: '在 Soundsible 上播放音乐',
-  },
-  'native.siri.pauseTitle': {
-    en: 'Pause Soundsible',
-    es: 'Pausar Soundsible',
-    fr: 'Mettre en pause Soundsible',
-    zh: '暂停 Soundsible',
-  },
-  'native.siri.resumeTitle': {
-    en: 'Resume Soundsible',
-    es: 'Reanudar Soundsible',
-    fr: 'Reprendre Soundsible',
-    zh: '继续播放 Soundsible',
-  },
-  'native.siri.skipTitle': {
-    en: 'Next track on Soundsible',
-    es: 'Siguiente pista en Soundsible',
-    fr: 'Piste suivante sur Soundsible',
-    zh: '在 Soundsible 上播放下一曲',
-  },
-  'native.siri.djTitle': {
-    en: 'Start DJ mode on Soundsible',
-    es: 'Iniciar modo DJ en Soundsible',
-    fr: 'Démarrer le mode DJ sur Soundsible',
-    zh: '在 Soundsible 上开启 DJ 模式',
-  },
-  'native.siri.playlistTitle': {
-    en: 'Play playlist on Soundsible',
-    es: 'Reproducir lista en Soundsible',
-    fr: 'Lire la playlist sur Soundsible',
-    zh: '在 Soundsible 上播放歌单',
-  },
-  'native.siri.noActiveQueue': {
-    en: 'Open Soundsible and connect to your station to start playback.',
-    es: 'Abre Soundsible y conéctate a tu estación para iniciar la reproducción.',
-    fr: 'Ouvrez Soundsible et connectez-vous à votre station pour lancer la lecture.',
-    zh: '请打开 Soundsible 并连接到你的站点以开始播放。',
   },
   'native.nav.discover': {
     en: 'Discover',
@@ -1163,7 +1122,10 @@ for (const [catalogue, { directory, keys, namespaces }] of Object.entries(catalo
   }
 }
 
-for (const [key, translations] of Object.entries(nativeStrings)) {
+for (const key of Object.keys(siriStrings)) {
+  if (key in nativeStrings) throw new Error(`native key ${key} is defined twice`);
+}
+for (const [key, translations] of Object.entries({ ...nativeStrings, ...siriStrings })) {
   const parameters = names(translations.en);
   const localizations = {};
   for (const [code, locale] of Object.entries(locales)) {
@@ -1182,14 +1144,77 @@ for (const [key, translations] of Object.entries(nativeStrings)) {
   strings[key] = { extractionState: 'manual', localizations };
 }
 
-const path = new URL('../ios/App/Resources/Station.xcstrings', import.meta.url);
-const expected = JSON.stringify({ sourceLanguage: 'en', strings, version: '1.0' }, null, 2) + '\n';
+// App Shortcuts: the phrase catalogue and the provider whose English phrases
+// are its keys (see scripts/ios_siri.mjs).
+const phraseToken = /\{([a-zA-Z][a-zA-Z0-9_]*)\}/g;
+const phraseStrings = {};
+const swiftShortcuts = [];
+const catalogueTokens = (value) => value.replace(phraseToken, (_, name) => (name === 'app' ? '${applicationName}' : `\${${name}}`));
+const swiftTokens = (value) => value.replace(phraseToken, (_, name) => (name === 'app' ? '\\(.applicationName)' : `\\(\\.$${name})`));
+if (appShortcuts.length > 10) throw new Error('Apple allows at most 10 App Shortcuts');
+for (const shortcut of appShortcuts) {
+  if (!(shortcut.title in siriStrings)) throw new Error(`${shortcut.intent}: unknown title ${shortcut.title}`);
+  const swiftPhrases = [];
+  for (const phrase of shortcut.phrases) {
+    const tokens = names(phrase.en);
+    const parameters = tokens.filter((token) => token !== 'app');
+    if (!tokens.includes('app')) throw new Error(`${shortcut.intent}: "${phrase.en}" does not name the app`);
+    if (parameters.length > 1 || (parameters.length === 1 && parameters[0] !== shortcut.parameter)) {
+      throw new Error(`${shortcut.intent}: "${phrase.en}" may only use {${shortcut.parameter ?? 'app'}}`);
+    }
+    const key = catalogueTokens(phrase.en);
+    if (key in phraseStrings) throw new Error(`phrase "${phrase.en}" is used twice`);
+    const localizations = {};
+    for (const [code, locale] of Object.entries(locales)) {
+      const value = phrase[code];
+      if (typeof value !== 'string') throw new Error(`${code}: missing phrase for "${phrase.en}"`);
+      if (names(value).join(',') !== tokens.join(',')) throw new Error(`${code}: different tokens in "${value}"`);
+      localizations[locale] = { stringUnit: { state: 'translated', value: catalogueTokens(value) } };
+    }
+    phraseStrings[key] = { extractionState: 'manual', localizations };
+    if (phrase.en.includes('"') || phrase.en.includes('\\')) throw new Error(`"${phrase.en}" needs escaping`);
+    swiftPhrases.push(`                "${swiftTokens(phrase.en)}",`);
+  }
+  swiftShortcuts.push([
+    '        AppShortcut(',
+    `            intent: ${shortcut.intent}(),`,
+    '            phrases: [',
+    ...swiftPhrases,
+    '            ],',
+    `            shortTitle: LocalizedStringResource("${shortcut.title}", table: "Station"),`,
+    `            systemImageName: "${shortcut.symbol}"`,
+    '        )',
+  ].join('\n'));
+}
+const providerSource = `// Generated by scripts/ios_strings.mjs from scripts/ios_siri.mjs. Do not edit.
+
+import AppIntents
+
+/// The phrases Siri answers to without any setup. Their translations are in
+/// AppShortcuts.xcstrings, keyed by the English phrase.
+nonisolated struct SoundsibleShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+${swiftShortcuts.join('\n')}
+    }
+}
+`;
+
+const outputs = [
+  [new URL('../ios/App/Resources/Station.xcstrings', import.meta.url),
+    JSON.stringify({ sourceLanguage: 'en', strings, version: '1.0' }, null, 2) + '\n'],
+  [new URL('../ios/App/Resources/AppShortcuts.xcstrings', import.meta.url),
+    JSON.stringify({ sourceLanguage: 'en', strings: phraseStrings, version: '1.0' }, null, 2) + '\n'],
+  [new URL('../ios/App/Services/Siri/SoundsibleShortcuts.swift', import.meta.url), providerSource],
+];
 if (process.argv[2] === '--write') {
-  await writeFile(path, expected);
+  for (const [path, expected] of outputs) await writeFile(path, expected);
 } else if (process.argv[2] === '--check') {
-  if (await readFile(path, 'utf8') !== expected) {
-    console.error('Station.xcstrings is stale. Run node scripts/ios_strings.mjs --write.');
-    process.exitCode = 1;
+  for (const [path, expected] of outputs) {
+    const current = await readFile(path, 'utf8').catch(() => '');
+    if (current !== expected) {
+      console.error(`${path.pathname.split('/').pop()} is stale. Run node scripts/ios_strings.mjs --write.`);
+      process.exitCode = 1;
+    }
   }
 } else {
   console.error('Usage: node scripts/ios_strings.mjs --check|--write');

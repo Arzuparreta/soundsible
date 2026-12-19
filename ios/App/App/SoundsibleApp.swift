@@ -6,8 +6,16 @@ import UIKit
 @main
 struct SoundsibleApp: App {
     @UIApplicationDelegateAdaptor(OfflineAppDelegate.self) private var appDelegate
-    @State private var model = AppModel()
+    /// Built with the process, not with a window: Siri and Shortcuts start the
+    /// app in the background with no scene, and their actions need the model.
+    private let model: AppModel
     @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        let model = AppModel()
+        self.model = model
+        SiriActions.shared.app = model
+    }
 
     private var preferredScheme: ColorScheme? {
         switch model.preferences.themeMode {
@@ -40,7 +48,6 @@ struct SoundsibleApp: App {
                     let version = AppFormatters.appVersion.isEmpty ? "?" : AppFormatters.appVersion
                     let build = AppFormatters.buildNumber.isEmpty ? "?" : AppFormatters.buildNumber
                     Log.lifecycle.notice("Launched Soundsible \(version, privacy: .public) (\(build, privacy: .public))")
-                    SoundsibleAppBridge.shared.appModel = model
                     model.offline.restoreDownloads()
                     await model.start()
                 }

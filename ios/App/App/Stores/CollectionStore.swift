@@ -14,6 +14,8 @@ final class CollectionStore {
     private let cache: CollectionCache
     private let spotlight: SpotlightIndexer
     private let client: SoundsibleClient
+    /// Told about every collection this store adopts, cached or refreshed.
+    @ObservationIgnored var onCollectionChange: ((SyncCollection) -> Void)?
 
     init(session: StationSessionStore, client: SoundsibleClient, spotlight: SpotlightIndexer) {
         self.session = session
@@ -77,6 +79,7 @@ final class CollectionStore {
         collection = cached
         if let cached {
             spotlight.scheduleIndex(collection: cached)
+            onCollectionChange?(cached)
         }
     }
 
@@ -95,6 +98,7 @@ final class CollectionStore {
             collection = refreshed
             collectionFailure = nil
             spotlight.scheduleIndex(collection: refreshed)
+            onCollectionChange?(refreshed)
         } catch {
             guard session.isCurrent(connection, generation: generation) else { return }
             collectionFailure = error.localizedDescription
