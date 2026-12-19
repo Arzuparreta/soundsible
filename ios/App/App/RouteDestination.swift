@@ -13,9 +13,11 @@ struct RouteDestination: View {
         case let .album(ref, title), let .artist(ref, title), let .podcastShow(ref, title), let .entity(ref, title):
             EntityPageScreen(ref: ref, fallbackTitle: title)
         case let .playlist(ref, title):
-            LibraryScreen(model: LibraryModel(section: CollectionSection(rawValue: ref), title: title, app: app))
+            ScreenHost(make: { LibraryModel(section: CollectionSection(rawValue: ref), title: title, app: app) }) {
+                LibraryScreen(model: $0)
+            }
         case let .collection(section, title):
-            LibraryScreen(model: LibraryModel(section: section, title: title, app: app))
+            ScreenHost(make: { LibraryModel(section: section, title: title, app: app) }) { LibraryScreen(model: $0) }
         case .djWorkspace:
             DjWorkspaceView()
         case .settings:

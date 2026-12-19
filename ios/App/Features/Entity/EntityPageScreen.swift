@@ -11,8 +11,10 @@ struct EntityPageScreen: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        EntityPageContent(model: EntityPageModel(ref: ref, fallbackTitle: fallbackTitle, app: app))
-            .id(ref)
+        ScreenHost(make: { EntityPageModel(ref: ref, fallbackTitle: fallbackTitle, app: app) }) {
+            EntityPageContent(model: $0)
+        }
+        .id(ref)
     }
 }
 

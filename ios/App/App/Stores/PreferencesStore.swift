@@ -23,7 +23,6 @@ nonisolated enum PreferenceKeys {
     static let largerTapTargets = "com.soundsible.pref.largerTapTargets"
 
     // Library browsing, kept from the keys `@AppStorage` used before.
-    static let librarySegment = "library:segment"
     static let librarySongsSort = "library:sort"
     static let librarySongsFilter = "library:filter"
     static let libraryAlbumSort = "library:albumSort"
@@ -137,11 +136,6 @@ final class PreferencesStore {
 
     // MARK: - Library Browsing
 
-    /// The raw value of the Library tab's selected segment.
-    var librarySegment: String {
-        didSet { defaults.set(librarySegment, forKey: Keys.librarySegment) }
-    }
-
     var librarySongsSort: LibrarySongsPolicy.Sort {
         didSet { defaults.set(librarySongsSort.rawValue, forKey: Keys.librarySongsSort) }
     }
@@ -183,7 +177,6 @@ final class PreferencesStore {
         self.podcastSkipForwardSec = max(5, min(90, fwd))
         self.crossfadeSeconds = defaults.object(forKey: Keys.crossfadeSeconds) as? Double ?? 0
         self.largerTapTargets = defaults.bool(forKey: Keys.largerTapTargets)
-        self.librarySegment = defaults.string(forKey: Keys.librarySegment) ?? "overview"
         self.librarySongsSort = defaults.string(forKey: Keys.librarySongsSort)
             .flatMap(LibrarySongsPolicy.Sort.init(rawValue:)) ?? .recent
         self.librarySongsFilter = defaults.string(forKey: Keys.librarySongsFilter) ?? "all"

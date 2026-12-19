@@ -9,7 +9,7 @@ struct PodcastsTabScreen: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        PodcastsScreen(model: PodcastsModel(app: app))
+        ScreenHost(make: { PodcastsModel(app: app) }) { PodcastsScreen(model: $0) }
     }
 }
 

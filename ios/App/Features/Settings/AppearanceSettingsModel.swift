@@ -14,11 +14,9 @@ final class AppearanceSettingsModel {
     private(set) var hexValidationError = false
 
     private var preferences: PreferencesStore?
-    private var session: StationSessionStore?
 
     func bind(_ app: AppModel) {
         preferences = app.preferences
-        session = app.session
         syncHexInputs()
     }
 
@@ -99,35 +97,5 @@ final class AppearanceSettingsModel {
             Int((max(0, min(1, g)) * 255).rounded()),
             Int((max(0, min(1, b)) * 255).rounded())
         ).hex
-    }
-
-    // MARK: - Bottom bar
-
-    var unusedTabs: [AppTabID] {
-        guard let preferences, let session else { return [] }
-        return AppTabID.allCases.filter {
-            $0 != .settings && !preferences.primaryTabs.contains($0) && $0.isAvailable(in: session)
-        }
-    }
-
-    func moveTabs(from source: IndexSet, to destination: Int) {
-        guard let preferences else { return }
-        var updated = preferences.primaryTabs
-        updated.move(fromOffsets: source, toOffset: destination)
-        preferences.primaryTabs = updated
-    }
-
-    func addPrimaryTab(_ tab: AppTabID) {
-        guard let preferences, !preferences.primaryTabs.contains(tab), preferences.primaryTabs.count < 4 else { return }
-        preferences.primaryTabs.append(tab)
-    }
-
-    func removePrimaryTab(_ tab: AppTabID) {
-        guard let preferences, preferences.primaryTabs.count > 1 else { return }
-        preferences.primaryTabs.removeAll { $0 == tab }
-    }
-
-    func resetTabs() {
-        preferences?.primaryTabs = AppTabID.defaultPrimaryTabs
     }
 }

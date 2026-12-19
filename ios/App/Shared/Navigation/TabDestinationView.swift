@@ -12,11 +12,13 @@ struct TabDestinationView: View {
     var body: some View {
         switch tab {
         case .home:
-            HomeScreen(model: HomeModel(app: model))
+            ScreenHost(make: { HomeModel(app: model) }) { HomeScreen(model: $0) }
         case .library:
-            LibraryScreen(model: LibraryModel(section: nil, title: model.session.pairedConnection?.label ?? "", app: model))
+            ScreenHost(make: { LibraryModel(section: nil, title: model.session.pairedConnection?.label ?? "", app: model) }) {
+                LibraryScreen(model: $0)
+            }
         case .search:
-            SearchScreen(model: SearchModel(app: model))
+            ScreenHost(make: { SearchModel(app: model) }) { SearchScreen(model: $0) }
         case .podcasts:
             PodcastsTabScreen()
                 .id(model.session.podcastDirectoryScope)
@@ -27,7 +29,7 @@ struct TabDestinationView: View {
             SettingsView()
         case .live, .playlists, .favourites, .songs, .albums, .artists, .bookmarks:
             if let section = tab.collectionSection {
-                LibraryScreen(model: LibraryModel(section: section, title: tab.title, app: model))
+                ScreenHost(make: { LibraryModel(section: section, title: tab.title, app: model) }) { LibraryScreen(model: $0) }
             }
         }
     }

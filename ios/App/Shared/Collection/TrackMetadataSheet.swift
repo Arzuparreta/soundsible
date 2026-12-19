@@ -12,7 +12,9 @@ struct TrackMetadataSheet: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        TrackMetadataForm(model: TrackMetadataModel(file: file, generation: generation, app: app))
+        ScreenHost(make: { TrackMetadataModel(file: file, generation: generation, app: app) }) {
+            TrackMetadataForm(model: $0)
+        }
     }
 }
 

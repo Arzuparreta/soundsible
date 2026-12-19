@@ -18,8 +18,10 @@ struct NowPlayingView: View {
 
     var body: some View {
         let resolved = cache.display(for: player.current) { app.collectionStore.collection }
-        NowPlayingSurface(resolved: resolved, initialPanel: initialPanel)
-            .artworkAccent(for: resolved.artwork)
+        ScreenHost(make: { [initialPanel] in NowPlayingModel(panel: initialPanel) }) {
+            NowPlayingSurface(resolved: resolved, model: $0)
+        }
+        .artworkAccent(for: resolved.artwork)
     }
 }
 
@@ -30,9 +32,9 @@ private struct NowPlayingSurface: View {
     @State private var model: NowPlayingModel
     @State private var interactions = PageInteractionController()
 
-    init(resolved: CurrentTrackDisplay, initialPanel: NowPlayingModel.Panel) {
+    init(resolved: CurrentTrackDisplay, model: NowPlayingModel) {
         self.resolved = resolved
-        _model = State(initialValue: NowPlayingModel(panel: initialPanel))
+        _model = State(initialValue: model)
     }
 
     var body: some View {

@@ -51,9 +51,13 @@ private struct AppearanceSettingsViewContent: View {
                 SettingsToggleRow(StationMessages.native("playback.largerTapTargets"), isOn: $prefs.largerTapTargets)
             }
 
-            // The bottom bar editor moves to its own screen; delete this
-            // section when the "Tab bar" row opens it.
-            AppearanceTabsSection(screen: screen)
+            SettingsSection {
+                NavigationLink {
+                    TabBarSettingsView()
+                } label: {
+                    SettingsNavigationRow(StationMessages.native("tabs.customize"))
+                }
+            }
 
             SettingsSection {
                 SettingsActionRow(StationMessages.native("theme.reset"), role: .destructive) {
@@ -156,48 +160,5 @@ private struct AppearanceSettingsViewContent: View {
                 .accessibilityLabel(label)
         }
         .settingsRowChrome()
-    }
-}
-
-/// The primary tabs of the bottom bar, in order. Temporary home of the editor.
-struct AppearanceTabsSection: View {
-    let screen: AppearanceSettingsModel
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        SettingsSection(StationMessages.native("tabs.customize")) {
-            ForEach(app.preferences.primaryTabs) { tab in
-                HStack {
-                    Label(tab.title, systemImage: tab.systemImage)
-                    Spacer()
-                    if app.preferences.primaryTabs.count > 1 && tab != .home {
-                        Button(role: .destructive) {
-                            screen.removePrimaryTab(tab)
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                }
-                .settingsRowChrome()
-            }
-            .onMove { source, destination in screen.moveTabs(from: source, to: destination) }
-
-            let unused = screen.unusedTabs
-            if !unused.isEmpty && app.preferences.primaryTabs.count < 4 {
-                ForEach(unused) { tab in
-                    Button {
-                        screen.addPrimaryTab(tab)
-                    } label: {
-                        Label(tab.title, systemImage: "plus.circle")
-                    }
-                    .settingsRowChrome()
-                }
-            }
-
-            SettingsActionRow(StationMessages.native("tabs.reset")) {
-                screen.resetTabs()
-            }
-        }
     }
 }

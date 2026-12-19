@@ -89,8 +89,6 @@ struct SettingsIndex {
                 ]
             ),
         ]
-        // The "Tab bar" row belongs here, right after Appearance, where the
-        // web's bottom navigation settings sit.
         if session.discoverySettingsScope != nil || session.podcastDirectoryScope != nil || session.searchHistoryOwner != nil {
             items.append(
                 SettingsIndexItem(

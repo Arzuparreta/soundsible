@@ -28,16 +28,6 @@ final class CurrentDisplayCache {
     }
 }
 
-/// Player labels whose catalogue keys may be missing on a build: the English
-/// text stands in rather than the raw key.
-enum PlayerText {
-    static func shell(_ key: String, _ fallback: String) -> String {
-        let full = "shell.\(key)"
-        let value = StationMessages.localized(full)
-        return value == full ? fallback : value
-    }
-}
-
 /// System AirPlay / Bluetooth / headphone route picker.
 struct RoutePickerButton: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {

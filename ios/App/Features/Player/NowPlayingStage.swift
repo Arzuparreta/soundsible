@@ -115,7 +115,7 @@ struct PlayerPositionScrubber: View {
         PlayerScrubber(
             position: player.positionSec,
             duration: player.durationSec,
-            label: PlayerText.shell("nowPlaying.seekLabel", "Seek"),
+            label: StationMessages.shell("nowPlaying.seekLabel"),
             format: DurationFormatter.formatClock
         ) { target in
             player.seek(to: target)

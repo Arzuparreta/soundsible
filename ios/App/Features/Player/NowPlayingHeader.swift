@@ -29,11 +29,11 @@ struct NowPlayingHeader: View {
             if app.session.canUseDj || player.dj.isActive {
                 PlayerModeSwitch(
                     options: [
-                        .init(false, PlayerText.shell("nowPlaying.modeLabel", "Normal").capitalized),
+                        .init(false, StationMessages.shell("nowPlaying.modeLabel").capitalized),
                         .init(true, StationMessages.native("nav.dj")),
                     ],
                     selection: player.dj.isActive,
-                    label: PlayerText.shell("nowPlaying.modeSelector", "Player mode")
+                    label: StationMessages.shell("nowPlaying.modeSelector")
                 ) { enabled in
                     app.haptics.selection()
                     model.setDj(enabled, player: player) { interactions.actionFailure = $0 }

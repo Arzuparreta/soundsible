@@ -22,7 +22,7 @@ struct DjBoothCard: View {
             }
 
             if let now = booth.now {
-                boothRow(PlayerText.shell("nowPlaying.playing", "Playing"), entry: now, isPlaying: true)
+                boothRow(StationMessages.shell("nowPlaying.playing"), entry: now, isPlaying: true)
             }
             if let next = booth.next {
                 boothRow(StationMessages.shell("nowPlaying.queue"), entry: next, isPlaying: false)
