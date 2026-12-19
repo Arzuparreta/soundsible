@@ -1320,6 +1320,7 @@ The order follows the dependencies, not the item numbers.
 ## Mobile follow-up
 
 | Item | Status |
+| I45 | iOS rework: the app built from the shared design system, the web's navigation, one Now Playing surface with DJ as a player mode, and a layered app target | Implemented on `feat/ios-rework`. The [rework handoff](../ios/REWORK_HANDOFF.md) records the plan R0–R12, the checks and the iPhone walkthrough. |
 | --- | --- |
 | Android station podcast actions | Episode downloads and unfollow use Commands when a Page supplies the applicable Ref. Older station and previously cached rows without Refs keep their v0 call. Following a directory result still carries its metadata through the v0 subscription route. |
 | Android Q8 transition | Remaining packaged-bundle calls still span v0 tools, playback and transport. Keep the compatibility routes until those capabilities have v1 replacements. |
@@ -1391,6 +1392,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-13 | Added I40–I42. Settings manages local copies, song menus can send a track to a receiver, and catalog download ambiguity opens a native version picker. |
 | 2026-12-13 | Added I43. Native playback submits measured listening and direct search intent through the account's existing Discovery learning setting. |
 | 2026-12-13 | Added I44. Completed native iOS feature parity (additive v1 auth & playback-settings routes, Scrobble/Migration/StationAdmin contracts, shared ReplayGain loudness/karaoke/track-share policies and custom theme test vectors, `SoundsibleDesign` primitive catalog and custom theme palette, hardened `SoundsibleCore` clients and DJ engine, 60fps karaoke lyrics, persistent Connect remote control & transfer, 4-mode onboarding, searchable Settings & admin surfaces, `soundsible://` deep links, Siri App Intents, and CoreSpotlight library indexing). |
+| 2026-12-19 | Added I45. The iOS rework adopts the shared design system, the web's navigation and player model, and a layered app target; see the [rework handoff](../ios/REWORK_HANDOFF.md). |
 
 ## Sources
 
