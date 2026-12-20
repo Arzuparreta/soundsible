@@ -30,6 +30,15 @@ internal class CatalogDataSource(private val connection: EngineConnection, priva
         require(epoch == connection.generation && identity != null && key == spec.uri.getQueryParameter("android_occurrence"))
         val owner = identity
         val reference = item.mediaMetadata.extras?.getString(ProgramQueue.PENDING)?.let(::JSONObject)
+        val offlineCopy = if (connection.offline.canUse(epoch)) {
+            collectionItem?.let { connection.offline.localByItemId(it, epoch) }
+                ?: connection.offline.local(item.mediaId, epoch)
+        } else null
+        if (offlineCopy != null) {
+            val localSource = FileDataSource()
+            listeners.forEach(localSource::addTransferListener); delegate = localSource
+            return localSource.open(spec.buildUpon().setUri(Uri.fromFile(offlineCopy)).build())
+        }
         val cacheKey = "$epoch:$owner:$key"
         val video = if (reference == null) item.mediaId else cache[cacheKey] ?: run {
             val body = JSONObject().put("artist", reference.getString("artist")).put("title", reference.getString("title"))

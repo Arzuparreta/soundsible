@@ -11,7 +11,7 @@ import type { CatalogAlbum, Track } from '../../types/music';
 import { syncSavedEntities } from '../../lib/savedEntities';
 import { cancelCatalogResolve } from '../../lib/catalogItem';
 import { endDjErrand } from '../../lib/djErrand';
-import { availableLibrary, availableProgram, offlineCatalog, type OfflineState } from './offline';
+import { availableLibrary, availableProgram, offlineCatalog, preferOfflineTracks, type OfflineState } from './offline';
 import NativePlayerShell, { type NativeInstallation } from './NativePlayerShell';
 import type { NativeDeviceState } from './devices';
 
@@ -43,8 +43,9 @@ export default function SharedPlayer(props: {
     program: props.program,
     execute: props.execute,
     available(tracks: Track[], index: number) {
-      if (!props.disconnected() || props.platform.remote()) return { tracks, index };
+      if (props.platform.remote()) return { tracks, index };
       const copies = props.offline();
+      if (!props.disconnected()) return preferOfflineTracks(tracks, index, copies);
       return copies ? availableProgram(tracks, index, copies) : { tracks: [], index: -1 };
     },
   };

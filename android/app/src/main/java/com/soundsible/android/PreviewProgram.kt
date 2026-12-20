@@ -37,7 +37,10 @@ class PreviewProgram(private val connection: EngineConnection, private val playe
     }
     @Synchronized fun sync() {
         val item = player.currentMediaItem
-        val next = if (item?.mediaMetadata?.extras?.getString(ProgramQueue.SOURCE) == "preview") item.mediaMetadata.extras?.getString(ProgramQueue.KEY) ?: "" else ""
+        val next = if (item?.mediaMetadata?.extras?.getString(ProgramQueue.SOURCE) == "preview" &&
+            item.mediaMetadata.extras?.getBoolean("offline") != true) {
+            item.mediaMetadata.extras?.getString(ProgramQueue.KEY) ?: ""
+        } else ""
         if (next == key && epoch == connection.generation) {
             if (key.isNotEmpty() && player.playerError != null) { retry.loaded(); main.removeCallbacks(poll); publish() }
             if (requestId == null && shouldPoll()) {

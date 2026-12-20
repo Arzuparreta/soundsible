@@ -88,7 +88,14 @@ object ProgramQueue {
             require(listOf(title, artist, album).all { it.length <= 4096 })
             val release = ProgramRelease.read(row)
             val key = java.util.UUID.randomUUID().toString()
-            val offline = source == "local" && connection.offline.canUse(connection.generation) && connection.offline.local(id,connection.generation) != null
+            val offline = connection.offline.canUse(connection.generation) && when (source) {
+                "local" -> connection.offline.local(id, connection.generation) != null
+                "preview" -> connection.offline.localByYoutubeId(id, connection.generation) != null
+                "pending" -> (row.optString("item_id").takeIf { it.isNotBlank() && it != "null" }
+                    ?.let { connection.offline.localByItemId(it, connection.generation) }
+                    ?: connection.offline.local(id, connection.generation)) != null
+                else -> false
+            }
             require(connection.cookieHeader(connection.generation) != null || offline)
             val path = when (source) {
                 "pending" -> "/api/native-pending/" + Uri.encode(id)

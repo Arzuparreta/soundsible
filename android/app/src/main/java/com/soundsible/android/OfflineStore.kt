@@ -29,8 +29,23 @@ class OfflineStore private constructor(private val context: Context) {
     private var active: Pair<String, Call>? = null
     private var revision = 0L
     private val verified = mutableMapOf<String, Long>()
+    private val youtubeIndex = mutableMapOf<String, String>()
+    private val itemIndex = mutableMapOf<String, String>()
     internal val changes = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
     private fun changed() { changes.forEach { listener -> runCatching { listener() } } }
+    private fun reindexUnlocked() {
+        youtubeIndex.clear()
+        itemIndex.clear()
+        database.rawQuery("SELECT id,metadata FROM copies WHERE state='ready'", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                val copyId = cursor.getString(0)
+                runCatching { JSONObject(cursor.getString(1)) }.getOrNull()?.let { meta ->
+                    meta.optString("youtube_id").takeIf { it.isNotBlank() }?.let { youtubeIndex[it] = copyId }
+                    meta.optString("item_id").takeIf { it.isNotBlank() }?.let { itemIndex[it] = copyId }
+                }
+            }
+        }
+    }
     private fun name(id: String) = MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).joinToString("") { "%02x".format(it) }
     private fun file(id: String) = File(directory, name(id) + ".audio")
     private fun part(id: String) = File(directory, name(id) + ".part")
@@ -46,6 +61,7 @@ class OfflineStore private constructor(private val context: Context) {
         val retained = mutableSetOf<String>()
         database.rawQuery("SELECT id FROM copies WHERE state='ready'", null).use { while (it.moveToNext()) retained.add(file(it.getString(0)).name) }
         directory.listFiles()?.filter { it.name.endsWith(".audio") && it.name !in retained }?.forEach { it.delete() }
+        reindexUnlocked()
     }
     @Synchronized fun bind(user: JSONObject) {
         val id = user.optString("id"); require(id.isNotBlank())
@@ -55,6 +71,7 @@ class OfflineStore private constructor(private val context: Context) {
     }
     @Synchronized fun clear() {
         revision++; active?.second?.cancel(); active = null; verified.clear()
+        youtubeIndex.clear(); itemIndex.clear()
         database.delete("copies", null, null); directory.listFiles()?.forEach { it.delete() }
         prefs.edit().clear().apply()
         changed()
@@ -146,7 +163,7 @@ class OfflineStore private constructor(private val context: Context) {
             }
             database.setTransactionSuccessful()
         } finally { database.endTransaction() }
-        if (changed) changed()
+        if (changed) { reindexUnlocked(); changed() }
     }
     @Synchronized fun limit(epoch: Long, bytes: Long) { requireProfile(epoch); require(bytes in setOf(512L * 1024 * 1024, 2L * 1024 * 1024 * 1024, 8L * 1024 * 1024 * 1024)); prefs.edit().putLong("limit", bytes).apply() }
     @Synchronized fun remove(epoch: Long, ids: JSONArray) {
@@ -172,6 +189,7 @@ class OfflineStore private constructor(private val context: Context) {
         }
         // Playlist references describe musical membership from the account
         // snapshot. Removing copied bytes changes availability, not membership.
+        reindexUnlocked()
         changed()
         if (failed) throw java.io.IOException("storage")
     }
@@ -232,20 +250,36 @@ class OfflineStore private constructor(private val context: Context) {
                 synchronized(this) {
                     require(valid(id,ticket,epoch,rev)); require(output.renameTo(file(id))) { "storage" }
                     database.execSQL("UPDATE copies SET state='ready',bytes=total,digest=?,error='' WHERE id=? AND ticket=?", arrayOf(checksum,id,ticket)); verified[id] = file(id).lastModified()
+                    reindexUnlocked()
                 }
             }
         } catch (error: Exception) {
             synchronized(this) { if(valid(id,ticket,epoch,rev)) database.execSQL("UPDATE copies SET state='error',bytes=0,error=? WHERE id=? AND ticket=?", arrayOf(error.message?.takeIf { it in setOf("space","integrity","permission","server","session","storage") } ?: "network",id,ticket)) }
         } finally { synchronized(this) { if(active?.first==id) active=null }; output.delete(); changed() }
     }
-    @Synchronized private fun invalid(id: String) { verified.remove(id); database.execSQL("UPDATE copies SET state='error',error='integrity',bytes=0 WHERE id=?", arrayOf(id)); file(id).delete(); changed() }
-    /** Native-only lookup. Paths never cross the bridge; full hash checked once per process. */
-    @Synchronized fun local(id: String, epoch: Long): File? {
-        requireProfile(epoch)
+    @Synchronized private fun invalid(id: String) { verified.remove(id); database.execSQL("UPDATE copies SET state='error',error='integrity',bytes=0 WHERE id=?", arrayOf(id)); file(id).delete(); reindexUnlocked(); changed() }
+    private fun readyFileUnlocked(id: String): File? {
         database.rawQuery("SELECT total,digest FROM copies WHERE id=? AND state='ready'", arrayOf(id)).use {
             if (!it.moveToFirst()) return null
             return verifiedLocal(id, it.getLong(0), it.getString(1))
         }
+    }
+    /** Native-only lookup. Paths never cross the bridge; full hash checked once per process. */
+    @Synchronized fun local(id: String, epoch: Long): File? {
+        requireProfile(epoch)
+        return readyFileUnlocked(id)
+    }
+    /** Resolves an offline copy matching a preview/catalog video identity. */
+    @Synchronized fun localByYoutubeId(youtubeId: String, epoch: Long): File? {
+        requireProfile(epoch)
+        val copyId = youtubeIndex[youtubeId] ?: return null
+        return readyFileUnlocked(copyId)
+    }
+    /** Resolves an offline copy matching a collection item identity. */
+    @Synchronized fun localByItemId(itemId: String, epoch: Long): File? {
+        requireProfile(epoch)
+        val copyId = itemIndex[itemId] ?: return null
+        return readyFileUnlocked(copyId)
     }
     private fun verifiedLocal(id: String, length: Long, checksum: String?): File? {
         val target = file(id)

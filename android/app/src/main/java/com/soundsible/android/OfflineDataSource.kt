@@ -14,14 +14,13 @@ class OfflineDataSource(private val connection: EngineConnection, private val re
     override fun open(spec: DataSpec): Long {
         epoch=spec.uri.getQueryParameter("android_generation")?.toLongOrNull() ?: -1
         require(epoch==connection.generation)
-        val segments = spec.uri.pathSegments
-        val id = when {
-            segments.size != 4 -> null
-            segments.take(3) == listOf("api", "static", "stream") -> segments.last()
-            segments.take(3) == listOf("api", "v1", "media") -> spec.uri.getQueryParameter("android_file_source")
-            else -> null
-        }
-        val local=if(id!=null && connection.offline.canUse(epoch)) connection.offline.local(id,epoch) else null
+        val target = OfflineStreamTarget.resolve(spec.uri.pathSegments, spec.uri.getQueryParameter("android_file_source"))
+        val local = if (target != null && connection.offline.canUse(epoch)) {
+            when (target) {
+                is OfflineStreamTarget.TrackId -> connection.offline.local(target.id, epoch)
+                is OfflineStreamTarget.YoutubeId -> connection.offline.localByYoutubeId(target.videoId, epoch)
+            }
+        } else null
         val source=if(local!=null) FileDataSource() else remote.createDataSource()
         listeners.forEach(source::addTransferListener); delegate=source
         return source.open(if(local!=null) spec.buildUpon().setUri(Uri.fromFile(local)).build() else spec)
