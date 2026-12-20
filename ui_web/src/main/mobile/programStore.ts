@@ -37,10 +37,25 @@ export function createNativeProgramStore(options: {
   let autoSession = 0;
   let activity = 0;
   let queueShape = '';
+  let autoTransitionToken = 0;
+  let pendingAuto: { active: boolean; token: number } | null = null;
+
+  const mapDjPhase = (dj: ProgramState['dj']) => {
+    const active = Boolean(dj?.active || dj?.phase === 'planning' || dj?.phase === 'warming');
+    const phase = dj?.phase === 'planning' || dj?.phase === 'warming'
+      ? dj.phase
+      : dj?.phase === 'exhausted' || dj?.phase === 'unavailable'
+        ? 'exhausted'
+        : dj?.phase === 'error' || dj?.phase === 'degraded'
+          ? 'degraded'
+          : active ? 'ready' : 'idle';
+    return { active, phase } as const;
+  };
 
   createEffect(() => {
     const current = program();
     if (!current) {
+      pendingAuto = null;
       setState('playback', {
         phase: 'idle', isPlaying: false, isLoading: false, loadError: false,
         currentTrack: null, queue: [], index: -1, currentTime: 0, duration: 0,
@@ -100,15 +115,21 @@ export function createNativeProgramStore(options: {
       if (shape !== queueShape) { queueShape = shape; setState('playback', 'queue', [...state.playback.queue]); }
       setState('playback', 'currentTrack', state.playback.queue[current.index] ?? null);
       const dj = current.dj;
-      setState('autoMode', {
-        active: dj?.active ?? false,
-        phase: dj?.phase === 'planning' ? 'planning' : dj?.phase === 'error' ? 'degraded' : dj?.active ? 'ready' : 'idle',
-        repairing: dj?.editOutcome === 'working',
-      });
+      const mapped = mapDjPhase(dj);
+      if (pendingAuto && mapped.active === pendingAuto.active) {
+        pendingAuto = null;
+      }
+      if (!pendingAuto) {
+        setState('autoMode', {
+          active: mapped.active,
+          phase: mapped.phase,
+          repairing: dj?.editOutcome === 'working',
+        });
+      }
       setState('autoMode', 'sources', reconcile(dj?.sources ?? []));
       // The service has loaded the next song's blend: nothing goes in front of
       // it, and the route marks it as cued, as the web does for its armed mix.
-      const cued = dj?.active && (dj.editableFrom ?? 0) > current.index + 1 ? current.items[current.index + 1] : undefined;
+      const cued = mapped.active && (dj?.editableFrom ?? 0) > current.index + 1 ? current.items[current.index + 1] : undefined;
       setState('autoMode', 'transition', cued ? { status: 'armed', nextTrackId: cued.key } : { status: 'idle' });
     });
   });
@@ -148,11 +169,40 @@ export function createNativeProgramStore(options: {
     }
     await replace([seed], 0, undefined, undefined, undefined, true);
   }
+  function reconcileAutoTransition(token: number, accepted: boolean) {
+    if (pendingAuto?.token !== token) return;
+    if (!accepted) {
+      pendingAuto = null;
+      const latest = program();
+      const mapped = mapDjPhase(latest?.dj);
+      setState('autoMode', {
+        active: mapped.active,
+        phase: mapped.phase,
+        repairing: latest?.dj?.editOutcome === 'working',
+      });
+      return;
+    }
+    const mapped = mapDjPhase(program()?.dj);
+    if (mapped.active === pendingAuto.active) pendingAuto = null;
+  }
+  function beginAutoTransition(active: boolean, phase: 'planning' | 'idle'): number {
+    const token = ++autoTransitionToken;
+    pendingAuto = { active, token };
+    setState('autoMode', {
+      active,
+      phase,
+      repairing: false,
+      transition: { status: 'idle' },
+    });
+    return token;
+  }
   function startDj(tracks: Track[], label: string) {
     const current = program();
     const requested = tracks.filter(track => !isPodcastTrack(track)).map(programTrack).filter(track => track !== null);
     if (!current?.ready || !requested.length) return Promise.resolve(false);
-    return send({ action: 'djSelection', tracks: requested, label, queueToken: current.queueToken, programToken: current.programToken });
+    const token = beginAutoTransition(true, 'planning');
+    return send({ action: 'djSelection', tracks: requested, label, queueToken: current.queueToken, programToken: current.programToken })
+      .then(accepted => { reconcileAutoTransition(token, accepted); return accepted; });
   }
   function settings(sources: NonNullable<NonNullable<ProgramState['dj']>['sources']>, resetRequestGroups = false) {
     const current = program();
@@ -246,17 +296,24 @@ export function createNativeProgramStore(options: {
     cycleRepeat: () => run({ action: 'repeat', mode: program()?.repeat === 0 ? 2 : program()?.repeat === 2 ? 1 : 0 }),
     setVolume: level => run({ action: 'volume', level }),
     toggleMute: () => run({ action: 'mute', on: !program()?.muted }),
-    enterAutoMode(opts) {
+    enterAutoMode(opts?: { source: Track; deferPlanning: boolean }) {
       if (opts?.source) {
-        if (!opts.deferPlanning) void startDj([opts.source], opts.source.title);
+        if (!isPodcastTrack(opts.source) && !opts.deferPlanning) void startDj([opts.source], opts.source.title);
         return;
       }
       const current = program();
       if (!current) return;
-      const key = current.items[current.index]?.key;
-      run({ action: 'dj', fromCurrent: Boolean(key), queueToken: current.queueToken, key });
+      const currentTrack = current.items[current.index];
+      if (currentTrack?.mediaKind === 'podcast_episode') return;
+      const key = currentTrack?.key;
+      const token = beginAutoTransition(true, key ? 'planning' : 'idle');
+      void send({ action: 'dj', fromCurrent: Boolean(key), queueToken: current.queueToken, key })
+        .then(accepted => reconcileAutoTransition(token, accepted));
     },
-    exitAutoMode: () => run({ action: 'djStop' }),
+    exitAutoMode() {
+      const token = beginAutoTransition(false, 'idle');
+      void send({ action: 'djStop' }).then(accepted => reconcileAutoTransition(token, accepted));
+    },
     startDjSelection(tracks, label) { void startDj(tracks, label); return Boolean(program()?.ready && tracks.length); },
     startDjFromTrack: track => startDj([track], track.title),
     changeAutoSession: (tracks, label) => settings([source(tracks, label)], true),
