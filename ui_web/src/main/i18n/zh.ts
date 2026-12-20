@@ -115,6 +115,8 @@ export const zh: MainDict = {
     ariaOptions: '歌单选项',
     ariaBack: '返回',
     empty: '歌单为空。',
+    downloadSong: '下载 {title}',
+    downloadingSong: '正在下载 {title}',
   },
   migrate: {
     title: '导入资料库',

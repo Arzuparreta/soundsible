@@ -48,8 +48,8 @@ import { discardOverlays } from '../../lib/overlay';
 import { ToastOutlet } from '../../lib/toast';
 import { queueTrack } from '../lib/program/tracks';
 import { createAutoOfflineDownloads } from './autoOfflineDownloads';
-import { offline, availableProgram, preferOfflineTracks, type OfflineState, type OfflineCommand } from './offline';
-import { offlineActions, openOfflineManager } from './OfflineManager';
+import { offline, availableProgram, acquiredMusic, preferOfflineTracks, type OfflineState, type OfflineCommand } from './offline';
+import { offlineActions, openOfflineManager, trackOfflineState } from './OfflineManager';
 import styles from './AndroidStart.module.css';
 
 export default function AndroidStart(props: { installation: NativeInstallation; switchLibrary: () => Promise<void> }) {
@@ -583,6 +583,13 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
         setAutoOffline: enabled => offlineCommand({ action: 'autoOffline', enabled }),
         trackOfflineDownload: request => autoOfflineTracker.track(request),
         offlineActions: tracks => offlineActions(tracks, offlineState, offlineCommand, () => generation),
+        offlineStatus: track => trackOfflineState(track, offlineState()),
+        async prepareOffline(tracks) {
+          const captured = generation;
+          const local = acquiredMusic(tracks);
+          if (!local.length || captured !== generation) return;
+          await offlineCommand({ action: 'prepare', tracks: local, playlists: sharedState.playlists });
+        },
         chooseImport: signal => chooseNativeImport(generation, signal),
         origin: server,
         share(track) {

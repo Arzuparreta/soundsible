@@ -115,6 +115,8 @@ export const es: MainDict = {
     ariaOptions: 'Opciones de la lista',
     ariaBack: 'Volver',
     empty: 'Lista vacía.',
+    downloadSong: 'Descargar {title}',
+    downloadingSong: 'Descargando {title}',
   },
   migrate: {
     title: 'Importar biblioteca',

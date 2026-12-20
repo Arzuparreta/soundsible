@@ -21,6 +21,8 @@ export interface PlayerPlatform {
   trackOfflineDownload?(request: OfflineDownloadRequest): void;
   editMetadata?(track: Track): void;
   offlineActions(tracks: Track[]): MenuAction[];
+  offlineStatus?(track: Track): 'ready' | 'queued' | 'downloading' | 'error' | 'none';
+  prepareOffline?(tracks: Track[]): Promise<void>;
   chooseImport?(signal: AbortSignal): Promise<{ job: MigrationJob; created: boolean } | undefined>;
   origin(): string;
   /** A client-side catalog, either the phone's collection or the station's offline view. */
