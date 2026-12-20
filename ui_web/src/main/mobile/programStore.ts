@@ -44,6 +44,10 @@ export function createNativeProgramStore(options: {
   let lastIndex = -1;
   let lastDurationMs = 0;
   let lastDjActive = false;
+  let lastCurrentId = '';
+  let lastCurrentTitle = '';
+  let lastCurrentArtist = '';
+  let lastDjSourcesKey = '';
 
   createEffect(() => {
     const current = program();
@@ -62,12 +66,19 @@ export function createNativeProgramStore(options: {
       lastIndex = -1;
       lastDurationMs = 0;
       lastDjActive = false;
+      lastCurrentId = '';
+      lastCurrentTitle = '';
+      lastCurrentArtist = '';
+      lastDjSourcesKey = '';
       return;
     }
     const value = phase(current);
     const heldContext = context();
     const localMap = localTracks();
     const djActive = Boolean(current.dj?.active);
+    const currentId = current.id ?? '';
+    const currentTitle = current.title ?? '';
+    const currentArtist = current.artist ?? '';
     const queueKey = `${current.generation}|${current.queueToken}|${current.programToken ?? ''}`;
     const queueUnchanged =
       queueKey === lastQueueKey &&
@@ -76,6 +87,9 @@ export function createNativeProgramStore(options: {
       djActive === lastDjActive &&
       current.index === lastIndex &&
       current.durationMs === lastDurationMs &&
+      currentId === lastCurrentId &&
+      currentTitle === lastCurrentTitle &&
+      currentArtist === lastCurrentArtist &&
       current.items.length === lastItems.length &&
       current.items.every((item, idx) => {
         const prev = lastItems[idx];
@@ -108,6 +122,9 @@ export function createNativeProgramStore(options: {
         lastIndex = current.index;
         lastDurationMs = current.durationMs;
         lastDjActive = djActive;
+        lastCurrentId = currentId;
+        lastCurrentTitle = currentTitle;
+        lastCurrentArtist = currentArtist;
         const laneOf = (item: ProgramState['items'][number]) => item.lane ?? (item.generated ? 'generated' : 'context');
         // A programme started elsewhere (the notification, Android Auto, another
         // device, a previous run) still continues a context, as on the web.
@@ -116,8 +133,16 @@ export function createNativeProgramStore(options: {
         const queue: PlaybackQueueEntry[] = current.items.map((item, index) => {
           const held = item.source === 'local' ? localMap.get(item.id) : undefined;
           const lane = laneOf(item);
+          const base = queueTrack(item, held);
+          const liveLabels = index === current.index && (!held || held.source === 'preview')
+            ? {
+                ...(currentTitle && !base.title ? { title: currentTitle } : {}),
+                ...(currentArtist && !base.artist ? { artist: currentArtist } : {}),
+              }
+            : {};
           return {
-            ...queueTrack(item, held),
+            ...base,
+            ...liveLabels,
             // A stream learns its length only once Media3 opens it; lyrics and the
             // seek bar need it as the web's catalogue rows carry it.
             ...(index === current.index && !(held?.duration ?? item.duration) && current.durationMs > 0 ? { duration: current.durationMs / 1000 } : {}),
@@ -139,7 +164,8 @@ export function createNativeProgramStore(options: {
         // its reference, as the web always stores a new array when entries change.
         const shape = queue.map(entry => `${entry.queueId}:${entry.queueLane}`).join('|');
         if (shape !== queueShape) { queueShape = shape; setState('playback', 'queue', [...state.playback.queue]); }
-        setState('playback', 'currentTrack', state.playback.queue[current.index] ?? null);
+        const activeEntry = queue[current.index];
+        setState('playback', 'currentTrack', reconcile(activeEntry ? { ...activeEntry } : null));
       }
       const dj = current.dj;
       setState('autoMode', {
@@ -147,7 +173,12 @@ export function createNativeProgramStore(options: {
         phase: dj?.phase === 'planning' ? 'planning' : dj?.phase === 'error' ? 'degraded' : dj?.active ? 'ready' : 'idle',
         repairing: dj?.editOutcome === 'working',
       });
-      setState('autoMode', 'sources', reconcile(dj?.sources ?? []));
+      const sources = dj?.sources ?? [];
+      const djSourcesKey = sources.length ? JSON.stringify(sources) : '';
+      if (djSourcesKey !== lastDjSourcesKey) {
+        lastDjSourcesKey = djSourcesKey;
+        setState('autoMode', 'sources', reconcile(sources));
+      }
       // The service has loaded the next song's blend: nothing goes in front of
       // it, and the route marks it as cued, as the web does for its armed mix.
       const cued = dj?.active && (dj.editableFrom ?? 0) > current.index + 1 ? current.items[current.index + 1] : undefined;

@@ -24,6 +24,7 @@ class PlaybackPlugin : Plugin() {
     private var pending: ListenableFuture<MediaController>? = null
     private val main = Handler(Looper.getMainLooper())
     private data class CachedQueueSnapshot(
+        val revision: Long,
         val generation: Long,
         val timeline: Timeline?,
         val queue: JSArray,
@@ -33,9 +34,19 @@ class PlaybackPlugin : Plugin() {
     )
     private var queueSnapshotCache: CachedQueueSnapshot? = null
     private var queueDirty = true
+    private var queueRevision = 0L
+    private var lastPublishedQueueRevision = -1L
+    private var lastPublishedEpoch = -1L
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
-            if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_METADATA_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+            if (events.containsAny(
+                    Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_MEDIA_METADATA_CHANGED,
+                    Player.EVENT_PLAYLIST_METADATA_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_POSITION_DISCONTINUITY,
+                )
+            ) {
                 queueDirty = true
             }
             publish()
@@ -65,13 +76,21 @@ class PlaybackPlugin : Plugin() {
     private fun generation() = connection.generation
 
     override fun load() {
+        lastPublishedQueueRevision = -1L
+        lastPublishedEpoch = -1L
         NativeDeviceEvents.listeners.add(deviceEvents)
         pending = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).setListener(object : MediaController.Listener { override fun onExtrasChanged(controller: MediaController, extras: Bundle) { publish() } }).buildAsync().also { future ->
-            future.addListener({ try { if (alive) { controller = future.get(); controller?.addListener(listener); publish(); syncTicker() } } catch (_: Exception) {} }, java.util.concurrent.Executor { task -> main.post(task) })
+            future.addListener({ try { if (alive) { controller = future.get(); controller?.addListener(listener); publish(forceFullQueue = true); syncTicker() } } catch (_: Exception) {} }, java.util.concurrent.Executor { task -> main.post(task) })
         }
     }
     private fun queueSnapshot(p: MediaController?, epoch: Long): CachedQueueSnapshot {
-        if (p == null) return CachedQueueSnapshot(epoch, null, JSArray(), JSArray(), "", "")
+        if (p == null) {
+            val existing = queueSnapshotCache
+            if (existing != null && existing.generation == epoch && existing.timeline == null && existing.queue.length() == 0) {
+                return existing
+            }
+            return CachedQueueSnapshot(++queueRevision, epoch, null, JSArray(), JSArray(), "", "").also { queueSnapshotCache = it }
+        }
         val timeline = p.currentTimeline
         val cached = queueSnapshotCache
         if (!queueDirty && cached != null && cached.generation == epoch && cached.timeline === timeline && cached.queue.length() == p.mediaItemCount) {
@@ -87,15 +106,27 @@ class PlaybackPlugin : Plugin() {
                 .put("disc_number", item.mediaMetadata.discNumber).put("year", item.mediaMetadata.releaseYear))
         }
         queueDirty = false
-        return CachedQueueSnapshot(epoch, timeline, queue, items, ProgramQueue.token(p), ProgramQueue.programToken(p)).also { queueSnapshotCache = it }
+        return CachedQueueSnapshot(++queueRevision, epoch, timeline, queue, items, ProgramQueue.token(p), ProgramQueue.programToken(p)).also { queueSnapshotCache = it }
     }
-    private fun snapshot(): JSObject {
+    private fun snapshot(includeFullQueue: Boolean = true): JSObject {
         val p = controller
         val hasItems = p != null && p.mediaItemCount > 0
+        val currentIndex = if (hasItems) p!!.currentMediaItemIndex else -1
         val epoch = generation()
         val qs = queueSnapshot(p, epoch)
-        val queue = qs.queue
-        val items = qs.items
+        val queueChanged = qs.revision != lastPublishedQueueRevision || epoch != lastPublishedEpoch
+        val emitQueue = includeFullQueue || queueChanged
+        if (emitQueue) {
+            lastPublishedQueueRevision = qs.revision
+            lastPublishedEpoch = epoch
+        }
+        val activeItemMeta = if (hasItems && currentIndex in 0 until p!!.mediaItemCount) {
+            p.getMediaItemAt(currentIndex).mediaMetadata
+        } else null
+        val title = activeItemMeta?.title?.toString()?.takeIf { it.isNotEmpty() }
+            ?: (if (hasItems) p!!.mediaMetadata.title?.toString() ?: "" else "")
+        val artist = activeItemMeta?.artist?.toString()?.takeIf { it.isNotEmpty() }
+            ?: (if (hasItems) p!!.mediaMetadata.artist?.toString() ?: "" else "")
         val extras = p?.sessionExtras?.takeIf { connection.station }
         val preview = if (hasItems && extras?.getString("previewKey") == ProgramQueue.key(p!!, p.currentMediaItemIndex) && extras.getLong("previewGeneration") == generation()) {
             JSObject().put("key", extras.getString("previewKey"))
@@ -121,19 +152,23 @@ class PlaybackPlugin : Plugin() {
         val leveling = if (extras?.getLong("levelingGeneration", -1L) == generation()) JSObject().put("enabled", if (extras.getBoolean("levelingKnown")) extras.getBoolean("levelingEnabled") else null).put("settingsPhase", extras.getString("levelingSettingsPhase")) else null
         val mixing = if (extras?.getLong("mixingGeneration", -1L) == generation()) JSObject().put("enabled", if (extras.getBoolean("mixingKnown")) extras.getBoolean("mixingEnabled") else null).put("settingsPhase", extras.getString("mixingSettingsPhase")) else null
         val dj = if (extras?.getLong("djGeneration", -1L) == generation()) JSObject().put("active", extras.getBoolean("djActive")).put("phase", extras.getString("djPhase")).put("editRevision", extras.getLong("djEditRevision")).put("editableFrom", extras.getInt("djEditableFrom")).put("protectedKeys", extras.getString("djProtectedKeys")?.let { JSArray(it) }).put("editOutcome", extras.getString("djEditOutcome")).put("requestTitle", extras.getString("djRequestTitle")).put("sources", extras.getString("djSources")?.let { JSArray(it) }) else null
-        return JSObject().put("dj", dj).put("leveling", leveling).put("mixing", mixing).put("autoplay", autoplay).put("radio", radio).put("continuation", continuation?.toWire()?.let { JSObject(it.toString()) }).put("preview", preview).put("sequence", ++sequence).put("generation", epoch)
-            .put("items", items).put("queueToken", qs.queueToken).put("programToken", qs.programToken)
+        val result = JSObject().put("dj", dj).put("leveling", leveling).put("mixing", mixing).put("autoplay", autoplay).put("radio", radio).put("continuation", continuation?.toWire()?.let { JSObject(it.toString()) }).put("preview", preview).put("sequence", ++sequence).put("generation", epoch)
+            .put("queueToken", qs.queueToken).put("programToken", qs.programToken).put("queueRevision", qs.revision)
             .put("ready", ready(p)).put("playing", p?.isPlaying ?: false)
             .put("volume", p?.takeIf { it.isCommandAvailable(Player.COMMAND_GET_VOLUME) && it.isCommandAvailable(Player.COMMAND_SET_VOLUME) }?.volume)
             .put("playWhenReady", p?.playWhenReady ?: false).put("errorKind", if (authFailure) "auth" else if (plannerError == 403) "permission" else PlaybackRecovery.kind(p?.playerError))
             .put("shuffle", p?.shuffleModeEnabled ?: false).put("repeat", p?.repeatMode ?: Player.REPEAT_MODE_OFF)
             .put("hasNext", p?.hasNextMediaItem() ?: false).put("hasPrevious", p?.hasPreviousMediaItem() ?: false)
-            .put("state", p?.playbackState ?: Player.STATE_IDLE).put("index", if (hasItems) p!!.currentMediaItemIndex else -1)
-            .put("id", p?.currentMediaItem?.mediaId ?: "").put("queue", queue)
-            .put("title", if (hasItems) p!!.mediaMetadata.title?.toString() ?: "" else "").put("artist", if (hasItems) p!!.mediaMetadata.artist?.toString() ?: "" else "")
+            .put("state", p?.playbackState ?: Player.STATE_IDLE).put("index", currentIndex)
+            .put("id", p?.currentMediaItem?.mediaId ?: "")
+            .put("title", title).put("artist", artist)
             .put("seekable", hasItems && p!!.isCurrentMediaItemSeekable).put("positionMs", if (hasItems) p!!.currentPosition else 0).put("durationMs", if (hasItems) p!!.duration.coerceAtLeast(0) else 0)
             .put("error", p?.playerError?.errorCode ?: 0)
             .put("errorStatus", if (authFailure) 401 else if (plannerError == 403) 403 else generateSequence(p?.playerError as Throwable?) { it.cause }.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode ?: 0)
+        if (emitQueue) {
+            result.put("items", qs.items).put("queue", qs.queue)
+        }
+        return result
     }
     private fun ready(p: MediaController?): Boolean = p != null &&
         (connection.station || p.sessionExtras.getLong(DeviceProgram.READY_GENERATION, -1) == generation())
@@ -200,9 +235,9 @@ class PlaybackPlugin : Plugin() {
     // Capacitor adds and removes listeners on its own thread and copies the
     // unsynchronised list when notifying, so notifying from here could copy a
     // half-updated list holding null and crash the app; notify on its thread.
-    private fun publish(includeSessionState: Boolean = true) {
+    private fun publish(includeSessionState: Boolean = true, forceFullQueue: Boolean = false) {
         if (!alive || !visible) return
-        val playback = snapshot()
+        val playback = snapshot(includeFullQueue = forceFullQueue)
         if (!connection.station || !includeSessionState) {
             bridge.execute { notifyListeners("playbackState", playback) }
             return
@@ -260,8 +295,8 @@ class PlaybackPlugin : Plugin() {
         }
     }
     override fun handleOnPause() { visible = false; main.removeCallbacks(ticker) }
-    override fun handleOnResume() { visible = true; publish(); syncTicker() }
-    @PluginMethod fun state(call: PluginCall) { main.post { call.resolve(snapshot()) } }
+    override fun handleOnResume() { visible = true; publish(forceFullQueue = true); syncTicker() }
+    @PluginMethod fun state(call: PluginCall) { main.post { call.resolve(snapshot(includeFullQueue = true)) } }
     @PluginMethod fun command(call: PluginCall) { main.post {
         try {
             require((call.getInt("generation")?.toLong() ?: -1L) == generation())

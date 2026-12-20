@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import okhttp3.Call
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -34,6 +35,8 @@ class OfflineStore private constructor(private val context: Context) {
     private fun name(id: String) = MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).joinToString("") { "%02x".format(it) }
     private fun file(id: String) = File(directory, name(id) + ".audio")
     private fun part(id: String) = File(directory, name(id) + ".part")
+    private fun art(id: String) = File(directory, name(id) + ".art")
+    private fun artPart(id: String) = File(directory, name(id) + ".art.part")
     private fun digest(file: File): String {
         val hash = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input -> val buffer = ByteArray(65536); while (true) { val count = input.read(buffer); if (count < 0) break; hash.update(buffer, 0, count) } }
@@ -44,8 +47,11 @@ class OfflineStore private constructor(private val context: Context) {
         directory.listFiles()?.filter { it.name.endsWith(".part") }?.forEach { it.delete() }
         // Crash between rename and SQL commit leaves an orphan, never a ready copy.
         val retained = mutableSetOf<String>()
-        database.rawQuery("SELECT id FROM copies WHERE state='ready'", null).use { while (it.moveToNext()) retained.add(file(it.getString(0)).name) }
-        directory.listFiles()?.filter { it.name.endsWith(".audio") && it.name !in retained }?.forEach { it.delete() }
+        database.rawQuery("SELECT id FROM copies WHERE state='ready'", null).use { while (it.moveToNext()) retained.add(name(it.getString(0))) }
+        directory.listFiles()?.filter {
+            (it.name.endsWith(".audio") && it.name.removeSuffix(".audio") !in retained) ||
+                (it.name.endsWith(".art") && it.name.removeSuffix(".art") !in retained)
+        }?.forEach { it.delete() }
     }
     @Synchronized fun bind(user: JSONObject) {
         val id = user.optString("id"); require(id.isNotBlank())
@@ -164,6 +170,7 @@ class OfflineStore private constructor(private val context: Context) {
             }, "id=?", arrayOf(id))
             try {
                 OfflineFileRemoval.remove(file(id), part(id))
+                art(id).delete(); artPart(id).delete()
                 database.delete("copies", "id=?", arrayOf(id))
             } catch (_: java.io.IOException) {
                 failed = true
@@ -229,6 +236,7 @@ class OfflineStore private constructor(private val context: Context) {
                 try { media.setDataSource(output.path); require((media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0) > 0) { "integrity" } }
                 catch (_: Exception) { error("integrity") } finally { media.release() }
                 val checksum = digest(output)
+                cacheArtwork(id, ticket, epoch, rev, cookie)
                 synchronized(this) {
                     require(valid(id,ticket,epoch,rev)); require(output.renameTo(file(id))) { "storage" }
                     database.execSQL("UPDATE copies SET state='ready',bytes=total,digest=?,error='' WHERE id=? AND ticket=?", arrayOf(checksum,id,ticket)); verified[id] = file(id).lastModified()
@@ -236,9 +244,52 @@ class OfflineStore private constructor(private val context: Context) {
             }
         } catch (error: Exception) {
             synchronized(this) { if(valid(id,ticket,epoch,rev)) database.execSQL("UPDATE copies SET state='error',bytes=0,error=? WHERE id=? AND ticket=?", arrayOf(error.message?.takeIf { it in setOf("space","integrity","permission","server","session","storage") } ?: "network",id,ticket)) }
-        } finally { synchronized(this) { if(active?.first==id) active=null }; output.delete(); changed() }
+        } finally { synchronized(this) { if(active?.first==id) active=null }; output.delete(); artPart(id).delete(); changed() }
     }
-    @Synchronized private fun invalid(id: String) { verified.remove(id); database.execSQL("UPDATE copies SET state='error',error='integrity',bytes=0 WHERE id=?", arrayOf(id)); file(id).delete(); changed() }
+    private fun cacheArtwork(id: String, ticket: String, epoch: Long, rev: Long, cookie: String) {
+        val temp = artPart(id)
+        try {
+            val base = connection.origin
+            var url = base + "/api/static/cover/" + Uri.encode(id) + "?size=640&fit=square"
+            for (hop in 0..2) {
+                if (!valid(id, ticket, epoch, rev)) return
+                val req = Request.Builder().url(url).header("Cookie", cookie).build()
+                connection.client.newBuilder().callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build().newCall(req).execute().use { res ->
+                    if (res.code in setOf(301, 302, 303, 307, 308)) {
+                        val location = res.header("Location") ?: return
+                        val origin = base.toHttpUrlOrNull() ?: return
+                        val next = origin.resolve(location) ?: return
+                        if (next.scheme != origin.scheme || next.host != origin.host || next.port != origin.port) return
+                        if (!StationArtwork.isAllowed(next.pathSegments)) return
+                        url = next.toString()
+                        return@use
+                    }
+                    if (res.code != 200 || !res.header("Content-Type", "")!!.startsWith("image/")) return
+                    val body = res.body ?: return
+                    if (body.contentLength() > StationArtwork.MAX_BYTES) return
+                    var written = 0L
+                    FileOutputStream(temp).use { sink ->
+                        body.byteStream().use { input ->
+                            val buf = ByteArray(8192)
+                            while (true) {
+                                val count = input.read(buf)
+                                if (count < 0) break
+                                written += count
+                                if (written > StationArtwork.MAX_BYTES || !valid(id, ticket, epoch, rev)) return
+                                sink.write(buf, 0, count)
+                            }
+                        }
+                    }
+                    if (written > 0 && valid(id, ticket, epoch, rev)) temp.renameTo(art(id))
+                    return
+                }
+            }
+        } catch (_: Exception) {
+        } finally {
+            temp.delete()
+        }
+    }
+    @Synchronized private fun invalid(id: String) { verified.remove(id); database.execSQL("UPDATE copies SET state='error',error='integrity',bytes=0 WHERE id=?", arrayOf(id)); file(id).delete(); art(id).delete(); changed() }
     /** Native-only lookup. Paths never cross the bridge; full hash checked once per process. */
     @Synchronized fun local(id: String, epoch: Long): File? {
         requireProfile(epoch)
@@ -246,6 +297,12 @@ class OfflineStore private constructor(private val context: Context) {
             if (!it.moveToFirst()) return null
             return verifiedLocal(id, it.getLong(0), it.getString(1))
         }
+    }
+    /** Native-only offline cover lookup scoped to an active profile with a verified copy. */
+    @Synchronized fun artwork(id: String, epoch: Long): File? {
+        if (local(id, epoch) == null) return null
+        val target = art(id)
+        return target.takeIf { it.exists() && it.length() in 1..StationArtwork.MAX_BYTES.toLong() }
     }
     private fun verifiedLocal(id: String, length: Long, checksum: String?): File? {
         val target = file(id)

@@ -84,16 +84,20 @@ loopback, IPv6 ULA and Tailscale 100.64/10. Redirects are not accepted on API or
 The WebView loads local assets, never a remote page with the bridge; external
 images are read without cookies or account headers (maximum 8 MiB and timeout,
 following up to three redirects with credentials stripped, private-address
-verification on non-HTTPS hops, and `Access-Control-Allow-Origin: *` for palette
-sampling). External HTTP does not receive the LAN exception.
+verification on non-HTTPS hops, `Access-Control-Allow-Origin: *` for palette
+sampling, and a bounded 12 MiB `public-artwork` disk cache in `cacheDir` for
+persistence across restarts). External HTTP does not receive the LAN exception.
 
 Authenticated covers are resolved as
 `https://localhost/__engine/<generation>/api/static/cover/<id>`. MainActivity
 intercepts only that resource, verifies the generation, uses the same native cookie,
 follows up to two same-origin `StationArtwork.isAllowed` redirects (e.g. stale
-`rev=` queries), serves repeated requests from an 8 MiB generation-scoped
-in-memory `LruCache` cleared on session reset, and responds `no-store`. There is
-no disk or cross-account image cache. The socket uses the same client/cookie and
+`rev=` queries), checks an 8 MiB generation-scoped in-memory `LruCache`, a
+16 MiB profile-scoped private `station-art` disk cache (`filesDir/station-art`,
+keyed by `SHA-256(profileKey|path)` and wiped immediately on session reset/logout),
+and falls back to verified `OfflineStore` `<hash>.art` copies when offline while
+always responding `Cache-Control: no-store` to the WebView. There is no WebView
+disk cache or cross-account image cache. The socket uses the same client/cookie and
 only forwards event names with generation, without personal payloads. Logout/switch destroy the socket, cancel calls, unmount
 the library and clear metadata; any late callback checks its epoch.
 The identity is revalidated before each refresh and when returning to the foreground.

@@ -4,6 +4,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /** Paths the WebView may read with the station account's credentials. */
 internal object StationArtwork {
+    const val MAX_BYTES = 2 * 1024 * 1024
     private val ref = Regex("[a-z][a-z0-9_]*:[A-Za-z0-9._~-]{1,2048}")
     private val imageId = Regex("[A-Za-z0-9_-]{1,2048}")
 
