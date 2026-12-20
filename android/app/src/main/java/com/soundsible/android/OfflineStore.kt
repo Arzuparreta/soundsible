@@ -79,6 +79,8 @@ class OfflineStore private constructor(private val context: Context) {
         revision++; active?.second?.cancel(); active = null; verified.clear()
         youtubeIndex.clear(); itemIndex.clear()
         database.delete("copies", null, null); directory.listFiles()?.forEach { it.delete() }
+        // Cached covers belong to the account too: logout and account switch remove them.
+        File(context.filesDir, StationArtwork.DISK_DIR).listFiles()?.forEach { it.delete() }
         prefs.edit().clear().apply()
         changed()
     }

@@ -34,7 +34,7 @@ class MainActivity : BridgeActivity() {
     private val diskArtWriter = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "soundsible-art-cache").apply { isDaemon = true }
     }
-    private val stationArtDir by lazy { java.io.File(filesDir, "station-art").apply { mkdirs() } }
+    private val stationArtDir by lazy { java.io.File(filesDir, StationArtwork.DISK_DIR).apply { mkdirs() } }
     private val publicArtDir by lazy { java.io.File(cacheDir, "public-artwork").apply { mkdirs() } }
     private val stationArtworkCache = object : LruCache<String, CachedArtwork>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: CachedArtwork): Int = value.bytes.size.coerceAtLeast(1)
@@ -253,8 +253,6 @@ class MainActivity : BridgeActivity() {
                         require(resourceEpoch == connection.generation)
                         val path = uri.encodedPath!!.substringAfter("/__engine/$resourceEpoch") + (uri.encodedQuery?.let { "?$it" } ?: "")
                         val cacheKey = "$resourceEpoch|$path"
-                        val hasVersionToken = uri.getQueryParameter("rev") != null || uri.getQueryParameter("v") != null
-                        val cacheHeader = if (hasVersionToken) "private, max-age=86400, immutable" else "private, max-age=300"
                         val profile = runCatching { connection.offline.profileKey(resourceEpoch) }.getOrNull()
                         val diskName = profile?.let { artFileName("$it|$path") }
                         val diskFile = diskName?.let { java.io.File(stationArtDir, it) }
@@ -281,7 +279,7 @@ class MainActivity : BridgeActivity() {
                                     }
                             }
                         WebResourceResponse(cached.mimeType, null, 200, "OK",
-                            mapOf("Cache-Control" to cacheHeader), ByteArrayInputStream(cached.bytes))
+                            mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(cached.bytes))
                     } catch (_: Exception) { WebResourceResponse("text/plain", "utf-8", 403, "Unavailable",
                         mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(ByteArray(0))) }
                 }
