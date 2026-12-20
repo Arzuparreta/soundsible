@@ -38,6 +38,7 @@ class PlaybackService : MediaLibraryService() {
     private var djRouteEditor: ProgramDjRouteEditor? = null
     private var djPhase = "idle"
     private var djError = 0
+    private var djEntering = false
     private var djRefiner: ProgramDjRefiner? = null
     private var refillAnchor = ""
     private lateinit var connection: EngineConnection
@@ -230,7 +231,7 @@ class PlaybackService : MediaLibraryService() {
         djRefiner?.clear()
         djRouteEditor?.clear()
         catalogCache.clear()
-        djPlanner.clear(); refillAnchor = ""
+        djPlanner.clear(); refillAnchor = ""; djEntering = false
         restoreNormal()
         publishDj("idle", 0)
         savePodcast()
@@ -250,13 +251,14 @@ class PlaybackService : MediaLibraryService() {
     }
     private fun publishDj(phase: String, code: Int) {
         djPhase = phase; djError = code
+        if (dj == null && phase in listOf("idle", "cancelled", "blocked", "invalid")) djEntering = false
         if (::djPlanner.isInitialized) dj?.let(djPlanner::syncWork)
         if (deviceSession != null) {
             val mixingNow = dj?.transitionState()?.optString("status") == "mixing"
             deviceSession?.changed(immediate = mixingNow)
         }
         session?.let { owner -> owner.setSessionExtras(Bundle(owner.sessionExtras).apply {
-            putLong("djGeneration", connection.generation); putBoolean("djActive", dj != null)
+            putLong("djGeneration", connection.generation); putBoolean("djActive", dj != null || djEntering)
             putString("djPhase", phase); putInt("djErrorStatus", code)
             putLong("djEditRevision", djRouteEditor?.revision ?: 0)
             putInt("djEditableFrom", dj?.editableFrom() ?: 0)
@@ -280,6 +282,7 @@ class PlaybackService : MediaLibraryService() {
     private fun restoreNormal() {
         djRefiner?.clear()
         djPlanner.releaseWork()
+        djEntering = false
         val previous = dj
         val listener = liveListener
         if (previous == null && listener == null) return
@@ -445,7 +448,7 @@ class PlaybackService : MediaLibraryService() {
                 sources, pcmTap, leveling::active, rows, position, mixing = mixing::active, refine = { djRefiner?.refine(it) }, changed = { publishDj(djPhase, djError) }, startIndex = index, initialHeard = heard)
             autoplay.clear(); radio.clear()
             val resume = player.playWhenReady || rows.firstOrNull()?.kind != "user"
-            val previousDj = dj; dj = next
+            val previousDj = dj; dj = next; djEntering = false
             player.pause(); player.stop()
             val volume = player.volume
             val previous = player.replaceBackend(next.player)
@@ -623,7 +626,7 @@ class PlaybackService : MediaLibraryService() {
                     require(carLibrary.owns(selected))
                     val index = if (startIndex == C.INDEX_UNSET) 0 else startIndex
                     val opening = selected.items[index]
-                    if ((dj != null || djPlanner.busy()) && !selected.radio && opening.mediaMetadata.extras?.getBoolean(ProgramQueue.PODCAST) != true) {
+                    if ((dj != null || djEntering || djPlanner.busy()) && !selected.radio && opening.mediaMetadata.extras?.getBoolean(ProgramQueue.PODCAST) != true) {
                         pendingCarRadio = null
                         startDjSelection(listOf(opening), opening.mediaMetadata.title?.toString().orEmpty())
                         // MediaSession applies this result to the new backend;
@@ -749,7 +752,7 @@ class PlaybackService : MediaLibraryService() {
             seed.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) != "pending" && connection.cookieHeader(connection.generation) != null)
         val manual = (player.currentMediaItemIndex + 1 until player.mediaItemCount)
             .filter { ProgramQueue.lane(player, it) == "manual" }.map(player::getMediaItemAt)
-        djRouteEditor?.clear(); djRefiner?.clear(); djPlanner.clear(); refillAnchor = ""
+        djRouteEditor?.clear(); djRefiner?.clear(); djPlanner.clear(); refillAnchor = ""; djEntering = false
         restoreNormal(); publishDj("idle", 0)
         queueContinuation = null; autoplay.clear(); radio.clear()
         player.shuffleModeEnabled = false
@@ -813,9 +816,14 @@ class PlaybackService : MediaLibraryService() {
                     .setExtras(android.os.Bundle(item.mediaMetadata.extras).apply { putString(ProgramQueue.ROUTE, route) }).build()).build() }, before)
             }
         } else if (args.getString("action") == "djRepair") {
-            require(dj != null && args.getLong("generation", -1) == connection.generation && args.getString("programToken") == ProgramQueue.programToken(player) && args.getString("queueToken") == ProgramQueue.token(player))
+            require((dj != null || djEntering) && args.getLong("generation", -1) == connection.generation &&
+                (dj == null || (args.getString("programToken") == ProgramQueue.programToken(player) && args.getString("queueToken") == ProgramQueue.token(player))))
             djPlanner.clear(); refillAnchor = ""
-            djRouteEditor!!.repair()
+            if (dj != null) djRouteEditor!!.repair()
+            else if (player.mediaItemCount > 0 || djPlanner.sources.length() > 0) {
+                publishDj("planning", 0)
+                djPlanner.start(djPlanner.sources, player.mediaItemCount > 0)
+            } else publishDj("idle", 0)
         } else if (args.getString("action") == "djSettings") {
             require(dj != null && args.getLong("generation", -1) == connection.generation && args.getString("programToken") == ProgramQueue.programToken(player))
             refillAnchor = ""
@@ -825,9 +833,17 @@ class PlaybackService : MediaLibraryService() {
                 true, ProgramDjPlanner.Kind.REPLACE)
         } else if (args.getString("action") == "dj") {
             require(args.getLong("generation", -1) == connection.generation)
-            if (args.getBoolean("fromCurrent", true)) require(args.getString("queueToken") == ProgramQueue.token(player) && args.getString("key") == ProgramQueue.key(player, player.currentMediaItemIndex))
+            val fromCurrent = args.getBoolean("fromCurrent", true)
+            if (fromCurrent) require(args.getString("queueToken") == ProgramQueue.token(player) && args.getString("key") == ProgramQueue.key(player, player.currentMediaItemIndex))
             djRouteEditor?.clear()
-            djPlanner.start(org.json.JSONArray(args.getString("sources") ?: "[]"), args.getBoolean("fromCurrent", true))
+            val sources = org.json.JSONArray(args.getString("sources") ?: "[]")
+            djEntering = true
+            if (fromCurrent || sources.length() > 0) {
+                publishDj("planning", 0)
+                djPlanner.start(sources, fromCurrent)
+            } else {
+                publishDj("idle", 0)
+            }
         } else if (args.getString("action") == "queue") {
             require(args.getLong("generation", -1) == connection.generation)
             val replacement = args.getString("replacement").orEmpty()
@@ -841,12 +857,12 @@ class PlaybackService : MediaLibraryService() {
                 playWithSimilarMusic(items.single())
                 return
             }
-            if (position < 0 && (dj != null || djPlanner.busy()) && items[index].mediaMetadata.extras?.getBoolean(ProgramQueue.PODCAST) != true) {
+            if (position < 0 && (dj != null || djEntering || djPlanner.busy()) && items[index].mediaMetadata.extras?.getBoolean(ProgramQueue.PODCAST) != true) {
                 startDjSelection(listOf(items[index]), items[index].mediaMetadata.title?.toString().orEmpty())
                 return
             }
-            if (publishesStation()) {
-                djRouteEditor?.clear(); djPlanner.clear(); restoreNormal(); publishDj("idle", 0)
+            if (publishesStation() || djEntering) {
+                djRouteEditor?.clear(); djPlanner.clear(); djEntering = false; restoreNormal(); publishDj("idle", 0)
                 autoplay.clear(); radio.clear()
             }
             player.shuffleModeEnabled = args.getBoolean("shuffle")
@@ -909,7 +925,13 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun exitDj(keepUserRequests: Boolean) {
-        val owner = dj ?: error("NO_DJ")
+        djEntering = false
+        val owner = dj
+        if (owner == null) {
+            djRouteEditor?.clear(); djRefiner?.clear(); djPlanner.clear(); refillAnchor = ""
+            publishDj("idle", 0)
+            return
+        }
         val current = player.currentMediaItem ?: error("NO_SEED")
         val position = player.currentPosition.coerceAtLeast(0)
         val requested = player.playWhenReady
@@ -927,7 +949,7 @@ class PlaybackService : MediaLibraryService() {
                     ).build()).build()
                 }
         } else emptyList()
-        djRouteEditor?.clear(); djRefiner?.clear(); djPlanner.clear(); refillAnchor = ""
+        djRouteEditor?.clear(); djRefiner?.clear(); djPlanner.clear(); refillAnchor = ""; djEntering = false
         restoreNormal(); publishDj("idle", 0)
         player.setMediaItems(listOf(current) + survivors, 0, position); player.prepare()
         if (requested) player.play()

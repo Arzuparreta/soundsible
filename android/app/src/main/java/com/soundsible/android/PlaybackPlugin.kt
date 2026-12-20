@@ -345,6 +345,7 @@ class PlaybackPlugin : Plugin() {
                             else if (args.getString("action") == "retireSource") awaitRetired(call, p, args, android.os.SystemClock.elapsedRealtime() + 3000)
                             else if (args.getString("action") == "metadata") awaitMetadata(call, p, args, android.os.SystemClock.elapsedRealtime() + 3000)
                             else if (args.getString("action") == "queue") awaitQueue(call, p, args, android.os.SystemClock.elapsedRealtime() + 3000)
+                            else if (args.getString("action") in listOf("dj", "djSelection", "djStop")) awaitDj(call, p, args, android.os.SystemClock.elapsedRealtime() + 3000)
                             else call.resolve(snapshot())
                         } catch (_: Exception) { call.reject("Queue changed or session unavailable", "PLAYBACK_COMMAND") }
                     }, java.util.concurrent.Executor { task -> main.post(task) })
@@ -408,6 +409,16 @@ class PlaybackPlugin : Plugin() {
         if (ProgramQueue.programToken(player) == args.getString("replacement")) { call.resolve(snapshot()); return }
         if (android.os.SystemClock.elapsedRealtime() >= deadline) { call.reject("Queue replacement was not observed", "PLAYBACK_COMMAND"); return }
         main.postDelayed({ awaitQueue(call, player, args, deadline) }, 20)
+    }
+    private fun awaitDj(call: PluginCall, player: MediaController, args: Bundle, deadline: Long) {
+        if (!alive || controller !== player || generation() != args.getLong("generation")) { call.reject("Session changed", "PLAYBACK_COMMAND"); return }
+        val expected = args.getString("action") != "djStop"
+        if (player.sessionExtras.getLong("djGeneration", -1L) == args.getLong("generation") &&
+            player.sessionExtras.getBoolean("djActive") == expected) {
+            call.resolve(snapshot()); return
+        }
+        if (android.os.SystemClock.elapsedRealtime() >= deadline) { call.reject("DJ mode change was not observed", "PLAYBACK_COMMAND"); return }
+        main.postDelayed({ awaitDj(call, player, args, deadline) }, 20)
     }
     /** Custom-command result acknowledges service mutation; observe its IPC state before resolving. */
     private fun awaitClosed(call: PluginCall, player: MediaController, epoch: Long, deadline: Long) {

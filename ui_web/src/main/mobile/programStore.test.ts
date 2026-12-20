@@ -133,4 +133,59 @@ describe('a native programme the shared player did not start', () => {
     expect(state.playback.currentTrack?.cover).toBe('https://img.example/2-new.jpg');
     dispose();
   });
+
+  it('switches the UI to DJ mode immediately without waiting for native planning to finish', async () => {
+    const [current, setCurrent] = createSignal<ProgramState | null>(program([occurrence('a', 'First')]));
+    let resolveCommand!: () => void;
+    const execute = vi.fn(() => new Promise<void>(resolve => { resolveCommand = resolve; }));
+    let controller!: ReturnType<typeof createNativeProgramStore>;
+    const dispose = createRoot(dispose => {
+      controller = createNativeProgramStore({ program: current, execute, available: (tracks, index) => ({ tracks, index }) });
+      return dispose;
+    });
+
+    expect(state.autoMode.active).toBe(false);
+    controller.enterAutoMode();
+    expect(state.autoMode.active).toBe(true);
+    expect(state.autoMode.phase).toBe('planning');
+
+    // A periodic ticker snapshot arriving before the native command commits must not flicker back to Normal.
+    setCurrent({ ...program([occurrence('a', 'First')]), positionMs: 500, dj: { active: false, phase: 'idle' } } as unknown as ProgramState);
+    expect(state.autoMode.active).toBe(true);
+
+    resolveCommand();
+    await Promise.resolve();
+    setCurrent({ ...program([occurrence('a', 'First')]), dj: { active: true, phase: 'planning' } } as unknown as ProgramState);
+    expect(state.autoMode.active).toBe(true);
+    expect(state.autoMode.phase).toBe('planning');
+
+    setCurrent({ ...program([occurrence('a', 'First')]), dj: { active: true, phase: 'warming' } } as unknown as ProgramState);
+    expect(state.autoMode.active).toBe(true);
+    expect(state.autoMode.phase).toBe('warming');
+
+    controller.exitAutoMode();
+    expect(state.autoMode.active).toBe(false);
+    expect(state.autoMode.phase).toBe('idle');
+    resolveCommand();
+    await Promise.resolve();
+    dispose();
+  });
+
+  it('reverts optimistic DJ mode switch if the native command rejects', async () => {
+    const [current] = createSignal<ProgramState | null>(program([occurrence('a', 'First')]));
+    const execute = vi.fn().mockRejectedValue(new Error('denied'));
+    let controller!: ReturnType<typeof createNativeProgramStore>;
+    const dispose = createRoot(dispose => {
+      controller = createNativeProgramStore({ program: current, execute, available: (tracks, index) => ({ tracks, index }) });
+      return dispose;
+    });
+
+    controller.enterAutoMode();
+    expect(state.autoMode.active).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(state.autoMode.active).toBe(false);
+    expect(state.autoMode.phase).toBe('idle');
+    dispose();
+  });
 });
