@@ -378,7 +378,7 @@ class PlaybackService : MediaLibraryService() {
                     val epoch = item.localConfiguration!!.uri.getQueryParameter("android_generation")?.toLongOrNull() ?: -1
                     val identity = connection.sessionIdentity(epoch)
                     val pendingFactory = androidx.media3.datasource.DataSource.Factory {
-                        CatalogDataSource(connection, factory, item, { updated -> main.post {
+                        CatalogDataSource(connection, resolved, item, { updated -> main.post {
                             if (epoch == connection.generation && connection.sessionIdentity(epoch) == identity && dj == null) {
                                 val key = updated.mediaMetadata.extras?.getString(ProgramQueue.KEY)
                                 val index = (0 until player.mediaItemCount).firstOrNull { ProgramQueue.key(player, it) == key }
@@ -408,7 +408,7 @@ class PlaybackService : MediaLibraryService() {
                     return DefaultMediaSourceFactory(podcastFactory).setLoadErrorHandlingPolicy(object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(0) { override fun getRetryDelayMsFor(loadErrorInfo: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long = C.TIME_UNSET }).createMediaSource(item)
                 }
                 return if (extras?.getString(ProgramQueue.SOURCE) == "preview")
-                    androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(factory, PreviewExtractors()).setLoadErrorHandlingPolicy(
+                    androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(resolved, PreviewExtractors()).setLoadErrorHandlingPolicy(
                         previews.policy(extras.getString(ProgramQueue.KEY) ?: "", connection.generation)).createMediaSource(item)
                 else localFactory.createMediaSource(item)
             }

@@ -48,7 +48,7 @@ import { discardOverlays } from '../../lib/overlay';
 import { ToastOutlet } from '../../lib/toast';
 import { queueTrack } from '../lib/program/tracks';
 import { createAutoOfflineDownloads } from './autoOfflineDownloads';
-import { offline, availableProgram, type OfflineState, type OfflineCommand } from './offline';
+import { offline, availableProgram, preferOfflineTracks, type OfflineState, type OfflineCommand } from './offline';
 import { offlineActions, openOfflineManager } from './OfflineManager';
 import styles from './AndroidStart.module.css';
 
@@ -537,7 +537,10 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
         onAddToPlaylist: openPlaylistPicker, onEditMetadata: openMetadataEditor, onPlayOnDevice: openPlayOnDevice,
       }, event)} onPlay={async track => {
         const captured = epoch;
-        const available = stale() && offlineState() ? availableProgram([track], 0, offlineState()!) : { tracks: [track], index: 0 };
+        const copies = offlineState();
+        const available = stale()
+          ? (copies ? availableProgram([track], 0, copies) : { tracks: [], index: -1 })
+          : preferOfflineTracks([track], 0, copies);
         const queue = mixedProgram(available.tracks, available.index);
         if (!user() || !incomingPlayable() || queue.index < 0) throw new Error('Playback unavailable');
         await execute({ action: 'queue', tracks: queue.tracks, index: queue.index });
