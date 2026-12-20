@@ -1,3 +1,4 @@
+import { DownloadIcon } from '../../design/icons';
 import { OverflowIcon } from '../../design/OverflowIcon';
 import type { MenuEvent } from '../../lib/menuEvent';
 import { Control, IconButton } from '../../design/Control';
@@ -18,8 +19,10 @@ import styles from '../../design/SongRow.module.css';
 import { formatDuration } from '../../lib/format';
 import { savedFromTrack } from '../../lib/saved';
 import { trackKeys } from '../../lib/playbackIdentity';
-import { isSavedKeys } from '../../stores';
+import { actions, isSavedKeys } from '../../stores';
 import { player } from '../../stores/player';
+import { playerPlatform } from '../../lib/playerPlatform';
+import { songStatus } from '../lib/songStatus';
 import { FavouriteButton } from './FavouriteButton';
 import { ProgressRing } from '../../design/ProgressRing';
 import { CollectionButton } from './CollectionButton';
@@ -52,6 +55,8 @@ export interface SongRowProps {
   onMenu?: (track: Track, ev?: MenuEvent) => void;
   /** Pickers have one action and must suppress the default mobile menu too. */
   hideMenu?: boolean;
+  /** When true, indicates whether each song has been downloaded offline/locally yet. */
+  downloadStatus?: boolean;
 }
 
 /**
@@ -68,6 +73,62 @@ export default function SongRow(props: SongRowProps) {
   const resolveEntry = () => savedFromTrack(props.track);
   const music = createMemo(() => props.music ?? trackMusic(props.track));
   const credit = () => props.credit ?? 'artist';
+  const holdingState = songStatus(keys);
+  const playlistDownloadState = createMemo(() => {
+    if (!props.downloadStatus || props.compact || props.favouritable === false) return null;
+    const offlineState = playerPlatform()?.offlineStatus?.(props.track);
+    if (offlineState) {
+      if (offlineState === 'ready') return 'ready' as const;
+      if (offlineState === 'queued' || offlineState === 'downloading') return 'downloading' as const;
+      return 'missing' as const;
+    }
+    if (holdingState.holding === 'downloading') return 'downloading' as const;
+    return holdingState.holding === 'owned' ? 'ready' as const : 'missing' as const;
+  });
+
+  const triggerPlaylistDownload = () => {
+    const platform = playerPlatform();
+    if (platform?.prepareOffline && props.track.source !== 'preview') {
+      void platform.prepareOffline([props.track]);
+      return;
+    }
+    const entry = resolveEntry();
+    if (holdingState.holding === 'unsaved') actions.toggleSaved(entry);
+    void actions.downloadSaved(entry);
+  };
+
+  const playlistDownloadBadge = () => {
+    const state = playlistDownloadState();
+    if (state === 'downloading') {
+      return (
+        <span
+          class={styles.downloadMissing}
+          data-playlist-download-status="downloading"
+          aria-label={t('playlistDetail.downloadingSong', { title: props.track.title })}
+        >
+          <ProgressRing tone="download" size={16} />
+        </span>
+      );
+    }
+    if (state === 'missing') {
+      return (
+        <Control
+          type="button"
+          class={styles.downloadMissing}
+          data-playlist-download-status="missing"
+          aria-label={t('playlistDetail.downloadSong', { title: props.track.title })}
+          title={t('playlistDetail.downloadSong', { title: props.track.title })}
+          onClick={(event) => {
+            event.stopPropagation();
+            triggerPlaylistDownload();
+          }}
+        >
+          <DownloadIcon size={16} />
+        </Control>
+      );
+    }
+    return undefined;
+  };
 
   const onRowClick = () => {
     if (props.track.unavailable) return;
@@ -91,6 +152,7 @@ export default function SongRow(props: SongRowProps) {
       // row makes — so the shared row is told there is no entry to mark.
       entry={props.compact || props.favouritable === false ? undefined : resolveEntry()}
       favouritesKnown={props.favouritesKnown} actionLabel={label()} primaryAction={props.primaryAction}
+      holding={playlistDownloadBadge()}
       onActivate={onRowClick} onMenu={props.hideMenu ? undefined : (event) => props.onMenu
         ? props.onMenu(props.track, event)
         : openTrackMenu(props.track, { music: props.music, onAddToPlaylist: openPlaylistPicker, onEditMetadata: openMetadataEditor,
@@ -137,8 +199,12 @@ export default function SongRow(props: SongRowProps) {
               * presence is how a streamed song announces itself — there is no second
               * badge saying the same thing. It deliberately sits before the stable
               * duration/heart/menu stripe, so appearing never shifts those controls. */}
-            <Show when={!props.compact && props.favouritable !== false}>
-              <CollectionButton keys={keys()} resolveEntry={resolveEntry} class={styles.rowCollect} hideOwned />
+            <Show when={props.downloadStatus && !props.compact && props.favouritable !== false} fallback={
+              <Show when={!props.compact && props.favouritable !== false}>
+                <CollectionButton keys={keys()} resolveEntry={resolveEntry} class={styles.rowCollect} hideOwned />
+              </Show>
+            }>
+              {playlistDownloadBadge()}
             </Show>
             <div class={styles.actionStripe}>
               <Show when={props.busy}><ProgressRing size={14} /></Show>

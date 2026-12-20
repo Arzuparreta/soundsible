@@ -47,6 +47,7 @@ export default function TrackList(props: {
   empty?: JSX.Element;
   menu?: Partial<TrackMenuContext>;
   context?: PlaybackContextDescriptor;
+  downloadStatus?: boolean;
   /** Override how a row starts playback. Defaults to `actions.playFrom` over
    * the whole list; Favourites uses it to resolve a saved song that has no
    * source attached yet before handing it to the queue. */
@@ -76,6 +77,7 @@ export default function TrackList(props: {
               favouritesKnown={props.context?.kind === 'favourites'}
               cover={trackCoverUrl(track(), 'thumb')}
               favouritable={!isPodcastTrack(track())}
+              downloadStatus={props.downloadStatus}
               active={isPlayingTrack(track())}
               onPlay={() =>
                 props.onPlay

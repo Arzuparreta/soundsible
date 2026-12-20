@@ -90,6 +90,7 @@ export default function PlaylistDetail() {
       <Show when={editing()} fallback={<TrackList
         tracks={filteredTracks()}
         context={context()}
+        downloadStatus
         loading={state.loading && !tracks().length}
         menu={{
           playlistName: name(),

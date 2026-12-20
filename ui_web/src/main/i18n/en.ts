@@ -114,6 +114,8 @@ export const en = {
     ariaOptions: 'Playlist options',
     ariaBack: 'Back',
     empty: 'Empty playlist.',
+    downloadSong: 'Download {title}',
+    downloadingSong: 'Downloading {title}',
   },
   migrate: {
     title: 'Import library',
