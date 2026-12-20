@@ -49,4 +49,36 @@ describe('library initial feedback', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
     expect(screen.queryByRole('status', { name: 'Loading…' })).toBeNull();
   });
+
+  it('moves song selection and Select all inside the top 3-dot options menu', async () => {
+    window.history.replaceState({}, '', '/songs');
+    setState('library', [
+      { id: 't1', title: 'Track One', artist: 'Artist', album: 'Album', duration: 120 },
+      { id: 't2', title: 'Track Two', artist: 'Artist', album: 'Album', duration: 140 },
+    ]);
+    const { OverlayOutlet } = await import('../../lib/overlay');
+    const { AppBar } = await import('../../shell/AppBar');
+    render(() => (
+      <>
+        <Router>
+          <Route path="*" component={() => <><AppBar /><Library view="songs" /></>} />
+        </Router>
+        <OverlayOutlet />
+      </>
+    ));
+
+    expect(screen.queryByRole('button', { name: 'Select' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }));
+    expect(await screen.findByRole('menu')).toBeInTheDocument();
+    const selectAll = await screen.findByRole('menuitem', { name: 'Select all' });
+    fireEvent.click(selectAll);
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }));
+    expect(await screen.findByText('2 selected')).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: 'Clear' })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: 'Add to playlist' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  });
 });

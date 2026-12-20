@@ -531,6 +531,7 @@ export const es: ShellDict = {
     playlistDuplicateFailed: 'No se pudo duplicar',
     alreadyInPlaylist: 'Ya está en la lista',
     addedToPlaylist: 'Añadida a «{name}»',
+    addedTracksToPlaylist: 'Añadidas {count} canciones a «{name}»',
     addToPlaylistFailed: 'No se pudo añadir a la lista',
     removedFromPlaylist: 'Quitada de la lista',
     removeFromPlaylistFailed: 'No se pudo quitar de la lista',

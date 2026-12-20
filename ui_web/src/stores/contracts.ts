@@ -199,6 +199,7 @@ export interface PlayerActions {
   renamePlaylist: (name: string, newName: string) => Promise<boolean>;
   duplicatePlaylist: (name: string) => Promise<void>;
   addToPlaylist: (name: string, track: Track) => Promise<void>;
+  addTracksToPlaylist?: (name: string, tracks: readonly Track[]) => Promise<void>;
   removeFromPlaylist: (name: string, trackId: string) => Promise<void>;
   reorderPlaylistTracks: (name: string, ids: string[]) => Promise<boolean>;
   reorderPlaylists: (order: string[]) => Promise<void>;

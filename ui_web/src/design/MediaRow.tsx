@@ -58,11 +58,14 @@ export interface MediaRowProps {
   holding?: JSX.Element;
   disabled?: boolean;
   onActivate?: () => void;
+  onLongPress?: () => void;
   onMenu?: (event?: MenuEvent) => void;
 
   /** Visible controls are reserved for explicit edit/placement mode. */
   editing?: boolean;
   editControls?: JSX.Element;
+  leading?: JSX.Element;
+  selected?: boolean;
 }
 
 /** Shared content-first row. Primary action and overflow are sibling buttons,
@@ -90,7 +93,7 @@ export function MediaRow(props: MediaRowProps) {
   const tap = createResponsiveTap({
     onTap: (event) => { event.stopPropagation(); activate(); },
     onPressChange: pressChanged,
-    get onLongPress() { return props.onMenu ? () => props.onMenu?.() : undefined; },
+    get onLongPress() { return props.onLongPress ?? (props.onMenu ? () => props.onMenu?.() : undefined); },
   });
   const menuTap = createResponsiveTap({ onTap: (event) => { event.stopPropagation(); props.onMenu?.(); } });
   const primaryTap = createResponsiveTap({
@@ -140,8 +143,10 @@ export function MediaRow(props: MediaRowProps) {
   </>);
   return (
     <div class={styles.row} data-music-list-row data-now-playing={props.active ? '' : undefined}
+      data-selected={props.selected ? '' : undefined}
       data-playback-selected={props.playback && (pressed() || requestedRow() === token) ? '' : undefined}
       data-editing={props.editing ? '' : undefined} aria-busy={busy() || undefined}>
+      <Show when={props.leading}><span class={styles.leading}>{props.leading}</span></Show>
       <Show when={props.linkedCredit} fallback={
         <Show when={props.titlePath} fallback={playButton(styles.main, content())}>
           {props.titleLink?.(label(), content())}

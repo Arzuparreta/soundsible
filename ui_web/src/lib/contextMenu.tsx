@@ -62,6 +62,27 @@ export function placePopover(
   return { x: Math.max(VIEWPORT_PAD, x), y: Math.max(VIEWPORT_PAD, y) };
 }
 
+function showAnchoredPopover(opts: ActionMenuOptions, ev?: MenuEvent, anchor?: HTMLElement): void {
+  const keyboard = Boolean(ev && (ev instanceof KeyboardEvent || (ev.type === 'click' && ev.detail === 0)));
+  const target = keyboard && ev?.target instanceof Element
+    ? ev.target.closest('button, a, [role="button"]') ?? ev.target
+    : null;
+  dismissContextMenu();
+  const resolvedAnchor = anchor ?? (ev?.currentTarget instanceof Element ? ev.currentTarget : target);
+  const rect = resolvedAnchor?.getBoundingClientRect();
+  const hasPoint = Boolean(ev && 'clientX' in ev && (ev.clientX !== 0 || ev.clientY !== 0));
+  const initial: PopoverState = {
+    opts,
+    x: hasPoint && ev && 'clientX' in ev ? ev.clientX : (typeof window !== 'undefined' ? window.innerWidth - VIEWPORT_PAD : 0),
+    y: hasPoint && ev && 'clientY' in ev ? ev.clientY : VIEWPORT_PAD,
+    anchor: rect,
+    keyboard,
+  };
+  closePopover = openOverlay(close => <ContextPopover state={initial} close={close} />, {
+    variant: 'popover', ariaLabel: opts.ariaLabel ?? opts.title, closeOnNavigation: true,
+  });
+}
+
 /**
  * Open a contextual action menu. With a mouse event on a fine pointer (desktop
  * right-click or a ⋯ button), anchors a popover at the cursor; on touch / coarse
@@ -78,21 +99,14 @@ export function openContextMenu(opts: ActionMenuOptions, ev?: MenuEvent, anchor?
     return;
   }
   ev.preventDefault();
-  const keyboard = ev instanceof KeyboardEvent || ev.type === 'click' && ev.detail === 0;
-  const target = keyboard && ev.target instanceof Element
-    ? ev.target.closest('button, a, [role="button"]') ?? ev.target
-    : null;
-  dismissContextMenu();
-  const initial: PopoverState = {
-    opts,
-    x: 'clientX' in ev ? ev.clientX : 0,
-    y: 'clientY' in ev ? ev.clientY : 0,
-    anchor: (anchor ?? target)?.getBoundingClientRect(),
-    keyboard,
-  };
-  closePopover = openOverlay(close => <ContextPopover state={initial} close={close} />, {
-    variant: 'popover', ariaLabel: opts.ariaLabel ?? opts.title, closeOnNavigation: true,
-  });
+  showAnchoredPopover(opts, ev, anchor);
+}
+
+/** Open a small dropdown menu anchored to a toolbar/app-bar button on all pointer types. */
+export function openDropdownMenu(opts: ActionMenuOptions, ev?: MenuEvent, anchor?: HTMLElement): void {
+  anchor?.focus({ preventScroll: true });
+  ev?.preventDefault();
+  showAnchoredPopover(opts, ev, anchor);
 }
 
 /** Kept as an import-compatible lifecycle boundary. Popovers and sheets now
