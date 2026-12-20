@@ -59,7 +59,8 @@ public class PlaybackTest {
                 const s = window.__opening;
                 const index = s.items.length - 1;
                 window.__expected = 'Occurrence ' + (Number(s.items[index].title.split(' ').at(-1)) + 1);
-                window.__bridge.addListener('playbackState', state => window.__refilled = state)
+                // Events carry items only when the queue changed; keep the last ones, as playback.ts does.
+                window.__bridge.addListener('playbackState', state => window.__refilled = state.items ? state : { ...state, items: window.__refilled?.items ?? [] })
                   .then(() => window.__bridge.command({ action: 'select', index, key: s.items[index].key, queueToken: s.queueToken, generation: s.generation }));
                 """);
             waitFor(web, scenario, """

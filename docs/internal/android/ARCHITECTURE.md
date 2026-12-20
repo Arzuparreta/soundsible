@@ -199,6 +199,10 @@ Range follows the Media3 DataSpec. There is no audio cache and no authenticated 
 generation and exposes snapshots; resolving a command does not claim audible audio. JS does not
 receive the cookie or an authenticated URL. The playing state comes from ExoPlayer and metadata
 comes from MediaSession. A state callback from another generation is ignored.
+`state()` and command results always carry the full `queue` and `items`; a
+`playbackState` event carries them only when `queueRevision` changed, and
+`createNativeTransport` (`ui_web/src/main/mobile/playback.ts`) fills them in from
+the last full snapshot of the same generation and `queueToken`.
 External controllers must be trusted; only the app's own UID replaces the queue.
 
 The Activity observes; it does not contain the player or stop it when Solid unmounts.
