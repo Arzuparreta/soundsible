@@ -179,6 +179,9 @@ export const en = {
     goToAlbum: 'Go to album',
   },
   playlistActions: {
+    downloadAll: 'Download all',
+    downloadQueued: 'Queued {count} songs for download',
+    alreadyDownloaded: 'All songs are already downloaded',
     rename: 'Rename',
     renameTitle: 'Rename playlist',
     renameConfirm: 'Rename',

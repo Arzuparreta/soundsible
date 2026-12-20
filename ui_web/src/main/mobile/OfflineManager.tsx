@@ -6,20 +6,33 @@ import type { Track } from '../../types/music';
 import { ProgressRing } from '../../design/ProgressRing';
 import { countedFraction } from '../../lib/downloadProgress';
 import styles from './OfflineManager.module.css';
-import { acquiredMusic, type OfflineState, type OfflineCommand } from './offline';
+import { acquiredMusic, type OfflineItem, type OfflineState, type OfflineCommand } from './offline';
+
+export function matchesOfflineTrack(candidate: Track, itemTrack: Track): boolean {
+  if (itemTrack.id === candidate.id) return true;
+  if (candidate.item_id && itemTrack.item_id === candidate.item_id) return true;
+  const yt = candidate.youtube_id ?? (candidate.source === 'preview' ? candidate.id : undefined);
+  return Boolean(yt && itemTrack.youtube_id === yt);
+}
+
+export function trackOfflineState(track: Track, state: OfflineState | null): OfflineItem['state'] | 'none' {
+  const items = state?.items ?? [];
+  return items.find(item => matchesOfflineTrack(track, item.track))?.state ?? 'none';
+}
 
 export function offlineActions(tracks: Track[], state: () => OfflineState | null, execute: (command: OfflineCommand) => Promise<void>, generation: () => number): MenuAction[] {
   const captured = generation();
   const local = acquiredMusic(tracks);
   if (!local.length) return [];
   const items = state()?.items ?? [];
-  const existing = local.filter(track => items.some(item => item.track.id === track.id));
-  const pending = existing.some(track => items.some(item => item.track.id === track.id && (item.state === 'queued' || item.state === 'downloading')));
-  const ready = local.every(track => items.some(item => item.track.id === track.id && item.state === 'ready'));
+  const matched = (track: Track) => items.find(item => matchesOfflineTrack(track, item.track));
+  const existing = local.map(matched).filter((item): item is OfflineItem => item !== undefined);
+  const pending = existing.some(item => item.state === 'queued' || item.state === 'downloading');
+  const ready = local.every(track => matched(track)?.state === 'ready');
   const run = (command: OfflineCommand) => { if (captured === generation()) void execute(command); };
   return [
     { label: t('android.offlineAvailable'), selected: ready, disabled: ready || pending, onSelect: () => run({ action: 'prepare', tracks: local, playlists: state()?.playlists ?? {} }) },
-    ...(existing.length ? [{ label: t(pending ? 'android.offlineCancel' : 'android.offlineRemove'), onSelect: () => run({ action: 'remove', ids: existing.map(track => track.id) }) }] : []),
+    ...(existing.length ? [{ label: t(pending ? 'android.offlineCancel' : 'android.offlineRemove'), onSelect: () => run({ action: 'remove', ids: existing.map(item => item.track.id) }) }] : []),
   ];
 }
 const space = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;

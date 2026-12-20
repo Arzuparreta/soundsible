@@ -180,6 +180,9 @@ export const fr: MainDict = {
     goToAlbum: "Aller à l'album",
   },
   playlistActions: {
+    downloadAll: 'Tout télécharger',
+    downloadQueued: '{count} titres mis en file d’attente pour téléchargement',
+    alreadyDownloaded: 'Tous les titres sont déjà téléchargés',
     rename: 'Renommer',
     renameTitle: 'Renommer la liste',
     renameConfirm: 'Renommer',
