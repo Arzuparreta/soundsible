@@ -182,6 +182,9 @@ export const es: MainDict = {
     goToAlbum: 'Ir al álbum',
   },
   playlistActions: {
+    downloadAll: 'Descargar todas',
+    downloadQueued: 'Se pusieron {count} canciones en cola para descargar',
+    alreadyDownloaded: 'Todas las canciones ya están descargadas',
     rename: 'Renombrar',
     renameTitle: 'Renombrar lista',
     renameConfirm: 'Renombrar',

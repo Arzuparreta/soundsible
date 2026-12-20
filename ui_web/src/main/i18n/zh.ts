@@ -182,6 +182,9 @@ export const zh: MainDict = {
     goToAlbum: '前往专辑',
   },
   playlistActions: {
+    downloadAll: '全部下载',
+    downloadQueued: '已将 {count} 首歌曲加入下载队列',
+    alreadyDownloaded: '所有歌曲均已下载',
     rename: '重命名',
     renameTitle: '重命名歌单',
     renameConfirm: '重命名',
