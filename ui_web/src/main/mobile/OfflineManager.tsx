@@ -38,7 +38,7 @@ export function offlineActions(tracks: Track[], state: () => OfflineState | null
 }
 const space = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 export function openOfflineManager(state: () => OfflineState | null, execute: (command: OfflineCommand) => Promise<void>) {
-  const autoEnabled = () => state()?.autoOffline !== false;
+  const autoEnabled = () => state()?.autoOffline === true;
   openOverlay(close => <section class={styles.manager} data-testid="android-offline-manager">
     <h2>{t('android.offlineManage')}</h2><button onClick={() => close()}>{t('common.close')}</button>
     <p>{space(state()?.usedBytes ?? 0)} / {space(state()?.limitBytes ?? 0)}</p>

@@ -89,7 +89,7 @@ class OfflineStore private constructor(private val context: Context) {
     @Synchronized fun canUse(epoch: Long): Boolean = connection.station && epoch == connection.generation && prefs.getString("origin", "") == connection.origin && prefs.contains("user")
     @Synchronized fun state(epoch: Long): JSONObject {
         require(connection.station && epoch == connection.generation)
-        val autoOffline = prefs.getBoolean("auto_offline", true)
+        val autoOffline = prefs.getBoolean("auto_offline", false)
         if (prefs.getString("origin", "") != connection.origin) return JSONObject().put("items", JSONArray()).put("user", JSONObject.NULL).put("autoOffline", autoOffline)
         val items = JSONArray(); var used = 0L
         database.rawQuery("SELECT id,metadata,state,bytes,total,error,digest FROM copies ORDER BY rowid", null).use { cursor ->

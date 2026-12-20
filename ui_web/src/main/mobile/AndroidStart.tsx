@@ -111,7 +111,7 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
       }
     }
   }
-  const autoOfflineEnabled = () => offlineState()?.autoOffline !== false;
+  const autoOfflineEnabled = () => offlineState()?.autoOffline === true;
   const autoOfflineTracker = createAutoOfflineDownloads({
     enabled: () => !!user() && !stale() && autoOfflineEnabled(),
     canStartNow: () => document.visibilityState === 'visible',
