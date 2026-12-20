@@ -536,6 +536,7 @@ export const en = {
     playlistDuplicateFailed: 'Could not duplicate',
     alreadyInPlaylist: 'Already in the playlist',
     addedToPlaylist: 'Added to "{name}"',
+    addedTracksToPlaylist: 'Added {count} songs to "{name}"',
     addToPlaylistFailed: 'Could not add to the playlist',
     removedFromPlaylist: 'Removed from the playlist',
     removeFromPlaylistFailed: 'Could not remove from the playlist',

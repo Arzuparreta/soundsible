@@ -1,6 +1,6 @@
-import type { MenuEvent } from '../../lib/menuEvent';
 import { trackMusic } from '../../lib/musicNavigation';
 import type { JSX } from 'solid-js';
+import type { MenuEvent } from '../../lib/menuEvent';
 import { useNavigate } from '@solidjs/router';
 import { isPlayingTrack } from '../../stores';
 import { player } from '../../stores/player';
@@ -15,6 +15,7 @@ import { isPodcastTrack } from '../../lib/track';
 import { t as tr } from '../../lib/i18n';
 import type { Track } from '../../types/music';
 import type { PlaybackContextDescriptor } from '../../lib/playbackQueue';
+import type { TrackSelectionController } from '../lib/trackSelection';
 import styles from './TrackList.module.css';
 import { SkeletonRows } from './Skeleton';
 import { EmptyState } from '../../shell/EmptyState';
@@ -47,6 +48,7 @@ export default function TrackList(props: {
   empty?: JSX.Element;
   menu?: Partial<TrackMenuContext>;
   context?: PlaybackContextDescriptor;
+  selection?: TrackSelectionController;
   /** Override how a row starts playback. Defaults to `actions.playFrom` over
    * the whole list; Favourites uses it to resolve a saved song that has no
    * source attached yet before handing it to the queue. */
@@ -54,7 +56,6 @@ export default function TrackList(props: {
 }) {
   const navigate = useNavigate();
   const openMenu = (track: Track, ev?: MenuEvent) => openLibraryTrackMenu(track, navigate, props.menu, ev);
-
   return (
     <CollectionSurface
       class={styles.scroll}
@@ -77,6 +78,13 @@ export default function TrackList(props: {
               cover={trackCoverUrl(track(), 'thumb')}
               favouritable={!isPodcastTrack(track())}
               active={isPlayingTrack(track())}
+              selection={props.selection?.active() ? {
+                selected: props.selection.isSelected(track()),
+                onToggle: props.selection.toggle,
+              } : undefined}
+              onLongPress={props.selection
+                ? (chosen) => (props.selection!.active() ? props.selection!.toggle(chosen) : props.selection!.select(chosen))
+                : undefined}
               onPlay={() =>
                 props.onPlay
                   ? props.onPlay(props.tracks, index())

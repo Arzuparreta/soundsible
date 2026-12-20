@@ -30,6 +30,7 @@ export interface ListRowProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, '
    * `'row'` turns the outer row itself into the `role="button"` target. */
   trigger?: 'title' | 'row';
   onActivate?: () => void;
+  onLongPress?: () => void;
   onMenu?: (event?: MenuEvent) => void;
   draggable?: boolean;
   onDragStart?: (event: DragEvent) => void;
@@ -65,6 +66,7 @@ export function ListRow(props: ListRowProps) {
     'compact',
     'trigger',
     'onActivate',
+    'onLongPress',
     'onMenu',
     'draggable',
     'onDragStart',
@@ -86,7 +88,7 @@ export function ListRow(props: ListRowProps) {
       activate();
     },
     get onLongPress() {
-      return local.onMenu ? () => local.onMenu?.() : undefined;
+      return local.onLongPress ?? (local.onMenu ? () => local.onMenu?.() : undefined);
     },
   });
 
@@ -98,7 +100,7 @@ export function ListRow(props: ListRowProps) {
       activate();
     },
     get onLongPress() {
-      return local.onMenu ? () => local.onMenu?.() : undefined;
+      return local.onLongPress ?? (local.onMenu ? () => local.onMenu?.() : undefined);
     },
   });
 

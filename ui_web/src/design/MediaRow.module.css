@@ -114,7 +114,9 @@ div.main { pointer-events: none; }
 
 /* Extend the primary target through the gutters. Explicit actions sit above it. */
 button.main::after, a.main::after, .linkedTitle::after { content: ""; position: absolute; inset: 0; z-index: -1; }
-.menu, .primary, .edit, .holding { position: relative; z-index: 1; }
+.menu, .primary, .edit, .holding, .leading { position: relative; z-index: 1; }
+.leading { flex: none; display: inline-flex; align-items: center; }
+.row[data-selected] { background: var(--accent-faint); }
 .holding { flex: none; display: inline-flex; align-items: center; }
 
 /* A row without artwork shows its marks on their own. */

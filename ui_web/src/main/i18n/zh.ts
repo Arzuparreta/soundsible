@@ -208,6 +208,7 @@ export const zh: MainDict = {
   },
   playlistPicker: {
     title: '加入歌单',
+    titleMultiple: '将 {count} 首歌曲加入歌单',
     new: '新建歌单',
     newPlaceholder: '歌单名称',
     newConfirm: '创建',
@@ -237,6 +238,12 @@ export const zh: MainDict = {
   },
   trackList: {
     defaultEmpty: '这里什么都没有。',
+    options: '选项',
+    select: '选择',
+    selectAll: '全选',
+    clearSelection: '清除',
+    selectedCount: '已选 {count} 首',
+    addSelectedToPlaylist: '加入歌单',
   },
   subsonic: {
     title: '其他客户端',
@@ -655,5 +662,6 @@ export const zh: MainDict = {
   },
   songRow: {
     ariaPlay: '播放 {artist} 的《{title}》',
+    selectTrack: '选择 {title}',
   },
 };

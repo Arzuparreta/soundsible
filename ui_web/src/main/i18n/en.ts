@@ -207,6 +207,7 @@ export const en = {
   },
   playlistPicker: {
     title: 'Add to playlist',
+    titleMultiple: 'Add {count} songs to playlist',
     new: 'New playlist',
     newPlaceholder: 'Playlist name',
     newConfirm: 'Create',
@@ -236,6 +237,12 @@ export const en = {
   },
   trackList: {
     defaultEmpty: 'Nothing here.',
+    options: 'Options',
+    select: 'Select',
+    selectAll: 'Select all',
+    clearSelection: 'Clear',
+    selectedCount: '{count} selected',
+    addSelectedToPlaylist: 'Add to playlist',
   },
   subsonic: {
     title: 'Other clients',
@@ -655,6 +662,7 @@ export const en = {
   },
   songRow: {
     ariaPlay: 'Play {title} by {artist}',
+    selectTrack: 'Select {title}',
   },
 };
 

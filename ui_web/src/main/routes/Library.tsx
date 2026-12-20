@@ -14,6 +14,7 @@ import ArtistGrid from '../components/ArtistGrid';
 import AlbumGrid from '../components/AlbumGrid';
 import LibrarySearchResults from '../components/LibrarySearchResults';
 import { openActionMenu } from '../../design/ActionMenu';
+import { openDropdownMenu } from '../../lib/contextMenu';
 import { api } from '../../lib/api';
 import type { CatalogAlbum } from '../../types/music';
 import { trackCount } from '../../lib/format';
@@ -40,7 +41,9 @@ import {
 import { normalizeLibraryQuery, searchLibrary } from '../../lib/librarySearch';
 import styles from './Library.module.css';
 import { EmptyState } from '../../shell/EmptyState';
-import { DownloadIcon, PlusIcon, SortIcon } from '../../design/icons';
+import { DownloadIcon, MoreIcon, PlusIcon, SortIcon, menuIcons } from '../../design/icons';
+import { openPlaylistPicker } from '../components/PlaylistPicker';
+import { createTrackSelection } from '../lib/trackSelection';
 import type { AppBarAction } from '../../lib/appBar';
 import { PageCommands } from '../../shell/PageCommands';
 import { reselectPrimaryTab } from '../../lib/tabNavigation';
@@ -63,6 +66,7 @@ export default function Library(props: { view: LibraryCollectionView }) {
   const songs = createMemo(() => filterTracks(musicLibrary(), hasPlayerFeature('stationCatalog') ? libraryFilter() : 'all'));
   const sorted = createMemo(() => sortTracks(songs(), librarySort(), favSet()));
   const artists = createMemo(() => catalogArtists(state.catalog.artists));
+  const selection = createTrackSelection(sorted);
 
   // The grid re-fetches whenever the ordering, the filter or the catalog itself
   // changes. Ordering and filtering are the engine's job — it is the only party
@@ -103,6 +107,7 @@ export default function Library(props: { view: LibraryCollectionView }) {
   };
   const searchResults = createMemo(() => searchLibrary(sorted(), artists(), query()));
   const searching = createMemo(() => !!normalizeLibraryQuery(query()));
+  createEffect(on(() => [view(), searching()], () => selection.exit(), { defer: true }));
   /** The library never loaded, as opposed to being genuinely empty. */
   const unreachable = createMemo(() => state.libraryError && songs().length === 0);
 
@@ -167,6 +172,58 @@ export default function Library(props: { view: LibraryCollectionView }) {
       ],
     });
 
+  const selectableCount = () => sorted().filter(track => !track.unavailable).length;
+  const allSelected = () => selectableCount() > 0 && selection.selectedCount() >= selectableCount();
+
+  const openSongsMenu = (event: MouseEvent) => {
+    const anchor = event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined;
+    openDropdownMenu(
+      selection.active()
+        ? {
+            ariaLabel: t('trackList.options'),
+            sections: [
+              {
+                label: t('trackList.selectedCount', { count: selection.selectedCount() }),
+                actions: [
+                  {
+                    icon: menuIcons.check(),
+                    label: allSelected() ? t('trackList.clearSelection') : t('trackList.selectAll'),
+                    onSelect: () => (allSelected() ? selection.clear() : selection.selectAll()),
+                  },
+                  {
+                    icon: menuIcons.playlist(),
+                    label: t('trackList.addSelectedToPlaylist'),
+                    disabled: selection.selectedCount() === 0,
+                    onSelect: () => openPlaylistPicker(selection.selectedTracks(), { onAdded: () => selection.exit() }),
+                  },
+                  {
+                    label: t('musicExplorer.done'),
+                    onSelect: () => selection.exit(),
+                  },
+                ],
+              },
+            ],
+          }
+        : {
+            ariaLabel: t('trackList.options'),
+            actions: [
+              {
+                icon: menuIcons.check(),
+                label: t('trackList.select'),
+                onSelect: () => selection.enter(),
+              },
+              {
+                icon: menuIcons.check(),
+                label: t('trackList.selectAll'),
+                onSelect: () => selection.selectAll(),
+              },
+            ],
+          },
+      event,
+      anchor,
+    );
+  };
+
   const sortCommands = (): AppBarAction[] => {
     const tab = view();
     if (searching()) return [];
@@ -175,14 +232,24 @@ export default function Library(props: { view: LibraryCollectionView }) {
     if (add) commands.push({ label: t('standalone.import'), icon: () => <PlusIcon />, prominent: true, onSelect: add });
     if (tab === 'artists') return commands;
     const albums = tab === 'albums';
-    return [...commands, {
+    commands.push({
       label: t(albums ? 'library.albumSortTitle' : 'library.sortTitle'),
       desktopLabel: albums ? sortLabel(albumSort())
         : librarySort() === 'az' ? t('library.sortAZ') : librarySort() === 'fav' ? t('library.sortFavFirst') : t('library.sortRecent'),
       icon: () => <SortIcon />,
       opensDialog: true,
       onSelect: () => albums ? void openAlbumBrowseMenu() : sortLibrary(),
-    }];
+    });
+    if (tab === 'songs' && sorted().length > 0 && (!offline() || Boolean(add))) {
+      commands.push({
+        label: t('trackList.options'),
+        icon: () => <MoreIcon />,
+        opensDialog: true,
+        pressed: selection.active(),
+        onSelect: openSongsMenu,
+      });
+    }
+    return commands;
   };
 
   return (
@@ -288,6 +355,7 @@ export default function Library(props: { view: LibraryCollectionView }) {
             <TrackList
               tracks={sorted()}
               context={libraryContext(t('library.title'))}
+              selection={selection}
               loading={state.loading}
               empty={emptyState(t('library.emptyLibrary'))}
             />

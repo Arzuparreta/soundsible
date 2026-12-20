@@ -153,16 +153,7 @@ export function createPlaylists(ports: PlaylistsPorts, lifetime: RuntimeLifetime
         // favourite — a track played from Auto Mode/DJ or a search result has
         // no other way to stay resolvable once the session that played it ends.
         if (state.collectionItems === null && !isSavedKeys(trackKeys(track))) ports.actions.toggleSaved(savedFromTrack(track));
-        void api.emitDiscoveryEvent('music_added_to_playlist', {
-          media_type: 'music_track',
-          track_id: track.id,
-          title: track.title,
-          artist: track.artist,
-          album: track.album,
-          youtube_id: track.youtube_id,
-          playlist_name: name,
-          source: track.source === 'preview' ? 'preview' : 'library'
-        }).catch(lifetime.guard(() => {}));
+        emitPlaylistAdded(name, track);
         toast.success(tr('toast.addedToPlaylist', {
           name
         }));
@@ -170,6 +161,68 @@ export function createPlaylists(ports: PlaylistsPorts, lifetime: RuntimeLifetime
         if (!isCurrent()) {
           return;
         }
+        toast.error(tr('toast.addToPlaylistFailed'));
+      }
+    },
+    async addTracksToPlaylist(name: string, tracks: readonly Track[]): Promise<void> {
+      const isCurrent = lifetime.capture();
+      const existing = state.playlists[name] ?? [];
+      const existingSet = new Set(existing);
+      const unique: Track[] = [];
+      for (const track of tracks) {
+        const key = track.item_id ?? track.id;
+        if (existingSet.has(key)) continue;
+        existingSet.add(key);
+        unique.push(track);
+      }
+      if (!unique.length) {
+        toast.info(tr('toast.alreadyInPlaylist'));
+        return;
+      }
+      if (unique.length === 1) {
+        await this.addToPlaylist(name, unique[0]);
+        return;
+      }
+      try {
+        const needsEntryPerTrack = state.collectionItems !== null
+          || unique.some(track => track.source === 'preview' && !track.item_id);
+        let addedCount = 0;
+        if (needsEntryPerTrack) {
+          let latest: Awaited<ReturnType<typeof api.addTrackToPlaylist>> | undefined;
+          for (const track of unique) {
+            latest = await api.addTrackToPlaylist(
+              name,
+              track.id,
+              state.collectionItems !== null ? savedFromTrack(track) : undefined,
+            );
+            if (!isCurrent()) return;
+            addedCount++;
+            if (state.collectionItems === null && !isSavedKeys(trackKeys(track))) {
+              ports.actions.toggleSaved(savedFromTrack(track));
+            }
+            emitPlaylistAdded(name, track);
+          }
+          if (latest) applyPlaylistMutation(latest);
+        } else {
+          const result = await api.setPlaylistTracks(name, [
+            ...existing,
+            ...unique.map(track => track.item_id ?? track.id),
+          ]);
+          if (!isCurrent()) return;
+          applyPlaylistMutation(result);
+          addedCount = unique.length;
+          for (const track of unique) {
+            if (!isSavedKeys(trackKeys(track))) ports.actions.toggleSaved(savedFromTrack(track));
+            emitPlaylistAdded(name, track);
+          }
+        }
+        toast.success(
+          addedCount === 1
+            ? tr('toast.addedToPlaylist', { name })
+            : tr('toast.addedTracksToPlaylist', { count: addedCount, name }),
+        );
+      } catch {
+        if (!isCurrent()) return;
         toast.error(tr('toast.addToPlaylistFailed'));
       }
     },
@@ -237,6 +290,19 @@ export function createPlaylists(ports: PlaylistsPorts, lifetime: RuntimeLifetime
       }
     }
   };
+  function emitPlaylistAdded(name: string, track: Track): void {
+    void api.emitDiscoveryEvent('music_added_to_playlist', {
+      media_type: 'music_track',
+      track_id: track.id,
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      youtube_id: track.youtube_id,
+      playlist_name: name,
+      source: track.source === 'preview' ? 'preview' : 'library',
+    }).catch(lifetime.guard(() => {}));
+  }
+
   return {
     actions: domainActions
   };

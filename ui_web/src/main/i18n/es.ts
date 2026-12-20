@@ -208,6 +208,7 @@ export const es: MainDict = {
   },
   playlistPicker: {
     title: 'Añadir a playlist',
+    titleMultiple: 'Añadir {count} canciones a la playlist',
     new: 'Nueva lista',
     newPlaceholder: 'Nombre de la lista',
     newConfirm: 'Crear',
@@ -237,6 +238,12 @@ export const es: MainDict = {
   },
   trackList: {
     defaultEmpty: 'Nada por aquí.',
+    options: 'Opciones',
+    select: 'Seleccionar',
+    selectAll: 'Seleccionar todo',
+    clearSelection: 'Limpiar',
+    selectedCount: '{count} seleccionadas',
+    addSelectedToPlaylist: 'Añadir a playlist',
   },
   subsonic: {
     title: 'Otros clientes',
@@ -656,5 +663,6 @@ export const es: MainDict = {
   },
   songRow: {
     ariaPlay: 'Reproducir {title} de {artist}',
+    selectTrack: 'Seleccionar {title}',
   },
 };
