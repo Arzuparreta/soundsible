@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { itemArtist } from '../../lib/catalogTrack';
 import { t } from '../../lib/i18n';
 import { catalogItemKeys } from '../../lib/playbackIdentity';
+import { playerPlatform } from '../../lib/playerPlatform';
 import { toast } from '../../lib/toast';
 import { actions } from '../../stores';
 import { refreshAfterEnqueue, withDownloadRequest } from '../../stores/downloads';
@@ -35,6 +36,13 @@ function requestCatalogDownload(item: CatalogItem, evidence: ReleaseEvidence, vi
     if (!current()) return;
     if (response.status === 'queued') {
       if (response.video_id) actions.linkCatalogItem(item.id, response.video_id);
+      playerPlatform()?.trackOfflineDownload?.({
+        queueIds: response.queue_id ? [response.queue_id] : undefined,
+        keys: [
+          ...request.identity_keys,
+          ...(response.video_id ? [`yt:${response.video_id}`] : []),
+        ],
+      });
       await refreshAfterEnqueue(actions.loadDownloads, current, response.queue_id);
     }
     return current() ? response : undefined;

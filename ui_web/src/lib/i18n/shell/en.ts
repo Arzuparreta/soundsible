@@ -2,6 +2,8 @@
 export const en = {
   android: {
     offlineManage: 'Manage offline music',
+    offlineAutoDownload: 'Save downloads offline',
+    offlineAutoDownloadHint: 'Also copy songs downloaded on this phone for offline playback.',
     changeServer: 'Change server',
   },
   savedEntities: {

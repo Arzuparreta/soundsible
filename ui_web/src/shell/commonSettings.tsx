@@ -240,7 +240,19 @@ export function CommonDevicesSection(props: { extraGroups?: () => JSX.Element } 
         />
         <ActionRow label={t('deviceSheet.managePlayback')} onClick={openConnect} />
         <Show when={playerPlatform()}>
-          {(native) => <ActionRow label={t('android.offlineManage')} onClick={() => native().openOffline?.()} />}
+          {(native) => (
+            <>
+              <ActionRow label={t('android.offlineManage')} onClick={() => native().openOffline?.()} />
+              <Show when={native().autoOffline}>
+                <SwitchRow
+                  label={t('android.offlineAutoDownload')}
+                  hint={t('android.offlineAutoDownloadHint')}
+                  checked={native().autoOffline!()}
+                  onChange={() => void native().setAutoOffline?.(!native().autoOffline!())}
+                />
+              </Show>
+            </>
+          )}
         </Show>
         <Show when={sharedLinks}>
           <ActionRow

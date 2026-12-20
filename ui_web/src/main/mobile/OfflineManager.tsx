@@ -2,6 +2,7 @@ import { For, Show } from 'solid-js';
 import { t } from '../../lib/i18n';
 import { openOverlay } from '../../lib/overlay';
 import type { MenuAction } from '../../design/ActionMenu';
+import { Control } from '../../design/Control';
 import type { Track } from '../../types/music';
 import { ProgressRing } from '../../design/ProgressRing';
 import { countedFraction } from '../../lib/downloadProgress';
@@ -24,9 +25,26 @@ export function offlineActions(tracks: Track[], state: () => OfflineState | null
 }
 const space = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 export function openOfflineManager(state: () => OfflineState | null, execute: (command: OfflineCommand) => Promise<void>) {
+  const autoEnabled = () => state()?.autoOffline !== false;
   openOverlay(close => <section class={styles.manager} data-testid="android-offline-manager">
     <h2>{t('android.offlineManage')}</h2><button onClick={() => close()}>{t('common.close')}</button>
     <p>{space(state()?.usedBytes ?? 0)} / {space(state()?.limitBytes ?? 0)}</p>
+    <div class={styles.setting}>
+      <span>
+        <strong>{t('android.offlineAutoDownload')}</strong>
+        <small>{t('android.offlineAutoDownloadHint')}</small>
+      </span>
+      <Control
+        role="switch"
+        aria-checked={autoEnabled()}
+        aria-label={t('android.offlineAutoDownload')}
+        class={styles.toggle}
+        classList={{ [styles.toggleOn]: autoEnabled() }}
+        onClick={() => void execute({ action: 'autoOffline', enabled: !autoEnabled() })}
+      >
+        <span class={styles.toggleThumb} aria-hidden="true" />
+      </Control>
+    </div>
     <label>{t('android.offlineSpace')} <select value={state()?.limitBytes} onChange={event => void execute({ action: 'limit', bytes: Number(event.currentTarget.value) })}>
       <For each={[512 * 1024 ** 2, 2 * 1024 ** 3, 8 * 1024 ** 3]}>{bytes => <option value={bytes}>{space(bytes)}</option>}</For>
     </select></label>

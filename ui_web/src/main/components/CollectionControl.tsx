@@ -8,6 +8,8 @@ import { formatBytes } from '../../lib/format';
 import { t } from '../../lib/i18n';
 import { migrationApi, type MigrationCandidate, type MigrationJob, type MigrationTrack } from '../../lib/migrationApi';
 import { openOverlay } from '../../lib/overlay';
+import { catalogItemKeys } from '../../lib/playbackIdentity';
+import { playerPlatform } from '../../lib/playerPlatform';
 import { entitiesBusy, fillEntityCover, isEntitySaved, setEntitySaved, syncSavedEntities, type SavedEntity } from '../../lib/savedEntities';
 import { toast } from '../../lib/toast';
 import { ownedTrackForItem } from '../../stores';
@@ -154,7 +156,9 @@ export function CollectionControl(props: { entity: SavedEntity; deezerId?: strin
         return;
       }
       if (!(await confirmDownload())) return;
-      setJob((await downloads[props.entity.kind].start(id)).job);
+      const started = await downloads[props.entity.kind].start(id);
+      setJob(started.job);
+      playerPlatform()?.trackOfflineDownload?.({ keys: list.flatMap(catalogItemKeys) });
       toast.success(t('collectionControl.started', { title: props.entity.name }));
     } catch {
       toast.error(t('collectionControl.failed'));

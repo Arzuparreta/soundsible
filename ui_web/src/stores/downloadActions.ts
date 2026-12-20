@@ -4,6 +4,7 @@ import { toast } from "../lib/toast";
 import { downloadEvidence, isPodcastTrack } from "../lib/track";
 import { savedRecordingEvidence, savedVideoId } from "../lib/saved";
 import { trackKeys } from "../lib/playbackIdentity";
+import { playerPlatform } from "../lib/playerPlatform";
 import { t as tr } from "../lib/i18n";
 import type { Track, SavedEntry } from "../types/music";
 import { state, setState } from "./core";
@@ -37,6 +38,7 @@ export function createDownloadActions(ports: DownloadActionsPorts, lifetime: Run
     }
     const t = toast.loading(tr('toast.addingDownloads'));
     try {
+      const keys = trackKeys(track);
       const { ids } = await api.enqueueDownload([{
         source_type: 'youtube_url',
         song_str: `https://www.youtube.com/watch?v=${track.id}`,
@@ -46,9 +48,10 @@ export function createDownloadActions(ports: DownloadActionsPorts, lifetime: Run
         thumbnail_url: track.cover,
         duration_sec: track.duration,
         metadata_evidence: downloadEvidence(track),
-        identity_keys: trackKeys(track),
+        identity_keys: keys,
       }]);
       if (!current()) return;
+      playerPlatform()?.trackOfflineDownload?.({ queueIds: ids, keys });
       void api.emitDiscoveryEvent('music_added_to_queue', {
         title: track.title,
         artist: track.artist,
@@ -134,7 +137,18 @@ export function createDownloadActions(ports: DownloadActionsPorts, lifetime: Run
         snapshot.end();
       }
     },
-    retryDownload: (id: string) => changeAndReloadQueue(() => api.retryDownload(id)),
+    retryDownload: (id: string) => {
+      const queued = state.downloads.queue.find((item) => item.id === id);
+      if (queued) {
+        const keys = [
+          ...(queued.identity_keys ?? []),
+          ...(queued.video_id ? [`yt:${queued.video_id}`] : []),
+          ...(queued.song_str ? [`url:${queued.song_str}`] : []),
+        ];
+        playerPlatform()?.trackOfflineDownload?.({ queueIds: [id], keys });
+      }
+      return changeAndReloadQueue(() => api.retryDownload(id));
+    },
     async removeDownload(id: string): Promise<void> {
       const isCurrent = lifetime.capture();
       try {
