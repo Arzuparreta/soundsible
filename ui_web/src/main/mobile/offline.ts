@@ -5,8 +5,13 @@ import type { User } from '../../lib/session';
 import { programTrack } from '../lib/program/tracks';
 
 export interface OfflineItem { track: Track; state: 'queued' | 'downloading' | 'ready' | 'error'; bytes: number; total: number; error: string }
-export interface OfflineState { user: User | null; items: OfflineItem[]; usedBytes: number; limitBytes: number; playlists: PlaylistMap }
-export type OfflineCommand = { action: 'state' } | { action: 'prepare'; tracks: Track[]; playlists: PlaylistMap } | { action: 'remove'; ids: string[] } | { action: 'limit'; bytes: number };
+export interface OfflineState { user: User | null; items: OfflineItem[]; usedBytes: number; limitBytes: number; autoOffline?: boolean; playlists: PlaylistMap }
+export type OfflineCommand =
+  | { action: 'state' }
+  | { action: 'prepare'; tracks: Track[]; playlists: PlaylistMap }
+  | { action: 'remove'; ids: string[] }
+  | { action: 'limit'; bytes: number }
+  | { action: 'autoOffline'; enabled: boolean };
 export const offline = registerPlugin<{
   command(command: OfflineCommand & { generation: number }): Promise<OfflineState>;
   addListener(event: 'offlineChanged', listener: (event: { generation: number }) => void): Promise<PluginListenerHandle>;
@@ -47,9 +52,58 @@ export function offlineCatalog(tracks: Track[]): { albums: CatalogAlbum[]; artis
   return { albums: [...albums.values()], artists: [...artists.values()] };
 }
 
+function readyOfflineLookup(state: OfflineState) {
+  const byId = new Map<string, Track>();
+  const byItemId = new Map<string, Track>();
+  const byYoutubeId = new Map<string, Track>();
+  for (const item of state.items) {
+    if (item.state !== 'ready') continue;
+    byId.set(item.track.id, item.track);
+    if (item.track.item_id) byItemId.set(item.track.item_id, item.track);
+    if (item.track.youtube_id) byYoutubeId.set(item.track.youtube_id, item.track);
+  }
+  return (track: Track): Track | undefined => {
+    const isPodcast = Boolean(
+      track.podcast_episode_guid || (track as { media_kind?: string }).media_kind === 'podcast_episode',
+    );
+    if (isPodcast) return undefined;
+    return byId.get(track.id)
+      ?? (track.item_id ? byItemId.get(track.item_id) : undefined)
+      ?? ((track.youtube_id || track.source === 'preview') ? byYoutubeId.get(track.youtube_id ?? track.id) : undefined);
+  };
+}
+
+/** Prefer verified local offline copies over remote stream variants even when online. */
+export function preferOfflineTracks(
+  tracks: Track[],
+  index: number,
+  state: OfflineState | null | undefined,
+): { tracks: Track[]; index: number } {
+  if (!state) return { tracks, index };
+  const findCopy = readyOfflineLookup(state);
+  return {
+    tracks: tracks.map(track => {
+      const copy = findCopy(track);
+      if (!copy) return track;
+      const isRemoteVariant = track.source === 'preview' || Boolean((track as { pendingResolve?: unknown }).pendingResolve);
+      if (!isRemoteVariant && track.id === copy.id) return track;
+      return track.item_id && !copy.item_id ? { ...copy, item_id: track.item_id } : copy;
+    }),
+    index,
+  };
+}
+
 export function availableProgram(tracks: Track[], index: number, state: OfflineState): { tracks: Track[]; index: number } {
-  const ids = new Set(state.items.filter(item => item.state === 'ready').map(item => item.track.id));
-  const selected = tracks[index];
-  if (!selected || !ids.has(selected.id) || !acquiredMusic([selected]).length) return { tracks: [], index: -1 };
-  return { tracks: tracks.filter(track => ids.has(track.id) && acquiredMusic([track]).length), index: tracks.slice(0, index).filter(track => ids.has(track.id) && acquiredMusic([track]).length).length };
+  const findCopy = readyOfflineLookup(state);
+  const resolved = tracks.map(track => {
+    const copy = findCopy(track);
+    if (!copy) return null;
+    const isRemoteVariant = track.source === 'preview' || Boolean((track as { pendingResolve?: unknown }).pendingResolve);
+    return isRemoteVariant || track.id !== copy.id ? copy : track;
+  });
+  if (!resolved[index]) return { tracks: [], index: -1 };
+  return {
+    tracks: resolved.filter((track): track is Track => track !== null),
+    index: resolved.slice(0, index).filter(Boolean).length,
+  };
 }

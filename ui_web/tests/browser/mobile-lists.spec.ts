@@ -109,7 +109,7 @@ test('library moves actions into the menu, keeps keyboard actions separate, and 
 
 test('the cover plays its song and holds open its menu', async ({ page }, info) => {
   test.skip(!info.project.name.includes('mobile'));
-  await page.goto('/player/#/songs');
+  await page.goto('/player/#/playlists/Mix');
   const row = page.locator('[data-music-list-row]').first();
   const cover = row.locator('[data-row-cover]');
   await expect(cover).toBeVisible();
@@ -128,7 +128,7 @@ test('the cover plays its song and holds open its menu', async ({ page }, info) 
 
 test('scroll cancellation and long press do not play the row or click through its menu', async ({ page }, info) => {
   test.skip(!info.project.name.includes('mobile'));
-  await page.goto('/player/#/songs');
+  await page.goto('/player/#/playlists/Mix');
   const row = page.locator('[data-music-list-row]').first();
   const main = row.locator('[data-row-main]');
   await expect(main).toBeVisible();
@@ -144,6 +144,26 @@ test('scroll cancellation and long press do not play the row or click through it
   await main.dispatchEvent('click', { detail: 1 });
   await expect(page.locator('[data-now-playing]')).toHaveCount(0);
   await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test('songs long press enters selection mode without playing and top 3-dot dropdown manages select all', async ({ page }, info) => {
+  test.skip(!info.project.name.includes('mobile'));
+  await page.goto('/player/#/songs');
+  const row = page.locator('[data-music-list-row]').first();
+  const main = row.locator('[data-row-main]');
+  await expect(main).toBeVisible();
+  const event = { pointerId: 43, pointerType: 'touch', isPrimary: true, clientX: 200, clientY: 250 };
+  await main.dispatchEvent('pointerdown', event);
+  await expect(row.locator('[data-song-select][data-checked]')).toHaveCount(1);
+  await main.dispatchEvent('pointerup', event);
+  await main.dispatchEvent('click', { detail: 1 });
+  await expect(page.locator('[data-now-playing]')).toHaveCount(0);
+  await expect(page.locator('[data-selection-bar]')).toHaveCount(0);
+
+  await page.locator('[data-app-bar]').getByRole('button', { name: 'Opciones' }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Seleccionar todo' })).toBeVisible();
 });
 
 test('breakpoint changes restore desktop controls without losing virtual rows', async ({ page }) => {

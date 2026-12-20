@@ -60,3 +60,21 @@ it('shows an offline copy arriving on the shared download ring, turning until it
   setItems([{ track, state: 'downloading' as const, bytes: 25, total: 100, error: '' }]);
   expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
 });
+it('leaves the auto-offline toggle off until the user turns it on', () => {
+  const execute = vi.fn(async () => {});
+  render(() => <OverlayOutlet />);
+  openOfflineManager(() => ({ ...state }), execute);
+  const toggle = screen.getByRole('switch', { name: 'Save downloads offline' });
+  expect(toggle).toHaveAttribute('aria-checked', 'false');
+  fireEvent.click(toggle);
+  expect(execute).toHaveBeenCalledExactlyOnceWith({ action: 'autoOffline', enabled: true });
+});
+it('turns the auto-offline toggle off once enabled', () => {
+  const execute = vi.fn(async () => {});
+  render(() => <OverlayOutlet />);
+  openOfflineManager(() => ({ ...state, autoOffline: true }), execute);
+  const toggle = screen.getByRole('switch', { name: 'Save downloads offline' });
+  expect(toggle).toHaveAttribute('aria-checked', 'true');
+  fireEvent.click(toggle);
+  expect(execute).toHaveBeenCalledExactlyOnceWith({ action: 'autoOffline', enabled: false });
+});

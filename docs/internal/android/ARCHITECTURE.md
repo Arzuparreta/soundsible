@@ -79,17 +79,33 @@ alias `soundsible-private.invalid`; the transport internally rewrites HTTP
 to that alias, keeps the original `Host` and resolves exclusively the private IPs
 of the selected instance. The resolution is captured per client;
 it cannot jump to another server when the selection changes. It includes RFC1918,
-loopback, IPv6 ULA and Tailscale 100.64/10. Redirects are not accepted; for HTTPS there is no
-alias or certificate exception. The WebView loads local assets, never a
-remote page with the bridge; external images are read without cookies or account
-headers (HTTPS, maximum 8 MiB and timeout). External HTTP does not receive the LAN exception.
+loopback, IPv6 ULA and Tailscale 100.64/10. Redirects are not accepted on API or auth calls (`EngineConnection` uses
+`followRedirects(false)`); for HTTPS there is no alias or certificate exception.
+The WebView loads local assets, never a remote page with the bridge; external
+images are read without cookies or account headers (maximum 8 MiB each and an
+8-second timeout). They follow up to three redirects; a URL carrying credentials is
+refused, and a non-HTTPS hop must connect to a private address. MainActivity keeps
+them in an 8 MiB in-memory `LruCache` (images up to 1 MiB) and a `public-artwork`
+disk cache in `cacheDir` pruned to 16 MiB and 160 files. A connection reset empties
+the memory cache only: these images carry no account data. They are served with
+`Cache-Control: public, max-age=3600` and `Access-Control-Allow-Origin: *` for
+palette sampling. External HTTP does not receive the LAN exception.
 
 Authenticated covers are resolved as
 `https://localhost/__engine/<generation>/api/static/cover/<id>`. MainActivity
-intercepts only that resource, verifies the generation, uses the same native cookie and
-responds `no-store`. There is no image cache shared between accounts. The socket
-uses the same client/cookie and only forwards event names with generation, without
-personal payloads. Logout/switch destroy the socket, cancel calls, unmount
+intercepts only that resource, verifies the generation, uses the same native cookie,
+follows up to two same-origin `StationArtwork.isAllowed` redirects (e.g. stale
+`rev=` queries) and always responds `Cache-Control: no-store`, so the WebView keeps
+no copy. MainActivity caches the covers itself: a 24 MiB in-memory `LruCache` keyed
+by generation and path (covers up to 1 MiB), and a private disk cache in
+`filesDir/station-art` keyed by `SHA-256(profileKey|path)` and pruned to 24 MiB and
+300 files. Every connection reset empties both. `OfflineStore.clear()` also empties
+the disk cache synchronously, so logout, a change of server, and signing in as
+another account remove the previous account's covers even when the process died
+before the reset's own cleanup ran (`StationArtCacheTest`). When the station cannot
+be reached, a cover falls back to the `<hash>.art` copy kept beside a verified
+offline copy. There is no image cache shared between accounts. The socket uses the same client/cookie and
+only forwards event names with generation, without personal payloads. Logout/switch destroy the socket, cancel calls, unmount
 the library and clear metadata; any late callback checks its epoch.
 The identity is revalidated before each refresh and when returning to the foreground.
 
@@ -183,6 +199,10 @@ Range follows the Media3 DataSpec. There is no audio cache and no authenticated 
 generation and exposes snapshots; resolving a command does not claim audible audio. JS does not
 receive the cookie or an authenticated URL. The playing state comes from ExoPlayer and metadata
 comes from MediaSession. A state callback from another generation is ignored.
+`state()` and command results always carry the full `queue` and `items`; a
+`playbackState` event carries them only when `queueRevision` changed, and
+`createNativeTransport` (`ui_web/src/main/mobile/playback.ts`) fills them in from
+the last full snapshot of the same generation and `queueToken`.
 External controllers must be trusted; only the app's own UID replaces the queue.
 
 The Activity observes; it does not contain the player or stop it when Solid unmounts.

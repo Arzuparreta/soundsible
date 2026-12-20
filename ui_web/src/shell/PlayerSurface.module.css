@@ -290,9 +290,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
   padding: 0 12px;
+  overflow: hidden;
   color: var(--ink-secondary);
   font: inherit;
   font-size: var(--text-caption);
@@ -322,6 +323,7 @@
 
 /* Said once, beside the name it qualifies, in the same line of type. */
 .betaTag {
+  flex-shrink: 0;
   color: currentColor;
   font-size: 9px;
   font-weight: var(--fw-bold, 700);
@@ -420,18 +422,28 @@
   .floatingChrome {
     --player-chrome-column-gap: 8px;
 
-    /* Reserve two controls on each side so the mode pill stays centred. */
-    --player-chrome-side: calc(var(--player-chrome-size) * 2 + var(--space-2xs));
+    /* Mobile renders one control per side; desktop narrow windows can show two. */
+    --player-chrome-side: var(--player-chrome-size);
 
     left: max(12px, env(safe-area-inset-left, 0px));
     right: max(12px, env(safe-area-inset-right, 0px));
   }
 
+  .surface[data-desktop-chrome] .floatingChrome {
+    --player-chrome-side: calc(var(--player-chrome-size) * 2 + var(--space-2xs));
+  }
+
   .modePill {
-    width: min(100%, 56cqw, 232px);
+    width: fit-content;
+    min-width: min(100%, 12.5rem);
+    max-width: 100%;
   }
 
   .modeOption {
+    padding-inline: var(--space-sm);
+  }
+
+  .surface[data-desktop-chrome] .modeOption {
     padding-inline: var(--space-xs);
   }
 }

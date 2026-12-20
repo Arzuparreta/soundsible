@@ -18,6 +18,13 @@ function ArtworkBitmap(props: {
   const { artwork } = props;
   let image!: HTMLImageElement;
   onMount(() => artwork.loaded(image));
+  createEffect(() => {
+    void artwork.src();
+    void artwork.srcset();
+    queueMicrotask(() => {
+      if (image?.isConnected) artwork.loaded(image);
+    });
+  });
   return (
     <img
       ref={element => { image = element; props.imageRef?.(element); }}
@@ -88,7 +95,7 @@ export function ArtworkImage(props: {
     <Show when={!artwork.missing()}>
       <ArtworkBitmap artwork={artwork} sizes={`${width()}px`} alt={props.alt} imageRef={setImage}
         loading={props.eager || artwork.managed || artwork.warm() ? 'eager' : 'lazy'}
-        decoding={artwork.warm() ? 'sync' : 'async'} />
+        decoding={props.eager || artwork.warm() ? 'sync' : 'async'} />
     </Show>
   );
 }

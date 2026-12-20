@@ -114,6 +114,8 @@ export const en = {
     ariaOptions: 'Playlist options',
     ariaBack: 'Back',
     empty: 'Empty playlist.',
+    downloadSong: 'Download {title}',
+    downloadingSong: 'Downloading {title}',
   },
   migrate: {
     title: 'Import library',
@@ -179,6 +181,9 @@ export const en = {
     goToAlbum: 'Go to album',
   },
   playlistActions: {
+    downloadAll: 'Download all',
+    downloadQueued: 'Queued {count} songs for download',
+    alreadyDownloaded: 'All songs are already downloaded',
     rename: 'Rename',
     renameTitle: 'Rename playlist',
     renameConfirm: 'Rename',
@@ -207,6 +212,7 @@ export const en = {
   },
   playlistPicker: {
     title: 'Add to playlist',
+    titleMultiple: 'Add {count} songs to playlist',
     new: 'New playlist',
     newPlaceholder: 'Playlist name',
     newConfirm: 'Create',
@@ -236,6 +242,12 @@ export const en = {
   },
   trackList: {
     defaultEmpty: 'Nothing here.',
+    options: 'Options',
+    select: 'Select',
+    selectAll: 'Select all',
+    clearSelection: 'Clear',
+    selectedCount: '{count} selected',
+    addSelectedToPlaylist: 'Add to playlist',
   },
   subsonic: {
     title: 'Other clients',
@@ -655,6 +667,7 @@ export const en = {
   },
   songRow: {
     ariaPlay: 'Play {title} by {artist}',
+    selectTrack: 'Select {title}',
   },
 };
 

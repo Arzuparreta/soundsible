@@ -59,6 +59,7 @@ class OfflinePlugin : Plugin() {
                         }
                         "remove" -> store.remove(epoch,call.getArray("ids") ?: error("ids"))
                         "limit" -> store.limit(epoch,call.getDouble("bytes")?.toLong() ?: 0)
+                        "autoOffline" -> store.autoOffline(epoch, call.getBoolean("enabled") ?: error("enabled"))
                         "state" -> {}
                         else -> error("action")
                     }

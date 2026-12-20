@@ -3,6 +3,8 @@ import type { ShellDict } from './en';
 export const zh: ShellDict = {
   android: {
     offlineManage: '管理离线音乐',
+    offlineAutoDownload: '将下载保存到本地离线',
+    offlineAutoDownloadHint: '在这台手机上下载歌曲后，同时保留离线副本以便离线播放。',
     changeServer: '更换服务器',
   },
   savedEntities: {
@@ -531,6 +533,7 @@ export const zh: ShellDict = {
     playlistDuplicateFailed: '复制失败',
     alreadyInPlaylist: '已在歌单中',
     addedToPlaylist: '已加入“{name}”',
+    addedTracksToPlaylist: '已将 {count} 首歌曲加入“{name}”',
     addToPlaylistFailed: '无法加入歌单',
     removedFromPlaylist: '已从歌单中移除',
     removeFromPlaylistFailed: '无法从歌单中移除',

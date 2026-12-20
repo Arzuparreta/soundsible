@@ -70,22 +70,29 @@ class ProgramArtwork @JvmOverloads constructor(private val connection: EngineCon
                 require(!future.isCancelled && epoch == connection.generation && selected == connection.origin)
                 jobs[future] = call
             }
-            call.execute().use { response ->
-                require(response.code == 200 && supportsMimeType(response.header("Content-Type", "")!!.substringBefore(';')))
-                val body = response.body ?: error("NO_IMAGE")
-                require(body.contentLength() <= MAX_BYTES)
-                val output = ByteArrayOutputStream()
-                val chunk = ByteArray(8192)
-                body.byteStream().use { input ->
-                    while (true) {
-                        val count = input.read(chunk)
-                        if (count < 0) break
-                        require(output.size() + count <= MAX_BYTES && epoch == connection.generation && !future.isCancelled)
-                        output.write(chunk, 0, count)
+            try {
+                call.execute().use { response ->
+                    require(response.code == 200 && supportsMimeType(response.header("Content-Type", "")!!.substringBefore(';')))
+                    val body = response.body ?: error("NO_IMAGE")
+                    require(body.contentLength() <= MAX_BYTES)
+                    val output = ByteArrayOutputStream()
+                    val chunk = ByteArray(8192)
+                    body.byteStream().use { input ->
+                        while (true) {
+                            val count = input.read(chunk)
+                            if (count < 0) break
+                            require(output.size() + count <= MAX_BYTES && epoch == connection.generation && !future.isCancelled)
+                            output.write(chunk, 0, count)
+                        }
                     }
+                    require(epoch == connection.generation && selected == connection.origin)
+                    decode(output.toByteArray())
                 }
-                require(epoch == connection.generation && selected == connection.origin)
-                decode(output.toByteArray())
+            } catch (failure: java.io.IOException) {
+                val cached = runCatching {
+                    if (epoch == connection.generation && connection.offline.canUse(epoch)) connection.offline.artwork(id, epoch) else null
+                }.getOrNull()
+                if (cached != null) decode(cached.readBytes()) else throw failure
             }
         }
         // Only the last native request is retained, including duplicates; reset discards it.

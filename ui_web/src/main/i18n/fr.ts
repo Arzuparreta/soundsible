@@ -115,6 +115,8 @@ export const fr: MainDict = {
     ariaOptions: 'Options de la liste',
     ariaBack: 'Retour',
     empty: 'Liste vide.',
+    downloadSong: 'Télécharger {title}',
+    downloadingSong: 'Téléchargement de {title}',
   },
   migrate: {
     title: 'Importer la bibliothèque',
@@ -180,6 +182,9 @@ export const fr: MainDict = {
     goToAlbum: "Aller à l'album",
   },
   playlistActions: {
+    downloadAll: 'Tout télécharger',
+    downloadQueued: '{count} titres mis en file d’attente pour téléchargement',
+    alreadyDownloaded: 'Tous les titres sont déjà téléchargés',
     rename: 'Renommer',
     renameTitle: 'Renommer la liste',
     renameConfirm: 'Renommer',
@@ -208,6 +213,7 @@ export const fr: MainDict = {
   },
   playlistPicker: {
     title: 'Ajouter à une liste',
+    titleMultiple: 'Ajouter {count} titres à une liste',
     new: 'Nouvelle liste',
     newPlaceholder: 'Nom de la liste',
     newConfirm: 'Créer',
@@ -237,6 +243,12 @@ export const fr: MainDict = {
   },
   trackList: {
     defaultEmpty: 'Rien ici.',
+    options: 'Options',
+    select: 'Sélectionner',
+    selectAll: 'Tout sélectionner',
+    clearSelection: 'Effacer',
+    selectedCount: '{count} sélectionnés',
+    addSelectedToPlaylist: 'Ajouter à une liste',
   },
   subsonic: {
     title: 'Autres clients',
@@ -655,5 +667,6 @@ export const fr: MainDict = {
   },
   songRow: {
     ariaPlay: 'Lire {title} par {artist}',
+    selectTrack: 'Sélectionner {title}',
   },
 };

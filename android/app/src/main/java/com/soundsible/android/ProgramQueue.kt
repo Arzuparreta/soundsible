@@ -36,6 +36,7 @@ object ProgramQueue {
     const val PROFILE = "soundsible_profile"
     const val ITEM = "soundsible_collection_item"
     const val SOURCE = "soundsible_source"
+    const val COVER = "soundsible_cover"
     const val KEY = "soundsible_occurrence"
     const val BRIDGE_OWNER = "soundsible_bridge_owner"
     const val PROGRAM = "soundsible_program"
@@ -88,7 +89,14 @@ object ProgramQueue {
             require(listOf(title, artist, album).all { it.length <= 4096 })
             val release = ProgramRelease.read(row)
             val key = java.util.UUID.randomUUID().toString()
-            val offline = source == "local" && connection.offline.canUse(connection.generation) && connection.offline.local(id,connection.generation) != null
+            val offline = connection.offline.canUse(connection.generation) && when (source) {
+                "local" -> connection.offline.local(id, connection.generation) != null
+                "preview" -> connection.offline.localByYoutubeId(id, connection.generation) != null
+                "pending" -> (row.optString("item_id").takeIf { it.isNotBlank() && it != "null" }
+                    ?.let { connection.offline.localByItemId(it, connection.generation) }
+                    ?: connection.offline.local(id, connection.generation)) != null
+                else -> false
+            }
             require(connection.cookieHeader(connection.generation) != null || offline)
             val path = when (source) {
                 "pending" -> "/api/native-pending/" + Uri.encode(id)
@@ -102,6 +110,7 @@ object ProgramQueue {
                     .setAlbumArtist(release.albumArtist).setTrackNumber(release.trackNumber).setDiscNumber(release.discNumber).setReleaseYear(release.year).setArtworkUri(if (source == "local" && !offline) ProgramArtwork.uri(connection.generation, id) else null)
                     .setExtras(Bundle().apply {
                         row.optString("item_id").takeIf { it.isNotBlank() && it != "null" && it.length <= 512 }?.let { putString(ITEM, it) }
+                        StationArtwork.sanitizeCover(row.optString("cover"))?.let { putString(COVER, it) }
                         putLong(ProgramPcmProcessor.GENERATION, connection.generation)
                         number(row, "loudness_lufs")?.let { putDouble(ProgramPcmProcessor.LUFS, it) }
                         number(row, "loudness_peak_dbtp")?.let { putDouble(ProgramPcmProcessor.PEAK, it) }

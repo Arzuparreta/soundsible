@@ -21,7 +21,9 @@ Current state and way of working. What has been superseded is in
   store runs with native playback commands and leaves the browser audio
   runtime idle. iOS remains a separate Swift client.
 - Offline B: explicit copies of acquired music, "Available offline" in
-  three-dot menus; no implicit acquisition or auto-eviction.
+  three-dot menus; no implicit acquisition or auto-eviction. "Save downloads
+  offline" (Settings -> This device, off by default) is the user's standing
+  request to copy each song they download from the phone.
 - Song removal follows the [collection contract](../audits/COLLECTION_IDENTITY.md#removing-a-song-or-its-download).
   After confirming server retirement, Android releases the affected file
   from its playback program and removes any offline copy on that device.

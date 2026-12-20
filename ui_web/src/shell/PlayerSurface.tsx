@@ -356,6 +356,7 @@ export function PlayerSurface() {
         }}
         data-player-surface-open={nowPlayingOpen() ? '' : undefined}
         data-docked={docked() ? '' : undefined}
+        data-desktop-chrome={desktopShell() ? '' : undefined}
         data-compact={playerCompact() ? '' : undefined}
         data-surface-animating={surface.animating() ? '' : undefined}
         data-remote={player().remote ? '' : undefined}

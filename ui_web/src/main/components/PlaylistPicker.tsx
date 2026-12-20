@@ -9,8 +9,18 @@ import styles from './PlaylistPicker.module.css';
 import { EmptyState } from '../../shell/EmptyState';
 import { createResponsiveTap } from '../../lib/responsiveTap';
 
-/** Sheet to add a track to an existing playlist, or create a new one inline. */
-export function openPlaylistPicker(track: Track): void {
+/** Sheet to add one or more tracks to an existing playlist, or create a new one inline. */
+export function openPlaylistPicker(target: Track | readonly Track[], opts?: { onAdded?: () => void }): void {
+  const tracks: readonly Track[] = Array.isArray(target) ? target : [target];
+  if (!tracks.length) return;
+  const commit = async (name: string) => {
+    if (tracks.length === 1) await actions.addToPlaylist(name, tracks[0]);
+    else if (actions.addTracksToPlaylist) await actions.addTracksToPlaylist(name, tracks);
+    else {
+      for (const item of tracks) await actions.addToPlaylist(name, item);
+    }
+    opts?.onAdded?.();
+  };
   openOverlay((close) => {
     const names = () => playlistNames(state.playlists, state.librarySettings?.playlist_order);
     const createNew = async () => {
@@ -22,19 +32,23 @@ export function openPlaylistPicker(track: Track): void {
       if (!name) return;
       const ok = await actions.createPlaylist(name);
       if (ok) {
-        await actions.addToPlaylist(name, track);
+        await commit(name);
         close();
       }
     };
     const addTo = (name: string) => {
-      void actions.addToPlaylist(name, track);
+      void commit(name);
       close();
     };
     const newTap = createResponsiveTap({ onTap: () => void createNew() });
     return (
       <div class={styles.picker}>
         <header class={styles.head}>
-          <span class={styles.title}>{t('playlistPicker.title')}</span>
+          <span class={styles.title}>
+            {tracks.length > 1
+              ? t('playlistPicker.titleMultiple', { count: tracks.length })
+              : t('playlistPicker.title')}
+          </span>
         </header>
         <button class={styles.new} type="button" data-pressable {...newTap}>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">

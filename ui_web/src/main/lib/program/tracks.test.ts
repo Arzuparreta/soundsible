@@ -47,3 +47,20 @@ it('files a queued stream under the record it was queued with', () => {
   expect(queueTrack({ ...entry, source: 'local', id: 'abc' }, owned)).toBe(owned);
   expect(queueTrack(entry)).toMatchObject({ id: 'A1111111111', source: 'preview', album: 'Discovery', track_number: 3 });
 });
+
+it('preserves artwork cover URLs across programTrack and queueTrack for previews, podcasts, and pending items', () => {
+  const preview = { id: 'AbCdEfGhIjK', title: 'Preview', artist: 'Artist', source: 'preview' as const, cover: 'https://i.ytimg.com/vi/AbCdEfGhIjK/hqdefault.jpg' } as Track;
+  const programPreview = programTrack(preview)!;
+  expect(programPreview.cover).toBe(preview.cover);
+  expect(queueTrack(programPreview).cover).toBe(preview.cover);
+
+  const podcast = { ...episode, cover: '/api/podcasts/artwork?url=https%3A%2F%2Fexample.com%2Fart.jpg' } as Track;
+  const programPodcast = programTrack(podcast)!;
+  expect(programPodcast.cover).toBe(podcast.cover);
+  expect(queueTrack(programPodcast).cover).toBe(podcast.cover);
+
+  const pending = { id: 'deezer:track:7', title: 'Song', artist: 'Artist', cover: 'https://cdn-images.dzcdn.net/images/cover/abc/500x500-000000-80-0-0.jpg', pendingResolve: { catalogItemId: 'deezer:track:7', title: 'Song', artist: 'Artist' } } as Track;
+  const programPending = programTrack(pending)!;
+  expect(programPending.cover).toBe(pending.cover);
+  expect(queueTrack(programPending).cover).toBe(pending.cover);
+});

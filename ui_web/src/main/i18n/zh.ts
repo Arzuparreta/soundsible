@@ -115,6 +115,8 @@ export const zh: MainDict = {
     ariaOptions: '歌单选项',
     ariaBack: '返回',
     empty: '歌单为空。',
+    downloadSong: '下载 {title}',
+    downloadingSong: '正在下载 {title}',
   },
   migrate: {
     title: '导入资料库',
@@ -180,6 +182,9 @@ export const zh: MainDict = {
     goToAlbum: '前往专辑',
   },
   playlistActions: {
+    downloadAll: '全部下载',
+    downloadQueued: '已将 {count} 首歌曲加入下载队列',
+    alreadyDownloaded: '所有歌曲均已下载',
     rename: '重命名',
     renameTitle: '重命名歌单',
     renameConfirm: '重命名',
@@ -208,6 +213,7 @@ export const zh: MainDict = {
   },
   playlistPicker: {
     title: '加入歌单',
+    titleMultiple: '将 {count} 首歌曲加入歌单',
     new: '新建歌单',
     newPlaceholder: '歌单名称',
     newConfirm: '创建',
@@ -237,6 +243,12 @@ export const zh: MainDict = {
   },
   trackList: {
     defaultEmpty: '这里什么都没有。',
+    options: '选项',
+    select: '选择',
+    selectAll: '全选',
+    clearSelection: '清除',
+    selectedCount: '已选 {count} 首',
+    addSelectedToPlaylist: '加入歌单',
   },
   subsonic: {
     title: '其他客户端',
@@ -655,5 +667,6 @@ export const zh: MainDict = {
   },
   songRow: {
     ariaPlay: '播放 {artist} 的《{title}》',
+    selectTrack: '选择 {title}',
   },
 };

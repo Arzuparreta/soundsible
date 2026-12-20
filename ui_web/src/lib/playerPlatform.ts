@@ -7,12 +7,22 @@ import type { MigrationJob } from './migrationApi';
 type PlayerFeature = 'stationCatalog' | 'podcasts' | 'downloads' | 'live' | 'dj' | 'radio' | 'autoplay'
   | 'lyrics' | 'remote' | 'share' | 'metadata' | 'playlistCover' | 'playlistOrder';
 
+export interface OfflineDownloadRequest {
+  queueIds?: readonly string[];
+  keys?: readonly string[];
+}
+
 export interface PlayerPlatform {
   openDevices?(): void;
   changeServer?(): void;
   openOffline?(): void;
+  autoOffline?(): boolean;
+  setAutoOffline?(enabled: boolean): Promise<void>;
+  trackOfflineDownload?(request: OfflineDownloadRequest): void;
   editMetadata?(track: Track): void;
   offlineActions(tracks: Track[]): MenuAction[];
+  offlineStatus?(track: Track): 'ready' | 'queued' | 'downloading' | 'error' | 'none';
+  prepareOffline?(tracks: Track[]): Promise<void>;
   chooseImport?(signal: AbortSignal): Promise<{ job: MigrationJob; created: boolean } | undefined>;
   origin(): string;
   /** A client-side catalog, either the phone's collection or the station's offline view. */

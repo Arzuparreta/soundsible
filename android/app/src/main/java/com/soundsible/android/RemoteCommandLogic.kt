@@ -152,6 +152,7 @@ internal object RemoteCommandLogic {
             .put("duration", track.optDouble("duration", 0.0).takeIf { it.isFinite() && it >= 0.0 } ?: 0.0)
             .apply {
                 ProgramRelease.read(track).writeTo(this)
+                StationArtwork.sanitizeCover(track.optString("cover").ifBlank { track.optString("thumbnail_url") })?.let { put("cover", it) }
                 if (pending != null) put("pendingResolve", JSONObject(pending.toString()))
                 for (name in listOf("loudness_lufs", "loudness_peak_dbtp")) {
                     track.optDouble(name, Double.NaN).takeIf { it.isFinite() }?.let { put(name, it) }

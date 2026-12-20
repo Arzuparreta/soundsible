@@ -44,7 +44,7 @@ async function mockEngine(page: Page) {
         },
       };
     } else if (path === '/api/library') {
-      body = { tracks: [TRACK], playlists: {}, settings: {}, podcast_subscriptions: [] };
+      body = { tracks: [TRACK], playlists: { Mix: [TRACK.id] }, settings: {}, podcast_subscriptions: [] };
     } else if (path === '/api/library/favourites') {
       body = [];
     } else if (path === '/api/downloader/queue') {
@@ -90,8 +90,20 @@ async function openLibrary(page: Page) {
   return row;
 }
 
+async function openPlaylist(page: Page) {
+  await mockEngine(page);
+  await page.addInitScript(() => {
+    localStorage.clear();
+    localStorage.setItem('lang', 'en');
+  });
+  await page.goto('/player/#/playlists/Mix');
+  const row = page.getByRole('button', { name: 'Play Luz de verano by Mar Abierta' });
+  await expect(row).toBeVisible();
+  return row;
+}
+
 test('a long press on a song owns the selection gesture, and only for its own length', async ({ page }) => {
-  const row = await openLibrary(page);
+  const row = await openPlaylist(page);
 
   await row.dispatchEvent('pointerdown', TOUCH);
 
@@ -109,6 +121,18 @@ test('a long press on a song owns the selection gesture, and only for its own le
   // The guard outlives the lift by a beat, then hands selection back.
   await expect.poll(() => holdGuard(page)).toBeNull();
   expect(await title.evaluate(selectability)).not.toBe('none');
+});
+
+test('a long press in the songs list enters multi-select mode while still owning the gesture', async ({ page }) => {
+  const row = await openLibrary(page);
+
+  await row.dispatchEvent('pointerdown', TOUCH);
+
+  await expect(page.locator('[data-song-select][data-checked]')).toHaveCount(1);
+  await expect(page.locator('html')).toHaveAttribute('data-hold-gesture', '');
+
+  await row.dispatchEvent('pointerup', TOUCH);
+  await expect.poll(() => holdGuard(page)).toBeNull();
 });
 
 test('a press that turns into a scroll gives the gesture straight back', async ({ page }) => {

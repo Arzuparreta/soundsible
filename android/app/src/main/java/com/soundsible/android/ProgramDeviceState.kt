@@ -28,6 +28,7 @@ internal object ProgramDeviceState {
                 // device it lands on can still file a download correctly.
                 ProgramRelease.of(item.mediaMetadata).writeTo(this)
                 extras?.getString(ProgramQueue.ITEM)?.let { put("item_id", it) }
+                extras?.getString(ProgramQueue.COVER)?.let { put("cover", it) }
                 extras?.getString(ProgramQueue.PENDING)?.let { put("pendingResolve", JSONObject(it)) }
                 if (source == "preview" || source == "podcast") put("source", "preview")
                 if (source == "preview") put("youtube_id", id)

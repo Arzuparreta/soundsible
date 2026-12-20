@@ -205,3 +205,66 @@
 @media (hover: hover) and (pointer: fine) {
   .titleButton, .titleButton .title { -webkit-user-select: text; user-select: text; }
 }
+
+.row[data-selected] {
+  background: var(--accent-faint);
+  border-color: var(--hairline-soft);
+}
+
+.selectBox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+  padding: 0;
+  border-radius: var(--radius-xs);
+  border: 2px solid var(--hairline-strong);
+  background: var(--bg-raised);
+  color: var(--ink-on-accent);
+  cursor: pointer;
+  transition:
+    background var(--dur-micro) var(--ease-out),
+    border-color var(--dur-micro) var(--ease-out);
+}
+
+.selectBoxChecked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.selectBox:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-width);
+}
+
+.downloadMissing {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition:
+    color var(--dur-short) var(--ease-out),
+    background var(--dur-short) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .downloadMissing:hover {
+    color: var(--ink-primary);
+    background: var(--bg-elevated);
+  }
+}
+
+.downloadMissing:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-width);
+}

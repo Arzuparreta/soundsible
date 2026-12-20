@@ -122,6 +122,20 @@ export default function DevicePlayer(props: { installation: NativeInstallation; 
         return deviceBridge.playlist({ ...scope, previous: name, name, tracks: [...tracks, track.id] });
       });
     },
+    async addTracksToPlaylist(name, tracks) {
+      await update(() => {
+        const existing = collection().playlists[name];
+        if (!existing) return Promise.resolve(undefined);
+        const existingSet = new Set(existing);
+        const additions = tracks.map(t => t.id).filter(id => {
+          if (existingSet.has(id)) return false;
+          existingSet.add(id);
+          return true;
+        });
+        if (!additions.length) return Promise.resolve(undefined);
+        return deviceBridge.playlist({ ...scope, previous: name, name, tracks: [...existing, ...additions] });
+      });
+    },
     async removeFromPlaylist(name, id) {
       await update(() => deviceBridge.playlist({ ...scope, previous: name, name, tracks: collection().playlists[name]?.filter(track => track !== id) }));
     },

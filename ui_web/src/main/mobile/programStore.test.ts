@@ -87,4 +87,105 @@ describe('a native programme the shared player did not start', () => {
     expect(state.playback.queue).toBe(after);
     dispose();
   });
+
+  it('keeps preview cover URLs on currentTrack and queue entries', () => {
+    const dispose = createRoot(dispose => {
+      const preview = {
+        key: 'p1', source: 'preview' as const, id: 'B1111111111',
+        title: 'Preview', artist: 'Artist',
+        cover: 'https://i.ytimg.com/vi/B1111111111/hqdefault.jpg',
+      };
+      const [current] = createSignal<ProgramState | null>({ ...program([]), items: [preview] } as unknown as ProgramState);
+      createNativeProgramStore({ program: current, execute: vi.fn(), available: (tracks, index) => ({ tracks, index }) });
+      return dispose;
+    });
+    expect(state.playback.currentTrack?.cover).toBe('https://i.ytimg.com/vi/B1111111111/hqdefault.jpg');
+    expect(state.playback.queue[0]?.cover).toBe('https://i.ytimg.com/vi/B1111111111/hqdefault.jpg');
+    dispose();
+  });
+
+  it('updates currentTrack title, artist and cover without retaining omitted fields from the previous track', () => {
+    const [current, setCurrent] = createSignal<ProgramState | null>(null);
+    const dispose = createRoot(dispose => {
+      createNativeProgramStore({ program: current, execute: vi.fn(), available: (tracks, index) => ({ tracks, index }) });
+      return dispose;
+    });
+    const first = { key: 'k1', source: 'preview' as const, id: 'B1111111111', title: 'Track One', artist: 'Artist One', album: 'Album One', cover: 'https://img.example/1.jpg' };
+    const second = { key: 'k2', source: 'local' as const, id: 'local-2', title: 'Track Two', artist: 'Artist Two' };
+    setCurrent({ ...program([]), items: [first, second], index: 0, id: first.id, title: first.title, artist: first.artist } as unknown as ProgramState);
+    expect(state.playback.currentTrack?.title).toBe('Track One');
+    expect(state.playback.currentTrack?.artist).toBe('Artist One');
+    expect(state.playback.currentTrack?.album).toBe('Album One');
+    expect(state.playback.currentTrack?.cover).toBe('https://img.example/1.jpg');
+
+    setCurrent({ ...program([]), items: [first, second], index: 1, id: second.id, title: second.title, artist: second.artist } as unknown as ProgramState);
+    expect(state.playback.currentTrack?.id).toBe('local-2');
+    expect(state.playback.currentTrack?.title).toBe('Track Two');
+    expect(state.playback.currentTrack?.artist).toBe('Artist Two');
+    expect(state.playback.currentTrack?.cover).toBeUndefined();
+    expect(state.playback.currentTrack?.album).toBeUndefined();
+    expect(state.playback.currentTrack?.playback_source_kind).toBeUndefined();
+
+    // In-place update at the same index clears/replaces changed metadata immediately.
+    const updatedSecond = { key: 'k2', source: 'preview' as const, id: 'C2222222222', title: 'Track Two', artist: 'Updated Artist Two', cover: 'https://img.example/2-new.jpg' };
+    setCurrent({ ...program([]), items: [first, updatedSecond], index: 1, id: updatedSecond.id, title: updatedSecond.title, artist: updatedSecond.artist } as unknown as ProgramState);
+    expect(state.playback.currentTrack?.artist).toBe('Updated Artist Two');
+    expect(state.playback.currentTrack?.cover).toBe('https://img.example/2-new.jpg');
+    dispose();
+  });
+
+  it('switches the UI to DJ mode immediately without waiting for native planning to finish', async () => {
+    const [current, setCurrent] = createSignal<ProgramState | null>(program([occurrence('a', 'First')]));
+    let resolveCommand!: () => void;
+    const execute = vi.fn(() => new Promise<void>(resolve => { resolveCommand = resolve; }));
+    let controller!: ReturnType<typeof createNativeProgramStore>;
+    const dispose = createRoot(dispose => {
+      controller = createNativeProgramStore({ program: current, execute, available: (tracks, index) => ({ tracks, index }) });
+      return dispose;
+    });
+
+    expect(state.autoMode.active).toBe(false);
+    controller.enterAutoMode();
+    expect(state.autoMode.active).toBe(true);
+    expect(state.autoMode.phase).toBe('planning');
+
+    // A periodic ticker snapshot arriving before the native command commits must not flicker back to Normal.
+    setCurrent({ ...program([occurrence('a', 'First')]), positionMs: 500, dj: { active: false, phase: 'idle' } } as unknown as ProgramState);
+    expect(state.autoMode.active).toBe(true);
+
+    resolveCommand();
+    await Promise.resolve();
+    setCurrent({ ...program([occurrence('a', 'First')]), dj: { active: true, phase: 'planning' } } as unknown as ProgramState);
+    expect(state.autoMode.active).toBe(true);
+    expect(state.autoMode.phase).toBe('planning');
+
+    setCurrent({ ...program([occurrence('a', 'First')]), dj: { active: true, phase: 'warming' } } as unknown as ProgramState);
+    expect(state.autoMode.active).toBe(true);
+    expect(state.autoMode.phase).toBe('warming');
+
+    controller.exitAutoMode();
+    expect(state.autoMode.active).toBe(false);
+    expect(state.autoMode.phase).toBe('idle');
+    resolveCommand();
+    await Promise.resolve();
+    dispose();
+  });
+
+  it('reverts optimistic DJ mode switch if the native command rejects', async () => {
+    const [current] = createSignal<ProgramState | null>(program([occurrence('a', 'First')]));
+    const execute = vi.fn().mockRejectedValue(new Error('denied'));
+    let controller!: ReturnType<typeof createNativeProgramStore>;
+    const dispose = createRoot(dispose => {
+      controller = createNativeProgramStore({ program: current, execute, available: (tracks, index) => ({ tracks, index }) });
+      return dispose;
+    });
+
+    controller.enterAutoMode();
+    expect(state.autoMode.active).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(state.autoMode.active).toBe(false);
+    expect(state.autoMode.phase).toBe('idle');
+    dispose();
+  });
 });

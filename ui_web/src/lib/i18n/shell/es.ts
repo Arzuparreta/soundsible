@@ -3,6 +3,8 @@ import type { ShellDict } from './en';
 export const es: ShellDict = {
   android: {
     offlineManage: 'Gestionar música sin conexión',
+    offlineAutoDownload: 'Guardar descargas sin conexión',
+    offlineAutoDownloadHint: 'Copiar también en este teléfono las canciones descargadas desde él.',
     changeServer: 'Cambiar servidor',
   },
   savedEntities: {
@@ -531,6 +533,7 @@ export const es: ShellDict = {
     playlistDuplicateFailed: 'No se pudo duplicar',
     alreadyInPlaylist: 'Ya está en la lista',
     addedToPlaylist: 'Añadida a «{name}»',
+    addedTracksToPlaylist: 'Añadidas {count} canciones a «{name}»',
     addToPlaylistFailed: 'No se pudo añadir a la lista',
     removedFromPlaylist: 'Quitada de la lista',
     removeFromPlaylistFailed: 'No se pudo quitar de la lista',

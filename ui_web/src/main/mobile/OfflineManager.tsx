@@ -2,31 +2,62 @@ import { For, Show } from 'solid-js';
 import { t } from '../../lib/i18n';
 import { openOverlay } from '../../lib/overlay';
 import type { MenuAction } from '../../design/ActionMenu';
+import { Control } from '../../design/Control';
 import type { Track } from '../../types/music';
 import { ProgressRing } from '../../design/ProgressRing';
 import { countedFraction } from '../../lib/downloadProgress';
 import styles from './OfflineManager.module.css';
-import { acquiredMusic, type OfflineState, type OfflineCommand } from './offline';
+import { acquiredMusic, type OfflineItem, type OfflineState, type OfflineCommand } from './offline';
+
+export function matchesOfflineTrack(candidate: Track, itemTrack: Track): boolean {
+  if (itemTrack.id === candidate.id) return true;
+  if (candidate.item_id && itemTrack.item_id === candidate.item_id) return true;
+  const yt = candidate.youtube_id ?? (candidate.source === 'preview' ? candidate.id : undefined);
+  return Boolean(yt && itemTrack.youtube_id === yt);
+}
+
+export function trackOfflineState(track: Track, state: OfflineState | null): OfflineItem['state'] | 'none' {
+  const items = state?.items ?? [];
+  return items.find(item => matchesOfflineTrack(track, item.track))?.state ?? 'none';
+}
 
 export function offlineActions(tracks: Track[], state: () => OfflineState | null, execute: (command: OfflineCommand) => Promise<void>, generation: () => number): MenuAction[] {
   const captured = generation();
   const local = acquiredMusic(tracks);
   if (!local.length) return [];
   const items = state()?.items ?? [];
-  const existing = local.filter(track => items.some(item => item.track.id === track.id));
-  const pending = existing.some(track => items.some(item => item.track.id === track.id && (item.state === 'queued' || item.state === 'downloading')));
-  const ready = local.every(track => items.some(item => item.track.id === track.id && item.state === 'ready'));
+  const matched = (track: Track) => items.find(item => matchesOfflineTrack(track, item.track));
+  const existing = local.map(matched).filter((item): item is OfflineItem => item !== undefined);
+  const pending = existing.some(item => item.state === 'queued' || item.state === 'downloading');
+  const ready = local.every(track => matched(track)?.state === 'ready');
   const run = (command: OfflineCommand) => { if (captured === generation()) void execute(command); };
   return [
     { label: t('android.offlineAvailable'), selected: ready, disabled: ready || pending, onSelect: () => run({ action: 'prepare', tracks: local, playlists: state()?.playlists ?? {} }) },
-    ...(existing.length ? [{ label: t(pending ? 'android.offlineCancel' : 'android.offlineRemove'), onSelect: () => run({ action: 'remove', ids: existing.map(track => track.id) }) }] : []),
+    ...(existing.length ? [{ label: t(pending ? 'android.offlineCancel' : 'android.offlineRemove'), onSelect: () => run({ action: 'remove', ids: existing.map(item => item.track.id) }) }] : []),
   ];
 }
 const space = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 export function openOfflineManager(state: () => OfflineState | null, execute: (command: OfflineCommand) => Promise<void>) {
+  const autoEnabled = () => state()?.autoOffline === true;
   openOverlay(close => <section class={styles.manager} data-testid="android-offline-manager">
     <h2>{t('android.offlineManage')}</h2><button onClick={() => close()}>{t('common.close')}</button>
     <p>{space(state()?.usedBytes ?? 0)} / {space(state()?.limitBytes ?? 0)}</p>
+    <div class={styles.setting}>
+      <span>
+        <strong>{t('android.offlineAutoDownload')}</strong>
+        <small>{t('android.offlineAutoDownloadHint')}</small>
+      </span>
+      <Control
+        role="switch"
+        aria-checked={autoEnabled()}
+        aria-label={t('android.offlineAutoDownload')}
+        class={styles.toggle}
+        classList={{ [styles.toggleOn]: autoEnabled() }}
+        onClick={() => void execute({ action: 'autoOffline', enabled: !autoEnabled() })}
+      >
+        <span class={styles.toggleThumb} aria-hidden="true" />
+      </Control>
+    </div>
     <label>{t('android.offlineSpace')} <select value={state()?.limitBytes} onChange={event => void execute({ action: 'limit', bytes: Number(event.currentTarget.value) })}>
       <For each={[512 * 1024 ** 2, 2 * 1024 ** 3, 8 * 1024 ** 3]}>{bytes => <option value={bytes}>{space(bytes)}</option>}</For>
     </select></label>

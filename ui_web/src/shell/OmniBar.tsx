@@ -123,7 +123,9 @@ export function OmniBar() {
     const c = current();
     if (!c) return undefined;
     const url = trackCoverUrl(c, 'thumb');
-    return { background: `url("${url}") center / cover no-repeat, var(--bg-raised)` };
+    return url
+      ? { background: `url("${url}") center / cover no-repeat, var(--bg-raised)` }
+      : { background: 'var(--bg-raised)' };
   };
 
   const volumeStyle = (): JSX.CSSProperties => ({ '--level': `${volumePct()}%` } as JSX.CSSProperties);
