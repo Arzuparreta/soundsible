@@ -5,8 +5,13 @@ import type { User } from '../../lib/session';
 import { programTrack } from '../lib/program/tracks';
 
 export interface OfflineItem { track: Track; state: 'queued' | 'downloading' | 'ready' | 'error'; bytes: number; total: number; error: string }
-export interface OfflineState { user: User | null; items: OfflineItem[]; usedBytes: number; limitBytes: number; playlists: PlaylistMap }
-export type OfflineCommand = { action: 'state' } | { action: 'prepare'; tracks: Track[]; playlists: PlaylistMap } | { action: 'remove'; ids: string[] } | { action: 'limit'; bytes: number };
+export interface OfflineState { user: User | null; items: OfflineItem[]; usedBytes: number; limitBytes: number; autoOffline?: boolean; playlists: PlaylistMap }
+export type OfflineCommand =
+  | { action: 'state' }
+  | { action: 'prepare'; tracks: Track[]; playlists: PlaylistMap }
+  | { action: 'remove'; ids: string[] }
+  | { action: 'limit'; bytes: number }
+  | { action: 'autoOffline'; enabled: boolean };
 export const offline = registerPlugin<{
   command(command: OfflineCommand & { generation: number }): Promise<OfflineState>;
   addListener(event: 'offlineChanged', listener: (event: { generation: number }) => void): Promise<PluginListenerHandle>;

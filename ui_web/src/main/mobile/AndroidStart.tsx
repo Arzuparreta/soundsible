@@ -47,6 +47,7 @@ import { ContextMenuOutlet, dismissContextMenu } from '../../lib/contextMenu';
 import { discardOverlays } from '../../lib/overlay';
 import { ToastOutlet } from '../../lib/toast';
 import { queueTrack } from '../lib/program/tracks';
+import { createAutoOfflineDownloads } from './autoOfflineDownloads';
 import { offline, availableProgram, type OfflineState, type OfflineCommand } from './offline';
 import { offlineActions, openOfflineManager } from './OfflineManager';
 import styles from './AndroidStart.module.css';
@@ -110,6 +111,20 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
       }
     }
   }
+  const autoOfflineEnabled = () => offlineState()?.autoOffline !== false;
+  const autoOfflineTracker = createAutoOfflineDownloads({
+    enabled: () => !!user() && !stale() && autoOfflineEnabled(),
+    canStartNow: () => document.visibilityState === 'visible',
+    existingItems: () => offlineState()?.items ?? [],
+    prepare(tracks) {
+      if (generation < 0 || !tracks.length) return;
+      void offlineCommand({ action: 'prepare', tracks, playlists: sharedState.playlists });
+    },
+  });
+  createEffect(() => {
+    if (!user() || stale()) return;
+    autoOfflineTracker.reconcileLibrary(sharedState.library);
+  });
   async function restoreOffline(restoreLibrary = true, duringStartup = false) {
     const current = epoch;
     const result = await offline.command({ action: 'state', generation });
@@ -129,7 +144,7 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
   let cancelEvents: (() => void) | undefined;
   let controller = new AbortController();
   function reset(stopPlayback = true) {
-    epoch++; syncEpoch++; setInviteToken(null); discardOverlays(); dismissContextMenu(); controller.abort(); controller = new AbortController();
+    epoch++; syncEpoch++; autoOfflineTracker.clear(); setInviteToken(null); discardOverlays(); dismissContextMenu(); controller.abort(); controller = new AbortController();
     cancelEvents?.(); cancelEvents = undefined;
     if (stopPlayback) {
       window.history.replaceState(null, '', '#/');
@@ -223,7 +238,11 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
       else if (event === 'discovery_feed_ready') dispatchDiscoveryFeedReady((data ?? {}) as DiscoveryFeedReady);
       // Same frames as the web's socket: a completion lists the song as just
       // downloaded and refreshes the library at once.
-      else if (event === 'downloader_update') applyDownloadEvent((data ?? {}) as DownloadEvent);
+      else if (event === 'downloader_update') {
+        const detail = (data ?? {}) as DownloadEvent;
+        applyDownloadEvent(detail);
+        autoOfflineTracker.onDownloadEvent(detail);
+      }
       else {
         // A collection event: as on the web's socket, the store already holding
         // the cursor it names has nothing to pull.
@@ -436,7 +455,9 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
     const resume = () => {
       if (document.visibilityState !== 'visible') return;
       if (user()) void refreshAccount();
-      void refreshOffline();
+      void refreshOffline().then(() => {
+        if (user() && !stale()) autoOfflineTracker.reconcileLibrary(sharedState.library);
+      });
     };
     document.addEventListener('visibilitychange', resume);
     onCleanup(() => { disposed = true; void offlineListener?.remove(); clearInterval(interval); clearInterval(activePoll); clearInterval(downloadsPoll); document.removeEventListener('visibilitychange', resume); reset(false); runtime.unbind(); remoteRuntime.unbind(); setUnauthorizedHandler(null); });
@@ -555,6 +576,9 @@ export default function AndroidStart(props: { installation: NativeInstallation; 
             }
           });
         },
+        autoOffline: () => autoOfflineEnabled(),
+        setAutoOffline: enabled => offlineCommand({ action: 'autoOffline', enabled }),
+        trackOfflineDownload: request => autoOfflineTracker.track(request),
         offlineActions: tracks => offlineActions(tracks, offlineState, offlineCommand, () => generation),
         chooseImport: signal => chooseNativeImport(generation, signal),
         origin: server,

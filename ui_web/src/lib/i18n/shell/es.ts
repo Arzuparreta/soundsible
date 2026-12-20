@@ -3,6 +3,8 @@ import type { ShellDict } from './en';
 export const es: ShellDict = {
   android: {
     offlineManage: 'Gestionar música sin conexión',
+    offlineAutoDownload: 'Guardar descargas sin conexión',
+    offlineAutoDownloadHint: 'Copiar también en este teléfono las canciones descargadas desde él.',
     changeServer: 'Cambiar servidor',
   },
   savedEntities: {

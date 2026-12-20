@@ -3,6 +3,8 @@ import type { ShellDict } from './en';
 export const zh: ShellDict = {
   android: {
     offlineManage: '管理离线音乐',
+    offlineAutoDownload: '将下载保存到本地离线',
+    offlineAutoDownloadHint: '在这台手机上下载歌曲后，同时保留离线副本以便离线播放。',
     changeServer: '更换服务器',
   },
   savedEntities: {

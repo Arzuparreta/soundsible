@@ -72,7 +72,8 @@ class OfflineStore private constructor(private val context: Context) {
     @Synchronized fun canUse(epoch: Long): Boolean = connection.station && epoch == connection.generation && prefs.getString("origin", "") == connection.origin && prefs.contains("user")
     @Synchronized fun state(epoch: Long): JSONObject {
         require(connection.station && epoch == connection.generation)
-        if (prefs.getString("origin", "") != connection.origin) return JSONObject().put("items", JSONArray()).put("user", JSONObject.NULL)
+        val autoOffline = prefs.getBoolean("auto_offline", true)
+        if (prefs.getString("origin", "") != connection.origin) return JSONObject().put("items", JSONArray()).put("user", JSONObject.NULL).put("autoOffline", autoOffline)
         val items = JSONArray(); var used = 0L
         database.rawQuery("SELECT id,metadata,state,bytes,total,error,digest FROM copies ORDER BY rowid", null).use { cursor ->
             while (cursor.moveToNext()) {
@@ -87,6 +88,7 @@ class OfflineStore private constructor(private val context: Context) {
         require(epoch == connection.generation)
         return JSONObject().put("items", items).put("user", prefs.getString("user", null)?.let { JSONObject(it) } ?: JSONObject.NULL)
             .put("usedBytes", used).put("limitBytes", prefs.getLong("limit", 2L * 1024 * 1024 * 1024))
+            .put("autoOffline", autoOffline)
             .put("playlists", JSONObject(prefs.getString("playlists", "{}") ?: "{}"))
     }
     @Synchronized fun prepare(epoch: Long, rows: JSONArray, playlists: JSONObject) {
@@ -155,6 +157,7 @@ class OfflineStore private constructor(private val context: Context) {
         if (changed) changed()
     }
     @Synchronized fun limit(epoch: Long, bytes: Long) { requireProfile(epoch); require(bytes in setOf(512L * 1024 * 1024, 2L * 1024 * 1024 * 1024, 8L * 1024 * 1024 * 1024)); prefs.edit().putLong("limit", bytes).apply() }
+    @Synchronized fun autoOffline(epoch: Long, enabled: Boolean) { requireProfile(epoch); prefs.edit().putBoolean("auto_offline", enabled).apply(); changed() }
     @Synchronized fun remove(epoch: Long, ids: JSONArray) {
         requireProfile(epoch)
         require(ids.length() <= 1000)

@@ -7,10 +7,18 @@ import type { MigrationJob } from './migrationApi';
 type PlayerFeature = 'stationCatalog' | 'podcasts' | 'downloads' | 'live' | 'dj' | 'radio' | 'autoplay'
   | 'lyrics' | 'remote' | 'share' | 'metadata' | 'playlistCover' | 'playlistOrder';
 
+export interface OfflineDownloadRequest {
+  queueIds?: readonly string[];
+  keys?: readonly string[];
+}
+
 export interface PlayerPlatform {
   openDevices?(): void;
   changeServer?(): void;
   openOffline?(): void;
+  autoOffline?(): boolean;
+  setAutoOffline?(enabled: boolean): Promise<void>;
+  trackOfflineDownload?(request: OfflineDownloadRequest): void;
   editMetadata?(track: Track): void;
   offlineActions(tracks: Track[]): MenuAction[];
   chooseImport?(signal: AbortSignal): Promise<{ job: MigrationJob; created: boolean } | undefined>;
