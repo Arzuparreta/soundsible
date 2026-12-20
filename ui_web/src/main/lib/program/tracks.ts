@@ -12,26 +12,33 @@ function release(track: Track): Pick<ProgramTrack, 'album_artist' | 'track_numbe
   return { album_artist: albumArtist, track_number: whole(track.track_number, 999), disc_number: whole(track.disc_number, 99), year: whole(track.year, 9999, 1000) };
 }
 
+function validCover(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed && trimmed.length <= 2048 ? trimmed : undefined;
+}
+
 /** The same eligibility rule drives rows, menus and queue conversion. */
 export function programTrack(track: Track): ProgramTrack | null {
   if (track.unavailable) return null;
+  const cover = validCover(track.cover);
   const pending = (track as import('../../../lib/playbackQueue').ContextTrack).pendingResolve;
   if (pending) {
     if (isPodcastTrack(track) || !track.id || track.id.length > 512 || !pending.catalogItemId || pending.catalogItemId.length > 512 ||
       typeof pending.artist !== 'string' || pending.artist.length > 4096 || !pending.title || pending.title.length > 4096) return null;
-    return { source: 'pending', item_id: track.item_id, id: track.id, title: track.title, artist: track.artist, album: track.album, ...release(track), duration: track.duration, pendingResolve: { ...pending } };
+    return { source: 'pending', item_id: track.item_id, id: track.id, title: track.title, artist: track.artist, album: track.album, ...release(track), duration: track.duration, ...(cover ? { cover } : {}), pendingResolve: { ...pending } };
   }
   if (isPodcastTrack(track)) {
     if (track.source !== undefined && track.source !== 'preview') return null;
     const enclosure = track.podcast_enclosure_url;
     if ((enclosure && (enclosure.length > 8192 || !/^https?:\/\//i.test(enclosure))) || !track.id || track.id.length > 8192) return null;
     if (!enclosure && (track.source === 'preview' || !track.podcast_episode_guid || !track.podcast_feed_id)) return null;
-    return { item_id: track.item_id, source: track.source === 'preview' ? 'podcast' : 'local', mediaKind: 'podcast_episode', enclosure: enclosure ?? undefined, mediaPath: track.podcast_media_path, episodeGuid: track.podcast_episode_guid ?? undefined, feedId: track.podcast_feed_id ?? undefined, id: track.id, title: track.title, artist: track.artist, album: track.album, duration: track.duration, loudness_lufs: track.loudness_lufs, loudness_peak_dbtp: track.loudness_peak_dbtp };
+    return { item_id: track.item_id, source: track.source === 'preview' ? 'podcast' : 'local', mediaKind: 'podcast_episode', enclosure: enclosure ?? undefined, mediaPath: track.podcast_media_path, episodeGuid: track.podcast_episode_guid ?? undefined, feedId: track.podcast_feed_id ?? undefined, id: track.id, title: track.title, artist: track.artist, album: track.album, duration: track.duration, loudness_lufs: track.loudness_lufs, loudness_peak_dbtp: track.loudness_peak_dbtp, ...(cover ? { cover } : {}) };
   }
   if (!isMusicTrack(track) || typeof track.id !== 'string' || !track.id.trim() || track.id.length > 512 || (track.source !== undefined && track.source !== 'preview')) return null;
   const source = track.source === 'preview' ? 'preview' : 'local';
   if (source === 'preview' && !/^[A-Za-z0-9_-]{11}$/.test(track.id)) return null;
-  return { source, item_id: track.item_id, id: track.id, title: track.title, artist: track.artist, album: track.album, ...release(track), duration: track.duration, loudness_lufs: track.loudness_lufs, loudness_peak_dbtp: track.loudness_peak_dbtp };
+  return { source, item_id: track.item_id, id: track.id, title: track.title, artist: track.artist, album: track.album, ...release(track), duration: track.duration, loudness_lufs: track.loudness_lufs, loudness_peak_dbtp: track.loudness_peak_dbtp, ...(source === 'preview' && cover ? { cover } : {}) };
 }
 
 export function mixedProgram(tracks: Track[], selectedIndex: number): { tracks: ProgramTrack[]; index: number } {
@@ -51,9 +58,14 @@ export function queueTrack(entry: ProgramTrack, held?: Track): Track {
     ...(entry.disc_number ? { disc_number: entry.disc_number } : {}),
     ...(entry.year ? { year: entry.year } : {}),
   } : {};
-  if (held) return held.source === 'preview' ? withRecord(held, record) : held;
+  if (held) {
+    if (held.source !== 'preview') return held;
+    const withRec = withRecord(held, record);
+    return !withRec.cover && entry.cover ? { ...withRec, cover: entry.cover } : withRec;
+  }
   return {
     id: entry.id, item_id: entry.item_id, title: entry.title, artist: entry.artist, album: entry.album, duration: entry.duration, ...record,
+    ...(entry.cover ? { cover: entry.cover } : {}),
     source: entry.source === 'preview' || entry.source === 'podcast' || entry.source === 'pending' ? 'preview' : undefined,
     ...(entry.pendingResolve ? { pendingResolve: entry.pendingResolve } : {}),
     ...(entry.mediaKind === 'podcast_episode' ? { media_kind: 'podcast_episode' as const, podcast_feed_id: entry.feedId,

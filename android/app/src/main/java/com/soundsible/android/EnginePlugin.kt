@@ -18,7 +18,7 @@ class EnginePlugin : Plugin() {
         private set
     private val namespace = java.util.UUID.randomUUID().toString()
     private val ownedRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    private val executor = Executors.newFixedThreadPool(4)
+    private val executor = java.util.concurrent.ThreadPoolExecutor(8, 24, 30L, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue())
     @Volatile private var closed = false
     private var socket: Socket? = null
 

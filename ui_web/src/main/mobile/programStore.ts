@@ -37,6 +37,13 @@ export function createNativeProgramStore(options: {
   let autoSession = 0;
   let activity = 0;
   let queueShape = '';
+  let lastQueueKey = '';
+  let lastLocalMap: Map<string, Track> | undefined;
+  let lastContextDescriptor: PlaybackContextDescriptor | undefined;
+  let lastItems: ProgramState['items'] = [];
+  let lastIndex = -1;
+  let lastDurationMs = 0;
+  let lastDjActive = false;
 
   createEffect(() => {
     const current = program();
@@ -48,10 +55,36 @@ export function createNativeProgramStore(options: {
       });
       setState('autoMode', { active: false, phase: 'idle', transition: { status: 'idle' } });
       queueShape = '';
+      lastQueueKey = '';
+      lastLocalMap = undefined;
+      lastContextDescriptor = undefined;
+      lastItems = [];
+      lastIndex = -1;
+      lastDurationMs = 0;
+      lastDjActive = false;
       return;
     }
     const value = phase(current);
     const heldContext = context();
+    const localMap = localTracks();
+    const djActive = Boolean(current.dj?.active);
+    const queueKey = `${current.generation}|${current.queueToken}|${current.programToken ?? ''}`;
+    const queueUnchanged =
+      queueKey === lastQueueKey &&
+      localMap === lastLocalMap &&
+      heldContext?.descriptor === lastContextDescriptor &&
+      djActive === lastDjActive &&
+      current.index === lastIndex &&
+      current.durationMs === lastDurationMs &&
+      current.items.length === lastItems.length &&
+      current.items.every((item, idx) => {
+        const prev = lastItems[idx];
+        return item.key === prev.key && item.id === prev.id && item.source === prev.source &&
+          item.title === prev.title && item.artist === prev.artist && item.album === prev.album &&
+          item.cover === prev.cover && item.lane === prev.lane && item.routeOwnerKey === prev.routeOwnerKey &&
+          item.generatedSource === prev.generatedSource && item.duration === prev.duration &&
+          item.pendingResolve?.catalogItemId === prev.pendingResolve?.catalogItemId;
+      });
     batch(() => {
       setState('playback', {
         phase: value, isPlaying: current.playing, loadError: value === 'failed',
@@ -67,38 +100,47 @@ export function createNativeProgramStore(options: {
         volumeLeveling: current.leveling?.enabled ?? state.playback.volumeLeveling,
         djMixing: current.mixing?.enabled ?? state.playback.djMixing,
       });
-      const laneOf = (item: ProgramState['items'][number]) => item.lane ?? (item.generated ? 'generated' : 'context');
-      // A programme started elsewhere (the notification, Android Auto, another
-      // device, a previous run) still continues a context, as on the web.
-      const descriptor = (heldContext?.token === current.programToken ? heldContext?.descriptor : undefined)
-        ?? defaultContext(current.items.filter(item => laneOf(item) === 'context'));
-      const queue: PlaybackQueueEntry[] = current.items.map((item, index) => {
-        const held = item.source === 'local' ? localTracks().get(item.id) : undefined;
-        const lane = laneOf(item);
-        return {
-          ...queueTrack(item, held),
-          // A stream learns its length only once Media3 opens it; lyrics and the
-          // seek bar need it as the web's catalogue rows carry it.
-          ...(index === current.index && !(held?.duration ?? item.duration) && current.durationMs > 0 ? { duration: current.durationMs / 1000 } : {}),
-          // The native queue does not keep how a stream was matched, so its timed
-          // lyrics are not trusted to line up: the engine answers with the words.
-          ...(item.source === 'preview' && !held ? { playback_source_kind: 'unverified' as const } : {}),
-          queueId: item.key, queueLane: lane,
-          queueSource: lane === 'generated' ? item.generatedSource ?? 'auto_mode' : lane === 'manual' ? 'add_to_queue' : descriptor.kind,
-          queueContext: lane === 'context' ? descriptor : undefined,
-          queueContextIndex: lane === 'context' ? index : undefined,
-          autoRoute: current.dj?.active ? {
-            kind: item.routeOwnerKey ? 'bridge' : lane === 'manual' ? 'user' : 'generated',
-            ownerQueueId: item.routeOwnerKey ?? undefined,
-          } : undefined,
-        };
-      });
-      setState('playback', 'queue', reconcile(queue, { key: 'queueId' }));
-      // reconcile edits the array in place; the player's queue views compare
-      // its reference, as the web always stores a new array when entries change.
-      const shape = queue.map(entry => `${entry.queueId}:${entry.queueLane}`).join('|');
-      if (shape !== queueShape) { queueShape = shape; setState('playback', 'queue', [...state.playback.queue]); }
-      setState('playback', 'currentTrack', state.playback.queue[current.index] ?? null);
+      if (!queueUnchanged) {
+        lastQueueKey = queueKey;
+        lastLocalMap = localMap;
+        lastContextDescriptor = heldContext?.descriptor;
+        lastItems = current.items;
+        lastIndex = current.index;
+        lastDurationMs = current.durationMs;
+        lastDjActive = djActive;
+        const laneOf = (item: ProgramState['items'][number]) => item.lane ?? (item.generated ? 'generated' : 'context');
+        // A programme started elsewhere (the notification, Android Auto, another
+        // device, a previous run) still continues a context, as on the web.
+        const descriptor = (heldContext?.token === current.programToken ? heldContext?.descriptor : undefined)
+          ?? defaultContext(current.items.filter(item => laneOf(item) === 'context'));
+        const queue: PlaybackQueueEntry[] = current.items.map((item, index) => {
+          const held = item.source === 'local' ? localMap.get(item.id) : undefined;
+          const lane = laneOf(item);
+          return {
+            ...queueTrack(item, held),
+            // A stream learns its length only once Media3 opens it; lyrics and the
+            // seek bar need it as the web's catalogue rows carry it.
+            ...(index === current.index && !(held?.duration ?? item.duration) && current.durationMs > 0 ? { duration: current.durationMs / 1000 } : {}),
+            // The native queue does not keep how a stream was matched, so its timed
+            // lyrics are not trusted to line up: the engine answers with the words.
+            ...(item.source === 'preview' && !held ? { playback_source_kind: 'unverified' as const } : {}),
+            queueId: item.key, queueLane: lane,
+            queueSource: lane === 'generated' ? item.generatedSource ?? 'auto_mode' : lane === 'manual' ? 'add_to_queue' : descriptor.kind,
+            queueContext: lane === 'context' ? descriptor : undefined,
+            queueContextIndex: lane === 'context' ? index : undefined,
+            autoRoute: djActive ? {
+              kind: item.routeOwnerKey ? 'bridge' : lane === 'manual' ? 'user' : 'generated',
+              ownerQueueId: item.routeOwnerKey ?? undefined,
+            } : undefined,
+          };
+        });
+        setState('playback', 'queue', reconcile(queue, { key: 'queueId' }));
+        // reconcile edits the array in place; the player's queue views compare
+        // its reference, as the web always stores a new array when entries change.
+        const shape = queue.map(entry => `${entry.queueId}:${entry.queueLane}`).join('|');
+        if (shape !== queueShape) { queueShape = shape; setState('playback', 'queue', [...state.playback.queue]); }
+        setState('playback', 'currentTrack', state.playback.queue[current.index] ?? null);
+      }
       const dj = current.dj;
       setState('autoMode', {
         active: dj?.active ?? false,

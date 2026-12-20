@@ -87,4 +87,20 @@ describe('a native programme the shared player did not start', () => {
     expect(state.playback.queue).toBe(after);
     dispose();
   });
+
+  it('keeps preview cover URLs on currentTrack and queue entries', () => {
+    const dispose = createRoot(dispose => {
+      const preview = {
+        key: 'p1', source: 'preview' as const, id: 'B1111111111',
+        title: 'Preview', artist: 'Artist',
+        cover: 'https://i.ytimg.com/vi/B1111111111/hqdefault.jpg',
+      };
+      const [current] = createSignal<ProgramState | null>({ ...program([]), items: [preview] } as unknown as ProgramState);
+      createNativeProgramStore({ program: current, execute: vi.fn(), available: (tracks, index) => ({ tracks, index }) });
+      return dispose;
+    });
+    expect(state.playback.currentTrack?.cover).toBe('https://i.ytimg.com/vi/B1111111111/hqdefault.jpg');
+    expect(state.playback.queue[0]?.cover).toBe('https://i.ytimg.com/vi/B1111111111/hqdefault.jpg');
+    dispose();
+  });
 });
