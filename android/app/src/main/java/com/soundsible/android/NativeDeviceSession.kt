@@ -63,12 +63,35 @@ internal class NativeDeviceSession(
     private val tick = object : Runnable {
         override fun run() {
             if (closed) return
-            if (!owns()) { reset(); connect() }
-            else if (socket?.connected() == true) report()
+            if (!owns()) {
+                if (hasResettableState()) reset()
+                else if (retryAfter > 0L && SystemClock.elapsedRealtime() >= retryAfter) {
+                    retryAfter = 0L
+                    publish(state())
+                }
+                connect()
+            } else if (socket?.connected() == true) {
+                report()
+            }
             main.postDelayed(this, 2000)
         }
     }
-    init { connection.resetListeners.add(resetListener); main.post(tick); NativeDeviceEvents.session = this }
+
+    private fun hasResettableState(): Boolean =
+        epoch != -1L || identity != null || profile != null || deviceId != null ||
+            socket != null || client != null || connecting || publishing ||
+            handoffRequest != null || handoffFuture != null ||
+            authRequest != null || stateRequest != null ||
+            activePublishWaiters.isNotEmpty() || nextPublishWaiters.isNotEmpty() ||
+            lastBody != null || hadTrack || lastPositionPing != 0L ||
+            stateRetryAfter != 0L || dirty || lastRev != null
+
+    init {
+        connection.resetListeners.add(resetListener)
+        NativeDeviceEvents.session = this
+        publish(state())
+        main.post(tick)
+    }
 
     /** Debug delivery phases only: never log account, device, media or exception messages. */
     private fun diagnostic(phase: String, event: String = "", failure: Throwable? = null) {

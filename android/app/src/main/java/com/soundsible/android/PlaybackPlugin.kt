@@ -56,7 +56,7 @@ class PlaybackPlugin : Plugin() {
         override fun run() {
             if (!alive || !visible) return
             if (shouldTick(controller)) {
-                publish()
+                publish(includeSessionState = false)
                 main.postDelayed(this, 500)
             }
         }
@@ -200,10 +200,10 @@ class PlaybackPlugin : Plugin() {
     // Capacitor adds and removes listeners on its own thread and copies the
     // unsynchronised list when notifying, so notifying from here could copy a
     // half-updated list holding null and crash the app; notify on its thread.
-    private fun publish() {
+    private fun publish(includeSessionState: Boolean = true) {
         if (!alive || !visible) return
         val playback = snapshot()
-        if (!connection.station) {
+        if (!connection.station || !includeSessionState) {
             bridge.execute { notifyListeners("playbackState", playback) }
             return
         }

@@ -79,17 +79,22 @@ alias `soundsible-private.invalid`; the transport internally rewrites HTTP
 to that alias, keeps the original `Host` and resolves exclusively the private IPs
 of the selected instance. The resolution is captured per client;
 it cannot jump to another server when the selection changes. It includes RFC1918,
-loopback, IPv6 ULA and Tailscale 100.64/10. Redirects are not accepted; for HTTPS there is no
-alias or certificate exception. The WebView loads local assets, never a
-remote page with the bridge; external images are read without cookies or account
-headers (HTTPS, maximum 8 MiB and timeout). External HTTP does not receive the LAN exception.
+loopback, IPv6 ULA and Tailscale 100.64/10. Redirects are not accepted on API or auth calls (`EngineConnection` uses
+`followRedirects(false)`); for HTTPS there is no alias or certificate exception.
+The WebView loads local assets, never a remote page with the bridge; external
+images are read without cookies or account headers (maximum 8 MiB and timeout,
+following up to three redirects with credentials stripped, private-address
+verification on non-HTTPS hops, and `Access-Control-Allow-Origin: *` for palette
+sampling). External HTTP does not receive the LAN exception.
 
 Authenticated covers are resolved as
 `https://localhost/__engine/<generation>/api/static/cover/<id>`. MainActivity
-intercepts only that resource, verifies the generation, uses the same native cookie and
-responds `no-store`. There is no image cache shared between accounts. The socket
-uses the same client/cookie and only forwards event names with generation, without
-personal payloads. Logout/switch destroy the socket, cancel calls, unmount
+intercepts only that resource, verifies the generation, uses the same native cookie,
+follows up to two same-origin `StationArtwork.isAllowed` redirects (e.g. stale
+`rev=` queries), serves repeated requests from an 8 MiB generation-scoped
+in-memory `LruCache` cleared on session reset, and responds `no-store`. There is
+no disk or cross-account image cache. The socket uses the same client/cookie and
+only forwards event names with generation, without personal payloads. Logout/switch destroy the socket, cancel calls, unmount
 the library and clear metadata; any late callback checks its epoch.
 The identity is revalidated before each refresh and when returning to the foreground.
 
