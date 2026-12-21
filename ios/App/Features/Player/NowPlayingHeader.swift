@@ -46,8 +46,7 @@ struct NowPlayingHeader: View {
         }
         .foregroundStyle(design.palette.inkPrimary.swiftUIColor)
         .padding(.horizontal, design.density.spaceLg)
-        .padding(.top, design.density.spaceMd)
-        .padding(.bottom, design.density.space2xs)
+        .padding(.top, design.density.spaceXs)
     }
 }
 

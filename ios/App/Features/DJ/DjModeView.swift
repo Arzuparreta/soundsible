@@ -59,6 +59,7 @@ private struct DjModeContent: View {
             .padding(.vertical, design.density.spaceMd)
             .frame(maxWidth: .infinity)
         }
+        .modifier(ReportsNowPlayingScrollTop())
         .djSourcePicker(model: model)
     }
 }

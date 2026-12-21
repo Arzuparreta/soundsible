@@ -20,6 +20,9 @@ final class NowPlayingModel {
 
     var panel: Panel
     var activeSheet: ActiveSheet?
+    /// Whether the stage's scrolling content sits at its top, where a downward
+    /// drag closes the player instead of scrolling (`ReportsNowPlayingScrollTop`).
+    var contentAtTop = true
 
     init(panel: Panel = .stage) {
         self.panel = panel
