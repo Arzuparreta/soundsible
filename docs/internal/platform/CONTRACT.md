@@ -75,7 +75,9 @@ An iOS claim with `app_access: true` adds `library:write` when it claims an
 account's visible, auto-confirming code. For administrators it also adds
 `download:configure`, which authorizes the station's downloader preferences.
 The paired credential stays account-bound and revocable. Demotion removes its
-effective downloader permission. Existing credentials retain their scopes.
+effective downloader permission. iOS paired credentials minted before app
+access, of accounts that are not disabled, get the same scopes once at schema
+setup (`_grant_ios_pairing_app_access` in `shared/db/schema.py`).
 
 ## Capabilities
 
