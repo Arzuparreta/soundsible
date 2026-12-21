@@ -4,6 +4,7 @@ One part of `shared.database.DatabaseManager`; every method runs on the manager
 and reaches SQLite through `self._get_connection()`.
 """
 
+import json
 import sqlite3
 import logging
 import threading
@@ -902,6 +903,39 @@ class SchemaMixin:
         conn.execute("INSERT INTO cache_migrations (name) VALUES (?)", (name,))
 
     @staticmethod
+    def _grant_ios_pairing_app_access(conn):
+        """Give iOS pairings older than app access the scopes a new one gets.
+
+        Before 0.51.0 an iOS app paired from a visible code got `library:read`
+        and `playback:control` only, and the app hides favourites, playlists
+        and selection without `library:write`. The same claim now adds
+        `library:write`, and `download:configure` for an administrator
+        (`shared/api/routes/pairing.py`). The credential is account-bound and
+        revocable either way, so the older ones of active accounts get the same
+        scopes once instead of asking every phone to pair again.
+        """
+        from shared.identity.hardening import SCOPE_DOWNLOADER_CONFIG, SCOPE_LIBRARY_WRITE
+
+        name = "ios_pairing_app_access"
+        conn.execute("CREATE TABLE IF NOT EXISTS cache_migrations (name TEXT PRIMARY KEY)")
+        if not conn.execute("INSERT OR IGNORE INTO cache_migrations (name) VALUES (?)", (name,)).rowcount:
+            return
+        rows = conn.execute("""
+            SELECT t.id, t.scopes, u.role FROM auth_tokens t JOIN users u ON u.id = t.user_id
+            WHERE t.kind = 'paired_device' AND t.device_type = 'ios'
+              AND t.revoked_at IS NULL AND u.disabled_at IS NULL
+        """).fetchall()
+        for token_id, raw, role in rows:
+            try:
+                scopes = set(json.loads(raw or "[]"))
+            except (TypeError, ValueError):
+                continue
+            granted = scopes | {SCOPE_LIBRARY_WRITE} | ({SCOPE_DOWNLOADER_CONFIG} if role == "admin" else set())
+            if granted != scopes:
+                conn.execute("UPDATE auth_tokens SET scopes = ? WHERE id = ?",
+                             (json.dumps(sorted(granted)), token_id))
+
+    @staticmethod
     def _retire_shared_youtube_edges(conn):
         name = "account_local_youtube_mix_edges"
         inserted = conn.execute("INSERT OR IGNORE INTO cache_migrations (name) VALUES (?)", (name,))
@@ -955,6 +989,7 @@ class SchemaMixin:
             self._create_auth_tables(conn)
             self._create_subsonic_credentials_table(conn)
             self._create_pairing_table(conn)
+            self._grant_ios_pairing_app_access(conn)
             self._create_tv_auth_table(conn)
             self._create_lyrics_table(conn)
             self._create_discovery_tables(conn)

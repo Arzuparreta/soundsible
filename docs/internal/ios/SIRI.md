@@ -86,7 +86,7 @@ shows two Siri tips and a link to the app's page in Shortcuts.
 | Playlist, artist, album, downloads shelf, latest podcast episode, app killed | pass |
 | Start a radio, app running | pass |
 | Start DJ mode, app killed | pass after the `DjWorkClient` fix below (the first plan took 8.8 s); failed with 409 `obsolete_work` before it |
-| Like this song | on a pairing without `library:write` (the phone's has `library:read` and `playback:control` only) Siri answers that the iPhone can play the library but not change it, as the player hides its heart: pass; with write access: pending |
+| Like this song | on a pairing without `library:write` (the phone's had `library:read` and `playback:control` only, until the station upgraded pairings older than app access) Siri answers that the iPhone can play the library but not change it, as the player hides its heart: pass; with write access: pending |
 | Search and play | pending: needs typed or spoken text, which cannot be driven from Linux |
 | Shortcuts with the phone locked | pending |
 | Each phrase by voice, Spanish Siri, in the car over CarPlay | pending (owner) |

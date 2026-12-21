@@ -66,7 +66,9 @@ app says so rather than spinning forever.
 
 Pair with a visible code to edit your station library from iOS. An administrator
 who pairs this way can also set station download quality and automatic updates.
-If an older pairing only has playback permissions, pair again from Settings.
+A pairing made before Soundsible 0.51.0 had playback permissions only; the
+station upgrades it to the same permissions on its next start, so there is no
+need to pair again.
 
 For a headless server, use **I already have a device token** and paste a
 paired-device token with the `library:read` scope.

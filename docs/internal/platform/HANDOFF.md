@@ -1396,6 +1396,7 @@ The order follows the dependencies, not the item numbers.
 | 2026-12-13 | Added I44. Completed native iOS feature parity (additive v1 auth & playback-settings routes, Scrobble/Migration/StationAdmin contracts, shared ReplayGain loudness/karaoke/track-share policies and custom theme test vectors, `SoundsibleDesign` primitive catalog and custom theme palette, hardened `SoundsibleCore` clients and DJ engine, 60fps karaoke lyrics, persistent Connect remote control & transfer, 4-mode onboarding, searchable Settings & admin surfaces, `soundsible://` deep links, Siri App Intents, and CoreSpotlight library indexing). |
 | 2026-12-19 | Added I45. The iOS rework adopts the shared design system, the web's navigation and player model, and a layered app target; see the [rework handoff](../ios/REWORK_HANDOFF.md). |
 | 2026-12-19 | Added I46 (Siri on iOS) and recorded that a CarPlay app is not planned. |
+| 2026-12-21 | iOS pairings older than app access (before 0.51.0) are upgraded once to the scopes a new visible-code pairing gets (`library:write`, plus `download:configure` for an administrator), so an iPhone paired by QR is fully functional without pairing again. The maintainer's iPhone, paired on 2026-12-13, had `library:read` and `playback:control` only and hid Like, Add to playlist and selection. |
 
 ## Sources
 
