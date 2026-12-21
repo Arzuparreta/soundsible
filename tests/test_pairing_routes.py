@@ -404,3 +404,58 @@ def test_closed_pairing_display_cannot_complete_with_app_permissions(tmp_path):
     assert response.status_code == 200 and "token" not in response.get_json()
     confirmed = owner.post(f"/api/pairing/sessions/{shown['session_id']}/confirm").get_json()
     assert set(confirmed["paired_device"]["scopes"]) == {"library:read", "playback:control"}
+
+
+def test_older_ios_pairings_get_the_app_permissions_once(tmp_path):
+    """An iOS pairing from before app access gets what a new one gets, once."""
+    import json
+
+    from shared.identity.users import create_user, set_disabled
+
+    reset_runtime()
+    _make_runtime(tmp_path)
+    db = instance_db()
+    admin = create_user("first_admin", role="admin", password="pairing-test")
+    member = create_user("ios_member", role="member", password="pairing-test")
+    disabled = create_user("ios_disabled", role="member", password="pairing-test")
+    old = ["library:read", "playback:control"]
+
+    def token(user, device_type="ios"):
+        return db.create_auth_token(str(uuid.uuid4()), _hash(str(uuid.uuid4())), kind="paired_device",
+                                    scopes=old, name="Phone", device_type=device_type, user_id=user["id"])["id"]
+
+    tokens = {"admin": token(admin), "member": token(member), "disabled": token(disabled),
+              "web": token(member, device_type="phone"), "revoked": token(member)}
+    db.revoke_auth_token(tokens["revoked"])
+    set_disabled(disabled["id"], True)
+
+    def scopes(token_id):
+        with db._get_connection() as conn:
+            return set(json.loads(conn.execute("SELECT scopes FROM auth_tokens WHERE id = ?",
+                                               (token_id,)).fetchone()[0]))
+
+    def marked():
+        with db._get_connection() as conn:
+            return conn.execute("SELECT 1 FROM cache_migrations WHERE name = 'ios_pairing_app_access'").fetchone()
+
+    with db._get_connection() as conn:
+        conn.execute("DELETE FROM cache_migrations WHERE name = 'ios_pairing_app_access'")
+        # A database error never stops the station starting; the upgrade waits.
+        conn.execute("ALTER TABLE users RENAME TO users_away")
+        DatabaseManager._grant_ios_pairing_app_access(conn)
+        conn.execute("ALTER TABLE users_away RENAME TO users")
+    assert not marked() and scopes(tokens["member"]) == set(old)
+
+    with db._get_connection() as conn:
+        DatabaseManager._grant_ios_pairing_app_access(conn)
+    assert marked()
+    assert scopes(tokens["admin"]) == {*old, "library:write", SCOPE_DOWNLOADER_CONFIG}
+    assert scopes(tokens["member"]) == {*old, "library:write"}
+    for unchanged in ("disabled", "web", "revoked"):
+        assert scopes(tokens[unchanged]) == set(old)
+
+    # Once: a credential narrowed afterwards stays narrowed.
+    with db._get_connection() as conn:
+        conn.execute("UPDATE auth_tokens SET scopes = ? WHERE id = ?", (json.dumps(old), tokens["member"]))
+        DatabaseManager._grant_ios_pairing_app_access(conn)
+    assert scopes(tokens["member"]) == set(old)
