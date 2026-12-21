@@ -434,9 +434,21 @@ def test_older_ios_pairings_get_the_app_permissions_once(tmp_path):
             return set(json.loads(conn.execute("SELECT scopes FROM auth_tokens WHERE id = ?",
                                                (token_id,)).fetchone()[0]))
 
+    def marked():
+        with db._get_connection() as conn:
+            return conn.execute("SELECT 1 FROM cache_migrations WHERE name = 'ios_pairing_app_access'").fetchone()
+
     with db._get_connection() as conn:
         conn.execute("DELETE FROM cache_migrations WHERE name = 'ios_pairing_app_access'")
+        # A database error never stops the station starting; the upgrade waits.
+        conn.execute("ALTER TABLE users RENAME TO users_away")
         DatabaseManager._grant_ios_pairing_app_access(conn)
+        conn.execute("ALTER TABLE users_away RENAME TO users")
+    assert not marked() and scopes(tokens["member"]) == set(old)
+
+    with db._get_connection() as conn:
+        DatabaseManager._grant_ios_pairing_app_access(conn)
+    assert marked()
     assert scopes(tokens["admin"]) == {*old, "library:write", SCOPE_DOWNLOADER_CONFIG}
     assert scopes(tokens["member"]) == {*old, "library:write"}
     for unchanged in ("disabled", "web", "revoked"):

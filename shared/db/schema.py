@@ -918,22 +918,32 @@ class SchemaMixin:
 
         name = "ios_pairing_app_access"
         conn.execute("CREATE TABLE IF NOT EXISTS cache_migrations (name TEXT PRIMARY KEY)")
-        if not conn.execute("INSERT OR IGNORE INTO cache_migrations (name) VALUES (?)", (name,)).rowcount:
+        if conn.execute("SELECT 1 FROM cache_migrations WHERE name = ?", (name,)).fetchone():
             return
-        rows = conn.execute("""
-            SELECT t.id, t.scopes, u.role FROM auth_tokens t JOIN users u ON u.id = t.user_id
-            WHERE t.kind = 'paired_device' AND t.device_type = 'ios'
-              AND t.revoked_at IS NULL AND u.disabled_at IS NULL
-        """).fetchall()
-        for token_id, raw, role in rows:
-            try:
-                scopes = set(json.loads(raw or "[]"))
-            except (TypeError, ValueError):
-                continue
-            granted = scopes | {SCOPE_LIBRARY_WRITE} | ({SCOPE_DOWNLOADER_CONFIG} if role == "admin" else set())
-            if granted != scopes:
-                conn.execute("UPDATE auth_tokens SET scopes = ? WHERE id = ?",
-                             (json.dumps(sorted(granted)), token_id))
+        # Never a reason for the station not to start: a failure is logged and
+        # the upgrade runs again on the next start.
+        conn.execute("SAVEPOINT ios_pairing_app_access")
+        try:
+            rows = conn.execute("""
+                SELECT t.id, t.scopes, u.role FROM auth_tokens t JOIN users u ON u.id = t.user_id
+                WHERE t.kind = 'paired_device' AND t.device_type = 'ios'
+                  AND t.revoked_at IS NULL AND u.disabled_at IS NULL
+            """).fetchall()
+            for token_id, raw, role in rows:
+                try:
+                    scopes = set(json.loads(raw or "[]"))
+                except (TypeError, ValueError):
+                    continue
+                granted = scopes | {SCOPE_LIBRARY_WRITE} | ({SCOPE_DOWNLOADER_CONFIG} if role == "admin" else set())
+                if granted != scopes:
+                    conn.execute("UPDATE auth_tokens SET scopes = ? WHERE id = ?",
+                                 (json.dumps(sorted(granted)), token_id))
+            conn.execute("INSERT INTO cache_migrations (name) VALUES (?)", (name,))
+            conn.execute("RELEASE SAVEPOINT ios_pairing_app_access")
+        except sqlite3.Error:
+            conn.execute("ROLLBACK TO SAVEPOINT ios_pairing_app_access")
+            conn.execute("RELEASE SAVEPOINT ios_pairing_app_access")
+            logger.exception("Could not upgrade older iOS pairings; retrying on the next start")
 
     @staticmethod
     def _retire_shared_youtube_edges(conn):
