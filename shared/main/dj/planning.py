@@ -81,13 +81,24 @@ def item_analysis(metadata, item: dict, *, schedule: bool = False) -> dict:
 
 
 def wire_item(item: dict) -> dict:
-    """A route item as clients receive it: its analysis without the grids.
+    """A route item as clients receive it: its analysis without the grids, and
+    the playable that plays it.
 
     Neither client reads beat grids, downbeats, phrases or sections, and sixteen
     of them would overrun Android's 256 KiB response budget.
+
+    The playable is what the plan command already attaches: the collection
+    item, or the catalog track a preview streams from. A client that plays only
+    what it can address, as the iOS app does, otherwise drops every song the
+    library does not hold and reads a full route as an exhausted one.
     """
+    from shared.main.commands import plan_playable
+
     analysis = item.get("analysis")
-    return {**item, "analysis": analysis_summary(analysis)} if isinstance(analysis, dict) else item
+    wired = {**item, "analysis": analysis_summary(analysis)} if isinstance(analysis, dict) else dict(item)
+    if not isinstance(wired.get("playable"), dict) and (playable := plan_playable(item)) is not None:
+        wired["playable"] = playable
+    return wired
 
 def transition_analysis(metadata, item: dict, *, schedule: bool) -> tuple[dict, bool]:
     """A song's measured features and True, or the fallback and False.
@@ -439,7 +450,7 @@ def build_music_set_route(data: dict, *, schedule: bool = True) -> tuple[dict, i
         "source_profile": "balanced",
         "seed_identity": str(seed.get("id") or seed.get("youtube_id") or ""),
         "seed_analysis": analysis_summary(previous),
-        **({"opening": {**opening, "analysis": analysis_summary(opening_analysis)}} if opening else {}),
+        **({"opening": wire_item({**opening, "analysis": opening_analysis})} if opening else {}),
         "items": [wire_item(item) for item in route],
         "degraded": degraded,
         "warming": warming,

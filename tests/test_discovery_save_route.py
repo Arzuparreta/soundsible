@@ -2875,3 +2875,29 @@ def test_metric_aac_cache_upgrade_cold_warm_and_all_http_entry_points(tmp_path, 
                 assert requested.get_json()['items'][0]['transition'] == expected
             for key in refs:
                 assert dj_engine.analyse_audio(paths[key], dj_engine.analysis_identity(refs[key]))['version'] == ANALYSER_VERSION
+
+
+def test_dj_wire_items_carry_the_playable_a_client_plays_them_with(tmp_path):
+    """A preview the library does not hold still reaches the client playable.
+
+    The iOS app plays only what it can address; without the playable it
+    dropped every preview and read a full route as an exhausted one.
+    """
+    _make_runtime(tmp_path)
+    preview = {
+        "id": "heldens001",
+        "youtube_id": "heldens001",
+        "title": "Gecko",
+        "artist": "Oliver Heldens",
+        "duration": 165,
+        "source": "preview",
+        "analysis": {"bpm": 124, "beat_grid": [0.5, 1.0]},
+    }
+    wired = _dj_planning.wire_item(preview)
+    assert wired["playable"]["ref"].startswith("catalog_track:")
+    assert "beat_grid" not in wired["analysis"]
+    assert "playable" not in preview
+
+    kept = {"kind": "media", "ref": "item:kept", "duration": 1}
+    assert _dj_planning.wire_item({**preview, "playable": kept})["playable"] == kept
+    assert "playable" not in _dj_planning.wire_item({"id": "x", "source": "preview"})
