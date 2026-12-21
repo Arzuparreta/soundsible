@@ -10,19 +10,18 @@ import SwiftUI
 @MainActor
 final class CurrentDisplayCache {
     private var item: PlayableItem?
-    private var hadCollection = false
+    private var collectionCursor: String?
     private var primed = false
     private var value = CurrentTrackDisplay(item: nil, collection: nil)
 
-    /// The display for `item`. It is recomputed when the item changes, or when
-    /// the collection arrives after the item was first resolved without it.
+    // Recompute when the track changes or the synced collection updates metadata/artwork.
     func display(for item: PlayableItem?, collection: () -> SyncCollection?) -> CurrentTrackDisplay {
         let current = collection()
-        let hasCollection = current != nil
-        if primed, self.item == item, hadCollection == hasCollection { return value }
+        let cursor = current?.cursor
+        if primed, self.item == item, collectionCursor == cursor { return value }
         value = CurrentTrackDisplay(item: item, collection: current)
         self.item = item
-        hadCollection = hasCollection
+        collectionCursor = cursor
         primed = true
         return value
     }

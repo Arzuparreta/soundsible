@@ -2,21 +2,54 @@ import SoundsibleDesign
 import SwiftUI
 
 /// Chooses and orders the tab bar's destinations: three to five, never
-/// removing the last way back to the rest (see `TabBarPolicy`). Reads and
-/// writes `PreferencesStore.primaryTabs`; destinations that are not in the bar
-/// stay reachable from Library and Settings.
+/// removing the last way back to the rest (see `TabBarPolicy`). Edits stay in
+/// local draft state and commit cleanly when saved or dismissed so the live
+/// `TabView` never rebuilds mid-edit.
 struct TabBarSettingsView: View {
     @Environment(PreferencesStore.self) private var preferences
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var draftTabs: [AppTabID]?
+
+    private var activeDraft: [AppTabID] {
+        draftTabs ?? preferences.primaryTabs
+    }
+
+    private var hasChanges: Bool {
+        activeDraft != preferences.primaryTabs
+    }
 
     var body: some View {
         TabBarSettingsContent(
             tabs: Binding(
-                get: { preferences.primaryTabs },
-                set: { preferences.primaryTabs = $0 }
+                get: { activeDraft },
+                set: { draftTabs = $0 }
             ),
             available: model.session.availableTabs
         )
+        .toolbar {
+            if hasChanges {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(StationMessages.shell("common.save")) {
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+        }
+        .onAppear {
+            if draftTabs == nil {
+                draftTabs = preferences.primaryTabs
+            }
+        }
+        .onDisappear {
+            let pending = activeDraft
+            guard pending != preferences.primaryTabs else { return }
+            // Apply after the navigation pop completes so the live TabView never mutates mid-transition.
+            Task { @MainActor in
+                preferences.primaryTabs = pending
+            }
+        }
     }
 }
 
@@ -40,7 +73,7 @@ struct TabBarSettingsContent: View {
             Section {
                 ForEach(bar) { tab in
                     row(tab)
-                        .deleteDisabled(!TabBarPolicy.canRemove(tab, from: tabs))
+                        .deleteDisabled(!TabBarPolicy.canRemove(tab, from: bar))
                 }
                 .onMove { source, destination in
                     var reordered = bar
@@ -48,7 +81,7 @@ struct TabBarSettingsContent: View {
                     tabs = reordered + tabs.filter { !available.contains($0) }
                 }
                 .onDelete { offsets in
-                    for tab in offsets.map({ bar[$0] }) where TabBarPolicy.canRemove(tab, from: tabs) {
+                    for tab in offsets.map({ bar[$0] }) where TabBarPolicy.canRemove(tab, from: bar) {
                         tabs.removeAll { $0 == tab }
                     }
                 }
@@ -58,7 +91,7 @@ struct TabBarSettingsContent: View {
                 Section {
                     ForEach(others) { tab in
                         Button {
-                            guard TabBarPolicy.canAdd(to: tabs) else { return }
+                            guard TabBarPolicy.canAdd(to: bar) else { return }
                             tabs.append(tab)
                         } label: {
                             HStack(spacing: theme.density.spaceMd) {
@@ -74,7 +107,7 @@ struct TabBarSettingsContent: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .disabled(!TabBarPolicy.canAdd(to: tabs))
+                        .disabled(!TabBarPolicy.canAdd(to: bar))
                         .listRowBackground(theme.palette.bgRaised.swiftUIColor)
                     }
                 }

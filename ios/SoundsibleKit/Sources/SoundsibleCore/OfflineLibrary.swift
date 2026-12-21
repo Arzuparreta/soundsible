@@ -67,9 +67,10 @@ public struct OfflineLibrary: Equatable, Sendable {
 
     /// Resolve the persisted item/source association without changing copied bytes.
     public func heldTrackID(for item: PlayableItem) -> String? {
-        if let source = item.trackID, tracks[source] != nil { return source }
+        if let source = item.trackID, !source.isEmpty, tracks[source] != nil { return source }
+        if item.kind == "track", !item.id.isEmpty, tracks[item.id] != nil { return item.id }
         if item.streamURL?.hasPrefix(MediaAccess.prefix + "file:") == true { return nil }
-        guard let itemID = item.itemID else { return nil }
+        guard let itemID = item.itemID, !itemID.isEmpty else { return nil }
         return tracks.values.filter { $0.itemID == itemID }
             .sorted { $0.downloadedAt < $1.downloadedAt }.first?.trackID
     }
@@ -86,7 +87,7 @@ public struct OfflineLibrary: Equatable, Sendable {
     ) -> [PlayableItem] {
         var missing: [PlayableItem] = []
         for item in items where item.isPlayable {
-            guard let trackID = item.trackID ?? (item.kind == "track" ? item.id : nil) else {
+            guard let trackID = item.trackID ?? (item.kind == "track" ? item.id : nil), !trackID.isEmpty else {
                 continue
             }
             let heldID = heldTrackID(for: item) ?? trackID

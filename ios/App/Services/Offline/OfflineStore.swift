@@ -282,14 +282,20 @@ final class OfflineStore {
         return stored > 0 ? stored : nil
     }
 
+    static func isAudioResponse(_ response: HTTPURLResponse) -> Bool {
+        let mime = normalizedMime(for: response)
+        if mime.hasPrefix("text/")
+            || mime == "application/json"
+            || mime == "application/problem+json"
+            || mime == "application/xml"
+            || mime == "application/xhtml+xml" {
+            return false
+        }
+        return true
+    }
+
     static func fileExtension(for response: HTTPURLResponse, fallback: String) -> String {
-        let mime = (response.value(forHTTPHeaderField: "Content-Type") ?? "")
-            .split(separator: ";")
-            .first
-            .map(String.init)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased() ?? ""
-        switch mime {
+        switch normalizedMime(for: response) {
         case "audio/mpeg", "audio/mp3": return "mp3"
         case "audio/mp4", "audio/x-m4a": return "m4a"
         case "audio/flac", "audio/x-flac": return "flac"
@@ -300,5 +306,14 @@ final class OfflineStore {
         case "audio/opus": return "opus"
         default: return fallback.isEmpty ? "mp3" : fallback
         }
+    }
+
+    private static func normalizedMime(for response: HTTPURLResponse) -> String {
+        (response.value(forHTTPHeaderField: "Content-Type") ?? "")
+            .split(separator: ";")
+            .first
+            .map(String.init)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? ""
     }
 }

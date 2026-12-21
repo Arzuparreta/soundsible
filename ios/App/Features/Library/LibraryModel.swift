@@ -12,6 +12,7 @@ final class LibraryModel {
     let section: CollectionSection?
     let title: String
     var filterText = ""
+    var selection = TrackSelection()
 
     let collectionStore: CollectionStore
     private let session: StationSessionStore
@@ -147,10 +148,28 @@ final class LibraryModel {
     }
 
     var resolvedTitle: String {
+        if selection.isActive && selection.count > 0 {
+            return StationMessages.native("selection.selectedCount", params: ["count": "\(selection.count)"])
+        }
         guard let section else { return StationMessages.shell("nav.library") }
         if let playlist { return playlist.name }
         return collection?.items(in: section).title ?? title
     }
+
+    var supportsMultiSelect: Bool {
+        guard isSongs
+            || activeID == CollectionSection.favourites.rawValue
+            || activeID == CollectionSection.offline.rawValue else { return false }
+        guard collectionStore.canManageCollection else { return false }
+        return collectionStore.canEditPlaylists || !(collection?.playlists.isEmpty ?? true)
+    }
+
+    func selectedSongRefs(in projection: LibraryProjection) -> [Ref] {
+        let pool = cachedPlayable.isEmpty ? projection.playbackList : cachedPlayable
+        return selection.selectedRefs(from: pool, resolve: itemRef(for:))
+    }
+
+    var pairingGeneration: UUID { session.pairingGeneration }
 
     var requiresStationUpdate: Bool { session.stationSession?.requiresUpdate == true }
     var collectionFailure: String? { collectionStore.collectionFailure }

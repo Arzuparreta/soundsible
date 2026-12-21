@@ -51,20 +51,26 @@ private struct NowPlayingSurface: View {
             }
             .frame(maxWidth: 560)
         }
-        .presentationDragIndicator(.visible)
+        // Keep the grabber hidden so no horizontal line overlaps the Normal / DJ switch.
+        .presentationDragIndicator(.hidden)
         .pageInteractions(interactions)
-        .sheet(isPresented: $model.showsConnect) {
-            ConnectSheet()
-        }
-        .sheet(isPresented: $model.showsDjWorkspace) {
-            NavigationStack {
-                DjWorkspaceView()
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(StationMessages.native("common.done")) { model.showsDjWorkspace = false }
+        .background {
+            Color.clear
+                .sheet(item: $model.activeSheet) { sheet in
+                    switch sheet {
+                    case .connect:
+                        ConnectSheet()
+                    case .djWorkspace:
+                        NavigationStack {
+                            DjWorkspaceView()
+                                .toolbar {
+                                    ToolbarItem(placement: .confirmationAction) {
+                                        Button(StationMessages.native("common.done")) { model.activeSheet = nil }
+                                    }
+                                }
                         }
                     }
-            }
+                }
         }
     }
 

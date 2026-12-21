@@ -11,9 +11,15 @@ final class NowPlayingModel {
         case queue
     }
 
+    enum ActiveSheet: Identifiable {
+        case connect
+        case djWorkspace
+
+        var id: Self { self }
+    }
+
     var panel: Panel
-    var showsConnect = false
-    var showsDjWorkspace = false
+    var activeSheet: ActiveSheet?
 
     init(panel: Panel = .stage) {
         self.panel = panel
@@ -24,18 +30,23 @@ final class NowPlayingModel {
         panel = panel == target ? .stage : target
     }
 
-    /// The Normal / DJ switch: DJ starts from the current track as before, and
-    /// falls back to the workspace's source picker when nothing can seed it.
+    /// Switches between Normal and DJ immediately on tap, falling back to the
+    /// source picker when nothing playable can seed a session.
     func setDj(_ enabled: Bool, player: PlaybackController, onError: @escaping (String) -> Void) {
         if enabled {
             guard !player.dj.isActive else { return }
             guard player.current != nil, !player.isPodcast else {
-                showsDjWorkspace = true
+                activeSheet = .djWorkspace
                 return
             }
             panel = .stage
+            guard let pending = player.dj.beginStartingFromCurrent() else {
+                activeSheet = .djWorkspace
+                return
+            }
             Task {
-                do { try await player.dj.startFromCurrent() }
+                do { try await player.dj.finishStartingFromCurrent(pending) }
+                catch is CancellationError { return }
                 catch { onError(error.localizedDescription) }
             }
         } else {

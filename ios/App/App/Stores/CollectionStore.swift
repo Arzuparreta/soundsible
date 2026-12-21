@@ -162,6 +162,55 @@ final class CollectionStore {
         return result
     }
 
+    // Adds multiple tracks to a playlist with deduplication and a single collection refresh at the end.
+    @discardableResult
+    func addTracks(_ refs: [Ref], to playlistRef: Ref) async throws -> Int {
+        guard case let .paired(connection) = session.phase else { throw SoundsibleError.notConfigured }
+        let generation = session.pairingGeneration
+        guard session.isCurrent(connection, generation: generation) else { throw CancellationError() }
+        guard session.canWriteLibrary else {
+            throw SoundsibleError.http(status: 403, message: "This account cannot change the collection.")
+        }
+
+        let existing = Set(collection?.playlist(ref: playlistRef)?.items ?? [])
+        var seen = existing
+        var toAdd: [Ref] = []
+        for ref in refs where seen.insert(ref).inserted {
+            toAdd.append(ref)
+        }
+        guard !toAdd.isEmpty else { return 0 }
+
+        var added = 0
+        do {
+            for ref in toAdd {
+                guard session.isCurrent(connection, generation: generation) else { throw CancellationError() }
+                let result = try await client.sendCommand(
+                    .addToPlaylist,
+                    CommandRequest(ref: ref, playlist: playlistRef),
+                    using: connection
+                )
+                guard session.isCurrent(connection, generation: generation) else { throw CancellationError() }
+                switch result.status {
+                case .done, .unchanged:
+                    added += 1
+                case .needsReview:
+                    throw SoundsibleError.http(status: 409, message: "The station needs you to choose a recording.")
+                default:
+                    throw SoundsibleError.transport("The station did not confirm the change.")
+                }
+            }
+        } catch {
+            if added > 0, session.isCurrent(connection, generation: generation) {
+                await refresh()
+            }
+            throw error
+        }
+        guard session.isCurrent(connection, generation: generation) else { throw CancellationError() }
+        await refresh()
+        guard session.isCurrent(connection, generation: generation) else { throw CancellationError() }
+        return added
+    }
+
     func writeTrackMetadata(
         ref: Ref, generation: UUID,
         operation: (ServerConnection) async throws -> Void

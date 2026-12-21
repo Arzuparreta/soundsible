@@ -7,8 +7,19 @@ import SwiftUI
 /// without dismissing the picker or losing command feedback.
 @Observable
 final class CollectionControls {
+    nonisolated struct PlaylistPickRequest: Sendable {
+        let id = UUID()
+        let songs: [Ref]
+        let onAdded: (@MainActor @Sendable () -> Void)?
+
+        init(songs: [Ref], onAdded: (@MainActor @Sendable () -> Void)? = nil) {
+            self.songs = songs
+            self.onAdded = onAdded
+        }
+    }
+
     nonisolated enum Sheet: Identifiable {
-        case pickPlaylist(song: Ref)
+        case pickPlaylist(PlaylistPickRequest)
         case createPlaylist
         case renamePlaylist(SyncPlaylist, expectedIDs: [String])
         case playlistArtwork(Ref)
@@ -16,7 +27,7 @@ final class CollectionControls {
 
         var id: String {
             switch self {
-            case let .pickPlaylist(song): "pick:\(song)"
+            case let .pickPlaylist(request): "pick:\(request.id)"
             case .createPlaylist: "create"
             case let .renamePlaylist(list, _): "rename:\(list.ref)"
             case let .playlistArtwork(ref): "artwork:\(ref)"
@@ -172,7 +183,7 @@ struct CollectionActionButtons: View {
         }
         if available.contains(.addToPlaylist) {
             Button {
-                controls.sheet = .pickPlaylist(song: ref)
+                controls.sheet = .pickPlaylist(.init(songs: [ref]))
             } label: {
                 Label(StationMessages.main("trackActions.addToPlaylist"), systemImage: "text.badge.plus")
             }
@@ -242,10 +253,12 @@ private struct PlaylistCommandSheet: View {
     @State private var failure: String?
     @FocusState private var nameFocused: Bool
 
-    private var song: Ref? {
-        if case let .pickPlaylist(song) = destination { return song }
+    private var pickRequest: CollectionControls.PlaylistPickRequest? {
+        if case let .pickPlaylist(request) = destination { return request }
         return nil
     }
+
+    private var songs: [Ref] { pickRequest?.songs ?? [] }
 
     private var renaming: SyncPlaylist? {
         if case let .renamePlaylist(list, _) = destination { return list }
@@ -253,11 +266,16 @@ private struct PlaylistCommandSheet: View {
     }
 
     private var showingName: Bool {
-        song == nil || creatingFromPicker
+        songs.isEmpty || creatingFromPicker
     }
 
     private var title: String {
-        if !showingName { return StationMessages.main("trackActions.addToPlaylist") }
+        if !showingName {
+            if songs.count > 1 {
+                return StationMessages.native("selection.addToPlaylistCount", params: ["count": "\(songs.count)"])
+            }
+            return StationMessages.main("trackActions.addToPlaylist")
+        }
         return StationMessages.main(renaming == nil ? "playlists.new" : "playlistActions.renameTitle")
     }
 
@@ -358,20 +376,30 @@ private struct PlaylistCommandSheet: View {
                 let result = try await controls.run(
                     .createPlaylist, CommandRequest(ref: "station:collection", name: submittedName), on: model.collectionStore
                 )
-                if let song {
+                if !songs.isEmpty {
                     guard let ref = result.item else { throw CollectionActionError.incomplete }
                     createdPlaylist = (ref, submittedName)
                     creatingFromPicker = false
-                    try await controls.run(.addToPlaylist, CommandRequest(ref: song, playlist: ref), on: model.collectionStore)
+                    try await commitSongs(to: ref)
+                    pickRequest?.onAdded?()
                 }
             }
         }
     }
 
     private func add(to playlist: Ref) {
-        guard let song else { return }
+        guard !songs.isEmpty else { return }
         run {
-            try await controls.run(.addToPlaylist, CommandRequest(ref: song, playlist: playlist), on: model.collectionStore)
+            try await commitSongs(to: playlist)
+            pickRequest?.onAdded?()
+        }
+    }
+
+    private func commitSongs(to playlist: Ref) async throws {
+        if songs.count == 1, let single = songs.first {
+            try await controls.run(.addToPlaylist, CommandRequest(ref: single, playlist: playlist), on: model.collectionStore)
+        } else {
+            _ = try await model.collectionStore.addTracks(songs, to: playlist)
         }
     }
 

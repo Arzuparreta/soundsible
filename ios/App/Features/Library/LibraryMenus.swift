@@ -8,8 +8,14 @@ struct LibrarySongMenu: View {
     let model: LibraryModel
     let item: PlayableItem
     @Bindable var interactions: PageInteractionController
+    var onSelect: (() -> Void)? = nil
 
     var body: some View {
+        if let onSelect, model.supportsMultiSelect, item.isPlayable {
+            Button(action: onSelect) {
+                Label(StationMessages.native("selection.select"), systemImage: "checkmark.circle")
+            }
+        }
         if item.isPlayable && !model.isRadio {
             PlaybackRequestActions(item: item, actions: [.playNext, .addToQueue])
             PlayOnDeviceAction(item: item, selection: $interactions.remotePlaybackSelection)

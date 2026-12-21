@@ -47,6 +47,7 @@ public struct SyncCollection: Sendable {
         })
     }
 
+    public var cursor: String { document.cursor }
     public var playlists: [SyncPlaylist] { document.playlists }
 
     /// The library's album groups, in the catalog's order.

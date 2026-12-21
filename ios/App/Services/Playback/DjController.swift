@@ -12,6 +12,7 @@ final class DjController: PlaybackCollaborator {
     var session = DjSessionState()
     var lastError: String?
     private(set) var mixingEnabled = true
+    private(set) var sessionEpoch = 0
     let route = DjRouteEditor()
     let seams = DjSeams()
 
@@ -21,6 +22,13 @@ final class DjController: PlaybackCollaborator {
     var nextRouteQueueID: String? {
         let nextIdx = session.currentIndex + 1
         return session.route.indices.contains(nextIdx) ? session.route[nextIdx].queueID : nil
+    }
+
+    struct PendingStartFromCurrent {
+        let epoch: Int
+        let occurrence: QueueOccurrence
+        let current: PlayableItem
+        let seedEntry: DjRouteEntry
     }
 
     // MARK: - Session Lifecycle
@@ -34,6 +42,8 @@ final class DjController: PlaybackCollaborator {
         seams.cancelTasks()
         player.radio.clear()
         player.autoplay.reset()
+        sessionEpoch += 1
+        let epoch = sessionEpoch
         client.djWork.beginSession()
 
         var nextState = DjSessionState()
@@ -62,10 +72,10 @@ final class DjController: PlaybackCollaborator {
                 using: station
             )
         } catch {
-            failStart(error)
+            failStart(error, epoch: epoch)
             throw error
         }
-        guard session.isActive, session.sources.contains(where: { $0.id == source.id }) else {
+        guard session.isActive, sessionEpoch == epoch, session.sources.contains(where: { $0.id == source.id }) else {
             return
         }
 
@@ -121,61 +131,79 @@ final class DjController: PlaybackCollaborator {
         player.startCurrent()
     }
 
-    func startFromCurrent() async throws {
+    // Flips DJ state synchronously so the player UI switches on tap without waiting for the network plan.
+    func beginStartingFromCurrent() -> PendingStartFromCurrent? {
         let player = self.player
         guard let current = player.current, let occurrence = player.queue.currentOccurrence,
-              let client = player.client, let station = player.connection else { return }
+              let client = player.client, player.connection != nil else { return nil }
         seams.cancelTasks()
         player.radio.clear()
         player.autoplay.reset()
+        sessionEpoch += 1
+        let epoch = sessionEpoch
         client.djWork.beginSession()
 
-        var nextState = DjSessionState()
-        nextState.isActive = true
-        nextState.phase = .starting
-        nextState.mixing = mixingEnabled
-        nextState.currentQueueID = occurrence.queueID
-        _ = nextState.addSource(label: current.title, tracks: [current])
-        session = nextState
-        lastError = nil
-        seams.forgetRefinedTransition()
-
-        let response: DjRouteResponse
-        do {
-            response = try await client.djWork.plan(
-                sources: wireSources,
-                seed: current.djSourceTrack,
-                heard: session.heard.map(\.djSourceTrack),
-                sourcePolicy: "explicit",
-                limit: 8,
-                using: station
-            )
-        } catch {
-            failStart(error)
-            throw error
-        }
-        let collection = player.collection
         let seedEntry = DjRouteEntry(
             queueID: occurrence.queueID,
             item: current,
             kind: .generated,
             sourceSetLabel: current.title
         )
+        var nextState = DjSessionState()
+        nextState.isActive = true
+        nextState.phase = .starting
+        nextState.mixing = mixingEnabled
+        nextState.currentQueueID = occurrence.queueID
+        nextState.route = [seedEntry]
+        _ = nextState.addSource(label: current.title, tracks: [current])
+        session = nextState
+        lastError = nil
+        seams.forgetRefinedTransition()
+        return PendingStartFromCurrent(epoch: epoch, occurrence: occurrence, current: current, seedEntry: seedEntry)
+    }
+
+    func finishStartingFromCurrent(_ pending: PendingStartFromCurrent) async throws {
+        let player = self.player
+        guard let client = player.client, let station = player.connection else { return }
+        let response: DjRouteResponse
+        do {
+            response = try await client.djWork.plan(
+                sources: wireSources,
+                seed: pending.current.djSourceTrack,
+                heard: session.heard.map(\.djSourceTrack),
+                sourcePolicy: "explicit",
+                limit: 8,
+                using: station
+            )
+        } catch {
+            failStart(error, epoch: pending.epoch)
+            throw error
+        }
+        guard session.isActive, sessionEpoch == pending.epoch,
+              player.queue.currentOccurrence?.id == pending.occurrence.id else {
+            return
+        }
+        let collection = player.collection
         let planned = response.items.compactMap { item -> DjRouteEntry? in
             guard let routeItem = item.playbackItem(collection: collection) else { return nil }
             return DjRouteEntry(
                 queueID: item.requestId ?? UUID().uuidString,
                 item: routeItem,
                 kind: item.routeKind ?? .generated,
-                proposal: DjTransitionProposal(fromKey: current.trackID ?? current.id, transition: item.transition),
+                proposal: DjTransitionProposal(fromKey: pending.current.trackID ?? pending.current.id, transition: item.transition),
                 toAnalysis: item.analysis,
                 sourceSetLabel: item.sourceSetLabel,
                 reason: item.reason
             )
         }
-        session.route = [seedEntry] + planned
+        session.route = [pending.seedEntry] + planned
         session.phase = response.degraded ? .degraded : (planned.isEmpty ? .exhausted : .ready)
-        route.apply(keepingCurrent: occurrence)
+        route.apply(keepingCurrent: pending.occurrence)
+    }
+
+    func startFromCurrent() async throws {
+        guard let pending = beginStartingFromCurrent() else { return }
+        try await finishStartingFromCurrent(pending)
     }
 
     func stop() {
@@ -186,6 +214,7 @@ final class DjController: PlaybackCollaborator {
 
     func stopSilentlyIfActive() {
         seams.cancelTasks()
+        sessionEpoch += 1
         guard session.isActive else { return }
         session = DjSessionState()
         seams.forgetRefinedTransition()
@@ -198,6 +227,7 @@ final class DjController: PlaybackCollaborator {
     /// Forgets the session without telling the station, for a detached player.
     func reset() {
         seams.cancelTasks()
+        sessionEpoch += 1
         session = DjSessionState()
         seams.forgetRefinedTransition()
     }
@@ -237,8 +267,8 @@ final class DjController: PlaybackCollaborator {
 
     /// A plan that failed leaves the booth with the reason and a retry path
     /// (`route.repair()` re-plans while the route is empty), never in `starting`.
-    private func failStart(_ error: Error) {
-        guard !(error is CancellationError), session.isActive else { return }
+    private func failStart(_ error: Error, epoch: Int) {
+        guard !(error is CancellationError), session.isActive, sessionEpoch == epoch else { return }
         Log.dj.error("DJ plan failed: \(error.localizedDescription, privacy: .public)")
         lastError = error.localizedDescription
         session.phase = .degraded

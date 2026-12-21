@@ -136,4 +136,33 @@ final class OfflineLibraryTests: XCTestCase {
 
         XCTAssertEqual(library.evictToFitBudget(now: now).map(\.trackID), ["b"])
     }
+
+    func testEmptyItemIDNeverMatchesUnrelatedTracks() {
+        var library = OfflineLibrary()
+        library.store(
+            trackID: "track-a",
+            itemID: "",
+            filename: "a.mp3",
+            byteSize: 100,
+            collectionID: "track:track-a"
+        )
+        let first = PlayableItem(id: "track-a", kind: "track", trackID: "track-a", itemID: "", title: "A", isPlayable: true)
+        let second = PlayableItem(id: "track-b", kind: "track", trackID: "track-b", itemID: "", title: "B", isPlayable: true)
+
+        XCTAssertEqual(library.heldTrackID(for: first), "track-a")
+        XCTAssertNil(library.heldTrackID(for: second))
+    }
+
+    func testSingleTrackPinOnlyRequestsThatTrack() {
+        var library = OfflineLibrary()
+        let first = PlayableItem(id: "item-a", kind: "track", trackID: "track-a", itemID: "item-a", title: "A", isPlayable: true)
+        let second = PlayableItem(id: "item-b", kind: "track", trackID: "track-b", itemID: "item-b", title: "B", isPlayable: true)
+
+        let missing = library.pin(collectionID: "track:track-a", items: [first])
+        XCTAssertEqual(missing, [first])
+
+        library.store(trackID: "track-a", itemID: "item-a", filename: "a.mp3", byteSize: 100, collectionID: "track:track-a")
+        XCTAssertEqual(library.heldTrackID(for: first), "track-a")
+        XCTAssertNil(library.heldTrackID(for: second))
+    }
 }

@@ -8,8 +8,16 @@ import SwiftUI
 struct DjModeView: View {
     let resolved: CurrentTrackDisplay
 
+    var body: some View {
+        ScreenHost(make: DjWorkspaceModel.init) { DjModeContent(resolved: resolved, model: $0) }
+    }
+}
+
+private struct DjModeContent: View {
+    let resolved: CurrentTrackDisplay
+    @Bindable var model: DjWorkspaceModel
+
     @Environment(PlaybackController.self) private var player
-    @State private var model = DjWorkspaceModel()
     private let design = DesignAppearance()
 
     var body: some View {

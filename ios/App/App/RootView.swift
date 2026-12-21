@@ -27,21 +27,25 @@ struct RootView: View {
             case let .paired(connection):
                 pairedShell(connection: connection)
                     .sheet(isPresented: $showNowPlaying) { NowPlayingView() }
-                    .sheet(isPresented: $showConnect) { ConnectSheet() }
-                    .sheet(item: $deepLinkSheetDestination) { destination in
-                        NavigationStack {
-                            RouteDestination(route: destination)
-                                .withAppNavigationDestinations()
-                                .toolbar {
-                                    ToolbarItem(placement: .cancellationAction) {
-                                        Button(StationMessages.shell("common.close")) {
-                                            deepLinkSheetDestination = nil
+                    .background {
+                        Color.clear.sheet(isPresented: $showConnect) { ConnectSheet() }
+                    }
+                    .background {
+                        Color.clear.sheet(item: $deepLinkSheetDestination) { destination in
+                            NavigationStack {
+                                RouteDestination(route: destination)
+                                    .withAppNavigationDestinations()
+                                    .toolbar {
+                                        ToolbarItem(placement: .cancellationAction) {
+                                            Button(StationMessages.shell("common.close")) {
+                                                deepLinkSheetDestination = nil
+                                            }
                                         }
                                     }
-                                }
+                            }
                         }
                     }
-                    .onChange(of: player.current == nil && player.remote.control.target == .local) { _, isIdle in
+                    .onChange(of: player.current == nil && !player.dj.isActive && player.remote.control.target == .local) { _, isIdle in
                         if isIdle { showNowPlaying = false }
                     }
                     .onChange(of: model.deepLinks.pendingDeepLink) { _, _ in
@@ -183,18 +187,21 @@ struct RootView: View {
                 }
             }
         }
-
-        if #available(iOS 26.1, *) {
-            content.tabViewBottomAccessory(isEnabled: player.hasActiveMiniPlayer) {
-                miniPlayer
-            }
-        } else {
-            content.tabViewBottomAccessory {
-                if player.hasActiveMiniPlayer {
+        Group {
+            if #available(iOS 26.1, *) {
+                content.tabViewBottomAccessory(isEnabled: player.hasActiveMiniPlayer) {
                     miniPlayer
+                }
+            } else {
+                content.tabViewBottomAccessory {
+                    if player.hasActiveMiniPlayer {
+                        miniPlayer
+                    }
                 }
             }
         }
+        // Rebuild TabView and its accessory together when committed tab layout changes.
+        .id(barTabs)
     }
 
     private var splitLayout: some View {
