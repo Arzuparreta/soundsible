@@ -34,11 +34,8 @@ private struct NowPlayingSurface: View {
     @State private var interactions = PageInteractionController()
     @State private var swipe = DismissSwipe()
     @State private var swipeStart: CGPoint?
-    @State private var swipeOffset: CGFloat = 0
-    @State private var dismissing = false
     @State private var headerFrame: CGRect = .zero
     @State private var dockFrame: CGRect = .zero
-    @GestureState private var isDragging = false
 
     init(resolved: CurrentTrackDisplay, model: NowPlayingModel) {
         self.resolved = resolved
@@ -61,15 +58,7 @@ private struct NowPlayingSurface: View {
             }
             .frame(maxWidth: 560)
         }
-        .offset(y: swipeOffset)
         .simultaneousGesture(dismissDrag)
-        .onChange(of: isDragging) { _, dragging in
-            // A drag the system cancelled never reaches `onEnded`.
-            guard !dragging, !dismissing, swipeOffset != 0 else { return }
-            swipe.cancel()
-            swipeStart = nil
-            withAnimation(.snappy) { swipeOffset = 0 }
-        }
         .environment(model)
         // The surface closes from a downward drag anywhere on it, as on the
         // web. The system grabber stays hidden: it sat on the Normal / DJ
@@ -100,25 +89,25 @@ private struct NowPlayingSurface: View {
     /// Drag down to close, with the web's thresholds (`DismissSwipe`). The
     /// header and dock always take it; the stage only while it is scrolled to
     /// its top; Lyrics and Queue scroll themselves.
+    ///
+    /// The system sheet already follows the finger, so this gesture moves
+    /// nothing: offsetting the content as well moved it twice as far as the
+    /// sheet and opened a blank gap above it. It only decides to close, at
+    /// the web's 72 pt or a short fast flick, where the system's own release
+    /// would snap the sheet back. A drag the system cancels never reaches
+    /// `onEnded`; the next one starts over in `begin`.
     private var dismissDrag: some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .global)
-            .updating($isDragging) { _, state, _ in state = true }
             .onChanged { value in
                 if swipeStart != value.startLocation {
                     swipeStart = value.startLocation
                     swipe.begin(enabled: swipeAllowed(from: value.startLocation))
                 }
-                let offset = swipe.move(dx: value.translation.width, dy: value.translation.height)
-                if swipe.isCaptured { swipeOffset = CGFloat(offset) }
+                swipe.move(dx: value.translation.width, dy: value.translation.height)
             }
             .onEnded { value in
                 swipeStart = nil
-                if swipe.end(velocity: value.velocity.height) {
-                    dismissing = true
-                    dismiss()
-                } else if swipeOffset != 0 {
-                    withAnimation(.snappy) { swipeOffset = 0 }
-                }
+                if swipe.end(velocity: value.velocity.height) { dismiss() }
             }
     }
 
