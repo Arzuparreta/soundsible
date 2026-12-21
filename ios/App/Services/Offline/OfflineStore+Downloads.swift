@@ -7,6 +7,13 @@ import SoundsibleCore
 extension OfflineStore {
     // MARK: - Downloading
 
+    enum TrackDownloadStatus: Equatable {
+        case notDownloaded
+        case downloading(Double?)
+        case failed(String)
+        case downloaded
+    }
+
     struct TransferRow: Identifiable {
         let id: String
         let download: OfflineTransfer
@@ -20,6 +27,89 @@ extension OfflineStore {
     func isDownloading(_ collectionID: String?) -> Bool {
         guard let collectionID else { return false }
         return transfers.values.contains { $0.failed != true && $0.collections.contains(collectionID) }
+    }
+
+    static func resolvedTrackID(for item: PlayableItem, stationFileID: String? = nil) -> String? {
+        if let trackID = item.trackID, !trackID.isEmpty { return trackID }
+        if let stationFileID, !stationFileID.isEmpty { return stationFileID }
+        if item.kind == "track", !item.id.isEmpty { return item.id }
+        return nil
+    }
+
+    static func trackPinID(for item: PlayableItem, stationFileID: String? = nil) -> String? {
+        guard let trackID = resolvedTrackID(for: item, stationFileID: stationFileID) else { return nil }
+        return "track:\(trackID)"
+    }
+
+    func trackStatus(for item: PlayableItem, stationFileID: String? = nil) -> TrackDownloadStatus {
+        let trackID = Self.resolvedTrackID(for: item, stationFileID: stationFileID)
+        if isAvailableOffline(item) || trackID.map({ isAvailableOffline($0) }) == true {
+            return .downloaded
+        }
+        let itemID = item.itemID.flatMap { $0.isEmpty ? nil : $0 }
+        var failedID: String?
+        for (id, transfer) in transfers {
+            let matchesTrack = trackID.map { transfer.trackID == $0 } ?? false
+            let matchesItem = itemID.map { transfer.itemID == $0 } ?? false
+            guard matchesTrack || matchesItem else { continue }
+            if transfer.failed == true {
+                failedID = failedID ?? id
+            } else {
+                return .downloading(progress[id])
+            }
+        }
+        if let failedID { return .failed(failedID) }
+        return .notDownloaded
+    }
+
+    func pinTrack(_ item: PlayableItem, stationFileID: String? = nil, connection: ServerConnection) {
+        guard let trackID = Self.resolvedTrackID(for: item, stationFileID: stationFileID),
+              let pinID = Self.trackPinID(for: item, stationFileID: stationFileID) else { return }
+        let target: PlayableItem
+        if item.trackID == trackID {
+            target = item
+        } else {
+            // Preserve the station file ID when a page card omits trackID.
+            target = PlayableItem(
+                id: item.id,
+                kind: item.kind,
+                trackID: trackID,
+                itemID: item.itemID,
+                title: item.title,
+                subtitle: item.subtitle,
+                artist: item.artist,
+                album: item.album,
+                albumArtist: item.albumArtist,
+                durationSec: item.durationSec,
+                artworkURL: item.artworkURL,
+                streamURL: item.streamURL,
+                collectionKeys: item.collectionKeys,
+                loudnessLufs: item.loudnessLufs,
+                loudnessPeakDbtp: item.loudnessPeakDbtp,
+                podcastProgressKeys: item.podcastProgressKeys,
+                listeningEvidence: item.listeningEvidence,
+                trackShareCapsule: item.trackShareCapsule,
+                isBrowsable: item.isBrowsable,
+                isPlayable: item.isPlayable
+            )
+        }
+        pin(collectionID: pinID, items: [target], connection: connection)
+    }
+
+    func unpinTrack(_ item: PlayableItem, stationFileID: String? = nil) {
+        guard let pinID = Self.trackPinID(for: item, stationFileID: stationFileID) else { return }
+        unpin(collectionID: pinID)
+    }
+
+    func canUnpinSingleTrack(_ item: PlayableItem, stationFileID: String? = nil) -> Bool {
+        guard let pinID = Self.trackPinID(for: item, stationFileID: stationFileID) else { return false }
+        let trackID = Self.resolvedTrackID(for: item, stationFileID: stationFileID)
+        if let heldID = heldTrackID(for: item) ?? trackID, let track = library.tracks[heldID] {
+            return track.pinnedBy.contains(pinID) && track.pinnedBy.count == 1
+        }
+        return transfers.values.contains { transfer in
+            transfer.trackID == trackID && transfer.collections == [pinID]
+        }
     }
 
     func restoreDownloads() {
@@ -239,6 +329,7 @@ extension OfflineStore {
         }
         guard let response = task.response as? HTTPURLResponse,
               (200..<300).contains(response.statusCode),
+              Self.isAudioResponse(response),
               let directory else {
             let status = (task.response as? HTTPURLResponse)?.statusCode ?? -1
             try? FileManager.default.removeItem(at: temporary)

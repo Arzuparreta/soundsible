@@ -72,6 +72,7 @@ struct SkeletonPhase<Content: View>: View {
 }
 
 /// Line-height-matched bone for a text role: same box the loaded text takes.
+@MainActor
 private func textBone(_ role: TextRole, width: CGFloat? = nil, phase: Double, density: DesignTokens.Density) -> some View {
     SkeletonBone(
         width: width,

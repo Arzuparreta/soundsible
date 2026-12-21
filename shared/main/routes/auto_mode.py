@@ -20,10 +20,29 @@ from shared.deezer_catalog import annotate_recording_variants, top_tracks_for_na
 
 from shared.main.listening import music_candidates, music_plan
 from shared.main.dj import planning as dj_planning
+from shared.main.commands import plan_playable
 from .discovery_bp import discovery_bp
 from shared.work_scope import scoped as _dj_scoped
 from shared import work
 logger = logging.getLogger(__name__)
+
+
+def _with_playables(payload: dict) -> dict:
+    """Give every DJ route item, and the opening, the playable that plays it.
+
+    The same playable the plan command attaches: the collection item, or the
+    catalog track a preview streams from. A client that plays only what it can
+    address, as the iOS app does, otherwise drops every song the library does
+    not hold and reads a full route as an exhausted one.
+    """
+    rows = [*(payload.get("items") or []), payload.get("opening")]
+    for placement in payload.get("placements") or []:
+        rows += placement.get("items") or []
+    for row in rows:
+        if isinstance(row, dict) and not isinstance(row.get("playable"), dict) \
+                and (playable := plan_playable(row)) is not None:
+            row["playable"] = playable
+    return payload
 
 
 def _owns_analysis_work() -> bool:
@@ -108,12 +127,12 @@ def discovery_music_dj_plan():
     data = request.get_json(silent=True) or {}
     if isinstance(data.get("sources"), list):
         payload, status = dj_planning.build_music_set_route(data, schedule=_owns_analysis_work())
-        return jsonify(payload), status
+        return jsonify(_with_playables(payload)), status
     payload, status = dj_planning.build_legacy_route(
         data, build_plan=_build_music_plan, artist_candidates=_planner_artist_candidates,
         schedule=_owns_analysis_work(),
     )
-    return jsonify(payload), status
+    return jsonify(_with_playables(payload)), status
 
 
 @discovery_bp.route("/api/discovery/music/dj-place", methods=["POST"])
@@ -125,7 +144,7 @@ def discovery_music_dj_place():
     requests = data.get("requests")
     if requests is None:
         body, status = dj_planning.place_one(data, schedule=_owns_analysis_work())
-        return jsonify(body), status
+        return jsonify(_with_playables(body)), status
     if not isinstance(requests, list) or not requests:
         return jsonify({"error": "requests must be a non-empty list"}), 400
     ids = [str(row.get("requested_queue_id") or "") for row in requests if isinstance(row, dict)]
@@ -144,7 +163,7 @@ def discovery_music_dj_place():
                                 else f"{result['requested_queue_id']}:bridge:{index}")
         route[result["insert_at"]:result["insert_at"]] = result["items"]
         placements.append(result)
-    return jsonify({"placements": placements}), 200
+    return jsonify(_with_playables({"placements": placements})), 200
 
 
 @discovery_bp.route("/api/discovery/music/dj-repair", methods=["POST"])
@@ -166,7 +185,7 @@ def discovery_music_dj_repair():
     """
     data = request.get_json(silent=True) or {}
     body, status = dj_planning.build_repair(data, schedule=_owns_analysis_work())
-    return jsonify(body), status
+    return jsonify(_with_playables(body)), status
 
 
 @discovery_bp.route("/api/discovery/music/dj-transition", methods=["POST"])

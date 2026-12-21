@@ -41,6 +41,7 @@ struct LibraryCollectionView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 LibraryToolbarItems(
                     model: model,
+                    projection: projection,
                     controls: interactions.collectionControls,
                     onEditPlaylist: { editingPlaylist = PlaylistEditTarget(playlist: $0) },
                     onReorderPlaylists: { reorderingPlaylists = true },
@@ -49,11 +50,18 @@ struct LibraryCollectionView: View {
             }
         }
         .pageInteractions(interactions)
-        .sheet(item: $editingPlaylist) { target in
-            PlaylistTracksEditorSheet(playlist: target.playlist, controls: interactions.collectionControls)
+        .background {
+            Color.clear.sheet(item: $editingPlaylist) { target in
+                PlaylistTracksEditorSheet(playlist: target.playlist, controls: interactions.collectionControls)
+            }
         }
-        .sheet(isPresented: $reorderingPlaylists) {
-            PlaylistOrderEditorSheet(controls: interactions.collectionControls)
+        .background {
+            Color.clear.sheet(isPresented: $reorderingPlaylists) {
+                PlaylistOrderEditorSheet(controls: interactions.collectionControls)
+            }
+        }
+        .onChange(of: model.pairingGeneration) { _, _ in
+            model.selection.exit()
         }
         .refreshable { await model.refresh() }
         .searchable(
@@ -126,16 +134,18 @@ struct LibraryCollectionView: View {
         if model.requiresStationUpdate || model.collectionFailure != nil {
             failureView.libraryListRow()
         }
-        if let playlist = model.playlist {
-            EntityHero(
-                title: playlist.name,
-                artwork: { MediaArtwork(path: model.playlistArtwork, tier: .hero, seed: playlist.name) },
-                actions: { playbackButtons(projection) }
-            )
-            .libraryListRow()
-        } else if model.activeID != nil && projection.playbackList.contains(where: \.isPlayable) {
-            ActionBar { playbackButtons(projection) }
+        if !model.selection.isActive {
+            if let playlist = model.playlist {
+                EntityHero(
+                    title: playlist.name,
+                    artwork: { MediaArtwork(path: model.playlistArtwork, tier: .hero, seed: playlist.name) },
+                    actions: { playbackButtons(projection) }
+                )
                 .libraryListRow()
+            } else if model.activeID != nil && projection.playbackList.contains(where: \.isPlayable) {
+                ActionBar { playbackButtons(projection) }
+                    .libraryListRow()
+            }
         }
         if let label = activeFilterLabel {
             HStack {
@@ -196,16 +206,31 @@ struct LibraryCollectionView: View {
                 }
             }
         } else {
+            let isSelecting = model.selection.isActive
             SongRowView(
                 item: item,
                 isPlaying: model.isPlaying(item),
                 isDownloaded: model.isDownloaded(item),
+                isSelecting: isSelecting,
+                isSelected: isSelecting && model.selection.isSelected(item),
                 onTap: {
                     haptics.selection()
-                    play(list, startingAt: playbackIdx)
+                    if isSelecting {
+                        model.selection.toggle(item)
+                    } else {
+                        play(list, startingAt: playbackIdx)
+                    }
                 }
             ) {
-                LibrarySongMenu(model: model, item: item, interactions: interactions)
+                LibrarySongMenu(
+                    model: model,
+                    item: item,
+                    interactions: interactions,
+                    onSelect: model.supportsMultiSelect ? {
+                        haptics.selection()
+                        model.selection.enter(selecting: item)
+                    } : nil
+                )
             }
             .disabled(!model.canPlay(item))
         }

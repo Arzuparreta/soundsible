@@ -125,17 +125,8 @@ public enum ThemeChrome {
         bar.compactAppearance = navigation
         bar.tintColor = accent
 
-        let tabs = UITabBarAppearance()
-        tabs.configureWithDefaultBackground()
-        for layout in [tabs.stackedLayoutAppearance, tabs.inlineLayoutAppearance, tabs.compactInlineLayoutAppearance] {
-            layout.normal.titleTextAttributes = [.font: uiFont(.medium, .caption2, 10)]
-            layout.selected.titleTextAttributes = [.font: uiFont(.semibold, .caption2, 10), .foregroundColor: accent]
-            layout.selected.iconColor = accent
-        }
-        let tab = UITabBar.appearance()
-        tab.standardAppearance = tabs
-        tab.scrollEdgeAppearance = tabs
-        tab.tintColor = accent
+        // Only tint UITabBar; leave standardAppearance/scrollEdgeAppearance untouched so iOS 26 Liquid Glass never overlaps.
+        UITabBar.appearance().tintColor = accent
     }
 
     private static func uiFont(_ weight: TextWeight, _ style: UIFont.TextStyle, _ size: CGFloat) -> UIFont {

@@ -2875,3 +2875,33 @@ def test_metric_aac_cache_upgrade_cold_warm_and_all_http_entry_points(tmp_path, 
                 assert requested.get_json()['items'][0]['transition'] == expected
             for key in refs:
                 assert dj_engine.analyse_audio(paths[key], dj_engine.analysis_identity(refs[key]))['version'] == ANALYSER_VERSION
+
+
+def test_dj_route_items_carry_the_playable_a_client_plays_them_with(tmp_path):
+    """A preview the library does not hold still reaches the client playable.
+
+    The iOS app plays only what it can address; without the playable it
+    dropped every preview and read a full route as an exhausted one.
+    """
+    _make_runtime(tmp_path)
+    preview = {
+        "id": "heldens001",
+        "youtube_id": "heldens001",
+        "title": "Gecko",
+        "artist": "Oliver Heldens",
+        "duration": 165,
+        "source": "preview",
+    }
+    kept = {"kind": "media", "ref": "item:kept", "duration": 1}
+    body = _auto_mode._with_playables({
+        "items": [dict(preview), {**preview, "playable": kept}, {"id": "x", "source": "preview"}],
+        "opening": dict(preview),
+    })
+    assert body["items"][0]["playable"]["ref"].startswith("catalog_track:")
+    assert body["opening"]["playable"] == body["items"][0]["playable"]
+    assert body["items"][1]["playable"] == kept
+    assert "playable" not in body["items"][2]
+
+    placed = _auto_mode._with_playables({"placements": [{"items": [dict(preview)]}]})
+    assert placed["placements"][0]["items"][0]["playable"]["ref"].startswith("catalog_track:")
+    assert _auto_mode._with_playables({"error": "x"}) == {"error": "x"}

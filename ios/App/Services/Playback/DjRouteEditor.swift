@@ -30,6 +30,7 @@ final class DjRouteEditor: PlaybackCollaborator {
                 beforeQueueId: beforeQueueID
             )
         }
+        let epoch = dj.sessionEpoch
         let placements = try await client.djWork.placeGroup(
             seed: seedItem.djSourceTrack,
             route: dj.session.route.map(\.routeOccurrenceInput),
@@ -37,6 +38,7 @@ final class DjRouteEditor: PlaybackCollaborator {
             exclude: dj.session.heard.map(\.djSourceTrack).map(\.id),
             using: station
         )
+        guard dj.session.isActive, dj.sessionEpoch == epoch else { return }
 
         var route = dj.session.route
         let floor = dj.session.editableFromIndex - 1
@@ -100,7 +102,9 @@ final class DjRouteEditor: PlaybackCollaborator {
     }
 
     func repair() async {
-        if dj.session.isActive, dj.session.route.isEmpty {
+        // Nothing after the songs already locked in: there is no window to
+        // re-seam, and the station refuses an empty one. Plan the route again.
+        if dj.session.isActive, dj.session.route.count <= dj.session.editableFromIndex {
             dj.lastError = nil
             await replan()
             return
@@ -119,6 +123,7 @@ final class DjRouteEditor: PlaybackCollaborator {
         let exclude = Set(dj.session.heard.compactMap { $0.trackID ?? $0.id } + lockedPrefix.compactMap { $0.item.trackID ?? $0.item.id })
         let anchorItem = lockedPrefix.last?.item ?? seed
 
+        let epoch = dj.sessionEpoch
         do {
             let response = try await client.djWork.repair(
                 seed: anchorItem.djSourceTrack,
@@ -127,6 +132,7 @@ final class DjRouteEditor: PlaybackCollaborator {
                 limit: 8,
                 using: station
             )
+            guard dj.session.isActive, dj.sessionEpoch == epoch else { return }
             let collection = player.collection
             let repairedTail = response.items.compactMap { item -> DjRouteEntry? in
                 guard let routeItem = item.playbackItem(collection: collection) else { return nil }
@@ -145,8 +151,22 @@ final class DjRouteEditor: PlaybackCollaborator {
             dj.session.phase = response.degraded ? .degraded : (repairedTail.isEmpty ? .exhausted : .ready)
             apply(keepingCurrent: player.queue.currentOccurrence)
         } catch {
+            guard !(error is CancellationError), dj.session.isActive, dj.sessionEpoch == epoch else { return }
             Log.dj.error("DJ route repair failed: \(error.localizedDescription, privacy: .public)")
             dj.lastError = error.localizedDescription
+            dj.session.phase = .degraded
+        }
+    }
+
+    /// Plans again from the current track: the web's Retry on a route that
+    /// came back with nothing to play next.
+    func retryPlan() async {
+        guard dj.session.isActive, !dj.session.pendingDirection else { return }
+        dj.lastError = nil
+        dj.session.phase = .starting
+        await replan()
+        if dj.session.isActive, dj.session.phase == .starting {
+            // The plan failed: `replan` kept the reason in `lastError`.
             dj.session.phase = .degraded
         }
     }
@@ -158,6 +178,7 @@ final class DjRouteEditor: PlaybackCollaborator {
         dj.session.pendingDirection = true
         defer { dj.session.pendingDirection = false }
 
+        let epoch = dj.sessionEpoch
         let anchor = player.current
         do {
             let response = try await client.djWork.plan(
@@ -168,6 +189,7 @@ final class DjRouteEditor: PlaybackCollaborator {
                 limit: 8,
                 using: station
             )
+            guard dj.session.isActive, dj.sessionEpoch == epoch else { return }
             let collection = player.collection
             let editable = min(dj.session.editableFromIndex, dj.session.route.count)
             let locked = Array(dj.session.route.prefix(editable))
@@ -193,9 +215,12 @@ final class DjRouteEditor: PlaybackCollaborator {
             } else {
                 dj.session.route = locked + newEntries
             }
-            dj.session.phase = response.degraded ? .degraded : (dj.session.route.isEmpty ? .exhausted : .ready)
+            // Only what comes after the locked songs is a route to play next.
+            let upcoming = dj.session.route.count - locked.count
+            dj.session.phase = response.degraded ? .degraded : (upcoming <= 0 ? .exhausted : .ready)
             apply(keepingCurrent: player.queue.currentOccurrence)
         } catch {
+            guard !(error is CancellationError), dj.session.isActive, dj.sessionEpoch == epoch else { return }
             Log.dj.error("DJ direction replan failed: \(error.localizedDescription, privacy: .public)")
             dj.lastError = error.localizedDescription
         }

@@ -45,6 +45,7 @@ final class PageInteractionController {
         guard let app, let station = app.session.pairedConnection else { return }
         let session = app.session
         let generation = session.pairingGeneration
+        let collectionStore = app.collectionStore
         downloads.request(
             ref,
             title: title,
@@ -52,6 +53,7 @@ final class PageInteractionController {
             client: app.client,
             station: station,
             isCurrent: { session.pairingGeneration == generation && session.phase == .paired(station) },
+            onSettled: { await collectionStore.refresh() },
             onError: { [weak self] message in self?.actionFailure = message }
         )
     }
@@ -80,17 +82,23 @@ struct PageInteractionModifier: ViewModifier {
         content
             .onAppear { interactions.attach(model) }
             .collectionPresentation(interactions.collectionControls)
-            .playOnDevicePicker($interactions.remotePlaybackSelection)
-            .modifier(
-                CatalogDownloadPresentation(
-                    review: $interactions.downloads.review,
-                    select: { review, candidate in
-                        interactions.downloads.review = nil
-                        interactions.requestDownload(review.ref, title: review.title, selection: candidate.selection)
-                    },
-                    disappear: {}
-                )
-            )
+            .background {
+                Color.clear
+                    .playOnDevicePicker($interactions.remotePlaybackSelection)
+            }
+            .background {
+                Color.clear
+                    .modifier(
+                        CatalogDownloadPresentation(
+                            review: $interactions.downloads.review,
+                            select: { review, candidate in
+                                interactions.downloads.review = nil
+                                interactions.requestDownload(review.ref, title: review.title, selection: candidate.selection)
+                            },
+                            disappear: {}
+                        )
+                    )
+            }
             .errorAlert(message: $interactions.actionFailure)
     }
 }

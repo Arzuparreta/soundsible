@@ -2,9 +2,11 @@ import SoundsibleDesign
 import SwiftUI
 
 /// Chooses and orders the tab bar's destinations: three to five, never
-/// removing the last way back to the rest (see `TabBarPolicy`). Reads and
-/// writes `PreferencesStore.primaryTabs`; destinations that are not in the bar
-/// stay reachable from Library and Settings.
+/// removing the last way back to the rest (see `TabBarPolicy`). Every change
+/// applies at once, as on the web: there is nothing to save, only the reset
+/// to the default bar. Reads and writes `PreferencesStore.primaryTabs`;
+/// destinations that are not in the bar stay reachable from Library and
+/// Settings.
 struct TabBarSettingsView: View {
     @Environment(PreferencesStore.self) private var preferences
     @Environment(AppModel.self) private var model
@@ -39,18 +41,16 @@ struct TabBarSettingsContent: View {
         List {
             Section {
                 ForEach(bar) { tab in
-                    row(tab)
-                        .deleteDisabled(!TabBarPolicy.canRemove(tab, from: tabs))
+                    barRow(tab)
+                        // Ids per section: a destination moving between the
+                        // sections is a new row, not the old one carried over
+                        // without its remove button and drag handle.
+                        .id("bar-\(tab.rawValue)")
                 }
                 .onMove { source, destination in
                     var reordered = bar
                     reordered.move(fromOffsets: source, toOffset: destination)
                     tabs = reordered + tabs.filter { !available.contains($0) }
-                }
-                .onDelete { offsets in
-                    for tab in offsets.map({ bar[$0] }) where TabBarPolicy.canRemove(tab, from: tabs) {
-                        tabs.removeAll { $0 == tab }
-                    }
                 }
             }
 
@@ -58,7 +58,7 @@ struct TabBarSettingsContent: View {
                 Section {
                     ForEach(others) { tab in
                         Button {
-                            guard TabBarPolicy.canAdd(to: tabs) else { return }
+                            guard TabBarPolicy.canAdd(to: bar) else { return }
                             tabs.append(tab)
                         } label: {
                             HStack(spacing: theme.density.spaceMd) {
@@ -74,8 +74,9 @@ struct TabBarSettingsContent: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .disabled(!TabBarPolicy.canAdd(to: tabs))
+                        .disabled(!TabBarPolicy.canAdd(to: bar))
                         .listRowBackground(theme.palette.bgRaised.swiftUIColor)
+                        .id("other-\(tab.rawValue)")
                     }
                 }
             }
@@ -98,6 +99,32 @@ struct TabBarSettingsContent: View {
         .environment(\.editMode, .constant(.active))
         .navigationTitle(StationMessages.native("tabs.customize"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// A destination in the bar: one tap removes it, as the web's ×, instead
+    /// of the system's two-step delete; the drag handle reorders it.
+    private func barRow(_ tab: AppTabID) -> some View {
+        let removable = TabBarPolicy.canRemove(tab, from: bar)
+        return HStack(spacing: theme.density.spaceSm) {
+            Button {
+                guard TabBarPolicy.canRemove(tab, from: bar) else { return }
+                tabs.removeAll { $0 == tab }
+            } label: {
+                Image(systemName: "minus.circle.fill")
+                    .font(.system(size: 20))
+                    .foregroundStyle(removable
+                        ? theme.palette.danger.swiftUIColor
+                        : theme.palette.inkTertiary.swiftUIColor)
+                    .frame(width: 28, height: theme.density.controlH)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!removable)
+            .accessibilityLabel(StationMessages.main("nav.removeDestination", params: ["name": tab.title]))
+            row(tab)
+        }
+        .listRowBackground(theme.palette.bgRaised.swiftUIColor)
+        .deleteDisabled(true)
     }
 
     private func row(_ tab: AppTabID) -> some View {

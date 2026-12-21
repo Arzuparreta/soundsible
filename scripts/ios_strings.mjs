@@ -1069,6 +1069,36 @@ const nativeStrings = {
     fr: 'Avancer',
     zh: '快进',
   },
+  'native.selection.select': {
+    en: 'Select',
+    es: 'Seleccionar',
+    fr: 'Sélectionner',
+    zh: '选择',
+  },
+  'native.selection.selectAll': {
+    en: 'Select all',
+    es: 'Seleccionar todo',
+    fr: 'Tout sélectionner',
+    zh: '全选',
+  },
+  'native.selection.clear': {
+    en: 'Clear selection',
+    es: 'Borrar selección',
+    fr: 'Effacer la sélection',
+    zh: '清除选择',
+  },
+  'native.selection.selectedCount': {
+    en: '{count} selected',
+    es: '{count} seleccionadas',
+    fr: '{count} sélectionnées',
+    zh: '已选 {count} 首',
+  },
+  'native.selection.addToPlaylistCount': {
+    en: 'Add {count} songs to playlist',
+    es: 'Añadir {count} canciones a la lista',
+    fr: 'Ajouter {count} titres à la playlist',
+    zh: '将 {count} 首歌曲添加到播放列表',
+  },
 };
 const strings = {};
 const placeholder = /\{([a-zA-Z][a-zA-Z0-9_]*)\}/g;

@@ -8,6 +8,7 @@ import SwiftUI
 /// for the rest.
 struct LibraryToolbarItems: View {
     @Bindable var model: LibraryModel
+    let projection: LibraryProjection
     let controls: CollectionControls
     let onEditPlaylist: (SyncPlaylist) -> Void
     let onReorderPlaylists: () -> Void
@@ -16,7 +17,9 @@ struct LibraryToolbarItems: View {
     private let design = DesignAppearance()
 
     var body: some View {
-        if model.isSongs {
+        if model.selection.isActive {
+            selectionItems
+        } else if model.isSongs {
             songsMenu
         } else if model.isAlbums {
             albumsMenu
@@ -25,8 +28,70 @@ struct LibraryToolbarItems: View {
         } else if let playlist = model.playlist {
             playlistMenu(playlist)
         } else if model.activeID != nil {
-            Menu { LibraryOfflineActions(model: model) } label: { glyph(.more, StationMessages.shell("common.more")) }
+            Menu {
+                if model.supportsMultiSelect && !projection.playbackList.isEmpty {
+                    Button {
+                        model.selection.enter()
+                    } label: {
+                        Label(StationMessages.native("selection.select"), systemImage: "checkmark.circle")
+                    }
+                }
+                LibraryOfflineActions(model: model)
+            } label: {
+                glyph(.more, StationMessages.shell("common.more"))
+            }
         }
+    }
+
+    @ViewBuilder
+    private var selectionItems: some View {
+        let refs = model.selectedSongRefs(in: projection)
+        Menu {
+            Button {
+                model.selection.selectAll(projection.playbackList)
+            } label: {
+                Label(StationMessages.native("selection.selectAll"), systemImage: "checkmark.circle.fill")
+            }
+            .disabled(projection.playbackList.isEmpty)
+
+            if !model.selection.isEmpty {
+                Button {
+                    model.selection.clear()
+                } label: {
+                    Label(StationMessages.native("selection.clear"), systemImage: "xmark.circle")
+                }
+            }
+
+            Divider()
+
+            Button {
+                openBatchPlaylistPicker(refs: refs)
+            } label: {
+                Label(StationMessages.main("trackActions.addToPlaylist"), systemImage: "text.badge.plus")
+            }
+            .disabled(refs.isEmpty || controls.busy)
+        } label: {
+            glyph(.more, StationMessages.shell("common.more"))
+        }
+
+        Button {
+            openBatchPlaylistPicker(refs: refs)
+        } label: {
+            glyph(.playlist, StationMessages.main("trackActions.addToPlaylist"))
+        }
+        .disabled(refs.isEmpty || controls.busy)
+
+        Button(StationMessages.native("common.done")) {
+            model.selection.exit()
+        }
+        .fontWeight(.semibold)
+    }
+
+    private func openBatchPlaylistPicker(refs: [Ref]) {
+        guard !refs.isEmpty else { return }
+        controls.sheet = .pickPlaylist(.init(songs: refs) { [model] in
+            model.selection.exit()
+        })
     }
 
     private func glyph(_ icon: SoundsibleIcon, _ label: String) -> some View {
@@ -67,6 +132,14 @@ struct LibraryToolbarItems: View {
 
     private var songsMenu: some View {
         Menu {
+            if model.supportsMultiSelect && !projection.playbackList.isEmpty {
+                Button {
+                    model.selection.enter()
+                } label: {
+                    Label(StationMessages.native("selection.select"), systemImage: "checkmark.circle")
+                }
+                Divider()
+            }
             Picker(StationMessages.main("library.sortTitle"), selection: $model.songsSort) {
                 Text(StationMessages.main("library.sortRecent")).tag(LibrarySongsPolicy.Sort.recent)
                 Text(StationMessages.main("library.sortAZ")).tag(LibrarySongsPolicy.Sort.az)

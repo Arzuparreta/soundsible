@@ -37,8 +37,18 @@ struct DjBoothCard: View {
             )
             .font(design.font(.label, weight: .semibold))
 
+            if session.phase == .exhausted {
+                Text(StationMessages.shell("autoMode.route.exhausted"))
+                    .font(design.font(.label))
+                    .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
+            }
+
             HStack(spacing: design.density.spaceSm) {
-                if session.phase == .degraded || session.phase == .exhausted {
+                if session.phase == .exhausted {
+                    ActionButton(StationMessages.shell("common.retry"), systemImage: "arrow.clockwise", isLoading: session.pendingDirection) {
+                        Task { await player.dj.route.retryPlan() }
+                    }
+                } else if session.phase == .degraded {
                     ActionButton(StationMessages.native("dj.repair"), systemImage: "wrench.and.screwdriver", isLoading: session.repairInFlight) {
                         Task { await player.dj.route.repair() }
                     }
@@ -91,7 +101,7 @@ struct DjBoothCard: View {
         case .repairing:
             StatusTag(StationMessages.main("autoMode.route.fixing"), tone: .info, systemImage: "arrow.trianglehead.2.clockwise")
         case .exhausted:
-            StatusTag(StationMessages.main("autoMode.mobile.routeEmpty"), tone: .danger)
+            StatusTag(StationMessages.native("nav.dj"), tone: .neutral, systemImage: "wand.and.stars")
         }
     }
 }
@@ -175,7 +185,9 @@ struct DjRouteSection: View {
         let currentIndex = session.currentIndex
         SectionView(title: StationMessages.main("autoMode.dj.route")) {
             if route.isEmpty {
-                Text(StationMessages.main("autoMode.mobile.routeEmpty"))
+                Text(session.phase == .exhausted
+                    ? StationMessages.shell("autoMode.route.exhausted")
+                    : StationMessages.main("autoMode.mobile.routeEmpty"))
                     .font(design.font(.label))
                     .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
             } else {

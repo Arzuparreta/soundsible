@@ -32,6 +32,7 @@ struct NowPlayingStage: View {
                 .frame(minHeight: geometry.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .modifier(ReportsNowPlayingScrollTop())
         }
     }
 

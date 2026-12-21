@@ -102,7 +102,8 @@ public struct PlayerModeSwitch<Value: Hashable>: View {
                         .foregroundStyle(selected
                             ? design.resolvedInkOnAccent.swiftUIColor
                             : design.palette.inkSecondary.swiftUIColor)
-                        .padding(.horizontal, design.density.spaceLg)
+                        .lineLimit(1)
+                        .padding(.horizontal, design.density.spaceMd)
                         .frame(minHeight: 34)
                         .background(selected ? design.resolvedAccent.swiftUIColor : .clear, in: Capsule())
                         .contentShape(Capsule())
@@ -114,6 +115,7 @@ public struct PlayerModeSwitch<Value: Hashable>: View {
         .padding(2)
         .background(design.palette.bgElevated.swiftUIColor, in: Capsule())
         .overlay(Capsule().stroke(design.palette.hairline.swiftUIColor, lineWidth: 1))
+        .fixedSize(horizontal: true, vertical: false)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }
