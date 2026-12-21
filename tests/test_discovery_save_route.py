@@ -2877,7 +2877,7 @@ def test_metric_aac_cache_upgrade_cold_warm_and_all_http_entry_points(tmp_path, 
                 assert dj_engine.analyse_audio(paths[key], dj_engine.analysis_identity(refs[key]))['version'] == ANALYSER_VERSION
 
 
-def test_dj_wire_items_carry_the_playable_a_client_plays_them_with(tmp_path):
+def test_dj_route_items_carry_the_playable_a_client_plays_them_with(tmp_path):
     """A preview the library does not hold still reaches the client playable.
 
     The iOS app plays only what it can address; without the playable it
@@ -2891,13 +2891,17 @@ def test_dj_wire_items_carry_the_playable_a_client_plays_them_with(tmp_path):
         "artist": "Oliver Heldens",
         "duration": 165,
         "source": "preview",
-        "analysis": {"bpm": 124, "beat_grid": [0.5, 1.0]},
     }
-    wired = _dj_planning.wire_item(preview)
-    assert wired["playable"]["ref"].startswith("catalog_track:")
-    assert "beat_grid" not in wired["analysis"]
-    assert "playable" not in preview
-
     kept = {"kind": "media", "ref": "item:kept", "duration": 1}
-    assert _dj_planning.wire_item({**preview, "playable": kept})["playable"] == kept
-    assert "playable" not in _dj_planning.wire_item({"id": "x", "source": "preview"})
+    body = _auto_mode._with_playables({
+        "items": [dict(preview), {**preview, "playable": kept}, {"id": "x", "source": "preview"}],
+        "opening": dict(preview),
+    })
+    assert body["items"][0]["playable"]["ref"].startswith("catalog_track:")
+    assert body["opening"]["playable"] == body["items"][0]["playable"]
+    assert body["items"][1]["playable"] == kept
+    assert "playable" not in body["items"][2]
+
+    placed = _auto_mode._with_playables({"placements": [{"items": [dict(preview)]}]})
+    assert placed["placements"][0]["items"][0]["playable"]["ref"].startswith("catalog_track:")
+    assert _auto_mode._with_playables({"error": "x"}) == {"error": "x"}
