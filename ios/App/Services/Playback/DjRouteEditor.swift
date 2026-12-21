@@ -102,7 +102,9 @@ final class DjRouteEditor: PlaybackCollaborator {
     }
 
     func repair() async {
-        if dj.session.isActive, dj.session.route.isEmpty {
+        // Nothing after the songs already locked in: there is no window to
+        // re-seam, and the station refuses an empty one. Plan the route again.
+        if dj.session.isActive, dj.session.route.count <= dj.session.editableFromIndex {
             dj.lastError = nil
             await replan()
             return
@@ -156,6 +158,19 @@ final class DjRouteEditor: PlaybackCollaborator {
         }
     }
 
+    /// Plans again from the current track: the web's Retry on a route that
+    /// came back with nothing to play next.
+    func retryPlan() async {
+        guard dj.session.isActive, !dj.session.pendingDirection else { return }
+        dj.lastError = nil
+        dj.session.phase = .starting
+        await replan()
+        if dj.session.isActive, dj.session.phase == .starting {
+            // The plan failed: `replan` kept the reason in `lastError`.
+            dj.session.phase = .degraded
+        }
+    }
+
     func replan() async {
         let player = self.player
         guard dj.session.isActive, !dj.session.pendingDirection,
@@ -200,7 +215,9 @@ final class DjRouteEditor: PlaybackCollaborator {
             } else {
                 dj.session.route = locked + newEntries
             }
-            dj.session.phase = response.degraded ? .degraded : (dj.session.route.isEmpty ? .exhausted : .ready)
+            // Only what comes after the locked songs is a route to play next.
+            let upcoming = dj.session.route.count - locked.count
+            dj.session.phase = response.degraded ? .degraded : (upcoming <= 0 ? .exhausted : .ready)
             apply(keepingCurrent: player.queue.currentOccurrence)
         } catch {
             guard !(error is CancellationError), dj.session.isActive, dj.sessionEpoch == epoch else { return }

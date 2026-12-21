@@ -96,7 +96,9 @@ struct QueuePanel: View {
         let upcoming = player.queue.upcoming
         return Section {
             if upcoming.isEmpty {
-                Text(StationMessages.main("autoMode.mobile.routeEmpty"))
+                Text(player.dj.session.phase == .exhausted
+                    ? StationMessages.shell("autoMode.route.exhausted")
+                    : StationMessages.main("autoMode.mobile.routeEmpty"))
                     .font(design.font(.label))
                     .foregroundStyle(design.palette.inkSecondary.swiftUIColor)
                     .listRowBackground(Color.clear)
