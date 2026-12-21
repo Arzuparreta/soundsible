@@ -200,8 +200,6 @@ struct RootView: View {
                 }
             }
         }
-        // Rebuild TabView and its accessory together when committed tab layout changes.
-        .id(barTabs)
     }
 
     private var splitLayout: some View {
