@@ -14,6 +14,7 @@ from pathlib import Path
 import statistics
 
 import pytest
+import requests
 
 from shared.app_config import set_output_dir
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
@@ -89,6 +90,25 @@ def pytest_collection_modifyitems(config, items):
     if dropped:
         config.hook.pytest_deselected(items=dropped)
     items[:] = keep
+
+
+class _OfflineYouTube:
+    """Stands where the pooled YouTube session does. A test that wants an answer
+    from there replaces the call it is about."""
+
+    def post(self, *args, **kwargs):
+        raise requests.ConnectTimeout("tests do not reach YouTube")
+
+    get = post
+
+
+@pytest.fixture(autouse=True)
+def offline_youtube(monkeypatch):
+    """No test asks the real YouTube directly, nor inherits another's visitors."""
+    from shared.downloader.youtube import innertube, visitors
+
+    visitors.pool.reset()
+    monkeypatch.setattr(innertube, "session", _OfflineYouTube)
 
 
 @pytest.fixture(autouse=True)
