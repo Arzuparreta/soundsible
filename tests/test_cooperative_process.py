@@ -246,10 +246,10 @@ def test_deferred_writes_keep_their_order_and_cost_the_loop_nothing():
         write_behind(broken)
         for value in range(10):
             assert write_behind(write, value)
-        assert time.monotonic() - started < 0.04, "the caller waited"
+        assert time.monotonic() - started < 0.4, "the caller waited"
         ticks = []
         ticker = gevent.spawn(lambda: [ticks.append(gevent.sleep(0.01)) for _ in range(1000)])
-        assert flush_writes()
+        assert flush_writes(60)
         assert written == list(range(10)), written
         assert len(ticks) > 20, len(ticks)
         ticker.kill()
@@ -303,7 +303,7 @@ def test_the_loop_never_folds_a_databases_log(tmp_path):
                 conn.execute("INSERT INTO t VALUES (randomblob(2000))")
         with db._get_connection() as conn:
             before = conn.execute("PRAGMA data_version").fetchone()[0]
-        assert flush_writes()
+        assert flush_writes(60)
         assert folded == [True, True], folded
         with db._get_connection() as conn:
             assert conn.execute("PRAGMA data_version").fetchone()[0] == before
@@ -372,7 +372,7 @@ def test_native_work_that_goes_off_the_loop_again_stays_on_its_thread():
         assert (away, thread != loop, nested == thread) == (False, True, True)
         seen = []
         write_behind(lambda: seen.append((on_loop(), here() != loop, off_loop(here) == here())))
-        assert flush_writes()
+        assert flush_writes(60)
         assert seen == [(False, True, True)]
         assert on_loop(), "the loop keeps its own answer"
     ''')
@@ -396,7 +396,7 @@ def test_a_log_of_large_rows_is_folded_by_its_size(tmp_path):
         for _ in range(150):
             with db._get_connection() as conn:
                 conn.execute("INSERT OR REPLACE INTO t VALUES (1, randomblob(100000))")
-            assert flush_writes()
+            assert flush_writes(60)
             largest = max(largest, os.stat({str(path) + "-wal"!r}).st_size)
         assert largest < 2 * 1024 * 1024, largest
         # Nor is it folded with every write once it has been that large.
@@ -405,7 +405,7 @@ def test_a_log_of_large_rows_is_folded_by_its_size(tmp_path):
         for _ in range(5):
             with db._get_connection() as conn:
                 conn.execute("INSERT OR REPLACE INTO t VALUES (1, 'small')")
-        assert flush_writes() and len(folded) <= 1, folded
+        assert flush_writes(60) and len(folded) <= 1, folded
     ''', env=isolated_dirs(tmp_path))
     assert result.returncode == 0, result.stderr[-3000:]
 

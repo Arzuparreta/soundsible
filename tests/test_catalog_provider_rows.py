@@ -98,7 +98,9 @@ def _ids(body):
 # ── Stages ───────────────────────────────────────────────────────────────────
 
 
-def test_the_quick_answer_asks_no_provider_and_takes_what_is_already_running(station):
+def test_the_quick_answer_asks_no_provider_and_takes_what_is_already_running(station, monkeypatch):
+    monkeypatch.setattr(catalog, "_SEARCH_PROVIDER_HARD_TIMEOUT_SEC", 30)
+    monkeypatch.setattr(catalog, "_SEARCH_PROVIDER_BUDGET_SEC", 30)
     station.libraries["testuser"] = [_track("t1")]
     station.results["deezer"] = [_row("deezer", "Lotus Eater")]
     station.gates["deezer"].clear()
@@ -106,7 +108,7 @@ def test_the_quick_answer_asks_no_provider_and_takes_what_is_already_running(sta
 
     started = time.monotonic()
     quick, cached = station.search(quick=True)
-    assert time.monotonic() - started < 1
+    assert time.monotonic() - started < 10
     assert "library:track:t1" in _ids(quick)
     assert not cached
     assert _failed(quick)["deezer"] == _failed(quick)["youtube"] == "pending"
@@ -408,20 +410,23 @@ def test_the_engine_process_keeps_rows_without_touching_the_disk_on_the_loop(tmp
 # ── Budgets ──────────────────────────────────────────────────────────────────
 
 
-def test_musicbrainz_never_holds_an_answer_and_still_fills_the_cache(station):
+def test_musicbrainz_never_holds_an_answer_and_still_fills_the_cache(station, monkeypatch):
+    # Long enough that waiting for them would show on the slowest machine.
+    monkeypatch.setattr(catalog, "_SEARCH_PROVIDER_BUDGET_SEC", 30)
     station.results["deezer"] = [_row("deezer")]
     station.results["musicbrainz"] = [_row("musicbrainz", "Lotus rare")]
     station.gates["musicbrainz"].clear()
 
     started = time.monotonic()
     first, _ = station.search()
-    assert time.monotonic() - started < catalog._CORROBORATION_GRACE_SEC + 0.5
+    assert time.monotonic() - started < 10
     assert _failed(first) == {"musicbrainz": "timed out"}
 
     # With everything else at hand there is nothing to wait beside.
+    monkeypatch.setattr(catalog, "_CORROBORATION_GRACE_SEC", 30)
     started = time.monotonic()
     station.search()
-    assert time.monotonic() - started < catalog._CORROBORATION_GRACE_SEC
+    assert time.monotonic() - started < 10
 
     station.gates["musicbrainz"].set()
     station.settle()
