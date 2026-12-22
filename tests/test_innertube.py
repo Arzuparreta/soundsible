@@ -256,3 +256,15 @@ def test_every_client_the_calls_use_is_still_described_by_yt_dlp():
     here, not send every listener down the slow path."""
     for name in (innertube.PLAYER_CLIENT, "web", "web_music"):
         assert innertube._client(name)["clientVersion"]
+
+
+@pytest.mark.parametrize("answer", [
+    {**_playable(), "videoDetails": "nothing like before"},
+    _playable(["not a format"]),
+    _playable([_audio(140, AAC, 128, averageBitrate="fast")]),
+    _playable([{**_audio(140, AAC, 128), "averageBitrate": {"kbps": 128}}]),
+], ids=["details", "formats", "bitrate", "bitrate-object"])
+def test_a_document_of_another_shape_sends_the_caller_to_yt_dlp(youtube, answer):
+    youtube(_Response(answer))
+    with pytest.raises(innertube.InnertubeError):
+        innertube.pick_audio(innertube.player(VID, "v"))

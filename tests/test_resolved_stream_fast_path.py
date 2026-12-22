@@ -247,3 +247,13 @@ def test_catalog_search_soft_deadline_does_not_block_on_stalled_provider(monkeyp
     assert elapsed < 0.8
     assert any(item["id"] == "deezer:track:1" for item in body["items"])
     assert {"source": "musicbrainz", "error": "timed out"} in body["partial_failures"]
+
+
+@pytest.mark.parametrize("ipv4,sources", [("true", ["0.0.0.0", "0.0.0.0"]), ("false", ["::", None, "0.0.0.0"])])
+def test_a_url_is_asked_for_over_the_family_its_audio_is_fetched_over(downloader, tmp_path, monkeypatch, ipv4, sources):
+    """The CDN refuses a URL to any address but the one that asked for it."""
+    monkeypatch.setenv("SOUNDSIBLE_YTDLP_FORCE_IPV4", ipv4)
+    _RecordingYDL.responses = [{}, {}, {}]
+    streams._extracted(VID, type("Cookies", (), {"usable_file": lambda self: str(tmp_path / "cookies.txt")})())
+    assert [opts.get("source_address") for opts in _RecordingYDL.instances] == sources
+    assert "cookiefile" in _RecordingYDL.instances[0]

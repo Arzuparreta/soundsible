@@ -64,7 +64,7 @@ def test_songs_that_arrive_together_wait_for_one_fetch(pool, monkeypatch):
 def test_a_verified_value_is_preferred_and_a_refused_one_is_replaced(pool, issued):
     pool.take()
     with pool._lock:
-        pool._add("spare", verified=False)
+        pool._add("spare", pool._egress)
     pool.confirm("spare")
     assert pool.take() == "spare"
     pool.reject("spare")
@@ -197,3 +197,29 @@ def test_the_value_is_read_from_the_page_youtube_sends_its_service_worker(monkey
     assert visitors._fetch() == "CgtWaXNpdG9yVmFsdWVMb25nRW5vdWdo"
     assert asked["url"] == "https://www.youtube.com/sw.js_data"
     assert asked["proxies"]["https"] == "http://relay.invalid:8888"
+
+
+def test_a_listener_who_leaves_during_the_fetch_does_not_rest_the_path_for_the_others(pool, monkeypatch):
+    def interrupted():
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(visitors, "_fetch", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        pool.take()
+    monkeypatch.setattr(visitors, "_fetch", lambda: "v1")
+    assert pool.take() == "v1"
+
+
+def test_a_value_fetched_before_the_station_moved_is_not_used_after(pool, monkeypatch):
+    """It is only good from the address it was issued to."""
+    egress = [""]
+    monkeypatch.setattr(visitors, "yt_proxy", lambda: egress[0])
+
+    def moves():
+        egress[0] = "http://relay.invalid"
+        return "from the old address"
+
+    monkeypatch.setattr(visitors, "_fetch", moves)
+    pool.take()
+    monkeypatch.setattr(visitors, "_fetch", lambda: "from the relay")
+    assert pool.take() == "from the relay"

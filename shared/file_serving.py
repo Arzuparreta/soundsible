@@ -55,5 +55,5 @@ def prime(path, start: int = 0) -> None:
     if on_loop():
         try:
             off_loop(_touch, path, start)
-        except OSError:
+        except (OSError, OverflowError, ValueError):
             pass

@@ -86,18 +86,20 @@ class VisitorPool:
                     return None
                 if not self._fetching:
                     self._fetching = True
+                    egress = self._egress
                     break
                 if now >= deadline or not self._lock.wait(deadline - now):
                     return None
-        value = None
+        value, answered = None, False
         try:
             value = _fetch()
+            answered = True
         finally:
             with self._lock:
                 self._fetching = False
                 if value:
-                    self._add(value, verified=False)
-                else:
+                    self._add(value, egress)
+                elif answered:  # and not a caller who gave up while waiting
                     self._retry_at = time.monotonic() + _FETCH_RETRY_SEC
                 self._lock.notify_all()
         return value
@@ -155,11 +157,12 @@ class VisitorPool:
                 with self._lock:
                     if self._ready() >= TARGET or time.monotonic() < self._retry_at:
                         return
+                    egress = self._egress
                 value = _fetch()
                 if value is None:
                     return
                 with self._lock:
-                    self._add(value, verified=False)
+                    self._add(value, egress)
                 if self._judge(value, video_id) is None:
                     return  # this song cannot tell; the next one may
         except Exception:
@@ -178,10 +181,12 @@ class VisitorPool:
 
     # ── Under the lock ───────────────────────────────────────────────────────
 
-    def _add(self, value: str, *, verified: bool) -> None:
+    def _add(self, value: str, egress: Optional[str]) -> None:
+        """Keep a value fetched over `egress`, unless the station has moved since."""
         self._counts["fetched"] += 1
-        if all(visitor.value != value for visitor in self._visitors):
-            self._visitors.append(Visitor(value, time.monotonic() + TTL_SEC, verified))
+        self._expire()
+        if egress == self._egress and all(visitor.value != value for visitor in self._visitors):
+            self._visitors.append(Visitor(value, time.monotonic() + TTL_SEC))
 
     def _ready(self) -> int:
         return sum(visitor.verified for visitor in self._visitors)

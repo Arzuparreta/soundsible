@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
+from functools import wraps
 from http.cookiejar import DefaultCookiePolicy
 from typing import Any, Iterator, Optional
 
@@ -45,6 +46,18 @@ class InnertubeError(Exception):
 
 class VisitorRejected(InnertubeError):
     """YouTube asked this visitor to prove it is not a bot."""
+
+
+def _expecting(parse):
+    """Make an answer of a shape nobody expected an `InnertubeError` like any
+    other, so that yt-dlp is asked instead."""
+    @wraps(parse)
+    def read(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return parse(*args, **kwargs)
+        except (AttributeError, LookupError, TypeError, ValueError) as exc:
+            raise InnertubeError(f"YouTube answered an unexpected document ({type(exc).__name__})") from exc
+    return read
 
 
 class _Adapter(requests.adapters.HTTPAdapter):
@@ -128,6 +141,7 @@ def _post(url: str, client: dict[str, Any], body: dict[str, Any], headers: dict[
 # ── Player ───────────────────────────────────────────────────────────────────
 
 
+@_expecting
 def player(video_id: str, visitor: str) -> dict[str, Any]:
     """The player response for one video, or an error the caller can act on."""
     client = {**_client(PLAYER_CLIENT), "visitorData": visitor}
@@ -177,6 +191,7 @@ def _track_rank(fmt: dict[str, Any]) -> int:
     return 1
 
 
+@_expecting
 def pick_audio(result: dict[str, Any]) -> dict[str, Any]:
     """The audio-only format playback wants, by the same order as
     `YDL_FORMAT_AUDIO_PREVIEW`: AAC up to 130 kbps, Opus up to 170 kbps, then
@@ -250,6 +265,7 @@ def _count(text: str) -> int:
     return int(digits) if digits else 0
 
 
+@_expecting
 def search_videos(query: str) -> list[dict[str, Any]]:
     """One page (about 20) of YouTube videos, shaped like yt-dlp flat entries."""
     result = _post(
@@ -286,6 +302,7 @@ def _page_type(run: dict[str, Any]) -> str:
     return str(config.get("pageType") or "")
 
 
+@_expecting
 def search_songs(query: str) -> list[dict[str, Any]]:
     """YouTube Music's Songs tab, with the performer, album and length that the
     page yt-dlp reads leaves out."""

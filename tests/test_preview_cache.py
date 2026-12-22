@@ -449,7 +449,7 @@ def test_concurrent_playback_and_prefetch_share_one_whole_file_download(runtime,
 
     assert not first.is_alive()
     assert not second.is_alive()
-    assert calls == [("http://example.invalid/stream", {"Range": "bytes=0-"})]
+    assert calls == [("http://example.invalid/stream", {"Range": "bytes=0-10485759"})]
     assert len(results) == 2
     assert all(result is not None and result[0].read_bytes() == data for result in results)
 
@@ -930,29 +930,33 @@ class _Cdn:
     """Serves songs by range, like googlevideo, with faults on demand.
 
     `limited` visitors get the first MiB and are refused the rest; `drop_after`
-    ends one connection early after that many bytes.
+    ends one connection early after that many bytes. Requests for more than it
+    sends at full speed are recorded in `throttled`.
     """
 
     def __init__(self, songs):
         self.songs = songs
-        self.asked = []
+        self.asked, self.throttled = [], []
         self.limited, self.dead = set(), set()
         self.drop_after = None
 
     def get(self, url, *, headers, **kwargs):
         song, _, query = url.rsplit("/", 1)[-1].partition("?")
-        offset = int(headers["Range"].removeprefix("bytes=").rstrip("-"))
+        first, last = headers["Range"].removeprefix("bytes=").split("-")
+        offset, end = int(first), int(last or 10 ** 12) + 1
+        if end - offset > 10 * 1024 * 1024:
+            self.throttled.append(headers["Range"])
         self.asked.append((song, query, offset))
         data = self.songs[song]
         if query in self.dead or (query in self.limited and offset >= 1024 * 1024):
             return _FakeResponse(b"", status_code=403)
-        body = data[offset:]
+        body = data[offset:end]
         if query in self.limited:
-            body = data[offset:1024 * 1024]
+            body = data[offset:min(end, 1024 * 1024)]
         elif self.drop_after is not None:
             body, self.drop_after = body[:self.drop_after], None
         response = _FakeResponse(body, "audio/webm", 206)
-        response.headers["Content-Range"] = f"bytes {offset}-{len(data) - 1}/{len(data)}"
+        response.headers["Content-Range"] = f"bytes {offset}-{min(end, len(data)) - 1}/{len(data)}"
         return response
 
 
@@ -961,7 +965,8 @@ def cdn(runtime, monkeypatch):
     cdn = _Cdn({"song": os.urandom(3 * 1024 * 1024)})
     _patch_upstream(monkeypatch, cdn.get)
     monkeypatch.setattr(preview_cache.time, "sleep", lambda seconds: None)
-    return cdn
+    yield cdn
+    assert not cdn.throttled
 
 
 def _signed(song="song", query="", **values):
@@ -1023,7 +1028,7 @@ def test_a_cdn_that_answers_another_range_is_not_believed(cdn, monkeypatch):
     honest = cdn.get
 
     def confused(url, *, headers, **kwargs):
-        return honest(url, headers={"Range": "bytes=0-"} if cdn.asked else headers, **kwargs)
+        return honest(url, headers={"Range": "bytes=0-10485759"} if cdn.asked else headers, **kwargs)
 
     _patch_upstream(monkeypatch, confused)
     with pytest.raises(preview_cache.PreviewTransferBroken):
@@ -1228,3 +1233,239 @@ def test_a_slow_disk_does_not_stop_the_loop(tmp_path):
     result = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=60, env=environment)
     assert result.returncode == 0, result.stderr
     assert int(result.stdout.split()[-1]) < 200, "the loop waited for the disk"
+
+
+# ── What a review found by breaking it ───────────────────────────────────────
+
+
+def test_a_long_song_is_asked_for_in_parts_the_cdn_sends_at_full_speed(cdn, monkeypatch, caplog):
+    """An hour of music asked for at once arrives at 33 KB/s. Parts of up to
+    10 MiB of the same file arrive at 13 MB/s and more."""
+    assert preview_cache.UPSTREAM_RANGE_BYTES == 10 * 1024 * 1024
+    monkeypatch.setattr(preview_cache, "UPSTREAM_RANGE_BYTES", 1024 * 1024)
+    cdn.songs["song"] += b"the end"
+    with caplog.at_level("INFO", logger=preview_cache.__name__):
+        path, _ = preview_cache.ensure_cached(VID, _signed())
+
+    assert path.read_bytes() == cdn.songs["song"]
+    assert [offset for *_, offset in cdn.asked] == [0, 1 << 20, 2 << 20, 3 << 20]
+    assert "stopped at" not in caplog.text, "a part that ended where it should is not a fault"
+
+
+def test_a_part_that_does_not_say_which_part_it_is_is_not_the_song(runtime, monkeypatch):
+    monkeypatch.setattr(preview_cache.time, "sleep", lambda seconds: None)
+    _patch_upstream(monkeypatch, lambda url, **_kw: _FakeResponse(b"x" * 1000, status_code=206))
+    with pytest.raises(preview_cache.PreviewTransferBroken):
+        preview_cache.ensure_cached(VID, _signed())
+    assert preview_cache.get_cached(VID) is None
+
+
+def test_a_song_that_ends_early_ends_the_connection(cdn):
+    """Its length was promised. A player waits for the rest as long as the
+    connection stays open, so stopping quietly left it waiting for good."""
+    cdn.dead = {"clen=3145728&dur=190&second"}
+    cdn.limited = {"clen=3145728&dur=190"}
+    handle = preview_cache.start_progressive(
+        VID, _signed(query="clen=3145728&dur=190"),
+        refresh_resolver=lambda _vid: _signed(query="clen=3145728&dur=190&second"))
+    assert handle.pin_source_layout()
+    received = []
+    with pytest.raises(ConnectionResetError):
+        for chunk in handle.iter_bytes(0, 3145727):
+            received.append(chunk)
+    assert len(b"".join(received)) < 3145728
+
+
+class _Trickle(_FakeResponse):
+    """Sends a piece whenever it is let to."""
+
+    def __init__(self, body, release, headers):
+        super().__init__(body, "audio/webm", 206)
+        self.headers.update(headers)
+        self.release = release
+
+    def iter_content(self, chunk_size):
+        for start in range(0, len(self._data), chunk_size):
+            if start:
+                self.release.wait(5)
+            yield self._data[start:start + chunk_size]
+
+
+def test_seeking_right_after_leaving_does_not_join_the_fill_that_was_cancelled(cdn, monkeypatch):
+    release, honest = threading.Event(), cdn.get
+
+    def slow(url, *, headers, **kwargs):
+        whole = honest(url, headers=headers, **kwargs)
+        return _Trickle(whole._data, release, whole.headers)
+
+    _patch_upstream(monkeypatch, slow)
+    # At the speed of memory every transfer is about to finish, and would be let.
+    monkeypatch.setattr(preview_cache, "_FINISH_ABANDONED_SEC", -1.0)
+    signed = _signed(query="clen=3145728&dur=190")
+    left = preview_cache.start_progressive(VID, signed)
+    _eventually(lambda: left.state.downloaded_bytes)
+    left.close()
+    assert left.state.cancel.is_set() and not left.state.done.is_set()
+
+    came_back = preview_cache.start_progressive(VID, signed)
+    assert came_back.state is not left.state
+    assert came_back.pin_source_layout()
+    release.set()
+    assert b"".join(came_back.iter_bytes(1_000_000, 3145727)) == cdn.songs["song"][1_000_000:]
+    assert left.state.done.is_set()
+    _eventually(lambda: not preview_cache._fills and not preview_cache._active_writers)
+
+
+def _eventually(condition, seconds=5):
+    deadline = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < deadline
+        threading.Event().wait(0.005)  # `time.sleep` does nothing with the `cdn` fixture
+
+
+def test_a_refused_listener_does_not_wait_behind_a_prefetch_that_moved_in(cdn, monkeypatch):
+    """Finding another URL leaves the lane free for some seconds."""
+    release, honest, order = threading.Event(), cdn.get, []
+    cdn.songs["next"] = os.urandom(3 * 1024 * 1024)
+    cdn.dead = {"refused"}
+
+    def fetch(url, *, headers, **kwargs):
+        order.append(url.rsplit("/", 1)[-1])
+        whole = honest(url, headers=headers, **kwargs)
+        return _Trickle(whole._data, release, whole.headers) if "next" in url else whole
+
+    _patch_upstream(monkeypatch, fetch)
+    cancelled, cancel = [], preview_cache._cancel_if_unread
+    monkeypatch.setattr(preview_cache, "_cancel_if_unread",
+                        lambda state: cancel(state) and not cancelled.append(state.video_id))
+    prefetch = threading.Thread(target=lambda: _quietly(preview_cache.ensure_cached, "nextsong001", _signed("next")))
+
+    def another(_vid):
+        prefetch.start()
+        _eventually(lambda: "next?" in order)
+        return _signed(query="good")
+
+    try:
+        listening = preview_cache.start_progressive(VID, _signed(query="refused"), refresh_resolver=another)
+        # The prefetch notices with its next piece, and sends nothing but that.
+        _eventually(lambda: cancelled == ["nextsong001"])
+        assert not listening.state.cancel.is_set()
+        release.set()
+        assert listening.wait_until_done(5)
+        assert preview_cache.get_cached(VID)[0].read_bytes() == cdn.songs["song"]
+        assert preview_cache.get_cached("nextsong001") is None
+    finally:
+        release.set()
+        prefetch.join(5)
+
+
+def _quietly(fn, *args):
+    try:
+        fn(*args)
+    except preview_cache.PreviewFillCancelled:
+        pass
+
+
+def test_another_encoding_is_refused_from_the_first_byte_once_its_length_was_promised(cdn):
+    first, second = "itag=140&lmt=1&clen=3145728", "itag=251&lmt=9&clen=2097152"
+    cdn.dead = {first}
+    state = preview_cache._FillState(VID)
+    assert state.pin_source_layout() and state.spool is None
+    with pytest.raises(preview_cache.PreviewUpstreamRejected):
+        preview_cache._fill(state, _signed(query=first), lambda _vid: _signed("song", second))
+    assert preview_cache.get_cached(VID) is None
+
+
+def test_a_player_given_the_source_layout_keeps_it_back_to_the_beginning(runtime):
+    source = _seed_source_layout(runtime, idle_seconds=5)
+    preview_cache.keep_source_layout(VID)
+    assert preview_cache.get_cached(VID, from_start=True, flat=True)[0] == source
+    assert preview_cache.get_cached(VID, flat=True)[0] == source
+
+    _age(source, preview_cache._SOURCE_FLATTEN_IDLE_SEC + 60)
+    assert preview_cache.get_cached(VID, from_start=True, flat=True)[0].read_bytes().count(b"moof") == 0
+
+
+@pytest.mark.parametrize("listening", [False, True])
+def test_a_spooled_song_is_saved_where_open_files_cannot_be_renamed(cdn, monkeypatch, listening):
+    """Windows: no rename or delete of a file that is open, and no `os.pread`."""
+    monkeypatch.setattr(preview_cache, "_MEMORY_SPOOL_BYTES", 1024 * 1024)
+    monkeypatch.delattr(preview_cache.os, "pread", raising=False)
+    writers, make = [], preview_cache.CacheWriter.__init__
+    replace, unlink = os.replace, Path.unlink
+
+    def watched(self, *args):
+        make(self, *args)
+        writers.append(self)
+
+    def closed(path):
+        if any(str(path) == str(w._part) and w._fh is not None and not w._fh.closed for w in writers):
+            raise PermissionError(13, "The process cannot access the file", str(path))
+
+    monkeypatch.setattr(preview_cache.CacheWriter, "__init__", watched)
+    monkeypatch.setattr(preview_cache.os, "replace", lambda a, b: (closed(a), replace(a, b))[1])
+    monkeypatch.setattr(Path, "unlink", lambda self, **kw: (closed(self), unlink(self, **kw))[1])
+
+    handle = preview_cache.start_progressive(VID, _signed(query="clen=3145728&dur=190"))
+    if listening:
+        assert handle.pin_source_layout()
+        assert b"".join(handle.iter_bytes()) == cdn.songs["song"]
+    assert handle.wait_until_done(5)
+    assert preview_cache.get_cached(VID)[0].read_bytes() == cdn.songs["song"]
+    assert not list(preview_cache.preview_cache_dir().glob("*.part"))
+
+
+def test_nothing_is_left_behind_by_a_commit_that_fails(runtime, monkeypatch, tmp_path):
+    source = tmp_path / "song.m4a"
+    _fragmented_mp4(source)
+    data = source.read_bytes()
+
+    def full(*_args):
+        raise OSError(28, "No space left on device")
+
+    for failure in (full, lambda *_args: (_ for _ in ()).throw(KeyboardInterrupt())):
+        monkeypatch.setattr(preview_cache.CacheWriter, "_publish", failure)
+        writer = preview_cache.open_writer(VID, "audio/mp4", len(data))
+        writer.write(data)
+        try:
+            assert writer.commit() is False
+        except KeyboardInterrupt:
+            pass
+        assert not list(preview_cache.preview_cache_dir().iterdir())
+        assert VID not in preview_cache._active_writers
+
+
+def test_an_empty_cached_song_is_served_as_it_is(runtime):
+    source = _seed_source_layout(runtime, idle_seconds=preview_cache._SOURCE_FLATTEN_IDLE_SEC + 60)
+    source.write_bytes(b"")
+    _age(source, preview_cache._SOURCE_FLATTEN_IDLE_SEC + 60)
+    assert preview_cache.get_cached(VID, from_start=True)[0] == source
+
+
+def test_a_decoder_is_asked_about_a_long_song_once_a_second(cdn, monkeypatch):
+    asked = []
+    monkeypatch.setattr(preview_cache, "_preview_is_decodable", lambda path: asked.append(path) or False)
+    monkeypatch.setattr(preview_cache, "_MEMORY_SPOOL_BYTES", 1024)
+    spool = preview_cache.open_writer(VID, "audio/mp4", 3 << 20)
+    state = preview_cache._FillState(VID)
+    state.total_bytes, state.duration_seconds = 3 << 20, 1.0
+    state.downloaded_bytes = 3 << 20
+    monkeypatch.setattr(state, "sustained_rate", lambda *_: 1e12)
+    monkeypatch.setattr(preview_cache, "_PROGRESSIVE_MIN_BUFFER_SEC", 0.0)
+    spool.write(b"x" * 4096)
+    for _ in range(50):
+        preview_cache._maybe_mark_streamable(state, spool)
+    assert len(asked) == 1 and not state.streamable
+    spool.abandon()
+
+
+def test_a_failed_prefetch_does_not_write_the_signed_url_to_the_log(runtime, monkeypatch, caplog):
+    def refuse(url, **_kw):
+        raise preview_cache.requests.ConnectionError(f"Max retries exceeded with url: {url}")
+
+    monkeypatch.setattr(preview_cache.time, "sleep", lambda seconds: None)
+    _patch_upstream(monkeypatch, refuse)
+    with caplog.at_level("INFO"):
+        preview_cache.request_prefetch([VID], download=True, resolver=lambda _vid: _signed(query="sig=SECRET"))
+        _eventually(lambda: "Prefetch failed" in caplog.text)
+    assert "SECRET" not in caplog.text and "ConnectionError" in caplog.text

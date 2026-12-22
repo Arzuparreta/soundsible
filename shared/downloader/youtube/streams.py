@@ -233,10 +233,14 @@ def _extracted(video_id: str, cookies: Cookies) -> Optional[ResolvedStream]:
     # proxy URL so every later byte follows the same egress.
     if proxy:
         attempts.append((apply_network_options({**base_opts, "proxy": proxy}), "relay", proxy))
+    # The audio is fetched over the family this setting names, and a URL is only
+    # good over the one that asked for it.
+    only_ipv4 = force_ipv4()
     if cookie_file:
-        attempts.append((direct(cookiefile=cookie_file, source_address="::"), "direct", None))
-    attempts.append((direct(**({"source_address": "0.0.0.0"} if force_ipv4() else {})), "direct", None))
-    if cookie_file:
+        source = "0.0.0.0" if only_ipv4 else "::"
+        attempts.append((direct(cookiefile=cookie_file, source_address=source), "direct", None))
+    attempts.append((direct(**({"source_address": "0.0.0.0"} if only_ipv4 else {})), "direct", None))
+    if cookie_file and not only_ipv4:
         attempts.append((direct(cookiefile=cookie_file, source_address="0.0.0.0"), "direct", None))
 
     for opts, egress, proxy_url in attempts:

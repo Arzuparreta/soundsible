@@ -251,6 +251,11 @@ def _report_stream_response(
     return response
 
 
+#: No file has an offset with more digits. Longer ones overflow a seek, and past
+#: a few thousand Python refuses to read them as a number.
+_RANGE_DIGITS = 18
+
+
 def _range_observation(value: str | None) -> dict:
     """Describe one HTTP Range request without changing what Werkzeug serves."""
     if not value:
@@ -259,6 +264,8 @@ def _range_observation(value: str | None) -> dict:
     if not match or (not match.group(1) and not match.group(2)):
         return {"range_kind": "invalid"}
     start, end = match.groups()
+    if max(len(start), len(end)) > _RANGE_DIGITS:
+        return {"range_kind": "invalid"}
     if not start:
         return {"range_kind": "suffix", "range_suffix": int(end)}
     observed = {"range_kind": "closed" if end else "open", "range_start": int(start)}
@@ -311,6 +318,20 @@ def _emit_stream_timing(
             "segments": segments,
         },
     )
+
+
+def _full_speed_range(value: str, *, whole: bool = False) -> str:
+    """The range to ask googlevideo for when a player asks for `value`.
+
+    "From here to the end" is answered with the largest part the CDN sends at
+    full speed (`UPSTREAM_RANGE_BYTES`); a player asks again from where it ends.
+    A client that asked for no range is owed the whole file in one response.
+    """
+    match = re.fullmatch(r"bytes=(\d+)-", value.strip())
+    if whole or not match:
+        return value
+    start = int(match.group(1))
+    return f"bytes={start}-{start + preview_cache.UPSTREAM_RANGE_BYTES - 1}"
 
 
 def _preview_upstream(api, video_id: str, headers: dict[str, str]):
@@ -416,7 +437,7 @@ def _progressive_range(range_header: str | None, total: int | None):
     """Translate one browser byte range into local spool offsets."""
     if not range_header:
         return 0, total - 1 if total else None, 200
-    match = re.fullmatch(r"bytes=(\d*)-(\d*)", range_header.strip())
+    match = re.fullmatch(rf"bytes=(\d{{0,{_RANGE_DIGITS}}})-(\d{{0,{_RANGE_DIGITS}}})", range_header.strip())
     if not match or total is None:
         return None
     raw_start, raw_end = match.groups()
@@ -434,7 +455,10 @@ def _progressive_range(range_header: str | None, total: int | None):
 
 def _serve_progressive_preview(video_id: str, handle: preview_cache.ProgressiveHandle):
     total = handle.total_bytes
-    selected = _progressive_range(request.headers.get("Range"), total)
+    # `If-Range` asks for a part only if the file is still the one it names.
+    # This response names none, so the answer is the whole song.
+    wanted = None if request.headers.get("If-Range") else request.headers.get("Range")
+    selected = _progressive_range(wanted, total)
     if selected is None:
         handle.close()
         response = jsonify({"error": "Requested range is not available"})
@@ -541,18 +565,18 @@ def preview_stream_proxy(video_id):
                 response.headers["Retry-After"] = str(retry_after)
                 return response
             return jsonify({"error": "Preview unavailable"}), 502
+        if not starts_early:
+            preview_cache.keep_source_layout(video_id)
         return _serve_progressive_preview(video_id, handle)
 
-    # Explicitly disabling the disk cache keeps a compatibility path. It uses
-    # one open-ended upstream response for normal playback; never split a cold
-    # song into CDN ranges again.
+    # Explicitly disabling the disk cache keeps a compatibility path: one
+    # upstream response per request, passed through.
     try:
         range_header = request.headers.get("Range")
-        # googlevideo throttles DASH URLs fetched *without* a Range header to
-        # roughly realtime; an open-ended bytes=0- is served at full speed.
-        # Browsers always send a Range, but direct/no-Range clients would
-        # crawl — so inject one and translate the upstream 206 back to a 200.
-        req_headers = {"Range": range_header or "bytes=0-"}
+        # googlevideo throttles a request without a Range to roughly realtime.
+        # Browsers always send one; for a client that does not, inject it and
+        # translate the upstream 206 back to a 200.
+        req_headers = {"Range": _full_speed_range(range_header or "bytes=0-", whole=range_header is None)}
         resp, stream, cache_state, resolve_ms, upstream_ttfb_ms = _preview_upstream(
             api,
             video_id,
