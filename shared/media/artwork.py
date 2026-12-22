@@ -470,6 +470,9 @@ class ArtworkStore:
         try:
             path = self.cache / variant.etag
             if not path.is_file():
+                # A picture just drawn is answered from memory before it is kept.
+                off_hub(self._variants.settle)
+            if not path.is_file():
                 raise OSError("Variant not retained; use open_variant")
             return path
         finally:
