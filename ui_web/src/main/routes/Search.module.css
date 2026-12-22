@@ -205,8 +205,10 @@
   min-width: 0;
 }
 
+/* A class rather than `:has(> :nth-child(2))`: the songs outlive the answer
+ * beside them, and WebKit keeps the two columns when that answer leaves. */
 @container search-results (min-width: 768px) {
-  .topBlock:has(> :nth-child(2)) {
+  .shared {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
 }

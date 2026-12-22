@@ -349,7 +349,11 @@ function SearchView(props: { model: ReturnType<typeof createSearchScreen> }) {
               {/* The answer and the songs it leads to share the row when the
                   results column has room, including when the player is docked. */}
               <Show when={tab() === 'all' && (topResult() || songsPreview().length > 0)}>
-                <div class={styles.topBlock} data-search-top-block>
+                <div
+                  class={styles.topBlock}
+                  classList={{ [styles.shared]: !!topResult() && songsPreview().length > 0 }}
+                  data-search-top-block
+                >
                   <Show when={topResult()}>
                     {(item) => (
                       <Section title={tr('search.topResultSection')}>
