@@ -285,7 +285,7 @@ are native.
 | Path | Page |
 | --- | --- |
 | `GET /api/v1/pages/home` | `home`: the songs added last, the playlists, the shows followed |
-| `GET /api/v1/pages/search?q=` | `search`: the catalog search's top result and sections; under two characters, no sections |
+| `GET /api/v1/pages/search?q=` | `search`: the catalog search's top result and sections; under two characters, no sections. `&stage=quick` answers at once with the library and the provider results already kept, `partial` while any provider is missing; send the complete request beside it |
 | `GET /api/v1/pages/discover` | `discover`: the account's zero-query music recommendations and Release Radar |
 | `GET /api/v1/pages/new_releases` | `new_releases`: releases from the listener's Taste Profile, loaded independently of Home |
 | `GET /api/v1/pages/podcasts` | `podcasts`: followed shows and directory charts, optionally filtered by `country` and `genre`, or searched by `q` |

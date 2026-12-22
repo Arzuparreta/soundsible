@@ -23,6 +23,7 @@ from shared.work import WorkCancelled, context_call
 from shared.process_runner import check_cancelled as check
 
 from ..config import prefer_ytmusic
+from . import innertube
 from .ids import is_valid_video_id, thumbnail_url, video_id_from_url, watch_url
 from .artwork import thumbnail
 from .web import oembed_creator
@@ -176,8 +177,8 @@ def _search_row(entry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 def _enrich_missing_creators(items: List[Dict[str, Any]]) -> None:
     """Fill in the channel for rows that came back without one.
 
-    YouTube Music's search returns ids and titles and nothing else, so
-    every row needs this. It used to run a full extraction per row —
+    YouTube Music's page as yt-dlp reads it holds ids and titles and nothing
+    else, so every row of that fallback needs this. It used to run a full extraction per row —
     8 rows measured 5.2 s, on top of a 0.9 s search — which is what made
     a cold resolve feel broken. The oembed endpoint answers the same
     question in a fraction of that: 8 rows in ~120 ms.
@@ -216,6 +217,58 @@ def enrich_creators(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return rows
 
 
+#: The most rows one direct search can stand in for. It answers with a page of
+#: about 20; a caller who asks for more than yt-dlp's usual 25 wants the depth.
+_DIRECT_SEARCH_MAX = 25
+
+
+def _direct_search(query: str, max_results: int, use_ytmusic: bool) -> List[Dict[str, Any]]:
+    """One page of YouTube's own search, or nothing when yt-dlp has to answer.
+
+    It is asked without the station's cookies even when some are configured. No
+    result relies on them: they are there for videos that need a signed-in
+    viewer to play, and metadata is already read anonymously first
+    (`peek_video_metadata`). Search rows are also shared by every account, which
+    an answer shaped by one person's YouTube history should not be. Where
+    YouTube refuses the anonymous search, yt-dlp still asks with the cookies.
+    """
+    if max_results > _DIRECT_SEARCH_MAX:
+        return []
+    try:
+        entries = innertube.search_songs(query) if use_ytmusic else innertube.search_videos(query)
+    except innertube.InnertubeError as exc:
+        logger.info("Direct YouTube search failed (use_ytmusic=%s), asking yt-dlp: %s", use_ytmusic, exc)
+        return []
+    if use_ytmusic:
+        # A song's artwork comes as a 120-pixel thumbnail. The upload's own
+        # image, which rows without thumbnails fall back to, is larger.
+        entries = [{key: value for key, value in entry.items() if key != "thumbnails"} for entry in entries]
+    rows = (_search_row(entry) for entry in entries)
+    return [row for row in rows if row is not None][:max_results]
+
+
+def _extracted_search(query: str, cookies: Cookies, max_results: int, use_ytmusic: bool) -> List[Dict[str, Any]]:
+    """The same search through yt-dlp.
+
+    YouTube Music is read from https://music.youtube.com/search?q=...#songs with
+    extract_flat, whose rows carry no performer. A full per-video extract was
+    very slow (~tens of seconds) and often set url= relative paths that broke
+    clients expecting absolute watch URLs. No cookies on this path.
+
+    Plain YouTube is ytsearchN:query with extract_flat (fast; uploader present).
+    """
+    if use_ytmusic:
+        ydl_opts = _extract_options(extract_flat=True, playlistend=max_results, ignoreerrors=True)
+        search_input = f"https://music.youtube.com/search?q={quote(query)}#songs"
+    else:
+        ydl_opts = _extract_options(extract_flat=True, **cookies.ydl_options())
+        search_input = f"ytsearch{max_results}:{query}"
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        entries = _entries(ydl.extract_info(search_input, download=False))
+    rows = (_search_row(entry) for entry in (entries[:max_results] if use_ytmusic else entries))
+    return [row for row in rows if row is not None]
+
+
 def search_youtube(
     query: str,
     cookies: Cookies,
@@ -223,15 +276,13 @@ def search_youtube(
     use_ytmusic: bool = True,
     enrich_missing: bool = True,
 ) -> List[Dict[str, Any]]:
-    """Search YouTube or YouTube Music with plain text, unfiltered.
+    """Search YouTube (videos) or YouTube Music (songs) with plain text, unfiltered.
 
-    use_ytmusic=True: https://music.youtube.com/search?q=...#songs with
-    extract_flat. Fast, but rows carry no channel (see
-    `_enrich_missing_creators`). A full per-video extract was very slow (~tens
-    of seconds) and often set url= relative paths that broke clients expecting
-    absolute watch URLs. No cookies on this path.
-
-    use_ytmusic=False: ytsearchN:query with extract_flat (fast; uploader present).
+    YouTube's own API answers first: measured on 2026-12-22, 0.3-0.4 s and 2 ms
+    of CPU against 1.0 s and 95 ms through yt-dlp, which stays as the fallback
+    for an error or an empty answer. Rows have the same shape either way. A song
+    states its performers itself, so they count as metadata, not as a channel's
+    name; only yt-dlp's Music rows need `enrich_missing` to learn theirs.
 
     Errors propagate: the caller decides whether to try the other surface.
     """
@@ -239,23 +290,10 @@ def search_youtube(
     if not query or not query.strip():
         return []
     query = query.strip()
-    if use_ytmusic:
-        ydl_opts = _extract_options(extract_flat=True, playlistend=max_results, ignoreerrors=True)
-        search_input = f"https://music.youtube.com/search?q={quote(query)}#songs"
-    else:
-        ydl_opts = _extract_options(extract_flat=True, **cookies.ydl_options())
-        search_input = f"ytsearch{max_results}:{query}"
-
-    out: List[Dict[str, Any]] = []
     try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            entries = _entries(ydl.extract_info(search_input, download=False))
-        if use_ytmusic:
-            entries = entries[:max_results]
-        for entry in entries:
-            item = _search_row(entry)
-            if item is not None:
-                out.append(item)
+        out = _direct_search(query, max_results, use_ytmusic) or _extracted_search(
+            query, cookies, max_results, use_ytmusic,
+        )
         if use_ytmusic and enrich_missing:
             _enrich_missing_creators(out)
     except Exception as e:
@@ -294,10 +332,10 @@ def search_match_candidates(
     """Candidates to score against a track we already know.
 
     Deliberately the plain YouTube surface rather than the configured browse
-    source. Scoring weighs title, channel and duration, and YouTube Music's
-    search carries none of the last two: recovering them costs a full
-    extraction per candidate — 5.2 s for eight — while plain search returns
-    all three in one 0.9 s call. The ranking YouTube Music would add is
+    source. Scoring weighs title, channel and duration, and plain search always
+    returns all three. YouTube Music's fallback through yt-dlp carries none of
+    the last two, and recovering them costs a full extraction per candidate —
+    5.2 s for eight. The ranking YouTube Music would add is
     redundant here anyway, because `best_candidate` re-ranks every result
     against the artist, title and duration we already hold.
     """
@@ -308,19 +346,24 @@ def search_match_candidates(
     if not rows and artist and title:
         # Some full song queries return an empty videos search even though the
         # official upload exists (e.g. Robe's "Por Ser un Pervertido"). Music
-        # search is independent. Pay its enrichment cost only on this miss,
-        # then recover real lengths for at most three plausible candidates.
+        # search is independent. Ask it only on this miss, then recover the
+        # real lengths it left out for at most three plausible candidates.
         # Never invent a duration from the catalog to inflate confidence.
         music = search_cached(query, cookies, max_results, use_ytmusic=True, enrich_missing=True)
         _, _, _, ranked = best_candidate(artist, title, None, music, top_n=3)
         plausible = []
         for row in ranked:
             music = youtube_music_metadata(row)
+            # A song credits each performer on its own; the request may name
+            # only the first of them.
+            credited = [music['artist'], *(music['artists'] or [])]
             if (row['confidence_reason'] == 'title_artist'
-                    and identity_key(music['title'], music['artist']) == identity_key(title, artist)):
+                    and identity_key(title, artist) in {identity_key(music['title'], name) for name in credited}):
                 plausible.append(row)
 
         def recover(row):
+            if row.get('duration'):
+                return row
             try:
                 return peek_brief(str(row['id']), cookies)
             except WorkCancelled:

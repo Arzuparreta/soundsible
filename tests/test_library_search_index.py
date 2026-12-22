@@ -499,16 +499,14 @@ def test_catalog_search_route_serves_the_same_library_rows(library, monkeypatch)
     for name in ("_deezer_search", "_deezer_album_search", "_musicbrainz_search", "_youtube_search"):
         monkeypatch.setattr(catalog, name, lambda query, limit: [])
     app = Flask(__name__)
-    catalog.catalog_memo.clear()
     app.register_blueprint(catalog_routes.catalog_bp)
     bodies = []
     for db in (search.db, None):
         lib.db = db
-        catalog.catalog_memo.clear()
         body = app.test_client().get("/api/catalog/search?q=radio").get_json()
         body.pop("generated_at")
+        body.pop("cached")  # about the providers, whose empty answer the second search reuses
         bodies.append(body)
-    catalog.catalog_memo.clear()
     assert search.used == [True]
     assert bodies[0] == bodies[1]
     assert bodies[0]["items"]

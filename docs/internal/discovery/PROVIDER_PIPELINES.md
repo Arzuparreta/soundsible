@@ -9,7 +9,7 @@ and credential scope permit it.
 | Operation | Owner | Consumers |
 | --- | --- | --- |
 | Search Deezer tracks, artists and albums. Read a track, album or artist by ID. Read an album track page, a discography, a chart, related artists or top tracks. | `shared/providers/deezer.py` | Universal Search, artist and album pages, Home, Discover, Radio, download intake and lyrics metadata fallback. |
-| Search MusicBrainz recordings. Look up an explicit Deezer artist URL relationship. | `shared/providers/musicbrainz.py` | Universal Search and ListenBrainz federation. |
+| Search MusicBrainz recordings, pausing after repeated failures. Look up an explicit Deezer artist URL relationship. | `shared/providers/musicbrainz.py` | Universal Search and ListenBrainz federation. |
 | Search YouTube or YouTube Music. Read a video creator or metadata. | `shared/downloader/youtube/search.py`, `web.py` | Explicit video search, Universal Search, recording resolution and mix fallback. |
 | Acquire and score YouTube recording candidates. | `shared/catalog_resolution.py` | Playing or saving a catalog result, downloads by query, favourites, migration, Discover seeds, Radio and DJ. |
 | Acquire a YouTube mix by seed video ID. | `shared/related_work.py` | Discover, Radio, Autoplay, continuous Auto/DJ planning and the downloader related route. |
@@ -25,7 +25,53 @@ its own filters, diversity rules and ranking. Public proxy endpoints remain
 compatibility interfaces with their own response contract.
 
 YouTube plain text search shares a public cohort across compatible limits.
-YouTube Music retains its own search surface and optional creator enrichment.
+YouTube Music retains its own search surface. Both ask YouTube's own API first
+(`innertube.py`): 0.3-0.4 s and 2 ms of CPU against 1.0 s and 95 ms through
+yt-dlp. yt-dlp answers when that call fails or comes back empty, and when a
+caller wants more than 25 rows. A Music row states its performers, album and
+length, so the performers count as explicit metadata; only yt-dlp's Music rows
+need creator enrichment. The direct search never sends the station's cookies:
+no result relies on them and its rows are shared by every account. The yt-dlp
+fallback still sends them for plain YouTube.
+
+### Provider rows of Universal Search
+
+`shared/main/catalog/provider_rows.py` keeps what each provider answered to a
+query: once per provider, normalised query (case and spacing, not accents) and
+requested size, for every account. YouTube's rows also depend on the relay
+address. Only public rows go in. The library rows, the ranking and the
+ownership badges are worked out for each request.
+
+| Provider | Fresh | Still served | Why |
+| --- | --- | --- | --- |
+| Deezer songs, Deezer albums | 12 h | 14 days | New releases appear within half a day; the catalogue itself hardly moves. |
+| YouTube | 12 h | 5 days | An upload can be taken down, and its row then fails to play. |
+| MusicBrainz | 3 days | 30 days | It only corroborates names and is the most rationed source. |
+| Empty answer | 60 s | no | Often a provider's bad moment or a half-typed word. |
+| Failure | 5 s | no | Both stages of one search see the same failure; searching again asks again. |
+
+Rows past *fresh* are served at once while one background request replaces
+them. An empty or failed refresh keeps the old rows. A Deezer album answer whose
+listening evidence could not be read is stored as already stale, because that
+evidence can decide the top result.
+
+Requests belong to nobody: they run without an account or a cancellable work
+owner, everyone who asks meanwhile joins them, and one that outlives the answer
+still stores its rows. At most eight run per provider, and two for MusicBrainz.
+
+The rows survive a restart in `catalog-search.sqlite3` under the cache
+directory, with SHA-256 keys and no query text. The file is disposable. It holds
+at most 8,000 answers or 32 MB, is written without syncing by
+`shared.cooperative.write_behind`, is read on a native thread, and is rebuilt
+when damaged. Raise `_ROWS_VERSION` when the shape or meaning of a provider's
+rows changes.
+
+An answer waits for the library, Deezer and YouTube: up to 2 s once there is
+something to show, up to 6 s otherwise. MusicBrainz gets 0.25 s after they
+finish, and nothing when they were all kept already. After three failed
+recording searches in a row MusicBrainz is left alone for five minutes, then one
+search tries again. That pause applies to the recording search only. Discovery
+and Classic lookups keep asking, within the station's one request per second.
 Resolution persists raw video candidates with a short empty lifetime and a
 longer positive lifetime. Its key represents the submitted text and provider
 configuration. Each caller evaluates its own title, duration and recording

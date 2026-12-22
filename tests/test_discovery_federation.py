@@ -14,7 +14,7 @@ from shared.main.listening.discovery_federation import clear_federation_cache, s
 from shared.main.listening.discovery_intelligence import save_discovery_settings
 from shared.main.listening.discovery_profile import ArtistProfileEntry
 from shared.collection.models import LibraryMetadata, Track
-from shared.providers import deezer
+from shared.providers import deezer, musicbrainz
 from shared.scrobble.clients import LastFmClient, ListenBrainzClient
 from shared.scrobble.service import LASTFM, LISTENBRAINZ, MALOJA
 from shared.scrobble.store import ScrobbleStore
@@ -395,6 +395,7 @@ def test_listenbrainz_public_neighbors_use_linked_artist_ids_without_sharing_per
         return response
 
     monkeypatch.setattr(requests, "get", fake_get)
+    monkeypatch.setattr(musicbrainz, "session", lambda: SimpleNamespace(get=fake_get))
     assert sync_federated_signals("testuser", [_entry("Seed Band", "10")], now=1000) == {}
     edges = db.get_similarity_edges_for_sources(["10"], providers=["listenbrainz"])
     assert [(edge["target_artist_id"], edge["weight"]) for edge in edges] == [("20", 0.55)]

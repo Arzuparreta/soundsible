@@ -56,6 +56,10 @@
       "enum": ["music", "youtube", "youtube_video"],
       "description": "Optional mode for GET /api/v1/pages/search. Music is the default, youtube accepts a text query, and youtube_video accepts an exact YouTube video ID as q. The provider modes require youtube_search_pages."
     },
+    "SearchStage": {
+      "enum": ["quick"],
+      "description": "Optional stage for the music mode of GET /api/v1/pages/search, also accepted by GET /api/catalog/search. quick answers at once with the library and the provider results already kept, partial while any provider is missing, and starts asking the missing ones. The same request without a stage, sent at the same moment, joins them and answers in full. An engine that does not know the stage gives the complete answer."
+    },
     "SectionLayout": {
       "enum": [
         "rows",
