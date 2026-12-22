@@ -63,6 +63,10 @@ name, Docker stores them as `soundsible_soundsible-*`:
 | `soundsible_soundsible-logs` | `/logs` | Runtime logs |
 | `soundsible_soundsible-music` | `/music` | Imported and downloaded audio |
 
+Search, covers and the start of a song all read and write `/config`, `/data` and
+`/cache`, so keep those three on an SSD when you have one. The music itself can
+stay on a hard drive.
+
 `docker compose down` keeps all five volumes. Do not use `down --volumes` unless
 you intentionally want to delete the complete Docker-managed instance.
 
