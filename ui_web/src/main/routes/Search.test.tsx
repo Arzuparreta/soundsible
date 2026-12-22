@@ -6,6 +6,8 @@ import Search from './Search';
 import { setLocale } from '../../lib/i18n';
 import { resetDiscoveryFeed } from '../../lib/discoveryFeedStore';
 import { clearSearchCache } from '../lib/searchCache';
+import { COMPLETE_DELAY_MS, QUICK_DELAY_MS, resetSearchPace } from '../lib/searchPace';
+import { RELEASE_GRACE_MS } from '../lib/searchPress';
 import { setSearchHistoryEnabled } from '../../lib/searchHistory';
 import { encodeTrackCapsule } from '../../lib/trackShare';
 import { openSearch } from '../../lib/searchFocus';
@@ -81,6 +83,12 @@ vi.mock('../../stores', async () => {
   };
 });
 
+/** Long enough for a typed query to have been asked for in full. */
+const SETTLED = COMPLETE_DELAY_MS + 10;
+/** Queries asked for in full; each one also has a quick request. */
+const completeQueries = () => apiMock.searchCatalog.mock.calls.filter(([, , stage]) => !stage).map(([query]) => query);
+const never = () => new Promise(() => {});
+
 const filterButtons = () => within(screen.getByRole('group', { name: 'Filter results' })).getAllByRole('button');
 
 describe('Search route', () => {
@@ -89,6 +97,7 @@ describe('Search route', () => {
     // Module scope outlives a test the way it outlives a navigation.
     resetDiscoveryFeed();
     clearSearchCache();
+    resetSearchPace();
     vi.useFakeTimers();
     apiMock.getDiscoveryMusicFeed.mockResolvedValue({ items: [], browse_sections: [] });
     storeMock.library = [];
@@ -121,11 +130,11 @@ describe('Search route', () => {
   it.each(['resolve', 'reject'])('keeps the Artists filter through an Extremoduro search: %s', async (outcome) => {
     let resolve!: (value: unknown) => void;
     let reject!: (error: Error) => void;
-    apiMock.searchCatalog.mockImplementation(() => new Promise((yes, no) => { resolve = yes; reject = no; }));
+    apiMock.searchCatalog.mockImplementation((_query, _signal, stage) => stage ? never() : new Promise((yes, no) => { resolve = yes; reject = no; }));
     render(() => <Search />);
     fireEvent.input(screen.getByPlaceholderText('What do you want to play?'), { target: { value: 'Extremoduro' } });
     fireEvent.click(screen.getByRole('button', { name: 'Artists' }));
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
     expect(apiMock.searchCatalog).toHaveBeenCalledWith('Extremoduro', expect.any(AbortSignal));
     expect(apiMock.peekYouTube).not.toHaveBeenCalled();
     if (outcome === 'resolve') resolve({ items: [], sections: [] });
@@ -133,41 +142,41 @@ describe('Search route', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(screen.getByRole('button', { name: 'Artists' })).toHaveAttribute('aria-pressed', 'true');
     expect(filterButtons()).toHaveLength(4);
-    expect(apiMock.searchCatalog).toHaveBeenCalledTimes(1);
+    expect(completeQueries()).toHaveLength(1);
   });
 
   it('ignores an old response during debounce and after the next response or clearing', async () => {
     const pending: Array<(value: unknown) => void> = [];
-    apiMock.searchCatalog.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+    apiMock.searchCatalog.mockImplementation((_query, _signal, stage) => stage ? never() : new Promise((resolve) => pending.push(resolve)));
     render(() => <Search />);
     const input = screen.getByPlaceholderText('What do you want to play?');
     const response = (title: string) => ({ items: [{ id: title, type: 'artist', source: 'deezer', title, artist: title }], sections: [] });
     fireEvent.input(input, { target: { value: 'previous' } });
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
     fireEvent.input(input, { target: { value: 'Extremoduro' } });
     pending[0](response('Stale artist'));
     await vi.advanceTimersByTimeAsync(0);
     expect(screen.queryByText('Stale artist')).not.toBeInTheDocument();
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
     pending[1](response('Extremoduro'));
     await vi.advanceTimersByTimeAsync(0);
     expect(screen.getAllByText('Extremoduro').length).toBeGreaterThan(0);
     fireEvent.input(input, { target: { value: 'another query' } });
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
     fireEvent.input(input, { target: { value: '' } });
     pending[2](response('Cleared artist'));
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
     expect(screen.queryByText('Cleared artist')).not.toBeInTheDocument();
   });
 
   it('keeps the newest result when requests finish in reverse order', async () => {
     const pending: Array<(value: unknown) => void> = [];
-    apiMock.searchCatalog.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+    apiMock.searchCatalog.mockImplementation((_query, _signal, stage) => stage ? never() : new Promise((resolve) => pending.push(resolve)));
     render(() => <Search />);
     const input = screen.getByPlaceholderText('What do you want to play?');
     for (const value of ['previous', 'Extremoduro']) {
       fireEvent.input(input, { target: { value } });
-      await vi.advanceTimersByTimeAsync(230);
+      await vi.advanceTimersByTimeAsync(SETTLED);
     }
     pending[1]({ items: [{ id: 'new', type: 'artist', source: 'deezer', title: 'Current artist' }], sections: [] });
     await vi.advanceTimersByTimeAsync(0);
@@ -186,12 +195,12 @@ describe('Search route', () => {
     await vi.advanceTimersByTimeAsync(130);
     fireEvent.input(input, { target: { value: 'Extremoduro' } });
     resolve(['Stale suggestion']);
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
     expect(screen.queryByText('Stale suggestion')).not.toBeInTheDocument();
     expect(apiMock.searchCatalog).toHaveBeenCalledWith('Extremoduro', expect.any(AbortSignal));
     fireEvent.input(input, { target: { value: 'yt: dQw4w9WgXcQ' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
     expect(apiMock.peekYouTube).toHaveBeenCalledWith('https://www.youtube.com/watch?v=dQw4w9WgXcQ', expect.any(AbortSignal));
   });
 
@@ -199,10 +208,10 @@ describe('Search route', () => {
     render(() => <Search />);
     const input = screen.getByPlaceholderText('What do you want to play?');
     fireEvent.input(input, { target: { value: 'https://youtu.be/dQw4w9WgXcQ' } });
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
     for (const value of ['Extremoduro', 'Extremoduro canciones']) {
       fireEvent.input(input, { target: { value } });
-      await vi.advanceTimersByTimeAsync(230);
+      await vi.advanceTimersByTimeAsync(SETTLED);
       expect(apiMock.searchCatalog).toHaveBeenCalledWith(value, expect.any(AbortSignal));
       expect(filterButtons()).toHaveLength(4);
     }
@@ -230,7 +239,7 @@ describe('Search route', () => {
     fireEvent.input(screen.getByPlaceholderText('What do you want to play?'), {
       target: { value: 'Oliver Heldens live set' },
     });
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
 
     await screen.findByText('Search on YouTube');
     fireEvent.click(screen.getByText('Search on YouTube'));
@@ -288,7 +297,7 @@ describe('Search route', () => {
     fireEvent.input(screen.getByPlaceholderText('What do you want to play?'), {
       target: { value: 'fari' },
     });
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
 
     expect(await screen.findByText('El Toro Guapo')).toBeInTheDocument();
     expect(screen.getByText('Literal Artist')).toBeInTheDocument();
@@ -326,15 +335,15 @@ describe('Search route', () => {
     fireEvent.input(screen.getByPlaceholderText('What do you want to play?'), {
       target: { value: 'previous' },
     });
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
     expect(await screen.findByText('Previous song')).toBeInTheDocument();
-    expect(apiMock.searchCatalog).toHaveBeenCalledTimes(1);
+    expect(completeQueries()).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Artists' }));
 
     expect(await screen.findByText('Previous artist')).toBeInTheDocument();
     expect(screen.queryByText('Previous song')).not.toBeInTheDocument();
-    expect(apiMock.searchCatalog).toHaveBeenCalledTimes(1);
+    expect(completeQueries()).toHaveLength(1);
     expect(routerMock.setParams).toHaveBeenLastCalledWith(
       { q: 'previous', domain: undefined, tab: 'artist' },
       { replace: true },
@@ -375,7 +384,7 @@ describe('Search route', () => {
     fireEvent.input(screen.getByPlaceholderText('What do you want to play?'), {
       target: { value: 'radiohead' },
     });
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
 
     expect(await screen.findByText('Top result')).toBeInTheDocument();
     // The card says *what kind of thing* it is — that is the whole point of it.
@@ -388,7 +397,7 @@ describe('Search route', () => {
     fireEvent.click(screen.getByRole('button', { name: 'See all 61 songs' }));
 
     expect(await screen.findByText('Song 5')).toBeInTheDocument();
-    expect(apiMock.searchCatalog).toHaveBeenCalledTimes(1);
+    expect(completeQueries()).toHaveLength(1);
   });
 
   it('renders sections in the order the server sent them', async () => {
@@ -409,7 +418,7 @@ describe('Search route', () => {
     fireEvent.input(screen.getByPlaceholderText('What do you want to play?'), {
       target: { value: 'in rainbows' },
     });
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
 
     await screen.findByText('In Rainbows');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((el) => el.textContent);
@@ -421,7 +430,7 @@ describe('Search route', () => {
     routerMock.params = { q: 'artist query', tab: 'artist' };
     render(() => <Search />);
 
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
 
     expect(document.querySelector('[data-shape="round"]')).toBeInTheDocument();
   });
@@ -541,7 +550,7 @@ describe('Search route', () => {
     fireEvent.input(screen.getByPlaceholderText('What do you want to play?'), {
       target: { value: 'https://youtu.be/dQw4w9WgXcQ?t=42' },
     });
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
 
     await waitFor(() =>
       expect(apiMock.peekYouTube).toHaveBeenCalledWith('https://www.youtube.com/watch?v=dQw4w9WgXcQ', expect.any(AbortSignal)),
@@ -557,7 +566,7 @@ describe('Search route', () => {
     fireEvent.input(screen.getByPlaceholderText('What do you want to play?'), {
       target: { value: 'https://youtu.be/dQw4w9WgXcQ' },
     });
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
     expect(screen.getByRole('button', { name: /Direct Video/ })).toBeInTheDocument();
     expect(apiMock.prefetchPreviews).not.toHaveBeenCalled();
     expect(apiMock.resolveCatalogItem).not.toHaveBeenCalled();
@@ -675,7 +684,7 @@ describe('Search route', () => {
     });
     render(() => <Search />);
     fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'marea' } });
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
     fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
     expect(screen.getByText(/No songs for this search/)).toBeInTheDocument();
     expect(screen.queryByText(/No Music results/)).not.toBeInTheDocument();
@@ -687,7 +696,7 @@ describe('Search route', () => {
   it('asks for a second character instead of reporting no results', async () => {
     render(() => <Search />);
     fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'm' } });
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
     expect(screen.getByText('Type at least two characters to search.')).toBeInTheDocument();
     expect(screen.queryByText(/No Music results/)).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Filter results' })).not.toBeInTheDocument();
@@ -697,7 +706,7 @@ describe('Search route', () => {
   it('offers a way back to Music search from the YouTube mode it switched to', async () => {
     render(() => <Search />);
     fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'rare bootleg' } });
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
     fireEvent.click(await screen.findByText('Search on YouTube'));
     expect(await screen.findByText('Searching YouTube')).toBeInTheDocument();
     expect(routerMock.setParams).toHaveBeenLastCalledWith(expect.objectContaining({ domain: 'youtube' }), { replace: true });
@@ -705,7 +714,7 @@ describe('Search route', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back to Music search' }));
     // The Music answer for this query is cached; it comes back without a request.
     expect(screen.getByText(/No Music results/)).toBeInTheDocument();
-    expect(apiMock.searchCatalog).toHaveBeenCalledTimes(1);
+    expect(completeQueries()).toHaveLength(1);
     expect(screen.queryByText('Searching YouTube')).not.toBeInTheDocument();
     expect(routerMock.setParams).toHaveBeenLastCalledWith(expect.objectContaining({ domain: undefined }), { replace: true });
     expect(filterButtons()).toHaveLength(4);
@@ -743,7 +752,7 @@ describe('Search route', () => {
     expect(apiMock.emitDiscoveryEvent).not.toHaveBeenCalled();
 
     fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'search artist' } });
-    await vi.advanceTimersByTimeAsync(230);
+    await vi.advanceTimersByTimeAsync(SETTLED);
     fireEvent.click(await screen.findByText('Search Song'));
 
     await waitFor(() => expect(apiMock.emitDiscoveryEvent).toHaveBeenCalledWith(
@@ -756,6 +765,328 @@ describe('Search route', () => {
         source: 'search',
       }),
     ));
+  });
+});
+
+describe('Search answers in stages', () => {
+  type Ask = { query: string; stage?: 'quick'; signal: AbortSignal; resolve: (value: unknown) => void; reject: (error: Error) => void };
+  let asks: Ask[];
+  const ask = (query: string, stage?: 'quick') => asks.findLast((one) => one.query === query && one.stage === stage)!;
+  const song = (id: string, title = id, extra = {}) => ({ id, type: 'track', source: 'deezer', title, artist: 'Band', ...extra });
+  const artist = (id: string, title = id) => ({ id, type: 'artist', source: 'deezer', title, subtitle: 'Artist' });
+  const answer = (...items: Array<{ id: string; type: string }>) => ({
+    items,
+    sections: [
+      { id: 'songs', layout: 'rows', item_ids: items.filter((item) => item.type === 'track').map((item) => item.id) },
+      { id: 'artists', layout: 'grid_round', item_ids: items.filter((item) => item.type === 'artist').map((item) => item.id) },
+    ],
+  });
+  const flush = () => vi.advanceTimersByTimeAsync(0);
+  const type = (value: string) => fireEvent.input(screen.getByRole('searchbox'), { target: { value } });
+  const region = () => document.querySelector<HTMLElement>('[data-search-results]');
+  const skeleton = () => document.querySelector('[data-skeleton-row], [data-skeleton-cards]');
+  const row = (title: string) => screen.getByRole('button', { name: title });
+  const reply = async (one: Ask, value: unknown) => { one.resolve(value); await flush(); };
+  /** Type a query and answer it in full. */
+  const search = async (query: string, value: unknown) => {
+    type(query);
+    await vi.advanceTimersByTimeAsync(SETTLED);
+    await reply(ask(query), value);
+  };
+
+  beforeEach(() => {
+    setLocale('en');
+    resetDiscoveryFeed();
+    clearSearchCache();
+    resetSearchPace();
+    vi.useFakeTimers();
+    storeMock.library = [];
+    storeMock.djActive = false;
+    routerMock.params = {};
+    window.location.hash = '#/search';
+    asks = [];
+    apiMock.getDiscoveryMusicFeed.mockResolvedValue({ items: [], browse_sections: [] });
+    apiMock.emitDiscoveryEvent.mockResolvedValue({ status: 'ok' });
+    apiMock.suggest.mockResolvedValue([]);
+    apiMock.resolveCatalogItem.mockResolvedValue({});
+    apiMock.searchCatalog.mockImplementation((query, signal, stage) => new Promise((resolve, reject) => {
+      asks.push({ query, stage, signal, resolve, reject });
+    }));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.clearAllMocks();
+  });
+
+  it('asks for the quick answer first and the complete one once typing stops', async () => {
+    render(() => <Search />);
+    type('be');
+    await vi.advanceTimersByTimeAsync(QUICK_DELAY_MS - 1);
+    type('bea');
+    await vi.advanceTimersByTimeAsync(QUICK_DELAY_MS);
+    expect(asks.map(({ query, stage }) => [query, stage])).toEqual([['bea', 'quick']]);
+    await vi.advanceTimersByTimeAsync(COMPLETE_DELAY_MS - QUICK_DELAY_MS);
+    expect(asks.map(({ query, stage }) => [query, stage])).toEqual([['bea', 'quick'], ['bea', undefined]]);
+  });
+
+  it('keeps the previous results, marked busy, until the next query has something to show', async () => {
+    render(() => <Search />);
+    await search('beat', answer(song('Old song')));
+    expect(region()).toHaveAttribute('aria-busy', 'false');
+
+    type('beatl');
+    expect(screen.getByText('Old song')).toBeInTheDocument();
+    expect(region()).toHaveAttribute('aria-busy', 'true');
+    const loading = screen.getByRole('status', { name: 'Loading…' });
+    type('beatle');
+    // One announcement for the word, not one per letter.
+    expect(screen.getByRole('status', { name: 'Loading…' })).toBe(loading);
+    await vi.advanceTimersByTimeAsync(SETTLED);
+    expect(screen.getByText('Old song')).toBeInTheDocument();
+    expect(skeleton()).toBeNull();
+
+    await reply(ask('beatle', 'quick'), answer(song('Quick song')));
+    expect(screen.queryByText('Old song')).not.toBeInTheDocument();
+    expect(screen.getByText('Quick song')).toBeInTheDocument();
+    // This query's own results, though the providers are still being asked.
+    expect(region()).toHaveAttribute('aria-busy', 'false');
+    expect(screen.getByRole('status', { name: 'Loading…' })).toBeInTheDocument();
+
+    await reply(ask('beatle'), answer(song('Quick song'), song('Full song')));
+    expect(screen.getByText('Full song')).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading…' })).not.toBeInTheDocument();
+  });
+
+  it('plays what a row shows while the row still belongs to the previous query', async () => {
+    render(() => <Search />);
+    await search('beat', answer(song('one', 'Shown song', { source: 'youtube', raw: { id: 'video000001' } })));
+    type('beatles');
+    expect(region()).toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(row('Shown song'));
+    expect(storeMock.playTrack).toHaveBeenCalledWith(expect.objectContaining({ id: 'video000001', title: 'Shown song' }));
+  });
+
+  it('says there are no results only once the complete answer is empty', async () => {
+    render(() => <Search />);
+    await search('beat', answer(song('Old song')));
+    type('beatzzz');
+    await vi.advanceTimersByTimeAsync(SETTLED);
+    await reply(ask('beatzzz', 'quick'), answer());
+    expect(screen.getByText('Old song')).toBeInTheDocument();
+    expect(screen.queryByText(/No Music results/)).not.toBeInTheDocument();
+    await reply(ask('beatzzz'), answer());
+    expect(screen.queryByText('Old song')).not.toBeInTheDocument();
+    expect(screen.getByText(/No Music results/)).toBeInTheDocument();
+
+    // And the next query is unanswered, not empty.
+    type('beatzzzz');
+    expect(screen.queryByText(/No Music results/)).not.toBeInTheDocument();
+    expect(skeleton()).not.toBeNull();
+  });
+
+  it('judges a quick answer by the active filter', async () => {
+    render(() => <Search />);
+    await search('beat', answer(song('Old song'), artist('Old artist')));
+    fireEvent.click(screen.getByRole('button', { name: 'Artists' }));
+    type('beatles');
+    await vi.advanceTimersByTimeAsync(SETTLED);
+    await reply(ask('beatles', 'quick'), answer(song('Quick song')));
+    expect(screen.getByText('Old artist')).toBeInTheDocument();
+    await reply(ask('beatles'), answer(song('Quick song'), artist('New artist')));
+    expect(screen.getByText('New artist')).toBeInTheDocument();
+    expect(screen.queryByText('Old artist')).not.toBeInTheDocument();
+  });
+
+  it('never shows an answer of an earlier query, or a quick one after the complete one', async () => {
+    render(() => <Search />);
+    type('beat');
+    await vi.advanceTimersByTimeAsync(SETTLED);
+    const late = [ask('beat', 'quick'), ask('beat')];
+    type('beatles');
+    expect(late.every((one) => one.signal.aborted)).toBe(true);
+    for (const one of late) await reply(one, answer(song('Late song')));
+    expect(screen.queryByText('Late song')).not.toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(SETTLED);
+    await reply(ask('beatles'), answer(song('Full song')));
+    await reply(ask('beatles', 'quick'), answer(song('Slow quick song')));
+    expect(screen.getByText('Full song')).toBeInTheDocument();
+    expect(screen.queryByText('Slow quick song')).not.toBeInTheDocument();
+  });
+
+  it('keeps a quick answer when the complete one fails, and offers to try again', async () => {
+    render(() => <Search />);
+    type('beatles');
+    await vi.advanceTimersByTimeAsync(SETTLED);
+    await reply(ask('beatles', 'quick'), answer(song('Quick song')));
+    ask('beatles').reject(new Error('offline'));
+    await flush();
+    expect(screen.getByText('Quick song')).toBeInTheDocument();
+    expect(screen.getByText(/could not be completed/)).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading…' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(screen.getByText('Quick song')).toBeInTheDocument();
+    expect(screen.queryByText(/could not be completed/)).not.toBeInTheDocument();
+    await reply(ask('beatles'), answer(song('Quick song'), song('Full song')));
+    expect(screen.getByText('Full song')).toBeInTheDocument();
+  });
+
+  it('reports a failure, a timeout included, instead of leaving another query’s results', async () => {
+    render(() => <Search />);
+    await search('beat', answer(song('Old song')));
+    type('beatles');
+    await vi.advanceTimersByTimeAsync(SETTLED);
+    ask('beatles').reject(new DOMException('timed out', 'AbortError'));
+    await flush();
+    expect(screen.queryByText('Old song')).not.toBeInTheDocument();
+    expect(screen.getByText(/could not be completed/)).toBeInTheDocument();
+    expect(screen.queryByText(/No Music results/)).not.toBeInTheDocument();
+  });
+
+  it.each(['Song A', 'Song B'])('keeps the elements and the focus of rows that stay when the complete answer arrives: %s', async (focused) => {
+    render(() => <Search />);
+    type('beatles');
+    await vi.advanceTimersByTimeAsync(SETTLED);
+    await reply(ask('beatles', 'quick'), answer(song('a', 'Song A'), song('b', 'Song B'), artist('x', 'Artist X')));
+    const kept = row(focused);
+    const card = screen.getByText('Artist X');
+    kept.focus();
+    // New first row, the two others swapped, and a fact the quick answer lacked.
+    await reply(ask('beatles'), answer(song('c', 'Song C'), song('b', 'Song B', { duration: 61 }), song('a', 'Song A'), artist('x', 'Artist X')));
+    expect(screen.getAllByRole('button', { name: /^Song [ABC]$/ }).map((el) => el.getAttribute('aria-label')))
+      .toEqual(['Song C', 'Song B', 'Song A']);
+    expect(row(focused)).toBe(kept);
+    expect(kept).toHaveFocus();
+    expect(screen.getByText('1:01')).toBeInTheDocument();
+    expect(screen.getByText('Artist X')).toBe(card);
+  });
+
+  it('does not touch the page when both stages give the same answer', async () => {
+    render(() => <Search />);
+    type('beatles');
+    await vi.advanceTimersByTimeAsync(SETTLED);
+    const same = () => answer(song('a', 'Song A'), artist('x', 'Artist X'));
+    await reply(ask('beatles', 'quick'), same());
+    const changes: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => changes.push(...records));
+    observer.observe(region()!, { childList: true, subtree: true, attributes: true, characterData: true });
+    await reply(ask('beatles'), same());
+    changes.push(...observer.takeRecords());
+    observer.disconnect();
+    expect(changes).toEqual([]);
+  });
+
+  it('holds the complete answer back while a row is pressed', async () => {
+    render(() => <Search />);
+    type('beatles');
+    await vi.advanceTimersByTimeAsync(SETTLED);
+    await reply(ask('beatles', 'quick'), answer(song('Quick song')));
+    fireEvent.pointerDown(row('Quick song'), { pointerId: 1, button: 0 });
+    await reply(ask('beatles'), answer(song('Full song')));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(screen.getByText('Quick song')).toBeInTheDocument();
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    // The click that follows still finds its row.
+    expect(screen.getByText('Quick song')).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(RELEASE_GRACE_MS);
+    expect(screen.queryByText('Quick song')).not.toBeInTheDocument();
+    expect(screen.getByText('Full song')).toBeInTheDocument();
+  });
+
+  it('shows a kept answer at once, asks again after a minute, and never keeps a quick one', async () => {
+    const first = render(() => <Search />);
+    await search('beatles', answer(song('a', 'Song A')));
+    type('beatles live');
+    await vi.advanceTimersByTimeAsync(QUICK_DELAY_MS);
+    await reply(ask('beatles live', 'quick'), answer(song('Quick song')));
+    first.unmount();
+
+    const asked = asks.length;
+    routerMock.params = { q: 'beatles' };
+    const second = render(() => <Search />);
+    expect(screen.getByText('Song A')).toBeInTheDocument();
+    expect(asks).toHaveLength(asked);
+    second.unmount();
+
+    await vi.advanceTimersByTimeAsync(120_000);
+    const third = render(() => <Search />);
+    const kept = row('Song A');
+    // In the background: no skeleton, no loading bar, no quick stage.
+    expect(asks.slice(asked).map(({ query, stage }) => [query, stage])).toEqual([['beatles', undefined]]);
+    expect(screen.queryByRole('status', { name: 'Loading…' })).not.toBeInTheDocument();
+    await reply(ask('beatles'), answer(song('a', 'Song A'), song('b', 'Song B')));
+    expect(screen.getByText('Song B')).toBeInTheDocument();
+    expect(row('Song A')).toBe(kept);
+    third.unmount();
+
+    routerMock.params = { q: 'beatles live' };
+    render(() => <Search />);
+    expect(screen.queryByText('Quick song')).not.toBeInTheDocument();
+    expect(ask('beatles live')).toBeDefined();
+  });
+
+  it('keeps showing an older answer when it cannot be renewed', async () => {
+    const first = render(() => <Search />);
+    await search('beatles', answer(song('Song A')));
+    first.unmount();
+    await vi.advanceTimersByTimeAsync(120_000);
+    routerMock.params = { q: 'beatles' };
+    render(() => <Search />);
+    ask('beatles').reject(new Error('offline'));
+    await flush();
+    expect(screen.getByText('Song A')).toBeInTheDocument();
+    expect(screen.queryByText(/could not be completed/)).not.toBeInTheDocument();
+  });
+
+  it('warms up only the complete answer of a query that stopped changing', async () => {
+    const playable = (id: string) => song(id, id, { source: 'youtube', raw: { id } });
+    render(() => <Search />);
+    type('beat');
+    await vi.advanceTimersByTimeAsync(SETTLED);
+    await reply(ask('beat', 'quick'), answer(song('Unmatched quick')));
+    expect(apiMock.resolveCatalogItem).not.toHaveBeenCalled();
+    await reply(ask('beat'), answer(song('Unmatched full')));
+    expect(apiMock.resolveCatalogItem).toHaveBeenCalledTimes(1);
+    expect(apiMock.resolveCatalogItem).toHaveBeenCalledWith(expect.objectContaining({ title: 'Unmatched full' }));
+
+    await search('beatles', answer(playable('warmvideo01')));
+    expect(apiMock.prefetchPreviews).toHaveBeenCalledWith(['warmvideo01'], false);
+    const warmed = apiMock.prefetchPreviews.mock.calls.length;
+    // Passing through a kept query on the way to another warms nothing.
+    clearSearchCache();
+    type('beatle');
+    await vi.advanceTimersByTimeAsync(QUICK_DELAY_MS);
+    await reply(ask('beatle', 'quick'), answer(playable('warmvideo02')));
+    type('beatl');
+    await vi.advanceTimersByTimeAsync(QUICK_DELAY_MS);
+    expect(apiMock.prefetchPreviews.mock.calls).toHaveLength(warmed);
+  });
+
+  it('asks nothing new for a space, a capital or Enter on a query under way', async () => {
+    render(() => <Search />);
+    type('beatles');
+    await vi.advanceTimersByTimeAsync(SETTLED);
+    type('Beatles ');
+    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' });
+    await vi.advanceTimersByTimeAsync(SETTLED);
+    expect(asks).toHaveLength(2);
+    await reply(ask('beatles'), answer(song('Full song')));
+    expect(screen.getByText('Full song')).toBeInTheDocument();
+    expect(region()).toHaveAttribute('aria-busy', 'false');
+  });
+
+  it('drops the results when the field is cleared or the search moves to YouTube', async () => {
+    render(() => <Search />);
+    await search('beatles', answer(song('Song A')));
+    type('b');
+    expect(screen.queryByText('Song A')).not.toBeInTheDocument();
+    expect(screen.getByText(/at least two characters/)).toBeInTheDocument();
+    await search('beatles', answer(song('Song A')));
+    type('yt: beatles');
+    expect(screen.queryByText('Song A')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading…' })).not.toBeInTheDocument();
   });
 });
 

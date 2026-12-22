@@ -5,6 +5,7 @@ Podcast subscriptions, RSS episodes, and enclosure preview streaming.
 from __future__ import annotations
 
 import logging
+import math
 
 import requests
 from flask import Blueprint, Response, jsonify, request, send_file, stream_with_context
@@ -108,7 +109,7 @@ def draw_remote_artwork(url: str):
         response = jsonify({"error": "Artwork temporarily unavailable"})
         response.status_code = 503
         response.headers["Cache-Control"] = "private, no-store"
-        response.headers["Retry-After"] = "2"
+        response.headers["Retry-After"] = str(math.ceil(max(2, getattr(e, "seconds", 2))))
         return response
     try:
         # The name says which image and size; the time says which drawing of it,

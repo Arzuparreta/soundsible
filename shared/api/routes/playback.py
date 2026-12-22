@@ -12,7 +12,7 @@ from flask import Blueprint, request, jsonify, send_file, Response, redirect
 from werkzeug.exceptions import HTTPException
 
 from shared.media import preview_cache, preview_streams
-from shared import request_scope
+from shared import file_serving, request_scope
 from shared.api.streaming import iter_audio_chunks
 from shared.identity.hardening import SCOPE_PLAYBACK_CONTROL, _rate_limiter, rate_limit, require_scope
 from shared.path_resolver import is_scanned_track_path, resolve_local_track_path
@@ -144,6 +144,9 @@ def stream_local_track(track_id):
     if not path:
         return jsonify({"error": "No path registered"}), 404
     path = os.path.normpath(os.path.abspath(os.path.expanduser(path)))
+    # The path is the library's, not the caller's; nothing is sent before the
+    # checks below, which this lets the loop answer from memory.
+    file_serving.prime(path, _range_observation(request.headers.get("Range")).get("range_start", 0))
     if not os.path.exists(path):
         logger.warning("Stream: file for track %s is missing at %s", track_id, path)
         return jsonify({"error": "File not found"}), 404
@@ -230,10 +233,9 @@ def _report_stream_response(
 ):
     """Report response metadata without wrapping the file iterable.
 
-    Counting body chunks disabled the WSGI file-wrapper fast path and put Python
-    in the hot path of every audio byte.  The browser already reports audible
-    starts, stalls and failures; this server event is deliberately limited to
-    facts known before delivery begins.
+    Counting body chunks would put more Python in the hot path of every audio
+    byte.  The browser already reports audible starts, stalls and failures; this
+    server event is deliberately limited to facts known before delivery begins.
     """
     from shared.link_quality import classify_scope
 
@@ -249,6 +251,11 @@ def _report_stream_response(
     return response
 
 
+#: No file has an offset with more digits. Longer ones overflow a seek, and past
+#: a few thousand Python refuses to read them as a number.
+_RANGE_DIGITS = 18
+
+
 def _range_observation(value: str | None) -> dict:
     """Describe one HTTP Range request without changing what Werkzeug serves."""
     if not value:
@@ -257,6 +264,8 @@ def _range_observation(value: str | None) -> dict:
     if not match or (not match.group(1) and not match.group(2)):
         return {"range_kind": "invalid"}
     start, end = match.groups()
+    if max(len(start), len(end)) > _RANGE_DIGITS:
+        return {"range_kind": "invalid"}
     if not start:
         return {"range_kind": "suffix", "range_suffix": int(end)}
     observed = {"range_kind": "closed" if end else "open", "range_start": int(start)}
@@ -311,13 +320,27 @@ def _emit_stream_timing(
     )
 
 
+def _full_speed_range(value: str, *, whole: bool = False) -> str:
+    """The range to ask googlevideo for when a player asks for `value`.
+
+    "From here to the end" is answered with the largest part the CDN sends at
+    full speed (`UPSTREAM_RANGE_BYTES`); a player asks again from where it ends.
+    A client that asked for no range is owed the whole file in one response.
+    """
+    match = re.fullmatch(r"bytes=(\d+)-", value.strip())
+    if whole or not match:
+        return value
+    start = int(match.group(1))
+    return f"bytes={start}-{start + preview_cache.UPSTREAM_RANGE_BYTES - 1}"
+
+
 def _preview_upstream(api, video_id: str, headers: dict[str, str]):
     """Open a direct fallback stream when persistent caching is disabled."""
     cache_was_warm = preview_streams.is_warm(video_id)
-    skip_fast_path = False
-    for attempt in range(2):
+    refresh = preview_streams.refresher(api["get_downloader"])
+    for attempt in range(3):
         resolve_started = time.monotonic()
-        stream = preview_streams.resolve(api["get_downloader"], video_id, skip_fast_path=skip_fast_path)
+        stream = refresh(video_id) if attempt else preview_streams.resolve(api["get_downloader"], video_id)
         resolve_ms = round((time.monotonic() - resolve_started) * 1000)
         if not stream:
             return None, None, "unavailable", resolve_ms, 0
@@ -332,28 +355,33 @@ def _preview_upstream(api, video_id: str, headers: dict[str, str]):
             proxies=stream.requests_proxies(),
         )
         ttfb_ms = round((time.monotonic() - upstream_started) * 1000)
-        if response.status_code in {403, 410}:
-            preview_cache.retire_upstream_session()
-        if response.status_code not in {403, 410} or attempt == 1:
-            if response.status_code in {403, 410}:
-                preview_cache.open_upstream_backoff(video_id, response.status_code)
-            else:
-                preview_cache.clear_upstream_backoff()
-            return (
-                response,
-                stream,
-                "url_warm" if cache_was_warm and attempt == 0 else "cold",
-                resolve_ms,
-                ttfb_ms,
-            )
-        response.close()
-        preview_streams.invalidate(video_id)
-        cache_was_warm = False
-        # Retry through the independent fallback resolver. In the captured
-        # incident that produced an audio-only format where the fast resolver
-        # had produced a muxed one; the 403 itself does not diagnose why.
-        skip_fast_path = True
+        refused = response.status_code in {403, 410}
+        if refused and attempt < 2:
+            response.close()
+            continue
+        if refused:
+            preview_cache.open_upstream_backoff(video_id, response.status_code)
+        else:
+            preview_cache.clear_upstream_backoff()
+        return (
+            response,
+            stream,
+            "url_warm" if cache_was_warm and attempt == 0 else "cold",
+            resolve_ms,
+            ttfb_ms,
+        )
     return None, None, "unavailable", 0, 0
+
+
+#: Players that read fragmented MP4 as it arrives: Chromium and everything built
+#: on it, Firefox, and the Android app. Apple's player, which every browser on
+#: an iPhone is, fetches the fragments one by one before it makes a sound, so
+#: it and anything unknown wait for the whole file and get it flat.
+_READS_FRAGMENTS = re.compile(r"\b(?:Chrome|Chromium|Firefox|okhttp|ExoPlayer|AndroidXMedia3)/", re.IGNORECASE)
+
+
+def _reads_fragments() -> bool:
+    return _READS_FRAGMENTS.search(request.headers.get("User-Agent") or "") is not None
 
 
 def _serve_cached_preview(
@@ -366,6 +394,7 @@ def _serve_cached_preview(
 ):
     """Serve one committed preview with the client's exact range semantics."""
     path, content_type = cached
+    file_serving.prime(path, _range_observation(request.headers.get("Range")).get("range_start", 0))
     cached_bytes = 0
     try:
         cached_bytes = os.path.getsize(path)
@@ -377,7 +406,7 @@ def _serve_cached_preview(
     # Legacy entries have no validator until reacquired, but still serve ranges.
     response = send_file(
         str(path), mimetype=content_type, conditional=False,
-        etag=metadata.get("revision") or False,
+        etag=preview_cache.content_revision(video_id, path) or False,
     )
     response.headers.pop("Last-Modified", None)
     response.make_conditional(request.environ, accept_ranges=True, complete_length=cached_bytes)
@@ -408,7 +437,7 @@ def _progressive_range(range_header: str | None, total: int | None):
     """Translate one browser byte range into local spool offsets."""
     if not range_header:
         return 0, total - 1 if total else None, 200
-    match = re.fullmatch(r"bytes=(\d*)-(\d*)", range_header.strip())
+    match = re.fullmatch(rf"bytes=(\d{{0,{_RANGE_DIGITS}}})-(\d{{0,{_RANGE_DIGITS}}})", range_header.strip())
     if not match or total is None:
         return None
     raw_start, raw_end = match.groups()
@@ -426,7 +455,10 @@ def _progressive_range(range_header: str | None, total: int | None):
 
 def _serve_progressive_preview(video_id: str, handle: preview_cache.ProgressiveHandle):
     total = handle.total_bytes
-    selected = _progressive_range(request.headers.get("Range"), total)
+    # `If-Range` asks for a part only if the file is still the one it names.
+    # This response names none, so the answer is the whole song.
+    wanted = None if request.headers.get("If-Range") else request.headers.get("Range")
+    selected = _progressive_range(wanted, total)
     if selected is None:
         handle.close()
         response = jsonify({"error": "Requested range is not available"})
@@ -470,57 +502,52 @@ def preview_stream_proxy(video_id):
     # Fully cached preview: serve straight from disk (instant, seekable). Checked
     # before the rate limit on purpose — a disk hit costs nothing upstream, so
     # replaying a cached preview must never be what trips the ceiling.
-    cached = preview_cache.get_cached(
-        video_id,
-        from_start=_reads_from_start(request.headers.get("Range")),
-    )
+    starts_early = _reads_fragments()
+    wanted = {"from_start": _reads_from_start(request.headers.get("Range")), "flat": not starts_early}
+    cached = preview_cache.get_cached(video_id, **wanted)
     if cached:
         return _serve_cached_preview(video_id, cached)
 
     if not _preview_stream_rate_limit(request_rate_limit_key()):
         return jsonify({"error": "Too many requests"}), 429
 
-    retry_after = preview_cache.upstream_backoff_remaining()
+    retry_after = preview_cache.upstream_backoff_remaining(video_id)
     if retry_after:
         response = jsonify({"error": "Preview upstream temporarily unavailable"})
         response.status_code = 503
         response.headers["Retry-After"] = str(retry_after)
         return response
 
-    # One open-ended upstream transfer writes a local spool. Ordinary songs keep
-    # the complete-file fast path; a proven sustainable long transfer may be
-    # read from that same growing file. Browser ranges never reach the CDN.
+    # One upstream transfer fills a local spool, and players read that: from its
+    # first fragments when they can, or complete. Browser ranges never reach
+    # the CDN.
     if preview_cache.cache_limit_bytes() > 0:
         try:
             stream = preview_streams.resolve(api["get_downloader"], video_id)
             if stream is None:
                 return jsonify({"error": "Preview unavailable"}), 502
 
-            def refresh(vid: str):
-                preview_streams.invalidate(vid)
-                return preview_streams.resolve(api["get_downloader"], vid, skip_fast_path=True)
-
             handle = preview_cache.start_progressive(
                 video_id,
                 stream,
-                refresh_resolver=refresh,
+                refresh_resolver=preview_streams.refresher(api["get_downloader"]),
             )
             # Authentication/resolution are finished. Do not pin a pooled DB
             # connection while five seconds of network budget or the response
             # body's future bytes are pending.
             request_scope.release_resources()
-            handle.wait_for_fast_complete()
+            handle.wait_for_fast_complete(early=starts_early)
         except Exception as exc:
             logger.warning("API: [Preview acquisition] Error for %s: %s", video_id, exc)
             return jsonify({"error": "Preview unavailable"}), 502
-        acquired = preview_cache.get_cached(video_id)
+        acquired = preview_cache.get_cached(video_id, **wanted)
         if acquired is None and not handle.pin_source_layout():
             # The whole file arrived and its commit has begun, which may
             # flatten it. Serve the committed file, not the spool's layout.
             if not handle.wait_until_done():
                 handle.close()
                 return jsonify({"error": "Preview unavailable"}), 502
-            acquired = preview_cache.get_cached(video_id)
+            acquired = preview_cache.get_cached(video_id, **wanted)
         if acquired:
             handle.close()
             return _serve_cached_preview(
@@ -531,25 +558,25 @@ def preview_stream_proxy(video_id):
             )
         if handle.done:
             handle.close()
-            retry_after = preview_cache.upstream_backoff_remaining()
+            retry_after = preview_cache.upstream_backoff_remaining(video_id)
             if retry_after:
                 response = jsonify({"error": "Preview upstream temporarily unavailable"})
                 response.status_code = 503
                 response.headers["Retry-After"] = str(retry_after)
                 return response
             return jsonify({"error": "Preview unavailable"}), 502
+        if not starts_early:
+            preview_cache.keep_source_layout(video_id)
         return _serve_progressive_preview(video_id, handle)
 
-    # Explicitly disabling the disk cache keeps a compatibility path. It uses
-    # one open-ended upstream response for normal playback; never split a cold
-    # song into CDN ranges again.
+    # Explicitly disabling the disk cache keeps a compatibility path: one
+    # upstream response per request, passed through.
     try:
         range_header = request.headers.get("Range")
-        # googlevideo throttles DASH URLs fetched *without* a Range header to
-        # roughly realtime; an open-ended bytes=0- is served at full speed.
-        # Browsers always send a Range, but direct/no-Range clients would
-        # crawl — so inject one and translate the upstream 206 back to a 200.
-        req_headers = {"Range": range_header or "bytes=0-"}
+        # googlevideo throttles a request without a Range to roughly realtime.
+        # Browsers always send one; for a client that does not, inject it and
+        # translate the upstream 206 back to a 200.
+        req_headers = {"Range": _full_speed_range(range_header or "bytes=0-", whole=range_header is None)}
         resp, stream, cache_state, resolve_ms, upstream_ttfb_ms = _preview_upstream(
             api,
             video_id,
@@ -559,7 +586,7 @@ def preview_stream_proxy(video_id):
             return jsonify({"error": "Preview unavailable"}), 502
         if resp.status_code in {403, 410}:
             resp.close()
-            retry_after = preview_cache.upstream_backoff_remaining() or 1
+            retry_after = preview_cache.upstream_backoff_remaining(video_id) or 1
             response = jsonify({"error": "Preview upstream temporarily unavailable"})
             response.status_code = 503
             response.headers["Retry-After"] = str(retry_after)
@@ -636,9 +663,7 @@ def preview_prefetch():
     def resolver(vid: str) -> ResolvedStream | None:
         return preview_streams.resolve(api["get_downloader"], vid)
 
-    def refresh_resolver(vid: str) -> ResolvedStream | None:
-        preview_streams.invalidate(vid)
-        return preview_streams.resolve(api["get_downloader"], vid, skip_fast_path=True)
+    refresh_resolver = preview_streams.refresher(api["get_downloader"])
 
     from shared.work_scope import scoped
     def enqueue():
@@ -767,8 +792,7 @@ def get_track_cover(track_id):
     from player.cover_manager import CoverFetchManager
 
     manager = CoverFetchManager.get_instance()
-    from shared.media.artwork import SIZES, artwork_store
-    from PIL import Image
+    from shared.media.artwork import MIME_TYPES, SIZES, artwork_store
     store = artwork_store()
     size = request.args.get("size")
     fit = request.args.get("fit", "original")
@@ -783,14 +807,15 @@ def get_track_cover(track_id):
         except Exception as exc:
             logger.warning("[Cover] Failed for %s: %s", track_id, exc)
     try:
-        if path and os.path.isfile(path):
+        # A reference already vouches for its original; asking the disk again
+        # would hold up every other request while a sleeping drive answers.
+        if path and (ref or os.path.isfile(path)):
             # Only local legacy extraction is allowed in the request path. A master
             # generated here is durable; future variants never re-parse the audio.
             if not store.effective_ref(track_id):
                 if not api["is_safe_path"](path, is_trusted=api["is_trusted_network"](request_client_address())):
                     return jsonify({"error": "Unauthorized path"}), 403
-                with open(path, "rb") as handle:
-                    store.bind(track_id, store.put(handle.read()), getattr(track, "cover_source", None), only_missing=True)
+                store.bind(track_id, store.put_file(path), getattr(track, "cover_source", None), only_missing=True)
             ref = store.effective_ref(track_id)
             if ref and ref["hash"]:
                 revision = f"{ref['hash']}-{ref['revision']}"
@@ -804,24 +829,23 @@ def get_track_cover(track_id):
                     return response
                 # The hash/revision and bytes must describe one snapshot even
                 # if another request edits the account choice right now.
-                path = str(store.root / 'objects' / ref['hash'])
                 if size:
-                    variant = store.open_variant(ref['hash'], 320 if size == 'thumb' else int(size), fit == 'square')
-                    try:
-                        response = send_file(variant.file, mimetype='image/jpeg', conditional=False,
-                                             etag=variant.etag, last_modified=variant.modified)
-                        response.content_length = variant.size
-                        response.make_conditional(request.environ, accept_ranges=True, complete_length=variant.size)
-                        response.call_on_close(variant.file.close)
-                        if request.method == 'HEAD' or response.status_code == 304:
-                            variant.file.close()
-                    except BaseException:
-                        variant.file.close()
-                        raise
+                    mimetype = 'image/jpeg'
+                    picture = store.open_variant(ref['hash'], 320 if size == 'thumb' else int(size), fit == 'square')
                 else:
-                    with Image.open(path) as artwork:
-                        mimetype = Image.MIME.get(artwork.format, 'application/octet-stream')
-                    response = send_file(path, mimetype=mimetype, conditional=True)
+                    mimetype = MIME_TYPES.get(ref['format'], 'application/octet-stream')
+                    picture = store.open_original(ref['hash'])
+                try:
+                    response = send_file(picture.file, mimetype=mimetype, conditional=False,
+                                         etag=picture.etag, last_modified=picture.modified)
+                    response.content_length = picture.size
+                    response.make_conditional(request.environ, accept_ranges=True, complete_length=picture.size)
+                    response.call_on_close(picture.file.close)
+                    if request.method == 'HEAD' or response.status_code == 304:
+                        picture.file.close()
+                except BaseException:
+                    picture.file.close()
+                    raise
                 response.headers['Cache-Control'] = (
                     'private, max-age=31536000, immutable' if requested_revision == revision
                     else 'private, no-cache'
@@ -883,6 +907,7 @@ def playback_trace():
     from shared.presence.playback_trace import MAX_BODY, save_batch, validate_batch
     from shared.telemetry import is_telemetry_enabled, user_telemetry_dir
     from shared.identity.user_context import current_user_id
+    from shared.cooperative import off_loop
 
     # Enforce a bounded body even for chunked/unknown-length requests.
     if request.content_length is not None and request.content_length > MAX_BODY:
@@ -897,7 +922,7 @@ def playback_trace():
     enabled = is_telemetry_enabled()
     if enabled:
         try:
-            save_batch(batch, user_telemetry_dir())
+            off_loop(save_batch, batch, user_telemetry_dir())
         except Exception:
             logger.exception("Playback trace persistence failed")
             return jsonify({"error": "trace storage unavailable"}), 503

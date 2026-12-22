@@ -127,7 +127,7 @@ def context_call(fn, *args, **kwargs):
 
     def run():
         def invoke():
-            from shared.cooperative import _cooperative
+            from shared.cooperative import is_cooperative
 
             running = [True]
 
@@ -140,7 +140,7 @@ def context_call(fn, *args, **kwargs):
 
                 gevent.spawn(deliver)
 
-            if _cooperative():
+            if is_cooperative():
                 import gevent
 
                 target = gevent.getcurrent()
@@ -177,9 +177,9 @@ def using(value: Owner | None):
 @contextmanager
 def interruptible(demand: Owner):
     """Interrupt inline HTTP planning as well as its queued provider jobs."""
-    from shared.cooperative import _cooperative
+    from shared.cooperative import is_cooperative
 
-    if not _cooperative():
+    if not is_cooperative():
         yield
         return
     import gevent
@@ -277,9 +277,9 @@ class Job:
         # extraction too, rather than merely ignoring its answer. In ordinary
         # threaded tools cancellation uses checkpoints and registered closers.
         interrupt = None
-        from shared.cooperative import _cooperative
+        from shared.cooperative import is_cooperative
 
-        if _cooperative():
+        if is_cooperative():
             import gevent
 
             running = gevent.getcurrent()

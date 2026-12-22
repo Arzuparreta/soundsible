@@ -82,6 +82,7 @@ def test_ios_output_timing_survives_storage_and_operator_report(tmp_path):
 def test_retention_and_size_budget(tmp_path, monkeypatch):
     import shared.presence.playback_trace as trace
     monkeypatch.setattr(trace, 'MAX_BYTES', 700)
+    monkeypatch.setattr(trace, 'TRIM_EVERY', 1)
     for index in range(1, 10):
         b = sample()
         b['id'] = f'capture:{index}'
@@ -190,3 +191,30 @@ def test_operator_report_includes_rate_fallback_outside_handoff_window(tmp_path)
     result = report(tmp_path / 'playback-traces.sqlite3')
     assert 'mix.rate_fallback' in result
     assert 'clock_regressed' in result
+
+
+@pytest.mark.skipif(not hasattr(sqlite3.Connection, 'setconfig'), reason='needs Python 3.12')
+def test_a_batch_does_not_wait_for_the_disk(tmp_path):
+    """No flush in the commit nor in closing the connection, and a reader still
+    finds the batch, as it would after the engine had been killed."""
+    save_batch(validate_batch(sample(), TEST_USER_ID), tmp_path)
+    path = tmp_path / 'playback-traces.sqlite3'
+    assert (tmp_path / 'playback-traces.sqlite3-wal').stat().st_size > 0
+    with sqlite3.connect(f'{path.as_uri()}?mode=ro', uri=True) as db:
+        assert db.execute('PRAGMA journal_mode').fetchone()[0] == 'wal'
+        assert db.execute('SELECT COUNT(*) FROM batches').fetchone()[0] == 1
+
+
+def test_the_caps_are_enforced_now_and_then(tmp_path, monkeypatch):
+    import shared.presence.playback_trace as trace
+    monkeypatch.setattr(trace, 'MAX_BATCHES', 2)
+    monkeypatch.setattr(trace, 'TRIM_EVERY', 4)
+    kept = []
+    for index in range(1, 9):
+        batch = sample()
+        batch['id'] = f'capture:{index}'
+        batch['events'][0]['sequence'] = index
+        save_batch(validate_batch(batch, TEST_USER_ID), tmp_path)
+        with sqlite3.connect(tmp_path / 'playback-traces.sqlite3') as db:
+            kept.append(db.execute('SELECT COUNT(*) FROM batches').fetchone()[0])
+    assert kept == [1, 2, 3, 2, 3, 4, 5, 2]

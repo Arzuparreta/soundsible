@@ -34,6 +34,8 @@ test('cached search returns fully painted without re-querying or fading', async 
   // Filtered to artists, the forty results fill the browse grid, tall enough to scroll.
   await page.goto('/player/#/search?q=stable&tab=artist');
   await expect(page.getByText('Resultado estable').first()).toBeVisible();
+  // Only the complete answer is kept for the return.
+  await expect(page.getByRole('status', { name: /Cargando/ })).toHaveCount(0);
   const savedTop = await page.locator('[data-primary-scroll]').evaluate(async element => {
     element.scrollTop = 400;
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
@@ -46,7 +48,8 @@ test('cached search returns fully painted without re-querying or fading', async 
   expect(frames.length).toBeGreaterThan(0);
   expect(frames.every(frame => frame.opacity === '1' && frame.transform === 'none')).toBe(true);
   await expect(page.getByText('Resultado estable').first()).toBeVisible();
-  expect(requests).toBe(1);
+  // The quick and the complete stage of the first visit, and none for the return.
+  expect(requests).toBe(2);
   expect(frames.every(frame => frame.top === savedTop)).toBe(true);
 });
 

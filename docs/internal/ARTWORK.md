@@ -8,6 +8,24 @@ revisions, account overrides, source observations and recovery progress. Back up
 directory**, alongside the library and `config_dir/.artwork-selection-key`. The documented Docker data-volume backup
 already includes it. Stop the service during a filesystem backup.
 
+The index uses a write-ahead log, so a reader never waits for a commit. The
+engine keeps one connection open for as long as it runs: closing the last one
+flushes the log. A clean stop folds the log into the index; after a kill,
+`index.sqlite3-wal` holds the newest commits and belongs with it. Earlier
+versions open the file as it is.
+
+What a power cut can take:
+
+| Data | Written | After a power cut |
+| --- | --- | --- |
+| Originals | flushed before the index names them | kept |
+| A cover set or removed by hand, an album image chosen with a download, their move to a new track id | flushed before the request is answered (`connect(durable=True)`) | kept |
+| References the engine found itself, recovery progress, provider pauses | in the log, unflushed | the last half minute may be missing, and is worked out again |
+| What a resolution said about a video's pictures | `write_behind`, after the audio is on its way | the same |
+| Variants and their index | `write_behind`, never flushed | drawn again |
+
+The process being killed loses nothing in the first three rows.
+
 Variants live under `cache_dir/artwork` and can be deleted while the service is
 stopped. Originals cannot be reconstructed from these smaller images. Retired
 originals are retained, including after a track changes identity; there is no
@@ -43,9 +61,43 @@ Library responses add optional `artwork_revision`, `artwork_width` and
 `artwork_height` and account-specific `artwork_scope`. The UI uses these to build `srcset` with the actual available
 square resolution. `rev` identifies the artwork revision; current revision
 responses are privately cacheable for a year with `ETag`. A stale revision
-redirects to the current one without immutable caching. Unversioned requests and placeholders revalidate privately, including after an account change. A temporary processing failure returns 503 with `no-store` and `Retry-After`, rather than caching an absent cover. Original content is deduplicated; variants
-are generated once per content hash, size, crop and transform revision with
-one active transform in a lazy child with bounded admission and a deadline including queue wait. The same child validates new master images outside the cooperative HTTP hub. CLI tools without gevent retain local processing.
+redirects to the current one without immutable caching. Unversioned requests and placeholders revalidate privately, including after an account change. A temporary processing failure returns 503 with `no-store` and `Retry-After`, rather rather than caching an absent cover. Original content is deduplicated; variants
+are generated once per content hash, size, crop and transform revision, by a
+lazy child process outside the cooperative HTTP hub. The same child validates
+new master images. CLI tools without gevent retain local processing.
+
+`GET /api/v1/media/image/<id>` draws a remote picture the engine signed
+(`shared/main/podcasts/artwork.py`). Its URL can only ever name one picture, so
+the answer is `private, immutable` for the 30 days the engine keeps it. The
+first request fetches the picture once and draws the 1280 px master and the
+size asked for from one decode; a size larger than the picture is the master
+itself.
+
+## Where the work runs
+
+Nothing in a cover request waits for the disk on the loop that serves every
+other request (`shared/media/artwork_flow.py`):
+
+- A variant drawn or read in the last minute is opened on the loop: two system
+  calls, no index, no thread. Reference lookups are answered from memory for as
+  long as SQLite's `data_version` says nobody has committed.
+- Everything else that touches the disk is one hop to a native thread. A
+  variant is read in full there, which checks it and leaves it in memory for
+  sending.
+- A request that finds the lanes busy waits for its turn within its deadline.
+  Interactive work goes before recovery. Requests for the same picture share
+  one download and one drawing, and share a failure that is about the picture;
+  a deadline or cancellation is only its own caller's.
+
+| Lane | At once |
+| --- | --- |
+| Drawing and validating | half the cores, one to four |
+| Remote pictures for a screen | 6, and 4 per host |
+| Public originals for recovery | 4, and 2 per host |
+
+A host that answers 429 or 503 is left alone for its `Retry-After`: in memory,
+for at most an hour, for screens; in the index for recovery, which also keeps
+404s for 30 days.
 
 Artwork in fixed-size rows and larger slots uses the same image renderer.
 Rows offer square 160 and 320 px variants for library thumbnails and use the
@@ -66,13 +118,17 @@ Personal rekeys copy only that account's choices; pending receipts are checked
 against the incoming track's current video. The durable queue job is completed
 only after its optional artwork intent is recorded, including crash replay.
 
-Public image downloads use a separate lazy child with one admission and a
-pooled session without ambient credentials or proxies. The parent supervises
-the entire operation, including DNS and response headers, and kills/reaps it
-on deadline or cancellation. A slow download never occupies the transform
-child. There can be two image-related interpreters; both retire when idle.
-The operational deadline excludes a bounded process-reaping margin. Staging
-leases cover both parent and child, including parent death.
+Public image downloads for recovery use a separate lazy child and a pooled
+session without ambient credentials or proxies. Each child runs its jobs on
+threads, because Pillow releases the GIL while it decodes, resizes and encodes:
+several cores for the memory of one interpreter. Pictures over four megapixels
+still decode one at a time. Pictures travel through the pipes, not through
+temporary files. The parent supervises each entire operation, including DNS and
+response headers. A thread cannot be killed, so a child with a job past its
+deadline takes no new work and is killed once the jobs beside it have finished,
+at once when there are none. When a child dies, the jobs it carried are tried
+once more, each in a child of its own, so one bad picture cannot fail the rest
+of a page. There can be two image-related interpreters; both retire when idle.
 
 YouTube search uses declared thumbnail candidates already present in extractor
 responses. Resolution retains public source observations; the existing preview

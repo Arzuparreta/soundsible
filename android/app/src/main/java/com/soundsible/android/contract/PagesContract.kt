@@ -27,6 +27,8 @@ internal typealias PageKind = String
 
 internal typealias SearchMode = String
 
+internal typealias SearchStage = String
+
 internal typealias SectionLayout = String
 
 internal typealias Action = String

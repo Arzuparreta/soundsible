@@ -14,6 +14,7 @@ from pathlib import Path
 import statistics
 
 import pytest
+import requests
 
 from shared.app_config import set_output_dir
 from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
@@ -89,6 +90,29 @@ def pytest_collection_modifyitems(config, items):
     if dropped:
         config.hook.pytest_deselected(items=dropped)
     items[:] = keep
+
+
+class _OfflineSession:
+    """Stands where a provider's pooled session does. A test that wants an
+    answer from there replaces the call it is about."""
+
+    def post(self, *args, **kwargs):
+        raise requests.ConnectTimeout("tests do not reach the network")
+
+    get = post
+
+
+@pytest.fixture(autouse=True)
+def offline_providers(monkeypatch):
+    """No test asks the real YouTube or MusicBrainz, nor inherits another's
+    visitors or MusicBrainz's pause."""
+    from shared.downloader.youtube import innertube, visitors
+    from shared.providers import musicbrainz
+
+    visitors.pool.reset()
+    musicbrainz._search_breaker.answered()
+    monkeypatch.setattr(innertube, "session", _OfflineSession)
+    monkeypatch.setattr(musicbrainz, "_session", _OfflineSession())
 
 
 @pytest.fixture(autouse=True)

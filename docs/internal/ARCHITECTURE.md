@@ -109,6 +109,14 @@ The Flask application lives in `shared/api/__init__.py`. It:
 
 Catalog resolve queues the winner's stream-URL resolution on the **preview prefetch worker** rather than blocking the response on it: the click that follows either finds the URL warm or joins the extraction already running.
 
+**Resolving and playing a song nobody holds** (`shared/downloader/youtube/`, `shared/media/`): the measurements and reasons are in [fast resolution](performance/fast-resolution.md).
+
+1. `streams.get_resolved_stream` asks YouTube's player endpoint directly (`innertube.py`) as a visitor the station has verified (`visitors.py`). With no usable answer it extracts with yt-dlp, which also reads the operator's cookies.
+2. `preview_cache` runs one transfer per song, whoever asks. The bytes are held in memory; players that read fragmented MP4 are served from the first complete fragment, the rest from the finished file. When the CDN refuses the visitor, the transfer continues from the same byte as another one, then through yt-dlp.
+3. The finished song is rewritten as a flat MP4 (`fragmented_mp4.py`, or ffmpeg for a layout it does not know) and published to `<cache>/previews/` with one atomic rename.
+
+**Nothing on the loop waits for a disk** (`shared/cooperative.py`): the engine serves every request from one gevent loop, and file reads, SQLite commits and `fsync` never yield to it. A write that improves a later answer but decides nothing in this one goes through `write_behind`; work whose result the caller needs goes through `off_loop`. `shared/file_serving.py` does the same for every file sent.
+
 **Download path**: queued items are processed in the background; completed tracks are merged into the main library metadata (`add_tracks_to_user_library`; `_sync_pool_to_main_core` for whole-pool admin operations). A catalog Recording MBID crosses the queue as acquisition evidence, is stored on the track and is embedded using MusicBrainz Picard's standard tag mapping (MP3, FLAC, MP4/M4A, Ogg Vorbis and Opus; WebM files are left untagged); folder scans recover the same identifier from supported tagged files. FFmpeg and yt-dlp are used via `shared/downloader/`.
 
 **Library path**: `player/library.py` loads each account's canonical **`library.db`** and **`~/.config/soundsible/config.json`** for `PlayerConfig`; it can also use storage providers from `setup_tool/` for cloud-backed exports. One SQLite transaction stores the complete library snapshot: ordered tracks and playlists, settings, podcast state, normalized `artists`/`albums`/`track_artists`, and `track_user_state`. Entity IDs are deterministic and albums include their album artist, so unrelated records with the same title do not collapse. After that transaction commits, Soundsible atomically refreshes `library.json` as a portable export; an export failure does not roll back the library.
@@ -218,7 +226,14 @@ An account without a canonical marker is migrated once using the previous manife
 - `GET /api/catalog/search` runs library, Deezer, MusicBrainz, and plain
   YouTube providers concurrently and returns one deterministically ranked mixed
   list. Provider failures are reported as partial failures; surviving results
-  remain usable.
+  remain usable. MusicBrainz only corroborates, so an answer never waits for it
+  beyond a 0.25 s grace.
+- `stage=quick`, here and on `GET /api/v1/pages/search`, answers without waiting
+  for the network: the library and the provider rows already kept, ranked and
+  sectioned by the same code, with every missing provider in `partial_failures`
+  (`partial` on the page). It asks no provider for anything, because clients send
+  it while somebody types. The complete search they send once the typing pauses
+  does. Any other `stage` is the complete answer.
 - Ranking is query-only. It never reads recommendation signals, favourites, or
   account preferences, including for tie-breaking. Ownership is an action-state
   badge, not a rank boost.
@@ -263,10 +278,16 @@ An account without a canonical marker is migrated once using the previous manife
   likely to hide the exact row somebody was looking for.
 - Repeated public creator results may supply a one-edit intent correction
   (`fari` → `El Fary`). Literal matches remain in the response.
-- Search, artist and album bodies are cached in `Memo` (`shared/api/memo.py`),
-  which is bounded *and* single-flight: concurrent callers for one query collapse
-  onto one fan-out instead of each running their own. Keys are account-scoped
-  because the bodies carry `in_library` state.
+- Search keeps each provider's public rows, not its answers
+  (`shared/main/catalog/provider_rows.py`): they are shared by every account,
+  survive a restart, and are served stale while one request refreshes them. The
+  library rows and the ranking are computed for each request, so a song just
+  saved shows as owned. Lifetimes, bounds and budgets are in
+  [music provider pipelines](discovery/PROVIDER_PIPELINES.md#provider-rows-of-universal-search).
+- Artist and album bodies are cached in `Memo` (`shared/api/memo.py`), which is
+  bounded *and* single-flight: concurrent callers collapse onto one fan-out
+  instead of each running their own. Keys are account-scoped because the bodies
+  carry `in_library` state.
 
 **Local recommendation profile** (`shared/main/listening/discovery_intelligence.py`,
 `shared/database.py`):
@@ -322,7 +343,7 @@ what a level needs or tolerates. No caller keeps a decision of its own.
 
 ### 4A. Playback loading contract (client)
 
-The engine cannot make a cold preview instant — there is a yt-dlp extraction behind it — so the UI is built to make the wait *legible and idempotent* rather than pretend it is not there. Three rules, all in `ui_web/src/stores/index.ts` and `ui_web/src/lib/audio.ts`:
+The engine cannot make a cold preview instant — there is a request to YouTube behind it, and sometimes a yt-dlp extraction — so the UI is built to make the wait *legible and idempotent* rather than pretend it is not there. Three rules, all in `ui_web/src/stores/index.ts` and `ui_web/src/lib/audio.ts`:
 
 - **Idempotent.** `loadIndex` treats a request for the entry that is already active as a no-op (or a resume, if paused). Repeated taps on a row cost nothing; only `{ restart: true }` replays from 0:00. `playCatalogItem` (`lib/catalogItem.ts`) does the same for rows that still need resolving.
 - **Last click wins.** Assigning `src` aborts the previous fetch, and `audio.ts` tags each attempt with a sequence number so the superseded `play()` rejection — an `AbortError` — is swallowed instead of being reported as the new track failing. `audioService.stop()` (teardown, not pause) clears `src` so the engine stops streaming bytes nobody is listening to.
@@ -354,6 +375,7 @@ machine, and what belongs to a person.
 | `<music>/tracks/<hash>.<ext>` | **Shared audio pool.** The track id *is* the content hash, so two people who own the same song point at the same file — nothing is downloaded or stored twice. A file leaves only through `shared/collection/library_lifecycle.py`: deleting a track, clearing a library or deleting an account records an intent in `audio_cleanup`, and the download pump deletes the file once no account uses it — a `tracks` row or a `collection_files` binding, never a saved song's `lib:` key. A library without the collection model still holds the files its `favourites.json` and playlists name; one that has not run `described-saved-songs` holds the files its `lib:` keys name, which that migration reads as evidence. Files left by deletions from before those intents existed are recorded once per music folder by `reconcile()`. |
 | `<music>/library.json` | Instance catalog of what is physically on disk (written by the download pool, `shared/downloader/`). |
 | `<cache>/previews/`, `<cache>/covers/` | Shared, content-addressed. |
+| `<cache>/catalog-search.sqlite3` | What public providers answered to past searches, under hashed queries. Disposable. |
 | `<data>/telemetry/` | `setup-events`, `migration-events`. |
 
 **Per account**, under `<config>/users/<user_id>/` and `<data>/users/<user_id>/`:

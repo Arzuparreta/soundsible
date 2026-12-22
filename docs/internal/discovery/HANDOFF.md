@@ -221,6 +221,7 @@ Record user product and architecture choices here so future sessions never relit
 
 | Date | Commit / PR | Summary |
 | --- | --- | --- |
+| 2026-12-22 | `perf/fast-resolution` | Universal Search keeps each provider's public rows for every account, durably and served stale while refreshed (`provider_rows.py`), and answers `stage=quick` without the network. YouTube search and playback ask YouTube's own API first, with yt-dlp as the fallback. MusicBrainz no longer holds an answer up. Ranking rules are unchanged. Measurements: [fast resolution](../performance/fast-resolution.md). |
 | 2026-12-13 | `feat/ios-passive-recommendation-learning` | Implemented I43. Measure playback from the audible decks and keep signal identity per occurrence through crossfade. Reuse music, podcast and search intent events. Physical iPhone acceptance is pending. |
 | 2026-12-13 | `feat/ios-offline-device-version-parity` | Implemented I42. The iOS version picker renders the station's candidates and confirms the selected upload through catalog acquisition. |
 | 2026-12-13 | `feat/ios-youtube-share-paired-devices` | Implemented I37. The Search Page projects the existing YouTube text and exact lookup results for playback, downloads and sharing on iOS. |

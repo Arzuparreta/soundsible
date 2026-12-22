@@ -134,3 +134,65 @@ def test_opt_out_writes_nothing(tmp_path, monkeypatch):
 
     active = runtime.data_dir / "telemetry" / "setup-events.jsonl"
     assert not active.exists()
+
+
+def test_events_are_written_off_the_loop_and_kept_through_a_restart(tmp_path):
+    from tests.test_cooperative_process import isolated_dirs, run_python
+
+    result = run_python('''
+        from shared.cooperative import patch_process
+        patch_process()
+        import json, os
+        from gevent import monkey
+        from shared import telemetry
+        ident = monkey.get_original("threading", "get_ident")
+        loop, threads = ident(), set()
+        fsync = os.fsync
+        os.fsync = lambda fd: threads.add(ident()) or fsync(fd)
+        telemetry.FSYNC_EVENT_INTERVAL = 10
+        telemetry.init_telemetry()
+        for n in range(50):
+            telemetry.emit("setup-events", {"n": n})
+        telemetry.reset_telemetry()
+        telemetry.emit("setup-events", {"n": 50})
+        telemetry.reset_telemetry()
+        path = telemetry._instance_telemetry_dir() / "setup-events.jsonl"
+        assert [json.loads(line)["n"] for line in path.read_text().splitlines()] == list(range(51))
+        assert threads and loop not in threads
+    ''', env=isolated_dirs(tmp_path))
+    assert result.returncode == 0, result.stderr[-3000:]
+
+
+def test_events_from_many_threads_are_all_kept_whole(tmp_path, monkeypatch):
+    """The desktop engine has real threads, and no queue between them and the file."""
+    import threading
+
+    monkeypatch.delenv("SOUNDSIBLE_TELEMETRY_ENABLED", raising=False)
+    monkeypatch.setenv("SOUNDSIBLE_TELEMETRY_MAX_FILE_BYTES", "2048")
+    monkeypatch.setenv("SOUNDSIBLE_TELEMETRY_MAX_ROTATIONS", "64")
+    runtime = _make_runtime(tmp_path)
+    configure_runtime(runtime)
+    init_telemetry(runtime)
+    errors = []
+
+    def many(worker):
+        try:
+            for index in range(100):
+                emit("setup-events", {"worker": worker, "index": index})
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=many, args=(worker,)) for worker in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(20)
+    reset_telemetry()
+
+    kept = []
+    for path in (runtime.data_dir / "telemetry").iterdir():
+        opened = gzip.open if path.suffix == ".gz" else open
+        with opened(path, "rt", encoding="utf-8") as lines:
+            kept += [json.loads(line) for line in lines]
+    assert not errors
+    assert len({(row["worker"], row["index"]) for row in kept}) == 400

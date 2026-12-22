@@ -234,7 +234,7 @@ def test_cold_preview_is_acquired_once_then_served_from_disk(tmp_path, monkeypat
 
     # Acquisition is one complete upstream request. The client never receives
     # an upstream response that it would have to continue with another request.
-    assert seen["headers"].get("Range") == "bytes=0-"
+    assert seen["headers"].get("Range") == "bytes=0-10485759"
     assert response.status_code == 200
     assert "Content-Range" not in response.headers
     assert response.data == data
@@ -321,7 +321,7 @@ def test_long_preview_streams_from_one_growing_local_spool(tmp_path, monkeypatch
 
     release.set()
     assert b"".join(response.response) == data
-    assert calls == [(url, {"Range": "bytes=0-"})]
+    assert calls == [(url, {"Range": "bytes=0-10485759"})]
     deadline = time.time() + 2
     while time.time() < deadline and preview_cache.get_cached(VID) is None:
         time.sleep(0.01)
@@ -390,18 +390,20 @@ def test_a_request_arriving_during_the_commit_gets_the_committed_file(tmp_path, 
     )
     committing = threading.Event()
     release = threading.Event()
+    stage = preview_cache.CacheWriter._stage
 
-    def decodable(_path):
+    def slow_stage(self, *args):
         committing.set()
-        return release.wait(timeout=5)
+        assert release.wait(timeout=5)
+        return stage(self, *args)
 
-    def fast_complete_ends_mid_commit(self, timeout=None):
+    def fast_complete_ends_mid_commit(self, timeout=None, **_kwargs):
         # The route's five-second wait runs out while the commit is still
         # checking and flattening the finished file.
         assert committing.wait(timeout=5)
         threading.Timer(0.2, release.set).start()
 
-    monkeypatch.setattr(preview_cache, "_preview_is_decodable", decodable)
+    monkeypatch.setattr(preview_cache.CacheWriter, "_stage", slow_stage)
     monkeypatch.setattr(preview_cache.ProgressiveHandle, "wait_for_fast_complete", fast_complete_ends_mid_commit)
 
     response = _make_app().test_client().get(f"/api/preview/stream/{VID}")
@@ -468,10 +470,13 @@ def test_progressive_future_range_waits_locally_without_second_upstream_get(tmp_
     assert response.headers["Content-Range"] == f"bytes 70000-80000/{len(data)}"
     release.set()
     assert b"".join(response.response) == data[70000:80001]
-    assert calls == [{"Range": "bytes=0-"}]
+    assert calls == [{"Range": "bytes=0-10485759"}]
 
 
-def test_abandoned_progressive_response_cancels_its_fill(tmp_path, monkeypatch):
+@pytest.mark.parametrize("nearly_done", [False, True])
+def test_abandoned_progressive_response_cancels_its_fill(tmp_path, monkeypatch, nearly_done):
+    """Unless it is about to finish: then keeping the song costs less than
+    fetching it again when the listener skips back."""
     reset_runtime()
     _make_runtime(tmp_path)
     _patch_api(monkeypatch)
@@ -494,14 +499,16 @@ def test_abandoned_progressive_response_cancels_its_fill(tmp_path, monkeypatch):
         buffered=False,
     )
     assert response.headers["X-Soundsible-Playback-Cache"] == "progressive"
+    monkeypatch.setattr(preview_cache._FillState, "seconds_left", lambda self: 0.5 if nearly_done else 60.0)
     response.close()
     release.set()
 
+    expected = "ready" if nearly_done else "cold"
     deadline = time.time() + 2
-    while time.time() < deadline and preview_cache.preparation_status(VID).state != "cold":
+    while time.time() < deadline and preview_cache.preparation_status(VID).state != expected:
         time.sleep(0.01)
-    assert preview_cache.preparation_status(VID).state == "cold"
-    assert preview_cache.get_cached(VID) is None
+    assert preview_cache.preparation_status(VID).state == expected
+    assert (preview_cache.get_cached(VID) is not None) is nearly_done
 
 
 def test_preview_refresh_keeps_each_resolutions_egress(tmp_path, monkeypatch):
@@ -536,63 +543,56 @@ def test_preview_refresh_keeps_each_resolutions_egress(tmp_path, monkeypatch):
     assert response.headers["X-Soundsible-Playback-Egress"] == "direct"
 
 
-def test_fallback_url_rejection_opens_bounded_backoff(tmp_path, monkeypatch):
-    """Only rejection after the independent fallback opens global backoff."""
+def test_a_song_refused_under_every_url_rests_without_stopping_the_others(tmp_path, monkeypatch):
     reset_runtime()
     _make_runtime(tmp_path)
     _patch_api(monkeypatch)
-    resolutions = iter(
-        [
-            resolved_stream("http://upstream.invalid/stale", egress="direct"),
-            resolved_stream("http://upstream.invalid/fresh", egress="direct"),
-        ]
-    )
-    monkeypatch.setattr(
-        playback_routes.preview_streams, "resolve", lambda api, vid, **_kw: next(resolutions))
+    resolved = []
+
+    def fake_resolver(api, vid, *, skip_fast_path=False):
+        resolved.append((vid, skip_fast_path))
+        return resolved_stream(f"http://upstream.invalid/{vid}/{len(resolved)}", egress="direct")
+
+    monkeypatch.setattr(playback_routes.preview_streams, "resolve", fake_resolver)
     calls = []
 
     def fake_get(url, **kwargs):
         calls.append(url)
-        return _FakeUpstream(b"", "audio/mp4", status_code=403)
+        if VID in url:
+            return _FakeUpstream(b"", "audio/mp4", status_code=403)
+        return _FakeUpstream(b"fresh", "audio/mp4", status_code=206, content_range="bytes 0-4/5")
 
     _patch_upstream(monkeypatch, fake_get)
-    retired = []
-    monkeypatch.setattr(preview_cache, "retire_upstream_session", lambda: retired.append(True))
+    client = _make_app().test_client()
 
-    response = _make_app().test_client().get(f"/api/preview/stream/{VID}")
-
+    response = client.get(f"/api/preview/stream/{VID}")
     assert response.status_code == 503
     assert int(response.headers["Retry-After"]) > 0
-    assert calls == ["http://upstream.invalid/stale", "http://upstream.invalid/fresh"]
-    # Every retry gets fresh pooled connection/cookie state; this isolation is
-    # deliberately not evidence for any particular external rejection cause.
-    assert retired == [True, True]
+    # Another visitor first, which is what usually helps; then yt-dlp.
+    assert resolved == [(VID, False), (VID, False), (VID, True)]
+    assert len(set(calls)) == 3
 
     calls.clear()
-    response = _make_app().test_client().get(f"/api/preview/stream/{VID}")
-    assert response.status_code == 503
+    assert client.get(f"/api/preview/stream/{VID}").status_code == 503
     assert calls == []
+    other = client.get("/api/preview/stream/anotherSong")
+    assert (other.status_code, other.data) == (200, b"fresh")
 
 
-def test_rejection_retry_skips_the_fast_path(tmp_path, monkeypatch):
-    """A rejection retries via the independent audio-only-capable resolver."""
+def test_a_refused_url_is_resolved_again_and_plays(tmp_path, monkeypatch):
     reset_runtime()
     _make_runtime(tmp_path)
     _patch_api(monkeypatch)
     resolutions = iter(
         [
             resolved_stream("http://upstream.invalid/rejected", egress="direct"),
-            resolved_stream("http://upstream.invalid/fallback", egress="direct"),
+            resolved_stream("http://upstream.invalid/fresh", egress="direct"),
         ]
     )
-    seen_skip_fast_path = []
-
-    def fake_resolver(api, vid, *, skip_fast_path=False):
-        seen_skip_fast_path.append(skip_fast_path)
-        return next(resolutions)
-
+    forgotten = []
+    monkeypatch.setattr(playback_routes.preview_streams, "invalidate", forgotten.append)
     monkeypatch.setattr(
-        playback_routes.preview_streams, "resolve", fake_resolver)
+        playback_routes.preview_streams, "resolve", lambda api, vid, **_kw: next(resolutions))
 
     def fake_get(url, **kwargs):
         if url.endswith("/rejected"):
@@ -605,7 +605,69 @@ def test_rejection_retry_skips_the_fast_path(tmp_path, monkeypatch):
 
     assert response.status_code == 200
     assert response.data == b"fresh"
-    assert seen_skip_fast_path == [False, True]
+    assert forgotten == [VID]
+
+
+CHROME = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+SAFARI = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15"
+
+
+@pytest.mark.parametrize("agent,early", [
+    (CHROME, True),
+    ("Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0", True),
+    ("okhttp/5.1.0", True),
+    (SAFARI, False),
+    ("AppleCoreMedia/1.0.0.22F76 (iPhone; U; CPU OS 18_5 like Mac OS X; en_us)", False),
+    ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/137.0.7151.79 Mobile/15E148 Safari/604.1", False),
+    ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/139.0 Mobile/15E148 Safari/605.1.15", False),
+    ("mpv/0.40", False),
+    (None, False),
+])
+def test_which_players_start_on_a_fragment(agent, early):
+    with Flask(__name__).test_request_context(headers={"User-Agent": agent} if agent else {}):
+        assert playback_routes._reads_fragments() is early
+
+
+def test_music_starts_before_the_song_has_arrived_where_the_player_allows(tmp_path, monkeypatch):
+    """Chromium gets sound from the first fragment. An iPhone asking for the same
+    song meanwhile waits for all of it, and gets it flat."""
+    reset_runtime()
+    _make_runtime(tmp_path)
+    _patch_api(monkeypatch)
+    source = tmp_path / "youtube.m4a"
+    _fragmented_mp4(source, seconds=60)
+    data = source.read_bytes()
+    first_ready, release = threading.Event(), threading.Event()
+    url = f"http://upstream.invalid/audio?clen={len(data)}&dur=60&mime=audio%2Fmp4"
+    monkeypatch.setattr(
+        playback_routes.preview_streams, "resolve",
+        lambda api, vid, **_kw: resolved_stream(url, egress="direct"),
+    )
+    monkeypatch.setattr(
+        preview_cache, "upstream_session",
+        lambda: SimpleNamespace(get=lambda *_a, **_kw: _ProgressiveUpstream(data, first_ready, release)))
+    client = _make_app().test_client()
+
+    started = time.monotonic()
+    chrome = client.get(f"/api/preview/stream/{VID}", headers={"User-Agent": CHROME, "Range": "bytes=0-"}, buffered=False)
+    assert time.monotonic() - started < 2
+    assert chrome.headers["X-Soundsible-Playback-Cache"] == "progressive"
+    assert chrome.headers["Content-Range"] == f"bytes 0-{len(data) - 1}/{len(data)}"
+    body = iter(chrome.response)
+    received = next(body)
+    assert data.startswith(received) and not release.is_set()
+
+    release.set()
+    safari = client.get(f"/api/preview/stream/{VID}", headers={"User-Agent": SAFARI, "Range": "bytes=0-"})
+    assert safari.data.count(b"moof") == 0 and safari.data.count(b"mdat") == 1
+    assert received + b"".join(body) == data
+    # Both go on from where they are, each in its own layout.
+    names = set()
+    for agent, whole in ((CHROME, data), (SAFARI, safari.data)):
+        rest = client.get(f"/api/preview/stream/{VID}", headers={"User-Agent": agent, "Range": "bytes=5000-"})
+        assert rest.data == whole[5000:]
+        names.add(rest.headers["ETag"])
+    assert len(names) == 2, "two layouts are two files to a browser cache"
 
 
 def test_preview_open_range_rejects_a_truncated_prefix(tmp_path, monkeypatch):
@@ -634,7 +696,8 @@ def test_preview_open_range_rejects_a_truncated_prefix(tmp_path, monkeypatch):
     )
 
     assert response.status_code == 502
-    assert seen_headers == [{"Range": "bytes=0-"}]
+    # The rest is asked for once, and an answer that is not the rest ends it.
+    assert seen_headers == [{"Range": "bytes=0-10485759"}, {"Range": "bytes=5-10485764"}]
     assert preview_cache.get_cached(VID) is None
 
 
@@ -652,7 +715,7 @@ def test_followup_browser_range_never_returns_to_upstream(tmp_path, monkeypatch)
 
     def fake_get(url, **kwargs):
         upstream_calls.append(kwargs["headers"])
-        return _FakeUpstream(data, "audio/webm", status_code=206)
+        return _FakeUpstream(data, "audio/webm", status_code=206, content_range=f"bytes 0-{len(data) - 1}/{len(data)}")
 
     _patch_upstream(monkeypatch, fake_get)
     client = _make_app().test_client()
@@ -668,7 +731,7 @@ def test_followup_browser_range_never_returns_to_upstream(tmp_path, monkeypatch)
     assert first.data == data
     assert second.status_code == 206
     assert second.data == data[512 * 1024 :]
-    assert upstream_calls == [{"Range": "bytes=0-"}]
+    assert upstream_calls == [{"Range": "bytes=0-10485759"}]
 
 
 def test_preview_stream_cache_hit_skips_cache_fill(tmp_path, monkeypatch):
@@ -850,3 +913,86 @@ def test_preview_stream_url_failure_is_negatively_cached(monkeypatch):
         assert playback_routes.preview_streams.STREAM_NEGATIVE_TTL_SEC < playback_routes.preview_streams.STREAM_CACHE_TTL_SEC
     finally:
         playback_routes.preview_streams._stream_urls.clear()
+
+
+def _cached_song(tmp_path, monkeypatch, data=b"0123456789" * 700):
+    reset_runtime()
+    _make_runtime(tmp_path)
+    _patch_api(monkeypatch)
+    writer = preview_cache.open_writer(VID, "audio/webm", len(data))
+    monkeypatch.setattr(preview_cache, "_preview_is_decodable", lambda path: True)
+    writer.write(data)
+    assert writer.commit()
+    return _make_app().test_client()
+
+
+@pytest.mark.parametrize("digits", [25, 5000])
+def test_a_range_past_any_file_is_an_answer_and_not_an_error(tmp_path, monkeypatch, digits):
+    client = _cached_song(tmp_path, monkeypatch)
+    for value in (f"bytes={'9' * digits}-", f"bytes=0-{'9' * digits}", f"bytes=-{'9' * digits}"):
+        assert client.get(f"/api/preview/stream/{VID}", headers={"Range": value}).status_code in (200, 206, 416)
+        assert playback_routes._progressive_range(value, 7000) is None
+    assert client.get(f"/api/preview/stream/{VID}", headers={"Range": f"bytes={'9' * 25}-"}).status_code == 416
+
+
+def _slow_song(tmp_path, monkeypatch):
+    """A song that is still arriving when its first bytes are served."""
+    reset_runtime()
+    _make_runtime(tmp_path)
+    _patch_api(monkeypatch)
+    source = tmp_path / "youtube.m4a"
+    _fragmented_mp4(source, seconds=60)
+    data = source.read_bytes()
+    release = threading.Event()
+    url = f"http://upstream.invalid/audio?clen={len(data)}&dur=60&mime=audio%2Fmp4"
+    monkeypatch.setattr(
+        playback_routes.preview_streams, "resolve", lambda api, vid, **_kw: resolved_stream(url, egress="direct"))
+    monkeypatch.setattr(
+        preview_cache, "upstream_session",
+        lambda: SimpleNamespace(get=lambda *_a, **_kw: _ProgressiveUpstream(data, threading.Event(), release)))
+    return _make_app().test_client(), data, release
+
+
+def test_a_browser_holding_part_of_another_file_gets_all_of_this_one(tmp_path, monkeypatch):
+    client, data, release = _slow_song(tmp_path, monkeypatch)
+    response = client.get(f"/api/preview/stream/{VID}", buffered=False, headers={
+        "User-Agent": CHROME, "Range": "bytes=5000-", "If-Range": '"an evicted revision"'})
+    assert response.headers["X-Soundsible-Playback-Cache"] == "progressive"
+    assert response.status_code == 200 and "Content-Range" not in response.headers
+    release.set()
+    assert b"".join(response.response) == data
+
+
+def test_an_iphone_that_got_a_slow_song_as_it_came_is_not_moved_to_another_file(tmp_path, monkeypatch):
+    client, data, release = _slow_song(tmp_path, monkeypatch)
+    monkeypatch.setattr(preview_cache, "_PROGRESSIVE_FAST_COMPLETE_SEC", 0.0)
+    headers = {"User-Agent": SAFARI, "Range": "bytes=0-"}
+    first = client.get(f"/api/preview/stream/{VID}", headers=headers, buffered=False)
+    assert first.headers["X-Soundsible-Playback-Cache"] == "progressive"
+    release.set()
+    assert b"".join(first.response) == data
+
+    for start in (0, 5000):  # Back to the beginning, and on from there.
+        again = client.get(f"/api/preview/stream/{VID}", headers={**headers, "Range": f"bytes={start}-"})
+        assert again.data == data[start:]
+
+
+def test_with_the_disk_cache_off_a_player_is_sent_what_the_cdn_sends_fast(tmp_path, monkeypatch):
+    monkeypatch.setenv("SOUNDSIBLE_PREVIEW_CACHE_MB", "0")
+    reset_runtime()
+    _make_runtime(tmp_path)
+    _patch_api(monkeypatch)
+    asked, total = [], 58_000_000
+    monkeypatch.setattr(
+        playback_routes.preview_streams, "resolve",
+        lambda api, vid, **_kw: resolved_stream("http://upstream.invalid/a", egress="direct"))
+
+    def fake_get(url, **kwargs):
+        asked.append(kwargs["headers"]["Range"])
+        return _FakeUpstream(b"part", "audio/mp4", status_code=206, content_range=f"bytes 0-3/{total}")
+
+    _patch_upstream(monkeypatch, fake_get)
+    client = _make_app().test_client()
+    for value in ("bytes=0-", "bytes=100-", "bytes=0-1", None):
+        client.get(f"/api/preview/stream/{VID}", headers={"Range": value} if value else {})
+    assert asked == ["bytes=0-10485759", "bytes=100-10485859", "bytes=0-1", "bytes=0-"]

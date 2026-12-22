@@ -18,7 +18,15 @@ for _module in ("yt_dlp", "mutagen", "mutagen.id3", "mutagen.mp3", "mutagen.flac
 
 from shared.downloader import youtube_downloader as yd
 import yt_dlp  # noqa: E402
-from shared.downloader.youtube import search, ytdlp  # noqa: E402
+import pytest  # noqa: E402
+from shared.downloader.youtube import innertube, search, ytdlp  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def no_remembered_searches():
+    """`conftest` keeps YouTube's own API out of reach, so a search here is
+    yt-dlp's unless a test says otherwise."""
+    search._search_results.clear()
 
 
 def _stream_url(downloader, video_id):
@@ -481,3 +489,89 @@ def test_match_scoring_still_receives_original_upload_title(monkeypatch, tmp_pat
         'channel': 'Artist', 'artist': 'Artist',
     }])
     assert downloader.search_match_candidates('Artist', 'Song')[0]['title'] == 'Artist - Song (Official Video)'
+
+
+_VIDEO = {
+    "id": "fJ9rUzIMcZQ", "title": "Queen – Bohemian Rhapsody (Official Video)",
+    "channel": "Queen Official", "uploader": "Queen Official", "duration": 360, "view_count": 10,
+    "thumbnails": [{"url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/hq720.jpg", "width": 720, "height": 404}],
+}
+_SONG = {
+    "id": "8lbGTPi60TA", "title": "Song", "artists": ["Björk", "Rosalía"], "channel": "Björk, Rosalía",
+    "album": "Record", "duration": 200,
+    "thumbnails": [{"url": "https://yt3.googleusercontent.com/x=w120-h120", "width": 120, "height": 120}],
+}
+
+
+def _no_ytdlp(monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("yt-dlp must not run")
+
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", forbidden)
+
+
+def test_plain_search_asks_youtube_directly_and_keeps_the_row_shape(monkeypatch):
+    _no_ytdlp(monkeypatch)
+    monkeypatch.setattr(innertube, "search_videos", lambda query: [_VIDEO, {**_VIDEO, "id": "aaaaaaaaaaa"}])
+
+    # Configured cookies do not send a public search back through yt-dlp.
+    rows = search.search_youtube("queen", ytdlp.Cookies(browser="firefox"), max_results=1, use_ytmusic=False)
+
+    assert len(rows) == 1
+    assert set(rows[0]) == set(search._search_row(_VIDEO))
+    assert rows[0]["title"] == "Bohemian Rhapsody"
+    assert rows[0]["duration"] == 360
+    assert rows[0]["thumbnail"] == "https://i.ytimg.com/vi/fJ9rUzIMcZQ/hq720.jpg"
+    assert rows[0]["artist_metadata_explicit"] is False
+
+
+def test_music_search_states_its_performers_as_metadata(monkeypatch):
+    _no_ytdlp(monkeypatch)
+    monkeypatch.setattr(innertube, "search_songs", lambda query: [_SONG])
+    monkeypatch.setattr(search, "oembed_creator", lambda video_id: pytest.fail("the performers are already known"))
+
+    [row] = search.search_youtube("song", ytdlp.Cookies(), use_ytmusic=True)
+
+    assert row["artists"] == ["Björk", "Rosalía"]
+    assert row["artist_metadata_explicit"] is True
+    assert row["album"] == "Record" and row["duration"] == 200
+    assert "googleusercontent" not in row["thumbnail"], "a 120-pixel image is not a cover"
+
+
+@pytest.mark.parametrize("answer", ["error", "empty", "deep"])
+def test_a_direct_search_that_cannot_answer_falls_back_to_ytdlp(monkeypatch, answer):
+    def direct(query):
+        if answer == "error":
+            raise innertube.InnertubeError("HTTP 429")
+        assert answer == "empty", "one page cannot stand in for fifty rows"
+        return []
+
+    asked = []
+
+    class Extractor(_FakeYoutubeDL):
+        def extract_info(self, search_input, download=False):
+            asked.append((search_input, self.opts.get("cookiesfrombrowser")))
+            return {"entries": [_VIDEO]}
+
+    monkeypatch.setattr(innertube, "search_videos", direct)
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", Extractor)
+    size = 50 if answer == "deep" else 25
+
+    rows = search.search_youtube("queen", ytdlp.Cookies(browser="firefox"), max_results=size, use_ytmusic=False)
+
+    assert [row["id"] for row in rows] == [_VIDEO["id"]]
+    assert asked == [(f"ytsearch{size}:queen", ("firefox", None, None, None))]
+
+
+def test_a_song_found_only_on_youtube_music_keeps_its_own_length(monkeypatch):
+    """The Music fallback of matching needs no extraction when the length came with
+    the row, and accepts a request that names one of several credited performers."""
+    _no_ytdlp(monkeypatch)
+    monkeypatch.setattr(innertube, "search_videos", lambda query: [])
+    monkeypatch.setattr(search, "_extracted_search", lambda *args: [])
+    monkeypatch.setattr(innertube, "search_songs", lambda query: [_SONG])
+    monkeypatch.setattr(search, "peek_brief", lambda *args: pytest.fail("the length is already known"))
+
+    [row] = search.search_match_candidates("Björk", "Song", ytdlp.Cookies())
+
+    assert row["id"] == _SONG["id"] and row["duration"] == 200

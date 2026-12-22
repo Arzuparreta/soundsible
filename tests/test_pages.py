@@ -125,7 +125,7 @@ def _search_body():
 
 def test_search_draws_the_search_services_sections_as_cards(client, monkeypatch):
     body = _search_body()
-    monkeypatch.setattr("shared.main.catalog.search.cached_search", lambda q, types, limit: (body, True))
+    monkeypatch.setattr("shared.main.catalog.search.search", lambda q, types, limit, quick=False: (body, True))
 
     page = client.get("/api/v1/pages/search?q=queen").get_json()
 
@@ -167,7 +167,7 @@ def test_youtube_text_search_falls_back_to_music_without_using_music_catalog_or_
         return [row, row, {"id": "playlist-not-a-video", "title": "Playlist"}] if use_ytmusic else []
 
     monkeypatch.setattr(cards, "with_account", forbidden)
-    monkeypatch.setattr(search_page.catalog_search, "cached_search", forbidden)
+    monkeypatch.setattr(search_page.catalog_search, "search", forbidden)
     monkeypatch.setattr(search_page.youtube_lookup, "search", search)
     response = client.get("/api/v1/pages/search", query_string={"q": "Band + Song", "mode": "youtube"})
     assert response.status_code == 200
@@ -221,7 +221,7 @@ def test_youtube_search_empty_and_provider_failure_are_distinct(client, monkeypa
 
 
 def test_a_short_query_is_an_empty_search_page(client, monkeypatch):
-    monkeypatch.setattr("shared.main.catalog.search.cached_search", pytest.fail)
+    monkeypatch.setattr("shared.main.catalog.search.search", pytest.fail)
     page = client.get("/api/v1/pages/search?q=q").get_json()
     assert page["sections"] == [] and page["title"] == "q"
 
@@ -236,7 +236,7 @@ def test_a_signed_in_account_sees_its_own_songs_as_collection_items(client, monk
     from shared.collection.items import Collection
 
     body = _search_body()
-    monkeypatch.setattr("shared.main.catalog.search.cached_search", lambda q, types, limit: (body, True))
+    monkeypatch.setattr("shared.main.catalog.search.search", lambda q, types, limit, quick=False: (body, True))
     monkeypatch.setattr("shared.identity.user_context.current_user_id", lambda: "ana")
 
     def annotate(self, value):
@@ -543,7 +543,7 @@ def _lookup(dictionary, key):
 def test_every_section_title_is_a_message_the_clients_have(client, monkeypatch):
     body = _search_body()
     body["sections"].append({"id": "artists", "layout": "grid_round", "item_ids": ["deezer:artist:1"], "total": 1})
-    monkeypatch.setattr("shared.main.catalog.search.cached_search", lambda q, types, limit: (body, True))
+    monkeypatch.setattr("shared.main.catalog.search.search", lambda q, types, limit, quick=False: (body, True))
     _seed(tracks=[_track("a", "First")], playlists={"Road": ["a"]},
           podcast_subscriptions=[{"id": "p1", "title": "The Show", "author": "Host", "rss_url": FEED}])
     drawn = [client.get("/api/v1/pages/search?q=queen").get_json(), client.get("/api/v1/pages/home").get_json()]

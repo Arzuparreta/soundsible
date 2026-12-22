@@ -56,6 +56,7 @@ test('a v1 station supplies the four content screens through Pages', async ({ pa
     await page.goto(`/player/#${location}`);
     await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
   }
-  expect(reads).toEqual(['search', 'catalog_artist', 'catalog_album', 'show']);
+  // A search reads its page twice: the quick stage and the complete one.
+  expect(reads).toEqual(['search', 'search', 'catalog_artist', 'catalog_album', 'show']);
   expect(legacy).toEqual([]);
 });

@@ -40,8 +40,10 @@ def db_budget(monkeypatch):
 @pytest.fixture()
 def client():
     from shared.api import app
+    from shared.media.artwork import artwork_store
 
     app.config["TESTING"] = True
+    artwork_store()  # keeps one connection of its own for as long as the engine runs
     with app.test_client() as test_client:
         # Warm anything built lazily on first contact so the budget measures a
         # steady-state request, not startup.

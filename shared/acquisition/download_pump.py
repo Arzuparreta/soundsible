@@ -523,7 +523,7 @@ def process_queue_background(stop_event: Optional[threading.Event] = None):
             # Note: Only count jobs that start with "dl_"
             active_ids = [jid for jid in orchestrator.active_jobs if jid.startswith("dl_")]
 
-            pending = queue_manager_dl.get_pending()
+            pending = queue_manager_dl.get_pending() if queue_manager_dl.has_pending() else []
             # Note: Filter out those already being processed
             pending = [p for p in pending if f"dl_{p['id']}" not in active_ids]
 

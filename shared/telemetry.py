@@ -6,6 +6,10 @@ directory. Play timing and listening events describe a person — they feed that
 person's recommendations — so they are written under the bound user's data
 directory instead. See docs/TELEMETRY_PRIVACY.md. No network egress from this
 module.
+
+Lines are built where they are emitted and written by the deferred-write thread
+(`shared.cooperative.write_behind`), in order: an event is never worth making a
+listener wait for the disk. Every touch of a sink happens there.
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ import time
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
+from shared.cooperative import flush_writes, native_lock, write_behind
 from shared.runtime import RuntimeConfig, get_runtime_config
 
 logger = logging.getLogger(__name__)
@@ -26,7 +31,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_MAX_FILE_BYTES = 16 * 1024 * 1024
 DEFAULT_MAX_ROTATED = 5
 FSYNC_EVENT_INTERVAL = 64
-FSYNC_TIME_SEC = 5.0
+FSYNC_TIME_SEC = 30.0
 
 _CATEGORY_FILENAMES = {
     "setup-events": "setup-events.jsonl",
@@ -192,13 +197,21 @@ class TelemetryWriter:
         self._max_bytes = max_bytes if max_bytes is not None else _max_file_bytes()
         self._max_rotated = max_rotated if max_rotated is not None else _max_rotated()
         self._sinks: dict[str, _CategorySink] = {}
+        # Under gevent one thread makes every deferred write. The desktop engine
+        # writes where it is called, from many.
+        self._guard = native_lock()
 
     def close(self) -> None:
-        for sink in self._sinks.values():
-            sink.close()
-        self._sinks.clear()
+        with self._guard:
+            for sink in self._sinks.values():
+                sink.close()
+            self._sinks.clear()
 
     def emit_line(self, norm_category: str, line: str) -> None:
+        with self._guard:
+            self._append(norm_category, line)
+
+    def _append(self, norm_category: str, line: str) -> None:
         sink = self._sinks.get(norm_category)
         if sink is None:
             sink = _CategorySink(
@@ -225,12 +238,8 @@ def init_telemetry(runtime_config: Optional[RuntimeConfig] = None) -> None:
     """Create telemetry sinks under ``data_dir/telemetry``. Safe to call again (replaces writer)."""
     global _writer
     telemetry_dir = _instance_telemetry_dir(runtime_config)
+    reset_telemetry()
     with _lock:
-        if _writer is not None:
-            _writer.close()
-        for writer in _user_writers.values():
-            writer.close()
-        _user_writers.clear()
         telemetry_dir.mkdir(parents=True, exist_ok=True)
         _writer = TelemetryWriter(telemetry_dir)
 
@@ -239,12 +248,12 @@ def reset_telemetry() -> None:
     """Close sinks and clear the process-global writers (tests / process reload)."""
     global _writer
     with _lock:
-        if _writer is not None:
-            _writer.close()
+        writers = [writer for writer in (_writer, *_user_writers.values()) if writer is not None]
         _writer = None
-        for writer in _user_writers.values():
-            writer.close()
         _user_writers.clear()
+        for writer in writers:
+            write_behind(writer.close)
+    flush_writes()
 
 
 def user_telemetry_dir(user_id: Optional[str] = None) -> Path:
@@ -288,4 +297,5 @@ def emit(category: str, event: Mapping[str, Any]) -> None:
     # Clients send free text (a failure reason, an error); none of it may keep a media key.
     line = redact(json.dumps(dict(event), ensure_ascii=False, separators=(",", ":"))) + "\n"
     with _lock:
-        _writer_for(norm).emit_line(norm, line)
+        writer = _writer_for(norm)
+    write_behind(writer.emit_line, norm, line)

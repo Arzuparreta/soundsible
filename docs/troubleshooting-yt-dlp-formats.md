@@ -16,7 +16,8 @@ When a download fails, the reason is in the engine's log:
 Each download tries, in order:
 
 1. the native audio stream **without cookies** — public extraction usually
-   offers the cleanest audio-only formats;
+   offers the cleanest audio-only formats. When YouTube cuts the download off
+   with HTTP 403, it is tried once more as another anonymous visitor;
 2. the same **with your cookies**, if you configured them and YouTube asked
    for sign-in, age confirmation or a cookie-only format, or answered
    "Requested format is not available" or HTTP 403;

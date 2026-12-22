@@ -13,7 +13,7 @@ import pytest
 
 from shared.media.artwork import artwork_store
 from shared.media.artwork_sources import adopt, observe, observed, safe_image_url, selection, verify
-from shared.media.artwork_worker import ImageProcess, transform
+from shared.media.artwork_worker import ImageProcess, ImageRejected, transform
 from shared.downloader.youtube.artwork import candidates, thumbnail
 from shared.identity.user_context import user_context
 
@@ -186,41 +186,159 @@ def test_canonical_variants_reuse_identical_bytes_and_hot_path_needs_no_sql(monk
 def test_real_image_child_matches_transform_and_recovers_after_a_hang(tmp_path):
     source = tmp_path / 'source.png'
     source.write_bytes(picture())
-    expected = tmp_path / 'expected.jpg'
-    transform(source, expected, 320, True)
+    outputs = [(1280, False), (320, True)]
+    expected = transform(source, outputs)
+    assert [Image.open(io.BytesIO(jpeg)).size for jpeg in expected] == [(480, 360), (320, 320)]
     worker = ImageProcess(timeout=5, idle=.1)
     try:
-        output = io.BytesIO()
-        worker.render(source, output, 320, True)
-        assert output.getvalue() == expected.read_bytes()
-        # Idle shutdown closes/reaps rather than retaining decoded images.
+        assert worker.transform(source, outputs) == expected
+        # The picture itself can travel to the child instead of its path.
+        assert worker.transform(picture(), outputs) == expected
+        # Closing reaps rather than retaining decoded images.
         process = worker.process
         worker.close()
-
-
         assert process.poll() is not None
         worker.command = [sys.executable, '-c', 'import time; time.sleep(30)']
         worker.timeout = .15
         with pytest.raises(OSError, match='deadline'):
-            worker.render(source, io.BytesIO(), 320, True)
+            worker.transform(source, outputs)
         assert worker.process is None
         worker.command = None
         worker.timeout = 5
-        worker.render(source, io.BytesIO(), 320, True)
+        assert worker.transform(source, outputs) == expected
     finally:
         worker.close()
 
 
-@pytest.mark.parametrize('reply', ['flood', 'late'])
-def test_real_image_child_reaps_its_reader_after_invalid_or_late_replies(tmp_path, reply):
-    script = ("import sys;sys.stdout.write('{}\\n'*1000);sys.stdout.flush()"
-              if reply == 'flood' else
-              "import sys,time,json;r=json.loads(sys.stdin.readline());time.sleep(.5);print(json.dumps({'ok':True,'id':r['id']}),flush=True)")
-    child = ImageProcess(command=[sys.executable, '-c', script], timeout=.25)
+def test_a_refused_picture_keeps_the_child_and_its_other_work():
+    worker = ImageProcess(timeout=5)
+    try:
+        worker.transform(picture(), [(160, False)])
+        process = worker.process
+        with pytest.raises(ImageRejected):
+            worker.transform(b'not an image', [(160, False)])
+        worker.transform(picture(), [(160, False)])
+        assert worker.process is process and process.poll() is None
+    finally:
+        worker.close()
+
+
+def test_an_idle_child_ends():
+    worker = ImageProcess(timeout=5, idle=.1)
+    try:
+        worker.transform(picture(), [(160, False)])
+        until = time.monotonic() + 5
+        while worker.process and time.monotonic() < until:
+            time.sleep(.02)
+        assert worker.process is None
+    finally:
+        worker.close()
+
+
+# A child that answers after the seconds in `outputs`, or dies when they are negative.
+SLEEPER = '''import os,time
+from shared.media import artwork_worker as w
+def perform(request, data):
+    seconds = request['outputs'][0][0]
+    if seconds < 0:
+        time.sleep(.3)
+        os._exit(1)
+    time.sleep(seconds)
+    return {'sizes': [4]}, b'done'
+w._perform = perform
+w.main()
+'''
+
+
+def test_one_child_runs_several_jobs_at_once_and_interactive_ones_go_first():
+    from concurrent.futures import ThreadPoolExecutor
+    worker = ImageProcess(command=[sys.executable, '-c', SLEEPER], timeout=20, lanes=2)
+    finished = []
+
+    def job(name, seconds, background):
+        worker.transform(b'x', [(seconds, False)], background=background)
+        finished.append(name)
+
+    try:
+        worker.transform(b'x', [(0, False)])  # Started.
+        process = worker.process
+        with ThreadPoolExecutor(8) as pool:
+            start = time.monotonic()
+            pool.submit(job, 'a', .4, False)
+            pool.submit(job, 'b', .4, False)
+            while worker.lanes._busy < 2:
+                time.sleep(.005)
+            for n in range(2):
+                pool.submit(job, f'recovery-{n}', .2, True)
+            while len(worker.lanes._queue) < 2:
+                time.sleep(.005)
+            for n in range(2):
+                pool.submit(job, f'cover-{n}', .2, False)
+        elapsed = time.monotonic() - start
+        assert set(finished[2:4]) == {'cover-0', 'cover-1'}, finished
+        assert elapsed < 1.5, elapsed  # 1.6 s one at a time.
+        assert worker.process is process
+    finally:
+        worker.close()
+
+
+def test_a_stuck_job_costs_its_child_but_not_the_jobs_beside_it():
+    from concurrent.futures import ThreadPoolExecutor
+    worker = ImageProcess(command=[sys.executable, '-c', SLEEPER], timeout=20, lanes=3)
+    try:
+        worker.transform(b'x', [(0, False)])
+        first = worker.process
+        with ThreadPoolExecutor(2) as pool:
+            beside = pool.submit(worker.transform, b'x', [(1, False)])
+            stuck = pool.submit(worker.transform, b'x', [(30, False)], deadline=time.monotonic() + .3)
+            with pytest.raises(OSError, match='deadline'):
+                stuck.result()
+            # New work goes to a healthy child while the old one finishes.
+            assert worker.transform(b'x', [(0, False)]) == [b'done']
+            assert worker.process is not first and first.poll() is None
+            assert beside.result() == [b'done']
+        assert first.poll() is not None
+    finally:
+        worker.close()
+
+
+def test_a_crashed_child_fails_the_job_that_did_it_and_repeats_the_others():
+    from concurrent.futures import ThreadPoolExecutor
+    worker = ImageProcess(command=[sys.executable, '-c', SLEEPER], timeout=20, lanes=2)
+    try:
+        worker.transform(b'x', [(0, False)])
+        with ThreadPoolExecutor(2) as pool:
+            beside = pool.submit(worker.transform, b'x', [(.6, False)])
+            while not worker.child.jobs:
+                time.sleep(.005)
+            crash = pool.submit(worker.transform, b'x', [(-1, False)])
+            with pytest.raises(OSError):
+                crash.result()
+            assert beside.result() == [b'done']
+    finally:
+        worker.close()
+
+
+@pytest.mark.parametrize('reply', ['flood', 'late', 'short'])
+def test_real_image_child_reaps_its_pipes_after_invalid_or_late_replies(reply):
+    script = {
+        'flood': "import sys;sys.stdout.write('{}\\n'*1000);sys.stdout.flush()",
+        'late': "import sys,time,json;r=json.loads(sys.stdin.readline());time.sleep(.5);"
+                "print(json.dumps({'ok':True,'id':r['id']}),flush=True)",
+        # Announces more bytes than it sends before it ends.
+        'short': "import sys,json;r=json.loads(sys.stdin.readline());"
+                 "print(json.dumps({'ok':True,'id':r['id'],'sizes':[99],'bytes':99})+'\\nabc',flush=True)",
+    }[reply]
+    child = ImageProcess(command=[sys.executable, '-c', script], timeout=.25 if reply != 'short' else 5)
+    carried = []
+    release = child._release
+    child._release = lambda carrier, *args: carried.append(carrier) or release(carrier, *args)
     try:
         with pytest.raises(OSError):
-            child.render(tmp_path / 'unused.png', io.BytesIO(), 160, False)
-        assert child.process is None and child.reader is None
+            child.transform(picture(), [(160, False)])
+        assert child.process is None
+        assert carried and not any(c.reader.is_alive() or c.sender.is_alive() for c in carried)
+        assert all(c.process.poll() is not None for c in carried)
     finally:
         child.close()
 
@@ -245,41 +363,6 @@ def test_downloader_callbacks_normalize_windows_line_endings():
                     deadline=time.monotonic() + 5, on_line=lines.append)
     assert result == 0
     assert lines == ['READY', 'next']
-
-
-def test_visitor_failure_is_cooled_and_a_changed_relay_does_not_reuse_it(monkeypatch):
-    from shared.downloader.youtube import web
-    import requests
-    web.reset_visitor_data()
-    calls = []
-    def timeout(*a, **k):
-        calls.append(1)
-        raise requests.Timeout()
-    monkeypatch.setattr(web.requests, 'get', timeout)
-    for _ in range(3):
-        assert web.visitor_data() is None
-    assert len(calls) == 1
-    monkeypatch.setenv('SOUNDSIBLE_YT_PROXY', 'http://relay-b.invalid')
-    assert web.visitor_data() is None
-    assert len(calls) == 2
-    web.reset_visitor_data()
-
-
-def test_rejecting_an_old_visitor_never_queues_behind_network_renewal():
-    from shared.downloader.youtube import web
-    web.reset_visitor_data()
-    web._visitor_data_cache.update(value='old', egress=web.yt_proxy())
-    web._visitor_data_lock.acquire()
-    try:
-        start = time.monotonic()
-        web.reject_visitor_data('old')
-        assert time.monotonic() - start < .1
-        web._visitor_data_cache.update(value='new')
-    finally:
-        web._visitor_data_lock.release()
-    web.reject_visitor_data('old')
-    assert web._visitor_data_cache['value'] == 'new'
-    web.reset_visitor_data()
 
 
 def test_catalog_replay_is_leased_and_completion_is_atomic(monkeypatch):
@@ -358,31 +441,26 @@ def test_transient_transform_failure_is_not_a_cacheable_placeholder(tmp_path, mo
     assert response.headers['Retry-After'] == '2'
 
 
-def test_staging_reconciliation_preserves_live_lease_and_removes_crash_leftovers(tmp_path):
-    from shared.media.artwork_staging import staging, reconcile
-    with staging(tmp_path) as target:
-        target.write_bytes(b'partial')
-        reconcile(tmp_path)
-        assert target.exists()
-    orphan = tmp_path / '.job-orphan'
-    orphan.mkdir()
-    (orphan / 'lease').write_bytes(b'0')
-    (orphan / 'result.jpg').write_bytes(b'partial')
-    reconcile(tmp_path)
-    assert not orphan.exists()
+def test_files_left_by_versions_that_exchanged_them_on_disk_are_removed():
+    cache = artwork_store().cache
+    old, recent = cache / '.image-workers/.job-old', cache / '.image-http/.job-new'
+    for job in (old, recent):
+        job.mkdir(parents=True)
+        (job / 'result.jpg').write_bytes(b'partial')
+    os.utime(old, (time.time() - 90000,) * 2)
+    artwork_store().variants.settle()
+    assert not old.exists() and recent.exists()
 
 
-def test_worker_deadline_already_includes_time_waiting_in_other_locks(tmp_path):
+def test_worker_deadline_already_includes_time_waiting_for_a_turn(tmp_path):
     worker = ImageProcess(timeout=5)
-    worker.lock.acquire()
     start = time.monotonic()
-    try:
+    with worker.lanes.turn(start + 5):
         with pytest.raises(OSError, match='queue deadline'):
-            worker.render(tmp_path / 'source', io.BytesIO(), 320, True, deadline=start + .1)
+            worker.transform(tmp_path / 'source', [(320, True)], deadline=start + .1)
         assert time.monotonic() - start < 1
-    finally:
-        worker.lock.release()
-        worker.close()
+    assert worker.process is None and not worker.lanes._queue and not worker.lanes._busy
+    worker.close()
 
 
 def test_acquisition_cancel_probe_stops_silent_child_promptly():
@@ -412,68 +490,83 @@ def test_repair_processes_share_cancellation_and_the_earliest_budget():
     assert time.monotonic() - start < 2
 
 
-def test_quota_lock_wait_is_cooperative_and_obeys_the_complete_deadline(tmp_path):
+def test_a_picture_is_served_while_another_process_holds_the_cache(tmp_path):
     script = r'''
-from gevent import monkey
-monkey.patch_all()
-import gevent, os, subprocess, sys, time
+from shared.cooperative import patch_process, flush_writes
+patch_process()
+import gevent, subprocess, sys, time
 from pathlib import Path
-from shared.media.artwork_variants import VariantCache, VariantDeadline
+from shared.media import artwork_variants
+from shared.media.artwork_variants import VariantCache
+artwork_variants.QUOTA_LOCK_SECONDS = .6
 root = Path(sys.argv[1])
 root.mkdir()
-locker = """import os,sys,time
+locker = '''+"'''"+r'''import os,sys,time
 f=open(sys.argv[1], 'w+b');f.write(b'0');f.flush();f.seek(0)
 if os.name=='nt':
  import msvcrt;msvcrt.locking(f.fileno(),msvcrt.LK_LOCK,1)
 else:
  import fcntl;fcntl.flock(f.fileno(),fcntl.LOCK_EX)
-print('READY',flush=True);time.sleep(10)
-"""
+print('READY',flush=True);time.sleep(30)
+'''+"'''"+r'''
+jpeg = b'\xff\xd8drawn\xff\xd9'
+name = 'a'*64+'-160-original-jpeg90-v1.jpg'
 p = subprocess.Popen([sys.executable,'-c',locker,str(root/'.quota.lock')],stdout=subprocess.PIPE)
 try:
  assert p.stdout.readline().strip()==b'READY'
  cache=VariantCache(root,root.parent/'originals')
- start=time.monotonic();ticks=[]
- gevent.spawn_later(.02,lambda:ticks.append(time.monotonic()-start))
- try:
-  cache.open('a'*64+'-160-original-jpeg90-v1.jpg',lambda _: (_ for _ in ()).throw(AssertionError('generated after deadline')),deadline=start+.15)
-  raise AssertionError('deadline ignored')
- except VariantDeadline:
-  pass
- assert time.monotonic()-start<.5
- assert ticks and ticks[0]<.12,ticks
+ gaps, last = [], [time.monotonic()]
+ def beat():
+  while True:
+   gevent.sleep(.005); now=time.monotonic(); gaps.append(now-last[0]); last[0]=now
+ ticker=gevent.spawn(beat)
+ start=time.monotonic()
+ assert cache.open(name,lambda output: output.write(jpeg)).file.read()==jpeg
+ # Until it can be written it is served from memory, not drawn again.
+ assert cache.open(name,lambda _: 1/0).file.read()==jpeg
+ assert time.monotonic()-start<.3
+ assert flush_writes(5)
+ assert not (root/name).exists() and not cache._pending
+ ticker.kill()
+ assert max(gaps)<.25, max(gaps)
 finally:
  p.kill();p.wait(timeout=5);p.stdout.close()
+cache.open(name,lambda output: output.write(jpeg)); assert flush_writes(5)
+assert (root/name).read_bytes()==jpeg
 '''
-    subprocess.run([sys.executable, '-c', script, str(tmp_path / 'cache')], check=True, timeout=10)
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run([sys.executable, '-c', script, str(tmp_path / 'cache')], timeout=20, cwd=root,
+                            env={**os.environ, 'PYTHONPATH': str(root)}, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr[-3000:]
 
 
-def test_packaged_entrypoint_dispatches_artwork_worker(tmp_path):
-    source = tmp_path / 'source.png'
-    source.write_bytes(picture())
-    target = tmp_path / 'out.jpg'
+def test_packaged_entrypoint_dispatches_artwork_worker():
     root = Path(__file__).resolve().parents[1]
     # Windows build jobs use the actual frozen sidecar, local runs the entrypoint.
     binary = os.environ.get('SOUNDSIBLE_ENGINE_BIN')
     command = [str((root / binary).resolve())] if binary else [sys.executable, str(root / 'soundsible_engine.py')]
     child = subprocess.Popen([*command, '--artwork-worker'],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-    child.stdin.write((json.dumps({'source': str(source), 'target': str(target), 'size': 160, 'square': True}) + '\n').encode())
-    child.stdin.flush()
-    try:
-        assert json.loads(child.stdout.readline()) == {'ok': True}
-        assert Image.open(target).size == (160, 160)
-        child.stdin.write((json.dumps({'source': 'http://127.0.0.1/private', 'target': str(target),
-                                      'operation': 'fetch'}) + '\n').encode())
+    source = picture()
+
+    def ask(request, data=b''):
+        child.stdin.write((json.dumps(request) + '\n').encode() + data)
         child.stdin.flush()
+        reply = json.loads(child.stdout.readline())
+        return reply, child.stdout.read(reply['bytes'])
+
+    try:
+        reply, body = ask({'id': 1, 'operation': 'transform', 'outputs': [[160, True]], 'bytes': len(source)}, source)
+        assert reply == {'id': 1, 'ok': True, 'sizes': [len(body)], 'bytes': len(body)}
+        assert Image.open(io.BytesIO(body)).size == (160, 160)
         # The packaged HTTP module must load and reject the reference before
         # doing I/O, rather than fail with a missing frozen import.
-        assert json.loads(child.stdout.readline()) == {'ok': False, 'error': 'ValueError'}
+        reply, _ = ask({'id': 2, 'source': 'http://127.0.0.1/private', 'operation': 'fetch'})
+        assert reply == {'id': 2, 'ok': False, 'error': 'ValueError', 'bytes': 0}
     finally:
         child.stdin.close()
         assert child.wait(timeout=5) == 0
         child.stdout.close()
-    assert not target.exists()  # EOF also cleans the child's last staging file
 
 
 @pytest.mark.parametrize('cancel', [False, True])
@@ -498,9 +591,6 @@ main()
 '''
     http_worker.close()
     monkeypatch.setattr(http_worker, 'command', [sys.executable, '-c', command])
-    source = tmp_path / 'warmup.png'
-    source.write_bytes(picture())
-    staging_dir = artwork_store().cache / '.image-http'
     stop = threading.Event()
     # Cancellation gets a longer deadline so an ordinary timeout cannot pass
     # as a successful cancellation. Both paths must finish within four seconds.
@@ -517,11 +607,8 @@ main()
     try:
         # A real IPC round trip acknowledges readiness within the worker's
         # normal startup budget. Inspection is local and does not contact DNS.
-        assert http_worker.render(source, None, 0, False, operation='inspect',
-                                  staging_dir=staging_dir) == {
-            'width': 480, 'height': 360, 'format': 'PNG',
-        }
-        process, reader = http_worker.process, http_worker.reader
+        assert http_worker.inspect(picture()) == {'width': 480, 'height': 360, 'format': 'PNG'}
+        process, reader = http_worker.process, http_worker.child.reader
         assert not marker.exists(), 'Warm-up unexpectedly contacted DNS'
         if watcher:
             watcher.start()
@@ -534,8 +621,7 @@ main()
         if cancel:
             assert stop.is_set(), 'Request expired without observing cancellation'
         assert process.poll() is not None and not reader.is_alive()
-        assert http_worker.process is None and http_worker.reader is None
-        assert not list(staging_dir.glob('.job-*'))
+        assert http_worker.process is None
     finally:
         stop.set()
         if watcher and watcher.ident is not None:
@@ -552,36 +638,79 @@ def test_http_transport_deadline_includes_blocked_startup(monkeypatch):
     monkeypatch.setattr(http_worker, 'command', [sys.executable, '-c', 'import time; time.sleep(30)'])
     monkeypatch.setattr(sources, 'IMAGE_DEADLINE_SEC', 2)
     # The deadline is when the worker is abandoned; killing and reaping it
-    # afterwards is bounded by _stop and slower on Windows runners.
+    # afterwards is bounded and slower on Windows runners.
     abandoned = []
-    stop = http_worker._stop
-    def recording_stop():
-        if http_worker.process is not None:
-            abandoned.append(time.monotonic())
-        stop()
-    monkeypatch.setattr(http_worker, '_stop', recording_stop)
+    retire = http_worker._retire
+    def recording_retire(child, stop=True):
+        abandoned.append(time.monotonic())
+        retire(child, stop)
+    monkeypatch.setattr(http_worker, '_retire', recording_retire)
     start = time.monotonic()
     try:
         with pytest.raises(requests.Timeout) as failure:
             sources.fetch_image(URL, video_id=VIDEO)
         assert 'deadline' in str(failure.value.__cause__)
         assert abandoned and abandoned[0] - start < 3
-        assert http_worker.process is None and http_worker.reader is None
-        assert not list((artwork_store().cache / '.image-http').glob('.job-*'))
+        assert http_worker.process is None
     finally:
         http_worker.close()
 
 
-def test_http_transport_rejects_saturation_without_an_attempt_or_contact(monkeypatch):
-    from shared.media.artwork_sources import fetch_image, ArtworkDeferred
+def test_a_busy_transport_makes_callers_wait_and_a_missed_turn_is_not_an_attempt(monkeypatch):
+    import threading
+    from shared.media import artwork_sources as sources
     from shared.media.artwork_worker import http_worker
-    assert http_worker.slots.acquire(blocking=False)
+    monkeypatch.setattr(http_worker, 'command', [sys.executable, '-c', 'raise SystemExit("contacted")'])
+    monkeypatch.setattr(sources, 'IMAGE_DEADLINE_SEC', .3)
+    held = [http_worker.lanes.turn(time.monotonic() + 5) for _ in range(http_worker.lanes.lanes)]
+    for turn in held:
+        turn.__enter__()
     try:
-        with pytest.raises(ArtworkDeferred) as failure:
-            fetch_image(URL, video_id=VIDEO)
-        assert not failure.value.contacted
+        with pytest.raises(sources.ArtworkDeferred) as failure:
+            sources.fetch_image(URL, video_id=VIDEO)
+        assert not failure.value.contacted and http_worker.process is None
+        # A lane that frees up within the deadline is used.
+        monkeypatch.setattr(sources, 'IMAGE_DEADLINE_SEC', 5)
+        monkeypatch.setattr(http_worker, '_exchange', lambda job, *_: {'ok': True, 'http': {'status': 404, 'retry_after': ''}})
+        threading.Timer(.1, lambda: held.pop().__exit__(None, None, None)).start()
+        assert sources.fetch_image(URL, video_id=VIDEO) is None
     finally:
-        http_worker.slots.release()
+        for turn in held:
+            turn.__exit__(None, None, None)
+
+
+def test_public_downloads_run_together_share_one_image_and_respect_each_host(monkeypatch):
+    import threading
+    from collections import Counter
+    from concurrent.futures import ThreadPoolExecutor
+    from shared.media import artwork_sources as sources
+    from shared.media.artwork_worker import http_worker
+    guard, running, peak, asked = threading.Lock(), Counter(), Counter(), Counter()
+
+    def exchange(job, parts, deadline, check):
+        url = json.loads(parts[0])['source']
+        host = url.split('/')[2]
+        with guard:
+            asked[url] += 1
+            for key in (host, 'all'):
+                running[key] += 1
+                peak[key] = max(peak[key], running[key])
+        time.sleep(.1)
+        with guard:
+            running[host] -= 1
+            running['all'] -= 1
+        job.body = b'image'
+        return {'ok': True, 'http': {'status': 200, 'retry_after': ''}}
+
+    monkeypatch.setattr(http_worker, '_exchange', exchange)
+    catalog = [CATALOG.replace('a' * 32, str(n) * 32) for n in range(6)]
+    thumbnails = [URL.replace('maxresdefault', name) for name in ('hq720', 'sddefault', 'hqdefault')]
+    calls = [(url, None) for url in catalog] + [(url, VIDEO) for url in thumbnails]
+    with ThreadPoolExecutor(18) as pool:
+        found = list(pool.map(lambda call: sources.fetch_image(call[0], video_id=call[1]), calls * 2))
+    assert set(found) == {b'image'}
+    assert set(asked.values()) == {1}
+    assert peak['cdn-images.dzcdn.net'] == 2 and peak['all'] == 4
 
 
 def test_http_transport_never_serializes_variant_transforms(tmp_path, monkeypatch):
@@ -600,8 +729,6 @@ main()
 '''
     http_worker.close()
     monkeypatch.setattr(http_worker, 'command', [sys.executable, '-c', command])
-    source = tmp_path / 'original.png'
-    source.write_bytes(picture())
     transformer = ImageProcess(timeout=5)
     stop, errors = threading.Event(), []
     def fetch():
@@ -611,16 +738,14 @@ main()
             errors.append('cancelled')
     thread = threading.Thread(target=fetch)
     try:
-        transformer.render(source, io.BytesIO(), 320, True)
+        transformer.transform(picture(), [(320, True)])
         thread.start()
         until = time.monotonic() + 5
         while not marker.exists() and time.monotonic() < until:
             time.sleep(.01)
         assert marker.exists()
         start = time.monotonic()
-        output = io.BytesIO()
-        transformer.render(source, output, 640, True)
-        assert output.getvalue() and time.monotonic() - start < 2
+        assert transformer.transform(picture(), [(640, True)])[0] and time.monotonic() - start < 2
     finally:
         stop.set()
         thread.join(timeout=3)
@@ -629,35 +754,43 @@ main()
     assert not thread.is_alive() and errors == ['cancelled']
 
 
-def test_http_transport_parent_death_preserves_writer_until_watchdog_exit(tmp_path):
-    from shared.media.artwork_staging import reconcile
-    root, marker = tmp_path / 'staging', tmp_path / 'writer-pid'
-    child_code = f'''import os,time
+@pytest.mark.parametrize('stuck', ['waiting', 'holding-the-interpreter'])
+def test_a_child_does_not_outlive_its_parent(tmp_path, stuck):
+    marker = tmp_path / 'child-pid'
+    # Regular expression backtracking never releases the GIL, so the child
+    # cannot notice its closed input: only the native watchdog ends it.
+    work = 'time.sleep(60)' if stuck == 'waiting' else "re.match('(a+)+b', 'a' * 60)"
+    child_code = f'''import os,re,time
 from pathlib import Path
-from shared.media import artwork_http
-def blocked(url,target,video_id=None):
- Path(target).write_bytes(b'partial');Path({str(marker)!r}).write_text(str(os.getpid()));time.sleep(20)
-artwork_http.fetch=blocked
-from shared.media.artwork_worker import main
-main()
+from shared.media import artwork_worker
+def blocked(request, data):
+ Path({str(marker)!r}).write_text(str(os.getpid()));{work}
+artwork_worker._perform=blocked
+artwork_worker.main()
 '''
     parent_code = f'''from shared.media.artwork_worker import ImageProcess
-worker=ImageProcess(command={[sys.executable, '-c', child_code]!r},timeout=1.5,pending=1)
-worker.render({URL!r},None,0,False,operation='fetch',staging_dir={str(root)!r})
+worker=ImageProcess(command={[sys.executable, '-c', child_code]!r},timeout=2)
+worker.fetch({URL!r})
 '''
     parent = subprocess.Popen([sys.executable, '-c', parent_code], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    def alive(pid):
+        try:
+            return Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[0] != 'Z'
+        except OSError:
+            return False
     try:
         until = time.monotonic() + 5
-        while not marker.exists() and parent.poll() is None and time.monotonic() < until:
+        while not (marker.exists() and marker.read_text()) and parent.poll() is None and time.monotonic() < until:
             time.sleep(.01)
-        assert marker.exists()
+        pid = int(marker.read_text())
         parent.kill()
         parent.wait(timeout=5)
-        reconcile(root)
-        assert list(root.glob('.job-*/result.jpg'))  # child still owns it
-        time.sleep(1.8)
-        reconcile(root)
-        assert not list(root.glob('.job-*'))
+        if not Path('/proc/self/stat').exists():
+            pytest.skip('looks for the child through /proc')
+        until = time.monotonic() + 6
+        while alive(pid) and time.monotonic() < until:
+            time.sleep(.02)
+        assert not alive(pid)
     finally:
         if parent.poll() is None:
             parent.kill()
@@ -736,7 +869,7 @@ def test_source_429_persists_pause_without_more_requests(monkeypatch):
     def response(*a, **k):
         calls.append(1)
         return {'status': 429, 'retry_after': '3600', 'data': b''}
-    monkeypatch.setattr(http_worker, 'render', response)
+    monkeypatch.setattr(http_worker, 'fetch', response)
     for _ in range(3):
         with pytest.raises(sources.ArtworkDeferred) as failure:
             sources.fetch_image(URL, video_id=VIDEO)

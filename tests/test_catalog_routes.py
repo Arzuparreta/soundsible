@@ -4,6 +4,7 @@ import threading
 import time
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -15,6 +16,8 @@ from shared.runtime import RuntimeConfig, configure_runtime, reset_runtime
 from shared.text_utils import fold_text
 import shared.main.catalog.profiles as catalog_profiles
 import shared.main.catalog.search as catalog_search
+from shared.main.catalog import provider_rows
+from shared.providers import musicbrainz
 
 _ROOT = Path(__file__).resolve().parents[1]
 _SPEC = importlib.util.spec_from_file_location("catalog_routes_under_test", _ROOT / "shared/main/routes/catalog.py")
@@ -93,11 +96,9 @@ def _fake_api(metadata):
 def _reset(tmp_path, monkeypatch):
     reset_runtime()
     _make_runtime(tmp_path)
-    catalog_search.catalog_memo.clear()
     catalog_search.artist_memo.clear()
     catalog_search.album_memo.clear()
     yield
-    catalog_search.catalog_memo.clear()
     catalog_search.artist_memo.clear()
     catalog_search.album_memo.clear()
     reset_runtime()
@@ -609,7 +610,8 @@ def test_musicbrainz_scores_are_match_quality_not_popularity(monkeypatch):
                 "releases": [{"id": "r1", "title": "Record"}],
             }]}
 
-    monkeypatch.setattr(catalog_search.requests, "get", lambda *args, **kwargs: Response())
+    monkeypatch.setattr(musicbrainz, "session", lambda: SimpleNamespace(get=lambda *args, **kwargs: Response()))
+    musicbrainz.clear_cache()
     rows = catalog_search._musicbrainz_search("song", 10)
     assert rows
     assert all(not row.get("popularity") for row in rows)
@@ -679,7 +681,7 @@ def test_ranking_is_identical_whatever_order_the_providers_finish_in(monkeypatch
 
     orders = []
     for shuffled in (rows, list(reversed(rows))):
-        catalog_search.catalog_memo.clear()
+        provider_rows.store().clear()
         monkeypatch.setattr(catalog_search, "_deezer_search", lambda q, limit, r=shuffled: list(r))
         body = _make_app().test_client().get("/api/catalog/search?q=radiohead").get_json()
         orders.append([item["id"] for item in body["items"]])

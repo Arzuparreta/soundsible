@@ -92,7 +92,7 @@ def test_android_preview_provider_uses_real_proxy_and_preserves_other_reader(tmp
                 time.sleep(0.1)
             stats = client.get(origin + "/api/android-fixture/preview-stats", timeout=10).json()
             assert len(stats["upstream"]) == 3  # WebM, explicit cold reset/reacquisition, shared MP4.
-            assert all(not row["cookie_present"] and row["range"] == "bytes=0-" for row in stats["upstream"])
+            assert all(not row["cookie_present"] and row["range"] == "bytes=0-10485759" for row in stats["upstream"])
         finally:
             process.terminate()
             process.wait(timeout=10)

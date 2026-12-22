@@ -1,10 +1,21 @@
-"""A single lazy image transformer, isolated from the cooperative HTTP hub.
+"""Image work isolated from the loop, in one lazy child per kind of work.
 
-Only paths and scalar parameters cross the pipe. Cache admission and publication
-remain in the parent; no quota lock or database transaction waits for this child.
+A child runs several jobs at once on threads: Pillow releases the GIL while it
+decodes, resizes and encodes, so one interpreter uses several cores for the
+memory of one. The parent decides how many, in what order, and for how long.
+
+Each message is one line of JSON, followed by as many raw bytes as it
+announces. Pictures travel through the pipes, never through temporary files.
+The parent supervises the entire job. A thread cannot be killed, so a child
+with a job that outlived its deadline takes no more work and is killed as soon
+as the others it carries have finished, at once when there are none.
 """
 import atexit
+from contextlib import contextmanager
+import io
+from itertools import count
 import json
+import logging
 import os
 from pathlib import Path
 import queue
@@ -12,261 +23,453 @@ import subprocess
 import sys
 import threading
 import time
-import uuid
+
+from shared.media.artwork_flow import Interrupted, Lanes
+
+log = logging.getLogger(__name__)
 
 FROZEN_FLAG = '--artwork-worker'
 TIMEOUT = 30
-IDLE_SECONDS = 60
-MAX_PENDING = 16
+HTTP_TIMEOUT = 15
+#: Starting a child costs a fifth of a second before the first cover appears, so
+#: one outlives the pauses of somebody browsing.
+IDLE_SECONDS = 300
+MAX_LINE = 4096
+#: Pictures above this decode one at a time in a child: two at the permitted
+#: maximum would need a quarter of a small board's memory.
+LARGE_PIXELS = 4_000_000
 
 
-class ImageBusy(OSError):
-    pass
+def _transform_lanes():
+    """Half the cores, so drawing a page of covers leaves room to play music."""
+    try:
+        cores = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        cores = os.cpu_count() or 1
+    return max(1, min(4, cores // 2))
 
 
-def check_operation(deadline, stop=None):
-    from shared.process_runner import check_cancelled
-    check_cancelled()
-    if (stop and stop.is_set()) or time.monotonic() >= deadline:
-        raise OSError('Artwork worker deadline exceeded or cancelled')
+class ImageRejected(OSError):
+    """The child answered, and refused the picture or the address."""
 
 
-def transform(source, target, size, square):
+class _ChildGone(OSError):
+    """The child ended before it answered."""
+
+
+# --- The work itself, in the child or in a process without a loop -------------
+
+
+def _read(source):
+    return source if isinstance(source, bytes) else Path(source).read_bytes()
+
+
+def transform(source, outputs):
+    """One JPEG for each `(size, square)`, from a single decode."""
     from shared.media.artwork import open_image
     from PIL import Image
-    with open_image(Path(source).read_bytes()) as original:
-        image = original
-        if square:
-            edge = min(image.size)
-            left, top = (image.width - edge) // 2, (image.height - edge) // 2
-            image = image.crop((left, top, left + edge, top + edge))
-        try:
-            image.thumbnail((size, size), Image.Resampling.LANCZOS)
-            image.save(target, 'JPEG', quality=90, optimize=True)
-        finally:
-            if image is not original:
-                image.close()
+    drawn, whole = [], None
+    with open_image(_read(source)) as original:
+        for index, (size, square) in enumerate(outputs):
+            unscaled = not square and size >= max(original.size)
+            if unscaled and whole:
+                drawn.append(whole)  # Neither size enlarges it: one encoding serves both.
+                continue
+            image = original
+            if square:
+                edge = min(image.size)
+                left, top = (image.width - edge) // 2, (image.height - edge) // 2
+                image = image.crop((left, top, left + edge, top + edge))
+            elif index + 1 < len(outputs):
+                image = image.copy()  # `thumbnail` shrinks in place.
+            try:
+                image.thumbnail((size, size), Image.Resampling.LANCZOS)
+                output = io.BytesIO()
+                image.save(output, 'JPEG', quality=90, optimize=True)
+                drawn.append(output.getvalue())
+                whole = drawn[-1] if unscaled else whole
+            finally:
+                if image is not original:
+                    image.close()
+    return drawn
 
 
-def inspect_image(source):
+def inspect_image(data):
     from shared.media.artwork import open_image
     from PIL import Image
-    with open_image(Path(source).read_bytes()) as image:
+    with open_image(data) as image:
         width, height = image.size
-    with Image.open(source) as image:
+    with Image.open(io.BytesIO(data)) as image:
         return {'width': width, 'height': height, 'format': image.format}
 
 
+# --- The parent's side ---------------------------------------------------------
+
+
+class _Job:
+    __slots__ = ('identifier', 'done', 'reply', 'body', 'error', 'shared')
+
+    def __init__(self, identifier):
+        self.identifier, self.done = identifier, threading.Event()
+        self.reply, self.body, self.error, self.shared = None, b'', None, False
+
+
+class _Child:
+    """One interpreter, its pipes and the jobs it carries."""
+
+    def __init__(self, command):
+        # One malloc arena per thread would keep each lane's largest picture.
+        env = {**os.environ, 'PYTHONPATH': str(Path(__file__).resolve().parents[2]),
+               'OPENBLAS_NUM_THREADS': '1', 'MALLOC_ARENA_MAX': '2'}
+        self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+        self.guard = threading.Lock()
+        self.jobs = {}
+        self.condemned = self.gone = False
+        self.outbox = queue.Queue()
+        self.reader = threading.Thread(target=self._receive, name='image-replies', daemon=True)
+        # Writing on its own thread keeps a child that stopped reading from
+        # holding the caller past its deadline.
+        self.sender = threading.Thread(target=self._send, name='image-requests', daemon=True)
+        self.reader.start()
+        self.sender.start()
+
+    def start(self, job, parts):
+        with self.guard:
+            if self.gone:
+                raise _ChildGone('Artwork worker ended')
+            self.jobs[job.identifier] = job
+            if len(self.jobs) > 1:
+                for other in self.jobs.values():
+                    other.shared = True
+        self.outbox.put(parts)
+
+    def finish(self, job):
+        """Forget a job; whether the child carries no others."""
+        with self.guard:
+            self.jobs.pop(job.identifier, None)
+            return not self.jobs
+
+    def _send(self):
+        try:
+            while (parts := self.outbox.get()) is not None:
+                for part in parts:
+                    self.process.stdin.write(part)
+                self.process.stdin.flush()
+        except (OSError, ValueError):
+            pass  # The reader notices the end and answers for every job.
+
+    def _receive(self):
+        from shared.media.artwork import MAX_BYTES
+        try:
+            while True:
+                line = self.process.stdout.readline(MAX_LINE + 1)
+                if not line or len(line) > MAX_LINE:
+                    return
+                reply = json.loads(line)
+                size = reply.get('bytes', 0)
+                if not isinstance(reply.get('id'), int) or not isinstance(size, int) or not 0 <= size <= MAX_BYTES:
+                    return
+                body = self.process.stdout.read(size) if size else b''
+                if len(body) != size:
+                    return
+                with self.guard:
+                    job = self.jobs.get(reply['id'])
+                if job:  # Otherwise its caller has already given up.
+                    job.reply, job.body = reply, body
+                    job.done.set()
+        except (OSError, ValueError, AttributeError):
+            pass
+        finally:
+            with self.guard:
+                self.gone = True
+                jobs = [job for job in self.jobs.values() if not job.done.is_set()]
+            for job in jobs:
+                job.error = _ChildGone('Artwork worker failed')
+                job.done.set()
+
+    def stop(self):
+        try:
+            self.process.kill()
+        except OSError:
+            pass
+        self.process.wait(timeout=5)
+        self.outbox.put(None)
+        for thread, pipe in ((self.sender, self.process.stdin), (self.reader, self.process.stdout)):
+            thread.join(timeout=1)
+            if thread.is_alive():
+                log.warning('Artwork worker pipe %s did not close', thread.name)
+                continue
+            try:
+                pipe.close()
+            except OSError:
+                pass  # Closing flushes what the dead child never read.
+
+
 class ImageProcess:
-    def __init__(self, command=None, timeout=TIMEOUT, idle=IDLE_SECONDS, pending=MAX_PENDING):
+    def __init__(self, command=None, timeout=TIMEOUT, idle=IDLE_SECONDS, lanes=1, per_key=None):
         self.command, self.timeout, self.idle = command, timeout, idle
+        self.lanes, self._suspects = Lanes(lanes, per_key=per_key), Lanes(1)
         self.lock = threading.Lock()
-        self.slots = threading.BoundedSemaphore(pending)
-        self.process = None
-        self.reader = None
-        self.reader_stop = None
-        self.broken = False
+        self.child = None
         self.timer = None
         self.generation = 0
+        self._identifiers = count(1)
 
-    def render(self, source, output, size, square, *, deadline=None, staging_dir=None, operation='transform', stop=None, video_id=None):
-        deadline = min(deadline or float("inf"), time.monotonic() + self.timeout)
-        if not self.slots.acquire(blocking=False):
-            raise ImageBusy('Artwork queue full')
-        try:
-            if not self.lock.acquire(timeout=max(0, deadline - time.monotonic())):
-                raise OSError('Artwork queue deadline exceeded')
+    @property
+    def process(self):
+        return self.child.process if self.child else None
+
+    def transform(self, source, outputs, *, deadline=None, background=False):
+        """JPEGs of a picture (its path or its bytes), one per `(size, square)`."""
+        reply, body = self._run('transform', source, deadline, background=background,
+                                outputs=[[size, bool(square)] for size, square in outputs])
+        sizes = reply.get('sizes')
+        if not isinstance(sizes, list) or len(sizes) != len(outputs) or sum(sizes) != len(body):
+            raise OSError('Artwork worker failed')
+        drawn, offset = [], 0
+        for size in sizes:
+            drawn.append(body[offset:offset + size])
+            offset += size
+        return drawn
+
+    def inspect(self, data, *, deadline=None, background=False):
+        return self._run('inspect', data, deadline, background=background)[0]['image']
+
+    def fetch(self, url, *, video_id=None, deadline=None, stop=None, background=False, host=None):
+        """A public image: its HTTP status, `Retry-After`, and bytes when it is a 200."""
+        reply, body = self._run('fetch', url, deadline, stop=stop, background=background, key=host,
+                                video_id=video_id)
+        return {**reply['http'], 'data': body}
+
+    def _run(self, operation, source, deadline, *, stop=None, background=False, key=None, **fields):
+        deadline = min(deadline or float('inf'), time.monotonic() + self.timeout)
+
+        def check():
+            from shared.process_runner import check_cancelled
+            check_cancelled()
+            if stop and stop.is_set():
+                raise Interrupted('Artwork worker cancelled')
+
+        inline = isinstance(source, bytes)
+        with self.lanes.turn(deadline, background=background, key=key, check=check):
+            check()
+            job = _Job(next(self._identifiers))
+            request = {'id': job.identifier, 'operation': operation, **fields,
+                       'timeout': max(.1, deadline - time.monotonic()),
+                       **({'bytes': len(source)} if inline else {'source': str(source)})}
+            line = (json.dumps(request) + '\n').encode()
+            if len(line) > MAX_LINE:
+                raise OSError('Artwork request exceeds protocol limit')
+            parts = [line, source] if inline else [line]
             try:
-                self.generation += 1
-                if self.timer:
-                    self.timer.cancel()
-                check_operation(deadline, stop)
-                return self._render(source, output, size, square, deadline, staging_dir, operation, stop, video_id)
-            finally:
+                reply = self._exchange(job, parts, deadline, check)
+            except _ChildGone:
+                if not job.shared:
+                    raise
+                # One of the jobs in that child brought it down, and nothing says
+                # which. Each gets one more try in a child of its own, in turn.
+                with self._suspects.turn(deadline, background=background, check=check):
+                    job = _Job(job.identifier)
+                    reply = self._exchange(job, parts, deadline, check, alone=True)
+        if not reply.get('ok'):
+            raise ImageRejected('Artwork worker refused it: ' + str(reply.get('error')))
+        return reply, job.body
+
+    def _exchange(self, job, parts, deadline, check, *, alone=False):
+        child = self._carrier(job, parts, alone)
+        answered = False
+        try:
+            while not job.done.is_set():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise Interrupted('Artwork worker deadline exceeded')
+                job.done.wait(min(.1, remaining))
+                check()
+            if job.error:
+                raise job.error
+            answered = True
+            return job.reply
+        finally:
+            self._release(child, job, answered)
+
+    def _start(self):
+        return _Child(self.command or (
+            [sys.executable, FROZEN_FLAG] if getattr(sys, 'frozen', False)
+            else [sys.executable, '-m', 'shared.media.artwork_worker']))
+
+    def _carrier(self, job, parts, alone):
+        """Hand a job to the current child, starting one when there is none fit."""
+        if alone:
+            child = self._start()
+            child.condemned = True  # It ends with this job.
+            child.start(job, parts)
+            return child
+        with self.lock:
+            self.generation += 1
+            if self.timer:
+                self.timer.cancel()
+                self.timer = None
+            if self.child and (self.child.gone or self.child.process.poll() is not None):
+                self._retire(self.child)
+            if self.child is None:
+                self.child = self._start()
+            self.child.start(job, parts)
+            return self.child
+
+    def _release(self, child, job, answered):
+        with self.lock:
+            idle = child.finish(job)
+            if not answered:
+                self._retire(child, stop=idle)
+            elif child.condemned and idle:
+                child.stop()
+            elif child is self.child and idle:
                 self.timer = threading.Timer(self.idle, self._idle_close, (self.generation,))
                 self.timer.daemon = True
                 self.timer.start()
-                self.lock.release()
-        finally:
-            self.slots.release()
 
-    def _render(self, source, output, size, square, deadline, staging_dir, operation, stop, video_id):
-        from shared.media.artwork_staging import staging
-        root = Path(staging_dir) if staging_dir else Path(source).parent / '.image-workers'
-        with staging(root) as target:
-            return self._exchange(source, output, size, square, deadline, target, operation, stop, video_id)
-
-    def _exchange(self, source, output, size, square, deadline, target, operation, stop, video_id):
-        try:
-            if self.broken or self.process is None or self.process.poll() is not None:
-                self._stop()
-                command = self.command or ([sys.executable, FROZEN_FLAG] if getattr(sys, 'frozen', False)
-                                           else [sys.executable, '-m', 'shared.media.artwork_worker'])
-                env = {**os.environ, 'PYTHONPATH': str(Path(__file__).resolve().parents[1]),
-                       'OPENBLAS_NUM_THREADS': '1'}
-                self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                                env=env)
-                self.broken = False
-                self.replies = queue.Queue(maxsize=1)
-                self.reader_stop = threading.Event()
-                process, replies, reader_stop = self.process, self.replies, self.reader_stop
-
-                def read():
-                    try:
-                        while not reader_stop.is_set():
-                            line = process.stdout.readline(4097)
-                            while not reader_stop.is_set():
-                                try:
-                                    replies.put(line, timeout=.1)
-                                    break
-                                except queue.Full:
-                                    pass
-                            if not line or len(line) > 4096:
-                                return
-                    except (OSError, ValueError):
-                        pass
-                self.reader = threading.Thread(target=read, name='image-replies', daemon=True)
-                self.reader.start()
-            check_operation(deadline, stop)
-            identifier = uuid.uuid4().hex
-            request = {'source': str(source), 'target': str(target), 'size': size, 'square': square,
-                       'operation': operation, 'id': identifier, 'video_id': video_id,
-                       'timeout': min(TIMEOUT, max(.1, deadline - time.monotonic()))}
-            payload = (json.dumps(request) + '\n').encode()
-            if len(payload) > 4096:
-                raise OSError('Artwork request exceeds protocol limit')
-            self.process.stdin.write(payload)
-            self.process.stdin.flush()
-            while True:
-                check_operation(deadline, stop)
-                try:
-                    reply = self.replies.get(timeout=min(.1, max(0, deadline - time.monotonic())))
-                    break
-                except queue.Empty:
-                    pass
-            check_operation(deadline, stop)
-            result = json.loads(reply) if len(reply) <= 4096 and reply else {}
-            if not isinstance(result, dict) or not result.get('ok') or result.get('id') != identifier:
-                raise OSError('Artwork worker failed')
-            if operation == 'inspect':
-                return result['image']
-            if operation == 'fetch':
-                from shared.media.artwork import MAX_BYTES
-                data = b''
-                if result['http']['status'] == 200:
-                    with open(target, 'rb') as image:
-                        data = image.read(MAX_BYTES + 1)
-                    if len(data) > MAX_BYTES or len(data) != result['http']['bytes']:
-                        raise OSError('Invalid artwork body')
-                check_operation(deadline, stop)
-                return {**result['http'], 'data': data}
-            with open(target, 'rb') as image:
-                import shutil
-                shutil.copyfileobj(image, output, 64 * 1024)
-        except BaseException:
-            self._stop()
-            raise
+    def _retire(self, child, stop=True):
+        """Give a child no more work; it ends now or after the jobs it carries."""
+        child.condemned = True
+        if child is self.child:
+            self.child = None
+        if stop:
+            child.stop()
 
     def _idle_close(self, generation):
         with self.lock:
-            if generation == self.generation:
-                self._stop()
-
-    def _stop(self):
-        process = self.process
-        if process:
-            self.broken = True
-            if self.reader_stop:
-                self.reader_stop.set()
-            try:
-                process.kill()
-            except OSError:
-                pass
-            process.wait(timeout=5)
-            process.stdin.close()
-            if self.reader:
-                self.reader.join(timeout=1)
-                if self.reader.is_alive():
-                    raise OSError('Artwork IPC reader did not stop')
-            process.stdout.close()
-            self.process, self.reader, self.reader_stop = None, None, None
+            if generation == self.generation and self.child:
+                self._retire(self.child)
 
     def close(self):
         with self.lock:
             self.generation += 1
             if self.timer:
                 self.timer.cancel()
-            self._stop()
+                self.timer = None
+            if self.child:
+                self._retire(self.child)
 
 
-worker = ImageProcess()
-http_worker = ImageProcess(timeout=15, pending=1)
+worker = ImageProcess(lanes=_transform_lanes())
+# Its own child: a slow or stuck download never takes a transform down with it.
+http_worker = ImageProcess(timeout=HTTP_TIMEOUT, lanes=4, per_key=2)
 atexit.register(worker.close)
 atexit.register(http_worker.close)
 
 
-def generate(source, output, size, square, *, deadline=None, staging_dir=None):
+def _isolated():
     # CLI utilities with ordinary threads do not own the HTTP hub. Preserve
     # their low startup cost; production boot always patches before imports.
     from gevent import monkey
-    if monkey.is_module_patched('socket'):
-        worker.render(source, output, size, square, deadline=deadline, staging_dir=staging_dir)
-    else:
-        transform(source, output, size, square)
+    return monkey.is_module_patched('socket')
 
 
-def image_info(data, cache):
-    from gevent import monkey
-    from shared.media.artwork_staging import staging
-    # The byte limit is checked before any staging or decode, including CLI.
+def draw(source, outputs, *, deadline=None, background=False):
+    """JPEGs of a picture (its path or its bytes), one per `(size, square)`."""
+    if _isolated():
+        return worker.transform(source, outputs, deadline=deadline, background=background)
+    try:
+        return transform(source, outputs)
+    except Exception as exc:
+        raise ImageRejected(f'Artwork refused: {type(exc).__name__}') from exc
+
+
+def image_info(data, *, background=False):
+    # The byte limit is checked before any copy or decode, including CLI.
     from shared.media.artwork import MAX_BYTES
     if len(data) > MAX_BYTES:
         raise ValueError('Artwork exceeds byte limit')
-    with staging(Path(cache) / '.image-workers') as source:
-        source.write_bytes(data)
-        if monkey.is_module_patched('socket'):
-            return worker.render(source, None, 0, False, staging_dir=Path(cache) / '.image-workers', operation='inspect')
-        return inspect_image(source)
+    if _isolated():
+        return worker.inspect(data, background=background)
+    return inspect_image(data)
+
+
+# --- The child's side ------------------------------------------------------------
+
+
+class _Watchdog:
+    """Ends an orphan stuck in native code. A living parent acts first."""
+
+    def __init__(self):
+        self.guard, self.deadlines = threading.Lock(), {}
+
+    def _arm(self):
+        import faulthandler
+        if self.deadlines:
+            latest = max(self.deadlines.values()) - time.monotonic()
+            faulthandler.dump_traceback_later(max(.1, latest), exit=True)
+        else:
+            faulthandler.cancel_dump_traceback_later()
+
+    @contextmanager
+    def job(self, seconds):
+        token = object()
+        with self.guard:
+            self.deadlines[token] = time.monotonic() + min(TIMEOUT, seconds)
+            self._arm()
+        try:
+            yield
+        finally:
+            with self.guard:
+                del self.deadlines[token]
+                self._arm()
+
+
+_large = threading.Lock()
+
+
+@contextmanager
+def _room(data):
+    """Hold the one place for a large picture while it is decoded."""
+    from PIL import Image
+    with Image.open(io.BytesIO(data)) as image:
+        large = image.width * image.height > LARGE_PIXELS
+    if not large:
+        yield
+        return
+    with _large:
+        yield
+
+
+def _perform(request, data):
+    if request.get('operation') == 'fetch':
+        from shared.media.artwork_http import fetch
+        result, body = fetch(request['source'], request.get('video_id'))
+        return {'http': result}, body
+    data = data if data is not None else _read(request['source'])
+    with _room(data):
+        if request.get('operation') == 'inspect':
+            return {'image': inspect_image(data)}, b''
+        drawn = transform(data, request['outputs'])
+        return {'sizes': [len(jpeg) for jpeg in drawn]}, b''.join(drawn)
 
 
 def main():
-    import faulthandler
-    from contextlib import ExitStack
-    from shared.media.artwork_staging import protect
-    target = None
-    try:
-        for line in sys.stdin.buffer:
-            request = {}
+    watchdog, writing = _Watchdog(), threading.Lock()
+    source, target = sys.stdin.buffer, sys.stdout.buffer
+
+    def serve(request, data):
+        with watchdog.job(request.get('timeout', TIMEOUT)):
             try:
-                request = json.loads(line)
-                target = request['target']
-                faulthandler.dump_traceback_later(min(TIMEOUT, max(.1, request.get('timeout', TIMEOUT))), exit=True)
-                with ExitStack() as leases:
-                    leases.enter_context(protect(target))
-                    if request.get('operation') != 'fetch':
-                        leases.enter_context(protect(request['source']))
-                    if request.get('operation') == 'inspect':
-                        reply = {'ok': True, 'image': inspect_image(request['source'])}
-                    elif request.get('operation') == 'fetch':
-                        from shared.media.artwork_http import fetch
-                        reply = {'ok': True, 'http': fetch(request['source'], target, request.get('video_id'))}
-                    else:
-                        transform(request['source'], target, request['size'], request['square'])
-                        reply = {'ok': True}
+                reply, body = _perform(request, data)
+                reply = {'ok': True, **reply}
             except Exception as exc:
-                reply = {'ok': False, 'error': type(exc).__name__}
-            finally:
-                faulthandler.cancel_dump_traceback_later()
-            if request.get('id'):
-                reply['id'] = request['id']
-            sys.stdout.write(json.dumps(reply) + '\n')
-            sys.stdout.flush()
-    finally:
-        # The parent owns normal cleanup. EOF/BrokenPipe after parent death
-        # cannot retain a decoded image or an output file indefinitely.
-        if target:
-            Path(target).unlink(missing_ok=True)
-    return 0
+                reply, body = {'ok': False, 'error': type(exc).__name__}, b''
+        line = json.dumps({'id': request.get('id'), **reply, 'bytes': len(body)}) + '\n'
+        with writing:
+            target.write(line.encode())
+            target.write(body)
+            target.flush()
+
+    while line := source.readline():
+        request = json.loads(line)
+        size = request.get('bytes')
+        data = source.read(size) if size is not None else None
+        # The parent bounds how many arrive together.
+        threading.Thread(target=serve, args=(request, data), daemon=True).start()
+    # Nobody is left to answer: do not wait for a download or a decode.
+    os._exit(0)
 
 
 if __name__ == '__main__':

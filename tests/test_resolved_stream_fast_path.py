@@ -1,16 +1,12 @@
 """The cheap resolution path, and what happens when it stops working.
 
-Resolving a stream used to make yt-dlp fetch the video's watch page — about
-1 MB — purely to pick a session identifier out of it, and then ask three player
-clients for formats when only one of them yields any. Asking `android_vr`
-directly with a reused identifier measured 2658 ms and 1590 KB down to 1774 ms
-and 451 KB on a relayed station.
-
-That path leans on two things YouTube can withdraw at any time, so the contract
-under test is as much about the fallback as about the shortcut:
-- with an identifier, the first attempt is the cheap one,
-- without one, nothing changes from before,
-- a rejected identifier is dropped, not reused, and the old path still answers.
+The direct path is one request to YouTube's player endpoint as a visitor the
+station already holds. It leans on things YouTube can withdraw at any time, so
+the contract under test is as much about the fallback as about the shortcut:
+- the first attempt is the cheap one, and yt-dlp is not touched when it answers,
+- a refused visitor is replaced, not reused,
+- anything else goes to yt-dlp exactly as it did before there was a shortcut,
+- a station whose songs keep missing the shortcut says so in its log.
 """
 
 import sys
@@ -31,10 +27,11 @@ for _module in ("yt_dlp", "mutagen", "mutagen.id3", "mutagen.mp3", "mutagen.flac
 
 from shared.downloader import youtube_downloader as yd  # noqa: E402
 import yt_dlp  # noqa: E402
-from shared.downloader.youtube import streams, web  # noqa: E402
+from shared.downloader.youtube import innertube, streams, visitors  # noqa: E402
 
 VID = "dQw4w9WgXcQ"
 STREAM_URL = "https://cdn.invalid/audio.m4a?expire=99999999999"
+DIRECT_URL = "https://cdn.invalid/direct.m4a?expire=99999999999&itag=140"
 
 
 class _RecordingYDL:
@@ -65,216 +62,151 @@ class _RecordingYDL:
         return answer
 
 
+class _Player:
+    """YouTube's player endpoint: every visitor is served unless named here."""
+
+    def __init__(self):
+        self.asked, self.refused, self.error = [], set(), None
+
+    def __call__(self, video_id, visitor):
+        self.asked.append(visitor)
+        if visitor in self.refused:
+            raise innertube.VisitorRejected("YouTube asked this visitor to sign in")
+        if self.error:
+            raise innertube.InnertubeError(self.error)
+        return {
+            "videoDetails": {"videoId": video_id, "thumbnail": {"thumbnails": [
+                {"url": f"https://i.ytimg.com/vi/{video_id}/hq720.jpg", "width": 1280, "height": 720}]}},
+            "streamingData": {"adaptiveFormats": [{
+                "itag": 140, "mimeType": "audio/mp4", "averageBitrate": 129_000,
+                "contentLength": "3449447", "url": DIRECT_URL,
+            }]},
+        }
+
+
 @pytest.fixture
-def downloader(monkeypatch, tmp_path):
+def player(monkeypatch):
+    player = _Player()
+    issued = iter(f"v{n}" for n in range(1, 100))
+    monkeypatch.setattr(innertube, "player", player)
+    monkeypatch.setattr(visitors, "_fetch", lambda: next(issued))
+    monkeypatch.setattr(visitors, "probe", lambda value, video_id: None)
+    return player
+
+
+@pytest.fixture
+def downloader(monkeypatch, tmp_path, player):
     _RecordingYDL.instances = []
     _RecordingYDL.responses = []
     monkeypatch.setattr(yt_dlp, "YoutubeDL", _RecordingYDL)
     monkeypatch.delenv("SOUNDSIBLE_YT_PROXY", raising=False)
-    web.reset_visitor_data()
-    streams.reset_fast_path_cooldown()
-    dl = yd.YouTubeDownloader(output_dir=tmp_path)
-    yield dl
-    web.reset_visitor_data()
-    streams.reset_fast_path_cooldown()
+    visitors.pool.reset()
+    streams.health.reset()
+    yield yd.YouTubeDownloader(output_dir=tmp_path)
+    visitors.pool.reset()
+    streams.health.reset()
 
 
 def _clients(opts):
     return (opts.get("extractor_args", {}).get("youtube", {}) or {}).get("player_client")
 
 
-def _skips(opts):
-    return (opts.get("extractor_args", {}).get("youtube", {}) or {}).get("player_skip")
+def test_one_player_request_resolves_a_song(downloader, player):
+    resolved = downloader.get_resolved_stream(VID)
+
+    assert resolved.url == DIRECT_URL
+    assert (resolved.egress, resolved.visitor) == ("direct", "v1")
+    assert player.asked == ["v1"]
+    assert _RecordingYDL.instances == [], "yt-dlp must not run when the direct path answers"
+    assert "v1" not in repr(resolved), "the visitor identifies the station; it stays out of logs"
 
 
-def test_first_attempt_is_the_cheap_one(downloader, monkeypatch):
-    monkeypatch.setattr(streams, "visitor_data", lambda: "CgtWaXNpdG9yRGF0YQ")
+def test_a_refused_visitor_is_replaced_without_asking_yt_dlp(downloader, player):
+    player.refused = {"v1"}
+
+    assert downloader.get_resolved_stream(VID).visitor == "v2"
+    assert downloader.get_resolved_stream(VID).visitor == "v2"
+    assert player.asked == ["v1", "v2", "v2"]
+    assert _RecordingYDL.instances == []
+
+
+def test_youtube_refusing_every_visitor_falls_back(downloader, player):
+    player.refused = {f"v{n}" for n in range(1, 100)}
 
     resolved = downloader.get_resolved_stream(VID)
 
-    assert resolved is not None
-    assert resolved.url == STREAM_URL
-    assert len(_RecordingYDL.instances) == 1, "the cheap attempt must answer on its own"
-    first = _RecordingYDL.instances[0]
-    assert _clients(first) == ["android_vr"]
-    assert _skips(first) == ["webpage", "configs"]
-    assert first["extractor_args"]["youtube"]["visitor_data"] == ["CgtWaXNpdG9yRGF0YQ"]
-
-
-def test_without_an_identifier_the_old_path_runs(downloader, monkeypatch):
-    monkeypatch.setattr(streams, "visitor_data", lambda: None)
-
-    resolved = downloader.get_resolved_stream(VID)
-
-    assert resolved is not None
-    assert len(_RecordingYDL.instances) == 1
-    assert _clients(_RecordingYDL.instances[0]) == ["default", "android", "ios"]
-    assert _skips(_RecordingYDL.instances[0]) is None
-
-
-def test_a_rejected_identifier_falls_back_and_is_dropped(downloader, monkeypatch):
-    """YouTube can invalidate an identifier at any moment. When it does, the
-    listener must still get audio, and the next resolution must not reuse it."""
-    monkeypatch.setattr(streams, "visitor_data", lambda: "CgtTdGFsZQ")
-    _RecordingYDL.responses = [
-        Exception("Sign in to confirm you're not a bot"),
-        {"url": STREAM_URL},
-    ]
-
-    resolved = downloader.get_resolved_stream(VID)
-
-    assert resolved is not None, "the fallback path must still answer"
-    assert resolved.url == STREAM_URL
-    assert len(_RecordingYDL.instances) == 2
-    assert _clients(_RecordingYDL.instances[0]) == ["android_vr"]
-    assert _clients(_RecordingYDL.instances[1]) == ["default", "android", "ios"]
-    assert web._visitor_data_cache["value"] is None, "a rejected identifier must not be kept"
-
-
-def test_skip_fast_path_goes_straight_to_the_fallback(downloader, monkeypatch):
-    """The CDN, not extraction, is what rejects a PO-token-gated `android_vr`
-    URL — the caller retrying after that rejection has to say so explicitly,
-    because a fresh visitor identifier would otherwise look just as usable as
-    the one that was rejected and send the retry right back into the wall."""
-    monkeypatch.setattr(streams, "visitor_data", lambda: "CgtWaXNpdG9yRGF0YQ")
-
-    resolved = downloader.get_resolved_stream(VID, skip_fast_path=True)
-
-    assert resolved is not None, "the fallback path must still answer"
-    assert resolved.url == STREAM_URL
-    assert len(_RecordingYDL.instances) == 1, "no attempt spent on the client that was just rejected"
+    assert resolved.url == STREAM_URL and resolved.visitor is None
+    assert len(player.asked) == streams._DIRECT_ATTEMPTS
     assert _clients(_RecordingYDL.instances[0]) == ["default", "android", "ios"]
 
 
-def test_muxed_fast_path_is_rejected_before_it_can_poison_prefetch(downloader, monkeypatch):
-    """A degraded visitor session can expose only itag 18. Extraction succeeds,
-    but those URLs were the exact five durable entries rejected in the incident;
-    the fast path must fall through to an audio-only client result instead."""
-    monkeypatch.setattr(streams, "visitor_data", lambda: "CgtEZWdyYWRlZA")
-    _RecordingYDL.responses = [
-        {"url": "https://cdn.invalid/itag18?expire=99999999999", "format_id": "18", "vcodec": "avc1.42001E"},
-        {"url": STREAM_URL, "format_id": "140", "vcodec": "none"},
-    ]
+def test_what_the_direct_path_cannot_play_is_asked_once_and_left_to_yt_dlp(downloader, player):
+    """An age limit is not the visitor's fault: another one would hear the same."""
+    player.error = "not playable: LOGIN_REQUIRED"
 
-    resolved = downloader.get_resolved_stream(VID)
+    assert downloader.get_resolved_stream(VID).url == STREAM_URL
+    assert player.asked == ["v1"]
+    assert visitors.pool.take() == "v1"
 
-    assert resolved is not None and resolved.url == STREAM_URL
-    assert len(_RecordingYDL.instances) == 2
-    assert _clients(_RecordingYDL.instances[0]) == ["android_vr"]
-    assert _clients(_RecordingYDL.instances[1]) == ["default", "android", "ios"]
+
+def test_without_a_visitor_yt_dlp_runs_as_before(downloader, player, monkeypatch):
+    monkeypatch.setattr(visitors, "_fetch", lambda: None)
+
+    assert downloader.get_resolved_stream(VID).url == STREAM_URL
+    assert player.asked == []
+
+
+def test_skip_fast_path_goes_straight_to_the_fallback(downloader, player):
+    """The CDN, not extraction, is what refuses a directly resolved URL — only
+    the caller that fetched the bytes knows it, and has to say so."""
+    assert downloader.get_resolved_stream(VID, skip_fast_path=True).url == STREAM_URL
+    assert player.asked == []
 
 
 def test_relay_egress_is_carried_by_the_cheap_path(downloader, monkeypatch):
     """The CDN signs the resolving address into the URL, so the egress that
     resolved has to travel with the result."""
     monkeypatch.setenv("SOUNDSIBLE_YT_PROXY", "http://relay.invalid:8888")
-    monkeypatch.setattr(streams, "visitor_data", lambda: "CgtWaXNpdG9y")
 
     resolved = downloader.get_resolved_stream(VID)
 
-    assert resolved is not None
     assert resolved.egress == "relay"
     assert resolved.requests_proxies() == {
         "http": "http://relay.invalid:8888",
         "https": "http://relay.invalid:8888",
     }
-    assert _RecordingYDL.instances[0]["proxy"] == "http://relay.invalid:8888"
 
 
-def test_identifier_is_fetched_once_and_reused(monkeypatch):
-    """It is not per-video; refetching it per resolution would give back the
-    round trip the shortcut just saved."""
-    web.reset_visitor_data()
-    calls = []
+def test_covers_carried_by_the_direct_answer_are_kept(downloader, monkeypatch):
+    from shared.media import artwork_sources
 
-    class _Resp:
-        text = '[["CgtjYWNoZWRWYWx1ZUZvclRlc3RpbmdMb25nRW5vdWdo"]]'
+    kept = {}
+    monkeypatch.setattr(artwork_sources, "observe", lambda video_id, found: kept.update({video_id: found}))
 
-        def raise_for_status(self):
-            pass
+    downloader.get_resolved_stream(VID)
 
-    def fake_get(url, **kwargs):
-        calls.append(url)
-        return _Resp()
-
-    monkeypatch.delenv("SOUNDSIBLE_YT_PROXY", raising=False)
-    monkeypatch.setattr(web.requests, "get", fake_get)
-
-    first = web.visitor_data()
-    second = web.visitor_data()
-
-    assert first == second == "CgtjYWNoZWRWYWx1ZUZvclRlc3RpbmdMb25nRW5vdWdo"
-    assert len(calls) == 1
-    web.reset_visitor_data()
+    assert [cover["url"] for cover in kept[VID]] == [f"https://i.ytimg.com/vi/{VID}/hq720.jpg"]
 
 
-def test_identifier_lookup_goes_through_the_relay(monkeypatch):
-    """It is a YouTube request like any other: from a station that needs the
-    relay to talk to YouTube, this one needs it too."""
-    web.reset_visitor_data()
-    seen = {}
+def test_a_station_that_lost_the_cheap_path_says_so_once(downloader, player, caplog):
+    player.error = "YouTube answered HTTP 400"
+    for _ in range(streams._Health.WINDOW * 2):
+        assert downloader.get_resolved_stream(VID) is not None
 
-    class _Resp:
-        text = '[["CgtWaWFSZWxheVZhbHVlTG9uZ0Vub3VnaEZvclBhcnNl"]]'
-
-        def raise_for_status(self):
-            pass
-
-    def fake_get(url, **kwargs):
-        seen["proxies"] = kwargs.get("proxies")
-        return _Resp()
-
-    monkeypatch.setenv("SOUNDSIBLE_YT_PROXY", "http://relay.invalid:8888")
-    monkeypatch.setattr(web.requests, "get", fake_get)
-
-    web.visitor_data()
-
-    assert seen["proxies"] == {
-        "http": "http://relay.invalid:8888",
-        "https": "http://relay.invalid:8888",
-    }
-    web.reset_visitor_data()
-
-
-def test_a_failed_identifier_lookup_is_not_fatal(monkeypatch):
-    web.reset_visitor_data()
-    monkeypatch.delenv("SOUNDSIBLE_YT_PROXY", raising=False)
-
-    def boom(url, **kwargs):
-        raise RuntimeError("network down")
-
-    monkeypatch.setattr(web.requests, "get", boom)
-
-    assert web.visitor_data() is None
-
-
-def test_muxed_degradation_cools_down_fast_path_for_subsequent_resolutions(downloader, monkeypatch):
-    """When android_vr degrades to muxed itag 18, subsequent resolutions on the
-    same egress should skip android_vr instead of burning ~2 s on every track."""
-    monkeypatch.setattr(streams, "visitor_data", lambda: "CgtEZWdyYWRlZA")
-    _RecordingYDL.responses = [
-        {"url": "https://cdn.invalid/itag18?expire=99999999999", "format_id": "18", "vcodec": "avc1.42001E"},
-        {"url": STREAM_URL, "format_id": "140", "vcodec": "none"},
-        {"url": STREAM_URL, "format_id": "140", "vcodec": "none"},
-    ]
-
-    first = downloader.get_resolved_stream(VID)
-    second = downloader.get_resolved_stream("kJQP7kiw5Fk")
-
-    assert first is not None and second is not None
-    assert len(_RecordingYDL.instances) == 3
-    assert _clients(_RecordingYDL.instances[0]) == ["android_vr"]
-    assert _clients(_RecordingYDL.instances[1]) == ["default", "android", "ios"]
-    assert _clients(_RecordingYDL.instances[2]) == ["default", "android", "ios"]
+    warnings = [record for record in caplog.records if "needed the slow path" in record.message]
+    assert len(warnings) == 1
+    assert "HTTP 400" in warnings[0].message
+    report = streams.stats()
+    assert report["direct"]["count"] == 0
+    assert report["extracted"]["count"] == streams._Health.WINDOW
 
 
 def test_installed_js_runtimes_are_forwarded_to_ytdlp(downloader, monkeypatch):
     from shared.downloader.youtube import ytdlp
 
-    monkeypatch.setattr(streams, "visitor_data", lambda: None)
     monkeypatch.setattr(ytdlp.shutil, "which", lambda name: "/usr/bin/node" if name == "node" else None)
 
-    resolved = downloader.get_resolved_stream(VID)
+    resolved = downloader.get_resolved_stream(VID, skip_fast_path=True)
 
     assert resolved is not None
     assert _RecordingYDL.instances[0].get("js_runtimes") == {"node": {}}
@@ -307,7 +239,7 @@ def test_catalog_search_soft_deadline_does_not_block_on_stalled_provider(monkeyp
 
     started = time.monotonic()
     try:
-        body = catalog_search._search_uncached("soen lotus", {"all"}, 20)
+        body, _ = catalog_search.search("soen lotus", {"all"}, 20)
         elapsed = time.monotonic() - started
     finally:
         release.set()
@@ -315,3 +247,13 @@ def test_catalog_search_soft_deadline_does_not_block_on_stalled_provider(monkeyp
     assert elapsed < 0.8
     assert any(item["id"] == "deezer:track:1" for item in body["items"])
     assert {"source": "musicbrainz", "error": "timed out"} in body["partial_failures"]
+
+
+@pytest.mark.parametrize("ipv4,sources", [("true", ["0.0.0.0", "0.0.0.0"]), ("false", ["::", None, "0.0.0.0"])])
+def test_a_url_is_asked_for_over_the_family_its_audio_is_fetched_over(downloader, tmp_path, monkeypatch, ipv4, sources):
+    """The CDN refuses a URL to any address but the one that asked for it."""
+    monkeypatch.setenv("SOUNDSIBLE_YTDLP_FORCE_IPV4", ipv4)
+    _RecordingYDL.responses = [{}, {}, {}]
+    streams._extracted(VID, type("Cookies", (), {"usable_file": lambda self: str(tmp_path / "cookies.txt")})())
+    assert [opts.get("source_address") for opts in _RecordingYDL.instances] == sources
+    assert "cookiefile" in _RecordingYDL.instances[0]

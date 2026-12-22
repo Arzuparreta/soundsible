@@ -79,7 +79,7 @@ public class PreviewTest {
             JSONObject first = stats(connection, origin);
             assertEquals(1, first.getJSONArray("upstream").length());
             assertFalse(first.getJSONArray("upstream").getJSONObject(0).getBoolean("cookie_present"));
-            assertEquals("bytes=0-", first.getJSONArray("upstream").getJSONObject(0).getString("range"));
+            assertEquals("bytes=0-10485759", first.getJSONArray("upstream").getJSONObject(0).getString("range"));
             assertTrue(first.getJSONArray("requests").toString().contains("progressive"));
             long gen = connection.getGeneration();
             // Duplicated preview occurrences retain distinct keys and original indices.

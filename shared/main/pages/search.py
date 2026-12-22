@@ -1,8 +1,12 @@
-"""The search Page: catalog search (`catalog_search.cached_search`) as titled sections of cards.
+"""The search Page: catalog search (`catalog_search.search`) as titled sections of cards.
 
 The ranking, the top result and the order of the sections are the search
 service's; this module only draws them as a Page, with the account's own songs
 as collection items (`Collection.annotate_catalog`).
+
+A client may ask twice at once: `stage=quick` answers with the library and what
+earlier searches left, `partial` while anything is missing, and the same request
+without it answers in full from the provider requests the first one started.
 """
 
 from __future__ import annotations
@@ -41,7 +45,7 @@ def build(params: pages.Params) -> dict:
     query = catalog_search.clean(params.get("q", ""))
     if len(query) < MIN_QUERY:
         return pages.page("search", query, [])
-    body, _ = catalog_search.cached_search(query, {"all"}, _LIMIT)
+    body, _ = catalog_search.search(query, {"all"}, _LIMIT, quick=params.get("stage") == "quick")
     body = cards.with_account(body)
     rows = {row["id"]: row for row in body.get("items") or []}
     sections = []

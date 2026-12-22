@@ -1,5 +1,9 @@
 """Catalog search: one ranked answer from the library, Deezer, MusicBrainz and YouTube.
 
+The providers' rows are public and come from `provider_rows`, which keeps them
+for every account. The library part and the ranking are worked out for each
+request, so a song saved a moment ago is already shown as owned.
+
 Also the account-scoped caches and the library key index the catalog routes
 read. `shared/main/routes/catalog.py` only parses requests and answers.
 """
@@ -10,11 +14,11 @@ import logging
 import re
 import sqlite3
 import time
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, Future, wait
 from contextvars import copy_context
-from functools import lru_cache
+from functools import lru_cache, partial
 from heapq import nsmallest
-from typing import Any
+from typing import Any, NamedTuple
 
 import requests
 
@@ -26,10 +30,12 @@ from shared.deezer_catalog import (
     track_to_catalog_item,
     duration_seconds,
 )
+from shared.downloader.youtube.ytdlp import force_ipv4, yt_proxy
+from shared.main.catalog import provider_rows
 from shared.memo import Memo
 from shared.acquisition.download_pump import get_downloader, queue_manager_dl, start_downloader_pump
 from shared.acquisition.download_queue import parse_intake_item
-from shared.identity.user_context import current_user_id
+from shared.identity.user_context import current_user_id, user_context
 from shared.collection.user_cores import get_library
 from shared.artist_aliases import primary_deezer_artist
 from shared.database import DatabaseManager
@@ -49,24 +55,18 @@ from shared.text_utils import (
 logger = logging.getLogger(__name__)
 
 
-# Every distinct query/artist/album mints a cache entry, so these have to be
-# bounded. They also have to be single-flight: a TTL cache only helps *after*
-# the first call returns, and these misses cost a Deezer/MusicBrainz/yt-dlp
-# fan-out — so two devices, or the Search route and the Now Playing panel, or a
-# debounced keystroke racing its own retry, each ran the whole thing.
+# Every distinct artist/album mints a cache entry, so these have to be bounded.
+# They also have to be single-flight: a TTL cache only helps *after* the first
+# call returns, and these misses cost a provider fan-out, which two devices
+# opening the same page would each run.
 #
 # `wait_timeout_sec` is 15, not `Memo`'s yt-dlp-sized default of 120: the
-# client gives up on `/api/catalog/search` after 15s (ui_web/src/lib/api.ts), and
-# a waiter blocked eight times longer than anyone is listening is just a pinned
-# worker.
+# client gives up after 15s (ui_web/src/lib/api.ts), and a waiter blocked eight
+# times longer than anyone is listening is just a pinned worker.
 _CACHE_MAX_ENTRIES = 256
-_CATALOG_CACHE_TTL_SEC = 180
 _ARTIST_CACHE_TTL_SEC = 600
 _ALBUM_CACHE_TTL_SEC = 600
 _CACHE_WAIT_TIMEOUT_SEC = 15.0
-catalog_memo: Memo[dict[str, Any]] = Memo(
-    ttl_sec=_CATALOG_CACHE_TTL_SEC, maxsize=_CACHE_MAX_ENTRIES, wait_timeout_sec=_CACHE_WAIT_TIMEOUT_SEC
-)
 artist_memo: Memo[dict[str, Any]] = Memo(
     ttl_sec=_ARTIST_CACHE_TTL_SEC, maxsize=_CACHE_MAX_ENTRIES, wait_timeout_sec=_CACHE_WAIT_TIMEOUT_SEC
 )
@@ -74,13 +74,19 @@ album_memo: Memo[dict[str, Any]] = Memo(
     ttl_sec=_ALBUM_CACHE_TTL_SEC, maxsize=_CACHE_MAX_ENTRIES, wait_timeout_sec=_CACHE_WAIT_TIMEOUT_SEC
 )
 DEEZER_FANOUT_TIMEOUT_SEC = 12
-_SEARCH_WORKERS = 5
-# Soft and hard budgets for the provider fan-out. Once at least one provider
-# has answered with results (typically library + Deezer in ~250 ms), stragglers
-# like MusicBrainz or a relayed YouTube search get up to the soft budget so a
-# single slow upstream never freezes the search bar for 7+ seconds.
-_SEARCH_PROVIDER_BUDGET_SEC = 2.5
+# How long an answer waits for the library, Deezer and YouTube, measured on
+# 2026-12-22: Deezer takes ~0.25 s and YouTube 0.3-0.4 s, or ~1.5 s when its own
+# API refuses and yt-dlp has to ask again. The soft budget covers that second
+# attempt and applies once there is something to show; with nothing to show yet
+# the answer waits up to the hard one. A provider left behind keeps going, and
+# its rows are there for the next search.
+_SEARCH_PROVIDER_BUDGET_SEC = 2.0
 _SEARCH_PROVIDER_HARD_TIMEOUT_SEC = 6.0
+# MusicBrainz corroborates names the others already found, and took 7 s at the
+# median when it answered at all. It gets this long once they are done.
+_CORROBORATION_GRACE_SEC = 0.25
+# Nobody waits for it, so it may take its time to fill the cache.
+_MUSICBRAINZ_TIMEOUT_SEC = 15.0
 # Two rows that agree on artist and title but disagree on length by more than
 # this are different cuts, not duplicates.
 _DEDUPE_DURATION_TOLERANCE_SEC = 10
@@ -973,7 +979,7 @@ def _deezer_album_search(query: str, limit: int) -> list[dict[str, Any]]:
     rows = deezer.search_albums(query, limit, timeout=6)
     q_folded = fold_text(query)
     q_tokens = frozenset(match_tokens(query))
-    out: list[dict[str, Any]] = []
+    out: provider_rows.Rows = []
     for row in rows:
         if not isinstance(row, dict):
             continue
@@ -1014,6 +1020,9 @@ def _deezer_album_search(query: str, limit: int) -> list[dict[str, Any]]:
                 candidate["_listened"] = best
         except (requests.RequestException, deezer.DeezerQuotaError, TypeError, ValueError) as exc:
             logger.info("Deezer album %s listening evidence unavailable: %s", album_id, exc)
+            # Without it the record may not lead the page, which must not last
+            # as long as a complete answer does.
+            return provider_rows.ProvisionalRows(out)
     return out
 
 
@@ -1029,7 +1038,7 @@ def _musicbrainz_search(query: str, limit: int) -> list[dict[str, Any]]:
     search already embeds artist credits and releases, so one respectful call
     yields all three catalog shapes without the old three-request latency.
     """
-    rows = musicbrainz.search_recordings(query, min(25, max(8, limit)))
+    rows = musicbrainz.search_recordings(query, limit, timeout=_MUSICBRAINZ_TIMEOUT_SEC)
 
     out: list[dict[str, Any]] = []
     seen_artists: set[str] = set()
@@ -1101,7 +1110,7 @@ def _youtube_search(query: str, limit: int) -> list[dict[str, Any]]:
     dl = engine_api()["get_downloader"](open_browser=False)
     rows = dl.downloader.search_youtube(
         query,
-        max_results=min(25, max(8, limit)),
+        max_results=limit,
         use_ytmusic=False,
         enrich_missing=False,
     )
@@ -1236,65 +1245,119 @@ def _public(row: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in row.items() if not k.startswith("_")}
 
 
-def _search_uncached(query: str, types: set[str], limit: int) -> dict[str, Any]:
-    now = time.time()
-    items: list[dict[str, Any]] = []
-    failures: list[dict[str, str]] = []
+def _provider_requests(query: str, types: set[str], limit: int) -> list[provider_rows.Request]:
+    """What this search asks each public provider.
 
-    providers = [
-        # The library used to be scanned inline, before the fan-out, so its cost
-        # was added to the network's instead of hidden behind it.
-        ("library", lambda: local_catalog(query, limit)),
-        ("deezer", lambda: _deezer_search(query, limit)),
-        ("musicbrainz", lambda: _musicbrainz_search(query, limit)),
+    `limit` sizes the request, so it is part of the question; the usual limits
+    of every client ask for the same 25 rows and share them.
+    """
+    page, cohort = min(limit, 25), min(25, max(8, limit))
+    user_id = current_user_id()
+
+    def youtube() -> list[dict[str, Any]]:
+        # Only the first use of the downloader needs an account: it reads the
+        # quality setting of whoever starts it. The rows never depend on it.
+        with user_context(user_id):
+            return _youtube_search(query, cohort)
+
+    def request(provider: str, fetch: Any, *scope: object) -> provider_rows.Request:
+        return provider_rows.Request(provider, provider_rows.request_key(provider, query, *scope), fetch)
+
+    requests_ = [
+        request("deezer", lambda: _deezer_search(query, page), page),
+        request("musicbrainz", lambda: _musicbrainz_search(query, cohort), cohort),
     ]
     if not types or types & {"all", "album"}:
-        providers.append(("deezer_albums", lambda: _deezer_album_search(query, limit)))
+        albums = min(limit, 10)
+        requests_.append(request("deezer_albums", lambda: _deezer_album_search(query, albums), albums))
     if not types or "all" in types or "track" in types or "library_track" in types:
-        providers.append(("youtube", lambda: _youtube_search(query, limit)))
+        # What YouTube answers depends on the address it is asked from.
+        requests_.append(request("youtube", youtube, cohort, yt_proxy(), force_ipv4()))
+    return requests_
 
-    provider_rows: dict[str, list[dict[str, Any]]] = {}
-    executor = ThreadPoolExecutor(max_workers=_SEARCH_WORKERS, thread_name_prefix="catalog-search")
-    try:
-        futures = {
-            executor.submit(copy_context().run, fn): name
-            for name, fn in providers
-        }
-        pending = set(futures)
-        started = time.monotonic()
-        soft_deadline = started + _SEARCH_PROVIDER_BUDGET_SEC
-        hard_deadline = started + _SEARCH_PROVIDER_HARD_TIMEOUT_SEC
-        while pending:
-            has_results = any(provider_rows.values())
-            deadline = soft_deadline if has_results else hard_deadline
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                break
-            done, pending = wait(pending, timeout=remaining, return_when=FIRST_COMPLETED)
-            if not done:
-                if any(provider_rows.values()) or time.monotonic() >= hard_deadline:
-                    break
-                continue
-            for future in done:
-                name = futures[future]
-                try:
-                    provider_rows[name] = future.result()
-                except Exception as exc:
-                    logger.info("Catalog provider %s failed: %s", name, exc)
-                    failures.append({"source": name, "error": sanitize_cli_message(str(exc))})
-        for future in pending:
-            name = futures[future]
-            future.cancel()
-            logger.info("Catalog provider %s timed out after %.1fs", name, time.monotonic() - started)
-            failures.append({"source": name, "error": "timed out"})
-    finally:
-        executor.shutdown(wait=False, cancel_futures=True)
 
-    # Provider completion order is timing-dependent. Merge in a fixed public
-    # order so even exact score ties cannot become account/device dependent.
-    for name in ("youtube", "deezer", "deezer_albums", "musicbrainz", "library"):
-        items.extend(provider_rows.get(name, []))
-    intent_creator = _intent_creator(provider_rows.get("youtube", []), query)
+class _Gathered(NamedTuple):
+    rows: dict[str, list[dict[str, Any]]]
+    failures: list[dict[str, str]]
+    #: Whether every provider's rows were already here.
+    cached: bool
+
+
+def _gather(query: str, types: set[str], limit: int, *, quick: bool) -> _Gathered:
+    """Each provider's rows, waiting no longer than this answer should.
+
+    The quick answer waits for the library alone and takes what the providers
+    said before. It asks them nothing: it is sent for nearly every letter typed,
+    and three Deezer requests a letter would exhaust their quota before the word
+    is finished. The complete one waits for the library, Deezer and YouTube, and
+    gives MusicBrainz a moment more if it had to wait at all.
+    """
+    started = time.monotonic()
+    rows: dict[str, list[dict[str, Any]]] = {}
+    errors: dict[str, str] = {}
+    running: dict[Future, str] = {}
+    # The providers are asked first, so the network works while the library is read.
+    answers = provider_rows.ask(_provider_requests(query, types, limit), start=not quick)
+    for name, answer in answers.items():
+        if answer.rows is not None:
+            rows[name] = answer.rows
+        elif answer.running is not None:
+            running[answer.running] = name
+        else:
+            errors[name] = answer.error
+    library = provider_rows.detached(partial(copy_context().run, local_catalog, query, limit))
+
+    def collect(done: set[Future]) -> None:
+        for future in done:
+            name = "library" if future is library else running.pop(future)
+            try:
+                rows[name] = future.result() if future is library else provider_rows.rows_from(future)
+            except Exception as exc:
+                if future is library:
+                    logger.info("Catalog provider library failed: %s", exc)
+                errors[name] = sanitize_cli_message(str(exc)) or type(exc).__name__
+
+    providers = set() if quick else {future for future, name in running.items() if name != "musicbrainz"}
+    pending = {library} | providers
+    while pending:
+        budget = _SEARCH_PROVIDER_BUDGET_SEC if any(rows.values()) else _SEARCH_PROVIDER_HARD_TIMEOUT_SEC
+        remaining = started + budget - time.monotonic()
+        if remaining <= 0:
+            break
+        done, pending = wait(pending, timeout=remaining, return_when=FIRST_COMPLETED)
+        collect(done)
+    if providers and not pending and running:
+        wait(running, timeout=_CORROBORATION_GRACE_SEC)
+    collect({future for future in running if future.done()})
+
+    if library in pending:
+        running[library] = "library"
+    for future, name in running.items():
+        errors[name] = "pending" if quick else "timed out"
+        if future in pending:
+            logger.info("Catalog provider %s left behind after %.1fs", name, time.monotonic() - started)
+    failures = [{"source": name, "error": errors[name]} for name in _PROVIDER_ORDER if name in errors]
+    return _Gathered(rows, failures, all(answer.rows is not None for answer in answers.values()))
+
+
+# Providers finish in whatever order the network gives. Rows and failures are
+# merged in this fixed public one, so even exact score ties cannot become
+# account or device dependent.
+_PROVIDER_ORDER = ("youtube", "deezer", "deezer_albums", "musicbrainz", "library")
+
+
+def search(query: str, types: set[str], limit: int, *, quick: bool = False) -> tuple[dict[str, Any], bool]:
+    """One ranked answer, and whether the providers' rows were all at hand.
+
+    With `quick` it never waits for the network: the library and the rows kept
+    from earlier searches, with every provider still to come listed in
+    `partial_failures`. Those are being asked by then, so the complete search a
+    client sends beside it joins the same requests.
+    """
+    now = time.time()
+    gathered = _gather(query, types, limit, quick=quick)
+    items = [row for name in _PROVIDER_ORDER for row in gathered.rows.get(name, [])]
+    intent_creator = _intent_creator(gathered.rows.get("youtube", []), query)
     ranked = _filter_types(_dedupe(items, query, intent_creator), types)
     top = _top_result(ranked, query)
     sections = _build_sections(ranked, top)
@@ -1310,18 +1373,8 @@ def _search_uncached(query: str, types: set[str], limit: int) -> dict[str, Any]:
         "top_result": top,
         "items": [_public(row) for row in ranked if row["id"] in keep],
         "sections": sections,
-        "partial_failures": failures,
-    }
-
-
-def cached_search(query: str, types: set[str], limit: int) -> tuple[dict[str, Any], bool]:
-    # Versioned so a hot reload never serves a body ranked by older rules: `v2`
-    # added `top_result` and the sections' `layout`/`total`; `v3` leads with
-    # listening and stopped reading MusicBrainz scores as popularity.
-    key = f"v3:{limit}:{','.join(sorted(types))}:{query.casefold()}"
-    return memo_resolve(catalog_memo, key, lambda: _search_uncached(query, types, limit))
-
-
+        "partial_failures": gathered.failures,
+    }, gathered.cached
 
 
 class LibraryTracks(list):

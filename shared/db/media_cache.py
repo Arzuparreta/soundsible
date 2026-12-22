@@ -9,6 +9,8 @@ import json
 import logging
 import time
 from typing import Dict, Any, Optional, Iterable
+
+from shared.cooperative import off_loop
 from shared.url_utils import validate_youtube_video_id
 
 
@@ -17,7 +19,8 @@ logger = logging.getLogger(__name__)
 
 class MediaCache:
 
-    # Note: Resolved stream URL cache
+    # Note: Resolved stream URL cache. These run between a tap and the first
+    # note, on the disk everything else uses, so they run off the loop.
 
     def get_cached_stream_url(self, video_id: str, egress: str) -> Optional[Dict[str, Any]]:
         """Return a live cached stream URL for this video and egress, or None.
@@ -27,14 +30,18 @@ class MediaCache:
         """
         if not video_id or not egress:
             return None
-        with self._get_connection() as conn:
-            conn.row_factory = sqlite3.Row
-            row = conn.execute("""
-                SELECT url, egress, resolved_at, expires_at
+        fields = ("url", "egress", "resolved_at", "expires_at")
+
+        def read(conn):
+            return conn.execute(f"""
+                SELECT {", ".join(fields)}
                 FROM stream_url_cache
                 WHERE video_id = ? AND egress = ? AND expires_at > ?
-            """, (video_id, egress, time.time())).fetchone()
-            return dict(row) if row else None
+            """, (video_id, egress, time.time())).fetchone()  # nosec B608 - the names above
+
+        with self._get_connection() as conn:
+            row = off_loop(read, conn)
+        return dict(zip(fields, row)) if row else None
 
     def set_cached_stream_url(
         self,
@@ -49,7 +56,8 @@ class MediaCache:
             return
         if expires_at <= time.time():
             return
-        with self._get_connection() as conn:
+
+        def write(conn):
             conn.execute("BEGIN IMMEDIATE")
             try:
                 conn.execute("""
@@ -66,12 +74,20 @@ class MediaCache:
                 conn.execute("ROLLBACK")
                 raise
 
+        with self._get_connection() as conn:
+            off_loop(write, conn)
+
     def invalidate_cached_stream_url(self, video_id: str) -> None:
         """Drop a stream URL the CDN has started rejecting."""
         if not video_id:
             return
-        with self._get_connection() as conn:
+
+        def delete(conn):
             conn.execute("DELETE FROM stream_url_cache WHERE video_id = ?", (video_id,))
+            conn.commit()
+
+        with self._get_connection() as conn:
+            off_loop(delete, conn)
 
     def prune_stream_urls(self) -> int:
         """Delete expired rows. Returns how many went."""

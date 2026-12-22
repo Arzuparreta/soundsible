@@ -19,6 +19,9 @@ export type PageKind = "home" | "discover" | "new_releases" | "search" | "catalo
 /** Optional mode for GET /api/v1/pages/search. Music is the default, youtube accepts a text query, and youtube_video accepts an exact YouTube video ID as q. The provider modes require youtube_search_pages. */
 export type SearchMode = "music" | "youtube" | "youtube_video";
 
+/** Optional stage for the music mode of GET /api/v1/pages/search, also accepted by GET /api/catalog/search. quick answers at once with the library and the provider results already kept, partial while any provider is missing, and starts asking the missing ones. The same request without a stage, sent at the same moment, joins them and answers in full. An engine that does not know the stage gives the complete answer. */
+export type SearchStage = "quick";
+
 /** rows: a vertical list; rail: one horizontal line; grid: square tiles; grid_round: round tiles (people); hero: one large card. */
 export type SectionLayout = "rows" | "rail" | "grid" | "grid_round" | "hero";
 

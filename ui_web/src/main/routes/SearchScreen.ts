@@ -1,7 +1,7 @@
 import { searchPage } from '../lib/contentPages';
 import { syncSavedEntities } from '../../lib/savedEntities';
 import { focusRequestedSearch } from '../../lib/searchFocus';
-import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type JSX } from 'solid-js';
+import { batch, createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type JSX } from 'solid-js';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import { api } from '../../lib/api';
 import { state } from '../../stores';
@@ -15,11 +15,17 @@ import { prefetchPreviews } from '../../lib/prefetch';
 import { t as tr } from '../../lib/i18n';
 import { forgetSearch, loadRecentSearches, rememberSearch } from '../../lib/searchHistory';
 import { catalogRecordingQuery, catalogPreviewId, itemArtist, playCatalogItem, cancelCatalogResolve, catalogReleaseEvidence,  } from '../../lib/catalogItem';
-import type { CatalogItem,CatalogSection,SearchResult } from '../../types/music';
+import type { CatalogItem, CatalogSearchResponse, SearchResult } from '../../types/music';
 import { coverStyle } from '../../lib/cover';
 import { sharedCapsuleFromHash, type TrackShareCapsuleV1 } from '../../lib/trackShare';
-import { readSearchCache, writeSearchCache } from '../lib/searchCache';
-import { bodySections, resolveSections, topResultItem, CATALOG_CACHE_NS, type CachedCatalog, type ResolvedSection,  } from '../lib/searchSections';
+import { readSearchCache, readSearchEntry, searchKey, writeSearchCache } from '../lib/searchCache';
+import { completeDelay, noteSearchRequest, QUICK_DELAY_MS, quickStageAllowed } from '../lib/searchPace';
+import { createPressHold } from '../lib/searchPress';
+import {
+  bodySections, resolveSections, topResultItem, withRowsOnScreen, CATALOG_CACHE_NS, NO_ANSWER,
+  type CachedCatalog, type CatalogAnswer, type ResolvedSection,
+} from '../lib/searchSections';
+import { closestPrimaryScroll } from '../../shell/Page';
 
 import {
   matchesMusicSearchCategory, musicSearchCategories, musicSearchCategory,
@@ -51,8 +57,15 @@ function parseSearchInput(raw: string): { query: string; forceYt: boolean } {
   return { query: forceYt ? raw.replace(YT_PREFIX, '') : raw, forceYt };
 }
 
+/** A pasted link is a whole query already; the wait only skips half-typed ones. */
+const LINK_DELAY_MS = 220;
+
 function isAbort(e: unknown): boolean {
   return e instanceof Error && e.name === 'AbortError';
+}
+
+function catalogAnswer(query: string, res: CatalogSearchResponse, complete: boolean): CatalogAnswer {
+  return { query, complete, items: res.items ?? [], sections: res.sections ?? [], interpretedAs: res.interpreted_as ?? '' };
 }
 
 export function createSearchScreen() {
@@ -67,9 +80,13 @@ export function createSearchScreen() {
   const [domain, setDomain] = createSignal<SearchDomain>(initialDomain);
   const [q, setQ] = createSignal(initialQuery);
   const [tab, setTab] = createSignal<SearchTab>(initialTab);
-  const [items, setItems] = createSignal<CatalogItem[]>([]);
-  const [sections, setSections] = createSignal<CatalogSection[]>([]);
-  const [interpretedAs, setInterpretedAs] = createSignal('');
+  // What the results region draws. It outlives its query: while the next one is
+  // being typed and asked for, this is still the last thing worth looking at.
+  const [answer, setAnswer] = createSignal<CatalogAnswer>(NO_ANSWER);
+  const items = () => answer().items;
+  const interpretedAs = () => answer().interpretedAs;
+  // True from the keystroke until the complete answer for that query, or its
+  // failure, is on screen.
   const [loading, setLoading] = createSignal(false);
   const [searchError, setSearchError] = createSignal(false);
   const [youtubeResults, setYoutubeResults] = createSignal<SearchResult[]>([]);
@@ -93,6 +110,7 @@ export function createSearchScreen() {
   let aborter: AbortController | undefined;
   let suggestAborter: AbortController | undefined;
   let debounce: number | undefined;
+  let quickTimer: number | undefined;
   let suggestDebounce: number | undefined;
   let requestId = 0;
   let suggestionId = 0;
@@ -105,11 +123,17 @@ export function createSearchScreen() {
     return forceYt || parseYouTubeInput(query) ? 'youtube' : explicitDomain();
   };
   let searchInput: HTMLInputElement | undefined;
+  let resultsElement: HTMLElement | undefined;
+  /** The catalog query being asked or answered, and the one whose complete
+   * request is on its way: neither is asked again by a space or by Enter. */
+  let catalogQuery = '';
+  let completing = '';
+  const pressHold = createPressHold();
 
   // One response, laid out by the server. The tabs slice it rather than each
   // asking for their own — a `type=artist` request re-ran the whole provider
   // fan-out just to filter what `type=all` already had.
-  const resolved = createMemo(() => resolveSections(items(), sections()));
+  const resolved = createMemo(() => resolveSections(items(), answer().sections));
   const topResult = createMemo(() => topResultItem(resolved()));
   const songs = createMemo(() => items().filter(item => matchesMusicSearchCategory('track,library_track', item.type)));
   const songsSection = createMemo(() => resolved().find((section) => section.id === 'songs'));
@@ -129,13 +153,38 @@ export function createSearchScreen() {
     return [{ id, layout, items: members, total: members.length }];
   });
 
-  /** Whether the active filter draws anything, judged on its own content. */
-  const hasVisibleResults = createMemo(() => {
-    if (tab() === 'all' && (topResult() || songsPreview().length > 0)) return true;
-    return visibleSections().some((section) => section.items.length > 0);
-  });
+  /** Whether the active filter draws anything of an answer. */
+  const draws = (candidate: CatalogAnswer) => {
+    const active = tab();
+    return active === 'all'
+      ? resolveSections(candidate.items, candidate.sections).length > 0
+      : candidate.items.some(item => matchesMusicSearchCategory(active, item.type));
+  };
+  const hasVisibleResults = createMemo(() => draws(answer()));
   // One character answers nothing; saying "no results" for it would be wrong.
   const queryTooShort = () => parseSearchInput(q()).query.trim().length < 2;
+  /** The results on screen answer an earlier query than the one in the field. */
+  const stale = createMemo(() =>
+    answer().query !== '' && answer().query !== searchKey(parseSearchInput(q()).query));
+
+  /** Put an answer on screen without taking the listener's place in it. */
+  const showAnswer = (next: CatalogAnswer) => {
+    const previous = answer().query;
+    const scroller = closestPrimaryScroll(resultsElement);
+    const focused = resultsElement?.contains(document.activeElement)
+      ? document.activeElement as HTMLElement : null;
+    setAnswer(next);
+    // Another query's results start at their top. The same query's, more
+    // complete, stay where the listener scrolled them.
+    if (scroller && previous && previous !== next.query) scroller.scrollTop = 0;
+    // A row that moves in the list keeps its elements, but the browser drops
+    // the focus of an element while it moves.
+    if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
+  };
+  const clearAnswer = () => {
+    catalogQuery = '';
+    setAnswer(NO_ANSWER);
+  };
 
   const sectionTitle = (id: string) => SECTION_TITLE[id]?.() ?? id;
   const openSharedTrack = (capsule: TrackShareCapsuleV1) => {
@@ -145,8 +194,7 @@ export function createSearchScreen() {
     setSharedCapsule(capsule);
     setQ(`${capsule.title} — ${capsule.artist}`);
     setDomain('music');
-    setItems([]);
-    setSections([]);
+    clearAnswer();
     setSharedItem(null);
     setSharedError(false);
     setSharedInvalid(false);
@@ -228,58 +276,110 @@ export function createSearchScreen() {
     focusRequestedSearch(searchInput);
   });
 
-  const runCatalog = (query: string) => {
-    query = query.trim();
+  /** What to do once the query stops changing: put it in the address, and ask
+   * for its complete answer. */
+  const settleQuery = (query: string, nextDomain: SearchDomain, nextTab: SearchTab) => {
+    setLastRun(query.trim());
+    setSearchParams(
+      {
+        q: q().trim() || query.trim() || undefined,
+        browse: undefined,
+        domain: explicitDomain() === 'youtube' ? 'youtube' : undefined,
+        tab: nextDomain === 'music' && nextTab !== 'all' ? nextTab : undefined,
+      },
+      { replace: true },
+    );
+  };
+
+  /**
+   * Answer a catalog query in up to three steps, each replacing the one before:
+   * the answer kept from last time, the engine's quick answer, the complete one.
+   * Until the first of them has something to draw, the previous query's results
+   * stay; the quick one keeps those that answer the new query as well. `onSettled` runs with the complete request: now, or when a query that
+   * is being typed has stopped changing.
+   */
+  const startCatalog = (rawQuery: string, onSettled?: () => void, typed = false) => {
+    const query = rawQuery.trim();
+    const key = searchKey(query);
     const current = ++requestId;
     aborter?.abort();
     aborter = undefined;
+    completing = '';
     setSearchError(false);
-    setInterpretedAs('');
     setYoutubeError(false);
     setYoutubeDirect(null);
     setYoutubeResults([]);
     setYoutubeLoading(false);
+    const settleNow = (ask?: () => void) => {
+      const settle = () => { onSettled?.(); ask?.(); };
+      if (typed) debounce = window.setTimeout(settle, completeDelay());
+      else settle();
+    };
     if (query.length < 2) {
-      setItems([]);
-      setSections([]);
+      clearAnswer();
       setLoading(false);
+      settleNow();
       return;
     }
-    // Catalog results had no cache at all, so returning to Search re-ran the
-    // query the user had just made. One namespace, not one per tab, so the
-    // Now Playing panel shares the entry too.
-    const cachedCatalog = readSearchCache<CachedCatalog>(CATALOG_CACHE_NS, query);
-    if (cachedCatalog) {
-      setItems(cachedCatalog.items);
-      setSections(cachedCatalog.sections);
-      setInterpretedAs(cachedCatalog.interpretedAs);
-      setLoading(false);
+    catalogQuery = key;
+    const kept = readSearchEntry<CachedCatalog>(CATALOG_CACHE_NS, query);
+    // "No results" is not worth repeating from memory once it is a minute old.
+    const reuse = kept && (kept.fresh || kept.value.items.length > 0) ? kept : null;
+    setLoading(!reuse);
+    if (reuse) showAnswer({ ...reuse.value, query: key, complete: true });
+    if (reuse?.fresh) {
+      settleNow();
       return;
     }
-    aborter = new AbortController();
-    setLoading(true);
-    searchPage(query, aborter.signal)
-      .then((res) => {
+
+    const { signal } = aborter = new AbortController();
+    let completed = false;
+    const askQuick = () => {
+      noteSearchRequest();
+      searchPage(query, signal, 'quick').then((res) => pressHold.whenReleased(() => {
+        if (current !== requestId || completed) return;
+        const next = catalogAnswer(key, res, false);
+        // An answer the active filter draws nothing of never takes the place of
+        // one it does, and never says "no results": the providers may have some.
+        if (draws(next)) showAnswer(withRowsOnScreen(next, answer()));
+        else if (!hasVisibleResults()) showAnswer(next);
+      }), () => { /* The complete request reports the failure. */ });
+    };
+    const askComplete = () => {
+      noteSearchRequest();
+      completing = key;
+      searchPage(query, signal).then((res) => {
+        const next = catalogAnswer(key, res, true);
+        const { items, sections, interpretedAs } = next;
+        writeSearchCache<CachedCatalog>(CATALOG_CACHE_NS, query, { items, sections, interpretedAs });
+        pressHold.whenReleased(() => {
+          if (current !== requestId) return;
+          completed = true;
+          completing = '';
+          showAnswer(next);
+          setLoading(false);
+        });
+      }, () => pressHold.whenReleased(() => {
+        // Moving on is the only thing that aborts, and it changes `requestId`;
+        // an AbortError that gets past this is the request's own timeout.
         if (current !== requestId) return;
-        const items = res.items ?? [];
-        const sections = res.sections ?? [];
-        const interpretedAs = res.interpreted_as ?? '';
-        writeSearchCache(CATALOG_CACHE_NS, query, { items, sections, interpretedAs });
-        setItems(items);
-        setSections(sections);
-        setInterpretedAs(interpretedAs);
-      })
-      .catch((e) => {
-        if (current !== requestId || isAbort(e)) return;
-        setItems([]);
-        setSections([]);
-        setInterpretedAs('');
+        completing = '';
+        // What is on screen is a whole answer that could not be renewed.
+        if (reuse) return;
+        if (stale()) setAnswer(NO_ANSWER);
         setSearchError(true);
-      })
-      .finally(() => {
-        if (current === requestId) setLoading(false);
-      });
+        setLoading(false);
+      }));
+    };
+
+    if (!reuse && quickStageAllowed()) {
+      if (typed) quickTimer = window.setTimeout(askQuick, QUICK_DELAY_MS);
+      else askQuick();
+    }
+    settleNow(askComplete);
   };
+
+  const retryCatalog = () => startCatalog(parseSearchInput(q()).query);
 
   const fallbackDirectResult = (videoId: string): SearchResult => ({
     id: videoId,
@@ -294,10 +394,8 @@ export function createSearchScreen() {
     aborter?.abort();
     aborter = undefined;
     setYoutubeError(false);
-    setInterpretedAs('');
     setLoading(false);
-    setItems([]);
-    setSections([]);
+    clearAnswer();
     const direct = parseYouTubeInput(query, { allowVideoId: true });
     setYoutubeDirect(null);
     if (direct) {
@@ -352,18 +450,13 @@ export function createSearchScreen() {
   };
 
   const runSearch = (query: string, nextDomain = domain(), nextTab = tab()) => {
-    setLastRun(query.trim());
-    setSearchParams(
-      {
-        q: q().trim() || query.trim() || undefined,
-        browse: undefined,
-        domain: explicitDomain() === 'youtube' ? 'youtube' : undefined,
-        tab: nextDomain === 'music' && nextTab !== 'all' ? nextTab : undefined,
-      },
-      { replace: true },
-    );
-    if (nextDomain === 'youtube') runYouTube(query);
-    else runCatalog(query);
+    const settle = () => settleQuery(query, nextDomain, nextTab);
+    if (nextDomain === 'music') {
+      startCatalog(query, settle);
+      return;
+    }
+    settle();
+    runYouTube(query);
   };
 
   // True while the YouTube box holds a query nobody has confirmed yet. The
@@ -377,6 +470,12 @@ export function createSearchScreen() {
   // while the user is still deciding, so the eventual play click starts
   // near-instantly. YouTube rows already carry playable ids; top catalog
   // (Deezer) songs are resolved to a video id first (server-cached forever).
+  // Only the complete answer of a query that stopped changing is worth it: the
+  // words passed through on the way there are nobody's choice.
+  const settledSongs = createMemo(() => {
+    const { query, complete } = answer();
+    return complete && !stale() && query === searchKey(lastRun()) ? songs() : [];
+  });
   const prefetchedCatalog = new Set<string>();
   createEffect(() => {
     if (state.autoMode.active) return;
@@ -384,9 +483,9 @@ export function createSearchScreen() {
     const playableIds = [
       ...(directResult ? [directResult.id] : []),
       ...youtubeResults().map((r) => r.id),
-      ...songs().map(catalogPreviewId).filter((id): id is string => !!id),
+      ...settledSongs().map(catalogPreviewId).filter((id): id is string => !!id),
     ].slice(0, 8);
-    const unresolvedSongs = songs()
+    const unresolvedSongs = settledSongs()
       .filter((item) => item.type === 'track' && !item.track_id && !catalogPreviewId(item))
       .slice(0, 2);
     untrack(() => {
@@ -424,10 +523,13 @@ export function createSearchScreen() {
     ++suggestionId;
     aborter?.abort();
     suggestAborter?.abort();
+    completing = '';
     clearTimeout(debounce);
+    clearTimeout(quickTimer);
     clearTimeout(suggestDebounce);
+    // A list nobody can still be pressing, if its release was never reported.
+    pressHold.release();
     setSuggestions([]);
-    setLoading(false);
     setYoutubeLoading(false);
     setYoutubeDirect(null);
     setYoutubeResults([]);
@@ -435,17 +537,17 @@ export function createSearchScreen() {
 
   const commit = (value: string) => {
     setSearchFocused(false);
-    invalidatePending();
     const { query: parsed } = parseSearchInput(value.trim());
     const query = parsed.trim();
     const nextDomain = inputDomain(value);
+    // Enter on a query whose complete answer is on its way only confirms it.
+    const underWay = nextDomain === 'music' && completing !== '' && completing === searchKey(query);
+    if (!underWay) invalidatePending();
     if (nextDomain !== domain()) setDomain(nextDomain);
     setQ(value.trim());
     setShowSuggest(false);
     setSuggestions([]);
-    clearTimeout(debounce);
-    clearTimeout(suggestDebounce);
-    runSearch(query, nextDomain);
+    if (!underWay) runSearch(query, nextDomain);
     if (query.length >= 2) {
       setRecents(rememberSearch(nextDomain, query));
     }
@@ -458,11 +560,14 @@ export function createSearchScreen() {
   };
 
   const onInput = (value: string) => {
+    const { query: parsed } = parseSearchInput(value);
+    const nextDomain = inputDomain(value);
+    // A space or a capital, often the keyboard's own, asks nothing new.
+    if (catalogQuery && nextDomain === 'music' && searchKey(parsed) === catalogQuery) {
+      setQ(value);
+      return;
+    }
     invalidatePending();
-    setItems([]);
-    setSections([]);
-    setSearchError(false);
-    setInterpretedAs('');
     if (sharedCapsule() || sharedInvalid()) {
       setSharedCapsule(null);
       setSharedItem(null);
@@ -471,31 +576,34 @@ export function createSearchScreen() {
       setSharedLoading(false);
       setSearchParams({ shared: undefined }, { replace: true });
     }
-    const { query: parsed } = parseSearchInput(value);
-    const nextDomain = inputDomain(value);
     if (nextDomain !== domain()) {
+      clearAnswer();
       setDomain(nextDomain);
       setRecents(loadRecentSearches(nextDomain));
     }
+    if (nextDomain === 'music') {
+      // Finite local catalog: the live results are the prediction. One change
+      // for the view, so the old answer never reads as the new query's.
+      batch(() => {
+        setQ(value);
+        setShowSuggest(false);
+        startCatalog(parsed, () => settleQuery(parsed, 'music', tab()), true);
+      });
+      return;
+    }
     setQ(value);
-    clearTimeout(debounce);
-    clearTimeout(suggestDebounce);
+    setLoading(false);
     // One model per domain, never both at once — a suggestion dropdown floating
     // over live results is offering to ask a question that is already answered.
-    if (nextDomain === 'youtube' && !parseYouTubeInput(parsed)) {
+    if (!parseYouTubeInput(parsed)) {
       // Unbounded external corpus: guess the query, search only on commit.
       setShowSuggest(true);
       suggestDebounce = window.setTimeout(() => runSuggest(parsed), 120);
     } else {
-      // Finite local catalog (and pasted URLs, which are unambiguous): the live
-      // results are the prediction.
+      // A pasted URL is unambiguous.
       setShowSuggest(false);
-      setSuggestions([]);
-      if (parsed.trim().length >= 2) {
-        if (nextDomain === 'music') setLoading(true);
-        else setYoutubeLoading(true);
-      }
-      debounce = window.setTimeout(() => runSearch(parsed, nextDomain), 220);
+      setYoutubeLoading(true);
+      debounce = window.setTimeout(() => runSearch(parsed, nextDomain), LINK_DELAY_MS);
     }
   };
 
@@ -592,7 +700,9 @@ export function createSearchScreen() {
     cancelCatalogResolve();
     suggestAborter?.abort();
     clearTimeout(debounce);
+    clearTimeout(quickTimer);
     clearTimeout(suggestDebounce);
+    pressHold.dispose();
   });
 
   const showFilters = () => !sharedCapsule() && !sharedInvalid() && domain() === 'music' && !queryTooShort();
@@ -637,7 +747,12 @@ export function createSearchScreen() {
     queryTooShort,
     sectionTitle,
     openSharedTrack,
-    runCatalog,
+    retryCatalog,
+    stale,
+    attachResults: (element: HTMLElement) => {
+      resultsElement = element;
+      element.addEventListener('pointerdown', pressHold.press, true);
+    },
     runYouTube,
     ytPending,
     commit,

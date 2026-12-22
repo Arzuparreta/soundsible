@@ -17,6 +17,7 @@ import sqlite3
 import threading
 import time
 
+from shared.cooperative import off_loop
 from shared.runtime import get_config_dir
 
 log = logging.getLogger(__name__)
@@ -332,13 +333,18 @@ def _forget_pool_entry(payload):
         downloader.library.remove_track(payload['track_id'])
 
 
+def _intents(path, limit):
+    with operation_db(path) as conn:
+        return conn.execute('SELECT target, payload FROM audio_cleanup ORDER BY rowid LIMIT ?', (limit,)).fetchall()
+
+
 @serialized
 def drain(provider=None, limit=32):
     """Best effort. Unknown references/storage keep the intent and the bytes."""
     removed = []
     try:
-        with operation_db() as conn:
-            rows = conn.execute('SELECT target, payload FROM audio_cleanup ORDER BY rowid LIMIT ?', (limit,)).fetchall()
+        # Asked every thirty seconds, and the answer is nearly always none.
+        rows = off_loop(_intents, get_config_dir() / 'instance.db', limit)
     except Exception:
         log.warning('Audio cleanup store unavailable; intents retained', exc_info=True)
         return removed
@@ -376,6 +382,8 @@ def drain(provider=None, limit=32):
 
 #: Prefix of the `audio_cleanup_migrations` row recorded per music folder.
 RECONCILED = 'unreferenced-managed-audio'
+#: Folders whose pass is recorded as done, so the row is read once per process.
+_reconciled = set()
 _MANAGED_NAME = re.compile(r'([0-9a-f]{64})\.([A-Za-z0-9]{1,16})')
 #: A newer file may belong to an acquisition or repair that has not committed
 #: its reference yet. Status-change time, because a copy can keep an old mtime.
@@ -399,8 +407,12 @@ def reconcile(now=None):
         return None
     music_dir = str(Path(root).resolve())
     name = f'{RECONCILED}:{music_dir}'
+    store = get_config_dir() / 'instance.db'
+    if (store, name) in _reconciled:
+        return 0
     with operation_db() as conn:
         if conn.execute('SELECT 1 FROM audio_cleanup_migrations WHERE name=?', (name,)).fetchone():
+            _reconciled.add((store, name))
             return 0
         pending = {(payload.get('music_dir'), payload.get('key')) for payload in
                    (json.loads(raw) for (raw,) in conn.execute('SELECT payload FROM audio_cleanup'))}

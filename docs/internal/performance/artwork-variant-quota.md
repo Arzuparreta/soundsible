@@ -8,63 +8,96 @@ Original images, references and their public revision tokens are never evicted.
 
 ## Admission and lifetime
 
+Reading a variant takes no lock and does not open the index. Writing is
+bookkeeping nobody waits for: a drawn picture is answered from memory and handed
+to `write_behind`, which admits everything that is waiting in one commit. Until
+then (longer when the disk is slow, up to 32 MiB) other requests are answered
+from the same bytes. Past that, pictures are sent and not retained.
+
 A separate `variants.sqlite3` records filenames, sizes and recent use; its
-indexed ordering and byte counter avoid directory scans on normal hits. Reads
-update usage at most once per minute per variant, without touching JPEG mtime.
-There is no resident collection of cached images or indexed filenames in Python.
-Main and reconciliation temporary SQLite page caches have 512 KiB targets.
+indexed ordering and byte counter avoid directory scans. Use is remembered in
+memory and recorded for all variants together, at most once a minute or with
+the next admission, without touching JPEG mtime. There is no resident collection
+of indexed filenames in Python. SQLite page caches have 512 KiB targets.
 
 If admitting an image would exceed the quota, oldest usage records are evicted
 in indexed pages of 100 until old bytes plus the new image fit within 90% of the
 quota. An image larger than that target but within the quota may occupy the
 cache alone. An image larger than the quota is served without retention.
 
-Directory reconciliation runs on first variant access for each store instance,
-after restart, or when an interrupted operation left the persistent dirty flag.
-It uses `scandir` and a disk-backed temporary SQLite membership table, retaining
-known usage timestamps and importing legacy files with mtime as initial usage.
-Missing files leave the index; recognized orphan variants enter it. Known
-publication staging leftovers are removed under the same coordination lock.
-Missing/corrupt indexes are rebuilt; arbitrary files and symlinks are not cleaned.
-Overlapping cache/original directories disable retention and cleanup.
+Directory reconciliation runs with the first bookkeeping of each store instance,
+after a failure, or when an earlier version left its persistent dirty flag.
+It checks the index's integrity, uses `scandir` and a disk-backed temporary
+SQLite membership table, retains known usage timestamps and imports legacy
+files with mtime as initial usage. Missing and empty files leave the index;
+recognized orphan variants enter it. Known publication staging leftovers are
+removed under the same coordination lock. Missing/corrupt indexes are rebuilt;
+arbitrary files and symlinks are not cleaned. Overlapping cache/original
+directories disable retention and cleanup. No request waits for it.
 
 A directory lock (`flock` on Unix, one-byte `msvcrt.locking` on Windows) coordinates
-admission/open/unlink across processes; a thread lock handles local callers.
-Image decoding occurs outside this quota lock. Existing 64 image lock stripes
-and two generation slots per ArtworkStore instance remain. Processes may still
-encode the same cold image concurrently, but admission rechecks the winner and
-never charges or publishes the variant twice.
+admission and unlink across processes. The writer waits five seconds for another
+process, then leaves its pictures unretained. Processes may still encode the
+same cold image concurrently, but admission rechecks the winner and never
+charges or publishes the variant twice. Two processes with different quotas each
+enforce their own when they write.
 
-HTTP obtains an already-open descriptor while coordination is held, then sends
-from it after releasing all locks. It explicitly supplies JPEG MIME, length,
-last-modified time and a filename-derived ETag; ranges, HEAD, conditional 304,
-revision redirects and cache policy remain. The new ETag may cause one fresh
-200 response for an older browser validator, then remains stable on regeneration.
+HTTP answers from an already-open descriptor or from the bytes just drawn. It
+explicitly supplies JPEG MIME, length, last-modified time and a filename-derived
+ETag; ranges, HEAD, conditional 304, revision redirects and cache policy remain.
 Descriptors close on normal completion, 304/HEAD, exceptions and cancellation.
 
 On Unix an unlinked file remains readable through an open descriptor. On Windows
-an unlink denied because of an open reader is skipped. If no sufficient space
-can be reclaimed, the requested image is delivered from a temporary disk file
-that closes with the response. Failure to coordinate/index also uses temporary
-delivery; if temporary generation fails, the route keeps its existing image
-fallback. No fallback writes unaccounted permanent variants.
+an unlink denied because of an open reader is skipped.
+
+## No wait for the disk
+
+Nothing here is flushed: no `fsync`, and SQLite with `synchronous=OFF`. The
+rollback journal keeps a killed process harmless. The order of writes does the
+rest: files are removed before the commit that forgets them and published after
+the commit that counts them, so an interruption leaves at most a record without
+a file, never a file nobody counts. One commit admits any number of pictures.
+
+A power cut can leave a variant empty or cut short. Each is read in full before
+its first use in a process and at most once a minute after; one that does not
+start and end like a JPEG is drawn again. A damaged index is found by the
+integrity check at start, or by SQLite later, and built again from the directory.
 
 ## What the quota counts
 
 The limit counts retained generated JPEG bytes, not originals, index files,
-SQLite journals, lock files, temporary encoding/publication files or deleted
-files still held open by clients. Those can temporarily require extra disk.
-All generated response files use the configured cache directory, including when
-retention is disabled; a cache on tmpfs is still RAM-backed storage. Pillow must
-still decode images in memory; this is not a zero-memory image pipeline.
+SQLite journals, lock files, temporary publication files or deleted files still
+held open by clients. Those can temporarily require extra disk. A picture that
+is not retained stays in memory only while it is being sent. Pillow must still
+decode images in memory; this is not a zero-memory image pipeline.
 
-Startup reconciliation and eviction can delay the first image request. Existing
-undeletable files can keep a legacy cache over quota until the operating system
+Existing undeletable files can keep a legacy cache over quota until the operating system
 allows deletion; subsequent accesses retry cleanup and new admissions cannot
 increase that overage. There is no background cleaner, whole-directory scan on
 each hit, or vacuum inside HTTP requests. SQLite reuses freed index pages.
 
-## Validation
+## What not waiting is worth
+
+Measured on 2026-12-22 against the version before it, alternating the two in a
+gevent process on one busy 7200 rpm drive (three rounds) and on tmpfs (three
+rounds). The remote pictures come from a local server with 40 ms of latency.
+Values are medians of the rounds; stall is the longest time the loop did not run.
+
+| Work | Disk | Before | After | Stall before | Stall after |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 6 new covers | drive | 4,742 ms | 44 ms | 1,521 ms | 1 ms |
+| 9 new remote pictures | drive | 13,089 ms | 229 ms | 1,334 ms | 2 ms |
+| 6 new originals | drive | 1,889 ms | 293 ms | 417 ms | 1 ms |
+| 8 resolutions observed | drive | 2,238 ms | 2 ms | 2,237 ms | 1 ms |
+| 16 new covers | tmpfs | 414 ms | 208 ms | 11 ms | 5 ms |
+| 24 new remote pictures | tmpfs | 1,065 ms | 621 ms | 46 ms | 9 ms |
+
+The image child holds 32 to 36 MB between jobs with four lanes, and reached
+448 MB with six 36-megapixel pictures waiting at once. With 10,000 retained
+variants, the first cover after a start took 2 ms while reconciliation ran
+behind it.
+
+## Validation of the first version (2026-11)
 
 The full Python suite passed 1,429 tests. Final focused quota tests passed 25,
 including three additional index-failure/interrupted-publication/path-safety
@@ -82,7 +115,7 @@ ranges and client cancellation, with retained and temporary variants.
 Tests ran on Linux. Windows open-file deletion denial is simulated, but native
 Windows locking/HTTP behavior has **not been validated** in this environment.
 
-## Measurement
+## Measurement of the first version
 
 ```sh
 venv/bin/python scripts/benchmark_artwork_variants.py --counts 1000 10000

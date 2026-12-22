@@ -126,7 +126,8 @@ software; check `chrome://gpu` before pursuing it.
 | Playback diagnostics | Track pending serialized size incrementally rather than serializing the accumulated batch on every event. Preserve ordering, bounded storage, retries and account isolation. |
 | DJ analysis | Calculate spectral features in batches of at most 256 frames. Carry adjacent-frame flux across batch boundaries and retain the mean spectrum. Avoid BLAS worker teams for small reductions. The rhythm pass is one more bounded float32 STFT; its bands and pitch classes are summed with `np.add.reduceat`, not a matrix product, and attacks are measured per beat window without a full-length copy of the signal. |
 | Cooperative server scheduling | The daemon patches threading with gevent. Offload pure numerical composition to its native thread pool; keep subprocess and SQLite ownership unchanged and retain two concurrent analysis jobs. Plain unpatched processes run directly. |
-| Preview streaming and prefetch | Existing shared transfers, bounded queues, cancellation and foreground priority already prevent redundant competing downloads. Preserve them. |
+| Preview streaming and prefetch | Shared transfers, bounded queues, cancellation and foreground priority prevent redundant competing downloads. Songs are resolved directly and served from their first fragment; see [fast resolution](performance/fast-resolution.md). |
+| Disk work of the engine | Commits, flushes and file reads leave the loop through `write_behind` and `off_loop`. `scripts/benchmark_station.py serve` records every pause above 50 ms with its cause. |
 | Artwork, loudness and background jobs | Existing bounded artwork generation, cached measurements and disk-aware worker limits remain in place. No blanket resource caps or quality reductions are introduced. |
 
 Rasterizing the wallpaper into a canvas did not reduce sustained cost in repeated

@@ -15,6 +15,7 @@ from pathlib import Path
 from shared.time_utils import utc_now_iso_z
 
 from shared.constants import SourceType
+from shared.cooperative import off_loop
 from shared.text_utils import sanitize_cli_message
 from shared.url_utils import normalize_youtube_url, extract_youtube_video_id
 from shared.identity.user_context import current_user_id as _current_user_id
@@ -25,6 +26,11 @@ logger = logging.getLogger(__name__)
 # Log lines produced with nobody bound (startup, admin jobs) go here and are
 # visible to everyone — they never name a track.
 _SHARED_LOG_KEY = "*"
+
+
+def _any_pending(db_path) -> bool:
+    with closing(sqlite3.connect(db_path, timeout=5)) as conn:
+        return conn.execute("SELECT 1 FROM download_jobs WHERE status='pending' LIMIT 1").fetchone() is not None
 
 
 def _user_room(user_id: str) -> str:
@@ -491,6 +497,15 @@ class DownloadQueueManager:
 
     def get_pending(self, user_id=None):
         return [i for i in self.list_items(user_id) if i['status'] == 'pending']
+
+    def has_pending(self):
+        """Whether anything waits to start. The pump asks this every two seconds
+        for as long as the station runs, so it must cost the listeners nothing."""
+        self._ensure_ready()
+        try:
+            return off_loop(_any_pending, self.db_path)
+        except sqlite3.Error:
+            return bool(self.get_pending())
 
     def list_items(self, user_id=None):
         self._ensure_ready()

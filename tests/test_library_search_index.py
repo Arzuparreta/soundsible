@@ -499,16 +499,14 @@ def test_catalog_search_route_serves_the_same_library_rows(library, monkeypatch)
     for name in ("_deezer_search", "_deezer_album_search", "_musicbrainz_search", "_youtube_search"):
         monkeypatch.setattr(catalog, name, lambda query, limit: [])
     app = Flask(__name__)
-    catalog.catalog_memo.clear()
     app.register_blueprint(catalog_routes.catalog_bp)
     bodies = []
     for db in (search.db, None):
         lib.db = db
-        catalog.catalog_memo.clear()
         body = app.test_client().get("/api/catalog/search?q=radio").get_json()
         body.pop("generated_at")
+        body.pop("cached")  # about the providers, whose empty answer the second search reuses
         bodies.append(body)
-    catalog.catalog_memo.clear()
     assert search.used == [True]
     assert bodies[0] == bodies[1]
     assert bodies[0]["items"]
@@ -517,7 +515,7 @@ def test_catalog_search_route_serves_the_same_library_rows(library, monkeypatch)
 # Update only together with INDEX_FORMAT, after re-checking the proof below.
 # Re-pinned after the context move changed the search module path in a
 # docstring. Matching and stored values are unchanged.
-_PINNED = (1, "1f6b5d109faf3579763c2a3647d64b492fc06cf6836a904c7f9776ce3c3c675b")
+_PINNED = (1, "3a7c72dca219544f93297f63873de31d85620781d5a1a8e0c989d744772a0da1")
 
 
 def test_matching_semantics_are_pinned_to_the_index_format():

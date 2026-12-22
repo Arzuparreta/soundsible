@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { leavePodcast, podcastPage } from './contentPages';
+import { leavePodcast, podcastPage, searchPage } from './contentPages';
 import { api } from '../../lib/api';
 import { readHandshake, forgetHandshake } from '../../lib/contract';
 import { request } from '../../lib/http';
 
-vi.mock('../../lib/api', () => ({ api: { unsubscribePodcast: vi.fn() } }));
+vi.mock('../../lib/api', () => ({ api: { unsubscribePodcast: vi.fn(), searchCatalog: vi.fn() } }));
 vi.mock('../../lib/http', () => ({ request: vi.fn() }));
 
 describe('podcast station commands', () => {
@@ -45,5 +45,31 @@ describe('podcast station commands', () => {
     expect(api.unsubscribePodcast).toHaveBeenNthCalledWith(1, 'older');
     expect(api.unsubscribePodcast).toHaveBeenNthCalledWith(2, 'current');
     expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe('search stages', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    forgetHandshake();
+  });
+
+  it('asks the station for either stage of a search', async () => {
+    vi.mocked(request).mockResolvedValueOnce({ contract: { served: [1] } });
+    await readHandshake();
+    vi.mocked(request).mockResolvedValue({ title: 'a b', sections: [] });
+    await searchPage('a b', undefined, 'quick');
+    await searchPage('a b');
+    expect(vi.mocked(request).mock.calls.slice(1).map(([path]) => path))
+      .toEqual(['/api/v1/pages/search?q=a+b&stage=quick', '/api/v1/pages/search?q=a+b']);
+  });
+
+  it('asks a station without Pages through the previous API', async () => {
+    vi.mocked(request).mockResolvedValueOnce({ contract: { served: [0] } });
+    await readHandshake();
+    const { signal } = new AbortController();
+    await searchPage('a b', signal, 'quick');
+    await searchPage('a b', signal);
+    expect(vi.mocked(api.searchCatalog).mock.calls).toEqual([['a b', signal, 'quick'], ['a b', signal]]);
   });
 });

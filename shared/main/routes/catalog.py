@@ -41,12 +41,13 @@ def collection_references(response):
 @catalog_bp.route("/api/catalog/search", methods=["GET"])
 @rate_limit("catalog_search", limit=120, window_sec=60)
 def catalog_search():
+    """The ranked answer; `stage=quick` gives what is known without waiting for the network."""
     query = catalog_service.clean(request.args.get("q", ""))
     if len(query) < 2:
         return jsonify({"query": query, "items": [], "sections": [], "partial_failures": [], "cached": False})
     limit = min(50, max(1, request.args.get("limit", type=int) or 30))
     types = {x.strip() for x in (request.args.get("type") or "all").split(",") if x.strip()}
-    body, cached = catalog_service.cached_search(query, types, limit)
+    body, cached = catalog_service.search(query, types, limit, quick=request.args.get("stage") == "quick")
     body["cached"] = cached
     return jsonify(body)
 
@@ -225,7 +226,6 @@ def catalog_album_reconcile():
         request_scope.invalidate('catalog_library')
         catalog_service.album_memo.clear()
         catalog_service.artist_memo.clear()
-        catalog_service.catalog_memo.clear()
         emit_to_user('library_updated')
     profile.update(deezer_id=deezer_id, resolved=True, cached=False, partial_failures=[])
     return jsonify(annotate_owned_recordings(profile, lib.metadata.tracks if lib.metadata else [], db))

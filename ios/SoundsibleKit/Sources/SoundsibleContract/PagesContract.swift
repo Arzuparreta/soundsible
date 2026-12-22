@@ -123,6 +123,36 @@ public enum SearchMode: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+/// Optional stage for the music mode of GET /api/v1/pages/search, also accepted by GET /api/catalog/search. quick answers at once with the library and the provider results already kept, partial while any provider is missing, and starts asking the missing ones. The same request without a stage, sent at the same moment, joins them and answers in full. An engine that does not know the stage gives the complete answer.
+public enum SearchStage: Codable, Equatable, Hashable, Sendable {
+    case quick
+    /// A value a newer engine sent that this build does not know.
+    case unknown(String)
+
+    public init(rawValue: String) {
+        switch rawValue {
+        case "quick": self = .quick
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public var rawValue: String {
+        switch self {
+        case .quick: "quick"
+        case let .unknown(value): value
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
 /// rows: a vertical list; rail: one horizontal line; grid: square tiles; grid_round: round tiles (people); hero: one large card.
 public enum SectionLayout: Codable, Equatable, Hashable, Sendable {
     case rows

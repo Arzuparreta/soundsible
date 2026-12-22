@@ -67,6 +67,8 @@ def fold_text(value: object) -> str:
     and make them all match each other.
     """
     text = normalize_text(value)
+    if text.isascii():
+        return text  # nothing to decompose; a search folds over a thousand names
     return "".join(ch for ch in unicodedata.normalize("NFD", text) if not unicodedata.combining(ch))
 
 

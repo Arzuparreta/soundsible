@@ -26,9 +26,13 @@ policy turns into a fresh engine.
 
 from __future__ import annotations
 
+import atexit
 import faulthandler
+import logging
 import os
 import sys
+
+logger = logging.getLogger(__name__)
 
 #: How long the loop may go without running before the process exits. A
 #: request loop blocked this long is already a station no client can reach.
@@ -51,9 +55,33 @@ def patch_process() -> None:
     monkey.patch_all()
 
 
-def _cooperative() -> bool:
+def is_cooperative() -> bool:
+    """Whether every request of this process runs on one gevent loop."""
     monkey = sys.modules.get("gevent.monkey")
     return monkey is not None and monkey.is_module_patched("threading")
+
+
+_native_state = None
+
+
+def _native() -> object:
+    """Attributes of the real thread this runs on, not of its greenlet."""
+    global _native_state
+    if _native_state is None:
+        from gevent import monkey
+
+        _native_state = monkey.get_original("_thread", "_local")()
+    return _native_state
+
+
+def _run_away(fn, args, kwargs):
+    _native().away = True
+    return fn(*args, **kwargs)
+
+
+def on_loop() -> bool:
+    """Whether what this code does here holds every other request meanwhile."""
+    return is_cooperative() and not getattr(_native(), "away", False)
 
 
 def off_loop(fn, *args, **kwargs):
@@ -71,13 +99,14 @@ def off_loop(fn, *args, **kwargs):
     transaction that must not be handed back while a thread still uses it.
 
     `fn` must not use gevent primitives or greenlet-local state, which belong
-    to the hub's thread. Outside a cooperative process it runs where called.
+    to the hub's thread. Outside a cooperative process, or when the caller is
+    already on a native thread, it runs where called.
     """
-    if not _cooperative():
+    if not on_loop():
         return fn(*args, **kwargs)
     from gevent import get_hub
 
-    result = get_hub().threadpool.spawn(fn, *args, **kwargs)
+    result = get_hub().threadpool.spawn(_run_away, fn, args, kwargs)
     interrupted = None
     while not result.ready():
         try:
@@ -89,6 +118,87 @@ def off_loop(fn, *args, **kwargs):
     return result.get()
 
 
+def native_lock():
+    """A lock native threads can take.
+
+    `threading.Lock` is a gevent lock once the process is patched, and a gevent
+    lock belongs to one hub: work handed to `off_loop` or `write_behind` must
+    not touch it. Hold this one only for short, purely local sections, because a
+    greenlet waiting for it blocks the loop.
+    """
+    if is_cooperative():
+        from gevent import monkey
+
+        return monkey.get_original("_thread", "allocate_lock")()
+    import threading
+
+    return threading.Lock()
+
+
+#: Writes waiting for the disk before new ones are refused. A disk this far
+#: behind is not catching up, and what is queued here is always something the
+#: engine can live without (see `write_behind`).
+_WRITE_BEHIND_MAX = 512
+_pending_writes = None
+
+
+def _write_loop(pending) -> None:
+    _native().away = True
+    while True:
+        fn, args, kwargs = pending.get()
+        try:
+            fn(*args, **kwargs)
+        except Exception:
+            logger.warning("Deferred write %s failed", getattr(fn, "__qualname__", fn), exc_info=True)
+
+
+def write_behind(fn, *args, **kwargs) -> bool:
+    """Hand a write nobody is waiting for to one native thread, in order.
+
+    A commit or an `fsync` returns when the disk does. Measured on a station
+    whose volumes sit on a busy hard drive, that is 0.6 s at the median, and on
+    the loop every listener waits for it (docs/internal/performance/
+    fast-resolution.md). Use this for writes that improve a later answer but
+    decide nothing in this one: telemetry, observed artwork, cache bookkeeping.
+    Anything the caller must know succeeded goes through `off_loop` instead.
+
+    The same rules as `off_loop` apply to `fn`: no gevent primitives and no
+    bound user, so resolve paths and accounts before calling. Outside a
+    cooperative process the write happens here and now, and its error is the
+    caller's. Returns False when the write was dropped because too many were
+    already waiting.
+    """
+    global _pending_writes
+    if not is_cooperative():
+        fn(*args, **kwargs)
+        return True
+    if _pending_writes is None:
+        # The C queue and thread start, not gevent's: `put` never waits, and the
+        # loop below runs on a thread of its own rather than as a greenlet.
+        from _queue import SimpleQueue
+
+        from gevent import monkey
+
+        _pending_writes = SimpleQueue()
+        monkey.get_original("_thread", "start_new_thread")(_write_loop, (_pending_writes,))
+        atexit.register(flush_writes, 5.0)
+    if _pending_writes.qsize() >= _WRITE_BEHIND_MAX:
+        logger.warning("Dropped a deferred write: %d are already waiting for the disk", _WRITE_BEHIND_MAX)
+        return False
+    _pending_writes.put((fn, args, kwargs))
+    return True
+
+
+def flush_writes(timeout: float = 5.0) -> bool:
+    """Wait until every write handed to `write_behind` so far has been made."""
+    if _pending_writes is None or not is_cooperative():
+        return True
+    reached = native_lock()
+    reached.acquire()
+    _pending_writes.put((reached.release, (), {}))
+    return off_loop(reached.acquire, True, timeout)
+
+
 def start_loop_watchdog(stall_seconds: float = STALL_EXIT_SECONDS, *, rearm_seconds: float = _REARM_SECONDS) -> None:
     """Exit with status 1 once the cooperative loop has not run for `stall_seconds`.
 
@@ -96,7 +206,7 @@ def start_loop_watchdog(stall_seconds: float = STALL_EXIT_SECONDS, *, rearm_seco
     and no single loop carries every request.
     """
     global _watchdog
-    if not _cooperative() or _watchdog is not None:
+    if not is_cooperative() or _watchdog is not None:
         return
     import gevent
 

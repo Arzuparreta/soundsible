@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import closing
 from datetime import datetime
 import math
 import re
@@ -12,6 +13,9 @@ from pathlib import Path
 MAX_BODY = 48_000
 MAX_BATCHES = 32768
 MAX_BYTES = 64 * 1024 * 1024  # payload cap; SQLite reuses free pages
+#: The caps are enforced once per this many batches: adding up every payload is
+#: a read of the whole file, and a few batches over them harm nobody.
+TRIM_EVERY = 64
 RETENTION_SEC = 7 * 86400
 KEY = re.compile(r"^[a-zA-Z0-9_.:-]{1,128}$")
 FACTS = set("node operation error index from to state origin action reason expectedState mode phase syncReason persisted lost technique requestedTechnique rate overlap atMs".split())
@@ -91,14 +95,29 @@ def validate_batch(data, user_id):
 
 
 def save_batch(batch, directory: Path):
+    """Store one batch. Returns once it survives the engine being killed.
+
+    A player sends one of these every few seconds, and nobody waits for it, so
+    it must cost the station nothing: call it through `off_loop`. It used to be
+    the slowest thing the engine did while music played (0.6 s at the median on
+    a busy hard drive, with every listener waiting). A power cut may lose the
+    last minutes of this evidence; it cannot damage the file.
+    """
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / 'playback-traces.sqlite3'
-    with sqlite3.connect(path, timeout=5) as db:
-        db.execute("PRAGMA synchronous=FULL")
+    with closing(sqlite3.connect(path, timeout=5)) as db, db:
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("PRAGMA synchronous=NORMAL")
+        # Leave the log for a later batch to fold in, instead of flushing the
+        # disk every time this connection, the file's only one, is closed.
+        # Python 3.11 cannot ask for that and flushes.
+        if hasattr(db, "setconfig"):
+            db.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
         db.execute("CREATE TABLE IF NOT EXISTS batches (id TEXT PRIMARY KEY, received REAL NOT NULL, payload TEXT NOT NULL)")
-        db.execute("INSERT OR IGNORE INTO batches VALUES (?, ?, ?)",
-                   (batch['id'], time.time(), json.dumps(batch, separators=(',', ':'), allow_nan=False)))
+        added = db.execute("INSERT OR IGNORE INTO batches VALUES (?, ?, ?)",
+                           (batch['id'], time.time(), json.dumps(batch, separators=(',', ':'), allow_nan=False)))
+        if not added.rowcount or added.lastrowid % TRIM_EVERY:
+            return
         db.execute("DELETE FROM batches WHERE received < ?", (time.time() - RETENTION_SEC,))
         db.execute("DELETE FROM batches WHERE id IN (SELECT id FROM batches ORDER BY received DESC LIMIT -1 OFFSET ?)", (MAX_BATCHES,))
         db.execute("DELETE FROM batches WHERE id IN (SELECT id FROM (SELECT id, SUM(length(payload)) OVER (ORDER BY received DESC, id DESC) AS total FROM batches) WHERE total > ?)", (MAX_BYTES,))
-    # The context manager commits before the HTTP acknowledgement is returned.

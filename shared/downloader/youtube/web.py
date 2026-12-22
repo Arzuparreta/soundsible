@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import json
 import logging
-import re
 import threading
-import time
-from typing import Any, Dict, Optional
+from typing import Dict, Optional
 
 import requests
 
@@ -22,22 +19,9 @@ _OEMBED_URL = "https://www.youtube.com/oembed"
 _meta_session_lock = threading.Lock()
 _meta_session: Optional[requests.Session] = None
 
-# Resolving a stream normally makes yt-dlp download the video's watch page —
-# about 1 MB of HTML — for no reason other than to pick a session identifier out
-# of it. The identifier is not per-video, so fetching it once and reusing it lets
-# every later resolution skip that megabyte: measured 1338 KB -> 451 KB per
-# resolution, which on a relayed station is the difference that shows.
-#
-# Without one YouTube answers "Sign in to confirm you're not a bot", so a stale
-# or missing value must fall back to the full path rather than fail.
-_VISITOR_DATA_URL = "https://www.youtube.com/sw.js_data"
-_VISITOR_DATA_TTL_SEC = 3600
-_visitor_data_lock = threading.Lock()
-_visitor_data_cache: Dict[str, Any] = {"value": None, "fetched_at": 0.0}
-
 
 def _youtube_meta_session() -> requests.Session:
-    """Pooled session for the small YouTube metadata calls (oembed, sw.js_data).
+    """Pooled session for the small YouTube metadata calls (oembed).
 
     These are a fan-out to one host, and on a relayed station every fresh
     connection is a ~330 ms handshake before the first byte. Pooling turns a
@@ -97,87 +81,3 @@ def _oembed_creator(video_id: str) -> Optional[str]:
     except Exception as exc:
         logger.debug("[Search] oembed lookup failed for %s: %s", video_id, exc)
         return None
-
-
-def _parse_visitor_data(payload: str) -> Optional[str]:
-    """Pull the visitor identifier out of the sw.js_data envelope."""
-    body = payload.lstrip()
-    if body.startswith(")]}'"):
-        body = body.split("\n", 1)[-1]
-    try:
-        def walk(node: Any) -> Optional[str]:
-            if isinstance(node, str) and len(node) > 20 and node[:2] in ("Cg", "Ch", "Cs"):
-                return node
-            if isinstance(node, list):
-                for child in node:
-                    found = walk(child)
-                    if found:
-                        return found
-            return None
-
-        found = walk(json.loads(body))
-        if found:
-            return found
-    except Exception:
-        pass
-    match = re.search(r'"(C[a-zA-Z0-9_%-]{20,140})"', payload)
-    return match.group(1) if match else None
-
-
-def visitor_data() -> Optional[str]:
-    """One renewal per egress, with a cooldown; other resolvers never queue."""
-    key = yt_proxy()  # exact relay configuration, not merely direct/relay
-    now = time.monotonic()
-    if _visitor_data_cache.get("egress") == key:
-        if now < _visitor_data_cache.get("retry_at", 0):
-            return None
-        if _visitor_data_cache.get("value") and now < _visitor_data_cache.get("valid_until", 0):
-            return _visitor_data_cache["value"]
-    if not _visitor_data_lock.acquire(blocking=False):
-        return None
-    try:
-        if _visitor_data_cache.get("egress") != key:
-            _visitor_data_cache.clear()
-            _visitor_data_cache.update(value=None, egress=key)
-        if now < _visitor_data_cache.get("retry_at", 0):
-            return None
-        if _visitor_data_cache.get("value") and now < _visitor_data_cache.get("valid_until", 0):
-            return _visitor_data_cache["value"]
-        try:
-            response = requests.get(
-                _VISITOR_DATA_URL, headers={"User-Agent": "Mozilla/5.0"},
-                timeout=(3, 5), proxies=_youtube_proxies(),
-            )
-            response.raise_for_status()
-            value = _parse_visitor_data(response.text)
-        except Exception as exc:
-            logger.debug("[Preview] visitor_data fetch failed: %s", exc)
-            value = None
-        finished = time.monotonic()
-        _visitor_data_cache.update(value=value, fetched_at=time.time(),
-                                  valid_until=finished + _VISITOR_DATA_TTL_SEC if value else 0,
-                                  retry_at=0 if value else finished + 60)
-        return value
-    finally:
-        _visitor_data_lock.release()
-
-
-def reject_visitor_data(value: str) -> None:
-    """An old rejection cannot invalidate a newly renewed identifier."""
-    # A concurrent renewal already owns the next value or its cooldown. Do not
-    # make a failed fast-path wait for that network operation before fallback.
-    if not _visitor_data_lock.acquire(blocking=False):
-        return
-    try:
-        if (_visitor_data_cache.get("egress") == yt_proxy()
-                and _visitor_data_cache.get("value") == value):
-            _visitor_data_cache.update(value=None, valid_until=0, retry_at=time.monotonic() + 60)
-    finally:
-        _visitor_data_lock.release()
-
-
-def reset_visitor_data() -> None:
-    """Explicit runtime/test reset; provider rejection uses reject instead."""
-    with _visitor_data_lock:
-        _visitor_data_cache.clear()
-        _visitor_data_cache.update(value=None, fetched_at=0.0)

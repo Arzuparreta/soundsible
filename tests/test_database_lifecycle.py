@@ -195,6 +195,8 @@ def test_failed_rollback_discards_loan_without_masking_error(tmp_path):
     db = DatabaseManager(str(tmp_path / "library.db"))
 
     class BrokenRollback:
+        total_changes = 0
+
         in_transaction = True
         closed = False
 

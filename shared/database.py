@@ -3,6 +3,7 @@ SQLite Database Manager for Soundsible.
 Handles canonical library storage, rapid searching, and derived catalog data.
 """
 
+import os
 import sqlite3
 import logging
 import queue
@@ -12,6 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict, Optional
 from uuid import uuid4
+from shared.cooperative import is_cooperative, write_behind
 from shared.runtime import get_config_dir
 
 from shared.db.schema import (  # noqa: F401  # re-exported for callers of shared.database
@@ -166,11 +168,39 @@ class _DatabaseConnection(sqlite3.Connection):
         return self._read_identity, self.total_changes, self.execute('PRAGMA data_version').fetchone()[0]
 
 
+#: Writes before the write-ahead log is folded back into the file, counting a
+#: transaction as one and every twenty rows it changed as one more. About 8 MB.
+_FOLD_LOG_AFTER = 500
+#: ...or once the file is this large, whichever comes first: one row can hold a
+#: whole document.
+_FOLD_LOG_BYTES = 8 * 1024 * 1024
+
+
+def _fold_log(path: Path) -> None:
+    """Copy the write-ahead log into the database file, without waiting for it.
+
+    Passive on purpose: it blocks no reader or writer, and unlike the other
+    kinds it leaves `PRAGMA data_version` alone, which the library caches use to
+    know that nothing changed.
+    """
+    conn = sqlite3.connect(path, timeout=1)
+    try:
+        conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
+    finally:
+        conn.close()
+
+
 class SQLiteFile:
     """One SQLite file: its pool of connections and the settings each one gets.
 
     Every store the engine keeps, Soundsible's and Classic's, is one of these, so
     busy timeout, WAL, `synchronous` and foreign keys are set in one place.
+
+    With those settings a commit does not wait for the disk, except the first
+    one after a fold, which syncs the header of the new log. Folding the log
+    back does wait, and SQLite would do it inside whichever commit fills the
+    log: on the loop, in front of every listener. So the engine folds it from
+    the deferred-write thread instead.
     """
 
     #: Applied to every connection; `None` keeps sqlite3's tuples.
@@ -186,6 +216,8 @@ class SQLiteFile:
         self._pool = ConnectionPool(self._open_connection, _POOL_MAX_SIZE)
         self._prepared = False
         self._prepare_lock = threading.Lock()
+        self._unfolded, self._log_size = 0, 0
+        self._log_path = f"{self.db_path}-wal"
 
     def _prepare(self, conn) -> None:
         """Create or migrate the schema; runs once, on the first database block.
@@ -207,6 +239,11 @@ class SQLiteFile:
                 logger.debug("Could not set WAL on %s; already set by another connection", self.db_path)
             conn.execute("PRAGMA synchronous=NORMAL")
             conn.execute("PRAGMA foreign_keys=ON")
+            if is_cooperative():
+                conn.execute("PRAGMA wal_autocheckpoint=0")
+                # Cut a large log when it starts again, so that its size says
+                # how much there is to fold (`_wrote`).
+                conn.execute(f"PRAGMA journal_size_limit={_FOLD_LOG_BYTES // 2}")
         except BaseException:
             conn.close()
             raise
@@ -233,6 +270,7 @@ class SQLiteFile:
 
         conn = self._pool.acquire()
         self._connections.conn = conn
+        changed = conn.total_changes
         try:
             if not self._prepared:
                 with self._prepare_lock:
@@ -256,7 +294,29 @@ class SQLiteFile:
                 except BaseException:
                     logger.exception("Could not close discarded SQLite connection")
             else:
+                changed = conn.total_changes - changed
                 self._pool.release(conn)
+                if changed:
+                    self._wrote(changed)
+
+    def _wrote(self, rows: int) -> None:
+        if not is_cooperative():
+            return  # SQLite folds it, see `_open_connection`
+        self._unfolded += 1 + rows // 20
+        try:
+            size = os.stat(self._log_path).st_size
+        except OSError:
+            size = 0
+        if size < self._log_size:
+            self._log_size = 0  # the last fold took everything and it started again
+        # Measured from the last fold: a long read can keep it from finishing,
+        # and asking again with every write would not help it.
+        full = size >= self._log_size + _FOLD_LOG_BYTES
+        if full:
+            self._log_size = size
+        if full or self._unfolded >= _FOLD_LOG_AFTER:
+            self._unfolded = 0
+            write_behind(_fold_log, self.db_path)
 
     def close(self) -> None:
         """Close the idle connections; a later block opens new ones and prepares again."""

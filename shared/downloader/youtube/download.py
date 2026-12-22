@@ -15,6 +15,7 @@ from shared.venv_utils import get_subprocess_python
 from shared.process_runner import media_budget, process_deadline
 
 from ..config import DEFAULT_QUALITY, QUALITY_PROFILES
+from . import visitors
 from .ytdlp import (
     YDL_FORMAT_AUDIO,
     Cookies,
@@ -35,6 +36,8 @@ _PROGRESS_IN = re.compile(
     r"\[download\]\s+(?P<pct>\d+\.?\d*)%\s+of\s+(?:~\s*)?(?P<total>[\d.]+)(?P<tunit>[KMGT]?i?B)\s+in\s+",
     re.IGNORECASE,
 )
+# What a limited visitor's download ends in: the CDN stops after the first MiB.
+_FORBIDDEN = re.compile(r"HTTP Error 403|403: Forbidden", re.IGNORECASE)
 _UNIT_BYTES = {
     "B": 1,
     "KIB": 1024, "KB": 1024,
@@ -107,7 +110,9 @@ def audio_only(path: Path) -> Path:
         return path
 
 
-def _yt_dlp_args(output_template: str, *, convert_to: Optional[Dict[str, Any]]) -> List[str]:
+def _yt_dlp_args(
+    output_template: str, *, convert_to: Optional[Dict[str, Any]], visitor: Optional[str] = None,
+) -> List[str]:
     args = [get_subprocess_python(), "-u", "-m", "yt_dlp", "-f", YDL_FORMAT_AUDIO]
     if convert_to:
         # `best` keeps the stream's own codec. Converting YouTube's Opus or AAC
@@ -118,12 +123,15 @@ def _yt_dlp_args(output_template: str, *, convert_to: Optional[Dict[str, Any]]) 
             args.extend(["--audio-quality", str(convert_to["bitrate"])])
     add_cli_network_args(args)
     args.extend(download_resilience_args())
+    # yt-dlp's own default first, as the stream resolver does. The android and
+    # ios responses now arrive without their audio URLs (no PO token), and web
+    # alone may offer only the 49k AAC (itag 139), which `bestaudio[ext=m4a]`
+    # then happily picks.
+    youtube = "youtube:player_client=default,android,ios"
+    if visitor:
+        youtube += f";visitor_data={visitor}"
     args.extend([
-        # yt-dlp's own default first, as the stream resolver does. The
-        # android and ios responses now arrive without their audio URLs
-        # (no PO token), and web alone may offer only the 49k AAC
-        # (itag 139), which `bestaudio[ext=m4a]` then happily picks.
-        "--extractor-args", "youtube:player_client=default,android,ios",
+        "--extractor-args", youtube,
         "--add-metadata",
         "--embed-thumbnail",
         "--parse-metadata", "playlist_index:%(track_number)s",
@@ -147,8 +155,11 @@ def download_audio(
     """Download a video's audio into `temp_dir` and return the file.
 
     Native audio first: no re-encode is faster and fails less with unusual
-    uploads. Then the same with cookies, when the failure is one signing in
-    can fix. Converting to the quality profile's codec is the last resort.
+    uploads. It asks as one of the visitors the station has verified, because
+    left to itself yt-dlp draws one at random and about one in four cannot
+    download anything longer than a MiB (see `visitors`); a refusal is retried
+    once as another. Then the same with cookies, when the failure is one signing
+    in can fix. Converting to the quality profile's codec is the last resort.
     Raises with yt-dlp's output when every attempt fails.
     """
     temp_filename = f"temp_{os.getpid()}_{time.time_ns()}_{uuid.uuid4().hex[:6]}"
@@ -178,17 +189,27 @@ def download_audio(
         return None
 
     try:
-        native = _yt_dlp_args(output_template, convert_to=None)
-        returncode, output = run([*native, url])
-        if returncode == 0 and (path := downloaded()):
-            return path
+        for _ in range(2):
+            visitor = visitors.pool.take()
+            returncode, output = run([*_yt_dlp_args(output_template, convert_to=None, visitor=visitor), url])
+            if returncode == 0 and (path := downloaded()):
+                if path.stat().st_size > visitors.PROBE_OFFSET:
+                    visitors.pool.confirm(visitor)
+                return path
+            if not visitor or not _FORBIDDEN.search(output or ""):
+                break
+            visitors.pool.reject(visitor, limited=True)
 
+        native = _yt_dlp_args(output_template, convert_to=None)
         if returncode != 0 and cookie_args and should_retry_with_cookies(output):
             returncode, output = run([*native, *cookie_args, url])
             if returncode == 0 and (path := downloaded()):
                 return path
 
-        returncode, output = run([*_yt_dlp_args(output_template, convert_to=profile), *cookie_args, url])
+        # An account brings its own visitor: only an anonymous call needs one.
+        visitor = None if cookie_args else visitors.pool.take()
+        last_resort = _yt_dlp_args(output_template, convert_to=profile, visitor=visitor)
+        returncode, output = run([*last_resort, *cookie_args, url])
         if returncode == 0 and (path := downloaded()):
             return path
 

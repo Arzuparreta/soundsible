@@ -56,7 +56,8 @@ Read the matching handoff before continuing one of these lines of work.
 
 ## Other notes
 
-[Performance](PERFORMANCE.md) · [Playback diagnosis](PLAYBACK_DIAGNOSIS.md) ·
+[Performance](PERFORMANCE.md) · [Fast resolution](performance/fast-resolution.md) ·
+[Playback diagnosis](PLAYBACK_DIAGNOSIS.md) ·
 [UI rebuild plan](UI_REBUILD_PLAN.md) · [Appliance rework plan](appliance-rework-plan.md)
 
 Some of these are working notes that are no longer maintained; the
