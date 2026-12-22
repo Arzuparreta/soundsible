@@ -98,7 +98,7 @@ def _ids(body):
 # ── Stages ───────────────────────────────────────────────────────────────────
 
 
-def test_the_quick_answer_waits_for_no_provider_and_the_complete_one_joins_its_requests(station):
+def test_the_quick_answer_asks_no_provider_and_takes_what_is_already_running(station):
     station.libraries["testuser"] = [_track("t1")]
     station.results["deezer"] = [_row("deezer", "Lotus Eater")]
     station.gates["deezer"].clear()
@@ -110,6 +110,7 @@ def test_the_quick_answer_waits_for_no_provider_and_the_complete_one_joins_its_r
     assert "library:track:t1" in _ids(quick)
     assert not cached
     assert _failed(quick)["deezer"] == _failed(quick)["youtube"] == "pending"
+    assert not any(station.calls.values()), "a request for every letter typed is what Deezer refuses"
 
     threading.Timer(0.1, lambda: [gate.set() for gate in station.gates.values()]).start()
     complete, _ = station.search()
@@ -278,6 +279,10 @@ def test_an_album_answer_without_its_evidence_is_asked_for_again(station):
     body, cached = station.search()
     station.settle()
     assert cached and "deezer:track:Lotus" in _ids(body)
+    assert station.calls["deezer_albums"] == 1, "a provider that is refusing is not asked with every search"
+    station.clock += provider_rows.FAILURE_SEC + 1
+    station.search()
+    station.settle()
     station.search()
     assert station.calls["deezer_albums"] == 2
 
@@ -447,7 +452,7 @@ def test_a_paused_musicbrainz_is_reported_and_costs_nothing(station):
 def test_requests_waiting_on_one_provider_are_bounded(station):
     station.gates["musicbrainz"].clear()
     for index in range(4):
-        body, _ = station.search(f"lotus {index}", quick=True)
+        body, _ = station.search(f"lotus {index}")
     assert "too many" in _failed(body)["musicbrainz"]
     station.gates["musicbrainz"].set()
     station.settle()

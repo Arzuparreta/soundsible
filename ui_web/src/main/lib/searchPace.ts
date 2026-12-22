@@ -8,11 +8,11 @@
  *
  * - The quick stage waits 80 ms: longer than two keys struck together, short
  *   enough that library hits seem to follow the finger.
- * - The complete stage waits 350 ms, longer than the gap between two letters of
- *   steady typing (about 230 ms on a keyboard, 330 ms on a phone), so letters
- *   inside a word rarely pay for it. It costs the listener next to nothing: the
- *   engine joins it to the provider requests the quick one started 270 ms
- *   earlier, and those take 250 ms at their fastest.
+ * - The complete stage is the one that asks the music providers. It waits
+ *   350 ms, longer than the gap between two letters of steady typing (about
+ *   230 ms on a keyboard, 330 ms on a phone), so letters inside a word rarely
+ *   pay for it. Deezer answers about 50 requests in five seconds and a search
+ *   takes three, which is what a request for every letter would spend.
  * - Four 15-letter searches in one minute then cost 61 requests (57 quick, 4
  *   complete) at either speed, and 90 for somebody slow enough, at 400 ms a
  *   letter, to be asking for both stages every time.

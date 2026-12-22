@@ -56,8 +56,14 @@ class _Breaker:
             now = monotonic()
             if now < self._retry_at:
                 raise SearchPaused("MusicBrainz is not answering; searches continue without it")
-            # This caller is the probe. Until it reports back the rest keep waiting.
-            self._retry_at = now + self._pause
+
+    def asking(self) -> None:
+        """A request goes out now. After a pause it is the probe, and the rest
+        are refused until it reports back."""
+        self.check()
+        with self._lock:
+            if self._failures >= self._limit:
+                self._retry_at = monotonic() + self._pause
 
     def failed(self) -> None:
         with self._lock:
@@ -119,10 +125,15 @@ def _get(
             _next_request = monotonic() + 1
         finally:
             _lock.release()
+        left = deadline - monotonic()
+        if breaker:
+            breaker.asking()
         try:
-            response = session().get(f"{_URL}/{path}", params=params, timeout=max(0.01, deadline - monotonic()))
-        except requests.RequestException:
-            if breaker:
+            response = session().get(f"{_URL}/{path}", params=params, timeout=max(0.01, left))
+        except requests.RequestException as exc:
+            # Most of the time may have gone by in the line above, and then a
+            # timeout says as little about MusicBrainz as the line does.
+            if breaker and not (isinstance(exc, requests.Timeout) and left < timeout / 2):
                 breaker.failed()
             raise
         if breaker:

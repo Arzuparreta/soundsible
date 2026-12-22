@@ -103,3 +103,28 @@ def test_every_request_shares_one_identified_session(monkeypatch):
     first = musicbrainz.session()
     assert first is musicbrainz.session()
     assert first.headers["User-Agent"].startswith("Soundsible/")
+
+
+def test_a_probe_that_never_left_does_not_start_the_pause_again(service, monkeypatch):
+    service.down = True
+    for index in range(3):
+        with pytest.raises(requests.RequestException):
+            musicbrainz.search_recordings(f"song {index}", 25)
+    service.down = False
+    service.clock.now += 301
+
+    # Somebody else's requests fill the line for longer than this search waits.
+    monkeypatch.setattr(musicbrainz, "_next_request", service.clock.now + 60)
+    with pytest.raises(TimeoutError):
+        musicbrainz.search_recordings("probe", 25)
+    monkeypatch.setattr(musicbrainz, "_next_request", 0.0)
+    assert musicbrainz.search_recordings("next", 25) == [{"id": "r1"}]
+
+
+def test_a_timeout_after_waiting_in_our_own_line_is_not_held_against_the_service(service, monkeypatch):
+    service.down = True
+    for index in range(4):
+        monkeypatch.setattr(musicbrainz, "_next_request", service.clock.now + 5)
+        with pytest.raises(requests.RequestException):
+            musicbrainz.search_recordings(f"song {index}", 25)
+    assert len(service.calls) == 4

@@ -52,10 +52,17 @@ function names(item: CatalogItem, query: string[]): boolean {
   return query.every((word) => own.some((candidate) => candidate.startsWith(word)));
 }
 
-/** A song by what it is called: the library's row and a provider's differ in id. */
-function songName(item: CatalogItem): string | null {
-  if (item.type !== 'track' && item.type !== 'library_track') return null;
-  return `${words(item.artist ?? '').join(' ')}|${words(item.title).join(' ')}`;
+/**
+ * A result by what it is called: the library's row and a provider's differ in
+ * id, for a song as for an album or an artist.
+ */
+function resultName(item: CatalogItem): string | null {
+  const title = words(item.title).join(' ');
+  if (!title) return null;
+  if (item.type === 'artist') return `artist|${title}`;
+  const kind = item.type === 'library_track' ? 'track' : item.type;
+  if (kind !== 'track' && kind !== 'album') return null;
+  return `${kind}|${words(item.artist ?? '').join(' ')}|${title}`;
 }
 
 /**
@@ -66,40 +73,58 @@ function songName(item: CatalogItem): string | null {
  * alone it would take the providers' rows away for the half second it takes them
  * to say the same again. The rows that stay keep their places; the new ones go
  * first in their section.
+ *
+ * As in the server's own layout, the top result is in no other section.
  */
 export function withRowsOnScreen(quick: CatalogAnswer, shown: CatalogAnswer): CatalogAnswer {
   const query = words(quick.query);
   if (!query.length || !shown.sections.length || !quick.sections.length) return quick;
   const items = new Map(quick.items.map((item) => [item.id, item] as const));
-  const bySong = new Map<string, CatalogItem>();
+  const byName = new Map<string, CatalogItem>();
   for (const item of quick.items) {
-    const name = songName(item);
-    if (name) bySong.set(name, item);
+    const name = resultName(item);
+    if (name && !byName.has(name)) byName.set(name, item);
   }
   const before = new Map(shown.items.map((item) => [item.id, item] as const));
   /** The row to draw where `id` was drawn, if the new query still has one. */
   const stays = (id: string): string | null => {
     const item = before.get(id);
     if (!item) return null;
-    const known = items.get(id) ?? bySong.get(songName(item) ?? '');
+    const known = items.get(id) ?? byName.get(resultName(item) ?? '');
     if (known) return known.id;
     if (!names(item, query)) return null;
     items.set(id, item);
     return id;
   };
 
+  const topOf = (answer: CatalogAnswer) => answer.sections.find((section) => section.id === 'top');
+  const quickTop = topOf(quick)?.item_ids?.[0] ?? null;
+  const shownTop = topOf(shown)?.item_ids?.[0];
+  const top = (shownTop ? stays(shownTop) : null) ?? quickTop;
+  // The quick answer's own top result gives way to the one on screen, and then
+  // belongs with its kind.
+  const displaced = quickTop !== null && quickTop !== top ? items.get(quickTop) : undefined;
+  const home = displaced && FALLBACK_SPECS.find((spec) => spec.types.includes(displaced.type));
+
   const answered = new Map(quick.sections.map((section) => [section.id, section] as const));
   const sections: CatalogSection[] = [];
-  for (const section of shown.sections) {
+  const place = (section: CatalogSection, before: string[]) => {
     const own = answered.get(section.id);
     answered.delete(section.id);
-    const kept = new Set((section.item_ids ?? []).map(stays).filter((id): id is string => id !== null));
-    const ids = section.id === 'top'
-      ? (kept.size ? [...kept] : own?.item_ids ?? [])
-      : [...(own?.item_ids ?? []).filter((id) => !kept.has(id)), ...kept];
+    const kept = new Set(before.map(stays).filter((id): id is string => id !== null));
+    const first = displaced && home?.id === section.id ? [displaced.id] : [];
+    const fresh = [...first, ...(own?.item_ids ?? [])].filter((id) => !kept.has(id));
+    const ids = [...new Set([...fresh, ...kept])].filter((id) => id !== top);
     if (ids.length) sections.push({ ...section, ...own, item_ids: ids, total: Math.max(ids.length, own?.total ?? 0) });
+  };
+  answered.delete('top');
+  if (top) sections.push({ id: 'top', layout: 'hero', item_ids: [top], total: 1 });
+  for (const section of shown.sections) if (section.id !== 'top') place(section, section.item_ids ?? []);
+  for (const section of [...answered.values()]) place(section, []);
+  if (displaced && home && !sections.some((section) => section.id === home.id)) {
+    sections.push({ id: home.id, layout: home.layout, item_ids: [displaced.id], total: 1 });
   }
-  return { ...quick, items: [...items.values()], sections: [...sections, ...answered.values()] };
+  return { ...quick, items: [...items.values()], sections };
 }
 
 export interface ResolvedSection {

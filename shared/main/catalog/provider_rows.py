@@ -322,11 +322,11 @@ class ProviderRows:
         self._running: dict[str, Future] = {}
         self._load: dict[str, int] = {}
 
-    def ask(self, requests: Iterable[Request]) -> dict[str, Answer]:
+    def ask(self, requests: Iterable[Request], *, start: bool = True) -> dict[str, Answer]:
         """What is known for each request, by provider, without waiting for any.
 
         Whatever is missing or stale starts being fetched, or is joined when it
-        already is.
+        already is. Without `start` nothing new is asked of any provider.
         """
         wanted = list(requests)
         with self._lock:
@@ -340,7 +340,7 @@ class ProviderRows:
                     # A request may have finished while the disk was read.
                     if key not in self._memory:
                         self._remember(key, entry)
-        return {request.provider: self._answer(request) for request in wanted}
+        return {request.provider: self._answer(request, start) for request in wanted}
 
     def clear(self) -> None:
         """Forget every row, in memory and on disk."""
@@ -353,7 +353,7 @@ class ProviderRows:
     def close(self) -> None:
         self._disk.close()
 
-    def _answer(self, request: Request) -> Answer:
+    def _answer(self, request: Request, start: bool) -> Answer:
         now = time.time()
         life = LIFETIMES[request.provider]
         with self._lock:
@@ -371,8 +371,9 @@ class ProviderRows:
             if running is None and held is not None:
                 error = held[1]
             elif running is None and (entry is None or now - entry.stored_at >= life.fresh):
-                running = self._start(request)
-                error = "" if running is not None else "too many requests are already waiting"
+                running = self._start(request) if start else None
+                if running is None:
+                    error = "too many requests are already waiting" if start else "pending"
         if entry is not None:
             return Answer(json.loads(entry.text), running)
         if running is None and not error:
@@ -414,6 +415,8 @@ class ProviderRows:
                 else:
                     self._held.pop(request.key, None)
                     entry = _Entry(now - life.fresh if provisional else now, text)
+                    if provisional:  # better rows exist, but not this very second
+                        self._hold(request.key, now + FAILURE_SEC, "")
                     self._remember(request.key, entry)
             if entry is not None:
                 write_behind(self._disk.write, request.key, entry, entry.stored_at + life.usable)
@@ -453,5 +456,5 @@ def store() -> ProviderRows:
         return _store
 
 
-def ask(requests: Iterable[Request]) -> Mapping[str, Answer]:
-    return store().ask(requests)
+def ask(requests: Iterable[Request], *, start: bool = True) -> Mapping[str, Answer]:
+    return store().ask(requests, start=start)

@@ -120,14 +120,16 @@ describe('withRowsOnScreen', () => {
   const daft = item('ar1', 'artist', 'Daft Punk');
   const onceMore = song('d1', 'One More Time', 'Daft Punk');
   const aerodynamic = song('d2', 'Aerodynamic', 'Daft Punk');
+  // As the server lays it out: the top result is in no other section.
   const shown = answer('daft pu', true,
-    ['top', [daft]], ['songs', [onceMore, song('x', 'Daft Pulse', 'Somebody'), aerodynamic]], ['artists', [daft]]);
+    ['top', [daft]], ['songs', [onceMore, song('x', 'Daft Pulse', 'Somebody'), aerodynamic]],
+    ['artists', [item('ar2', 'artist', 'Daft Punk Tribute')]]);
 
   it('keeps the rows that answer the longer query, in their places', () => {
     const quick = answer('daft punk', false, ['songs', [song('lib9', 'Veridis Quo', 'Daft Punk', 'library_track')]]);
 
     expect(drawn(withRowsOnScreen(quick, shown))).toEqual([
-      ['top', 'ar1'], ['songs', 'lib9', 'd1', 'd2'], ['artists', 'ar1'],
+      ['top', 'ar1'], ['songs', 'lib9', 'd1', 'd2'], ['artists', 'ar2'],
     ]);
   });
 
@@ -136,6 +138,36 @@ describe('withRowsOnScreen', () => {
     const merged = withRowsOnScreen(answer('daft punk', false, ['songs', [owned]]), shown);
 
     expect(drawn(merged)[1]).toEqual(['songs', 'lib1', 'd2']);
+  });
+
+  it.each([
+    ['album', 'A Night at the Opera', 'Queen'],
+    ['artist', 'Queen', undefined],
+  ])('draws an owned %s once, whoever named it first', (type, title, artist) => {
+    const provider = { ...item('deezer:1', type, title), artist } as CatalogItem;
+    const owned = { ...item('library:1', type, title), artist } as CatalogItem;
+    const section = `${type}s`;
+    const merged = withRowsOnScreen(answer('queen', false, [section, [owned]]), answer('quee', true, [section, [provider]]));
+
+    expect(drawn(merged)).toEqual([[section, 'library:1']]);
+  });
+
+  it('keeps the top result on screen, and the one it displaces with its kind', () => {
+    const quick = answer('daft punk', false, ['top', [aerodynamic]], ['songs', [song('lib9', 'Veridis Quo', 'Daft Punk')]]);
+
+    expect(drawn(withRowsOnScreen(quick, shown))).toEqual([
+      ['top', 'ar1'], ['songs', 'lib9', 'd1', 'd2'], ['artists', 'ar2'],
+    ]);
+    const alone = answer('daft punk', false, ['top', [song('lib8', 'Digital Love', 'Daft Punk')]]);
+    expect(drawn(withRowsOnScreen(alone, answer('daft pu', true, ['top', [daft]])))).toEqual([['top', 'ar1'], ['songs', 'lib8']]);
+  });
+
+  it('never draws the top result again below', () => {
+    const led = answer('one more', true, ['top', [onceMore]], ['songs', [aerodynamic]]);
+    expect(drawn(withRowsOnScreen(answer('one more t', false, ['songs', [onceMore]]), led))).toEqual([['top', 'd1']]);
+
+    const unled = answer('one more', true, ['songs', [onceMore, song('d3', 'One More Night', 'Phil Collins')]]);
+    expect(drawn(withRowsOnScreen(answer('one more ti', false, ['top', [onceMore]]), unled))).toEqual([['top', 'd1']]);
   });
 
   it('matches without accents, and drops everything about another query', () => {

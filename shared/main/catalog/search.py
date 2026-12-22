@@ -1287,7 +1287,9 @@ def _gather(query: str, types: set[str], limit: int, *, quick: bool) -> _Gathere
     """Each provider's rows, waiting no longer than this answer should.
 
     The quick answer waits for the library alone and takes what the providers
-    said before. The complete one waits for the library, Deezer and YouTube, and
+    said before. It asks them nothing: it is sent for nearly every letter typed,
+    and three Deezer requests a letter would exhaust their quota before the word
+    is finished. The complete one waits for the library, Deezer and YouTube, and
     gives MusicBrainz a moment more if it had to wait at all.
     """
     started = time.monotonic()
@@ -1295,7 +1297,7 @@ def _gather(query: str, types: set[str], limit: int, *, quick: bool) -> _Gathere
     errors: dict[str, str] = {}
     running: dict[Future, str] = {}
     # The providers are asked first, so the network works while the library is read.
-    answers = provider_rows.ask(_provider_requests(query, types, limit))
+    answers = provider_rows.ask(_provider_requests(query, types, limit), start=not quick)
     for name, answer in answers.items():
         if answer.rows is not None:
             rows[name] = answer.rows
