@@ -134,3 +134,30 @@ def test_opt_out_writes_nothing(tmp_path, monkeypatch):
 
     active = runtime.data_dir / "telemetry" / "setup-events.jsonl"
     assert not active.exists()
+
+
+def test_events_are_written_off_the_loop_and_kept_through_a_restart(tmp_path):
+    from tests.test_cooperative_process import isolated_dirs, run_python
+
+    result = run_python('''
+        from shared.cooperative import patch_process
+        patch_process()
+        import json, os
+        from gevent import monkey
+        from shared import telemetry
+        ident = monkey.get_original("threading", "get_ident")
+        loop, threads = ident(), set()
+        fsync = os.fsync
+        os.fsync = lambda fd: threads.add(ident()) or fsync(fd)
+        telemetry.FSYNC_EVENT_INTERVAL = 10
+        telemetry.init_telemetry()
+        for n in range(50):
+            telemetry.emit("setup-events", {"n": n})
+        telemetry.reset_telemetry()
+        telemetry.emit("setup-events", {"n": 50})
+        telemetry.reset_telemetry()
+        path = telemetry._instance_telemetry_dir() / "setup-events.jsonl"
+        assert [json.loads(line)["n"] for line in path.read_text().splitlines()] == list(range(51))
+        assert threads and loop not in threads
+    ''', env=isolated_dirs(tmp_path))
+    assert result.returncode == 0, result.stderr[-3000:]

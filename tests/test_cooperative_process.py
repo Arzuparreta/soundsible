@@ -225,3 +225,155 @@ def test_slow_cover_extraction_does_not_stall_the_loop(tmp_path):
             assert handle.read() == b"cover"
     ''', env=isolated_dirs(tmp_path))
     assert result.returncode == 0, result.stderr[-3000:]
+
+
+def test_deferred_writes_keep_their_order_and_cost_the_loop_nothing():
+    result = run_python('''
+        import logging, time
+        from shared.cooperative import patch_process, write_behind, flush_writes
+        patch_process()
+        import gevent
+        from gevent import monkey
+        blocking_sleep = monkey.get_original("time", "sleep")
+        logging.basicConfig()
+        written = []
+        def write(value):
+            blocking_sleep(0.05)
+            written.append(value)
+        def broken():
+            raise OSError("disk full")
+        started = time.monotonic()
+        write_behind(broken)
+        for value in range(10):
+            assert write_behind(write, value)
+        assert time.monotonic() - started < 0.04, "the caller waited"
+        ticks = []
+        ticker = gevent.spawn(lambda: [ticks.append(gevent.sleep(0.01)) for _ in range(1000)])
+        assert flush_writes()
+        assert written == list(range(10)), written
+        assert len(ticks) > 20, len(ticks)
+        ticker.kill()
+    ''')
+    assert result.returncode == 0, result.stderr[-3000:]
+    assert "disk full" in result.stderr
+
+
+def test_a_disk_that_never_answers_costs_deferred_writes_not_the_engine():
+    result = run_python('''
+        from shared import cooperative
+        cooperative.patch_process()
+        import gevent
+        from gevent import monkey
+        blocking_sleep = monkey.get_original("time", "sleep")
+        cooperative._WRITE_BEHIND_MAX = 3
+        assert cooperative.write_behind(blocking_sleep, 1.0)
+        gevent.sleep(0.1)
+        assert [cooperative.write_behind(int) for _ in range(5)] == [True, True, True, False, False]
+        assert cooperative.flush_writes(0.1) is False
+        assert cooperative.flush_writes(5) is True
+    ''')
+    assert result.returncode == 0, result.stderr[-3000:]
+
+
+def test_the_loop_never_folds_a_databases_log(tmp_path):
+    """SQLite folds the write-ahead log inside whichever commit fills it, and
+    waits for the disk to do it. Under gevent that is a deferred write, and it
+    leaves the stamp the library caches compare alone."""
+    result = run_python(f'''
+        from shared.cooperative import patch_process, flush_writes
+        patch_process()
+        import threading
+        from shared import database
+        folded = []
+        fold = database._fold_log
+        def watched(path):
+            from gevent import monkey
+            folded.append(monkey.get_original("threading", "get_ident")() != loop)
+            fold(path)
+        from gevent import monkey
+        loop = monkey.get_original("threading", "get_ident")()
+        database._fold_log = watched
+        database._FOLD_LOG_AFTER = 20
+        db = database.SQLiteFile({str(tmp_path / "x.db")!r})
+        with db._get_connection() as conn:
+            assert conn.execute("PRAGMA wal_autocheckpoint").fetchone()[0] == 0
+            conn.execute("CREATE TABLE t (x)")
+        for _ in range(45):
+            with db._get_connection() as conn:
+                conn.execute("INSERT INTO t VALUES (randomblob(2000))")
+        with db._get_connection() as conn:
+            before = conn.execute("PRAGMA data_version").fetchone()[0]
+        assert flush_writes()
+        assert folded == [True, True], folded
+        with db._get_connection() as conn:
+            assert conn.execute("PRAGMA data_version").fetchone()[0] == before
+    ''', env=isolated_dirs(tmp_path))
+    assert result.returncode == 0, result.stderr[-3000:]
+
+
+def test_a_sleeping_disk_does_not_stop_the_loop_while_a_file_is_sent(tmp_path):
+    song = tmp_path / "song.flac"
+    song.write_bytes(os.urandom(700_000))
+    result = run_python(f'''
+        from shared.cooperative import patch_process
+        patch_process()
+        import gevent
+        from gevent import monkey
+        from flask import Flask, request, send_file
+        from werkzeug.wsgi import FileWrapper
+        from shared import file_serving
+        blocking_sleep = monkey.get_original("time", "sleep")
+        class Slow:
+            def __init__(self, file): self.file = file
+            def __getattr__(self, name): return getattr(self.file, name)
+            def read(self, size):
+                blocking_sleep(0.2)
+                return self.file.read(size)
+        app = Flask(__name__)
+        app.before_request(lambda: file_serving.use_for(request.environ))
+        @app.route("/song")
+        def song():
+            response = send_file({str(song)!r}, conditional=True)
+            wrapper = response.response
+            while not isinstance(wrapper, FileWrapper):
+                wrapper = wrapper.iterable
+            wrapper.file = Slow(wrapper.file)
+            return response
+        expected = open({str(song)!r}, "rb").read()
+        file_serving.prime({str(song)!r})
+        file_serving.prime("/no/such/file")
+        ticks = []
+        ticker = gevent.spawn(lambda: [ticks.append(gevent.sleep(0.02)) for _ in range(1000)])
+        client = app.test_client()
+        assert client.get("/song").data == expected
+        assert len(ticks) > 20, len(ticks)
+        part = client.get("/song", headers={{"Range": "bytes=300000-300099"}})
+        assert part.status_code == 206 and part.data == expected[300000:300100]
+        ticker.kill()
+    ''')
+    assert result.returncode == 0, result.stderr[-3000:]
+
+
+def test_native_work_that_goes_off_the_loop_again_stays_on_its_thread():
+    result = run_python('''
+        from shared.cooperative import patch_process, off_loop, on_loop, write_behind, flush_writes
+
+        patch_process()
+        from gevent import monkey
+
+        here = monkey.get_original("_thread", "get_ident")
+        loop = here()
+
+        def outer():
+            return on_loop(), here(), off_loop(here)
+
+        assert on_loop()
+        away, thread, nested = off_loop(outer)
+        assert (away, thread != loop, nested == thread) == (False, True, True)
+        seen = []
+        write_behind(lambda: seen.append((on_loop(), here() != loop, off_loop(here) == here())))
+        assert flush_writes()
+        assert seen == [(False, True, True)]
+        assert on_loop(), "the loop keeps its own answer"
+    ''')
+    assert result.returncode == 0, result.stderr[-3000:]

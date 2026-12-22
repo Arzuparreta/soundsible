@@ -20,7 +20,7 @@ from flask_cors import CORS
 logger = logging.getLogger(__name__)
 API_STARTED_AT = time.time()
 
-from shared import request_scope
+from shared import file_serving, request_scope
 from shared.constants import STATION_PORT, DEFAULT_OUTPUT_DIR_FALLBACK
 from shared.app_config import set_output_dir as set_app_output_dir
 from shared.runtime import (
@@ -245,6 +245,7 @@ def _bind_request_user():
         scope_tokens = []
         g._soundsible_scope_tokens = scope_tokens
     scope_tokens.append(request_scope.begin())
+    file_serving.use_for(request.environ)
 
     user_tokens = getattr(g, "_soundsible_user_tokens", None)
     if user_tokens is None:
@@ -878,6 +879,13 @@ def health_check():
     except Exception:
         logger.debug("Health: failed to count accounts", exc_info=True)
 
+    try:
+        from shared.downloader.youtube import streams
+
+        payload["youtube"] = streams.stats()
+    except Exception:
+        logger.debug("Health: failed to collect stream resolver stats", exc_info=True)
+
     payload.update(
         {
             "ffmpeg": ffmpeg,
@@ -989,6 +997,10 @@ def stop_api() -> None:
         orchestrator.shutdown(wait=False)
     except Exception:
         logger.exception("API: Error stopping orchestrator")
+
+    # Last: the steps above may still have had something to write down.
+    from shared.cooperative import flush_writes
+    flush_writes()
 
 
 def _stop_wsgi_from_signal(_signum: int, _frame: object) -> None:
