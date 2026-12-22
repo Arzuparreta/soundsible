@@ -11,9 +11,9 @@ Then ask both the same things, taking turns, so the network and the disk treat
 them alike:
 
     python scripts/benchmark_station.py measure --engine old=5191:/slow/disk/old --engine new=5192:/slow/disk/new \\
-        previews VIDEO_ID...      # ids neither has played: a cold start each
+        previews -- VIDEO_ID...   # ids neither has played: a cold start each
     ... search "words" "more words"
-    ... covers VIDEO_ID...
+    ... covers -- VIDEO_ID...
 
 `serve` also samples the loop from a native thread and writes every pause above
 50 ms to `stalls.jsonl`, with what the engine was doing; `measure` sums them up.
@@ -127,14 +127,17 @@ def measure(args) -> int:
 
     def in_turn(path_for, first: int = 1):
         firsts, wholes = {name: [] for name in engines}, {name: [] for name in engines}
-        for index, value in enumerate(args.values):
-            for name in sorted(engines, reverse=bool(index % 2)):
-                status, reached, whole = _get(engines[name][0], path_for(value), first)
-                if status not in (200, 206):
-                    print(f"{name}: {status} for {value}")
-                    continue
-                firsts[name].append(reached)
-                wholes[name].append(whole)
+        try:
+            for index, value in enumerate(args.values):
+                for name in sorted(engines, reverse=bool(index % 2)):
+                    status, reached, whole = _get(engines[name][0], path_for(value), first)
+                    if status not in (200, 206):
+                        print(f"{name}: {status} for {value}", flush=True)
+                        continue
+                    firsts[name].append(reached)
+                    wholes[name].append(whole)
+        except KeyboardInterrupt:
+            print("interrupted; what was measured until then:")
         return firsts, wholes
 
     if args.what == "previews":

@@ -8,12 +8,29 @@ known. To repeat the measurements use
 ## What a listener waits for now
 
 One engine of each version, started side by side on the same machine, with their
-state on the same busy hard drive, asked in turn for the same things from the
-real YouTube and Deezer. Milliseconds.
+state on the same hard drive, asked in turn for the same things from the real
+YouTube and Deezer. Milliseconds. "Busy" means that other programs kept the disk
+waiting about 65 % of the time (`/proc/pressure/io`).
 
 | Wait | Before, median | Before, worst | After, median | After, worst |
 | --- | ---: | ---: | ---: | ---: |
-@@TABLE@@
+| New song, first 64 KiB; busy disk | 2,263 | 6,196 | 232 | 522 |
+| New song, complete; busy disk | 2,265 | 6,198 | 459 | 825 |
+| New song, first 64 KiB; disk in normal use | 2,810 | 5,468 | 170 | 206 |
+| New search | 1,089 | 1,287 | 433 | 607 |
+| The same search again | 5 | 6 | 7 | 8 |
+| Preview covers, six at once | 91 | 138 | 68 | 95 |
+
+- Each row is 12 songs, 8 searches or 15 covers per engine. On the busy disk the
+  old engine played only 3 of its 12 songs. YouTube refused one, and it answered
+  503 to the other nine while it paused.
+- While these ran on the busy disk, the old loop stopped 11 times for 6.6 s in
+  all, 1.6 s at worst. The new one did not stop for more than 50 ms.
+- A mix of one hour (58 MB) starts in 182 ms and is complete in 7.6 s. It used to
+  arrive at 33 KB/s, half an hour in all.
+- Covers drawn from originals on the disk gain more. The artwork change was
+  measured on its own: 6 new sizes 4,742 to 44 ms, 9 remote images 13,089 to
+  229 ms.
 
 In a real browser, from `play()` to the `playing` event on a song the engine had
 never seen: Chromium 2,961 before, 270 and 316 after; Firefox 351 after. Seeking
@@ -22,7 +39,7 @@ the exact duration and fired `ended` at it.
 
 ## Why it was slow
 
-Five causes, in the order they cost.
+Six causes, in the order they cost.
 
 1. **The disk was in the path of every request.** The engine is one gevent loop.
    A SQLite commit or an `fsync` does not yield, so each one stopped the station
@@ -48,6 +65,9 @@ Five causes, in the order they cost.
    the others already found, and took 7 s at the median when it answered. Every
    answer waited 2.5 s for it. Results were kept for three minutes, per account,
    in memory. In the app each letter emptied the screen.
+6. **Long songs were asked for in one piece.** googlevideo sends a request for up
+   to 10 MiB at 13 MB/s and more, and anything larger, an open range included,
+   at 33 KB/s. That is every song of more than about eleven minutes.
 
 Covers had the first cause at its worst: 16 new ones took 17.9 s on the hard
 drive and 59 ms in memory.
@@ -71,6 +91,10 @@ drive and 59 ms in memory.
 
 - A song is received in memory and served from the first complete fragment. It is
   written to disk once, whole, off the loop.
+- It is asked for in parts of 10 MiB, one after the other on one connection. An
+  ordinary song is one part.
+- A song that cannot be finished ends the player's connection. It used to leave
+  it open, short of the length it had promised, and the player waited for good.
 - Pausing after refusals is per song (10 s). The whole station pauses only after
   three different songs were refused within a minute.
 - `fragmented_mp4.py` does in 1–6 ms what the two ffmpeg runs did, for the one
@@ -86,16 +110,20 @@ drive and 59 ms in memory.
 - `write_behind` hands a write nobody waits for to one native thread, in order.
   `off_loop` runs one the caller must see finish on a native thread, and waits.
 - Artwork references, artwork files, playback traces, telemetry, cache
-  bookkeeping, and the folding of SQLite's logs now use one of the two. Files are
-  read off the loop as well (`shared/file_serving.py`).
+  bookkeeping, the kept stream URLs, the download pump's polling and the folding
+  of SQLite's logs now use one of the two. Files are read off the loop as well
+  (`shared/file_serving.py`).
+- One commit in some hundreds still waits for the disk on the loop: the first one
+  after a log has been folded syncs the new log's header.
 
 **Search** (`shared/main/catalog/provider_rows.py`, `ui_web/src/main/routes/SearchScreen.ts`)
 
 - What each provider said is kept once for every account, survives a restart, and
   is shown at once while it is refreshed. Rules and lifetimes are in
   [provider pipelines](../discovery/PROVIDER_PIPELINES.md#provider-rows-of-universal-search).
-- `stage=quick` answers with the library and kept rows without the network. The
-  app shows it first, keeps on screen every earlier result that still matches,
+- `stage=quick` answers with the library and kept rows, and asks no provider for
+  anything: it is sent for nearly every letter, and a request for each would
+  exhaust Deezer's quota before a title is typed. The app shows it first, keeps on screen every earlier result that still matches,
   and replaces rows in place when the complete answer arrives.
 - MusicBrainz gets 0.25 s after the others and is left alone after three failures.
 
@@ -105,8 +133,7 @@ drive and 59 ms in memory.
 ## Decisions
 
 - **No second process.** The study proposed a separate process for media. With
-  the disk off the loop the engine did not pause once in the measured run of 12
-  cold songs, so a second process would add deployment and failure modes to fix
+  the disk off the loop the engine did not pause once in the measured runs, so a second process would add deployment and failure modes to fix
   something that no longer happens. Reconsider it if `stalls.jsonl` shows pauses
   that are CPU work.
 - **No canary that polls YouTube.** A home station should not contact YouTube
@@ -123,9 +150,15 @@ drive and 59 ms in memory.
 
 For a station with its state on a hard drive, at the 95th percentile:
 
-| What | Target | Measured |
+| What | Target | Measured, busy disk |
 | --- | ---: | ---: |
-@@SLO@@
+| From tap to the bytes a player starts on | 800 ms | 339 ms |
+| First result of a search: library and kept rows, after the last letter | 100 ms | 89 ms (80 of them waiting for another letter) |
+| Complete new search, after the last letter | 1,000 ms | 957 ms (350 of them waiting for another letter) |
+| Longest pause of the loop | 50 ms | none above it |
+
+The samples are small, so read the measured column as "about this", not as a
+guarantee. `scripts/benchmark_station.py` repeats it.
 
 ## Not known
 

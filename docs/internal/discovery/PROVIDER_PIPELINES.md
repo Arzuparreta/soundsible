@@ -53,7 +53,12 @@ ownership badges are worked out for each request.
 Rows past *fresh* are served at once while one background request replaces
 them. An empty or failed refresh keeps the old rows. A Deezer album answer whose
 listening evidence could not be read is stored as already stale, because that
-evidence can decide the top result.
+evidence can decide the top result. It is asked for again after five seconds at
+the earliest.
+
+Only the complete answer asks providers. `stage=quick` reads what is kept: a
+client sends it for nearly every letter, and Deezer allows about 50 requests in
+five seconds.
 
 Requests belong to nobody: they run without an account or a cancellable work
 owner, everyone who asks meanwhile joins them, and one that outlives the answer

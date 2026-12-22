@@ -231,9 +231,9 @@ An account without a canonical marker is migrated once using the previous manife
 - `stage=quick`, here and on `GET /api/v1/pages/search`, answers without waiting
   for the network: the library and the provider rows already kept, ranked and
   sectioned by the same code, with every missing provider in `partial_failures`
-  (`partial` on the page). It starts the missing requests, and the complete
-  search a client sends at the same moment joins them. Any other `stage` is the
-  complete answer.
+  (`partial` on the page). It asks no provider for anything, because clients send
+  it while somebody types. The complete search they send once the typing pauses
+  does. Any other `stage` is the complete answer.
 - Ranking is query-only. It never reads recommendation signals, favourites, or
   account preferences, including for tie-breaking. Ownership is an action-state
   badge, not a rank boost.
