@@ -1,9 +1,9 @@
 """Resolving a YouTube video id to its signed audio-stream URL, once.
 
-Resolution is a multi-second yt-dlp extraction. Playback, catalog resolution
-and the DJ's prefetch all ask for it, so the single-flight memo and the
-durable cache live here rather than in one of their route modules. The caller
-passes its `get_downloader`, which is how the routes' test doubles reach it.
+Playback, catalog resolution and the DJ's prefetch all ask for it, and an answer
+that needs yt-dlp takes seconds, so the single-flight memo and the durable cache
+live here rather than in one of their route modules. The caller passes its
+`get_downloader`, which is how the routes' test doubles reach it.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from shared.media.stream_resolution import ResolvedStream
 
 logger = logging.getLogger(__name__)
 
-# Preview stream URLs, single-flighted: resolution is a multi-second yt-dlp
+# Preview stream URLs, single-flighted: resolution can be a multi-second yt-dlp
 # extraction, and repeated taps on the same row (or a prefetch racing the click
 # it was meant to make instant) all collapse onto one call. Unresolvable ids
 # get a short negative TTL so a dead video is not re-extracted on every retry
@@ -45,9 +45,7 @@ def _durable_stream_cache_get(video_id: str) -> ResolvedStream | None:
     """A stream URL this station already resolved, still inside its own expiry.
 
     The signed URL lives about six hours; the in-process memo lives five minutes
-    and dies with the process. Without this step a station pays the extraction
-    again after every restart, and on a relayed station that extraction is the
-    most expensive thing it does.
+    and dies with the process.
     """
     try:
         from shared.database import instance_db
@@ -111,10 +109,8 @@ def resolve(
     resolving, a prefetch racing a click — share one extraction rather than each
     paying for their own.
 
-    `skip_fast_path` is for a retry right after the CDN rejected a URL the
-    fast path just produced — see `Downloader.get_resolved_stream`. The caller is
-    expected to have already invalidated the rejected URL from both cache
-    layers, so `durable` below will not just hand the same dead URL back.
+    `skip_fast_path` goes straight to yt-dlp — see `streams.get_resolved_stream`.
+    A caller whose URL was refused uses `refresher` instead of either.
     """
 
     def resolve() -> ResolvedStream | str:
@@ -133,6 +129,24 @@ def resolve(
     except TimeoutError:
         logger.warning("API: [Preview] Timed out waiting on in-flight resolution for %s", video_id)
         return None
+
+
+def refresher(get_downloader: Callable[..., Any]) -> Callable[[str], ResolvedStream | None]:
+    """What a caller asks when the CDN refuses the URL it was given.
+
+    The usual reason is the visitor the URL was signed for, and the station has
+    another one ready: that answer takes a tenth of a second. A second refusal
+    means the direct path is what is being refused, so then yt-dlp decides.
+    """
+    refused: set[str] = set()
+
+    def refresh(video_id: str) -> ResolvedStream | None:
+        invalidate(video_id)
+        again = video_id in refused
+        refused.add(video_id)
+        return resolve(get_downloader, video_id, skip_fast_path=again)
+
+    return refresh
 
 
 def resolved_url(get_downloader: Callable[..., Any], video_id: str) -> str:

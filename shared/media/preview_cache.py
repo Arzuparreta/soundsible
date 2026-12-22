@@ -5,15 +5,16 @@ Previews (tracks played before they are downloaded into the library) are
 acquired from the YouTube CDN by `/api/preview/stream/<video_id>`. Two pieces
 live here to make that path fast and deterministic:
 
-- Single-flight acquisition: every caller for one video id joins one open-ended
-  upstream download. Ordinary songs start from the committed local file. A
-  longer transfer may start from the same growing local spool only after its
-  prefix, buffer and transfer rate are proven viable; browser ranges never
-  become additional CDN requests.
+- Single-flight acquisition: every caller for one video id joins one upstream
+  transfer. It is held in memory while it arrives, so nothing between the click
+  and the sound waits for a disk. A player that reads fragmented MP4 starts on
+  the first fragment; the others get the whole file, rewritten flat. A transfer
+  that is cut off or refused halfway continues where it stopped, on a new
+  connection or a newly resolved URL. Browser ranges never reach the CDN.
 - Prefetch worker: a single background thread that resolves stream URLs
   (and optionally downloads the whole file into the cache) for tracks the
   user is *about* to play — next in queue, top search results — so a click
-  never pays the yt-dlp resolution latency.
+  finds the song already on disk.
 
 The cache is size-capped LRU by mtime (committed files are touched on read).
 ``SOUNDSIBLE_PREVIEW_CACHE_MB`` overrides the cap; ``0`` disables disk
@@ -25,6 +26,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import mmap
 import os
 import queue
 import re
@@ -40,7 +42,9 @@ from urllib.parse import parse_qs, urlparse
 
 import requests
 
+from shared.cooperative import off_loop, write_behind
 from shared.runtime import get_cache_dir
+from shared.media.fragmented_mp4 import UnexpectedLayout, flatten, playable_prefix
 from shared.media.stream_resolution import ResolvedStream, resolved_stream
 from shared.identity.user_context import current_user_id, user_context
 
@@ -50,10 +54,16 @@ DEFAULT_CACHE_LIMIT_MB = 2048
 AUDIO_SUFFIX = ".audio"
 META_SUFFIX = ".meta.json"
 PART_SUFFIX = ".part"
+#: The flat copy of a file whose own layout a listener is still reading.
+FLAT_SUFFIX = ".flat"
+TEMPORARY_SUFFIX = ".tmp"
 FLAT_MP4_LAYOUT = "flat_mp4_v1"
 SOURCE_LAYOUT = "source_v1"
-# Abandoned .part files (crash, dropped client) older than this are swept.
+# Abandoned .part and .tmp files (a crash) older than this are swept.
 STALE_PART_SEC = 3600
+#: A transfer up to this size stays in memory until it is complete: a quarter of
+#: an hour of the usual 128 kbps. Longer ones spool to disk.
+_MEMORY_SPOOL_BYTES = 16 * 1024 * 1024
 
 _writers_lock = threading.Lock()
 _active_writers: set[str] = set()
@@ -67,6 +77,10 @@ class PreviewUpstreamRejected(Exception):
     def __init__(self, status_code: int):
         super().__init__(f"preview upstream returned HTTP {status_code}")
         self.status_code = status_code
+
+
+class PreviewTransferBroken(Exception):
+    """The CDN keeps answering with something that is not the rest of the song."""
 
 
 class PreviewFillCancelled(Exception):
@@ -83,6 +97,16 @@ _SOURCE_FLATTEN_IDLE_SEC = 15 * 60
 _COMMIT_WAIT_SEC = 60.0
 _PROGRESSIVE_MIN_BUFFER_SEC = 6.0
 _PROGRESSIVE_RATE_MARGIN = 1.25
+#: A listener who left a transfer this close to its end lets it finish: skipping
+#: back is common, and what is left costs less than starting again.
+_FINISH_ABANDONED_SEC = 2.0
+#: Tries in a row that may bring no new bytes before the transfer is given up.
+_TRANSFER_RETRIES = 3
+#: URLs asked for after the first is refused: one resolved as another visitor,
+#: then one from yt-dlp (`preview_streams.refresher`).
+_URL_REFRESHES = 2
+#: A visitor YouTube limits is served the first MiB of a song and no more.
+_PROVES_VISITOR_BYTES = 1280 * 1024
 
 
 class _FillState:
@@ -101,8 +125,8 @@ class _FillState:
         self.duration_seconds: float | None = None
         self.content_type = "audio/mpeg"
         self.stream: ResolvedStream | None = None
+        self.spool: CacheWriter | None = None
         self.streamable = False
-        self.prefix_checked = False
         self.next_prefix_check_at = 0.0
         self.progressive_requested = False
         self.readers = 0
@@ -154,11 +178,27 @@ class _FillState:
             self.source_layout_pinned = True
             return True
 
+    def begin_again(self) -> bool:
+        """Drop what arrived, unless somebody has already been given part of it."""
+        with self.condition:
+            if self.source_layout_pinned:
+                return False
+            if self.spool is not None:
+                self.spool.restart()
+            self.streamable = False
+            self.downloaded_bytes, self.total_bytes = 0, None
+            return True
+
     def begin_commit(self) -> bool:
         """Close progressive admission; True when the file may be flattened."""
         with self.condition:
             self.committing = True
             return not self.source_layout_pinned
+
+    def seconds_left(self) -> float | None:
+        """How long the rest should take at the current rate, if that is known."""
+        rate, total = self.sustained_rate(), self.total_bytes
+        return max(0.0, (total - self.downloaded_bytes) / rate) if total and rate > 0 else None
 
     def finish(self, error: BaseException | None = None) -> None:
         with self.condition:
@@ -167,16 +207,13 @@ class _FillState:
             self.condition.notify_all()
 
     def facts(self) -> dict[str, object]:
-        rate = self.sustained_rate()
         total = self.total_bytes
         duration = self.duration_seconds
         progress = min(1.0, self.downloaded_bytes / total) if total else None
         buffered = None
         if total and duration and duration > 0:
             buffered = min(duration, self.downloaded_bytes * duration / total)
-        eta = None
-        if total and rate > 0:
-            eta = max(0.0, (total - self.downloaded_bytes) / rate)
+        eta = self.seconds_left()
         result: dict[str, object] = {"downloaded_bytes": self.downloaded_bytes}
         if total is not None:
             result["total_bytes"] = total
@@ -191,17 +228,14 @@ class _FillState:
 
 _fills_lock = threading.Lock()
 _fills: dict[str, _FillState] = {}
-# The CDN sees one whole-file transfer from this station at a time. Per-id
-# single-flight prevents duplicates of the same song; this lock also prevents
-# an active deck from overlapping a speculative fill for a different song.
-# A priority gate, not parallel chunks: priority 0 is listener playback,
-# priority 1 is speculative prefetch. Exactly one owner may touch upstream.
+# Who may touch the CDN. Songs somebody is waiting to hear go first and may
+# overlap, so two people in one house do not queue behind each other. Everything
+# speculative runs alone, one file at a time, and only while nobody waits.
+_PLAYBACK_LANES = 3
 _upstream_gate = threading.Condition()
-_upstream_waiters: list[tuple[int, int, _FillState]] = []
+_upstream_waiters: list[tuple[int, _FillState]] = []
 _upstream_ticket = 0
-_upstream_owned = False
-_active_upstream_lock = threading.Lock()
-_active_upstream_fill: _FillState | None = None
+_upstream_active: list[_FillState] = []
 
 
 def _queue_for_upstream(state: _FillState) -> None:
@@ -215,41 +249,50 @@ def _queue_for_upstream(state: _FillState) -> None:
     """
     global _upstream_ticket
     with _upstream_gate:
-        if any(item[2] is state for item in _upstream_waiters):
-            return
-        _upstream_ticket += 1
-        priority = 0 if state.progressive_requested else 1
-        _upstream_waiters.append((priority, _upstream_ticket, state))
+        if not any(waiting is state for _, waiting in _upstream_waiters):
+            _upstream_ticket += 1
+            _upstream_waiters.append((_upstream_ticket, state))
 
 
 def _leave_upstream_queue(state: _FillState) -> None:
     """Give up a place that was never used, so it cannot block the lane."""
     with _upstream_gate:
-        remaining = [item for item in _upstream_waiters if item[2] is not state]
+        remaining = [item for item in _upstream_waiters if item[1] is not state]
         if len(remaining) != len(_upstream_waiters):
             _upstream_waiters[:] = remaining
             _upstream_gate.notify_all()
 
 
+def _may_go_upstream(state: _FillState) -> bool:
+    """Whether it is this fill's turn: listeners first, then arrival order."""
+    first = min(_upstream_waiters, key=lambda item: (not item[1].progressive_requested, item[0]))[1]
+    if first is not state:
+        return False
+    if not state.progressive_requested:
+        return not _upstream_active
+    return (len(_upstream_active) < _PLAYBACK_LANES
+            and all(active.progressive_requested for active in _upstream_active))
+
+
 @contextmanager
 def _upstream_slot(state: _FillState):
-    """Acquire the station's sole upstream lane by priority, then FIFO."""
-    global _upstream_owned
+    """Hold a place on the way to the CDN."""
     _queue_for_upstream(state)
     with _upstream_gate:
         try:
-            while _upstream_owned or min(_upstream_waiters, key=lambda item: item[:2])[2] is not state:
+            while not _may_go_upstream(state):
                 _upstream_gate.wait()
-            _upstream_owned = True
+            _upstream_active.append(state)
         finally:
-            _upstream_waiters[:] = [item for item in _upstream_waiters if item[2] is not state]
+            _upstream_waiters[:] = [item for item in _upstream_waiters if item[1] is not state]
             _upstream_gate.notify_all()
     try:
         yield
     finally:
         with _upstream_gate:
-            _upstream_owned = False
+            _upstream_active[:] = [active for active in _upstream_active if active is not state]
             _upstream_gate.notify_all()
+
 
 # ── Upstream connection reuse ────────────────────────────────────────────────
 # A browser plays audio by asking for ranges, not by asking for the file: one
@@ -266,74 +309,59 @@ _session: Optional[requests.Session] = None
 #: Enough for several listeners plus prefetch without evicting live playback.
 _POOL_MAXSIZE = 32
 
-# A rejection of a freshly resolved URL is not a stale-signature problem.  It
-# is a station-wide upstream refusal, and immediately asking for the same bytes
-# through every queued preview only turns one outage into a request storm.
+# A song refused under every URL it could be given rests briefly, and the others
+# carry on: the usual cause, a visitor YouTube limits, is replaced long before
+# that point. Several different songs refused in a row is the station being
+# refused, and asking on behalf of every queued preview would only turn one
+# outage into a request storm.
+_SONG_BACKOFF_SEC = 10
 _UPSTREAM_BACKOFF_SEC = 30
+_STATION_REFUSED_SONGS = 3
+_STATION_REFUSED_WINDOW_SEC = 60
 _upstream_backoff_lock = threading.Lock()
 _upstream_blocked_until = 0.0
+_upstream_refusals: dict[str, float] = {}
 
 
 def upstream_session() -> requests.Session:
     """The shared session every preview fetch goes through."""
     global _session
-    if _session is not None:
-        return _session
-    with _session_lock:
-        if _session is None:
-            session = requests.Session()
-            adapter = requests.adapters.HTTPAdapter(
-                pool_connections=8,
-                pool_maxsize=_POOL_MAXSIZE,
-                # Retries are decided by the caller: a 403 here means the signed
-                # URL died and needs re-resolving, not another attempt.
-                max_retries=0,
-            )
-            session.mount("https://", adapter)
-            session.mount("http://", adapter)
-            _session = session
+    if _session is None:
+        from shared.downloader.youtube.innertube import new_session
+
+        with _session_lock:
+            if _session is None:
+                _session = new_session(_POOL_MAXSIZE)
     return _session
 
 
-def retire_upstream_session() -> None:
-    """Drop pooled connection and cookie state before the independent retry.
-
-    This is isolation, not a diagnosis: a 403/410 does not by itself prove bot
-    detection, a poisoned cookie, or any other external cause.
-    """
-    global _session
-    with _session_lock:
-        stale = _session
-        _session = None
-    if stale is not None:
-        cookie_names = sorted(stale.cookies.keys())
-        stale.close()
-        logger.warning(
-            "[PreviewCache] Retired upstream session after rejection (cookies: %s)",
-            ", ".join(cookie_names) or "none",
-        )
-
-
-def upstream_backoff_remaining(*, now: Optional[float] = None) -> int:
-    """Whole seconds before another googlevideo request is allowed."""
+def upstream_backoff_remaining(video_id: Optional[str] = None, *, now: Optional[float] = None) -> int:
+    """Whole seconds before googlevideo may be asked again, for one song or any."""
     current = time.monotonic() if now is None else now
     with _upstream_backoff_lock:
-        remaining = _upstream_blocked_until - current
-    return max(0, math.ceil(remaining))
+        until = _upstream_blocked_until
+        refused = _upstream_refusals.get(video_id) if video_id else None
+    if refused is not None:
+        until = max(until, refused + _SONG_BACKOFF_SEC)
+    return max(0, math.ceil(until - current))
 
 
 def open_upstream_backoff(video_id: str, status_code: int) -> int:
-    """Stop all preview lanes briefly after a freshly resolved URL is refused."""
+    """Rest a song that was refused under every URL; rest the station after a few."""
     global _upstream_blocked_until
     now = time.monotonic()
     with _upstream_backoff_lock:
-        _upstream_blocked_until = max(_upstream_blocked_until, now + _UPSTREAM_BACKOFF_SEC)
-    remaining = upstream_backoff_remaining(now=now)
+        _upstream_refusals[video_id] = now
+        for song, refused in list(_upstream_refusals.items()):
+            if now - refused > _STATION_REFUSED_WINDOW_SEC:
+                del _upstream_refusals[song]
+        station = len(_upstream_refusals) >= _STATION_REFUSED_SONGS
+        if station:
+            _upstream_blocked_until = max(_upstream_blocked_until, now + _UPSTREAM_BACKOFF_SEC)
+    remaining = upstream_backoff_remaining(video_id, now=now)
     logger.warning(
-        "[PreviewCache] Fresh upstream URL rejected for %s (HTTP %s); pausing preview fetches for %ss",
-        video_id,
-        status_code,
-        remaining,
+        "[PreviewCache] Every upstream URL for %s was refused (HTTP %s); pausing %s for %ss",
+        video_id, status_code, "all preview fetches" if station else "this song", remaining,
     )
     return remaining
 
@@ -343,6 +371,7 @@ def clear_upstream_backoff() -> None:
     global _upstream_blocked_until
     with _upstream_backoff_lock:
         _upstream_blocked_until = 0.0
+        _upstream_refusals.clear()
 
 
 def cache_limit_bytes() -> int:
@@ -370,6 +399,14 @@ def _part_path(video_id: str) -> Path:
     return preview_cache_dir() / f"{video_id}{PART_SUFFIX}"
 
 
+def _flat_path(video_id: str) -> Path:
+    return preview_cache_dir() / f"{video_id}{FLAT_SUFFIX}"
+
+
+def _temporary_path(video_id: str) -> Path:
+    return preview_cache_dir() / f".{video_id}.{uuid.uuid4().hex}{TEMPORARY_SUFFIX}"
+
+
 def _read_meta(video_id: str) -> dict:
     try:
         value = json.loads(_meta_path(video_id).read_text())
@@ -380,10 +417,7 @@ def _read_meta(video_id: str) -> dict:
 
 def _write_meta(video_id: str, value: dict) -> None:
     """Publish cache metadata atomically beside the already-atomic audio file."""
-    path = _meta_path(video_id)
-    temporary = path.with_name(
-        f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
-    )
+    path, temporary = _meta_path(video_id), _temporary_path(video_id)
     try:
         temporary.write_text(json.dumps(value, sort_keys=True))
         os.replace(temporary, path)
@@ -407,12 +441,39 @@ def _normalizer_for(video_id: str) -> threading.Lock:
 
 def _remux_flat_mp4(source: Path, video_id: str) -> Optional[Path]:
     """Copy MP4 packets into one fast-start file without re-encoding audio."""
+    try:
+        return off_loop(_flatten_file, source, _temporary_path(video_id))
+    except UnexpectedLayout as exc:
+        logger.debug("[PreviewCache] %s needs ffmpeg to be flattened: %s", video_id, exc)
+    except OSError as exc:
+        logger.warning("[PreviewCache] Could not normalize %s: %s", video_id, exc)
+        return None
+    return _ffmpeg_flat_mp4(source, video_id)
+
+
+def _flatten_file(source: Path, output: Path) -> Path:
+    with open(source, "rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as mapped:
+        with memoryview(mapped) as data:
+            return _write_flat(data, output)
+
+
+def _write_flat(data: memoryview, output: Path) -> Path:
+    start, spans = flatten(data)
+    try:
+        with open(output, "wb") as stream:
+            stream.write(start)
+            for begin, end in spans:
+                stream.write(data[begin:end])
+        return output
+    except BaseException:
+        output.unlink(missing_ok=True)
+        raise
+
+
+def _ffmpeg_flat_mp4(source: Path, video_id: str) -> Optional[Path]:
     from shared.media.ffmpeg_runtime import ffmpeg_executable
 
-    output = source.with_name(
-        f".{video_id}.{os.getpid()}.{threading.get_ident()}.flat-mp4.tmp"
-    )
-    output.unlink(missing_ok=True)
+    output = _temporary_path(video_id)
     try:
         result = subprocess.run(
             [
@@ -468,12 +529,16 @@ def _flatten_cached_mp4(
             return meta
         if not path.is_file():
             return meta
-        replacement = _remux_flat_mp4(path, video_id)
+        beside = _flat_path(video_id)
+        replacement = beside if beside.is_file() else _remux_flat_mp4(path, video_id)
         layout = SOURCE_LAYOUT
         if replacement is not None:
+            # The copy beside it may be somebody's current song: same bytes,
+            # same name for them.
+            kept = content_revision(video_id, beside) if replacement == beside else None
             os.replace(replacement, path)
             layout = FLAT_MP4_LAYOUT
-            meta["revision"] = uuid.uuid4().hex
+            meta["revision"] = kept or uuid.uuid4().hex
         meta.update({
             "content_type": content_type,
             "size": path.stat().st_size,
@@ -492,13 +557,19 @@ def _idle_for(path: Path, seconds: float) -> bool:
         return False
 
 
-def get_cached(video_id: str, *, from_start: bool = False) -> Optional[tuple[Path, str]]:
+def get_cached(
+    video_id: str, *, from_start: bool = False, flat: bool = False
+) -> Optional[tuple[Path, str]]:
     """Return (path, content_type) for a fully cached preview, or None.
 
     ``from_start`` says the caller is about to read the file from byte 0, as a
     new playback does. Only such a reader may be handed a file whose layout
     changed since it was last served: anyone mid-song holds offsets into the
     old one.
+
+    ``flat`` says the caller's player starts slowly on a fragmented file. When
+    somebody else is still reading that layout, this caller gets a flat copy
+    beside it, and keeps getting it for the rest of the song.
 
     Looking a file up is not using it, so this never touches it: prefetches,
     DJ analysis and status checks ask about a song all the time, and counting
@@ -513,28 +584,46 @@ def get_cached(video_id: str, *, from_start: bool = False) -> Optional[tuple[Pat
     meta = _read_meta(video_id)
     if isinstance(meta.get("content_type"), str):
         content_type = meta["content_type"]
+    if not _is_mp4(content_type):
+        return path, content_type
     eligible = None
-    if _is_mp4(content_type) and _is_legacy_layout(meta):
+    if _is_legacy_layout(meta):
         eligible = _is_legacy_layout
-    elif (
-        from_start
-        and _is_mp4(content_type)
-        and _is_unflattened_source(meta)
-        and _idle_for(path, _SOURCE_FLATTEN_IDLE_SEC)
-    ):
+    elif from_start and _is_unflattened_source(meta) and _idle_for(path, _SOURCE_FLATTEN_IDLE_SEC):
         # Kept in YouTube's fragmented layout because a listener was streaming
         # it while it downloaded. iOS reads such a file fragment by fragment
         # before it plays, so a new playback gets the flat file instead.
         eligible = _is_unflattened_source
-    if eligible is not None:
-        try:
+    try:
+        if eligible is not None:
             _flatten_cached_mp4(video_id, path, content_type, eligible)
-        except OSError as exc:
-            # Cache layout is an optimisation. Serving the already validated
-            # source file is safer than turning an atomic remux failure into an
-            # unavailable track.
-            logger.warning("[PreviewCache] MP4 normalization failed for %s: %s", video_id, exc)
+        elif flat and _is_unflattened_source(meta):
+            path = _flat_copy(video_id, path, build=from_start) or path
+    except OSError as exc:
+        # Cache layout is an optimisation. Serving the already validated
+        # source file is safer than turning an atomic remux failure into an
+        # unavailable track.
+        logger.warning("[PreviewCache] MP4 normalization failed for %s: %s", video_id, exc)
     return path, content_type
+
+
+def _flat_copy(video_id: str, source: Path, *, build: bool) -> Optional[Path]:
+    """The flat file beside a fragmented one, written if a playback starts."""
+    beside = _flat_path(video_id)
+    if beside.is_file():
+        return beside
+    if not build:
+        return None
+    with _normalizer_for(video_id):
+        if beside.is_file():
+            return beside
+        if not _is_unflattened_source(_read_meta(video_id)):
+            return None  # another request has just replaced the file itself
+        replacement = _remux_flat_mp4(source, video_id)
+        if replacement is None:
+            return None
+        os.replace(replacement, beside)
+        return beside
 
 
 def mark_served(video_id: str) -> None:
@@ -550,100 +639,186 @@ def mark_served(video_id: str) -> None:
         pass
 
 
+def content_revision(video_id: str, path: Path) -> Optional[str]:
+    """What names these exact bytes, for a validator; None for an old entry."""
+    revision = _read_meta(video_id).get("revision")
+    if not isinstance(revision, str) or not revision:
+        return None
+    return f"{revision}-flat" if path.name.endswith(FLAT_SUFFIX) else revision
+
+
 class CacheWriter:
     """Sink for one preview's bytes; commit only when the file is complete.
 
     Exactly one writer may exist per video_id (enforced by `open_writer`).
+
+    An ordinary song stays in memory until it is whole and is then written once,
+    in the layout it will be served in. Only a transfer too long for that spools
+    to disk. Readers follow it while it grows, through `read`, whichever it is.
     """
 
     def __init__(self, video_id: str, content_type: str, expected_size: Optional[int]):
         self.video_id = video_id
         self.content_type = content_type
         self.expected_size = expected_size
+        self.size = 0
         self._part = _part_path(video_id)
-        self._fh = open(self._part, "wb")
-        self._bytes = 0
+        self._memory: Optional[bytearray] = bytearray()
+        self._fh = None
         self._done = False
+        if expected_size is not None and expected_size > _MEMORY_SPOOL_BYTES:
+            self.spill()
 
     def write(self, chunk: bytes) -> None:
         if self._done:
             return
-        self._fh.write(chunk)
-        # A progressive reader opens this same spool. Flush before publishing
-        # the byte count so a woken reader can observe every announced byte.
-        self._fh.flush()
-        self._bytes += len(chunk)
+        if self._memory is not None and len(self._memory) + len(chunk) > _MEMORY_SPOOL_BYTES:
+            self.spill()
+        if self._memory is not None:
+            self._memory += chunk
+        else:
+            off_loop(self._append, chunk)
+        self.size += len(chunk)
+
+    def spill(self) -> Path:
+        """Move what has arrived to disk, and what follows with it."""
+        if self._memory is not None:
+            # Unbuffered: every byte counted in `size` must be there for a
+            # reader, who has a descriptor of its own.
+            self._fh = off_loop(open, self._part, "w+b", buffering=0)
+            off_loop(self._append, self._memory)
+            self._memory = None
+        return self._part
+
+    def _append(self, data: Union[bytes, bytearray]) -> None:
+        with memoryview(data) as view:
+            written = 0
+            while written < len(view):
+                written += self._fh.write(view[written:])
+
+    def read(self, position: int, count: int) -> bytes:
+        """Bytes that have already arrived. Valid after the commit too, for a
+        reader who started before it: they are the ones it was promised."""
+        memory = self._memory
+        if memory is not None:
+            with memoryview(memory) as view:
+                return bytes(view[position:position + count])
+        return off_loop(os.pread, self._fh.fileno(), count, position)
+
+    def starts_playing(self) -> bool:
+        """Whether what has arrived is enough for a player to start on."""
+        if _is_mp4(self.content_type) and self._memory is not None:
+            try:
+                with memoryview(self._memory) as view:
+                    return playable_prefix(view)
+            except UnexpectedLayout:
+                pass
+        return bool(_preview_is_decodable(self.spill()))
+
+    def restart(self) -> None:
+        """Forget everything: the next URL is for a different encoding."""
+        self._discard()
+        self._memory, self._fh, self.size = bytearray(), None, 0
 
     def commit(
         self,
-        validator: Optional[Callable[[Path], bool]] = None,
+        validator: Optional[Callable[[Path], Optional[bool]]] = None,
         *,
         normalize: bool = True,
     ) -> bool:
         if self._done:
             return False
-        normalized_output: Optional[Path] = None
+        staged: Optional[Path] = None
         try:
-            self._fh.close()
-            if self.expected_size is not None and self._bytes != self.expected_size:
+            if self.size == 0 or self.expected_size not in (None, self.size):
                 logger.debug(
                     "[PreviewCache] %s incomplete (%d of %s bytes); discarding",
-                    self.video_id, self._bytes, self.expected_size,
+                    self.video_id, self.size, self.expected_size,
                 )
-                self._part.unlink(missing_ok=True)
+                self._discard()
                 return False
-            if self._bytes == 0:
-                self._part.unlink(missing_ok=True)
-                return False
-            if validator is not None and not validator(self._part):
+            staged, layout = self._stage(validator, normalize)
+            if staged is None:
                 logger.warning(
                     "[PreviewCache] %s is complete but not decodable; discarding",
                     self.video_id,
                 )
-                self._part.unlink(missing_ok=True)
+                self._discard()
                 return False
-            committed = self._part
-            layout = SOURCE_LAYOUT
-            if normalize and _is_mp4(self.content_type):
-                normalized = _remux_flat_mp4(self._part, self.video_id)
-                if normalized is not None:
-                    normalized_output = normalized
-                    committed = normalized
-                    layout = FLAT_MP4_LAYOUT
             target = _audio_path(self.video_id)
-            _write_meta(self.video_id, {
-                "content_type": self.content_type,
-                "size": committed.stat().st_size,
-                "layout": layout,
-                "revision": uuid.uuid4().hex,
-            })
-            os.replace(committed, target)
-            if committed != self._part:
-                self._part.unlink(missing_ok=True)
-            enforce_cache_limit()
-            # Every acquisition path (playback, web/native prefetch, DJ cohort)
-            # publishes analysis as soon as complete validated bytes exist.
-            from shared import product_hooks
-
-            product_hooks.preview_ready(self.video_id, target)
-            return True
+            off_loop(self._publish, staged, target, layout)
         except OSError as e:
             logger.warning("[PreviewCache] Commit failed for %s: %s", self.video_id, e)
-            self._part.unlink(missing_ok=True)
-            if normalized_output is not None:
-                normalized_output.unlink(missing_ok=True)
+            if staged is not None:
+                staged.unlink(missing_ok=True)
+            self._discard()
             return False
         finally:
             self._done = True
             _release_writer(self.video_id)
+        write_behind(enforce_cache_limit)
+        # Every acquisition path (playback, web/native prefetch, DJ cohort)
+        # publishes analysis as soon as complete validated bytes exist.
+        from shared import product_hooks
+
+        product_hooks.preview_ready(self.video_id, target)
+        return True
+
+    def _stage(
+        self, validator: Optional[Callable[[Path], Optional[bool]]], normalize: bool
+    ) -> tuple[Optional[Path], str]:
+        """The finished file under a temporary name, and its layout; or no file
+        when these bytes are not audio."""
+        mp4 = _is_mp4(self.content_type)
+        if mp4 and self._memory is not None:
+            try:
+                return off_loop(self._stage_mp4, normalize), FLAT_MP4_LAYOUT if normalize else SOURCE_LAYOUT
+            except UnexpectedLayout as exc:
+                logger.debug("[PreviewCache] %s needs ffmpeg: %s", self.video_id, exc)
+        part = self.spill()
+        # Only a decoder that says no counts. One that ran out of time, or is
+        # not installed, says nothing about a file whose every byte arrived.
+        if validator is not None and validator(part) is False:
+            return None, SOURCE_LAYOUT
+        if mp4 and normalize:
+            flat = _remux_flat_mp4(part, self.video_id)
+            if flat is not None:
+                return flat, FLAT_MP4_LAYOUT
+        return part, SOURCE_LAYOUT
+
+    def _stage_mp4(self, normalize: bool) -> Path:
+        """Prove the fragments complete and write them, flat unless a listener
+        is already reading them as they came."""
+        output = _temporary_path(self.video_id)
+        with memoryview(self._memory) as data:
+            if normalize:
+                return _write_flat(data, output)
+            flatten(data)
+            output.write_bytes(data)
+        return output
+
+    def _publish(self, staged: Path, target: Path, layout: str) -> None:
+        _write_meta(self.video_id, {
+            "content_type": self.content_type,
+            "size": staged.stat().st_size,
+            "layout": layout,
+            "revision": uuid.uuid4().hex,
+        })
+        _flat_path(self.video_id).unlink(missing_ok=True)
+        os.replace(staged, target)
+        if self._fh is not None and staged != self._part:
+            self._part.unlink(missing_ok=True)
+
+    def _discard(self) -> None:
+        if self._fh is not None:
+            self._part.unlink(missing_ok=True)
 
     def abandon(self) -> None:
         if self._done:
             return
         self._done = True
         try:
-            self._fh.close()
-            self._part.unlink(missing_ok=True)
+            self._discard()
         except OSError:
             pass
         finally:
@@ -682,44 +857,44 @@ def open_writer(video_id: str, content_type: str, expected_size: Optional[int]) 
 
 
 def enforce_cache_limit() -> None:
-    """Evict oldest committed files until the cache fits, sweep stale .part files."""
+    """Evict oldest committed files until the cache fits, sweep stale leftovers.
+
+    Runs on the deferred-write thread: it looks at every file in the folder.
+    """
     limit = cache_limit_bytes()
     root = preview_cache_dir()
-    if not root.is_dir():
-        return
     now = time.time()
-    entries: list[tuple[float, int, Path]] = []
+    entries: list[tuple[float, int, str]] = []
+    beside: dict[str, int] = {}
     total = 0
     try:
-        for path in root.iterdir():
-            if path.name.endswith(PART_SUFFIX):
+        with os.scandir(root) as listing:
+            for entry in listing:
                 try:
-                    st = path.stat()
+                    st = entry.stat()
                 except OSError:
                     continue
-                in_flight = False
-                with _writers_lock:
-                    in_flight = path.name[: -len(PART_SUFFIX)] in _active_writers
-                if not in_flight and now - st.st_mtime > STALE_PART_SEC:
-                    path.unlink(missing_ok=True)
-                continue
-            if not path.name.endswith(AUDIO_SUFFIX):
-                continue
-            try:
-                st = path.stat()
-            except OSError:
-                continue
-            entries.append((st.st_mtime, st.st_size, path))
-            total += st.st_size
+                name = entry.name
+                if name.endswith((PART_SUFFIX, TEMPORARY_SUFFIX)):
+                    # No lock: this is not the loop's thread, and one lookup in
+                    # a set is atomic.
+                    in_flight = name[: -len(PART_SUFFIX)] in _active_writers
+                    if not in_flight and now - st.st_mtime > STALE_PART_SEC:
+                        Path(entry.path).unlink(missing_ok=True)
+                elif name.endswith(FLAT_SUFFIX):
+                    beside[name[: -len(FLAT_SUFFIX)]] = st.st_size
+                    total += st.st_size
+                elif name.endswith(AUDIO_SUFFIX):
+                    entries.append((st.st_mtime, st.st_size, name[: -len(AUDIO_SUFFIX)]))
+                    total += st.st_size
     except OSError:
         return
     if total <= limit:
         return
-    for _, size, path in sorted(entries):
-        video_id = path.name[: -len(AUDIO_SUFFIX)]
-        path.unlink(missing_ok=True)
-        _meta_path(video_id).unlink(missing_ok=True)
-        total -= size
+    for _, size, video_id in sorted(entries):
+        for path in (_audio_path(video_id), _flat_path(video_id), _meta_path(video_id)):
+            path.unlink(missing_ok=True)
+        total -= size + beside.get(video_id, 0)
         logger.debug("[PreviewCache] Evicted %s (%d bytes)", video_id, size)
         if total <= limit:
             break
@@ -836,8 +1011,8 @@ def _coerce_resolution(value: ResolutionValue) -> Optional[ResolvedStream]:
     return None
 
 
-def _preview_is_decodable(path: Path) -> bool:
-    """Prove that a completed preview contains audio the bundled decoder reads."""
+def _preview_is_decodable(path: Path) -> Optional[bool]:
+    """Whether the bundled decoder reads audio here; None when it could not say."""
     from shared.media.ffmpeg_runtime import ffmpeg_executable
 
     try:
@@ -858,7 +1033,7 @@ def _preview_is_decodable(path: Path) -> bool:
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         logger.warning("[PreviewCache] Could not validate %s: %s", path.name, exc)
-        return False
+        return None
     return result.returncode == 0
 
 
@@ -892,27 +1067,23 @@ def _emit_fill_event(event: str, state: _FillState, **extra: object) -> None:
         logger.debug("[PreviewCache] Could not emit %s", event, exc_info=True)
 
 
-def _maybe_mark_streamable(state: _FillState, part: Path) -> None:
-    now = time.monotonic()
-    if state.streamable or state.prefix_checked or now < state.next_prefix_check_at:
-        return
-    elapsed = now - state.started_at
-    if elapsed < _PROGRESSIVE_FAST_COMPLETE_SEC:
+def _maybe_mark_streamable(state: _FillState, spool: CacheWriter) -> None:
+    """Let players start once what has arrived plays, and the rest will keep up."""
+    if state.streamable or time.monotonic() < state.next_prefix_check_at:
         return
     total = state.total_bytes
     duration = state.duration_seconds
     if not total or not duration or duration <= 0:
         return
     media_rate = total / duration
-    buffered = state.downloaded_bytes / media_rate
-    transfer_rate = state.sustained_rate()
-    if buffered < _PROGRESSIVE_MIN_BUFFER_SEC or transfer_rate < media_rate * _PROGRESSIVE_RATE_MARGIN:
+    if (state.downloaded_bytes / media_rate < _PROGRESSIVE_MIN_BUFFER_SEC
+            or state.sustained_rate() < media_rate * _PROGRESSIVE_RATE_MARGIN):
         return
-    state.prefix_checked = True
-    if not _preview_is_decodable(part):
-        logger.info("[PreviewCache] Prefix for %s is not yet decodable", state.video_id)
-        state.prefix_checked = False
-        state.next_prefix_check_at = time.monotonic() + 1.0
+    if not spool.starts_playing():
+        # Reading boxes costs nothing, so look again with the next chunk. Asking
+        # a decoder is a process of its own.
+        if not _is_mp4(spool.content_type):
+            state.next_prefix_check_at = time.monotonic() + 1.0
         return
     with state.condition:
         state.streamable = True
@@ -920,100 +1091,166 @@ def _maybe_mark_streamable(state: _FillState, part: Path) -> None:
     _emit_fill_event("preview_fill_streamable", state)
 
 
-def _download_once(
-    video_id: str,
-    stream: Union[ResolvedStream, str],
-    state: _FillState | None = None,
-) -> Optional[tuple[Path, str]]:
-    """Download one complete preview; the caller owns the per-id fill slot."""
-    global _active_upstream_fill
-    cached = get_cached(video_id)
-    if cached:
-        return cached
-    resolved = _coerce_resolution(stream)
-    if resolved is None:
-        return None
-    state = state or _FillState(video_id)
-    state.stream = resolved
-    url_size, url_duration, url_mime = _resolved_media_facts(resolved)
-    state.total_bytes = url_size
-    state.duration_seconds = url_duration
-    if url_mime:
-        state.content_type = url_mime
-    with _upstream_slot(state):
-        # A different fill may have completed while this one waited for the
-        # station-wide slot. Re-check both durable state and refusal state before
-        # touching the network.
-        cached = get_cached(video_id)
-        if cached:
-            return cached
-        if upstream_backoff_remaining():
-            return None
-        if state.cancel.is_set():
-            return None
-        with _active_upstream_lock:
-            _active_upstream_fill = state
-        state.start_transfer()
-        _emit_fill_event("preview_fill_started", state, egress=resolved.egress)
+_CONTENT_RANGE = re.compile(r"bytes\s+(\d+)-\d+/(\d+)")
+
+
+def _open_transfer(state: _FillState, response: requests.Response) -> Optional[CacheWriter]:
+    """The spool this response continues, or starts. None when the file may not
+    be cached or somebody else is writing it."""
+    spool = state.spool
+    offset = spool.size if spool else 0
+    match = _CONTENT_RANGE.fullmatch((response.headers.get("Content-Range") or "").strip())
+    if match:
+        start, total = int(match.group(1)), int(match.group(2))
+    else:
+        length = response.headers.get("Content-Length") or ""
+        start, total = 0, int(length) if length.isdigit() else None
+    if start != offset or (offset and total != spool.expected_size):
+        raise PreviewTransferBroken(f"asked for the file from byte {offset} and got byte {start} of {total}")
+    if offset:
+        return spool
+    state.content_type = response.headers.get("Content-Type") or "audio/mpeg"
+    state.total_bytes = total or state.total_bytes
+    if spool is not None:  # a first URL that gave nothing, or another encoding
+        spool.content_type, spool.expected_size = state.content_type, total
+        return spool
+    state.spool = open_writer(state.video_id, state.content_type, total)
+    return state.spool
+
+
+def _transfer(state: _FillState, stream: ResolvedStream) -> bool:
+    """Bring the rest of the file from one URL. False when there is nothing to
+    do because it cannot be cached or somebody else is caching it."""
+    from shared.downloader.youtube.visitors import pool
+
+    fruitless = 0
+    while True:
+        offset = state.spool.size if state.spool else 0
+        trouble: Optional[requests.RequestException] = None
         try:
             # googlevideo throttles DASH without Range to roughly realtime.
-            # This remains the transfer's sole upstream request.
             with upstream_session().get(
-                resolved.url,
+                stream.url,
                 stream=True,
-                timeout=(5, 90),
-                proxies=resolved.requests_proxies(),
-                headers={"Range": "bytes=0-"},
-            ) as resp:
-                if resp.status_code in (403, 410):
-                    retire_upstream_session()
-                    raise PreviewUpstreamRejected(resp.status_code)
-                resp.raise_for_status()
-                raw_len = resp.headers.get("Content-Length")
-                expected = int(raw_len) if raw_len and raw_len.isdigit() else None
-                # Content-Range is authoritative for an open-ended range.
-                content_range = resp.headers.get("Content-Range") or ""
-                match = re.fullmatch(r"bytes\s+0-\d+/(\d+)", content_range.strip())
-                if match:
-                    expected = int(match.group(1))
-                content_type = resp.headers.get("Content-Type") or "audio/mpeg"
-                state.total_bytes = expected or state.total_bytes
-                state.content_type = content_type
-                with state.condition:
-                    state.condition.notify_all()
-                writer = open_writer(video_id, content_type, expected)
-                if writer is None:
-                    return get_cached(video_id)
+                timeout=(5, 20),
+                proxies=stream.requests_proxies(),
+                headers={"Range": f"bytes={offset}-"},
+            ) as response:
+                if response.status_code in (403, 410):
+                    pool.reject(stream.visitor, limited=True)
+                    raise PreviewUpstreamRejected(response.status_code)
+                response.raise_for_status()
+                spool = _open_transfer(state, response)
+                if spool is None:
+                    return False
+                state.start_transfer()
+                for chunk in response.iter_content(chunk_size=65536):
+                    if state.cancel.is_set():
+                        raise PreviewFillCancelled()
+                    if not chunk:
+                        continue
+                    before = spool.size - offset
+                    spool.write(chunk)
+                    if before < _PROVES_VISITOR_BYTES <= spool.size - offset:
+                        pool.confirm(stream.visitor)
+                    state.update(spool.size)
+                    if state.progressive_requested:
+                        _maybe_mark_streamable(state, spool)
+                if spool.expected_size in (None, spool.size):
+                    return True
+        except requests.RequestException as exc:
+            trouble = exc
+        gained = (state.spool.size if state.spool else 0) - offset
+        fruitless = 0 if gained else fruitless + 1
+        if fruitless >= _TRANSFER_RETRIES:
+            raise trouble or PreviewTransferBroken("the CDN keeps ending the song early")
+        logger.info(
+            "[PreviewCache] Transfer of %s stopped at %d bytes (%s); continuing",
+            state.video_id, offset + gained, type(trouble).__name__ if trouble else "ended early",
+        )
+        time.sleep(0.2 * fruitless)
+        if state.cancel.is_set():
+            raise PreviewFillCancelled()
+
+
+def _same_encoding(one: ResolvedStream, other: ResolvedStream) -> bool:
+    """Whether two URLs serve the same bytes: YouTube names the encoding, when
+    it was made and its length in every one."""
+    def identity(stream: ResolvedStream) -> tuple:
+        values = parse_qs(urlparse(stream.url).query)
+        return tuple(values.get(name, [None])[0] for name in ("itag", "lmt", "clen", "xtags"))
+
+    named = identity(one)
+    return None not in named[:3] and named == identity(other)
+
+
+def _fill(
+    state: _FillState,
+    stream: ResolvedStream,
+    refresh_resolver: Optional[RefreshResolver] = None,
+) -> Optional[tuple[Path, str]]:
+    """Download one complete preview; the caller owns the per-id fill slot.
+
+    Continues across dropped connections and refused URLs, so a listener who is
+    already hearing the beginning hears the rest.
+    """
+    video_id = state.video_id
+    refreshes, started = 0, False
+    try:
+        while True:
+            state.stream = stream
+            url_size, url_duration, url_mime = _resolved_media_facts(stream)
+            state.total_bytes = state.total_bytes or url_size
+            state.duration_seconds = url_duration or state.duration_seconds
+            if url_mime and state.spool is None:
+                state.content_type = url_mime
+            with _upstream_slot(state):
+                # A different fill may have completed while this one waited for
+                # its turn. Re-check both durable state and refusal state before
+                # touching the network.
+                cached = get_cached(video_id)
+                if cached:
+                    return cached
+                if upstream_backoff_remaining(video_id) or state.cancel.is_set():
+                    return None
+                state.start_transfer()
+                if not started:
+                    started = True
+                    _emit_fill_event("preview_fill_started", state, egress=stream.egress)
                 try:
-                    for chunk in resp.iter_content(chunk_size=65536):
-                        if state.cancel.is_set():
-                            raise PreviewFillCancelled()
-                        if chunk:
-                            writer.write(chunk)
-                            state.update(writer._bytes)
-                            if state.progressive_requested:
-                                _maybe_mark_streamable(state, writer._part)
-                    # A listener who waited for the whole file never saw the
-                    # source bytes, so their song is flattened like any other.
-                    if not writer.commit(
-                        _preview_is_decodable,
-                        normalize=state.begin_commit(),
-                    ):
-                        return None
-                    state.update(expected or writer._bytes)
-                    _emit_fill_event("preview_fill_completed", state)
-                except PreviewFillCancelled:
-                    writer.abandon()
-                    _emit_fill_event("preview_fill_cancelled", state)
-                    raise
-                except BaseException:
-                    writer.abandon()
-                    raise
-        finally:
-            with _active_upstream_lock:
-                if _active_upstream_fill is state:
-                    _active_upstream_fill = None
-    return get_cached(video_id)
+                    if not _transfer(state, stream):
+                        return get_cached(video_id)
+                    break
+                except PreviewUpstreamRejected as exc:
+                    refusal = exc
+            # Outside the lane: resolving again may take yt-dlp some seconds.
+            fresh = None
+            if refresh_resolver is not None and refreshes < _URL_REFRESHES:
+                refreshes += 1
+                fresh = _coerce_resolution(refresh_resolver(video_id))
+            if fresh is None:
+                open_upstream_backoff(video_id, refusal.status_code)
+                raise refusal
+            if state.cancel.is_set():
+                raise PreviewFillCancelled()
+            if state.spool is not None and not _same_encoding(stream, fresh):
+                if not state.begin_again():
+                    raise refusal
+            stream = fresh
+        # A listener who waited for the whole file never saw the source bytes,
+        # so their song is flattened like any other.
+        if not state.spool.commit(_preview_is_decodable, normalize=state.begin_commit()):
+            return None
+        state.total_bytes = state.spool.size
+        clear_upstream_backoff()
+        _emit_fill_event("preview_fill_completed", state, refreshes=refreshes)
+        return get_cached(video_id)
+    except PreviewFillCancelled:
+        _emit_fill_event("preview_fill_cancelled", state)
+        raise
+    finally:
+        if state.spool is not None:
+            state.spool.abandon()  # nothing to do once it has been committed
 
 
 def acquire_cached(
@@ -1023,30 +1260,16 @@ def acquire_cached(
     refresh_resolver: Optional[RefreshResolver] = None,
     keep_warm: bool = False,
 ) -> tuple[Optional[tuple[Path, str]], Optional[ResolvedStream]]:
-    """Resolve and cache one preview, refreshing one CDN-rejected URL.
+    """Resolve and cache one preview, refreshing a URL the CDN refuses.
 
     Active playback and speculative prefetch must use this exact contract. A
-    URL is only an acquisition hint; the committed, decoder-checked file is the
-    evidence that a candidate is playable.
+    URL is only an acquisition hint; the committed, checked file is the evidence
+    that a candidate is playable.
     """
     stream = _coerce_resolution(resolver(video_id))
     if stream is None:
         return None, None
-    for attempt in range(2):
-        try:
-            cached = ensure_cached(video_id, stream, keep_warm=keep_warm)
-        except PreviewUpstreamRejected as exc:
-            if attempt == 0 and refresh_resolver is not None:
-                stream = _coerce_resolution(refresh_resolver(video_id))
-                if stream is None:
-                    return None, None
-                continue
-            open_upstream_backoff(video_id, exc.status_code)
-            raise
-        if cached:
-            clear_upstream_backoff()
-        return cached, stream
-    return None, stream
+    return _join_or_fill(video_id, stream, refresh_resolver=refresh_resolver, keep_warm=keep_warm)
 
 
 def ensure_cached(
@@ -1056,7 +1279,22 @@ def ensure_cached(
     wait_timeout: float = 95,
     keep_warm: bool = False,
 ) -> Optional[tuple[Path, str]]:
-    """Return a complete local preview, joining an existing fill when needed.
+    """Return a complete local preview, joining an existing fill when needed."""
+    resolved = _coerce_resolution(stream)
+    if resolved is None:
+        return get_cached(video_id)
+    return _join_or_fill(video_id, resolved, wait_timeout=wait_timeout, keep_warm=keep_warm)[0]
+
+
+def _join_or_fill(
+    video_id: str,
+    stream: ResolvedStream,
+    *,
+    refresh_resolver: Optional[RefreshResolver] = None,
+    wait_timeout: float = 95,
+    keep_warm: bool = False,
+) -> tuple[Optional[tuple[Path, str]], ResolvedStream]:
+    """The complete preview and the resolution that brought it.
 
     Browser range requests, the incoming DJ deck and background prefetch can
     arrive together. They must never become separate googlevideo transfers:
@@ -1065,7 +1303,7 @@ def ensure_cached(
     """
     cached = get_cached(video_id)
     if cached or cache_limit_bytes() <= 0:
-        return cached
+        return cached, stream
 
     with _fills_lock:
         state = _fills.get(video_id)
@@ -1086,13 +1324,14 @@ def ensure_cached(
                 raise TimeoutError(f"preview cache fill timed out for {video_id}")
             if state.error is not None:
                 raise state.error
-            return get_cached(video_id)
+            return get_cached(video_id), state.stream or stream
         finally:
             if interest is not None:
                 interest.close()
 
     try:
-        return _download_once(video_id, stream, state)
+        cached = _fill(state, stream, refresh_resolver)
+        return cached, state.stream or stream
     except PreviewFillCancelled:
         state.finish()
         raise
@@ -1138,11 +1377,11 @@ class ProgressiveHandle:
     def wait_until_done(self, timeout: float = _COMMIT_WAIT_SEC) -> bool:
         return self.state.done.wait(timeout)
 
-    def wait_for_fast_complete(self, timeout: float = _PROGRESSIVE_FAST_COMPLETE_SEC) -> None:
-        """Give ordinary songs their existing whole-file fast path first."""
-        deadline = time.monotonic() + timeout
+    def wait_for_fast_complete(self, timeout: float | None = None, *, early: bool = False) -> None:
+        """Wait for the whole file, or, for a player that can use it, its start."""
+        deadline = time.monotonic() + (_PROGRESSIVE_FAST_COMPLETE_SEC if timeout is None else timeout)
         with self.state.condition:
-            while not self.state.done.is_set() and not self.state.streamable:
+            while not self.state.done.is_set() and not (early and self.state.streamable):
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     break
@@ -1151,51 +1390,25 @@ class ProgressiveHandle:
     def iter_bytes(self, start: int = 0, end: int | None = None):
         """Yield only local bytes, waiting when the requested offset is future."""
         position = max(0, start)
+        state = self.state
         try:
             while end is None or position <= end:
-                with self.state.condition:
-                    while (
-                        self.state.downloaded_bytes <= position
-                        and not self.state.done.is_set()
-                        and self.state.error is None
-                    ):
-                        self.state.condition.wait(1.0)
-                    available = self.state.downloaded_bytes
-                    done = self.state.done.is_set()
-                    error = self.state.error
-                    playable = self.state.streamable or done
-                if error is not None:
-                    return
-                if not playable:
+                with state.condition:
                     # Do not expose an unproved prefix. A sustainable source
                     # flips streamable; a fast source reaches done first.
-                    with self.state.condition:
-                        self.state.condition.wait(0.25)
-                    continue
-                if available <= position:
-                    if done:
+                    while not state.done.is_set() and (
+                        not state.streamable or state.downloaded_bytes <= position
+                    ):
+                        state.condition.wait(1.0)
+                    available = state.downloaded_bytes
+                    if state.error is not None or state.spool is None or available <= position:
                         return
-                    continue
                 count = min(65536, available - position)
                 if end is not None:
                     count = min(count, end - position + 1)
-                path = _part_path(self.state.video_id)
-                if not path.is_file():
-                    path = _audio_path(self.state.video_id)
-                try:
-                    with open(path, "rb") as source:
-                        source.seek(position)
-                        chunk = source.read(count)
-                except OSError:
-                    if done:
-                        return
-                    time.sleep(0.01)
-                    continue
+                chunk = state.spool.read(position, count)
                 if not chunk:
-                    if done:
-                        return
-                    time.sleep(0.01)
-                    continue
+                    return
                 position += len(chunk)
                 yield chunk
         finally:
@@ -1210,7 +1423,9 @@ class ProgressiveHandle:
             self.state.readers = max(0, self.state.readers - 1)
             abandoned = self.state.readers == 0 and not self.state.keep_warm
         if abandoned and not self.state.done.is_set():
-            self.state.cancel.set()
+            left = self.state.seconds_left()
+            if left is None or left > _FINISH_ABANDONED_SEC:
+                self.state.cancel.set()
 
 
 def start_progressive(
@@ -1237,42 +1452,31 @@ def start_progressive(
     if owner:
         _queue_for_upstream(state)
 
-    # If speculative work owns the sole lane but nobody is consuming it, the
-    # listener's click cancels that fill. The next loop iteration releases the
-    # lock; no second upstream request overlaps it.
-    with _active_upstream_lock:
-        active = _active_upstream_fill
-        if active is not None and active is not state and active.readers == 0:
-            active.cancel.set()
+    with _upstream_gate:
+        # If speculative work owns the lane but nobody is consuming it, the
+        # listener's click cancels that fill; it stops at its next chunk.
+        for active in _upstream_active:
+            if active is not state and active.readers == 0:
+                active.cancel.set()
+        # A prefetch this listener has just joined moves up the line.
+        _upstream_gate.notify_all()
 
     if owner:
         # The fill thread starts with nobody bound; a refreshed URL is resolved
         # as the listener who started it, the same as the route's first one.
         requester = current_user_id()
 
-        def run() -> None:
-            current = resolved
-            try:
-                for attempt in range(2):
-                    try:
-                        cached = _download_once(video_id, current, state)
-                    except PreviewUpstreamRejected as exc:
-                        if attempt == 0 and refresh_resolver is not None:
-                            # This ephemeral playback thread must not pin a DB
-                            # connection after fallback URL resolution.
-                            from shared import request_scope
+        def refresh(vid: str) -> ResolutionValue:
+            # This ephemeral playback thread must not pin a DB connection after
+            # URL resolution.
+            from shared import request_scope
 
-                            with request_scope.request_scope(), user_context(requester):
-                                refreshed = _coerce_resolution(refresh_resolver(video_id))
-                            if refreshed is not None:
-                                current = refreshed
-                                state.stream = refreshed
-                                continue
-                        open_upstream_backoff(video_id, exc.status_code)
-                        raise
-                    if cached:
-                        clear_upstream_backoff()
-                    break
+            with request_scope.request_scope(), user_context(requester):
+                return refresh_resolver(vid)
+
+        def run() -> None:
+            try:
+                _fill(state, resolved, refresh if refresh_resolver is not None else None)
             except PreviewFillCancelled:
                 state.finish()
             except BaseException as exc:
@@ -1344,7 +1548,7 @@ def _run_prefetch_job(
     if cached:
         _clear_preparation_failure(video_id)
         return
-    retry = upstream_backoff_remaining()
+    retry = upstream_backoff_remaining(video_id)
     _record_preparation_failure(
         video_id,
         "upstream_backoff" if retry else (
@@ -1364,7 +1568,7 @@ def _worker_loop(jobs: "queue.Queue[PrefetchJob]", *, download: bool) -> None:
             _record_preparation_failure(
                 video_id,
                 "upstream_rejected",
-                upstream_backoff_remaining() or _UPSTREAM_BACKOFF_SEC,
+                upstream_backoff_remaining(video_id) or _SONG_BACKOFF_SEC,
             )
             logger.info("[PreviewCache] Prefetch rejected for %s: %s", video_id, e)
         except PreviewFillCancelled:

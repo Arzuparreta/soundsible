@@ -128,14 +128,10 @@ def prepare_cohort(metadata, items: list[dict]) -> None:
         return
     api = music_candidates.engine_api()
 
-    def refresh(video_id):
-        preview_streams.invalidate(video_id)
-        return preview_streams.resolve(api["get_downloader"], video_id, skip_fast_path=True)
-
     preview_cache.request_prefetch(
         video_ids, download=True,
         resolver=lambda video_id: preview_streams.resolve(api["get_downloader"], video_id),
-        refresh_resolver=refresh,
+        refresh_resolver=preview_streams.refresher(api["get_downloader"]),
     )
 
 

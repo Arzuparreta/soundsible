@@ -1,9 +1,11 @@
-"""Unit coverage for shared.media.preview_cache: the tee-through disk cache and the
-background prefetch worker that make preview playback start fast.
+"""Unit coverage for shared.media.preview_cache: the disk cache, the transfers
+that fill it, and the background prefetch worker that makes playback start fast.
 
 The contract that matters for playback UX:
 - only a *complete* byte stream is ever committed (a dropped client or a
   truncated upstream body must never poison the cache),
+- a transfer cut off or refused halfway continues where it stopped,
+- what one song suffers does not stop the others,
 - one writer per video id,
 - the cache stays under its size cap by evicting oldest-first,
 - prefetch requests dedupe while a job is queued/in flight.
@@ -13,6 +15,8 @@ import os
 import json
 from pathlib import Path
 import subprocess
+import sys
+import textwrap
 import threading
 import time
 from types import SimpleNamespace
@@ -26,11 +30,11 @@ from shared.media.ffmpeg_runtime import ffmpeg_executable
 VID = "dQw4w9WgXcQ"
 
 
-def _fragmented_mp4(path: Path) -> None:
+def _fragmented_mp4(path: Path, seconds: float = 1.25) -> None:
     subprocess.run(
         [
             ffmpeg_executable(), "-y", "-v", "error",
-            "-f", "lavfi", "-i", "sine=frequency=440:duration=1.25",
+            "-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}",
             "-c:a", "aac", "-movflags", "frag_keyframe+empty_moov+default_base_moof",
             "-frag_duration", "200000",
             "-f", "mp4", str(path),
@@ -301,28 +305,42 @@ def test_preparation_failure_has_a_bounded_retry_window(runtime):
 def test_streamable_requires_recent_rate_above_encoded_media_rate(runtime, monkeypatch):
     now = [0.0]
     monkeypatch.setattr(preview_cache.time, "monotonic", lambda: now[0])
-    decodes = []
-    monkeypatch.setattr(
-        preview_cache,
-        "_preview_is_decodable",
-        lambda path: decodes.append(path) or True,
-    )
+    looked = []
+    plays = [False, True]
+    spool = SimpleNamespace(content_type="audio/mp4", starts_playing=lambda: looked.append(1) or plays[len(looked) - 1])
     state = preview_cache._FillState(VID)
     state.progressive_requested = True
     state.total_bytes = 1_000
     state.duration_seconds = 100  # encoded media rate = 10 bytes/sec
 
     now[0] = 5.0
-    state.update(50)  # 10 B/s: below the required 1.25x safety margin
-    preview_cache._maybe_mark_streamable(state, preview_cache._part_path(VID))
+    state.update(50)  # 5 s ahead at 10 B/s: too little, and too slow to keep up
+    preview_cache._maybe_mark_streamable(state, spool)
+    now[0] = 8.0
+    state.update(80)  # 8 s ahead, but still arriving at only the media rate
+    preview_cache._maybe_mark_streamable(state, spool)
     assert state.streamable is False
-    assert decodes == []
+    assert looked == []
 
     now[0] = 10.0
-    state.update(200)  # 30 B/s over the recent window, with 20s buffered
-    preview_cache._maybe_mark_streamable(state, preview_cache._part_path(VID))
+    state.update(200)  # 30 B/s over the recent window, with 20 s buffered
+    preview_cache._maybe_mark_streamable(state, spool)
+    assert state.streamable is False, "enough bytes is not enough: they must play"
+    preview_cache._maybe_mark_streamable(state, spool)
     assert state.streamable is True
-    assert decodes == [preview_cache._part_path(VID)]
+
+
+def test_a_fast_source_starts_playing_at_once(runtime, monkeypatch):
+    """No minimum wait: ten seconds of music in a tenth of a second is plenty."""
+    now = [0.0]
+    monkeypatch.setattr(preview_cache.time, "monotonic", lambda: now[0])
+    state = preview_cache._FillState(VID)
+    state.total_bytes, state.duration_seconds = 3_200_000, 200
+    now[0] = 0.1
+    state.update(160_000)
+    preview_cache._maybe_mark_streamable(
+        state, SimpleNamespace(content_type="audio/mp4", starts_playing=lambda: True))
+    assert state.streamable is True
 
 
 def test_lru_eviction_removes_oldest_first(runtime, monkeypatch):
@@ -363,7 +381,7 @@ def test_download_to_cache_lands_complete_file(runtime, monkeypatch):
 
 def test_download_to_cache_respects_upstream_backoff(runtime, monkeypatch):
     """Speculative fills must not keep hammering a refused upstream."""
-    monkeypatch.setattr(preview_cache, "upstream_backoff_remaining", lambda: 12)
+    monkeypatch.setattr(preview_cache, "upstream_backoff_remaining", lambda *_args: 12)
     _patch_upstream(
         monkeypatch,
         lambda url, **kwargs: pytest.fail("backoff must skip the upstream request"),
@@ -372,29 +390,8 @@ def test_download_to_cache_respects_upstream_backoff(runtime, monkeypatch):
     preview_cache._download_to_cache(VID, "http://example.invalid/stream")
 
 
-def test_retire_upstream_session_forces_a_new_session(runtime):
-    """A retired session must never be handed out again."""
-    first = preview_cache.upstream_session()
-    preview_cache.retire_upstream_session()
-    second = preview_cache.upstream_session()
-    assert second is not first
-
-
-def test_download_once_retires_the_session_on_403(runtime, monkeypatch):
-    """A 403 must poison neither the URL nor the pooled session forever."""
-    retired = []
-    monkeypatch.setattr(preview_cache, "retire_upstream_session", lambda: retired.append(True))
-    _patch_upstream(monkeypatch, lambda url, **kwargs: _FakeResponse(b"", status_code=403))
-
-    with pytest.raises(preview_cache.PreviewUpstreamRejected):
-        preview_cache._download_once(VID, "http://example.invalid/stream")
-
-    assert retired == [True]
-
-
 def test_acquisition_refreshes_one_rejected_url_before_declaring_outage(runtime, monkeypatch):
     calls = []
-    retired = []
 
     def fake_get(url, **kwargs):
         calls.append(url)
@@ -403,7 +400,6 @@ def test_acquisition_refreshes_one_rejected_url_before_declaring_outage(runtime,
         return _FakeResponse(b"fresh-audio")
 
     _patch_upstream(monkeypatch, fake_get)
-    monkeypatch.setattr(preview_cache, "retire_upstream_session", lambda: retired.append(True))
     refreshes = []
 
     cached, stream = preview_cache.acquire_cached(
@@ -416,7 +412,6 @@ def test_acquisition_refreshes_one_rejected_url_before_declaring_outage(runtime,
     assert stream is not None and stream.url.endswith("/fresh")
     assert calls == ["http://example.invalid/rejected", "http://example.invalid/fresh"]
     assert refreshes == [VID]
-    assert retired == [True]
     assert preview_cache.upstream_backoff_remaining() == 0
 
 
@@ -559,7 +554,7 @@ def test_playback_is_in_line_for_upstream_before_its_thread_runs(runtime, monkey
     deadline = time.monotonic() + 5
     while True:
         with preview_cache._upstream_gate:
-            if any(item[2].video_id == queued_id for item in preview_cache._upstream_waiters):
+            if any(item[1].video_id == queued_id for item in preview_cache._upstream_waiters):
                 break
         assert time.monotonic() < deadline
         time.sleep(0.005)
@@ -667,7 +662,7 @@ def test_explicit_playback_preempts_unobserved_prefetch_without_overlapping_upst
     deadline = time.monotonic() + 5
     while True:
         with preview_cache._upstream_gate:
-            waiting = {token[2].video_id for token in preview_cache._upstream_waiters}
+            waiting = {token[1].video_id for token in preview_cache._upstream_waiters}
         if {selected_id, queued_id} <= waiting:
             break
         assert time.monotonic() < deadline, waiting
@@ -806,7 +801,6 @@ def test_progressive_fill_refreshes_a_rejected_url_as_the_listener(runtime, monk
         return _FakeResponse(b"fresh-audio")
 
     _patch_upstream(monkeypatch, fake_get)
-    monkeypatch.setattr(preview_cache, "retire_upstream_session", lambda: None)
     refreshed_as = []
 
     def refresh(vid: str) -> str:
@@ -927,3 +921,310 @@ def test_a_failed_source_flatten_is_not_retried(runtime, monkeypatch):
     meta = preview_cache.cached_metadata(VID)
     assert meta["layout"] == preview_cache.SOURCE_LAYOUT
     assert meta["flatten_failed"] is True
+
+
+# ── One transfer, whatever happens to it ─────────────────────────────────────
+
+
+class _Cdn:
+    """Serves songs by range, like googlevideo, with faults on demand.
+
+    `limited` visitors get the first MiB and are refused the rest; `drop_after`
+    ends one connection early after that many bytes.
+    """
+
+    def __init__(self, songs):
+        self.songs = songs
+        self.asked = []
+        self.limited, self.dead = set(), set()
+        self.drop_after = None
+
+    def get(self, url, *, headers, **kwargs):
+        song, _, query = url.rsplit("/", 1)[-1].partition("?")
+        offset = int(headers["Range"].removeprefix("bytes=").rstrip("-"))
+        self.asked.append((song, query, offset))
+        data = self.songs[song]
+        if query in self.dead or (query in self.limited and offset >= 1024 * 1024):
+            return _FakeResponse(b"", status_code=403)
+        body = data[offset:]
+        if query in self.limited:
+            body = data[offset:1024 * 1024]
+        elif self.drop_after is not None:
+            body, self.drop_after = body[:self.drop_after], None
+        response = _FakeResponse(body, "audio/webm", 206)
+        response.headers["Content-Range"] = f"bytes {offset}-{len(data) - 1}/{len(data)}"
+        return response
+
+
+@pytest.fixture
+def cdn(runtime, monkeypatch):
+    cdn = _Cdn({"song": os.urandom(3 * 1024 * 1024)})
+    _patch_upstream(monkeypatch, cdn.get)
+    monkeypatch.setattr(preview_cache.time, "sleep", lambda seconds: None)
+    return cdn
+
+
+def _signed(song="song", query="", **values):
+    from shared.media.stream_resolution import resolved_stream
+
+    return resolved_stream(f"http://cdn.invalid/{song}?{query}", egress="direct", **values)
+
+
+def test_a_dropped_connection_continues_where_it_stopped(cdn):
+    cdn.drop_after = 700_000
+
+    path, _ = preview_cache.ensure_cached(VID, _signed())
+
+    assert path.read_bytes() == cdn.songs["song"]
+    assert [offset for *_, offset in cdn.asked] == [0, 700_000]
+
+
+def test_a_refusal_halfway_continues_as_another_visitor(cdn, monkeypatch):
+    """The listener is already hearing the first MiB when a limited visitor is
+    refused the second: the same bytes go on under the next URL."""
+    from shared.downloader.youtube.visitors import pool
+
+    verdicts = []
+    monkeypatch.setattr(pool, "reject", lambda value, limited=False: verdicts.append(("reject", value, limited)))
+    monkeypatch.setattr(pool, "confirm", lambda value: verdicts.append(("confirm", value)))
+    encoding = "itag=140&lmt=1&clen=3145728"
+    cdn.limited = {encoding}
+
+    cached, stream = preview_cache.acquire_cached(
+        VID, lambda _vid: _signed(query=encoding, visitor="limited"),
+        refresh_resolver=lambda _vid: _signed(query=f"{encoding}&n=2", visitor="open"),
+    )
+
+    assert cached[0].read_bytes() == cdn.songs["song"]
+    assert stream.visitor == "open"
+    assert cdn.asked == [("song", encoding, 0), ("song", encoding, 1024 * 1024),
+                         ("song", f"{encoding}&n=2", 1024 * 1024)]
+    assert verdicts == [("reject", "limited", True), ("confirm", "open")]
+
+
+def test_another_encoding_starts_over_unless_somebody_is_listening(cdn):
+    cdn.songs["other"] = os.urandom(2 * 1024 * 1024)
+    first, second = "itag=140&lmt=1&clen=3145728", "itag=251&lmt=9&clen=2097152"
+    cdn.limited = {first}
+
+    cached, _ = preview_cache.acquire_cached(
+        VID, lambda _vid: _signed(query=first), refresh_resolver=lambda _vid: _signed("other", second))
+    assert cached[0].read_bytes() == cdn.songs["other"]
+
+    state = preview_cache._FillState("listening01")
+    assert state.pin_source_layout()
+    with pytest.raises(preview_cache.PreviewUpstreamRejected):
+        preview_cache._fill(state, _signed(query=first), lambda _vid: _signed("other", second))
+    assert preview_cache.get_cached("listening01") is None
+
+
+def test_a_cdn_that_answers_another_range_is_not_believed(cdn, monkeypatch):
+    cdn.drop_after = 100_000
+    honest = cdn.get
+
+    def confused(url, *, headers, **kwargs):
+        return honest(url, headers={"Range": "bytes=0-"} if cdn.asked else headers, **kwargs)
+
+    _patch_upstream(monkeypatch, confused)
+    with pytest.raises(preview_cache.PreviewTransferBroken):
+        preview_cache.ensure_cached(VID, _signed())
+    assert preview_cache.get_cached(VID) is None
+    assert VID not in preview_cache._active_writers
+
+
+def test_a_refused_song_rests_alone_and_a_refused_station_rests_whole(cdn):
+    cdn.dead = {"dead"}
+    for number in range(preview_cache._STATION_REFUSED_SONGS):
+        assert preview_cache.upstream_backoff_remaining() == 0
+        refreshes = []
+        with pytest.raises(preview_cache.PreviewUpstreamRejected):
+            preview_cache.acquire_cached(
+                f"refusedSng{number}", lambda _vid: _signed(query="dead"),
+                refresh_resolver=lambda vid: refreshes.append(vid) or _signed(query="dead"))
+        assert len(refreshes) == preview_cache._URL_REFRESHES
+        assert preview_cache.upstream_backoff_remaining(f"refusedSng{number}") > 0
+    assert preview_cache.upstream_backoff_remaining("neverAsked1") > 0
+
+    preview_cache.clear_upstream_backoff()
+    assert preview_cache.ensure_cached(VID, _signed()) is not None
+
+
+def test_an_ordinary_song_touches_the_disk_once(cdn, monkeypatch):
+    seen = []
+    write = preview_cache.CacheWriter.write
+
+    def watched(self, chunk):
+        write(self, chunk)
+        seen.extend(path.name for path in preview_cache.preview_cache_dir().iterdir())
+
+    monkeypatch.setattr(preview_cache.CacheWriter, "write", watched)
+    assert preview_cache.ensure_cached(VID, _signed()) is not None
+    assert seen == [], "nothing is written while the song is arriving"
+    assert sorted(path.suffix for path in preview_cache.preview_cache_dir().iterdir()) == [".audio", ".json"]
+
+
+@pytest.mark.parametrize("limit", [1024 * 1024, 16 * 1024 * 1024], ids=["on-disk", "in-memory"])
+def test_a_reader_sees_every_byte_of_a_growing_file(cdn, monkeypatch, limit):
+    monkeypatch.setattr(preview_cache, "_MEMORY_SPOOL_BYTES", limit)
+    handle = preview_cache.start_progressive(VID, _signed(query="clen=3145728&dur=190"))
+    assert handle.pin_source_layout()
+    assert b"".join(handle.iter_bytes()) == cdn.songs["song"]
+    assert handle.state.done.wait(5)
+    assert preview_cache.get_cached(VID)[0].read_bytes() == cdn.songs["song"]
+    # The reader's bytes outlive the commit that renamed the file under it.
+    assert handle.state.spool.read(1_000_000, 10) == cdn.songs["song"][1_000_000:1_000_010]
+
+
+def test_a_decoder_that_cannot_say_does_not_cost_the_listener_the_song(cdn, monkeypatch):
+    monkeypatch.setattr(preview_cache, "_preview_is_decodable", lambda path: None)
+    assert preview_cache.ensure_cached(VID, _signed()) is not None
+
+
+def test_a_slow_ffmpeg_says_nothing(runtime, monkeypatch, tmp_path):
+    def slow(*args, **kwargs):
+        raise subprocess.TimeoutExpired("ffmpeg", 15)
+
+    monkeypatch.setattr(preview_cache.subprocess, "run", slow)
+    assert preview_cache._preview_is_decodable(tmp_path / "song") is None
+
+
+def test_listeners_overlap_and_speculation_waits_for_them(runtime, monkeypatch):
+    entered, release = threading.Semaphore(0), threading.Event()
+    active, most = [], []
+
+    class _Held(_FakeResponse):
+        def iter_content(self, chunk_size):
+            active.append(1)
+            most.append(len(active))
+            entered.release()
+            release.wait(5)
+            active.pop()
+            yield self._data
+
+    _patch_upstream(monkeypatch, lambda url, **kwargs: _Held(b"x" * 1000))
+    listening = [preview_cache.start_progressive(f"listener{n:03}", _signed()) for n in range(2)]
+    assert entered.acquire(timeout=5) and entered.acquire(timeout=5)
+    speculative = threading.Thread(target=preview_cache.ensure_cached, args=("speculate01", _signed()))
+    speculative.start()
+    assert not entered.acquire(timeout=0.2), "a prefetch does not compete with somebody listening"
+    release.set()
+    speculative.join(5)
+    for handle in listening:
+        assert handle.state.done.wait(5)
+        handle.close()
+    assert max(most) == 2
+
+
+# ── A layout for each player ─────────────────────────────────────────────────
+
+
+def test_a_player_that_needs_it_gets_a_flat_copy_beside_the_one_in_use(runtime):
+    source = _seed_source_layout(runtime, idle_seconds=5)
+    before, packets = source.read_bytes(), _packet_hashes(source)
+
+    # Somebody mid-song has offsets into what they were served; nothing changes.
+    assert preview_cache.get_cached(VID, flat=True)[0] == source
+    flat, content_type = preview_cache.get_cached(VID, from_start=True, flat=True)
+
+    assert content_type == "audio/mp4"
+    assert flat != source and flat.read_bytes().count(b"moof") == 0
+    assert _packet_hashes(flat) == packets
+    assert source.read_bytes() == before
+    assert preview_cache.get_cached(VID, flat=True)[0] == flat, "and it keeps it for the rest of the song"
+    assert preview_cache.get_cached(VID)[0] == source
+
+
+def test_the_copy_replaces_the_original_once_nobody_reads_it(runtime):
+    source = _seed_source_layout(runtime, idle_seconds=5)
+    preview_cache._write_meta(VID, {**preview_cache.cached_metadata(VID), "revision": "r1"})
+    flat, _ = preview_cache.get_cached(VID, from_start=True, flat=True)
+    content, name = flat.read_bytes(), preview_cache.content_revision(VID, flat)
+    assert name != preview_cache.content_revision(VID, source)
+
+    _age(source, preview_cache._SOURCE_FLATTEN_IDLE_SEC + 60)
+    path, _ = preview_cache.get_cached(VID, from_start=True)
+
+    assert path == source and path.read_bytes() == content
+    assert not flat.exists()
+    assert preview_cache.content_revision(VID, path) == name
+
+
+def test_eviction_counts_and_removes_the_copy(runtime, monkeypatch):
+    monkeypatch.setenv("SOUNDSIBLE_PREVIEW_CACHE_MB", "1")
+    root = preview_cache.preview_cache_dir()
+    root.mkdir(parents=True)
+    for name, age in (("aaaaaaaaaa1", 100), ("aaaaaaaaaa2", 50)):
+        for suffix in (preview_cache.AUDIO_SUFFIX, preview_cache.FLAT_SUFFIX):
+            (root / f"{name}{suffix}").write_bytes(b"x" * 300 * 1024)
+            _age(root / f"{name}{suffix}", age)
+    leftover = root / f".x.{preview_cache.TEMPORARY_SUFFIX}"
+    leftover.write_bytes(b"x")
+    _age(leftover, preview_cache.STALE_PART_SEC + 60)
+
+    preview_cache.enforce_cache_limit()
+
+    assert sorted(path.name for path in root.iterdir()) == ["aaaaaaaaaa2.audio", "aaaaaaaaaa2.flat"]
+
+
+# ── The loop every listener shares ───────────────────────────────────────────
+
+
+def test_a_slow_disk_does_not_stop_the_loop(tmp_path):
+    """Under gevent, with every write to the cache taking 0.3 s."""
+    script = tmp_path / "check.py"
+    script.write_text(textwrap.dedent(f"""
+        import sys
+        sys.path.insert(0, {str(Path(__file__).resolve().parents[1])!r})
+        from shared.cooperative import flush_writes, patch_process
+        patch_process()
+        import gevent, os, time
+        from gevent import monkey
+        from types import SimpleNamespace
+        from shared.media import preview_cache
+
+        slow = monkey.get_original("time", "sleep")
+        publish, enforce = preview_cache.CacheWriter._publish, preview_cache.enforce_cache_limit
+
+        def slow_publish(self, *args):
+            slow(0.3)
+            publish(self, *args)
+
+        def slow_enforce():
+            slow(0.3)
+            enforce()
+
+        preview_cache.CacheWriter._publish = slow_publish
+        preview_cache.enforce_cache_limit = slow_enforce
+        preview_cache._preview_is_decodable = lambda path: True
+        body = os.urandom(100_000)
+
+        class Response(SimpleNamespace):
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def raise_for_status(self): pass
+            def iter_content(self, chunk_size): yield body
+
+        preview_cache.upstream_session = lambda: SimpleNamespace(
+            get=lambda url, **kw: Response(status_code=200, headers={{"Content-Length": "100000", "Content-Type": "audio/webm"}}))
+
+        worst, last, running = 0.0, time.perf_counter(), True
+        def tick():
+            global worst, last
+            while running:
+                gevent.sleep(0.005)
+                now = time.perf_counter()
+                worst, last = max(worst, now - last), now
+        ticker = gevent.spawn(tick)
+        gevent.sleep(0.05); worst = 0.0
+        cached = preview_cache.ensure_cached({VID!r}, "http://cdn.invalid/song")
+        assert cached[0].read_bytes() == body
+        flush_writes()
+        running = False; ticker.join()
+        print(round(worst * 1000))
+    """))
+    environment = {**os.environ, "SOUNDSIBLE_CACHE_DIR": str(tmp_path / "cache"),
+                   "SOUNDSIBLE_CONFIG_DIR": str(tmp_path / "cfg"), "SOUNDSIBLE_DATA_DIR": str(tmp_path / "data"),
+                   "SOUNDSIBLE_LOG_DIR": str(tmp_path / "logs")}
+    result = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=60, env=environment)
+    assert result.returncode == 0, result.stderr
+    assert int(result.stdout.split()[-1]) < 200, "the loop waited for the disk"
