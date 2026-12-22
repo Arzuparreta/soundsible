@@ -400,16 +400,19 @@ def artwork_cache(tmp_path):
     from shared.media.artwork_variants import VariantCache
 
     cache = VariantCache(tmp_path / "cache", tmp_path / "data")
-    podcast_artwork._failures.clear()
+    memories = (podcast_artwork._failures, podcast_artwork._paused, podcast_artwork._shapes)
+    for memory in memories:
+        memory.clear()
     with patch.object(podcast_artwork, "_cache", return_value=cache):
         yield cache
-    podcast_artwork._failures.clear()
+    for memory in memories:
+        memory.clear()
 
 
 def _publisher(*responses):
     from shared.main.podcasts import artwork as podcast_artwork
 
-    return patch.object(podcast_artwork.requests, "get", side_effect=list(responses))
+    return patch.object(podcast_artwork._http, "get", side_effect=list(responses))
 
 
 def test_artwork_is_fetched_by_the_engine_without_a_referer(client, artwork_cache):
@@ -514,6 +517,72 @@ def test_artwork_is_drawn_again_once_it_is_old(client, artwork_cache):
         resp = client.get("/api/podcasts/artwork?url=https://cdn.example.com/a.jpg&size=160")
     get.assert_called_once()
     assert _size(resp.data) == (80, 80)
+
+
+def test_a_size_the_picture_does_not_reach_is_the_picture_itself(client, artwork_cache):
+    # A preview thumbnail is 320x180. Asking for 640 used to encode it twice
+    # and keep both copies.
+    with _publisher(_image_response(body=_jpeg(320, 180))):
+        for size in ("640", "320", "1280"):
+            resp = client.get(f"/api/podcasts/artwork?url=https://cdn.example.com/a.jpg&size={size}")
+            assert _size(resp.data) == (320, 180)
+        assert _size(client.get("/api/podcasts/artwork?url=https://cdn.example.com/a.jpg&size=640&fit=square").data) == (180, 180)
+    kept = sorted(path.name.split("-", 1)[1] for path in artwork_cache.root.glob("*.jpg"))
+    assert kept == ["1280-original-podcast-v1.jpg", "320-square-podcast-v1.jpg"]
+
+
+def test_the_first_request_draws_its_size_and_the_master_from_one_decode(client, artwork_cache):
+    from shared.media import artwork_worker
+
+    with _publisher(_image_response(body=_jpeg(1400, 1400))), \
+            patch.object(artwork_worker, "transform", wraps=artwork_worker.transform) as transform:
+        assert _size(client.get("/api/podcasts/artwork?url=https://cdn.example.com/a.jpg&size=640").data) == (640, 640)
+        assert transform.call_count == 1 and transform.call_args.args[1] == [(1280, False), (640, False)]
+        assert _size(client.get("/api/podcasts/artwork?url=https://cdn.example.com/a.jpg&size=640").data) == (640, 640)
+        assert transform.call_count == 1
+
+
+def test_a_host_that_asks_for_a_pause_is_left_alone_and_others_are_not(client, artwork_cache):
+    with _publisher(_image_response(429, headers={"Retry-After": "120"}), _image_response()) as get:
+        resp = client.get("/api/podcasts/artwork?url=https://busy.example.com/a.jpg")
+        assert resp.status_code == 503 and resp.headers["Cache-Control"] == "private, no-store"
+        assert 100 < int(resp.headers["Retry-After"]) <= 120
+        assert client.get("/api/podcasts/artwork?url=https://busy.example.com/b.jpg").status_code == 503
+        assert get.call_count == 1
+        assert client.get("/api/podcasts/artwork?url=https://cdn.example.com/a.jpg").status_code == 200
+
+
+def test_simultaneous_requests_for_one_picture_fetch_it_once_and_hosts_share_the_lanes(artwork_cache):
+    import threading
+    import time
+    from collections import Counter
+    from concurrent.futures import ThreadPoolExecutor
+
+    from shared.main.podcasts import artwork as podcast_artwork
+
+    guard, running, peak, asked = threading.Lock(), Counter(), Counter(), Counter()
+
+    def slow(url, **_):
+        host = podcast_artwork._host(url)
+        with guard:
+            asked[url] += 1
+            for key in (host, "all"):
+                running[key] += 1
+                peak[key] = max(peak[key], running[key])
+        time.sleep(.1)
+        with guard:
+            running[host] -= 1
+            running["all"] -= 1
+        return _image_response(body=_jpeg(400, 400))
+
+    urls = [f"https://one.example.com/{n}.jpg" for n in range(8)] + [f"https://two.example.com/{n}.jpg" for n in range(4)]
+    with patch.object(podcast_artwork._http, "get", side_effect=slow), ThreadPoolExecutor(24) as pool:
+        # Two devices, each asking for a different size of every picture.
+        found = list(pool.map(lambda job: podcast_artwork.open_artwork(job[0], job[1]),
+                              [(url, size) for url in urls for size in (160, 320)]))
+    assert {_size(variant.file.read()) for variant in found} == {(160, 160), (320, 320)}
+    assert set(asked.values()) == {1}
+    assert peak["one.example.com"] == 4 and 4 < peak["all"] <= 6
 
 
 def test_artwork_a_browser_already_has_is_not_sent_again(client, artwork_cache):

@@ -1,10 +1,15 @@
 import concurrent.futures
 import os
+import tempfile
 import threading
+import time
 
 from shared.constants import DEFAULT_CACHE_DIR
 from shared.media.audio_files import AudioProcessor
-from shared.cooperative import off_loop
+from shared.media.artwork_flow import Flights, off_hub
+
+#: Longest wait for another request already reading the same file's tags.
+_EXTRACTION_SEC = 30
 
 
 class CoverFetchManager:
@@ -26,6 +31,34 @@ class CoverFetchManager:
         # Note: Bounded thread pool
         self.executor = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="CoverWorker")
         self.submitted_tracks = set() # Note: Track ids currently in pool
+        self._extractions = Flights()
+
+    def _extract(self, track_id, source_path) -> str | None:
+        """The embedded artwork of a file as a file in the cache, or None.
+
+        A tag read from a slow network share never yields, so it runs off the
+        loop (#492), together with the write. The pool and a cover request
+        often want the same track at once: they share one read."""
+        dest_path = os.path.join(self.covers_dir, f"{track_id}.jpg")
+
+        def extract():
+            if os.path.exists(dest_path):
+                return dest_path
+            data = AudioProcessor.extract_cover_art(source_path)
+            if not data:
+                return None
+            # Published whole: another request may look while this one writes.
+            handle, temporary = tempfile.mkstemp(dir=self.covers_dir, prefix=".cover-")
+            try:
+                with os.fdopen(handle, "wb") as output:
+                    output.write(data)
+                os.replace(temporary, dest_path)
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
+            return dest_path
+
+        return self._extractions.run(track_id, lambda: off_hub(extract), time.monotonic() + _EXTRACTION_SEC)
 
     def get_cached_path(self, track_id):
         from shared.media.artwork import artwork_store
@@ -76,26 +109,15 @@ class CoverFetchManager:
                 self._notify_success(track.id, dest_path)
                 return
 
-            found = False
-
-            # Note: A. try embedded art (medium)
+            # Note: Embedded art
             if embedded_path and os.path.exists(embedded_path):
                 try:
-                    # A native thread: this pool's workers are greenlets on
-                    # the engine's loop, and tag reads never yield (#492).
-                    cover_data = off_loop(AudioProcessor.extract_cover_art, embedded_path)
-                    if cover_data:
-                        with open(dest_path, 'wb') as f:
-                            f.write(cover_data)
-                        found = True
+                    self._extract(track.id, embedded_path)
                 except Exception:
                     pass
 
-            if found:
+            if os.path.exists(dest_path):
                 self._notify_success(track.id, dest_path)
-            elif os.path.exists(dest_path):
-                 # Note: Fallback if found earlier but logic skipped
-                 self._notify_success(track.id, dest_path)
 
         except Exception as e:
             print(f"Error processing cover for {track.title}: {e}")
@@ -129,17 +151,11 @@ class CoverFetchManager:
             return store.effective_path(track.id)
         if not source_path or str(source_path).startswith("http"):
             return None
-        dest_path = os.path.join(self.covers_dir, f"{track.id}.jpg")
-        if os.path.exists(dest_path):
-            return dest_path
         try:
-            cover_data = off_loop(AudioProcessor.extract_cover_art, str(source_path))
-            if not cover_data:
-                return None
-            store.bind(track.id, store.put(cover_data), getattr(track, "cover_source", None), only_missing=True)
-            with open(dest_path, "wb") as handle:
-                handle.write(cover_data)
-            return dest_path
+            path = self._extract(track.id, str(source_path))
+            if path:
+                store.bind(track.id, store.put_file(path), getattr(track, "cover_source", None), only_missing=True)
+            return path
         except Exception:
             return None
 

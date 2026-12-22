@@ -241,3 +241,17 @@ def test_a_described_recording_is_matched_when_opened_and_never_to_another_versi
 
     assert asked == [("Artist", "Song", 201, {"isrc": "GBX"})]
     assert (response.status_code == 200) is plays and opened == (["dQw4w9WgXcQ"] if plays else [])
+
+
+def test_a_signed_picture_is_kept_by_the_browser_and_a_missing_one_is_not(client, ana, monkeypatch):
+    from flask import make_response
+
+    status = [200]
+    monkeypatch.setattr(product_hooks, "_media_image", lambda url: make_response(url, status[0]))
+    path = media_paths.image_path("https://cdn.example.com/a.jpg")
+    found = client.get(path)
+    assert found.data == b"https://cdn.example.com/a.jpg"
+    assert found.headers["Cache-Control"] == "private, max-age=2592000, immutable"
+    status[0] = 404
+    assert client.get(path).headers["Cache-Control"] == "private, no-store"
+    assert client.get(path[:-2] + "AA").status_code == 404

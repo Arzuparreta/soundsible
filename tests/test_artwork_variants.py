@@ -23,8 +23,13 @@ def cache(tmp_path, limit=100):
     return result
 
 
+def body(index, size=40):
+    """Bytes that start and end like the JPEG a worker returns."""
+    return b'\xff\xd8' + bytes([index % 256]) * (size - 4) + b'\xff\xd9'
+
+
 def put(store, index, size=40):
-    return store.open(name(index), lambda output: output.write(bytes([index % 256]) * size))
+    return store.open(name(index), lambda output: output.write(body(index, size)))
 
 
 def retained(store):
@@ -53,11 +58,10 @@ def test_quota_lru_and_original_safety(tmp_path):
 
 
 @pytest.mark.parametrize('limit,size', [(0, 40), (10, 40)])
-def test_uncached_files_are_disk_backed_and_closeable(tmp_path, limit, size):
+def test_a_picture_that_is_not_retained_is_still_served_whole(tmp_path, limit, size):
     c = cache(tmp_path, limit)
     value = put(c, 1, size)
-    assert os.fstat(value.file.fileno()).st_size == size
-    assert value.file.read() == b'\x01' * size
+    assert value.size == size and value.file.read() == body(1, size)
     assert retained(c) == 0
     value.file.close()
     assert value.file.closed
@@ -90,7 +94,7 @@ def test_reconcile_legacy_or_interrupted_cache(tmp_path, failure):
             db.execute('UPDATE state SET dirty=1')
     else:
         c = cache(tmp_path, 100)
-    (c.root / name(2)).write_bytes(b'2' * 60)
+    (c.root / name(2)).write_bytes(body(2, 60))
     (c.root / '.variant-abcdefgh').write_bytes(b'abandoned staging')
     (c.root / 'unknown.file').write_bytes(b'leave alone')
     put(c, 3).file.close()
@@ -112,8 +116,8 @@ def test_reconcile_preserves_recorded_usage_and_does_not_follow_symlinks(tmp_pat
         (c.root / name(2)).symlink_to(external)
     except OSError:
         pytest.skip('symlinks unavailable')
-    reopened = cache(tmp_path)
-    with reopened.coordinated(), reopened.index() as db:
+    cache(tmp_path).settle()
+    with sqlite3.connect(c.root / 'variants.sqlite3') as db:
         assert db.execute('SELECT used FROM variants WHERE name=?', (name(1),)).fetchone()[0] == 123
         assert db.execute('SELECT COUNT(*) FROM variants').fetchone()[0] == 1
     assert external.read_bytes() == b'outside'
@@ -147,7 +151,7 @@ def test_failed_unlink_serves_temporary_without_exceeding_quota(tmp_path, monkey
 
     monkeypatch.setattr(Path, 'unlink', unlink)
     result = put(c, 2)
-    assert result.file.read() == b'\x02' * 40
+    assert result.file.read() == body(2)
     assert retained(c) == 40
     assert not (c.root / name(2)).exists()
     result.file.close()
@@ -158,7 +162,7 @@ def test_open_response_survives_eviction_and_parallel_writers(tmp_path):
     first = put(c, 1)
     with ThreadPoolExecutor(max_workers=8) as pool:
         list(pool.map(lambda i: put(c, i).file.close(), range(2, 30)))
-    assert first.file.read() == b'\x01' * 40
+    assert first.file.read() == body(1)
     first.file.close()
     assert retained(c) <= 100
 
@@ -203,7 +207,7 @@ c=VariantCache(Path(sys.argv[1])/'cache',Path(sys.argv[1])/'originals')
 c.limit=100
 for i in range(int(sys.argv[2]),int(sys.argv[2])+12):
  name=f'{i:064x}-160-original-jpeg90-v1.jpg'
- result=c.open(name,lambda output:output.write(b'x'*40))
+ result=c.open(name,lambda output:output.write(b'\\xff\\xd8'+b'x'*36+b'\\xff\\xd9'))
  assert len(result.file.read())==40
  result.file.close()
 '''
@@ -281,8 +285,8 @@ def test_http_response_and_validator_survive_cleanup(endpoint):
     assert not opened[-1].closed
     store._variants.limit = 0
     # Active response still owns an open descriptor after the cleanup.
-    with store._variants.coordinated(), store._variants.index() as db:
-        store._variants.evict(db)
+    store._variants.settle()
+    assert not list(store.cache.glob('*.jpg'))
     assert Image.open(io.BytesIO(response.data)).size == (320, 250)
     response.close()
     assert opened[-1].closed
@@ -296,7 +300,7 @@ def test_bookkeeping_failure_serves_temporary_without_retaining(tmp_path, monkey
     c = cache(tmp_path)
     monkeypatch.setattr(c, '_connect_index', lambda: (_ for _ in ()).throw(sqlite3.OperationalError('locked')))
     value = put(c, 1)
-    assert value.file.read() == b'\x01' * 40
+    assert value.file.read() == body(1)
     value.file.close()
     assert retained(c) == 0
 
@@ -312,7 +316,7 @@ def test_interrupted_publication_is_reconciled_on_retry(tmp_path, monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr(os, 'replace', replace_then_fail)
         value = put(c, 1)
-        assert value.file.read() == b'\x01' * 40
+        assert value.file.read() == body(1)
         value.file.close()
     result = c.open(name(1), lambda _: pytest.fail('recovery regenerated published bytes'))
     result.file.close()
@@ -338,35 +342,40 @@ def test_recent_hit_avoids_index_and_keeps_open_descriptor(tmp_path, monkeypatch
     put(c, 1).file.close()
     monkeypatch.setattr(c, '_connect_index', lambda: pytest.fail('recent hit opened SQLite'))
     result = c.open(name(1), lambda _: pytest.fail('recent hit regenerated'))
-    assert result.file.read() == b'\x01' * 40
+    assert result.file.read() == body(1)
     result.file.close()
 
 
-def test_recent_hit_rechecks_other_writer_quota_and_index_replacement(tmp_path):
+def test_another_writers_larger_quota_is_brought_down_by_the_next_bookkeeping(tmp_path):
     first = cache(tmp_path, 100)
     put(first, 1).file.close()
     other = cache(tmp_path, 1000)
     put(other, 2).file.close()
     put(other, 3).file.close()
     assert retained(first) == 120
+    first._settled = None  # A minute later.
     put(first, 1).file.close()
     assert retained(first) <= 100
     (first.root / 'variants.sqlite3').unlink()
+    first._settled = None
     put(first, 1).file.close()
     with sqlite3.connect(first.root / 'variants.sqlite3') as db:
         assert db.execute('SELECT bytes FROM state').fetchone()[0] == retained(first)
 
 
-def test_recent_hit_expires_and_recovers_dirty_index(tmp_path):
+def test_use_is_recorded_and_a_dirty_index_recovered_with_the_next_bookkeeping(tmp_path):
     c = cache(tmp_path)
     put(c, 1).file.close()
-    c._recent[name(1)] = 0
     with sqlite3.connect(c.root / 'variants.sqlite3') as db:
         db.execute('UPDATE variants SET used=0')
-        db.execute('UPDATE state SET dirty=1')
+        db.execute('UPDATE state SET dirty=1,bytes=9999')
     put(c, 1).file.close()
     with sqlite3.connect(c.root / 'variants.sqlite3') as db:
-        assert db.execute('SELECT dirty FROM state').fetchone()[0] == 0
+        assert db.execute('SELECT used FROM variants').fetchone()[0] == 0  # Reading wrote nothing.
+    c._settled = None
+    put(c, 1).file.close()
+    with sqlite3.connect(c.root / 'variants.sqlite3') as db:
+        assert db.execute('SELECT bytes,dirty FROM state').fetchone() == (40, 0)
         assert db.execute('SELECT used FROM variants').fetchone()[0] > 0
 
 
@@ -376,3 +385,82 @@ def test_recent_hit_metadata_is_bounded(tmp_path):
         put(c, i).file.close()
     assert len(c._recent) == 256
     assert all(isinstance(value, float) for value in c._recent.values())
+    assert not c._pending
+
+
+@pytest.mark.parametrize('damage', [b'', b'\xff\xd8' + b'x' * 20, b'\x00' * 40, body(1)[:-1] + b'\x00'],
+                         ids=['empty', 'truncated', 'zeros', 'unwritten-tail'])
+def test_a_variant_a_power_cut_left_incomplete_is_drawn_again(tmp_path, damage):
+    c = cache(tmp_path)
+    put(c, 1).file.close()
+    (c.root / name(1)).write_bytes(damage)
+    c = cache(tmp_path)  # The next boot.
+    value = put(c, 1)
+    assert value.file.read() == body(1)
+    value.file.close()
+    assert (c.root / name(1)).read_bytes() == body(1)
+    with sqlite3.connect(c.root / 'variants.sqlite3') as db:
+        assert db.execute('SELECT bytes FROM state').fetchone()[0] == retained(c) == 40
+
+
+def test_an_index_damaged_inside_is_noticed_at_start_and_built_again(tmp_path):
+    c = cache(tmp_path, 100000)
+    for i in range(200):
+        put(c, i).file.close()
+    index = c.root / 'variants.sqlite3'
+    raw = bytearray(index.read_bytes())
+    raw[4096 * 3:4096 * 5] = os.urandom(4096 * 2)  # Pages that never reached the disk.
+    index.write_bytes(raw)
+    c = cache(tmp_path, 100000)
+    put(c, 500).file.close()
+    c.open(name(7), lambda _: pytest.fail('an intact variant was drawn again')).file.close()
+    with sqlite3.connect(index) as db:
+        assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
+        assert db.execute('SELECT bytes FROM state').fetchone()[0] == retained(c) == 201 * 40
+
+
+def test_a_worker_that_returns_half_a_picture_is_an_error_and_not_an_image(tmp_path):
+    c = cache(tmp_path)
+    with pytest.raises(OSError, match='completely'):
+        c.open(name(1), lambda output: output.write(body(1)[:-2]))
+    assert retained(c) == 0
+
+
+def test_a_new_original_waits_for_the_disk_and_a_variant_never_does(tmp_path, monkeypatch):
+    store = ArtworkStore(tmp_path / 'data', tmp_path / 'cache')
+    flushed = []
+    fsync = os.fsync
+    monkeypatch.setattr(os, 'fsync', lambda handle: flushed.append(handle) or fsync(handle))
+    output = io.BytesIO()
+    Image.new('RGB', (500, 500), 'red').save(output, 'PNG')
+    digest = store.put(output.getvalue())
+    assert len(flushed) == 1
+    for size in (160, 320, 640):
+        store.open_variant(digest, size).file.close()
+    assert len(flushed) == 1 and len(list(store.cache.glob('*.jpg'))) == 3
+
+
+def test_requests_for_one_picture_share_one_drawing_even_when_it_is_not_kept(tmp_path):
+    import threading
+    c = cache(tmp_path, 0)
+    drawing, release, calls = threading.Event(), threading.Event(), []
+
+    def generate(output):
+        calls.append(1)
+        drawing.set()
+        assert release.wait(10)
+        output.write(body(1))
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        first = pool.submit(c.open, name(1), generate)
+        assert drawing.wait(10)
+        others = [pool.submit(c.open, name(1), generate) for _ in range(7)]
+        import time
+        until = time.monotonic() + 5
+        while pool._work_queue.qsize() and time.monotonic() < until:
+            time.sleep(.01)
+        time.sleep(.05)
+        release.set()
+        results = [future.result(timeout=10) for future in (first, *others)]
+    assert len(calls) == 1
+    assert {value.file.read() for value in results} == {body(1)}

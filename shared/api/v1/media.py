@@ -23,6 +23,8 @@ from shared.refs import Ref
 
 media_bp = Blueprint("media_v1", __name__)
 
+IMAGE_CACHE_SEC = 30 * 24 * 3600
+
 
 def _not_found():
     return jsonify(error="No media for this reference", code="media_not_found"), 404
@@ -71,7 +73,12 @@ def _resolver_id(ref: Ref | None) -> str | None:
 def image(ident: str):
     url = media_paths.signed_value("image", ident)
     handler = product_hooks.media_image()
-    return _finish(handler(url) if url and handler else _not_found())
+    response = _finish(handler(url) if url and handler else _not_found())
+    if response.status_code in (200, 206, 304):
+        # The path is a signature over one picture's URL, so it never comes to
+        # name another one. A month is what the engine itself keeps it for.
+        response.headers["Cache-Control"] = f"private, max-age={IMAGE_CACHE_SEC}, immutable"
+    return response
 
 
 # --- What the base resolves -------------------------------------------------
