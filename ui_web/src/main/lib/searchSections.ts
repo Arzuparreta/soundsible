@@ -14,6 +14,7 @@
  */
 
 import type { CatalogItem, CatalogSection } from '../../types/music';
+import { foldSearchText } from '../../lib/librarySearch';
 
 export type SectionLayout = 'hero' | 'rows' | 'grid' | 'grid_round';
 
@@ -30,6 +31,75 @@ export interface CachedCatalog {
   items: CatalogItem[];
   sections: CatalogSection[];
   interpretedAs: string;
+}
+
+/** The answer on screen, which can be the previous query's or a quick one. */
+export interface CatalogAnswer extends CachedCatalog {
+  /** The query it answers, as `searchKey` gives it; empty when nothing is shown. */
+  query: string;
+  /** False for a quick answer: the providers have not been heard yet. */
+  complete: boolean;
+}
+
+export const NO_ANSWER: CatalogAnswer = { query: '', complete: false, items: [], sections: [], interpretedAs: '' };
+
+const WORD = /[\p{L}\p{N}]+/gu;
+const words = (text: string): string[] => foldSearchText(text).match(WORD) ?? [];
+
+/** Whether every word of the query starts a word of the item's names. */
+function names(item: CatalogItem, query: string[]): boolean {
+  const own = words([item.title, item.artist, item.album].filter(Boolean).join(' '));
+  return query.every((word) => own.some((candidate) => candidate.startsWith(word)));
+}
+
+/** A song by what it is called: the library's row and a provider's differ in id. */
+function songName(item: CatalogItem): string | null {
+  if (item.type !== 'track' && item.type !== 'library_track') return null;
+  return `${words(item.artist ?? '').join(' ')}|${words(item.title).join(' ')}`;
+}
+
+/**
+ * A quick answer, completed with what is already on screen and answers it too.
+ *
+ * Typing mostly adds letters to the same words, so most rows of the last answer
+ * are rows of the next one. The quick answer often knows only the library, and
+ * alone it would take the providers' rows away for the half second it takes them
+ * to say the same again. The rows that stay keep their places; the new ones go
+ * first in their section.
+ */
+export function withRowsOnScreen(quick: CatalogAnswer, shown: CatalogAnswer): CatalogAnswer {
+  const query = words(quick.query);
+  if (!query.length || !shown.sections.length || !quick.sections.length) return quick;
+  const items = new Map(quick.items.map((item) => [item.id, item] as const));
+  const bySong = new Map<string, CatalogItem>();
+  for (const item of quick.items) {
+    const name = songName(item);
+    if (name) bySong.set(name, item);
+  }
+  const before = new Map(shown.items.map((item) => [item.id, item] as const));
+  /** The row to draw where `id` was drawn, if the new query still has one. */
+  const stays = (id: string): string | null => {
+    const item = before.get(id);
+    if (!item) return null;
+    const known = items.get(id) ?? bySong.get(songName(item) ?? '');
+    if (known) return known.id;
+    if (!names(item, query)) return null;
+    items.set(id, item);
+    return id;
+  };
+
+  const answered = new Map(quick.sections.map((section) => [section.id, section] as const));
+  const sections: CatalogSection[] = [];
+  for (const section of shown.sections) {
+    const own = answered.get(section.id);
+    answered.delete(section.id);
+    const kept = new Set((section.item_ids ?? []).map(stays).filter((id): id is string => id !== null));
+    const ids = section.id === 'top'
+      ? (kept.size ? [...kept] : own?.item_ids ?? [])
+      : [...(own?.item_ids ?? []).filter((id) => !kept.has(id)), ...kept];
+    if (ids.length) sections.push({ ...section, ...own, item_ids: ids, total: Math.max(ids.length, own?.total ?? 0) });
+  }
+  return { ...quick, items: [...items.values()], sections: [...sections, ...answered.values()] };
 }
 
 export interface ResolvedSection {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readSearchCache, writeSearchCache } from './searchCache';
+import { readSearchCache, readSearchEntry, writeSearchCache } from './searchCache';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -31,6 +31,24 @@ describe('search cache', () => {
     vi.advanceTimersByTime(61_000);
 
     expect(readSearchCache('youtube', 'stale')).toBeNull();
+  });
+
+  it('keeps an answer to show while it is asked again, and says it is not current', () => {
+    vi.useFakeTimers();
+    writeSearchCache('catalog', 'kept', ['answer']);
+    expect(readSearchEntry('catalog', 'kept')).toEqual({ value: ['answer'], fresh: true });
+
+    vi.advanceTimersByTime(61_000);
+    expect(readSearchCache('catalog', 'kept')).toBeNull();
+    expect(readSearchEntry('catalog', 'kept')).toEqual({ value: ['answer'], fresh: false });
+
+    vi.advanceTimersByTime(9 * 60_000);
+    expect(readSearchEntry('catalog', 'kept')).toBeNull();
+  });
+
+  it('takes a query for the same one whatever its capitals and spaces', () => {
+    writeSearchCache('catalog', 'Boards  of Canada ', ['answer']);
+    expect(readSearchCache('catalog', 'boards of canada')).toEqual(['answer']);
   });
 
   it('is bounded, dropping the least recently written', () => {

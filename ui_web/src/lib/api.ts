@@ -1168,9 +1168,11 @@ export const api = {
     ),
   resetDiscoveryProfile: () =>
     request<{ status?: string }>('/api/discovery/profile', { method: 'DELETE', timeoutMs: 5000 }),
-  searchCatalog: (q: string, signal?: AbortSignal, type = 'all') =>
+  /** `quick` answers from what the engine already holds, without waiting for
+   * the network. An older engine ignores it and gives the complete answer. */
+  searchCatalog: (q: string, signal?: AbortSignal, stage?: 'quick') =>
     request<CatalogSearchResponse>(
-      `/api/catalog/search?q=${encodeURIComponent(q)}&type=${encodeURIComponent(type)}&limit=36`,
+      `/api/catalog/search?q=${encodeURIComponent(q)}&type=all&limit=36${stage ? `&stage=${stage}` : ''}`,
       { signal, timeoutMs: 15000 },
     ),
   resolveCatalogItem: (body: CatalogRecordingQuery, signal?: AbortSignal) =>

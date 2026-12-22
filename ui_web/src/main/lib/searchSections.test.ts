@@ -3,6 +3,8 @@ import {
   bodySections,
   resolveSections,
   topResultItem,
+  withRowsOnScreen,
+  type CatalogAnswer,
 } from './searchSections';
 import { matchesMusicSearchCategory } from './musicSearchPolicy.generated';
 import type { CatalogItem, CatalogSection } from '../../types/music';
@@ -104,5 +106,49 @@ describe('music search categories', () => {
     expect(matches('track,library_track')).toEqual(['t1', 'l1']);
     expect(matches('artist')).toEqual(['ar1']);
     expect(matches('album')).toEqual(['al1']);
+  });
+});
+
+describe('withRowsOnScreen', () => {
+  const song = (id: string, title: string, artist: string, type = 'track') => ({ ...item(id, type, title), artist }) as CatalogItem;
+  const answer = (query: string, complete: boolean, ...sections: Array<[string, CatalogItem[]]>): CatalogAnswer => ({
+    query, complete, interpretedAs: '',
+    items: [...new Map(sections.flatMap(([, items]) => items).map((one) => [one.id, one])).values()],
+    sections: sections.map(([id, items]) => ({ id, item_ids: items.map((one) => one.id), total: items.length })),
+  });
+  const drawn = (one: CatalogAnswer) => resolveSections(one.items, one.sections).map((s) => [s.id, ...s.items.map((i) => i.id)]);
+  const daft = item('ar1', 'artist', 'Daft Punk');
+  const onceMore = song('d1', 'One More Time', 'Daft Punk');
+  const aerodynamic = song('d2', 'Aerodynamic', 'Daft Punk');
+  const shown = answer('daft pu', true,
+    ['top', [daft]], ['songs', [onceMore, song('x', 'Daft Pulse', 'Somebody'), aerodynamic]], ['artists', [daft]]);
+
+  it('keeps the rows that answer the longer query, in their places', () => {
+    const quick = answer('daft punk', false, ['songs', [song('lib9', 'Veridis Quo', 'Daft Punk', 'library_track')]]);
+
+    expect(drawn(withRowsOnScreen(quick, shown))).toEqual([
+      ['top', 'ar1'], ['songs', 'lib9', 'd1', 'd2'], ['artists', 'ar1'],
+    ]);
+  });
+
+  it('draws the row the quick answer has for a song already on screen, once', () => {
+    const owned = song('lib1', 'One more time', 'Daft Punk', 'library_track');
+    const merged = withRowsOnScreen(answer('daft punk', false, ['songs', [owned]]), shown);
+
+    expect(drawn(merged)[1]).toEqual(['songs', 'lib1', 'd2']);
+  });
+
+  it('matches without accents, and drops everything about another query', () => {
+    const rosalia = answer('rosalia', true, ['songs', [song('r', 'Malamente', 'Rosalía')]]);
+    const quick = (query: string) => answer(query, false, ['songs', [song('q', 'Nuevo', query)]]);
+
+    expect(drawn(withRowsOnScreen(quick('rosalia mal'), rosalia))).toEqual([['songs', 'q', 'r']]);
+    expect(drawn(withRowsOnScreen(quick('balada'), rosalia))).toEqual([['songs', 'q']]);
+  });
+
+  it('is still a quick answer, for its own query', () => {
+    const merged = withRowsOnScreen(answer('daft punk', false, ['songs', [aerodynamic]]), shown);
+
+    expect([merged.query, merged.complete]).toEqual(['daft punk', false]);
   });
 });

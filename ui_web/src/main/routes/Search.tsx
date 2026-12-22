@@ -5,7 +5,7 @@ import { ArtistLinks, MusicLink } from '../components/MusicLinks';
 import { catalogMusic, catalogDestination } from '../../lib/musicNavigation';
 import { reselectPrimaryTab } from '../../lib/tabNavigation';
 import { ViewHeader } from '../../shell/ViewHeader';
-import { For, Match, Show, Switch } from 'solid-js';
+import { createMemo, For, Match, Show, Switch, type Accessor, type JSX } from 'solid-js';
 import { isPlayingItem, isPlayingResult } from '../../stores';
 import { coverUrl } from '../../lib/media';
 import { SearchDiscovery } from '../components/SearchDiscovery';
@@ -91,7 +91,9 @@ function SearchView(props: { model: ReturnType<typeof createSearchScreen> }) {
     queryTooShort,
     sectionTitle,
     openSharedTrack,
-    runCatalog,
+    retryCatalog,
+    stale,
+    attachResults,
     runYouTube,
     ytPending,
     commit,
@@ -113,8 +115,9 @@ function SearchView(props: { model: ReturnType<typeof createSearchScreen> }) {
     busy: Boolean(discoverControl()?.refreshing),
     onSelect: () => discoverControl()?.refresh(),
   }] : [];
-  const songRow = (item: CatalogItem) => <CatalogResultRow showLibraryStatus item={item} active={isPlayingItem(item)}
-    onPlay={() => playItem(item)} onDownload={() => void saveItem(item)} />;
+  // The row plays what it shows, whichever query that came from.
+  const songRow = (item: Accessor<CatalogItem>) => <CatalogResultRow showLibraryStatus item={item()} active={isPlayingItem(item())}
+    onPlay={() => playItem(item())} onDownload={() => void saveItem(item())} />;
 
   return (
     <PageView>
@@ -204,7 +207,9 @@ function SearchView(props: { model: ReturnType<typeof createSearchScreen> }) {
         class={styles.scroll}
         ready={() => !loading() && !youtubeLoading() && !sharedLoading() && (!!q().trim() || discoveryReady())}
       >
-        <Show when={loading() && items().length > 0 && domain() === 'music'}>
+        {/* Mounted once for a whole word, so a screen reader hears "Loading" when
+            the results stop being the answer, not once per letter. */}
+        <Show when={loading() && hasVisibleResults() && domain() === 'music'}>
           <div class={styles.loadingBar} role="status" aria-live="polite" aria-label={tr('common.loading')}>
             <span>{tr('common.loading')}</span>
           </div>
@@ -238,7 +243,7 @@ function SearchView(props: { model: ReturnType<typeof createSearchScreen> }) {
               <Show when={sharedItem()}>
                 {(item) => (
                   <Section title={tr('search.sharedSection')}>
-                    <div class={sectionLayout.rows}>{songRow(item())}</div>
+                    <div class={sectionLayout.rows}>{songRow(item)}</div>
                   </Section>
                 )}
               </Show>
@@ -300,18 +305,15 @@ function SearchView(props: { model: ReturnType<typeof createSearchScreen> }) {
               </Show>
             </div>
           </Match>
-          <Match when={loading() && items().length === 0}>
+          <Match when={loading() && !hasVisibleResults()}>
             <SearchLoading tab={tab()} />
           </Match>
-          <Match when={!loading() && !hasVisibleResults()}>
-            <EmptyState compact tone={searchError() ? 'danger' : 'neutral'}>
+          <Match when={!hasVisibleResults() && searchError()}>
+            <CatalogFailed onRetry={retryCatalog} />
+          </Match>
+          <Match when={!hasVisibleResults()}>
+            <EmptyState compact>
               <Switch>
-                <Match when={searchError()}>
-                  {tr('search.catalogErrorHint')}{' '}
-                  <button class={styles.retry} type="button" onClick={() => runCatalog(q())}>
-                    {tr('common.retry')}
-                  </button>
-                </Match>
                 {/* The response has results, just none of this kind. */}
                 <Match when={tab() !== 'all' && items().length > 0}>
                   {TAB_EMPTY[tab() as Exclude<SearchTab, 'all'>]()}{' '}
@@ -330,10 +332,12 @@ function SearchView(props: { model: ReturnType<typeof createSearchScreen> }) {
           </Match>
           <Match when={true}>
             <div
-              classList={{ [styles.results]: true, [styles.resultsRefreshing]: loading() }}
-              aria-busy={loading()}
-              aria-disabled={loading()}
-              inert={loading() ? true : undefined}
+              ref={attachResults}
+              class={styles.results}
+              data-search-results
+              // Busy only while these are an earlier query's results. A quick
+              // answer still missing the providers is already this query's.
+              aria-busy={stale()}
             >
               <Show when={interpretedAs()}>
                 {(name) => (
@@ -364,7 +368,7 @@ function SearchView(props: { model: ReturnType<typeof createSearchScreen> }) {
                         {tr('search.seeAllSongs', { count: String(songsTotal()) })}
                       </Control>
                     ) : undefined}>
-                      <div class={sectionLayout.rows}><For each={songsPreview()}>{songRow}</For></div>
+                      <div class={sectionLayout.rows}><ForEachId each={songsPreview()}>{songRow}</ForEachId></div>
                     </Section>
                   </Show>
                 </div>
@@ -373,32 +377,60 @@ function SearchView(props: { model: ReturnType<typeof createSearchScreen> }) {
                   search leads with albums; an artist search leads with the
                   artist. It used to be songs, then artists, then albums, every
                   single time. */}
-              <For each={visibleSections()}>
+              <ForEachId each={visibleSections()}>
                 {(section) => (
                   <Switch>
-                    <Match when={section.layout === 'rows'}>
-                      <Section title={sectionTitle(section.id)}>
-                        <div class={sectionLayout.rows}><For each={section.items}>{songRow}</For></div>
+                    <Match when={section().layout === 'rows'}>
+                      <Section title={sectionTitle(section().id)}>
+                        <div class={sectionLayout.rows}><ForEachId each={section().items}>{songRow}</ForEachId></div>
                       </Section>
                     </Match>
                     <Match when={true}>
                       <EntitySection
-                        title={sectionTitle(section.id)}
-                        items={section.items}
-                        round={section.layout === 'grid_round'}
+                        title={sectionTitle(section().id)}
+                        items={section().items}
+                        round={section().layout === 'grid_round'}
                         expanded={tab() !== 'all'}
-                        onSeeAll={SECTION_TAB[section.id] ? () => setActiveTab(SECTION_TAB[section.id]!) : undefined}
+                        onSeeAll={SECTION_TAB[section().id] ? () => setActiveTab(SECTION_TAB[section().id]!) : undefined}
                         onPick={playItem}
                       />
                     </Match>
                   </Switch>
                 )}
-              </For>
+              </ForEachId>
+              {/* Last, where the results that did not come would have been, so
+                  the ones that did come stay where they are. */}
+              <Show when={searchError() && !stale()}>
+                <CatalogFailed onRetry={retryCatalog} />
+              </Show>
             </div>
           </Match>
         </Switch>
       </PrimaryScroll>
     </PageView>
+  );
+}
+
+/** What is drawn for one id stays while the id does, across answers: a row that
+ * is also in the next one keeps its elements, its focus and its artwork, and
+ * takes only the facts that changed. */
+function ForEachId<T extends { id: string }>(props: { each: readonly T[]; children: (value: Accessor<T>) => JSX.Element }) {
+  const byId = createMemo(() => new Map(props.each.map((value) => [value.id, value] as const)));
+  return (
+    <For each={props.each.map((value) => value.id)}>
+      {(id) => props.children(createMemo<T>((shown) => byId().get(id) ?? shown, byId().get(id)!))}
+    </For>
+  );
+}
+
+function CatalogFailed(props: { onRetry: () => void }) {
+  return (
+    <EmptyState compact tone="danger">
+      {tr('search.catalogErrorHint')}{' '}
+      <button class={styles.retry} type="button" onClick={() => props.onRetry()}>
+        {tr('common.retry')}
+      </button>
+    </EmptyState>
   );
 }
 
@@ -419,9 +451,9 @@ function EntitySection(props: {
       </Control>
     ) : undefined}>
       <Rail expanded={props.expanded}>
-        <For each={props.items}>
-          {(item) => <EntityCard item={item} round={props.round} onPick={() => props.onPick(item)} />}
-        </For>
+        <ForEachId each={props.items}>
+          {(item) => <EntityCard item={item()} round={props.round} onPick={() => props.onPick(item())} />}
+        </ForEachId>
       </Rail>
     </Section>
   );

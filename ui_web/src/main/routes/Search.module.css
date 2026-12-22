@@ -157,6 +157,9 @@
   top: 0;
   z-index: var(--z-sticky);
   height: 2px;
+  /* Drawn over the results' own top padding: it comes and goes while somebody
+     types, and must not move them. */
+  margin-bottom: -2px;
   overflow: hidden;
   background: var(--accent-faint);
 }
@@ -167,7 +170,10 @@
   height: 100%;
   content: '';
   background: var(--accent);
-  animation: soundsible-sweep 1s var(--ease-in-out) infinite;
+  /* As with `--motion-spin-name`, a variable keeps the shared keyframes' name
+     intact through CSS Modules. */
+  --sweep-name: soundsible-sweep;
+  animation: var(--sweep-name) 1s var(--ease-in-out) infinite;
   animation-play-state: var(--decorative-animation-state, running);
 }
 
@@ -187,12 +193,6 @@
   gap: var(--space-2xl);
   min-width: 0;
   padding-top: var(--space-sm);
-  transition: opacity var(--dur-short) var(--ease-out);
-}
-
-.resultsRefreshing {
-  opacity: 0.48;
-  pointer-events: none;
 }
 
 /* Top result and the songs preview answer two different questions — "which

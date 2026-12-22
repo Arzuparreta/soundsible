@@ -59,12 +59,14 @@ function catalogItem(card: Card): CatalogItem {
   };
 }
 
-export async function searchPage(query: string, signal?: AbortSignal): Promise<CatalogSearchResponse> {
+/** The complete answer, or with `quick` the part of it the engine can give
+ * without the network: library hits and provider rows it already has. */
+export async function searchPage(query: string, signal?: AbortSignal, stage?: 'quick'): Promise<CatalogSearchResponse> {
   const v1 = servesContract();
   const available = typeof v1 === 'boolean' ? v1 : await v1;
   signal?.throwIfAborted();
-  if (!available) return api.searchCatalog(query, signal);
-  const page = await readPage('search', { q: query }, signal);
+  if (!available) return stage ? api.searchCatalog(query, signal, stage) : api.searchCatalog(query, signal);
+  const page = await readPage('search', stage ? { q: query, stage } : { q: query }, signal);
   const items = new Map<string, CatalogItem>();
   const sections: CatalogSection[] = page.sections.map(section => {
     const layout = section.layout === 'rail' ? 'rows' : section.layout;
