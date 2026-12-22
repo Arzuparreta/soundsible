@@ -390,7 +390,8 @@ def _image_response(status=200, kind="image/jpeg", body=SMALL_JPEG, headers=None
     resp.status_code = status
     resp.is_redirect = status in (301, 302, 303, 307, 308)
     resp.headers = {"Content-Type": kind, **(headers or {})}
-    resp.iter_content.side_effect = lambda **_: iter([body])
+    pieces = iter([body])
+    resp.raw.read1.side_effect = lambda *_args, **_kwargs: next(pieces, b"")
     return resp
 
 
@@ -591,3 +592,54 @@ def test_artwork_a_browser_already_has_is_not_sent_again(client, artwork_cache):
     again = client.get("/api/podcasts/artwork?url=https://cdn.example.com/a.jpg&size=160",
                        headers={"If-None-Match": first.headers["ETag"]})
     assert again.status_code == 304 and not again.data
+
+
+@pytest.mark.parametrize("encoded", [False, True])
+def test_a_host_that_sends_a_byte_now_and_then_is_left_at_the_deadline(monkeypatch, encoded):
+    """One such host held its lane until it had sent 64 KB, however long that took."""
+    import gzip
+    import threading
+    import time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from shared.main.podcasts import artwork as podcast_artwork
+
+    picture, crawl = _jpeg(400, 400), threading.Event()
+    body = gzip.compress(picture) if encoded else picture
+
+    class Host(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            if encoded:
+                self.send_header("Content-Encoding", "gzip")
+            self.end_headers()
+            try:
+                if not crawl.is_set():
+                    self.wfile.write(body)
+                    return
+                for value in body:
+                    self.wfile.write(bytes([value]))
+                    self.wfile.flush()
+                    time.sleep(0.05)
+            except OSError:
+                pass
+
+        def log_message(self, *_args):
+            pass
+
+    host = ThreadingHTTPServer(("127.0.0.1", 0), Host)
+    host.daemon_threads = True
+    threading.Thread(target=host.serve_forever, daemon=True).start()
+    monkeypatch.setattr(podcast_artwork, "assert_safe_http_url", lambda url: None)
+    url = f"http://127.0.0.1:{host.server_port}/show.jpg"
+    try:
+        assert podcast_artwork._fetch(url, time.monotonic() + 5) == picture
+        crawl.set()
+        started = time.monotonic()
+        with pytest.raises(podcast_artwork.Interrupted):
+            podcast_artwork._fetch(url, started + 0.5)
+        assert time.monotonic() - started < 2
+    finally:
+        host.shutdown()
+        host.server_close()

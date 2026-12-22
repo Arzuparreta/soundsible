@@ -36,6 +36,10 @@ RECENT_NAMES = 256
 PENDING_BYTES = 32 * 1024 * 1024
 #: How long the writer waits for another process that is using the index.
 QUOTA_LOCK_SECONDS = 5
+#: Errors that are about the disk or another process, not about what is in the index.
+_NOT_DAMAGE = {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR,
+               sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_PERM, sqlite3.SQLITE_NOMEM,
+               sqlite3.SQLITE_INTERRUPT}
 _BOOKKEEPING = ('.quota.lock', 'variants.sqlite3', 'variants.sqlite3-journal')
 
 
@@ -241,16 +245,19 @@ class VariantCache:
             with self._writer, self._quota_lock():
                 try:
                     self._update(entries)
-                except (sqlite3.DatabaseError, _Damaged) as exc:
-                    damaged = (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
-                    if not isinstance(exc, _Damaged) and getattr(exc, 'sqlite_errorcode', None) not in damaged:
+                except (sqlite3.DatabaseError, UnicodeDecodeError, _Damaged) as exc:
+                    # Damage takes many shapes (a schema that is not text, an
+                    # impossible statement), and what is lost by building the
+                    # index again is a few milliseconds. A disk that is full,
+                    # busy or failing would refuse the new one as well.
+                    if (getattr(exc, 'sqlite_errorcode', 0) & 0xFF) in _NOT_DAMAGE:
                         raise
                     log.warning('Artwork variant index is damaged; building it again')
                     self.ready = False
                     for suffix in ('', '-journal'):
                         (self.root / f'variants.sqlite3{suffix}').unlink(missing_ok=True)
                     self._update(entries)
-        except (OSError, sqlite3.Error, _Damaged):
+        except (OSError, sqlite3.Error, UnicodeDecodeError, _Damaged):
             self.ready = False
             log.warning('Artwork variants could not be kept', exc_info=True)
         finally:

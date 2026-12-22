@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from bisect import insort
 from collections import Counter
+from concurrent.futures import CancelledError
 from contextlib import contextmanager
 from contextvars import copy_context
 from itertools import count
@@ -149,5 +150,5 @@ class Flights:
                 raise Interrupted("Artwork deadline exceeded")
             if flight.error is None:
                 return flight.value
-            if isinstance(flight.error, Exception) and not isinstance(flight.error, Interrupted):
+            if isinstance(flight.error, Exception) and not isinstance(flight.error, (Interrupted, CancelledError)):
                 raise flight.error

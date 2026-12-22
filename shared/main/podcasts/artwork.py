@@ -33,10 +33,11 @@ import io
 import logging
 import time
 from http.cookiejar import DefaultCookiePolicy
-from typing import Dict, Optional, Tuple
+from typing import Dict, Iterator, Optional, Tuple
 from urllib.parse import urljoin, urlsplit
 
 import requests
+from urllib3.exceptions import HTTPError
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
@@ -125,6 +126,19 @@ def _pause(host: str, retry_after: Optional[str]) -> None:
     raise Paused(seconds)
 
 
+def _arriving(resp) -> Iterator[bytes]:
+    """The body, decoded, in the pieces it arrives in.
+
+    `iter_content` waits until a piece is full, so a host that sends a byte now
+    and then would hold its caller far past any deadline checked between pieces.
+    """
+    try:
+        while chunk := resp.raw.read1(65536, decode_content=True):
+            yield chunk
+    except HTTPError as exc:  # what `iter_content` calls it
+        raise requests.exceptions.ChunkedEncodingError(exc) from exc
+
+
 def _fetch(url: str, deadline: float) -> bytes:
     """The image at `url`. Every redirect is checked like the first URL, so a
     feed cannot bounce the engine onto its own network."""
@@ -134,7 +148,9 @@ def _fetch(url: str, deadline: float) -> bytes:
         except ValueError as exc:
             raise Unavailable(str(exc)) from exc
         _check_pause(_host(url))
-        with _http.get(url, headers=_HEADERS, stream=True, timeout=(5, 20), allow_redirects=False) as resp:
+        left = max(0.1, deadline - time.monotonic())
+        with _http.get(url, headers=_HEADERS, stream=True, timeout=(min(5, left), min(20, left)),
+                       allow_redirects=False) as resp:
             if resp.is_redirect:
                 url = urljoin(url, resp.headers.get("Location", ""))
                 continue
@@ -146,7 +162,7 @@ def _fetch(url: str, deadline: float) -> bytes:
             if size is not None and (not size.isdigit() or int(size) > MAX_BYTES):
                 raise Unavailable("Artwork exceeds byte limit")
             received, checked = io.BytesIO(), False
-            for chunk in resp.iter_content(chunk_size=65536):
+            for chunk in _arriving(resp):
                 if received.tell() + len(chunk) > MAX_BYTES:
                     raise Unavailable("Artwork exceeds byte limit")
                 received.write(chunk)

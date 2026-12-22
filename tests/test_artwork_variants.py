@@ -464,3 +464,54 @@ def test_requests_for_one_picture_share_one_drawing_even_when_it_is_not_kept(tmp
         results = [future.result(timeout=10) for future in (first, *others)]
     assert len(calls) == 1
     assert {value.file.read() for value in results} == {body(1)}
+
+
+@pytest.mark.parametrize('damage', ['schema', 'pages'])
+def test_an_index_that_cannot_even_be_described_is_built_again(tmp_path, damage):
+    """SQLite reports these as anything but corruption, and for as long as the
+    file stayed no variant was ever kept again."""
+    c = cache(tmp_path, 100000)
+    for i in range(20):
+        put(c, i).file.close()
+    index = c.root / 'variants.sqlite3'
+    raw = bytearray(index.read_bytes())
+    if damage == 'schema':
+        at = raw.index(b'CREATE TABLE')
+        raw[at:at + 12] = b'\xff\xfe\xfa CREATE T'
+    else:
+        raw[100:4096] = b'\xa5' * (4096 - 100)
+    index.write_bytes(raw)
+    c = cache(tmp_path, 100000)
+    put(c, 500).file.close()
+    c = cache(tmp_path, 100000)
+    c.open(name(500), lambda _: pytest.fail('a kept variant was drawn again')).file.close()
+    with sqlite3.connect(index) as db:
+        assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
+
+
+def test_a_cancelled_request_does_not_cancel_the_ones_that_shared_it():
+    import threading
+    import time
+
+    from shared.media.artwork_flow import Flights
+    from shared.work import WorkCancelled
+
+    flights, entered, release, attempts = Flights(), threading.Event(), threading.Event(), []
+
+    def produce():
+        attempts.append(1)
+        if len(attempts) == 1:
+            entered.set()
+            release.wait(5)
+            raise WorkCancelled()
+        return 'picture'
+
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(flights.run, 'cover', produce, time.monotonic() + 5)
+        assert entered.wait(5)
+        second = pool.submit(flights.run, 'cover', produce, time.monotonic() + 5)
+        time.sleep(.05)
+        release.set()
+        with pytest.raises(WorkCancelled):
+            first.result(5)
+        assert second.result(5) == 'picture'
