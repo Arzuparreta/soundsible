@@ -50,10 +50,10 @@ export function SongsSkeleton(props: { count: number }) {
   );
 }
 
-/** The top result beside the songs, in `Search.module.css` `.topBlock`. */
+/** The top result beside the songs, in `Search.module.css` `.topBlock` and `.shared`. */
 function TopBlockSkeleton() {
   return (
-    <div class={search.topBlock} data-skeleton-top-block aria-hidden="true">
+    <div class={`${search.topBlock} ${search.shared}`} data-skeleton-top-block aria-hidden="true">
       <SkeletonSection>
         <div class={card.card}>
           <span class={`${styles.bone} ${card.cover}`} />
