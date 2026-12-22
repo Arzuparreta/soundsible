@@ -258,6 +258,29 @@ def test_deferred_writes_keep_their_order_and_cost_the_loop_nothing():
     assert "disk full" in result.stderr
 
 
+def test_a_failed_deferred_write_is_logged_from_the_loop():
+    """Logging takes gevent locks. On the writer's native thread that built a
+    second hub, which deadlocked with the main thread creating its first."""
+    result = run_python('''
+        import logging
+        from shared.cooperative import flush_writes, on_loop, patch_process, write_behind
+        patch_process()
+        import gevent
+        logged = []
+        class Handler(logging.Handler):
+            def emit(self, record):
+                logged.append((on_loop(), str(record.exc_info[1])))
+        logging.getLogger().addHandler(Handler())
+        def broken():
+            raise OSError("disk full")
+        assert write_behind(broken)
+        assert flush_writes(5)
+        gevent.sleep(0.05)
+        assert logged == [(True, "disk full")], logged
+    ''')
+    assert result.returncode == 0, result.stderr[-3000:]
+
+
 def test_a_disk_that_never_answers_costs_deferred_writes_not_the_engine():
     result = run_python('''
         from shared import cooperative
