@@ -285,7 +285,8 @@ def flatten(data: memoryview) -> tuple[bytes, list[tuple[int, int]]]:
 
 def _index(track: _Track, fragments: list[_Fragment], ticks: int):
     """A function from the first audio byte's offset to the flat `moov`."""
-    movie_ticks = ticks * track.movie_scale // track.media_scale
+    # Rounded up, as ffmpeg does: the edit list would cut the last samples off.
+    movie_ticks = -(-ticks * track.movie_scale // track.media_scale)
     if ticks >= 1 << 32 or movie_ticks >= 1 << 32:
         raise UnexpectedLayout("too long for 32-bit times")
 
