@@ -41,6 +41,9 @@ _REARM_SECONDS = 5.0
 
 _watchdog = None
 
+#: The hub that serves every request, for threads that must reach it.
+_loop_hub = None
+
 
 def patch_process() -> None:
     """Make this process cooperative. Call before importing anything else.
@@ -48,11 +51,18 @@ def patch_process() -> None:
     The thread limit must be in the environment before NumPy loads OpenBLAS,
     and gevent must patch before the server's modules import socket or
     threading.
+
+    The hub is created here, while this is the only thread. Creating one
+    resolves gevent's configuration through imports, whose locks are gevent
+    locks by then: two threads each creating their first hub at once deadlock
+    or fail with a half-imported module.
     """
+    global _loop_hub
     os.environ["OPENBLAS_NUM_THREADS"] = "1"
-    from gevent import monkey
+    from gevent import get_hub, monkey
 
     monkey.patch_all()
+    _loop_hub = get_hub()
 
 
 def is_cooperative() -> bool:
@@ -142,14 +152,21 @@ _WRITE_BEHIND_MAX = 512
 _pending_writes = None
 
 
-def _write_loop(pending) -> None:
+def _report_failed_write(name, error) -> None:
+    logger.warning("Deferred write %s failed", name, exc_info=error)
+
+
+def _write_loop(pending, hub) -> None:
+    from gevent import spawn
+
     _native().away = True
     while True:
         fn, args, kwargs = pending.get()
         try:
             fn(*args, **kwargs)
-        except Exception:
-            logger.warning("Deferred write %s failed", getattr(fn, "__qualname__", fn), exc_info=True)
+        except Exception as exc:
+            # Logging takes gevent locks, which this thread must not touch.
+            hub.loop.run_callback_threadsafe(spawn, _report_failed_write, getattr(fn, "__qualname__", fn), exc)
 
 
 def write_behind(fn, *args, **kwargs) -> bool:
@@ -168,7 +185,7 @@ def write_behind(fn, *args, **kwargs) -> bool:
     caller's. Returns False when the write was dropped because too many were
     already waiting.
     """
-    global _pending_writes
+    global _pending_writes, _loop_hub
     if not is_cooperative():
         fn(*args, **kwargs)
         return True
@@ -177,10 +194,12 @@ def write_behind(fn, *args, **kwargs) -> bool:
         # loop below runs on a thread of its own rather than as a greenlet.
         from _queue import SimpleQueue
 
-        from gevent import monkey
+        from gevent import get_hub, monkey
 
+        if _loop_hub is None:  # Patched by someone other than `patch_process`.
+            _loop_hub = get_hub()
         _pending_writes = SimpleQueue()
-        monkey.get_original("_thread", "start_new_thread")(_write_loop, (_pending_writes,))
+        monkey.get_original("_thread", "start_new_thread")(_write_loop, (_pending_writes, _loop_hub))
         atexit.register(flush_writes, 5.0)
     if _pending_writes.qsize() >= _WRITE_BEHIND_MAX:
         logger.warning("Dropped a deferred write: %d are already waiting for the disk", _WRITE_BEHIND_MAX)

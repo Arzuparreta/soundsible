@@ -63,6 +63,13 @@ def test_crop_before_resize_no_upscale_and_cached_single_generation(tmp_path, mo
     assert store.variant(digest, 960, True).stat().st_mtime_ns == stamp
 
 
+def test_a_path_lookup_keeps_a_picture_still_waiting_for_the_disk(tmp_path, monkeypatch):
+    monkeypatch.setattr('shared.media.artwork_variants.write_behind', lambda *_: True)
+    store = ArtworkStore(tmp_path / 'data', tmp_path / 'cache')
+    digest = store.put(picture((600, 338)))
+    assert Image.open(store.variant(digest, 160, True)).size == (160, 160)
+
+
 def test_reject_bad_image_and_variant(tmp_path):
     store = ArtworkStore(tmp_path / 'data', tmp_path / 'cache')
     with pytest.raises(OSError):
