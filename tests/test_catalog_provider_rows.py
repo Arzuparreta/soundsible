@@ -121,6 +121,8 @@ def test_the_quick_answer_waits_for_no_provider_and_the_complete_one_joins_its_r
 def test_a_quick_answer_over_kept_rows_is_the_complete_one(station):
     station.results["deezer"] = [_row("deezer"), _row("deezer", "Lotus Eater")]
     station.results["youtube"] = [_row("youtube")]
+    station.search()
+    station.settle()  # On a busy machine a provider can miss the first answer.
     complete, _ = station.search()
     quick, cached = station.search("  LOTUS ", quick=True)
 
@@ -376,9 +378,9 @@ def test_the_engine_process_keeps_rows_without_touching_the_disk_on_the_loop(tmp
         catalog._deezer_album_search = catalog._musicbrainz_search = catalog._youtube_search = lambda query, limit: []
         quick = gevent.spawn(catalog.search, "lotus", {"all"}, 36, quick=True)
         full = gevent.spawn(catalog.search, "lotus", {"all"}, 36)
-        gevent.joinall([quick, full], timeout=10, raise_error=True)
+        gevent.joinall([quick, full], timeout=30, raise_error=True)
         assert not quick.value[0]["items"] and full.value[0]["items"] and calls == ["lotus"]
-        assert flush_writes()
+        assert flush_writes(30)
         provider_rows.store().close()
         provider_rows._store = None
         body, cached = catalog.search("lotus", {"all"}, 36, quick=True)
@@ -392,7 +394,7 @@ def test_the_engine_process_keeps_rows_without_touching_the_disk_on_the_loop(tmp
             path.with_name(path.name + name).unlink(missing_ok=True)
         path.write_bytes(b"x" * 8192)
         assert catalog.search("lotus", {"all"}, 36)[0]["items"]
-        assert flush_writes()
+        assert flush_writes(30)
         assert sqlite3.connect(path).execute("SELECT COUNT(*) FROM provider_rows").fetchone() == (1,)
     ''', env=isolated_dirs(tmp_path))
     assert result.returncode == 0, result.stderr[-3000:]

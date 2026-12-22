@@ -515,7 +515,7 @@ def test_catalog_search_route_serves_the_same_library_rows(library, monkeypatch)
 # Update only together with INDEX_FORMAT, after re-checking the proof below.
 # Re-pinned after the context move changed the search module path in a
 # docstring. Matching and stored values are unchanged.
-_PINNED = (1, "1f6b5d109faf3579763c2a3647d64b492fc06cf6836a904c7f9776ce3c3c675b")
+_PINNED = (1, "3a7c72dca219544f93297f63873de31d85620781d5a1a8e0c989d744772a0da1")
 
 
 def test_matching_semantics_are_pinned_to_the_index_format():

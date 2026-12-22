@@ -2647,7 +2647,9 @@ def test_committed_preview_is_analysed_before_refinement_and_serving_ranges_keep
     from shared.media import preview_cache
     from shared.main.listening import dj_engine
     from shared.media.ffmpeg_runtime import ffmpeg_executable
+    from shared.components import register_products
 
+    register_products()  # what connects a committed preview to its analysis
     runtime = _make_runtime(tmp_path)
     api = _mock_api()
     api["get_library"].return_value = _FakeLibrary(None)
@@ -2700,8 +2702,12 @@ def test_dj_preparation_queues_only_the_frozen_previews_and_keeps_refresh_contra
         assert prefetch.call_args.args == (["candidate01", "candidate02"],)
         assert prefetch.call_args.kwargs["download"] is True
         assert prefetch.call_args.kwargs["resolver"]("candidate01") == "resolved"
-        prefetch.call_args.kwargs["refresh_resolver"]("candidate01")
+        refresh = prefetch.call_args.kwargs["refresh_resolver"]
+        refresh("candidate01")
         invalidate.assert_called_once_with("candidate01")
+        # First as another visitor; only a second refusal goes through yt-dlp.
+        resolve.assert_called_with(api["get_downloader"], "candidate01", skip_fast_path=False)
+        refresh("candidate01")
         resolve.assert_called_with(api["get_downloader"], "candidate01", skip_fast_path=True)
         prefetch.reset_mock()
         with patch.object(preview_cache, "cache_limit_bytes", return_value=0):

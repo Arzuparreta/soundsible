@@ -98,7 +98,8 @@ def test_requests_stay_one_second_apart(service):
     assert service.clock.now - started >= 2
 
 
-def test_every_request_shares_one_identified_session():
+def test_every_request_shares_one_identified_session(monkeypatch):
+    monkeypatch.setattr(musicbrainz, "_session", None)
     first = musicbrainz.session()
     assert first is musicbrainz.session()
     assert first.headers["User-Agent"].startswith("Soundsible/")
