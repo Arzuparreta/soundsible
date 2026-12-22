@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
-from shared.cooperative import flush_writes, write_behind
+from shared.cooperative import flush_writes, native_lock, write_behind
 from shared.runtime import RuntimeConfig, get_runtime_config
 
 logger = logging.getLogger(__name__)
@@ -197,13 +197,21 @@ class TelemetryWriter:
         self._max_bytes = max_bytes if max_bytes is not None else _max_file_bytes()
         self._max_rotated = max_rotated if max_rotated is not None else _max_rotated()
         self._sinks: dict[str, _CategorySink] = {}
+        # Under gevent one thread makes every deferred write. The desktop engine
+        # writes where it is called, from many.
+        self._guard = native_lock()
 
     def close(self) -> None:
-        for sink in self._sinks.values():
-            sink.close()
-        self._sinks.clear()
+        with self._guard:
+            for sink in self._sinks.values():
+                sink.close()
+            self._sinks.clear()
 
     def emit_line(self, norm_category: str, line: str) -> None:
+        with self._guard:
+            self._append(norm_category, line)
+
+    def _append(self, norm_category: str, line: str) -> None:
         sink = self._sinks.get(norm_category)
         if sink is None:
             sink = _CategorySink(

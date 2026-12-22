@@ -161,3 +161,38 @@ def test_events_are_written_off_the_loop_and_kept_through_a_restart(tmp_path):
         assert threads and loop not in threads
     ''', env=isolated_dirs(tmp_path))
     assert result.returncode == 0, result.stderr[-3000:]
+
+
+def test_events_from_many_threads_are_all_kept_whole(tmp_path, monkeypatch):
+    """The desktop engine has real threads, and no queue between them and the file."""
+    import threading
+
+    monkeypatch.delenv("SOUNDSIBLE_TELEMETRY_ENABLED", raising=False)
+    monkeypatch.setenv("SOUNDSIBLE_TELEMETRY_MAX_FILE_BYTES", "2048")
+    monkeypatch.setenv("SOUNDSIBLE_TELEMETRY_MAX_ROTATIONS", "64")
+    runtime = _make_runtime(tmp_path)
+    configure_runtime(runtime)
+    init_telemetry(runtime)
+    errors = []
+
+    def many(worker):
+        try:
+            for index in range(100):
+                emit("setup-events", {"worker": worker, "index": index})
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=many, args=(worker,)) for worker in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(20)
+    reset_telemetry()
+
+    kept = []
+    for path in (runtime.data_dir / "telemetry").iterdir():
+        opened = gzip.open if path.suffix == ".gz" else open
+        with opened(path, "rt", encoding="utf-8") as lines:
+            kept += [json.loads(line) for line in lines]
+    assert not errors
+    assert len({(row["worker"], row["index"]) for row in kept}) == 400

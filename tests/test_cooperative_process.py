@@ -377,3 +377,106 @@ def test_native_work_that_goes_off_the_loop_again_stays_on_its_thread():
         assert on_loop(), "the loop keeps its own answer"
     ''')
     assert result.returncode == 0, result.stderr[-3000:]
+
+
+def test_a_log_of_large_rows_is_folded_by_its_size(tmp_path):
+    """One row of the library's state is a whole document. Counted as a row,
+    four hundred of them left a log of 120 MB."""
+    path = tmp_path / "x.db"
+    result = run_python(f'''
+        from shared.cooperative import patch_process, flush_writes
+        patch_process()
+        import os
+        from shared import database
+        database._FOLD_LOG_BYTES = 1024 * 1024
+        db = database.SQLiteFile({str(path)!r})
+        with db._get_connection() as conn:
+            conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, x)")
+        largest = 0
+        for _ in range(150):
+            with db._get_connection() as conn:
+                conn.execute("INSERT OR REPLACE INTO t VALUES (1, randomblob(100000))")
+            assert flush_writes()
+            largest = max(largest, os.stat({str(path) + "-wal"!r}).st_size)
+        assert largest < 2 * 1024 * 1024, largest
+        # Nor is it folded with every write once it has been that large.
+        folded = []
+        database._fold_log = lambda path: folded.append(path)
+        for _ in range(5):
+            with db._get_connection() as conn:
+                conn.execute("INSERT OR REPLACE INTO t VALUES (1, 'small')")
+        assert flush_writes() and len(folded) <= 1, folded
+    ''', env=isolated_dirs(tmp_path))
+    assert result.returncode == 0, result.stderr[-3000:]
+
+
+def test_a_response_that_ends_early_ends_its_connection(tmp_path):
+    """The engine's server keeps a connection open after a body that is shorter
+    than it promised, unless the body ends with the reset that says so."""
+    result = run_python('''
+        from shared.cooperative import patch_process
+        patch_process()
+        import io, sys, time
+        import requests
+        from flask import Flask, Response
+        from gevent.pywsgi import WSGIServer
+        from shared.media.preview_cache import PreviewCutShort
+        app = Flask(__name__)
+        @app.route("/")
+        def song():
+            def body():
+                yield b"x" * 1000
+                raise PreviewCutShort("song", 1000)
+            return Response(body(), headers={"Content-Length": "5000"})
+        server = WSGIServer(("127.0.0.1", 0), app, log=None)
+        server.start()
+        started = time.monotonic()
+        with requests.get(f"http://127.0.0.1:{server.server_port}/", stream=True, timeout=10) as response:
+            try:
+                received = b"".join(response.iter_content(100))
+            except requests.RequestException:
+                received = None
+        assert received is None, len(received)
+        assert time.monotonic() - started < 5
+        server.stop()
+    ''', env=isolated_dirs(tmp_path))
+    assert result.returncode == 0, result.stderr[-3000:]
+    assert "Traceback" not in result.stderr, result.stderr[-3000:]
+
+
+def test_what_runs_between_a_tap_and_the_first_note_reads_the_disk_off_the_loop(tmp_path):
+    """The stream URLs kept from before, and the questions the download pump and
+    the clean-up ask for as long as the station runs."""
+    result = run_python('''
+        from shared.cooperative import patch_process
+        patch_process()
+        import sqlite3, time
+        from gevent import monkey
+        thread = monkey.get_original("_thread", "get_ident")
+        loop, on_loop, watching = thread(), [], False
+        def execute(self, sql, *args):
+            if watching and thread() == loop and "PRAGMA" not in sql:
+                on_loop.append(sql)
+            return sqlite3.Connection.execute(self, sql, *args)
+        from shared import database
+        database._DatabaseConnection.execute = execute
+        connect, plain = sqlite3.connect, type("Watched", (sqlite3.Connection,), {"execute": execute})
+        sqlite3.connect = lambda *a, **k: connect(*a, **{"factory": plain, **k})
+        db = database.instance_db()
+        from shared.acquisition.download_queue import DownloadQueueManager
+        from shared.collection import library_lifecycle
+        queue = DownloadQueueManager()
+        assert queue.has_pending() is False
+        queue.add({"song_str": "one"}, user_id="ana")
+        library_lifecycle.drain()
+        watching = True
+        now = time.time()
+        db.set_cached_stream_url("dQw4w9WgXcQ", "https://cdn.invalid/a", "direct", now, now + 60)
+        assert db.get_cached_stream_url("dQw4w9WgXcQ", "direct")["url"] == "https://cdn.invalid/a"
+        db.invalidate_cached_stream_url("dQw4w9WgXcQ")
+        assert db.get_cached_stream_url("dQw4w9WgXcQ", "direct") is None
+        assert queue.has_pending() is True
+        assert library_lifecycle.drain() == []
+        assert not on_loop, on_loop
+    ''', env=isolated_dirs(tmp_path))
+    assert result.returncode == 0, result.stderr[-3000:]
