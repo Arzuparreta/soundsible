@@ -162,6 +162,9 @@ def merged_since(tag: str | None) -> list[MergedPR]:
             if label["name"].startswith(LABEL_PREFIX)
         }
         known = [name for name in IMPACTS if name in labels]
+        # Preserve the historical fallback for merges before impact enforcement.
+        if (len(labels) != 1 or not known) and entry["mergedAt"] >= "2026-08-06":
+            raise SystemExit(f"PR #{entry['number']} needs exactly one valid impact label.")
         pulls.append(
             MergedPR(
                 number=entry["number"],
