@@ -184,3 +184,14 @@ def test_what_the_tag_contains_decides_the_next_release(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(release, "run", fake_run)
     assert [pull.number for pull in release.merged_since("v0.22.0")] == [327, 328]
+
+
+@pytest.mark.parametrize("labels", [[], ["impact:typo"], ["impact:none", "impact:patch"]])
+def test_release_rejects_invalid_classification(monkeypatch, labels):
+    entry = {"number": 42, "title": "fix", "mergedAt": "2026-12-01T00:00:00Z",
+             "labels": [{"name": name} for name in labels]}
+    monkeypatch.setattr(release, "run", lambda *args: json.dumps([entry]))
+    with pytest.raises(SystemExit, match="PR #42"):
+        release.merged_since(None)
+    entry.update(mergedAt="2026-01-01T00:00:00Z", labels=[])
+    assert release.merged_since(None)[0].impact == "patch"

@@ -1,0 +1,47 @@
+name: Release impact
+
+# Trusted metadata only. Never check out or execute PR content here.
+on:
+  pull_request_target:
+    branches: [main, dev]
+    types: [opened, reopened, synchronize, labeled, unlabeled, edited]
+
+permissions:
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: release-impact-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  classify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the current classification on the PR head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Events can arrive out of order. Read labels and SHA together.
+          repo="repos/$GITHUB_REPOSITORY"
+          data=$(gh api "$repo/pulls/$PR")
+          sha=$(jq -er '.head.sha' <<<"$data")
+          impact=$(jq -c '[.labels[].name | select(startswith("impact:"))]' <<<"$data")
+          state=failure
+          description="Maintainer: select exactly one valid impact label"
+          if jq -e 'length == 1 and (.[0] | test("^impact:(major|minor|patch|none)$"))' <<<"$impact" >/dev/null; then
+            state=success
+            description=$(jq -r '.[0]' <<<"$impact")
+          elif [[ "$impact" == "[]" ]]; then
+            if jq -e '.head.repo.id != .base.repo.id' <<<"$data" >/dev/null; then
+              state=pending
+              description="Awaiting maintainer classification. No action needed from the contributor."
+            else
+              description="Add one impact label (major, minor, patch or none)"
+            fi
+          fi
+          gh api "$repo/statuses/$sha" -f context=release-impact -f state="$state" \
+            -f description="$description" --silent
