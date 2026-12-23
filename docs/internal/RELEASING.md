@@ -80,7 +80,7 @@ while the engine said `0.1.0`, and every installer ever built reported
 ## How the number is chosen
 
 By the pull requests, as they merge. Every pull request carries exactly one
-impact label, added when it is opened:
+impact label before merge:
 
 ```
 impact:major   they have to do something by hand to upgrade
@@ -89,7 +89,16 @@ impact:patch   a fix
 impact:none    nothing a user could observe (docs, CI, tests)
 ```
 
-The `impact_label` check rejects a pull request without one. Releasing then
+The required `release-impact` status waits for a maintainer to label a fork
+and fails on an unlabelled in-repository branch. Unknown or conflicting
+impact labels fail for everyone. Apply the label during review before
+enabling auto-merge. The trusted workflow reads current metadata and posts
+to the head SHA without checking out PR code. Label changes refresh the
+status independently of the test suite.
+
+Release planning rejects missing or invalid classifications for merges
+from 2026-08-06 onward. Correct the labels on the merged PR and retry.
+Earlier unlabelled changes retain the historical patch fallback. Releasing then
 takes the highest label merged since the last tag and moves the number
 accordingly — nobody re-reads a month of diffs trying to remember whether
 something was breaking.

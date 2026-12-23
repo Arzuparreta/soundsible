@@ -119,9 +119,10 @@
   `gh pr create ... --label impact:minor`. It answers "what does merging this
   do to someone who upgrades?" — `major` they must act by hand, `minor` a new
   capability that still upgrades cleanly, `patch` a fix, `none` nothing a user
-  could observe. Release numbers are derived from these labels, so an
-  unlabelled pull request ships as a patch whatever it actually did. CI
-  rejects a pull request without one.
+  could observe. Release numbers are derived from these labels, and
+  release planning rejects missing or invalid classifications on new merges.
+  For external forks, maintainers apply the label during review while
+  `release-impact` waits. In-repository branches fail without a label.
 - Never write a version number by hand, anywhere. `shared/version.py` declares
   it and `scripts/version_sync.py` propagates it to the desktop manifests;
   releases are cut with `scripts/release.py` (see `docs/internal/RELEASING.md`).

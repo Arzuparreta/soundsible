@@ -105,7 +105,7 @@ a development client with read-only browsing; no alpha will ship before parity a
    - Frontend: `cd ui_web && npm test`
 4. Run the app locally to verify core flows (launch, play music, basic navigation).
 5. Open a PR against **`main`**, with a clear description of what you changed and why. CI runs on the pull request, so let the checks finish before asking for a review.
-6. Every pull request carries exactly one impact label, which decides the next version number: `impact:major` (upgrading needs manual action), `impact:minor` (new capability), `impact:patch` (a fix) or `impact:none` (nothing a user could observe). CI fails without one. If you cannot set labels on the repository, say in the description which one fits. See [Releasing](docs/internal/RELEASING.md).
+6. Every pull request carries exactly one impact label, which decides the next version number: `impact:major` (upgrading needs manual action), `impact:minor` (new capability), `impact:patch` (a fix) or `impact:none` (nothing a user could observe). For a fork, you may suggest an impact in the description. A maintainer applies the label during review. A pending `release-impact` requires no action from you. For branches in this repository, apply the label when opening the pull request. See [Releasing](docs/internal/RELEASING.md).
 
 ### Code style
 
