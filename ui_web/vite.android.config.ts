@@ -36,6 +36,6 @@ export default defineConfig({
   build: {
     outDir: '../android/web-dist',
     emptyOutDir: true,
-    target: 'chrome120',
+    target: 'chrome114',
   },
 });

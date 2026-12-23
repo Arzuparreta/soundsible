@@ -97,3 +97,14 @@
   .arrow:hover { --arrow-scale: 1.06; background: var(--bg-hover); }
 }
 .arrow:active { --arrow-scale: 0.94; }
+
+/* Chromium 114-124 (e.g. Huawei WebView 114) lacks CSS round(down, ...), so
+   container breakpoints preserve multi-column rails on wider screens. */
+@supports not (width: round(down, 10px, 1px)) {
+  @container (width >= 468px) { .rail, .arrow { --browse-columns: 3; } }
+  @container (width >= 630px) { .rail, .arrow { --browse-columns: 4; } }
+  @container (width >= 792px) { .rail, .arrow { --browse-columns: 5; } }
+  @container (width >= 954px) { .rail, .arrow { --browse-columns: 6; } }
+  @container (width >= 1116px) { .rail, .arrow { --browse-columns: 7; } }
+  @container (width >= 1278px) { .rail, .arrow { --browse-columns: 8; } }
+}

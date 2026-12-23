@@ -1,5 +1,6 @@
 package com.soundsible.android
 
+import android.content.ComponentCallbacks2
 import android.os.Bundle
 import android.util.LruCache
 import android.webkit.WebResourceRequest
@@ -8,6 +9,7 @@ import android.webkit.WebView
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.BridgeWebViewClient
 import java.io.ByteArrayInputStream
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -18,6 +20,7 @@ import java.net.InetAddress
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -44,14 +47,34 @@ class MainActivity : BridgeActivity() {
     }
     private val stationArtInFlight = ConcurrentHashMap<String, CompletableFuture<CachedArtwork>>()
     private val publicArtInFlight = ConcurrentHashMap<String, CompletableFuture<CachedArtwork>>()
+    private val artworkFetchPermits = Semaphore(6)
+    @Volatile private var cachedProfileKey: Pair<Long, String>? = null
+    @Volatile private var downsampleExternalArtwork = false
     private val externalLock = Any()
     @Volatile private var externalTransport: Pair<Long, OkHttpClient>? = null
     private val resetListener: () -> Unit = {
+        cachedProfileKey = null
         stationArtworkCache.evictAll()
         publicArtworkCache.evictAll()
         stationArtInFlight.clear()
         clearStationArtDir()
         retireExternalTransport()
+    }
+
+    private fun profileKeyFor(epoch: Long): String? {
+        cachedProfileKey?.takeIf { it.first == epoch }?.let { return it.second }
+        val resolved = runCatching { connection.offline.profileKey(epoch) }.getOrNull() ?: return null
+        if (epoch == connection.generation) cachedProfileKey = epoch to resolved
+        return resolved
+    }
+
+    private inline fun <T> withArtworkPermit(block: () -> T): T {
+        artworkFetchPermits.acquire()
+        return try {
+            block()
+        } finally {
+            artworkFetchPermits.release()
+        }
     }
 
     private fun clearStationArtDir() {
@@ -148,6 +171,7 @@ class MainActivity : BridgeActivity() {
             }.apply { isDaemon = true; start() }
         }
         val created = connection.externalClient(epoch)
+            .connectionPool(ConnectionPool(10, 5, TimeUnit.MINUTES))
             .addNetworkInterceptor { chain ->
                 val req = chain.request()
                 if (!req.url.isHttps) {
@@ -226,6 +250,8 @@ class MainActivity : BridgeActivity() {
         registerPlugin(ImportPlugin::class.java)
         registerPlugin(OfflinePlugin::class.java)
         super.onCreate(savedInstanceState)
+        HuaweiCompat.apply(this, bridge.webView, bridge.errorUrl)
+        downsampleExternalArtwork = HuaweiCompat.shouldDownsampleArtwork(this, bridge.webView)
         bridge.setWebViewClient(object : BridgeWebViewClient(bridge) {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val uri = request.url
@@ -253,29 +279,28 @@ class MainActivity : BridgeActivity() {
                         require(resourceEpoch == connection.generation)
                         val path = uri.encodedPath!!.substringAfter("/__engine/$resourceEpoch") + (uri.encodedQuery?.let { "?$it" } ?: "")
                         val cacheKey = "$resourceEpoch|$path"
-                        val profile = runCatching { connection.offline.profileKey(resourceEpoch) }.getOrNull()
-                        val diskName = profile?.let { artFileName("$it|$path") }
-                        val diskFile = diskName?.let { java.io.File(stationArtDir, it) }
-                        val offlineFallback: () -> CachedArtwork? = {
-                            if (parts.size == 6 && parts.slice(2..4) == listOf("api", "static", "cover")) {
-                                runCatching { connection.offline.artwork(parts[5], resourceEpoch) }.getOrNull()?.let { readDiskArtwork(it) }
-                            } else null
-                        }
                         val cached = stationArtworkCache.get(cacheKey)?.takeIf { resourceEpoch == connection.generation }
                             ?: coalesceArtwork(stationArtInFlight, cacheKey) {
                                 stationArtworkCache.get(cacheKey)?.takeIf { resourceEpoch == connection.generation }
-                                    ?: diskFile?.takeIf { resourceEpoch == connection.generation }?.let { readDiskArtwork(it) }?.also { art ->
-                                        stationArtworkCache.put(cacheKey, art)
-                                    }
-                                    ?: try {
-                                        readStationArtwork(path, resourceEpoch).also { art ->
-                                            if (resourceEpoch == connection.generation) {
-                                                if (art.bytes.size <= 1024 * 1024) stationArtworkCache.put(cacheKey, art)
-                                                if (diskName != null) writeDiskArtworkAsync(stationArtDir, diskName, art.bytes, 24L * 1024 * 1024, 300)
+                                    ?: run {
+                                        val profile = profileKeyFor(resourceEpoch)
+                                        val diskName = profile?.let { artFileName("$it|$path") }
+                                        val diskFile = diskName?.let { java.io.File(stationArtDir, it) }
+                                        diskFile?.takeIf { resourceEpoch == connection.generation }?.let { readDiskArtwork(it) }?.also { art ->
+                                            stationArtworkCache.put(cacheKey, art)
+                                        } ?: try {
+                                            withArtworkPermit { readStationArtwork(path, resourceEpoch) }.also { art ->
+                                                if (resourceEpoch == connection.generation) {
+                                                    if (art.bytes.size <= 1024 * 1024) stationArtworkCache.put(cacheKey, art)
+                                                    if (diskName != null) writeDiskArtworkAsync(stationArtDir, diskName, art.bytes, 24L * 1024 * 1024, 300)
+                                                }
                                             }
+                                        } catch (failure: java.io.IOException) {
+                                            if (parts.size == 6 && parts.slice(2..4) == listOf("api", "static", "cover")) {
+                                                runCatching { connection.offline.artwork(parts[5], resourceEpoch) }.getOrNull()?.let { readDiskArtwork(it) }
+                                                    ?: throw failure
+                                            } else throw failure
                                         }
-                                    } catch (failure: java.io.IOException) {
-                                        offlineFallback() ?: throw failure
                                     }
                             }
                         WebResourceResponse(cached.mimeType, null, 200, "OK",
@@ -300,26 +325,36 @@ class MainActivity : BridgeActivity() {
                             ByteArrayInputStream(bytes))
                     }
                     val pubKey = uri.toString()
-                    val pubName = artFileName(pubKey)
                     val art = publicArtworkCache.get(pubKey) ?: coalesceArtwork(publicArtInFlight, pubKey) {
-                        publicArtworkCache.get(pubKey) ?: readDiskArtwork(java.io.File(publicArtDir, pubName))?.also {
-                            if (it.bytes.size <= 1024 * 1024) publicArtworkCache.put(pubKey, it)
-                        } ?: publicArtwork(epoch, Request.Builder().url(pubKey).build()) {
-                            require(it.code == 200 && it.header("Content-Type", "")!!.startsWith("image/"))
-                            val input = it.body!!.byteStream()
-                            val output = java.io.ByteArrayOutputStream()
-                            val chunk = ByteArray(8192)
-                            while (true) {
-                                val count = input.read(chunk)
-                                if (count < 0) break
-                                require(output.size() + count <= 8 * 1024 * 1024)
-                                output.write(chunk, 0, count)
-                            }
-                            val bytes = output.toByteArray()
-                            val mime = it.header("Content-Type")!!.substringBefore(';')
-                            CachedArtwork(mime, bytes).also { loaded ->
-                                if (loaded.bytes.size <= 1024 * 1024) publicArtworkCache.put(pubKey, loaded)
-                                writeDiskArtworkAsync(publicArtDir, pubName, bytes, 16L * 1024 * 1024, 160)
+                        publicArtworkCache.get(pubKey) ?: run {
+                            val pubDiskKey = if (downsampleExternalArtwork) "ds${HuaweiCompat.MAX_EXTERNAL_ARTWORK_EDGE}|$pubKey" else pubKey
+                            val pubName = artFileName(pubDiskKey)
+                            readDiskArtwork(java.io.File(publicArtDir, pubName))?.also {
+                                if (it.bytes.size <= 1024 * 1024) publicArtworkCache.put(pubKey, it)
+                            } ?: withArtworkPermit {
+                                publicArtwork(epoch, Request.Builder().url(pubKey).build()) {
+                                    require(it.code == 200 && it.header("Content-Type", "")!!.startsWith("image/"))
+                                    val input = it.body!!.byteStream()
+                                    val output = java.io.ByteArrayOutputStream()
+                                    val chunk = ByteArray(8192)
+                                    while (true) {
+                                        val count = input.read(chunk)
+                                        if (count < 0) break
+                                        require(output.size() + count <= 8 * 1024 * 1024)
+                                        output.write(chunk, 0, count)
+                                    }
+                                    val rawBytes = output.toByteArray()
+                                    val rawMime = it.header("Content-Type")!!.substringBefore(';')
+                                    val (mime, bytes) = if (downsampleExternalArtwork) {
+                                        HuaweiCompat.downsampleJpegIfNeeded(rawBytes, rawMime)
+                                    } else {
+                                        rawMime to rawBytes
+                                    }
+                                    CachedArtwork(mime, bytes).also { loaded ->
+                                        if (loaded.bytes.size <= 1024 * 1024) publicArtworkCache.put(pubKey, loaded)
+                                        writeDiskArtworkAsync(publicArtDir, pubName, bytes, 16L * 1024 * 1024, 160)
+                                    }
+                                }
                             }
                         }
                     }
@@ -333,8 +368,23 @@ class MainActivity : BridgeActivity() {
         })
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+                stationArtworkCache.evictAll()
+                publicArtworkCache.evictAll()
+            }
+            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN || level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
+                stationArtworkCache.trimToSize(stationArtworkCache.maxSize() / 4)
+                publicArtworkCache.trimToSize(publicArtworkCache.maxSize() / 4)
+            }
+        }
+    }
+
     override fun onDestroy() {
         connection.resetListeners.remove(resetListener)
+        cachedProfileKey = null
         stationArtworkCache.evictAll()
         publicArtworkCache.evictAll()
         stationArtInFlight.clear()

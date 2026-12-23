@@ -2,7 +2,8 @@
   position: fixed;
   top: calc(env(safe-area-inset-top, 0px) + var(--space-md));
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate3d(calc(-50% + var(--resume-swipe-x, 0px)), var(--resume-swipe-y, 0px), 0);
+  opacity: var(--resume-swipe-opacity, 1);
   /* Above the fullscreen player (--z-auto), so the resume prompt is never
    * hidden behind the stage when it asks to resume that session. */
   z-index: var(--z-modal);
@@ -16,8 +17,34 @@
   border: 1px solid var(--hairline);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-pop);
+  touch-action: none;
+  transition: transform var(--dur-short) var(--ease-out), opacity var(--dur-short) var(--ease-out);
   --motion-enter-from: translate(-50%, -16px);
   animation: soundsible-enter var(--dur-medium) var(--ease-out);
+}
+
+.banner[data-swiping] {
+  transition: none;
+}
+
+.close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--pill-h);
+  height: var(--pill-h);
+  flex-shrink: 0;
+  color: var(--ink-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+.close:hover {
+  color: var(--ink-primary);
+  background: var(--bg-raised);
+}
 }
 
 .icon {

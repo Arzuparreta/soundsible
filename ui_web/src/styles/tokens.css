@@ -91,8 +91,14 @@
      opening it into the grid keeps every card's size. */
   --browse-grid-columns: repeat(auto-fill, minmax(min(var(--browse-card-min), calc((100% - var(--browse-card-gap)) / 2)), 1fr));
   --browse-grid-row-gap: var(--space-xl);
-  --browse-columns: max(2, round(down, tan(atan2(100cqi + var(--browse-card-gap), var(--browse-card-min) + var(--browse-card-gap))) + 0.001, 1));
+  --browse-columns: 2;
   --browse-card-width: calc((100cqi - (var(--browse-columns) - 1) * var(--browse-card-gap)) / var(--browse-columns));
+}
+
+@supports (width: round(down, 10px, 1px)) {
+  :root {
+    --browse-columns: max(2, round(down, tan(atan2(100cqi + var(--browse-card-gap), var(--browse-card-min) + var(--browse-card-gap))) + 0.001, 1));
+  }
 }
 
 /* Light theme: token overrides only (every surface reads these vars). */

@@ -50,9 +50,18 @@ function stageArtworkScope(): string {
     remoteStore()?.remoteTarget() ?? platform?.remoteTarget?.()]);
 }
 
+function parseUrl(src: string, base: string): URL | null {
+  try {
+    return new URL(src, base);
+  } catch {
+    return null;
+  }
+}
+
 export function stageArtwork(src: string | null | undefined, scope: string): StageArtwork | undefined {
-  if (!src || !URL.canParse(src, window.location.href)) return;
-  const url = new URL(src, window.location.href);
+  if (!src) return;
+  const url = parseUrl(src, window.location.href);
+  if (!url) return;
   const revision = url.pathname.includes('/api/static/cover/') ? url.searchParams.get('rev') : null;
   // Engine revisions include a per-track counter. The same bytes share a sample.
   const hash = /^([a-f0-9]{64})-\d+$/.exec(revision ?? '')?.[1];

@@ -74,6 +74,7 @@ class EngineConnection(private val context: Context) {
     private fun buildTransport(selected: String, epoch: Long = generation): OkHttpClient {
         val target = selected.toHttpUrl()
         return OkHttpClient.Builder()
+            .connectionPool(ConnectionPool(10, 5, TimeUnit.MINUTES))
             .followRedirects(false).followSslRedirects(false)
             .connectTimeout(8, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
             .cache(null)

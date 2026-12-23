@@ -92,3 +92,20 @@
   from { transform: scale(1.26) translate3d(-1.3%, -0.8%, 0); }
   to { transform: scale(1.26) translate3d(1.3%, 0.8%, 0); }
 }
+
+/* Older Huawei / Chromium < 120 WebViews (Mali GPUs) spend significant GPU
+   memory and draw time on SVG feTurbulence tiling, continuous fullscreen drift,
+   and live blur filters on hidden or unrasterized backdrop slots. */
+:global(:root[data-webview-compat]) .grain {
+  display: none;
+}
+
+:global(:root[data-webview-compat]) .backdropDrift {
+  animation: none;
+}
+
+:global(:root[data-webview-compat]) .backdrop:not(.backdropActive),
+:global(:root[data-webview-compat]) .backdrop:not([data-rasterized]) {
+  filter: none;
+  will-change: auto;
+}
