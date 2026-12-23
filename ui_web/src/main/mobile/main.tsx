@@ -1,3 +1,6 @@
+import { installWebViewCompat } from './compat';
+installWebViewCompat();
+
 import { createComponent } from 'solid-js';
 import { render } from 'solid-js/web';
 import AndroidRoot, { appMode } from './AndroidRoot';

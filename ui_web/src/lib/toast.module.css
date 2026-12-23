@@ -94,3 +94,9 @@
 .loading {
   --dot: var(--accent);
 }
+
+:global(:root[data-webview-compat]) .toast {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--bg-elevated);
+}

@@ -35,6 +35,18 @@ describe('createStageBackdrops', () => {
       dispose();
     });
   });
+
+  it('parses artwork URLs without relying on URL.canParse (Chromium < 120)', () => {
+    const originalCanParse = URL.canParse;
+    Object.defineProperty(URL, 'canParse', { value: undefined, configurable: true });
+    try {
+      expect(stageArtwork('/api/static/cover/t1', 'test')?.src).toBe('/api/static/cover/t1');
+      expect(stageArtwork('http://[::1', 'test')).toBeUndefined();
+      expect(stageArtwork('', 'test')).toBeUndefined();
+    } finally {
+      Object.defineProperty(URL, 'canParse', { value: originalCanParse, configurable: true });
+    }
+  });
 });
 
 describe('rasterizeStageBackdrop', () => {

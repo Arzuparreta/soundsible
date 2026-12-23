@@ -1,7 +1,7 @@
 import { createEffect, onCleanup, type Component } from 'solid-js';
 import { PlayerRoutes } from '../AuthenticatedPlayer';
 import { setPlayerPlatform, type PlayerPlatform } from '../../lib/playerPlatform';
-import { disposeStore, initNativeStore, nowPlayingOpen, setNowPlayingOpen, setState } from '../../stores';
+import { actions, disposeStore, initNativeStore, nowPlayingOpen, resumeState, setNowPlayingOpen, setState } from '../../stores';
 import type { PlayerActions } from '../../stores/contracts';
 import { registerNativeBack } from './backNavigation';
 import { createNativeProgramStore } from './programStore';
@@ -34,6 +34,10 @@ export default function NativePlayerShell(props: {
   createEffect(() => setState({ theme: appearance.theme(), customColors: appearance.colors() }));
   setState({ interfaceSize: appearance.interfaceSize(), highContrast: appearance.highContrast(), haptics: feedback.enabled() });
   registerNativeBack(() => {
+    if (resumeState()) {
+      actions.dismissResume();
+      return true;
+    }
     if (nowPlayingOpen()) {
       setNowPlayingOpen(false);
       return true;

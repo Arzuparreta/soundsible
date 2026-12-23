@@ -184,3 +184,10 @@
     animation: none;
   }
 }
+
+:global(:root[data-webview-compat]) .scrim,
+:global(:root[data-webview-compat]) .scrim[data-variant='window'] {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--artwork-scrim);
+}
