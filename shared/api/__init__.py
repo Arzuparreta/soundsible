@@ -520,13 +520,14 @@ def _render_web_ui_html(filename: str, *, inject_owner_token: bool = False):
     path = os.path.join(root, filename)
     if not inject_owner_token:
         response = serve_ui_asset(root, filename)
-        response.headers["Cache-Control"] = "no-store"
-        return response
-    with open(path, "r", encoding="utf-8") as handle:
-        html = handle.read()
-    token = _read_owner_token_for_ui()
-    html = _inject_owner_token_bootstrap(html, token)
-    return Response(html, mimetype="text/html")
+    else:
+        with open(path, "r", encoding="utf-8") as handle:
+            html = handle.read()
+        token = _read_owner_token_for_ui()
+        html = _inject_owner_token_bootstrap(html, token)
+        response = Response(html, mimetype="text/html")
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 # The web apps this station serves: Soundsible at /player/, and each other app
 # (TV, Classic) at its own path with the same family of routes.
