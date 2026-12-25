@@ -10,7 +10,10 @@ The service worker file is the mirror image: it must *never* be reusable
 without asking, because a cached worker is one that can no longer be replaced.
 """
 
+import gzip
+import json
 import os
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -18,6 +21,40 @@ import pytest
 from shared.api import app
 from shared.api.routes.playback import COVER_CACHE_SEC
 from shared.runtime import configure_runtime, runtime_with_overrides
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+_MANIFEST_PATHS = (
+    _REPO_ROOT / "ui_web" / "public" / "manifest.webmanifest",
+    _REPO_ROOT / "ui_web" / "public" / "classic-manifest.webmanifest",
+)
+_HASHED_ASSET_FILES = (
+    "index-abc123.js",
+    "index-abc123.css",
+    "font-abc123.woff",
+    "font-abc123.woff2",
+    "font-abc123.ttf",
+    "index-abc123.js.map",
+    "mark-abc123.svg",
+    "icon-abc123.png",
+    "favicon-abc123.ico",
+    "Bundle-ABC123.JS",
+)
+
+
+def _install_ui_dist(tmp_path, isolated_runtime, files):
+    """Point `/player/` at a minimal temporary dist containing `files`."""
+    dist = tmp_path / "ui-dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    for rel_path, content in files.items():
+        target = dist / rel_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, bytes):
+            target.write_bytes(content)
+        else:
+            target.write_text(content, encoding="utf-8")
+    configure_runtime(runtime_with_overrides(base=isolated_runtime, ui_dist=dist))
+    return dist
 
 
 @pytest.fixture
@@ -105,11 +142,7 @@ def test_unknown_track_gets_a_placeholder_image_not_a_404(client, tmp_path):
 def test_service_worker_is_never_stored(client, tmp_path, isolated_runtime):
     # This contract must not depend on a previous UI build having left
     # ui_web/dist behind. Point the route at the smallest valid built bundle.
-    dist = tmp_path / "ui-dist"
-    dist.mkdir()
-    (dist / "index.html").write_text("<!doctype html>", encoding="utf-8")
-    (dist / "sw.js").write_text("// service worker fixture", encoding="utf-8")
-    configure_runtime(runtime_with_overrides(base=isolated_runtime, ui_dist=dist))
+    _install_ui_dist(tmp_path, isolated_runtime, {"sw.js": "// service worker fixture"})
 
     response = client.get("/player/sw.js")
 
@@ -120,23 +153,108 @@ def test_service_worker_is_never_stored(client, tmp_path, isolated_runtime):
     assert response.headers["Service-Worker-Allowed"] == "/player/"
 
 
-def test_hashed_assets_stay_pinned_and_icons_revalidate(client):
-    """Content-hashed builds can be pinned forever; stable names cannot."""
-    dist_assets = os.path.join(
-        os.path.dirname(os.path.dirname(__file__)), "ui_web", "dist", "assets"
+@pytest.mark.parametrize("filename", _HASHED_ASSET_FILES)
+def test_hashed_assets_stay_pinned(client, tmp_path, isolated_runtime, filename):
+    """Content-hashed builds can be pinned forever across every asset type."""
+    _install_ui_dist(
+        tmp_path,
+        isolated_runtime,
+        {f"assets/{filename}": b"asset-fixture"},
     )
-    if not os.path.isdir(dist_assets):
-        pytest.skip("player not built")
-    hashed = next((f for f in os.listdir(dist_assets) if f.endswith(".js")), None)
-    if not hashed:
-        pytest.skip("no built JS bundle")
 
-    js = client.get(f"/player/assets/{hashed}")
-    assert "immutable" in js.headers["Cache-Control"]
+    response = client.get(f"/player/assets/{filename}")
 
-    icon = client.get("/player/icons/icon-192.png")
-    if icon.status_code == 200:
-        cache_control = icon.headers["Cache-Control"]
-        assert "max-age=" in cache_control
-        # The manifest points at these by name, so they can never be pinned.
-        assert "immutable" not in cache_control
+    assert response.status_code == 200
+    # Exact match catches `setdefault` leaving Flask's default `no-cache` behind.
+    assert response.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+
+
+def test_compressed_and_conditional_hashed_assets_stay_pinned(client, tmp_path, isolated_runtime):
+    """Precompressed bundles and 304 revalidations keep the immutable policy."""
+    body = b"console.log('soundsible');\n" * 20
+    _install_ui_dist(
+        tmp_path,
+        isolated_runtime,
+        {
+            "assets/index-abc123.js": body,
+            "assets/index-abc123.js.gz": gzip.compress(body),
+        },
+    )
+
+    response = client.get(
+        "/player/assets/index-abc123.js",
+        headers={"Accept-Encoding": "gzip"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["Content-Encoding"] == "gzip"
+    assert "Accept-Encoding" in response.vary
+    assert response.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+    etag = response.headers.get("ETag")
+    assert etag
+
+    revalidated = client.get(
+        "/player/assets/index-abc123.js",
+        headers={"Accept-Encoding": "gzip", "If-None-Match": etag},
+    )
+
+    assert revalidated.status_code == 304
+    assert revalidated.data == b""
+    assert revalidated.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+
+
+def test_manifest_icons_revalidate_instead_of_pinning(client, tmp_path, isolated_runtime):
+    """Stable install icon names referenced by the manifests must never pin."""
+    icon_urls = sorted(
+        {
+            icon["src"]
+            for manifest_path in _MANIFEST_PATHS
+            for icon in json.loads(manifest_path.read_text(encoding="utf-8"))["icons"]
+        }
+    )
+    assert icon_urls
+    assert all(url.startswith("/player/icons/") for url in icon_urls), icon_urls
+
+    # Populate a temporary dist with every referenced icon (both PNG and SVG).
+    _install_ui_dist(
+        tmp_path,
+        isolated_runtime,
+        {
+            url.removeprefix("/player/"): (
+                "<svg xmlns='http://www.w3.org/2000/svg'/>"
+                if url.endswith(".svg")
+                else b"\x89PNG\r\n\x1a\n"
+            )
+            for url in icon_urls
+        },
+    )
+
+    for url in icon_urls:
+        response = client.get(url)
+        assert response.status_code == 200, url
+        assert response.headers["Cache-Control"] == "public, max-age=86400", url
+
+
+def test_player_html_and_manifest_headers(client, tmp_path, isolated_runtime):
+    """Un-hashed HTML entries never cache; manifests revalidate hourly."""
+    _install_ui_dist(
+        tmp_path,
+        isolated_runtime,
+        {
+            "offline.html": "<!doctype html><title>Offline</title>",
+            "manifest.webmanifest": json.dumps({"name": "Soundsible"}),
+        },
+    )
+
+    entry = client.get("/player/")
+    assert entry.status_code == 200
+    assert entry.headers["Cache-Control"] == "no-store"
+
+    html = client.get("/player/offline.html")
+    assert html.status_code == 200
+    assert html.headers["Cache-Control"] == "no-store"
+
+    manifest = client.get("/player/manifest.webmanifest")
+    assert manifest.status_code == 200
+    assert manifest.mimetype == "application/manifest+json"
+    assert manifest.headers["Cache-Control"] == "public, max-age=3600"
