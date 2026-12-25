@@ -258,3 +258,28 @@ def test_player_html_and_manifest_headers(client, tmp_path, isolated_runtime):
     assert manifest.status_code == 200
     assert manifest.mimetype == "application/manifest+json"
     assert manifest.headers["Cache-Control"] == "public, max-age=3600"
+
+
+def test_desktop_entry_with_owner_token_is_never_stored(client, tmp_path, isolated_runtime):
+    """The desktop entry embeds the owner token, so it must never be cached."""
+    token = "desktop-owner-token-fixture"
+    token_file = tmp_path / "owner-token"
+    token_file.write_text(token, encoding="utf-8")
+    dist = _install_ui_dist(
+        tmp_path,
+        isolated_runtime,
+        {"index.html": "<!doctype html><html><head></head><body></body></html>"},
+    )
+    configure_runtime(
+        runtime_with_overrides(base=isolated_runtime, ui_dist=dist, owner_token_file=token_file)
+    )
+
+    desktop = client.get("/player/desktop/")
+    assert desktop.status_code == 200
+    assert token in desktop.get_data(as_text=True)
+    assert desktop.headers["Cache-Control"] == "no-store"
+
+    web = client.get("/player/")
+    assert web.status_code == 200
+    assert token not in web.get_data(as_text=True)
+    assert web.headers["Cache-Control"] == "no-store"
