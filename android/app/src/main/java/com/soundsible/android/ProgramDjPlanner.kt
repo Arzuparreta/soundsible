@@ -96,11 +96,67 @@ internal class ProgramDjPlanner(private val connection: EngineConnection, privat
             ((if (kind == Kind.START) listOf(seed.mediaId) else (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId } + heardIds()) + excluded).distinct()))
         val started = android.os.SystemClock.elapsedRealtime()
         var attempt = 0
+        var backupAttempted = false
         fun valid(): Boolean = !closed && token == serial && generation == connection.generation &&
             runCatching { connection.sessionIdentity(generation) }.getOrNull() == identity &&
             ProgramQueue.programToken(player) == owner && (seedKey == null ||
                 if (kind == Kind.APPEND) ProgramQueue.token(player) == queue && (0 until player.mediaItemCount).any { ProgramQueue.key(player, it) == seedKey }
                 else player.currentMediaItem?.mediaMetadata?.extras?.getString(ProgramQueue.KEY) == seedKey)
+        fun currentSeed(): MediaItem? = seedKey?.let { key ->
+            (0 until player.mediaItemCount).firstOrNull { ProgramQueue.key(player, it) == key }?.let(player::getMediaItemAt)
+        }
+        fun deliver(response: JSONObject, degradedOverride: Boolean = false): Boolean {
+            val actualSeed = currentSeed()
+            val planned = rows(response, actualSeed, generation)
+            fun sameReference(a: MediaItem, b: MediaItem) = a.mediaId == b.mediaId &&
+                a.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) == b.mediaMetadata.extras?.getString(ProgramQueue.SOURCE)
+            val parsed = if (lead != null && actualSeed != null && !sameReference(lead, actualSeed)) {
+                val marked = lead.buildUpon().setMediaMetadata(lead.mediaMetadata.buildUpon()
+                    .setExtras(android.os.Bundle(lead.mediaMetadata.extras).apply { putBoolean(ProgramDjSession.CONTEXT_LEAD, true) }).build()).build()
+                planned.take(1) + ProgramDjSession.Row(marked) + planned.drop(1).filter { !sameReference(it.item, lead) }
+            } else planned
+            if (parsed.size <= if (seed == null) 0 else 1) return false
+            status(if (degradedOverride || response.optBoolean("degraded")) "degraded" else "ready", 0)
+            ready(parsed, if (seed == null) 0 else player.currentPosition, kind)
+            return true
+        }
+        fun requestBackupPlan(fallbackPhase: String, fallbackCode: Int) {
+            val backupSeed = currentSeed()?.let(::reference) ?: seed?.let(::reference) ?: ProgramDjRecoveryPolicy.firstSourceTrack(sources)
+            if (backupAttempted || backupSeed == null) {
+                status(fallbackPhase, fallbackCode)
+                return
+            }
+            backupAttempted = true
+            val backupId = "dj-backup:" + java.util.UUID.randomUUID(); requestId = backupId
+            requestWork = emptyMap()
+            val backupBody = ProgramDjRecoveryPolicy.backupPlanBody(backupSeed, body.optJSONArray("exclude") ?: JSONArray(), 8)
+            status("planning", 0)
+            worker.execute {
+                if (closed || token != serial || generation != connection.generation) return@execute
+                var answer: JSONObject? = null; var backupCode = 0
+                try {
+                    connection.execute("/api/discovery/music/plan", "POST",
+                        backupBody.toString().toRequestBody("application/json".toMediaType()), emptyMap(), generation, backupId, 15000L).use { response ->
+                        backupCode = response.code
+                        if (response.isSuccessful) {
+                            val raw = response.peekBody(262145).string(); require(raw.toByteArray().size <= 262144)
+                            answer = JSONObject(raw)
+                        }
+                    }
+                } catch (_: Exception) { }
+                main.post backupResult@{
+                    if (!valid()) { if (token == serial) { requestId = null; status("cancelled", 0) }; return@backupResult }
+                    requestId = null
+                    if (backupCode in listOf(401, 403)) { status("blocked", backupCode); return@backupResult }
+                    val response = answer
+                    if (response != null) {
+                        val delivered = try { deliver(response, degradedOverride = true) } catch (_: Exception) { false }
+                        if (delivered) return@backupResult
+                    }
+                    status(fallbackPhase, if (fallbackCode != 0) fallbackCode else backupCode)
+                }
+            }
+        }
         lateinit var request: Runnable
         request = Runnable {
             retry = null
@@ -127,22 +183,7 @@ internal class ProgramDjPlanner(private val connection: EngineConnection, privat
                     if (code in listOf(401, 403)) { status("blocked", code); return@result }
                     val response = answer
                     try {
-                        if (response != null) {
-                            val actualSeed = seedKey?.let { key -> (0 until player.mediaItemCount).firstOrNull { ProgramQueue.key(player, it) == key }?.let(player::getMediaItemAt) }
-                            val planned = rows(response, actualSeed, generation)
-                            fun sameReference(a: MediaItem, b: MediaItem) = a.mediaId == b.mediaId &&
-                                a.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) == b.mediaMetadata.extras?.getString(ProgramQueue.SOURCE)
-                            val parsed = if (lead != null && actualSeed != null && !sameReference(lead, actualSeed)) {
-                                val marked = lead.buildUpon().setMediaMetadata(lead.mediaMetadata.buildUpon()
-                                    .setExtras(android.os.Bundle(lead.mediaMetadata.extras).apply { putBoolean(ProgramDjSession.CONTEXT_LEAD, true) }).build()).build()
-                                planned.take(1) + ProgramDjSession.Row(marked) + planned.drop(1).filter { !sameReference(it.item, lead) }
-                            } else planned
-                            if (parsed.size > if (seed == null) 0 else 1) {
-                                status(if (response.optBoolean("degraded")) "degraded" else "ready", 0)
-                                ready(parsed, if (seed == null) 0 else player.currentPosition, kind)
-                                return@result
-                            }
-                        }
+                        if (response != null && deliver(response)) return@result
                     } catch (_: Exception) { status("invalid", code); return@result }
                     val temporary = response == null || response.optBoolean("warming") || response.optString("empty_reason") == "temporary_failure"
                     val elapsed = android.os.SystemClock.elapsedRealtime() - started
@@ -154,7 +195,7 @@ internal class ProgramDjPlanner(private val connection: EngineConnection, privat
                             status("warming", code); retry = request; main.postDelayed(request, delay); return@result
                         }
                     }
-                    status(if (temporary) "unavailable" else "exhausted", code)
+                    requestBackupPlan(if (temporary) "unavailable" else "exhausted", code)
                 }
             }
         }
