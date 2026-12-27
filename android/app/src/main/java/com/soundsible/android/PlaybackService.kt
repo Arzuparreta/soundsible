@@ -283,10 +283,17 @@ class PlaybackService : MediaLibraryService() {
         if (force && remaining > 0) return
         val anchor = owner.items().lastOrNull() ?: return
         val key = anchor.mediaMetadata.extras?.getString(ProgramQueue.KEY) ?: return
-        val marker = key + ":" + ProgramQueue.token(player)
+        val allowBackup = ProgramDjRecoveryPolicy.shouldAllowBackupPlan(
+            ProgramDjPlanner.Kind.APPEND,
+            remaining,
+            force,
+            player.duration,
+            player.currentPosition,
+        )
+        val marker = key + ":" + ProgramQueue.token(player) + (if (allowBackup) ":recovery" else "")
         if (ProgramDjRecoveryPolicy.shouldSkipRefill(marker, refillAnchor, refillFailedAt, android.os.SystemClock.elapsedRealtime(), force)) return
         refillAnchor = marker
-        djPlanner.start(djPlanner.sources, true, ProgramDjPlanner.Kind.APPEND, anchor)
+        djPlanner.start(djPlanner.sources, true, ProgramDjPlanner.Kind.APPEND, anchor, allowBackup = allowBackup)
     }
     private fun restoreNormal() {
         djRefiner?.clear()

@@ -9,6 +9,7 @@ import org.json.JSONObject
 @UnstableApi
 internal object ProgramDjRecoveryPolicy {
     const val REFILL_RETRY_COOLDOWN_MS = 10_000L
+    const val NEAR_END_RECOVERY_MS = 20_000L
 
     fun shouldSkipRefill(
         marker: String,
@@ -20,6 +21,19 @@ internal object ProgramDjRecoveryPolicy {
         if (force) return false
         if (activeAnchor == marker) return true
         return failedAtMs > 0L && nowMs >= failedAtMs && nowMs - failedAtMs < REFILL_RETRY_COOLDOWN_MS
+    }
+
+    fun shouldAllowBackupPlan(
+        kind: ProgramDjPlanner.Kind,
+        remainingUpcoming: Int,
+        force: Boolean,
+        durationMs: Long,
+        positionMs: Long,
+    ): Boolean {
+        if (kind != ProgramDjPlanner.Kind.APPEND) return true
+        if (force) return true
+        if (remainingUpcoming > 0) return false
+        return durationMs > 0L && positionMs >= 0L && (durationMs - positionMs) <= NEAR_END_RECOVERY_MS
     }
 
     fun shouldRepairWithReplace(editableFutureCount: Int): Boolean = editableFutureCount < 2

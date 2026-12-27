@@ -60,7 +60,8 @@ internal class ProgramDjPlanner(private val connection: EngineConnection, privat
             if (!has("exploration")) put("exploration", JSONArray())
         }
     fun start(sources: JSONArray, fromCurrent: Boolean,
-        kind: Kind = Kind.START, anchor: MediaItem? = null, lead: MediaItem? = null) {
+        kind: Kind = Kind.START, anchor: MediaItem? = null, lead: MediaItem? = null,
+        allowBackup: Boolean = kind != Kind.APPEND) {
         require(sources.length() <= 64 && sources.toString().length <= 65536)
         val seed = anchor ?: player.currentMediaItem.takeIf { fromCurrent }
         require(seed?.mediaMetadata?.extras?.getString(ProgramQueue.SOURCE) != "pending")
@@ -82,6 +83,7 @@ internal class ProgramDjPlanner(private val connection: EngineConnection, privat
         val body = JSONObject()
             .put("limit", 8).put("session_id", sessionId)
             .put("segment_index", segment).put("direction_revision", revision)
+        if (allowBackup && kind == Kind.APPEND) body.put("recovery", true)
         if (sources.length() > 0 || restoredWorkspace.optString("sourcePolicy") == "explicit") body.put("sources", sources).put("source_policy", "explicit")
         val exploration = restoredWorkspace.optJSONArray("exploration") ?: JSONArray()
         body.put("exploration", JSONArray().apply { for (i in maxOf(0, exploration.length() - 4) until exploration.length()) put(exploration.getJSONObject(i)) })
@@ -122,7 +124,7 @@ internal class ProgramDjPlanner(private val connection: EngineConnection, privat
         }
         fun requestBackupPlan(fallbackPhase: String, fallbackCode: Int) {
             val backupSeed = currentSeed()?.let(::reference) ?: seed?.let(::reference) ?: ProgramDjRecoveryPolicy.firstSourceTrack(sources)
-            if (backupAttempted || backupSeed == null) {
+            if (!allowBackup || backupAttempted || backupSeed == null) {
                 status(fallbackPhase, fallbackCode)
                 return
             }

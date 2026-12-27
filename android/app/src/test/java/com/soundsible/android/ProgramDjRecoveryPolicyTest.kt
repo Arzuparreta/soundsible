@@ -29,6 +29,17 @@ class ProgramDjRecoveryPolicyTest {
         assertFalse(ProgramDjRecoveryPolicy.shouldRepairWithReplace(5))
     }
 
+    @Test fun backupPlanAllowsStartReplaceForcedAndNearEndButNotEarlyProactiveAppend() {
+        assertTrue(ProgramDjRecoveryPolicy.shouldAllowBackupPlan(ProgramDjPlanner.Kind.START, 1, false, 60_000L, 1_000L))
+        assertTrue(ProgramDjRecoveryPolicy.shouldAllowBackupPlan(ProgramDjPlanner.Kind.REPLACE, 1, false, 60_000L, 1_000L))
+        assertTrue(ProgramDjRecoveryPolicy.shouldAllowBackupPlan(ProgramDjPlanner.Kind.APPEND, 0, true, 60_000L, 1_000L))
+        // Proactive refill while tracks remain or early in the final track stays within the explicit DJ route.
+        assertFalse(ProgramDjRecoveryPolicy.shouldAllowBackupPlan(ProgramDjPlanner.Kind.APPEND, 1, false, 20_000L, 15_000L))
+        assertFalse(ProgramDjRecoveryPolicy.shouldAllowBackupPlan(ProgramDjPlanner.Kind.APPEND, 0, false, 60_000L, 3_000L))
+        // Final 20 seconds of the last track triggers backup recovery before playback can stop.
+        assertTrue(ProgramDjRecoveryPolicy.shouldAllowBackupPlan(ProgramDjPlanner.Kind.APPEND, 0, false, 60_000L, 42_000L))
+    }
+
     @Test fun autoResumeRunsOnlyWhenEndedPlayingRouteReceivesNextTrack() {
         assertTrue(
             ProgramDjRecoveryPolicy.canAutoResumeAfterRefill(
