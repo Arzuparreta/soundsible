@@ -150,6 +150,9 @@ def native_lock():
 #: engine can live without (see `write_behind`).
 _WRITE_BEHIND_MAX = 512
 _pending_writes = None
+_write_loop_running = False
+_dropped_writes = 0
+_write_atexit_registered = False
 
 
 def _report_failed_write(name, error) -> None:
@@ -157,16 +160,51 @@ def _report_failed_write(name, error) -> None:
 
 
 def _write_loop(pending, hub) -> None:
+    global _write_loop_running
     from gevent import spawn
 
     _native().away = True
-    while True:
-        fn, args, kwargs = pending.get()
+    try:
+        while True:
+            fn, args, kwargs = pending.get()
+            try:
+                fn(*args, **kwargs)
+            except Exception as exc:
+                # Logging takes gevent locks, which this thread must not touch.
+                hub.loop.run_callback_threadsafe(spawn, _report_failed_write, getattr(fn, "__qualname__", fn), exc)
+    finally:
+        _write_loop_running = False
+
+
+def _ensure_write_loop() -> None:
+    global _pending_writes, _loop_hub, _write_loop_running, _write_atexit_registered
+    from _queue import SimpleQueue
+    from gevent import get_hub, monkey
+
+    if _loop_hub is None:
+        _loop_hub = get_hub()
+    if _pending_writes is None:
+        _pending_writes = SimpleQueue()
+    if not _write_loop_running:
+        _write_loop_running = True
         try:
-            fn(*args, **kwargs)
-        except Exception as exc:
-            # Logging takes gevent locks, which this thread must not touch.
-            hub.loop.run_callback_threadsafe(spawn, _report_failed_write, getattr(fn, "__qualname__", fn), exc)
+            monkey.get_original("_thread", "start_new_thread")(_write_loop, (_pending_writes, _loop_hub))
+        except BaseException:
+            _write_loop_running = False
+            raise
+    if not _write_atexit_registered:
+        _write_atexit_registered = True
+        atexit.register(flush_writes, 5.0)
+
+
+def write_behind_stats() -> dict[str, object]:
+    """Current depth and liveness of the deferred-write queue for /api/health."""
+    return {
+        "active": bool(_write_loop_running),
+        "queued": _pending_writes.qsize() if _pending_writes is not None else 0,
+        "max_queued": _WRITE_BEHIND_MAX,
+        "dropped": _dropped_writes,
+    }
 
 
 def write_behind(fn, *args, **kwargs) -> bool:
@@ -185,23 +223,13 @@ def write_behind(fn, *args, **kwargs) -> bool:
     caller's. Returns False when the write was dropped because too many were
     already waiting.
     """
-    global _pending_writes, _loop_hub
+    global _dropped_writes
     if not is_cooperative():
         fn(*args, **kwargs)
         return True
-    if _pending_writes is None:
-        # The C queue and thread start, not gevent's: `put` never waits, and the
-        # loop below runs on a thread of its own rather than as a greenlet.
-        from _queue import SimpleQueue
-
-        from gevent import get_hub, monkey
-
-        if _loop_hub is None:  # Patched by someone other than `patch_process`.
-            _loop_hub = get_hub()
-        _pending_writes = SimpleQueue()
-        monkey.get_original("_thread", "start_new_thread")(_write_loop, (_pending_writes, _loop_hub))
-        atexit.register(flush_writes, 5.0)
+    _ensure_write_loop()
     if _pending_writes.qsize() >= _WRITE_BEHIND_MAX:
+        _dropped_writes += 1
         logger.warning("Dropped a deferred write: %d are already waiting for the disk", _WRITE_BEHIND_MAX)
         return False
     _pending_writes.put((fn, args, kwargs))
@@ -210,7 +238,7 @@ def write_behind(fn, *args, **kwargs) -> bool:
 
 def flush_writes(timeout: float = 5.0) -> bool:
     """Wait until every write handed to `write_behind` so far has been made."""
-    if _pending_writes is None or not is_cooperative():
+    if _pending_writes is None or not _write_loop_running or not is_cooperative():
         return True
     reached = native_lock()
     reached.acquire()

@@ -4,14 +4,17 @@ of a user-supplied URL goes through.
 """
 
 import ipaddress
-from typing import Optional
-from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
+from typing import Any, Callable, Optional
+from urllib.parse import urlparse, parse_qs, urlencode, urljoin, urlunparse
+
+
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 
 
 def normalize_youtube_url(url: str) -> str:
     """
     Normalize YouTube/YouTube Music URL to a single-video URL (no list=, index=, etc.).
-    Address-bar links often include list= and cause wrong/failed downloads; Share → Copy link is correct.
+    Address-bar links often include list= and cause wrong/failed downloads; Share -> Copy link is correct.
     """
     if not url or not isinstance(url, str):
         return url
@@ -29,7 +32,6 @@ def normalize_youtube_url(url: str) -> str:
         video_id = (q.get("v") or [None])[0]
         if not video_id:
             return url
-        # Note: Keep only V= and optionally si=; drop list, index, and all other params
         new_query = {"v": video_id}
         if "si" in q and q["si"]:
             new_query["si"] = q["si"][0]
@@ -83,3 +85,39 @@ def assert_safe_http_url(url: str) -> None:
         return
     if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
         raise ValueError("Host not allowed")
+
+
+def safe_http_get(
+    url: str,
+    *,
+    headers: Optional[dict[str, str]] = None,
+    timeout: Any = (10, 30),
+    stream: bool = True,
+    max_redirects: int = 5,
+    getter: Optional[Callable[..., Any]] = None,
+):
+    """Fetch a URL while validating every redirect hop against SSRF rules."""
+    if getter is None:
+        import requests
+
+        getter = requests.get
+
+    current = url
+    for _ in range(max_redirects + 1):
+        assert_safe_http_url(current)
+        resp = getter(
+            current,
+            headers=headers,
+            timeout=timeout,
+            stream=stream,
+            allow_redirects=False,
+        )
+        location = (getattr(resp, "headers", None) or {}).get("Location") or (
+            getattr(resp, "headers", None) or {}
+        ).get("location")
+        if getattr(resp, "status_code", None) in _REDIRECT_STATUSES and location:
+            resp.close()
+            current = urljoin(current, location.strip())
+            continue
+        return resp
+    raise ValueError("Too many redirects")

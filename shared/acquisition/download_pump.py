@@ -79,14 +79,14 @@ def get_downloader(output_dir=None, open_browser=False, log_callback=None):
             _log(f"Step 1/3: Accessing storage at {target_path}...")
             try:
                 target_path.mkdir(parents=True, exist_ok=True)
-                _log("Step 1.1: Path is accessible.")
+                _log("Storage path is accessible.")
             except Exception as e:
-                _log(f"⚠️ Step 1 Warning: NAS/Path issue: {e}")
+                _log(f"Warning: NAS/Path issue: {e}")
 
-            _log("Step 2/3: Loading Soundsible core...")
+            _log("Loading Soundsible core...")
             lib_core = user_cores.get_library()
 
-            _log("Step 3/3: Starting Engine...")
+            _log("Starting Engine...")
             env_vars = read_settings()
             quality = env_vars.get("DEFAULT_QUALITY", lib_core.config.quality_preference if lib_core.config else "high")
             cookie_browser = env_vars.get("COOKIE_BROWSER") or os.getenv("COOKIE_BROWSER")
@@ -105,7 +105,7 @@ def get_downloader(output_dir=None, open_browser=False, log_callback=None):
                 cookie_file=cookie_file,
                 quality=quality,
             )
-            _log("✅ Downloader Engine Ready.")
+            _log("Downloader Engine Ready.")
 
     return downloader_service
 
@@ -314,13 +314,12 @@ def _process_single_queue_item_bound(item):
                         )
                         queue_manager_dl.add_log(f"Already in library: {t.title}")
                         return
-            from shared.url_utils import assert_safe_http_url
+            from shared.url_utils import safe_http_get
 
-            assert_safe_http_url(enclosure_url)
-            queue_manager_dl.add_log(f"Downloading podcast enclosure...")
+            queue_manager_dl.add_log("Downloading podcast enclosure...")
             _max_bytes = 600 * 1024 * 1024
             headers = {"User-Agent": "SoundsiblePodcast/1.0"}
-            with requests.get(enclosure_url, stream=True, timeout=(15, 600), headers=headers, allow_redirects=True) as r:
+            with safe_http_get(enclosure_url, stream=True, timeout=(15, 600), headers=headers, getter=requests.get) as r:
                 r.raise_for_status()
                 ctype = (r.headers.get("Content-Type") or "").lower()
                 if not (
@@ -464,12 +463,19 @@ def _process_single_queue_item_bound(item):
                 logger.debug("API: could not measure loudness for %s", shared_track.id, exc_info=True)
 
             _emit_item({'id': item_id, 'status': 'completed', 'track': track_dict})
-            queue_manager_dl.add_log(f"✅ Finished: {track.artist} - {track.title}")
+            queue_manager_dl.add_log(f"Finished: {track.artist} - {track.title}")
         else:
             raise Exception("Downloader returned no track. Check logs for details.")
 
     except Exception as e:
         logger.warning("API Downloader Error: %s", e)
+        retried = queue_manager_dl.schedule_retry(item_id, error=str(e), attempt=attempt)
+        if retried is not None:
+            _emit_item({'id': item_id, 'status': 'pending', 'progress_percent': None})
+            queue_manager_dl.add_log(
+                f"Retrying ({retried.get('retry_count')}): {song_str or item_id} after transient error"
+            )
+            return
         failed_item = queue_manager_dl.update_status(item_id, 'failed', error=str(e), attempt=attempt)
         if failed_item is None:
             return
@@ -483,7 +489,7 @@ def _process_single_queue_item_bound(item):
                 'progress_percent': failed_item.get('progress_percent'),
             },
         )
-        queue_manager_dl.add_log(f"❌ Failed: {song_str or item_id} - {e}")
+        queue_manager_dl.add_log(f"Failed: {song_str or item_id} - {e}")
 
 
 def process_queue_background(stop_event: Optional[threading.Event] = None):
@@ -504,57 +510,58 @@ def process_queue_background(stop_event: Optional[threading.Event] = None):
     def _stopped() -> bool:
         return stop_event is not None and stop_event.is_set()
 
+    def _sleep(seconds: float) -> None:
+        if stop_event is not None:
+            stop_event.wait(timeout=seconds)
+        else:
+            time.sleep(seconds)
+
     cleanup_at = 0.0
+    consecutive_errors = 0
     try:
-        while True:
-            if time.monotonic() >= cleanup_at:
-                cleanup_at = time.monotonic() + 30
-                try:
-                    provider = next((core.library.provider for core in user_cores.cached_cores()
-                                     if core.library.provider), None)
-                    reconcile_audio_cleanup()
-                    drain_audio_cleanup(provider)
-                except Exception:
-                    logger.warning("Deferred audio cleanup failed", exc_info=True)
-            if _stopped():
-                queue_manager_dl.add_log("Station Engine: Pump stop requested; exiting.")
-                break
+        while not _stopped():
+            try:
+                if time.monotonic() >= cleanup_at:
+                    cleanup_at = time.monotonic() + 30
+                    try:
+                        provider = next((core.library.provider for core in user_cores.cached_cores()
+                                         if core.library.provider), None)
+                        reconcile_audio_cleanup()
+                        drain_audio_cleanup(provider)
+                    except Exception:
+                        logger.warning("Deferred audio cleanup failed", exc_info=True)
+                if _stopped():
+                    break
 
-            # Note: Only count jobs that start with "dl_"
-            active_ids = [jid for jid in orchestrator.active_jobs if jid.startswith("dl_")]
+                active_ids = [jid for jid in orchestrator.active_jobs if jid.startswith("dl_")]
 
-            pending = queue_manager_dl.get_pending() if queue_manager_dl.has_pending() else []
-            # Note: Filter out those already being processed
-            pending = [p for p in pending if f"dl_{p['id']}" not in active_ids]
+                pending = queue_manager_dl.get_ready_pending() if queue_manager_dl.has_pending() else []
+                pending = [p for p in pending if f"dl_{p['id']}" not in active_ids]
+                consecutive_errors = 0
 
-            # Note: When idle, just sleep — the pump stays alive so new items are
-            # picked up automatically without needing an explicit restart signal.
-            if not pending and not active_ids:
-                if stop_event is not None:
-                    if stop_event.wait(timeout=2):
-                        continue
-                else:
-                    time.sleep(2)
-                continue
-
-            # Note: Fill slots if we have capacity (max 3 concurrent downloads by default)
-            # The effective concurrency can be tuned via the JobOrchestrator max_workers if needed.
-            capacity = max(0, 3 - len(active_ids))
-            if capacity > 0 and pending:
-                for i in range(min(capacity, len(pending))):
-                    item = pending[i]
-                    orchestrator.submit_task(f"dl_{item['id']}", process_queue_item, item, stop_event)
-                continue # Re-check immediately
-
-            # Interruptible sleep — stop_event short-circuits the wait.
-            if stop_event is not None:
-                if stop_event.wait(timeout=1):
+                if not pending and not active_ids:
+                    _sleep(2)
                     continue
-            else:
-                time.sleep(1)
 
-    except Exception as e:
-        logger.exception("CRITICAL: Downloader background thread crashed: %s", e)
+                capacity = max(0, 3 - len(active_ids))
+                if capacity > 0 and pending:
+                    for i in range(min(capacity, len(pending))):
+                        item = pending[i]
+                        orchestrator.submit_task(f"dl_{item['id']}", process_queue_item, item, stop_event)
+                    continue
+
+                _sleep(1)
+            except Exception as exc:
+                consecutive_errors += 1
+                backoff = min(30.0, float(2 ** min(consecutive_errors - 1, 5)))
+                logger.exception(
+                    "Downloader pump iteration failed (attempt %d); retrying in %.0fs: %s",
+                    consecutive_errors,
+                    backoff,
+                    exc,
+                )
+                _sleep(backoff)
+        queue_manager_dl.add_log("Station Engine: Pump stop requested; exiting.")
     finally:
         queue_manager_dl.is_processing = False
 

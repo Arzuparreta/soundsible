@@ -33,11 +33,27 @@ class LibraryPersistenceError(RuntimeError):
                          else 'Could not persist the operation. Check server storage and retry.')
 
 
+def _acquire_file_lock(fd: int) -> None:
+    if os.name == 'nt':
+        import msvcrt
+        msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(fd, fcntl.LOCK_EX)
+
+
+def _release_file_lock(fd: int) -> None:
+    if os.name == 'nt':
+        import msvcrt
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
 @contextmanager
 def coordinated():
     # Same lock order everywhere: process lock, file lock, SQLite transaction.
-    # Reentrant because a library mutation calls DatabaseManager.replace_library.
-    # The depth is thread-local and non-zero only while this thread holds both.
     if getattr(_local, 'depth', 0):
         _local.depth += 1
         try:
@@ -55,22 +71,15 @@ def coordinated():
                     handle.write(b'0')
                     handle.flush()
                 handle.seek(0)
-                if os.name == 'nt':
-                    import msvcrt
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
-                else:
-                    import fcntl
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                # Acquire OS lock off the gevent loop so cross-process contention never stalls requests.
+                off_loop(_acquire_file_lock, handle.fileno())
                 _local.depth = 1
                 try:
                     yield
                 finally:
                     _local.depth = 0
                     handle.seek(0)
-                    if os.name == 'nt':
-                        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-                    else:
-                        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                    _release_file_lock(handle.fileno())
     finally:
         _run_after_release()
 

@@ -99,6 +99,13 @@ def _cleanup_scope(scope: str) -> None:
     ]
     for device_id in registered_to_drop:
         _registered_devices[scope].pop(device_id, None)
+    # Prune auxiliary revision/sequence maps once a device is gone from both registries.
+    for device_id in set(to_drop) | set(registered_to_drop):
+        if device_id not in _active_devices.get(scope, {}) and device_id not in _registered_devices.get(scope, {}):
+            key = (scope, device_id)
+            _device_revs.pop(key, None)
+            _instance_seqs.pop(key, None)
+            _last_playing_instances.pop(key, None)
 
 
 def _ensure_scope(scope: str) -> None:

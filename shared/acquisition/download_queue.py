@@ -26,6 +26,9 @@ logger = logging.getLogger(__name__)
 # Log lines produced with nobody bound (startup, admin jobs) go here and are
 # visible to everyone — they never name a track.
 _SHARED_LOG_KEY = "*"
+TRANSIENT_DOWNLOAD_ERROR_KINDS = frozenset({"partial_read", "timeout", "rate_limited", "network_error"})
+MAX_AUTO_RETRIES = 2
+AUTO_RETRY_BASE_SEC = 15.0
 
 
 def _any_pending(db_path) -> bool:
@@ -323,7 +326,10 @@ class DownloadQueueManager:
         self.log_buffers = {}
         self.max_logs = 50
         self._progress = {}
+        self._active_attempts = {}
         self._ready_path = None
+        self._schema_path = None
+        self._wal_enabled = False
         if storage_path is not None:
             self.initialize(recover=True)
 
@@ -340,15 +346,26 @@ class DownloadQueueManager:
     @contextmanager
     def _connection(self):
         from shared.collection.library_lifecycle import LibraryPersistenceError
+        from shared.database import BUSY_TIMEOUT_MS
         conn = None
         try:
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
-            conn = sqlite3.connect(self.db_path, timeout=5)
+            conn = sqlite3.connect(self.db_path, timeout=BUSY_TIMEOUT_MS / 1000)
             conn.row_factory = sqlite3.Row
-            conn.execute('PRAGMA synchronous=FULL')
-            conn.execute("CREATE TABLE IF NOT EXISTS download_jobs (id TEXT PRIMARY KEY, status TEXT NOT NULL, payload TEXT NOT NULL, updated REAL NOT NULL)")
-            conn.execute("CREATE TABLE IF NOT EXISTS download_migrations (name TEXT PRIMARY KEY)")
-            conn.commit()
+            conn.execute(f'PRAGMA busy_timeout={BUSY_TIMEOUT_MS}')
+            needs_schema = self._schema_path != self.db_path
+            if needs_schema:
+                try:
+                    mode = conn.execute('PRAGMA journal_mode=WAL').fetchone()
+                    self._wal_enabled = bool(mode and str(mode[0]).lower() == 'wal')
+                except sqlite3.OperationalError:
+                    self._wal_enabled = False
+            conn.execute(f"PRAGMA synchronous={'NORMAL' if self._wal_enabled else 'FULL'}")
+            if needs_schema:
+                conn.execute("CREATE TABLE IF NOT EXISTS download_jobs (id TEXT PRIMARY KEY, status TEXT NOT NULL, payload TEXT NOT NULL, updated REAL NOT NULL)")
+                conn.execute("CREATE TABLE IF NOT EXISTS download_migrations (name TEXT PRIMARY KEY)")
+                conn.commit()
+                self._schema_path = self.db_path
             yield conn
             conn.commit()
         except (OSError, sqlite3.Error) as exc:
@@ -429,10 +446,12 @@ class DownloadQueueManager:
                 if not backup.exists():
                     self.storage_path.rename(backup)
             self._ready_path = self.db_path
+            self._active_attempts.clear()
             self.accepting = True
 
     def _ensure_ready(self):
         if self._ready_path != self.db_path or not self.db_path.exists():
+            self._schema_path = None
             self.initialize()
 
     @property
@@ -449,25 +468,26 @@ class DownloadQueueManager:
             for item in items:
                 self._write(conn, item)
         self._progress.clear()
+        self._active_attempts.clear()
 
     def add_log(self, msg, *, user_id=None):
         log_entry = f"[{datetime.now().strftime('%H:%M:%S')}] {msg}"
         target = user_id or _current_user_id()
         with self.lock:
-            # Kept per account: these lines name tracks ("✅ Finished: Artist —
-            # Title"), so one shared buffer would show everyone what everyone
-            # else is downloading.
+            # Kept per account so private track titles stay isolated.
             buffer = self.log_buffers.setdefault(target or _SHARED_LOG_KEY, [])
             buffer.append(log_entry)
             if len(buffer) > self.max_logs:
                 buffer.pop(0)
         logger.info("API: [Queue] %s", msg)
         if self.socketio:
-            if target:
-                self.socketio.emit("downloader_log", {"data": msg}, room=_user_room(target))
-            else:
-                # Instance-wide work (startup, admin tasks) with nobody bound.
-                self.socketio.emit("downloader_log", {"data": msg})
+            try:
+                if target:
+                    self.socketio.emit("downloader_log", {"data": msg}, room=_user_room(target))
+                else:
+                    self.socketio.emit("downloader_log", {"data": msg})
+            except Exception:
+                logger.warning("API: downloader_log emit failed", exc_info=True)
 
     def logs_for(self, user_id=None):
         """Log lines this account may see: their own, plus instance-wide ones."""
@@ -497,6 +517,16 @@ class DownloadQueueManager:
 
     def get_pending(self, user_id=None):
         return [i for i in self.list_items(user_id) if i['status'] == 'pending']
+
+    def get_ready_pending(self, user_id=None, *, now=None):
+        """Return pending items whose retry backoff has elapsed."""
+        current = time.time() if now is None else now
+        ready = []
+        for item in self.get_pending(user_id):
+            retry_at = item.get('next_retry_at')
+            if retry_at is None or float(retry_at) <= current:
+                ready.append(item)
+        return ready
 
     def has_pending(self):
         """Whether anything waits to start. The pump asks this every two seconds
@@ -559,7 +589,11 @@ class DownloadQueueManager:
                 item.update(status='downloading', attempt=uuid.uuid4().hex)
             return True
         item = self._mutate(item_id, change)
-        return item if item and item['status'] == 'downloading' else None
+        if item and item['status'] == 'downloading':
+            with self.lock:
+                self._active_attempts[item_id] = (item['attempt'], dict(item))
+            return item
+        return None
 
     def active(self, item_id, attempt):
         self._ensure_ready()
@@ -574,7 +608,38 @@ class DownloadQueueManager:
     def complete(self, item_id, attempt):
         result = self._mutate(item_id, lambda item: (item.update(status='completed') or True), attempt=attempt)
         if result:
-            self._progress.pop(item_id, None)
+            with self.lock:
+                self._progress.pop(item_id, None)
+                self._active_attempts.pop(item_id, None)
+        return result
+
+    def schedule_retry(self, item_id, error, *, attempt, now=None):
+        """Re-queue a transient download failure with exponential backoff, or return None."""
+        clean = sanitize_cli_message(str(error))
+        kind, message = classify_download_error(clean)
+        if kind not in TRANSIENT_DOWNLOAD_ERROR_KINDS:
+            return None
+        current = time.time() if now is None else now
+
+        def change(item):
+            retries = int(item.get('retry_count') or 0)
+            if retries >= MAX_AUTO_RETRIES:
+                return False
+            delay = AUTO_RETRY_BASE_SEC * (2**retries)
+            item['status'] = 'pending'
+            item['retry_count'] = retries + 1
+            item['next_retry_at'] = current + delay
+            item['last_error_kind'] = kind
+            item['last_error_message'] = message
+            for key in ('attempt', 'progress_percent', 'speed', 'eta', 'phase', 'total_bytes'):
+                item.pop(key, None)
+            return True
+
+        result = self._mutate(item_id, change, attempt=attempt)
+        if result:
+            with self.lock:
+                self._progress.pop(item_id, None)
+                self._active_attempts.pop(item_id, None)
         return result
 
     def update_status(self, item_id, status, error=None, *, attempt=None):
@@ -586,14 +651,24 @@ class DownloadQueueManager:
                 kind, message = classify_download_error(clean)
                 item.update(error=clean, error_kind=kind, error_message=message)
             elif status != 'failed':
-                for key in ('error', 'error_kind', 'error_message'):
+                for key in ('error', 'error_kind', 'error_message', 'next_retry_at'):
                     item.pop(key, None)
             return True
-        return self._mutate(item_id, change, attempt=attempt)
+        result = self._mutate(item_id, change, attempt=attempt)
+        if result and status != 'downloading':
+            with self.lock:
+                self._active_attempts.pop(item_id, None)
+        return result
 
     def update_progress(self, item_id, *, attempt=None, **values):
-        if attempt is not None and not self.active(item_id, attempt):
-            return
+        cached_item = None
+        if attempt is not None:
+            with self.lock:
+                entry = self._active_attempts.get(item_id)
+                if entry is not None and entry[0] == attempt:
+                    cached_item = entry[1]
+            if cached_item is None and not self.active(item_id, attempt):
+                return
         values = {('progress_percent' if k == 'percent' else k): v for k, v in values.items() if v is not None}
         with self.lock:
             now = time.monotonic()
@@ -605,14 +680,16 @@ class DownloadQueueManager:
             if emit:
                 progress['_emitted'] = now
         if emit and self.socketio:
-            item = next((i for i in self.list_items() if i['id'] == item_id), None)
+            item = cached_item or next((i for i in self.list_items() if i['id'] == item_id), None)
             if item:
                 self._emit_item_update(item, {'id': item_id, 'status': item['status'], **{k: v for k, v in progress.items() if not k.startswith('_')}})
 
     def remove_item(self, item_id, *, user_id=None):
         item = self._mutate(item_id, lambda item: (item.update(status='cancelled') or True), user_id=user_id)
         if item:
-            self._progress.pop(item_id, None)
+            with self.lock:
+                self._progress.pop(item_id, None)
+                self._active_attempts.pop(item_id, None)
         return item
 
     def clear_queue(self, *, user_id=None):
@@ -630,6 +707,7 @@ class DownloadQueueManager:
                     item['status'] = 'cancelled'
                     self._write(conn, item)
                     self._progress.pop(item['id'], None)
+                    self._active_attempts.pop(item['id'], None)
                     removed += 1
         return removed
 
@@ -637,13 +715,19 @@ class DownloadQueueManager:
         def change(item):
             if item['status'] not in ('failed', 'interrupted'):
                 return False
-            for key in ('error', 'error_kind', 'error_message', 'progress_percent', 'speed', 'eta', 'phase', 'total_bytes', 'attempt'):
+            for key in (
+                'error', 'error_kind', 'error_message', 'progress_percent',
+                'speed', 'eta', 'phase', 'total_bytes', 'attempt',
+                'retry_count', 'next_retry_at', 'last_error_kind', 'last_error_message',
+            ):
                 item.pop(key, None)
             item['status'] = 'pending'
             return True
         result = self._mutate(item_id, change, user_id=user_id)
         if result:
-            self._progress.pop(item_id, None)
+            with self.lock:
+                self._progress.pop(item_id, None)
+                self._active_attempts.pop(item_id, None)
             self._emit_item_update(result, {'id': item_id, 'status': 'pending', 'progress_percent': None})
         return {k: v for k, v in result.items() if k not in ('result', 'attempt')} if result else None
 

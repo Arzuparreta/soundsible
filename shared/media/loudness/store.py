@@ -71,6 +71,27 @@ def identity_for(track) -> str:
     return str(getattr(track, "file_hash", None) or getattr(track, "id", "") or "")
 
 
+def _open_loudness_db(path: Path) -> sqlite3.Connection:
+    conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT_MS / 1000)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+        except sqlite3.OperationalError:
+            pass
+        conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute(_SCHEMA)
+        install_revision(conn, ("track_loudness",))
+        from shared.sqlite_changes import install_changes
+        install_changes(conn, (('track_loudness', 'identity', 'identity'),))
+        conn.commit()
+    except BaseException:
+        conn.close()
+        raise
+    return conn
+
+
 def _connect() -> sqlite3.Connection:
     """This thread's connection.
 
@@ -80,6 +101,8 @@ def _connect() -> sqlite3.Connection:
     is set first because it is per-connection and always succeeds, whereas the
     `journal_mode` switch below needs a lock no reader will yield without it.
     """
+    from shared.database import is_sqlite_corruption_error, quarantine_corrupt_sqlite
+
     path = loudness_db_path()
     existing = getattr(_CONNECTIONS, "conn", None)
     if existing is not None and getattr(_CONNECTIONS, "path", None) == path:
@@ -88,20 +111,13 @@ def _connect() -> sqlite3.Connection:
         existing.close()
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT_MS / 1000)
-    conn.row_factory = sqlite3.Row
-    conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
     try:
-        conn.execute("PRAGMA journal_mode=WAL")
-    except sqlite3.OperationalError:
-        # WAL is a property of the file: another connection already set it.
-        pass
-    conn.execute("PRAGMA synchronous=NORMAL")
-    conn.execute(_SCHEMA)
-    install_revision(conn, ("track_loudness",))
-    from shared.sqlite_changes import install_changes
-    install_changes(conn, (('track_loudness', 'identity', 'identity'),))
-    conn.commit()
+        conn = _open_loudness_db(path)
+    except sqlite3.DatabaseError as exc:
+        if not is_sqlite_corruption_error(exc):
+            raise
+        quarantine_corrupt_sqlite(path)
+        conn = _open_loudness_db(path)
     _CONNECTIONS.conn = conn
     _CONNECTIONS.path = path
     return conn
