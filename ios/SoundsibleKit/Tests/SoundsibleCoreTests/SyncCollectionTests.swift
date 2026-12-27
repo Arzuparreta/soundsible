@@ -418,4 +418,18 @@ final class SyncCollectionTests: XCTestCase {
         XCTAssertNil(otherPairing)
         XCTAssertEqual(transport.requests.last?.url?.query(), "cursor=\(document.cursor)")
     }
+
+    func testStationSongResolvesNewlySavedRefWithoutKeys() throws {
+        let collection = SyncCollection(try JSONDecoder().decode(SyncDocument.self, from: data()))
+        let catalogItem = PlayableItem(
+            id: "catalog_track:deezer:999",
+            kind: "playable",
+            title: "Joga",
+            streamURL: MediaAccess.prefix + "catalog_track:deezer:999",
+            isPlayable: true
+        )
+        XCTAssertNil(collection.stationSong(for: catalogItem))
+        let matched = collection.stationSong(for: catalogItem, savedRef: "item:5d41402a-bc4b-2a76-b971-9d911017c592")
+        XCTAssertEqual(matched?.id, "dQw4w9WgXcQ")
+    }
 }

@@ -70,9 +70,28 @@ public struct OfflineLibrary: Equatable, Sendable {
         if let source = item.trackID, !source.isEmpty, tracks[source] != nil { return source }
         if item.kind == "track", !item.id.isEmpty, tracks[item.id] != nil { return item.id }
         if item.streamURL?.hasPrefix(MediaAccess.prefix + "file:") == true { return nil }
-        guard let itemID = item.itemID, !itemID.isEmpty else { return nil }
-        return tracks.values.filter { $0.itemID == itemID }
-            .sorted { $0.downloadedAt < $1.downloadedAt }.first?.trackID
+        if let itemID = item.itemID, !itemID.isEmpty,
+           let match = tracks.values.filter({ $0.itemID == itemID })
+               .sorted(by: { $0.downloadedAt < $1.downloadedAt }).first?.trackID {
+            return match
+        }
+        if let ref = MediaAccess.ref(from: item.streamURL), !ref.isEmpty, tracks[ref] != nil {
+            return ref
+        }
+        if item.isPlayable, !item.id.isEmpty, tracks[item.id] != nil {
+            return item.id
+        }
+        return nil
+    }
+
+    /// Canonical track identifier used to key offline copies for a playable item.
+    public static func resolvedTrackID(for item: PlayableItem, stationFileID: String? = nil) -> String? {
+        if let trackID = item.trackID, !trackID.isEmpty { return trackID }
+        if let stationFileID, !stationFileID.isEmpty { return stationFileID }
+        if let itemID = item.itemID, !itemID.isEmpty { return itemID }
+        if let ref = MediaAccess.ref(from: item.streamURL), !ref.isEmpty { return ref }
+        if item.isPlayable, !item.id.isEmpty { return item.id }
+        return nil
     }
 
     // MARK: - Pinning
@@ -87,7 +106,7 @@ public struct OfflineLibrary: Equatable, Sendable {
     ) -> [PlayableItem] {
         var missing: [PlayableItem] = []
         for item in items where item.isPlayable {
-            guard let trackID = item.trackID ?? (item.kind == "track" ? item.id : nil), !trackID.isEmpty else {
+            guard let trackID = Self.resolvedTrackID(for: item) else {
                 continue
             }
             let heldID = heldTrackID(for: item) ?? trackID

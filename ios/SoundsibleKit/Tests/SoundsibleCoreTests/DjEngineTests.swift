@@ -185,6 +185,33 @@ final class DjEngineTests: XCTestCase {
         XCTAssertEqual(session.exportWorkspace()["sources"] != nil, true)
     }
 
+    func testSessionStateRefillThresholdTracksRemainingRoute() {
+        var session = DjSessionState()
+        session.isActive = true
+        session.phase = .ready
+        session.route = (0..<6).map { index in
+            DjRouteEntry(
+                queueID: "q-\(index)",
+                item: PlayableItem(id: "t-\(index)", kind: "track", trackID: "f-\(index)", title: "T\(index)", isPlayable: true),
+                kind: .generated
+            )
+        }
+        session.currentQueueID = "q-0"
+        XCTAssertEqual(session.remainingCount, 5)
+        XCTAssertFalse(session.needsRefill)
+
+        session.currentQueueID = "q-2"
+        XCTAssertEqual(session.remainingCount, 3)
+        XCTAssertTrue(session.needsRefill)
+
+        session.currentQueueID = "q-5"
+        XCTAssertEqual(session.remainingCount, 0)
+        XCTAssertTrue(session.needsRefill)
+
+        session.phase = .exhausted
+        XCTAssertFalse(session.needsRefill)
+    }
+
     func testDjPlanAdaptersRoundTripSourceAndRoute() throws {
         let item = PlayableItem(
             id: "item:1",

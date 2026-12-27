@@ -9,6 +9,149 @@ final class DjRouteEditor: PlaybackCollaborator {
     weak var playerRef: PlaybackController?
 
     private var dj: DjController { player.dj }
+    private var refillTask: Task<Void, Never>?
+    private var refillTaskID: UUID?
+    private var attemptedRefillKey: String?
+
+    func cancelRefill() {
+        refillTask?.cancel()
+        refillTask = nil
+        refillTaskID = nil
+        attemptedRefillKey = nil
+    }
+
+    /// Extends the route ahead of time when few tracks remain so skipping
+    /// to the end does not stall between planned segments.
+    func refillWhenNeeded() {
+        let player = self.player
+        guard refillTask == nil,
+              dj.session.needsRefill,
+              player.client != nil, player.connection != nil else {
+            return
+        }
+        let anchorKey = "\(dj.session.currentQueueID ?? "")|\(dj.session.route.last?.queueID ?? "")"
+        guard attemptedRefillKey != anchorKey else { return }
+        attemptedRefillKey = anchorKey
+        startRefillTask()
+    }
+
+    /// Called when the last track in the route finishes playing: lets any
+    /// in-flight plan land and auto-advance, or starts one immediately.
+    func refillAfterEnded() {
+        guard dj.session.isActive else {
+            dj.waiting = false
+            return
+        }
+        if refillTask != nil || dj.session.repairInFlight || dj.session.pendingDirection {
+            return
+        }
+        guard dj.session.phase != .exhausted,
+              player.client != nil, player.connection != nil else {
+            dj.waiting = false
+            return
+        }
+        attemptedRefillKey = "\(dj.session.currentQueueID ?? "")|\(dj.session.route.last?.queueID ?? "")"
+        startRefillTask()
+    }
+
+    private func startRefillTask() {
+        let player = self.player
+        guard let client = player.client, let station = player.connection else {
+            dj.waiting = false
+            return
+        }
+        let epoch = dj.sessionEpoch
+        let anchor = dj.session.route.last?.item ?? player.current
+        guard let anchor else {
+            let taskID = UUID()
+            refillTaskID = taskID
+            refillTask = Task { [weak self] in
+                guard let self else { return }
+                defer {
+                    if self.refillTaskID == taskID {
+                        self.refillTask = nil
+                        self.refillTaskID = nil
+                    }
+                }
+                await self.replan()
+                if self.dj.waiting, self.dj.sessionEpoch == epoch,
+                   self.player.queue.nextOccurrence == nil {
+                    self.dj.waiting = false
+                }
+            }
+            return
+        }
+        dj.session.segmentIndex += 1
+        let segmentIndex = dj.session.segmentIndex
+        let exclude = Array(Set(
+            dj.session.heard.compactMap { $0.trackID ?? $0.id }
+                + dj.session.route.compactMap { $0.item.trackID ?? $0.item.id }
+        ))
+        let taskID = UUID()
+        refillTaskID = taskID
+        refillTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if self.refillTaskID == taskID {
+                    self.refillTask = nil
+                    self.refillTaskID = nil
+                }
+            }
+            do {
+                let response = try await client.djWork.plan(
+                    sources: self.dj.wireSources,
+                    seed: anchor.djSourceTrack,
+                    heard: self.dj.session.heard.map(\.djSourceTrack),
+                    sourcePolicy: "explicit",
+                    exclude: exclude,
+                    limit: 8,
+                    segmentIndex: segmentIndex,
+                    using: station
+                )
+                guard !Task.isCancelled, self.refillTaskID == taskID,
+                      self.dj.session.isActive, self.dj.sessionEpoch == epoch else { return }
+                let collection = self.player.collection
+                var seenIDs = Set(self.dj.session.route.compactMap { $0.item.trackID ?? $0.item.id })
+                let fromKey = anchor.trackID ?? anchor.itemID ?? anchor.id
+                let appended = response.items.compactMap { item -> DjRouteEntry? in
+                    guard let routeItem = item.playbackItem(collection: collection) else { return nil }
+                    let key = routeItem.trackID ?? routeItem.id
+                    guard seenIDs.insert(key).inserted else { return nil }
+                    return DjRouteEntry(
+                        queueID: item.requestId ?? UUID().uuidString,
+                        item: routeItem,
+                        kind: item.routeKind ?? .generated,
+                        proposal: DjTransitionProposal(fromKey: fromKey, transition: item.transition),
+                        toAnalysis: item.analysis,
+                        sourceSetLabel: item.sourceSetLabel,
+                        reason: item.reason
+                    )
+                }
+                guard !appended.isEmpty else {
+                    if self.dj.session.remainingCount == 0 {
+                        if response.warming == true {
+                            self.dj.session.phase = .degraded
+                        } else {
+                            self.dj.session.phase = response.degraded ? .degraded : .exhausted
+                        }
+                    }
+                    self.dj.waiting = false
+                    return
+                }
+                self.dj.session.route.append(contentsOf: appended)
+                self.dj.session.phase = response.degraded ? .degraded : .ready
+                self.apply(keepingCurrent: self.player.queue.currentOccurrence)
+            } catch {
+                guard !(error is CancellationError), self.dj.session.isActive, self.dj.sessionEpoch == epoch else { return }
+                Log.dj.error("DJ route refill failed: \(error.localizedDescription, privacy: .public)")
+                self.dj.lastError = error.localizedDescription
+                if self.dj.session.remainingCount == 0 {
+                    self.dj.session.phase = .degraded
+                }
+                self.dj.waiting = false
+            }
+        }
+    }
 
     func place(tracks: [PlayableItem], beforeQueueID: String?) async throws {
         let player = self.player
@@ -149,12 +292,14 @@ final class DjRouteEditor: PlaybackCollaborator {
             }
             dj.session.route = lockedPrefix + repairedTail
             dj.session.phase = response.degraded ? .degraded : (repairedTail.isEmpty ? .exhausted : .ready)
+            if repairedTail.isEmpty { dj.waiting = false }
             apply(keepingCurrent: player.queue.currentOccurrence)
         } catch {
             guard !(error is CancellationError), dj.session.isActive, dj.sessionEpoch == epoch else { return }
             Log.dj.error("DJ route repair failed: \(error.localizedDescription, privacy: .public)")
             dj.lastError = error.localizedDescription
             dj.session.phase = .degraded
+            dj.waiting = false
         }
     }
 
@@ -174,7 +319,11 @@ final class DjRouteEditor: PlaybackCollaborator {
     func replan() async {
         let player = self.player
         guard dj.session.isActive, !dj.session.pendingDirection,
-              let client = player.client, let station = player.connection else { return }
+              let client = player.client, let station = player.connection else {
+            dj.waiting = false
+            return
+        }
+        cancelRefill()
         dj.session.pendingDirection = true
         defer { dj.session.pendingDirection = false }
 
@@ -218,11 +367,13 @@ final class DjRouteEditor: PlaybackCollaborator {
             // Only what comes after the locked songs is a route to play next.
             let upcoming = dj.session.route.count - locked.count
             dj.session.phase = response.degraded ? .degraded : (upcoming <= 0 ? .exhausted : .ready)
+            if upcoming <= 0 { dj.waiting = false }
             apply(keepingCurrent: player.queue.currentOccurrence)
         } catch {
             guard !(error is CancellationError), dj.session.isActive, dj.sessionEpoch == epoch else { return }
             Log.dj.error("DJ direction replan failed: \(error.localizedDescription, privacy: .public)")
             dj.lastError = error.localizedDescription
+            dj.waiting = false
         }
     }
 
@@ -247,6 +398,19 @@ final class DjRouteEditor: PlaybackCollaborator {
             newOccurrences.append(occ)
         }
         player.queue = PlayQueue(occurrences: newOccurrences, currentIndex: newIndex, repeatMode: .off)
+        if dj.waiting, !newOccurrences.isEmpty {
+            if player.queue.advanceAfterPlaybackEnded() != nil {
+                dj.waiting = false
+                player.startCurrent()
+                return
+            }
+            if newIndex == nil {
+                player.queue = PlayQueue(occurrences: newOccurrences, currentIndex: 0, repeatMode: .off)
+                dj.waiting = false
+                player.startCurrent()
+                return
+            }
+        }
         player.preloadUpNext()
         dj.seams.syncWorkRunway()
         dj.seams.refineUpcomingTransitionIfNeeded()

@@ -176,6 +176,76 @@ final class AppModel {
         }
     }
 
+    // MARK: - Offline Single-Track Pinning
+
+    /// Ensures a music track is in the station library before pinning it for
+    /// offline playback on this device.
+    func pinTrackForOffline(_ item: PlayableItem, stationFileID: String? = nil) async throws {
+        guard let station = session.pairedConnection, item.isPlayable else { return }
+        let generation = session.pairingGeneration
+        var synced = collectionStore.collection
+        var stationSong = synced?.stationSong(for: item)
+        var resolvedFileID = stationFileID ?? stationSong?.id
+        let initialTarget = stationSong.flatMap { synced?.playable($0) } ?? item
+        let initialPinID = OfflineStore.trackPinID(for: initialTarget, stationFileID: resolvedFileID)
+        if let initialPinID {
+            guard offline.preparingPinIDs.insert(initialPinID).inserted else { return }
+        }
+        defer {
+            if let initialPinID { offline.preparingPinIDs.remove(initialPinID) }
+        }
+
+        var savedItemID: String?
+        if stationSong == nil && resolvedFileID == nil && item.kind != "podcast_episode",
+           collectionStore.canManageCollection {
+            let candidateRef = synced?.itemRef(for: item) ?? MediaAccess.ref(from: item.streamURL)
+            if let candidateRef {
+                let kind = MediaAccess.refKind(of: candidateRef)
+                if kind == .catalogTrack || kind == .item {
+                    let result = try await collectionStore.perform(.save, CommandRequest(ref: candidateRef))
+                    guard session.isCurrent(station, generation: generation) else { return }
+                    if let savedRef = result.item, savedRef.hasPrefix("item:") {
+                        savedItemID = String(savedRef.dropFirst("item:".count))
+                    }
+                    synced = collectionStore.collection
+                    stationSong = synced?.stationSong(for: item, savedRef: result.item)
+                    resolvedFileID = stationFileID ?? stationSong?.id
+                }
+            }
+        }
+
+        let targetItem: PlayableItem
+        if let stationSong, let playable = synced?.playable(stationSong) {
+            targetItem = playable
+        } else if let savedItemID, item.itemID == nil {
+            targetItem = PlayableItem(
+                id: item.id,
+                kind: item.kind,
+                trackID: item.trackID,
+                itemID: savedItemID,
+                title: item.title,
+                subtitle: item.subtitle,
+                artist: item.artist,
+                album: item.album,
+                albumArtist: item.albumArtist,
+                durationSec: item.durationSec,
+                artworkURL: item.artworkURL,
+                streamURL: item.streamURL,
+                collectionKeys: item.collectionKeys,
+                loudnessLufs: item.loudnessLufs,
+                loudnessPeakDbtp: item.loudnessPeakDbtp,
+                podcastProgressKeys: item.podcastProgressKeys,
+                listeningEvidence: item.listeningEvidence,
+                trackShareCapsule: item.trackShareCapsule,
+                isBrowsable: item.isBrowsable,
+                isPlayable: item.isPlayable
+            )
+        } else {
+            targetItem = item
+        }
+        offline.pinTrack(targetItem, stationFileID: resolvedFileID, connection: station)
+    }
+
     // MARK: - Account Switching
 
     func changePassword(currentPassword: String?, newPassword: String) async throws {
@@ -311,8 +381,8 @@ final class AppModel {
         case let .downloaderLog(entry):
             stationSettings.appendDownloaderLog(entry)
 
-        case .discoveryFeedReady:
-            accountSettings.noteDiscoveryFeedReady()
+        case let .discoveryFeedReady(ready):
+            accountSettings.noteDiscoveryFeedReady(reason: ready.reason)
 
         case let .deviceUpdated(updated):
             player.remote.handleDeviceUpdated(updated)

@@ -32,18 +32,26 @@ final class ArtworkService {
 
     init(
         connection: ServerConnection,
-        session: URLSession = .shared,
+        session: URLSession? = nil,
         cacheDirectory: URL? = nil,
         maxDiskBytes: Int64 = 64 * 1024 * 1024
     ) {
         self.connection = connection
-        self.session = session
+        if let session {
+            self.session = session
+        } else {
+            let config = URLSessionConfiguration.default
+            config.httpMaximumConnectionsPerHost = 12
+            config.urlCache = nil
+            config.timeoutIntervalForRequest = 15
+            self.session = URLSession(configuration: config)
+        }
         let root = cacheDirectory
             ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Artwork", isDirectory: true)
         self.diskStore = DiskArtworkCache(directory: root, maxBytes: maxDiskBytes)
-        memoryCache.countLimit = 180
-        memoryCache.totalCostLimit = 48 * 1024 * 1024
+        memoryCache.countLimit = 300
+        memoryCache.totalCostLimit = 64 * 1024 * 1024
     }
 
     func url(for path: MediaPath, tier: ArtworkTier = .card) -> URL? {
@@ -58,12 +66,20 @@ final class ArtworkService {
         return memoryCache.object(forKey: cacheKey(for: url, tier: tier))
     }
 
-    func image(for path: MediaPath, tier: ArtworkTier = .card) async -> UIImage? {
+    func image(
+        for path: MediaPath,
+        tier: ArtworkTier = .card,
+        budget: ArtworkDecodeBudget = .shared
+    ) async -> UIImage? {
         guard let url = url(for: path, tier: tier) else { return nil }
-        return await image(at: url, maxPixels: tier.maxDecodePixels)
+        return await image(at: url, maxPixels: tier.maxDecodePixels, budget: budget)
     }
 
-    func image(at url: URL, maxPixels: Int = 640) async -> UIImage? {
+    func image(
+        at url: URL,
+        maxPixels: Int = 640,
+        budget: ArtworkDecodeBudget = .shared
+    ) async -> UIImage? {
         let keyString = "\(maxPixels):\(url.absoluteString)"
         let key = keyString as NSString
         if let cached = memoryCache.object(forKey: key) {
@@ -79,29 +95,39 @@ final class ArtworkService {
         let session = self.session
         let diskStore = self.diskStore
 
-        let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
-            if let diskData = await diskStore.read(key: keyString),
-               let decoded = Self.decodeImage(diskData, maxPixels: maxPixels) {
-                return decoded
-            }
-            var request = URLRequest(url: url)
-            request.timeoutInterval = 15
-            if MediaAccess.isSameOrigin(url, as: baseURL) {
-                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            }
-            do {
-                let (data, response) = try await session.data(for: request)
-                guard let http = response as? HTTPURLResponse,
-                      (200..<300).contains(http.statusCode),
-                      let decoded = Self.decodeImage(data, maxPixels: maxPixels) else {
+        let task = Task<UIImage?, Never> {
+            let data: Data
+            if let diskData = await diskStore.read(key: keyString) {
+                data = diskData
+            } else {
+                var request = URLRequest(url: url)
+                request.timeoutInterval = 15
+                if MediaAccess.isSameOrigin(url, as: baseURL) {
+                    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                }
+                do {
+                    let (fetched, response) = try await session.data(for: request)
+                    guard let http = response as? HTTPURLResponse,
+                          (200..<300).contains(http.statusCode),
+                          !fetched.isEmpty else {
+                        return nil
+                    }
+                    data = fetched
+                    Task.detached(priority: .utility) {
+                        await diskStore.write(key: keyString, data: fetched)
+                    }
+                } catch {
+                    Log.artwork.debug("Artwork fetch failed for \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
                     return nil
                 }
-                await diskStore.write(key: keyString, data: data)
-                return decoded
-            } catch {
-                Log.artwork.debug("Artwork fetch failed for \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
-                return nil
             }
+
+            guard await budget.acquire() else { return nil }
+            defer { budget.release() }
+            guard !Task.isCancelled else { return nil }
+            return await Task.detached(priority: .userInitiated) {
+                Self.decodeImage(data, maxPixels: maxPixels)
+            }.value
         }
 
         inFlight[keyString] = task
@@ -114,6 +140,32 @@ final class ArtworkService {
             memoryCache.setObject(image, forKey: key, cost: max(1, cost))
         }
         return image
+    }
+
+    /// Warms uncached visible/upcoming artwork for a newly loaded page without
+    /// blocking UI tasks.
+    func prefetch(page: Page, maxItems: Int = 14) {
+        var targets: [(MediaPath, ArtworkTier)] = []
+        targets.reserveCapacity(maxItems)
+        for section in page.sections {
+            let tier: ArtworkTier = switch section.layout {
+            case .rail, .grid, .gridRound: .card
+            case .hero, .rows, .unknown: .thumbnail
+            }
+            for card in section.cards.prefix(6) {
+                guard let path = card.artwork, cachedImage(for: path, tier: tier) == nil else { continue }
+                targets.append((path, tier))
+                if targets.count >= maxItems { break }
+            }
+            if targets.count >= maxItems { break }
+        }
+        guard !targets.isEmpty else { return }
+        for (path, tier) in targets {
+            Task(priority: .utility) { [weak self] in
+                guard let self else { return }
+                _ = await self.image(for: path, tier: tier)
+            }
+        }
     }
 
     func seed(for path: MediaPath, tier: ArtworkTier = .thumbnail) async -> SRGBColor? {
@@ -204,6 +256,8 @@ private actor DiskArtworkCache {
     private let directory: URL
     private let maxBytes: Int64
     private var prepared = false
+    private var writesSincePrune = 0
+    private var bytesSincePrune: Int64 = 0
 
     init(directory: URL, maxBytes: Int64) {
         self.directory = directory
@@ -212,11 +266,9 @@ private actor DiskArtworkCache {
 
     func read(key: String) -> Data? {
         let file = fileURL(for: key)
-        guard FileManager.default.fileExists(atPath: file.path),
-              let data = try? Data(contentsOf: file) else {
+        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe), !data.isEmpty else {
             return nil
         }
-        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
         return data
     }
 
@@ -225,11 +277,19 @@ private actor DiskArtworkCache {
         ensureDirectory()
         let file = fileURL(for: key)
         try? data.write(to: file, options: .atomic)
-        pruneIfNeeded()
+        writesSincePrune += 1
+        bytesSincePrune += Int64(data.count)
+        if writesSincePrune >= 32 || bytesSincePrune >= 4 * 1024 * 1024 {
+            writesSincePrune = 0
+            bytesSincePrune = 0
+            pruneIfNeeded()
+        }
     }
 
     func clear() {
         prepared = false
+        writesSincePrune = 0
+        bytesSincePrune = 0
         try? FileManager.default.removeItem(at: directory)
     }
 

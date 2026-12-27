@@ -26,6 +26,7 @@ extension PlaybackController {
         guard current != nil else { return }
         guard !driver.isTransitioning else { return }
         autoplay.waiting = false
+        dj.waiting = false
         guard decks.hasPlayableItem, !retryMediaAccess, playbackError == nil else {
             startCurrent(from: positionSec)
             return
@@ -53,6 +54,7 @@ extension PlaybackController {
         if dj.isActive { dj.seams.resetTransition() }
         radio.waiting = false
         autoplay.waiting = false
+        dj.waiting = false
         isPlaying = false
         system.publishProgress()
         presence.publishState()
@@ -84,17 +86,31 @@ extension PlaybackController {
     }
 
     func next() {
+        let wasWaitingForDj = dj.waiting
+        dj.waiting = false
+        let outgoing = current
+        guard queue.skipForward() != nil else {
+            if dj.isActive {
+                if wasWaitingForDj || (!isPlaying && decks.hasReachedEnd) {
+                    dj.waiting = true
+                    dj.route.refillAfterEnded()
+                } else {
+                    dj.route.refillWhenNeeded()
+                }
+            }
+            return
+        }
         if let id = decks.activeListeningID {
             listening.finish(id: id, duration: decks.durationSec, skipped: true)
         }
-        if dj.isActive, let outgoing = current {
+        if dj.isActive, let outgoing {
             dj.session.recordHeard(outgoing)
         }
-        guard queue.skipForward() != nil else { return }
         startCurrent()
     }
 
     func previous() {
+        dj.waiting = false
         let former = queue.currentOccurrence?.id
         guard queue.skipBackward(positionSec: positionSec) != nil else { return }
         if queue.currentOccurrence?.id == former {

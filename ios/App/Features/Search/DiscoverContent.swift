@@ -28,7 +28,10 @@ struct DiscoverContent: View {
                 }
             }
             .task(id: model.loadID) {
-                await model.load(refresh: true)
+                await model.loadFromTask()
+            }
+            .onChange(of: model.feedReadyRevision) {
+                Task { await model.handleFeedReady() }
             }
     }
 

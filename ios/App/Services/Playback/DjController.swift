@@ -13,6 +13,9 @@ final class DjController: PlaybackCollaborator {
     var lastError: String?
     private(set) var mixingEnabled = true
     private(set) var sessionEpoch = 0
+    /// Playback ended at the end of the route while a refill was in flight;
+    /// `route.apply` starts the first new entry as soon as it arrives.
+    @ObservationIgnored var waiting = false
     let route = DjRouteEditor()
     let seams = DjSeams()
 
@@ -40,6 +43,8 @@ final class DjController: PlaybackCollaborator {
         guard !playable.isEmpty else { return }
 
         seams.cancelTasks()
+        route.cancelRefill()
+        waiting = false
         player.radio.clear()
         player.autoplay.reset()
         sessionEpoch += 1
@@ -137,6 +142,8 @@ final class DjController: PlaybackCollaborator {
         guard let current = player.current, let occurrence = player.queue.currentOccurrence,
               let client = player.client, player.connection != nil else { return nil }
         seams.cancelTasks()
+        route.cancelRefill()
+        waiting = false
         player.radio.clear()
         player.autoplay.reset()
         sessionEpoch += 1
@@ -214,6 +221,8 @@ final class DjController: PlaybackCollaborator {
 
     func stopSilentlyIfActive() {
         seams.cancelTasks()
+        route.cancelRefill()
+        waiting = false
         sessionEpoch += 1
         guard session.isActive else { return }
         session = DjSessionState()
@@ -227,6 +236,8 @@ final class DjController: PlaybackCollaborator {
     /// Forgets the session without telling the station, for a detached player.
     func reset() {
         seams.cancelTasks()
+        route.cancelRefill()
+        waiting = false
         sessionEpoch += 1
         session = DjSessionState()
         seams.forgetRefinedTransition()

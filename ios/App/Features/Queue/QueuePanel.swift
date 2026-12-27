@@ -235,6 +235,7 @@ struct QueuePanel: View {
 
                 if !isReordering {
                     RowOverflowMenu(itemTitle: item.title) {
+                        TrackOfflineMenuAction(item: item)
                         TrackShareAction(item: item)
                         PlayOnDeviceAction(item: item, selection: $remotePlaybackSelection)
                         if allowReorder && index > 0 {

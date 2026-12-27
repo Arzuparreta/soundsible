@@ -11,6 +11,7 @@ final class DiscoverModel {
     var selectedSectionID: String?
     /// Changing it asks the page to load again.
     private(set) var refreshTicket = UUID()
+    @ObservationIgnored private var pendingRefresh = false
 
     private let session: StationSessionStore
     private let accountSettings: AccountSettingsStore
@@ -29,6 +30,9 @@ final class DiscoverModel {
         guard supportsDiscovery, let station = session.pairedConnection else { return nil }
         return .init(surface: .discover, owner: session.cacheOwner(for: station), revision: accountSettings.discoveryRevision)
     }
+
+    /// Bumps when the station pushes a freshly built Discover feed.
+    var feedReadyRevision: UUID { accountSettings.discoveryFeedRevision }
 
     /// The task identity of the load: a new context or a refresh request.
     var loadID: LoadID { LoadID(context: context, refresh: refreshTicket) }
@@ -50,7 +54,19 @@ final class DiscoverModel {
     }
 
     func requestRefresh() {
+        pendingRefresh = true
         refreshTicket = UUID()
+    }
+
+    func loadFromTask() async {
+        let refresh = pendingRefresh
+        pendingRefresh = false
+        await load(refresh: refresh)
+    }
+
+    func handleFeedReady() async {
+        guard discovery.shouldAcceptFeedReadyPush else { return }
+        await load(refresh: false)
     }
 
     func load(refresh: Bool) async {

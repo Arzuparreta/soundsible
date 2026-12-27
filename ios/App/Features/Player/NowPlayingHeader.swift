@@ -122,7 +122,8 @@ private struct NowPlayingCollectionTools: View {
                     titleVisibility: .visible
                 ) {
                     Button(StationMessages.native("offline.remove"), role: .destructive) {
-                        offline.unpinTrack(item, stationFileID: resolved.stationFile?.id)
+                        let target = offlineTarget(for: item)
+                        offline.removeDownload(for: target.item, stationFileID: target.stationFileID)
                     }
                     Button(StationMessages.shell("common.cancel"), role: .cancel) {}
                 }
@@ -136,32 +137,30 @@ private struct NowPlayingCollectionTools: View {
         .foregroundStyle(design.palette.inkPrimary.swiftUIColor)
     }
 
-    private func stationDownloadRef(for item: PlayableItem, ref: Ref?) -> Ref? {
-        guard resolved.stationFile == nil, app.session.capabilities.contains(.downloads) else { return nil }
+    private func offlineTarget(for item: PlayableItem) -> (item: PlayableItem, stationFileID: String?, stationSong: CollectionSong?) {
+        let synced = app.collectionStore.collection
+        let stationSong = synced?.stationSong(for: item)
+        let targetItem = stationSong.flatMap { synced?.playable($0) } ?? item
+        let fileID = resolved.stationFile?.id ?? stationSong?.id
+        return (targetItem, fileID, stationSong)
+    }
+
+    private func stationDownloadRef(for item: PlayableItem, ref: Ref?, stationSong: CollectionSong?) -> Ref? {
+        guard resolved.stationFile == nil, stationSong == nil,
+              app.session.capabilities.contains(.downloads) else { return nil }
         let candidate = ref ?? MediaAccess.ref(from: item.streamURL)
-        guard let candidate else { return nil }
-        switch MediaAccess.refKind(of: candidate) {
-        case .catalogTrack:
-            return candidate
-        case .item:
-            // Saved online-only music has an item ref but no station file yet once synced.
-            guard app.collectionStore.collection != nil, item.kind != "podcast_episode" else { return nil }
-            return candidate
-        case .episode:
-            let guid = item.listeningEvidence?.podcastEpisodeID
-            if let guid, app.collectionStore.collection?.stationPodcastEpisodeGUIDs.contains(guid) == true {
-                return nil
-            }
-            return candidate
-        default:
+        guard let candidate, MediaAccess.refKind(of: candidate) == .episode else { return nil }
+        let guid = item.listeningEvidence?.podcastEpisodeID
+        if let guid, app.collectionStore.collection?.stationPodcastEpisodeGUIDs.contains(guid) == true {
             return nil
         }
+        return candidate
     }
 
     @ViewBuilder
     private func playerDownloadButton(item: PlayableItem, ref: Ref?) -> some View {
-        let stationFileID = resolved.stationFile?.id
-        if let downloadRef = stationDownloadRef(for: item, ref: ref) {
+        let target = offlineTarget(for: item)
+        if let downloadRef = stationDownloadRef(for: item, ref: ref, stationSong: target.stationSong) {
             if interactions.downloads.isActive(downloadRef) {
                 ProgressRing(
                     progress: nil,
@@ -185,13 +184,19 @@ private struct NowPlayingCollectionTools: View {
                 .accessibilityLabel(StationMessages.main("collection.download"))
                 .id(item.id)
             }
-        } else if let station = app.session.pairedConnection, item.isPlayable,
-                  OfflineStore.trackPinID(for: item, stationFileID: stationFileID) != nil {
-            switch offline.trackStatus(for: item, stationFileID: stationFileID) {
+        } else if let station = app.session.pairedConnection,
+                  OfflineStore.canPinSingleTrack(target.item, stationFileID: target.stationFileID) {
+            switch offline.trackStatus(for: target.item, stationFileID: target.stationFileID) {
             case .notDownloaded:
                 Button {
                     app.haptics.impact(.light)
-                    offline.pinTrack(item, stationFileID: stationFileID, connection: station)
+                    Task {
+                        do {
+                            try await app.pinTrackForOffline(item, stationFileID: resolved.stationFile?.id)
+                        } catch {
+                            interactions.actionFailure = error.localizedDescription
+                        }
+                    }
                 } label: {
                     IconView(.download, size: 22)
                         .foregroundStyle(design.palette.inkPrimary.swiftUIColor)
@@ -204,10 +209,8 @@ private struct NowPlayingCollectionTools: View {
 
             case let .downloading(fraction):
                 Button {
-                    if offline.canUnpinSingleTrack(item, stationFileID: stationFileID) {
-                        app.haptics.impact(.light)
-                        offline.unpinTrack(item, stationFileID: stationFileID)
-                    }
+                    app.haptics.impact(.light)
+                    offline.removeDownload(for: target.item, stationFileID: target.stationFileID)
                 } label: {
                     ProgressRing(
                         progress: fraction,
@@ -237,9 +240,7 @@ private struct NowPlayingCollectionTools: View {
 
             case .downloaded:
                 Button {
-                    if offline.canUnpinSingleTrack(item, stationFileID: stationFileID) {
-                        confirmRemoveOffline = true
-                    }
+                    confirmRemoveOffline = true
                 } label: {
                     IconView(.check, size: 20)
                         .foregroundStyle(design.palette.downloadInk.swiftUIColor)
@@ -247,7 +248,6 @@ private struct NowPlayingCollectionTools: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(!offline.canUnpinSingleTrack(item, stationFileID: stationFileID))
                 .accessibilityLabel(StationMessages.native("offline.ready"))
                 .id(item.id)
             }
@@ -256,8 +256,8 @@ private struct NowPlayingCollectionTools: View {
 
     @ViewBuilder
     private func playerDownloadMenuAction(item: PlayableItem, ref: Ref?) -> some View {
-        let stationFileID = resolved.stationFile?.id
-        if let downloadRef = stationDownloadRef(for: item, ref: ref) {
+        let target = offlineTarget(for: item)
+        if let downloadRef = stationDownloadRef(for: item, ref: ref, stationSong: target.stationSong) {
             Button {
                 interactions.requestDownload(downloadRef, title: item.title)
             } label: {
@@ -267,45 +267,12 @@ private struct NowPlayingCollectionTools: View {
                 )
             }
             .disabled(interactions.downloads.isActive(downloadRef))
-        } else if let station = app.session.pairedConnection, item.isPlayable,
-                  OfflineStore.trackPinID(for: item, stationFileID: stationFileID) != nil {
-            switch offline.trackStatus(for: item, stationFileID: stationFileID) {
-            case .notDownloaded:
-                Button {
-                    offline.pinTrack(item, stationFileID: stationFileID, connection: station)
-                } label: {
-                    Label(StationMessages.native("offline.saveCollection"), systemImage: "arrow.down.circle")
-                }
-            case .downloading:
-                if offline.canUnpinSingleTrack(item, stationFileID: stationFileID) {
-                    Button(role: .destructive) {
-                        offline.unpinTrack(item, stationFileID: stationFileID)
-                    } label: {
-                        Label(StationMessages.native("offline.cancel"), systemImage: "xmark.circle")
-                    }
-                }
-            case let .failed(transferID):
-                Button {
-                    offline.retry(transferID, connection: station)
-                } label: {
-                    Label(StationMessages.shell("common.retry"), systemImage: "arrow.clockwise")
-                }
-                if offline.canUnpinSingleTrack(item, stationFileID: stationFileID) {
-                    Button(role: .destructive) {
-                        offline.unpinTrack(item, stationFileID: stationFileID)
-                    } label: {
-                        Label(StationMessages.native("offline.remove"), systemImage: "trash")
-                    }
-                }
-            case .downloaded:
-                if offline.canUnpinSingleTrack(item, stationFileID: stationFileID) {
-                    Button(role: .destructive) {
-                        offline.unpinTrack(item, stationFileID: stationFileID)
-                    } label: {
-                        Label(StationMessages.native("offline.remove"), systemImage: "trash")
-                    }
-                }
-            }
+        } else {
+            TrackOfflineMenuAction(
+                item: item,
+                stationFileID: resolved.stationFile?.id,
+                onError: { interactions.actionFailure = $0 }
+            )
         }
     }
 }
