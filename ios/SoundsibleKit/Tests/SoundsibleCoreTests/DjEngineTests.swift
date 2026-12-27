@@ -304,6 +304,63 @@ final class DjEngineTests: XCTestCase {
         XCTAssertEqual(manualPlan.overlapSec, 6.0)
         XCTAssertEqual(manualPlan.inSpeed, 1.0)
     }
+
+    func testCatalogAndPreviewSourceTrackMappingAndMultiKeyYoutubeEvidence() throws {
+        let multiKeyPlayable = Playable(
+            ref: "catalog_track:multi",
+            media: "/api/v1/media/catalog_track:multi",
+            collectionKeys: ["yt:dQw4w9WgXcQ", "deezer:12345"],
+            duration: 213
+        )
+        let card = Card(
+            ref: multiKeyPlayable.ref,
+            title: "Never Gonna",
+            subtitle: "Rick Astley",
+            playable: multiKeyPlayable,
+            actions: [.play],
+            catalog: CatalogCardDetails(artist: "Rick Astley", album: "Whenever")
+        )
+        let previewItem = try XCTUnwrap(card.playbackItem)
+        XCTAssertEqual(previewItem.listeningEvidence?.youtubeID, "dQw4w9WgXcQ")
+        let previewWire = previewItem.djSourceTrack
+        XCTAssertEqual(previewWire.source, "preview")
+        XCTAssertEqual(previewWire.id, "dQw4w9WgXcQ")
+        XCTAssertEqual(previewWire.youtubeId, "dQw4w9WgXcQ")
+        XCTAssertNil(previewWire.trackId)
+
+        let unresolvedCatalog = PlayableItem(
+            id: "catalog_track:no-yt",
+            kind: "playable",
+            trackID: nil,
+            itemID: "item-55",
+            title: "Unresolved Cut",
+            artist: "Artist",
+            isPlayable: true
+        )
+        let catalogWire = unresolvedCatalog.djSourceTrack
+        XCTAssertEqual(catalogWire.source, "catalog")
+        XCTAssertEqual(catalogWire.id, "item-55")
+        XCTAssertNil(catalogWire.trackId)
+        XCTAssertNil(catalogWire.youtubeId)
+    }
+
+    func testDjBackupRouteSelectPrioritizesArtistThenFavouritesAndSkipsPodcasts() {
+        let seed = PlayableItem(id: "seed", kind: "track", trackID: "t-seed", title: "Seed", artist: "Daft Punk", isPlayable: true)
+        let sameArtist = PlayableItem(id: "same", kind: "track", trackID: "t-same", title: "One More Time", artist: "daft punk", isPlayable: true)
+        let fav = PlayableItem(id: "fav", kind: "track", trackID: "t-fav", title: "Genesis", artist: "Justice", isPlayable: true)
+        let other = PlayableItem(id: "other", kind: "track", trackID: "t-other", title: "Kelly Watch the Stars", artist: "Air", isPlayable: true)
+        let podcast = PlayableItem(id: "pod", kind: "podcast_episode", trackID: "t-pod", title: "Ep 1", artist: "Host", isPlayable: true)
+        let unavailable = PlayableItem(id: "dead", kind: "track", trackID: "t-dead", title: "Missing", artist: "Daft Punk", isPlayable: false)
+
+        let backup = DjBackupRoute.select(
+            seed: seed,
+            collectionTracks: [seed, podcast, unavailable, other, fav, sameArtist],
+            favourites: [fav],
+            excluding: [],
+            limit: 4
+        )
+        XCTAssertEqual(backup.map(\.id), ["same", "fav", "other"])
+    }
 }
 
 private struct RouteRulesDocument: Decodable {

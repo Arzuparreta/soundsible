@@ -8,7 +8,9 @@ import SoundsibleCore
 final class DjRouteEditor: PlaybackCollaborator {
     weak var playerRef: PlaybackController?
 
-    private var dj: DjController { player.dj }
+    var dj: DjController { player.dj }
+    var refillTask: Task<Void, Never>?
+    var segmentIndex = 0
 
     func place(tracks: [PlayableItem], beforeQueueID: String?) async throws {
         let player = self.player
@@ -169,6 +171,7 @@ final class DjRouteEditor: PlaybackCollaborator {
             // The plan failed: `replan` kept the reason in `lastError`.
             dj.session.phase = .degraded
         }
+        resumeIfWaiting()
     }
 
     func replan() async {
@@ -180,50 +183,78 @@ final class DjRouteEditor: PlaybackCollaborator {
 
         let epoch = dj.sessionEpoch
         let anchor = player.current
+        var response: DjRouteResponse?
+        var planError: Error?
         do {
-            let response = try await client.djWork.plan(
+            segmentIndex += 1
+            response = try await client.djWork.plan(
                 sources: dj.wireSources,
                 seed: anchor?.djSourceTrack,
                 heard: dj.session.heard.map(\.djSourceTrack),
                 sourcePolicy: "explicit",
+                exclude: Array(currentIdentityKeys(including: anchor)),
                 limit: 8,
+                segmentIndex: segmentIndex,
                 using: station
             )
-            guard dj.session.isActive, dj.sessionEpoch == epoch else { return }
-            let collection = player.collection
-            let editable = min(dj.session.editableFromIndex, dj.session.route.count)
-            let locked = Array(dj.session.route.prefix(editable))
-            let previousFuture = Array(dj.session.route.dropFirst(editable))
-            let newEntries = response.items.compactMap { item -> DjRouteEntry? in
-                guard let routeItem = item.playbackItem(collection: collection) else { return nil }
-                return DjRouteEntry(
-                    queueID: item.requestId ?? UUID().uuidString,
-                    item: routeItem,
-                    kind: item.routeKind ?? .generated,
-                    proposal: DjTransitionProposal(fromKey: anchor?.trackID ?? anchor?.id ?? "", transition: item.transition),
-                    toAnalysis: item.analysis,
-                    sourceSetLabel: item.sourceSetLabel,
-                    reason: item.reason
-                )
-            }
-            if let mergedKeys = DjRoutePolicy.replan(
-                previous: previousFuture.map(\.policyRow),
-                generated: newEntries.map(\.policyRow)
-            ) {
-                let byKey = Dictionary(uniqueKeysWithValues: (previousFuture + newEntries).map { ($0.queueID, $0) })
-                dj.session.route = locked + mergedKeys.compactMap { byKey[$0] }
-            } else {
-                dj.session.route = locked + newEntries
-            }
-            // Only what comes after the locked songs is a route to play next.
-            let upcoming = dj.session.route.count - locked.count
-            dj.session.phase = response.degraded ? .degraded : (upcoming <= 0 ? .exhausted : .ready)
-            apply(keepingCurrent: player.queue.currentOccurrence)
+        } catch is CancellationError {
+            return
         } catch {
-            guard !(error is CancellationError), dj.session.isActive, dj.sessionEpoch == epoch else { return }
-            Log.dj.error("DJ direction replan failed: \(error.localizedDescription, privacy: .public)")
-            dj.lastError = error.localizedDescription
+            planError = error
         }
+        guard dj.session.isActive, dj.sessionEpoch == epoch else { return }
+
+        let collection = player.collection
+        let editable = min(dj.session.editableFromIndex, dj.session.route.count)
+        let locked = Array(dj.session.route.prefix(editable))
+        let previousFuture = Array(dj.session.route.dropFirst(editable))
+        var newEntries = (response?.items ?? []).compactMap { item -> DjRouteEntry? in
+            guard let routeItem = item.playbackItem(collection: collection) else { return nil }
+            return DjRouteEntry(
+                queueID: item.requestId ?? UUID().uuidString,
+                item: routeItem,
+                kind: item.routeKind ?? .generated,
+                proposal: DjTransitionProposal(fromKey: anchor?.trackID ?? anchor?.id ?? "", transition: item.transition),
+                toAnalysis: item.analysis,
+                sourceSetLabel: item.sourceSetLabel,
+                reason: item.reason
+            )
+        }
+        var recovered = false
+        if newEntries.isEmpty, let anchor {
+            let backup = await recoverBackupEntries(from: anchor, limit: 8)
+            guard dj.session.isActive, dj.sessionEpoch == epoch else { return }
+            if !backup.isEmpty {
+                newEntries = backup
+                recovered = true
+            }
+        }
+        if newEntries.isEmpty, let planError {
+            Log.dj.error("DJ direction replan failed: \(planError.localizedDescription, privacy: .public)")
+            dj.lastError = planError.localizedDescription
+            dj.session.phase = .degraded
+            return
+        }
+        if let mergedKeys = DjRoutePolicy.replan(
+            previous: previousFuture.map(\.policyRow),
+            generated: newEntries.map(\.policyRow)
+        ) {
+            let byKey = Dictionary(uniqueKeysWithValues: (previousFuture + newEntries).map { ($0.queueID, $0) })
+            dj.session.route = locked + mergedKeys.compactMap { byKey[$0] }
+        } else {
+            dj.session.route = locked + newEntries
+        }
+        let upcoming = dj.session.route.count - locked.count
+        if recovered {
+            dj.lastError = nil
+            dj.session.phase = .ready
+        } else if let response {
+            dj.session.phase = response.degraded ? .degraded : (upcoming <= 0 ? .exhausted : .ready)
+        } else {
+            dj.session.phase = upcoming <= 0 ? .exhausted : .ready
+        }
+        apply(keepingCurrent: player.queue.currentOccurrence)
+        resumeIfWaiting()
     }
 
     func apply(keepingCurrent: QueueOccurrence?) {

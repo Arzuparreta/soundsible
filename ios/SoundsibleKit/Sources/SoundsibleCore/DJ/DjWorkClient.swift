@@ -137,7 +137,8 @@ public final class DjWorkClient: @unchecked Sendable {
                     segmentIndex: segmentIndex, scope: scope, using: station
                 )
             }
-            guard response.warming == true, response.items.isEmpty, response.opening == nil,
+            let temporaryEmpty = response.warming == true || response.emptyReason == .temporaryFailure
+            guard temporaryEmpty, response.items.isEmpty, response.opening == nil,
                   attempt < Self.maxWarmingRetries else { return response }
             attempt += 1
             try await sleep(min(max(response.retryAfter ?? 1, 0.25), 10))

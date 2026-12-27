@@ -11,6 +11,8 @@ final class DjController: PlaybackCollaborator {
 
     var session = DjSessionState()
     var lastError: String?
+    /// Playback ended with an empty DJ route; the next recovered route starts it again.
+    @ObservationIgnored var waitingForRoute = false
     private(set) var mixingEnabled = true
     private(set) var sessionEpoch = 0
     let route = DjRouteEditor()
@@ -40,6 +42,8 @@ final class DjController: PlaybackCollaborator {
         guard !playable.isEmpty else { return }
 
         seams.cancelTasks()
+        route.resetPaging()
+        waitingForRoute = false
         player.radio.clear()
         player.autoplay.reset()
         sessionEpoch += 1
@@ -58,7 +62,8 @@ final class DjController: PlaybackCollaborator {
 
         let collection = player.collection
         let sources = wireSources
-        let planResponse: DjRouteResponse
+        var planResponse: DjRouteResponse?
+        var planError: Error?
         do {
             if player.media.access == nil {
                 let access = try await client.mediaAccess()
@@ -71,16 +76,17 @@ final class DjController: PlaybackCollaborator {
                 segmentIndex: 0,
                 using: station
             )
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
-            failStart(error, epoch: epoch)
-            throw error
+            planError = error
         }
         guard session.isActive, sessionEpoch == epoch, session.sources.contains(where: { $0.id == source.id }) else {
             return
         }
 
-        let openingItem = planResponse.opening?.playbackItem(collection: collection) ?? playable.first
-        let routeItems: [DjRouteEntry] = planResponse.items.compactMap { item in
+        let openingItem = planResponse?.opening?.playbackItem(collection: collection) ?? playable.first
+        var routeItems: [DjRouteEntry] = (planResponse?.items ?? []).compactMap { item in
             guard let routeItem = item.playbackItem(collection: collection) else { return nil }
             return DjRouteEntry(
                 queueID: item.requestId ?? UUID().uuidString,
@@ -93,6 +99,20 @@ final class DjController: PlaybackCollaborator {
                 sourceSetLabel: item.sourceSetLabel,
                 reason: item.reason
             )
+        }
+        var recovered = false
+        if routeItems.isEmpty, let anchor = openingItem {
+            let backup = await route.recoverBackupEntries(from: anchor, limit: 8)
+            guard session.isActive, sessionEpoch == epoch, session.sources.contains(where: { $0.id == source.id }) else {
+                return
+            }
+            if !backup.isEmpty {
+                routeItems = backup
+                recovered = true
+            } else if let planError {
+                failStart(planError, epoch: epoch)
+                throw planError
+            }
         }
 
         var occurrences: [QueueOccurrence] = []
@@ -126,7 +146,14 @@ final class DjController: PlaybackCollaborator {
             )
         }
 
-        session.phase = planResponse.degraded ? .degraded : (session.route.isEmpty ? .exhausted : .ready)
+        if recovered {
+            lastError = nil
+            session.phase = .ready
+        } else if let planResponse {
+            session.phase = planResponse.degraded ? .degraded : (routeItems.isEmpty ? .exhausted : .ready)
+        } else {
+            session.phase = .exhausted
+        }
         player.queue = PlayQueue(occurrences: occurrences, currentIndex: occurrences.isEmpty ? nil : 0, repeatMode: .off)
         player.startCurrent()
     }
@@ -137,6 +164,8 @@ final class DjController: PlaybackCollaborator {
         guard let current = player.current, let occurrence = player.queue.currentOccurrence,
               let client = player.client, player.connection != nil else { return nil }
         seams.cancelTasks()
+        route.resetPaging()
+        waitingForRoute = false
         player.radio.clear()
         player.autoplay.reset()
         sessionEpoch += 1
@@ -165,7 +194,8 @@ final class DjController: PlaybackCollaborator {
     func finishStartingFromCurrent(_ pending: PendingStartFromCurrent) async throws {
         let player = self.player
         guard let client = player.client, let station = player.connection else { return }
-        let response: DjRouteResponse
+        var response: DjRouteResponse?
+        var planError: Error?
         do {
             response = try await client.djWork.plan(
                 sources: wireSources,
@@ -175,16 +205,17 @@ final class DjController: PlaybackCollaborator {
                 limit: 8,
                 using: station
             )
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
-            failStart(error, epoch: pending.epoch)
-            throw error
+            planError = error
         }
         guard session.isActive, sessionEpoch == pending.epoch,
               player.queue.currentOccurrence?.id == pending.occurrence.id else {
             return
         }
         let collection = player.collection
-        let planned = response.items.compactMap { item -> DjRouteEntry? in
+        var planned = (response?.items ?? []).compactMap { item -> DjRouteEntry? in
             guard let routeItem = item.playbackItem(collection: collection) else { return nil }
             return DjRouteEntry(
                 queueID: item.requestId ?? UUID().uuidString,
@@ -196,8 +227,30 @@ final class DjController: PlaybackCollaborator {
                 reason: item.reason
             )
         }
+        var recovered = false
+        if planned.isEmpty {
+            let backup = await route.recoverBackupEntries(from: pending.current, limit: 8)
+            guard session.isActive, sessionEpoch == pending.epoch,
+                  player.queue.currentOccurrence?.id == pending.occurrence.id else {
+                return
+            }
+            if !backup.isEmpty {
+                planned = backup
+                recovered = true
+            } else if let planError {
+                failStart(planError, epoch: pending.epoch)
+                throw planError
+            }
+        }
         session.route = [pending.seedEntry] + planned
-        session.phase = response.degraded ? .degraded : (planned.isEmpty ? .exhausted : .ready)
+        if recovered {
+            lastError = nil
+            session.phase = .ready
+        } else if let response {
+            session.phase = response.degraded ? .degraded : (planned.isEmpty ? .exhausted : .ready)
+        } else {
+            session.phase = .exhausted
+        }
         route.apply(keepingCurrent: pending.occurrence)
     }
 
@@ -214,6 +267,8 @@ final class DjController: PlaybackCollaborator {
 
     func stopSilentlyIfActive() {
         seams.cancelTasks()
+        route.resetPaging()
+        waitingForRoute = false
         sessionEpoch += 1
         guard session.isActive else { return }
         session = DjSessionState()
@@ -227,6 +282,8 @@ final class DjController: PlaybackCollaborator {
     /// Forgets the session without telling the station, for a detached player.
     func reset() {
         seams.cancelTasks()
+        route.resetPaging()
+        waitingForRoute = false
         sessionEpoch += 1
         session = DjSessionState()
         seams.forgetRefinedTransition()
