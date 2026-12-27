@@ -230,6 +230,50 @@ def test_dj_plan_v6_accepts_seed_without_sources_list():
     assert [item["id"] for item in body["items"]] == ["t-next"]
 
 
+def test_dj_plan_v6_respects_explicit_refill_exhaustion_unless_recovery_requested():
+    first = _track("t-1", "First", "Artist A")
+    second = _track("t-2", "Second", "Artist A")
+    outside = _track("t-outside", "Outside", "Artist B")
+    api = _mock_api([first, second, outside])
+    payload = {
+        "session_id": "explicit-refill",
+        "segment_index": 1,
+        "source_policy": "explicit",
+        "seed": {"id": "t-2", "track_id": "t-2", "title": "Second", "artist": "Artist A"},
+        "sources": [{
+            "id": "pcm",
+            "label": "PCM",
+            "activation": 0,
+            "tracks": [
+                {"id": "t-1", "track_id": "t-1", "title": "First", "artist": "Artist A"},
+                {"id": "t-2", "track_id": "t-2", "title": "Second", "artist": "Artist A"},
+            ],
+        }],
+        "exclude": ["t-1", "t-2"],
+        "limit": 4,
+    }
+
+    with (
+        patch.object(music_candidates, "engine_api", return_value=api),
+        patch.object(
+            music_candidates,
+            "context_related",
+            return_value=music_candidates.GraphWalk([], False, False),
+        ),
+    ):
+        body, status = dj_planning.build_music_set_route(payload, schedule=False)
+        recovered_body, recovered_status = dj_planning.build_music_set_route(
+            {**payload, "recovery": True},
+            schedule=False,
+        )
+
+    assert status == 200
+    assert body["items"] == []
+    assert body["empty_reason"] == "exhausted"
+    assert recovered_status == 200
+    assert [item["id"] for item in recovered_body["items"]] == ["t-outside"]
+
+
 def test_legacy_dj_route_recovers_from_library_when_base_plan_is_empty():
     seed_track = _track("t-seed", "Current Song", "Artist A")
     backup_track = _track("t-backup", "Backup Song", "Artist A")

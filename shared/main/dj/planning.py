@@ -530,10 +530,17 @@ def build_music_set_route(data: dict, *, schedule: bool = True) -> tuple[dict, i
     entropy = int.from_bytes(hashlib.blake2s(seed_material.encode(), digest_size=8).digest(), "big")
     rng = random.Random(entropy)
     rng.shuffle(available)
-    # When the seed graph yields no playable continuation and is not waiting on
-    # a cold fetch, fall back to the listener's own library so DJ mode does not
-    # stop dead on a track without YouTube neighbours.
-    if not available and not warming and seed:
+    # When an initial seed (segment 0) or an explicit recovery refill yields no
+    # playable continuation and is not waiting on a cold fetch, fall back to
+    # the listener's own library so DJ mode does not fail to seed or stop dead.
+    # Proactive background refills on an explicit source keep its exhaustion
+    # boundary until the client explicitly asks for recovery.
+    allow_library_recovery = (
+        segment_index == 0
+        or bool(data.get("recovery"))
+        or data.get("source_policy") != "explicit"
+    )
+    if not available and not warming and seed and allow_library_recovery:
         fav_ids = {str(value) for value in (api["favourite_library_ids"]() or ())}
         available = _recovery_library_candidates(
             metadata,
