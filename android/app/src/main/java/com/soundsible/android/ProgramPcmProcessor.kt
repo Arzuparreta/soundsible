@@ -61,8 +61,10 @@ internal class ProgramPcmProcessor(
         val output = replaceOutputBuffer(size)
         envelope.process(inputBuffer, output, gain(), inputAudioFormat.sampleRate, inputAudioFormat.channelCount)
         output.flip()
-        stream?.takeIf { it.generation == generation() }?.let {
-            tap.offer(output, inputAudioFormat.sampleRate, inputAudioFormat.channelCount, it, frames)
+        if (tap.hasObserver()) {
+            stream?.takeIf { it.generation == generation() }?.let {
+                tap.offer(output, inputAudioFormat.sampleRate, inputAudioFormat.channelCount, it, frames)
+            }
         }
         frames += size / (inputAudioFormat.channelCount * 2)
     }

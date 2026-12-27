@@ -77,6 +77,7 @@ class EngineConnection(private val context: Context) {
             .connectionPool(ConnectionPool(10, 5, TimeUnit.MINUTES))
             .followRedirects(false).followSslRedirects(false)
             .connectTimeout(8, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
+            .pingInterval(20, TimeUnit.SECONDS)
             .cache(null)
             .addInterceptor { chain ->
                 val req = chain.request()

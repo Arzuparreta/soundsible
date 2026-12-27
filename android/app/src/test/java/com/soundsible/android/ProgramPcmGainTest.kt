@@ -40,4 +40,13 @@ class ProgramPcmGainTest {
         assertThrows(IllegalArgumentException::class.java) { processor.process(odd, output(3), 1.0, 48000, 2) }
         assertEquals(0, odd.position())
     }
+    @Test fun unityFastPathPreservesLargeBufferAndAdvancesPositions() {
+        val processor = ProgramPcmGain()
+        val source = input(-32768, -1, 0, 1, 32767, -12345, 12345, 42)
+        val target = output(8)
+        processor.process(source, target, 1.0, 48000, 2)
+        assertFalse(source.hasRemaining())
+        target.flip()
+        assertArrayEquals(intArrayOf(-32768, -1, 0, 1, 32767, -12345, 12345, 42), IntArray(8) { target.short.toInt() })
+    }
 }

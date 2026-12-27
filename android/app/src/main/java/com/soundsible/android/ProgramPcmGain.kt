@@ -21,6 +21,10 @@ internal class ProgramPcmGain {
         if (next != target) {
             target = next; remaining = (sampleRate / 100).coerceAtLeast(1); step = (target - gain) / remaining
         }
+        if (gain == 1.0 && next == 1.0 && remaining == 0) {
+            output.put(input)
+            return
+        }
         while (input.hasRemaining()) {
             if (remaining > 0) { gain += step; if (--remaining == 0) gain = target }
             repeat(channels) {
