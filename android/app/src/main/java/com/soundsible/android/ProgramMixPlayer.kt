@@ -34,6 +34,7 @@ internal class ProgramMixPlayer(context: Context, private val output: ProgramMix
     private var duck = 1f
     private var closed = false
     private var failure: PlaybackException? = null
+    private var lastDominantSlot = -1
     private var reason = Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
     private val attributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
@@ -51,6 +52,11 @@ internal class ProgramMixPlayer(context: Context, private val output: ProgramMix
         }
         override fun onEvents(player: Player, events: Player.Events) { if (!closed) invalidateState() }
     } }
+    private fun scheduleTick() {
+        if (closed) return
+        main.removeCallbacks(tick)
+        main.postDelayed(tick, if (requested && !suppressed) 250L else 1000L)
+    }
     private val tick = object : Runnable {
         override fun run() {
             if (closed) return
@@ -59,14 +65,18 @@ internal class ProgramMixPlayer(context: Context, private val output: ProgramMix
                 decks.forEach { it.stop() }
                 return
             }
+            var invalidated = false
             output.error()?.let {
                 if (failure == null) {
                     failure = PlaybackException("Programme output failed", it, PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED)
                     setRequested(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+                    invalidated = true
                 }
             }
-            invalidateState()
-            main.postDelayed(this, 50)
+            if (!invalidated && output.dominantInput() != lastDominantSlot) {
+                invalidateState()
+            }
+            scheduleTick()
         }
     }
     init {
@@ -83,6 +93,7 @@ internal class ProgramMixPlayer(context: Context, private val output: ProgramMix
     override fun getState(): State {
         val slots = decks.indices.filter { decks[it].currentMediaItem != null }
         val slot = output.dominantInput().takeIf { it in slots } ?: slots.firstOrNull() ?: 0
+        lastDominantSlot = slot
         val deck = decks[slot]
         val view = snapshot?.invoke(slot) ?: View(slots.map { decks[it].currentMediaItem!! }, slots.indexOf(slot))
         val playlist = view.items.mapIndexed { index, item ->
@@ -125,6 +136,7 @@ internal class ProgramMixPlayer(context: Context, private val output: ProgramMix
         output.pause(!requested)
         syncInputs()
         invalidateState()
+        scheduleTick()
     }
     private fun syncInputs() {
         decks.forEach { deck -> if (requested && !suppressed && deck.currentMediaItem != null) deck.play() else deck.pause() }
@@ -140,6 +152,7 @@ internal class ProgramMixPlayer(context: Context, private val output: ProgramMix
         output.pause(!requested || suppressed)
         syncInputs()
         invalidateState()
+        scheduleTick()
     }
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         setRequested(playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
