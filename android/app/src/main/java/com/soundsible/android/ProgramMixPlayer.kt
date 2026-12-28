@@ -35,6 +35,7 @@ internal class ProgramMixPlayer(context: Context, private val output: ProgramMix
     private var closed = false
     private var failure: PlaybackException? = null
     private var lastDominantSlot = -1
+    private var lastReportedState = Player.STATE_IDLE
     private var reason = Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
     private val attributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
@@ -73,8 +74,18 @@ internal class ProgramMixPlayer(context: Context, private val output: ProgramMix
                     invalidated = true
                 }
             }
-            if (!invalidated && output.dominantInput() != lastDominantSlot) {
-                invalidateState()
+            if (!invalidated) {
+                val slots = decks.indices.filter { decks[it].currentMediaItem != null }
+                val slot = output.dominantInput().takeIf { it in slots } ?: slots.firstOrNull() ?: 0
+                val playbackState = resolveMixPlaybackState(
+                    hasItems = slots.isNotEmpty(),
+                    hasFailure = failure != null,
+                    deckState = decks[slot].playbackState,
+                    drained = output.drainedInput(slot),
+                )
+                if (shouldInvalidateMixTick(slot, lastDominantSlot, playbackState, lastReportedState)) {
+                    invalidateState()
+                }
             }
             scheduleTick()
         }
@@ -113,8 +124,13 @@ internal class ProgramMixPlayer(context: Context, private val output: ProgramMix
             Player.COMMAND_SEEK_TO_DEFAULT_POSITION, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
             Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS)
         if (editRoute != null) commands.addAll(Player.COMMAND_CHANGE_MEDIA_ITEMS, Player.COMMAND_SET_MEDIA_ITEM)
-        val state = if (view.items.isEmpty() || slots.isEmpty() || failure != null) Player.STATE_IDLE
-            else if (deck.playbackState == Player.STATE_ENDED && !output.drainedInput(slot)) Player.STATE_READY else deck.playbackState
+        val state = resolveMixPlaybackState(
+            hasItems = view.items.isNotEmpty() && slots.isNotEmpty(),
+            hasFailure = failure != null,
+            deckState = deck.playbackState,
+            drained = output.drainedInput(slot),
+        )
+        lastReportedState = state
         return State.Builder().setAvailableCommands(commands.build()).setPlaylist(playlist)
             .setCurrentMediaItemIndex(if (view.items.isEmpty()) C.INDEX_UNSET else view.current)
             .setPlayWhenReady(requested, reason).setPlaybackState(state)
@@ -216,3 +232,15 @@ internal class ProgramMixPlayer(context: Context, private val output: ProgramMix
         return Futures.immediateVoidFuture()
     }
 }
+
+internal fun resolveMixPlaybackState(hasItems: Boolean, hasFailure: Boolean, deckState: Int, drained: Boolean): Int =
+    if (!hasItems || hasFailure) Player.STATE_IDLE
+    else if (deckState == Player.STATE_ENDED && !drained) Player.STATE_READY
+    else deckState
+
+internal fun shouldInvalidateMixTick(
+    dominantSlot: Int,
+    lastDominantSlot: Int,
+    playbackState: Int,
+    lastReportedState: Int,
+): Boolean = dominantSlot != lastDominantSlot || playbackState != lastReportedState
