@@ -716,3 +716,34 @@ test('the compact dock fits cleanly at 320px large size in French without utilit
     expect(box.right).toBeLessThanOrEqual(geometry.navRight + 1);
   }
 });
+
+test('dragging the Now Playing seek bar with touch scrubs smoothly without swiping panels or closing', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium' || (page.viewportSize()?.width ?? 1024) > 1023, 'real Chromium touch input');
+  await openNowPlaying(page);
+  const surface = page.locator('[data-player-surface-open]');
+  const stage = page.locator('[data-now-playing-tile="stage"]');
+  const queue = page.locator('[data-now-playing-tile="queue"]');
+  const slider = stage.getByRole('slider', { name: 'Buscar en la pista' });
+  await expect(slider).toBeEnabled();
+  await expect.poll(async () => Number(await slider.getAttribute('max'))).toBeGreaterThan(100);
+
+  const box = (await slider.boundingBox())!;
+  const startX = box.x + box.width * 0.2;
+  const endX = box.x + box.width * 0.75;
+  const midY = box.y + box.height / 2;
+
+  const client = await context.newCDPSession(page);
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: startX, y: midY }] });
+  for (let step = 1; step <= 8; step += 1) {
+    const x = startX + ((endX - startX) * step) / 8;
+    const y = midY + (step % 2 === 0 ? 12 : -8);
+    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+  }
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await client.detach();
+
+  await expect(surface).toHaveAttribute('data-player-surface-open', '');
+  await expect(stage).not.toHaveAttribute('inert', '');
+  await expect(queue).toHaveAttribute('inert', '');
+  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(100);
+});

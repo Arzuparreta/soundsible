@@ -169,3 +169,61 @@ describe('podcast transport', () => {
     }
   });
 });
+
+describe('PlayerStage touch seek isolation', () => {
+  it('drags smoothly without leaking pointerdown/touchstart to parent carousels and commits once on release', () => {
+    actions.seek.mockClear();
+    const parentPointerDown = vi.fn();
+    const parentTouchStart = vi.fn();
+    const view = render(() => (
+      <div onPointerDown={parentPointerDown} onTouchStart={parentTouchStart}>
+        <PlayerStage mode="now-playing" surfaceOpen />
+      </div>
+    ));
+
+    const slider = screen.getByRole('slider', { name: 'nowPlaying.seekLabel' });
+    expect(slider.closest('[data-no-surface-swipe]')).not.toBeNull();
+    vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 180, height: 44 } as DOMRect);
+
+    const dispatchPointer = (type: string, clientX: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(event, { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX, clientY: 22, button: 0 });
+      fireEvent(slider, event);
+    };
+    const touchStart = new Event('touchstart', { bubbles: true, cancelable: true });
+    fireEvent(slider, touchStart);
+    expect(parentTouchStart).not.toHaveBeenCalled();
+
+    dispatchPointer('pointerdown', 45);
+    expect(parentPointerDown).not.toHaveBeenCalled();
+    expect(slider).toHaveValue('45');
+    expect(actions.seek).not.toHaveBeenCalled();
+
+    dispatchPointer('pointermove', 90);
+    expect(slider).toHaveValue('90');
+    expect(actions.seek).not.toHaveBeenCalled();
+
+    dispatchPointer('pointerup', 90);
+    expect(actions.seek).toHaveBeenCalledExactlyOnceWith(90);
+    view.unmount();
+  });
+
+  it('aborts the seek on pointercancel without committing', () => {
+    actions.seek.mockClear();
+    render(() => <PlayerStage mode="now-playing" surfaceOpen />);
+    const slider = screen.getByRole('slider', { name: 'nowPlaying.seekLabel' });
+    vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 180, height: 44 } as DOMRect);
+
+    const dispatchPointer = (type: string, clientX: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(event, { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX, clientY: 22, button: 0 });
+      fireEvent(slider, event);
+    };
+
+    dispatchPointer('pointerdown', 45);
+    dispatchPointer('pointermove', 120);
+    dispatchPointer('pointercancel', 120);
+    expect(actions.seek).not.toHaveBeenCalled();
+    expect(slider).toHaveValue('0');
+  });
+});
