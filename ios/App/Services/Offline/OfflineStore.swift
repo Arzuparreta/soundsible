@@ -30,6 +30,7 @@ final class OfflineStore {
 
     var transfers: [String: OfflineTransfer] = [:]
     var progress: [String: Double] = [:]
+    var preparingPinIDs: Set<String> = []
     let base: URL
     private(set) var owner: String?
     var scope: UUID = UUID()
@@ -123,6 +124,7 @@ final class OfflineStore {
         library = OfflineLibrary(byteBudget: budget)
         transfers = [:]
         progress = [:]
+        preparingPinIDs = []
         removalFailed = false
         directory = nil
         indexURL = nil

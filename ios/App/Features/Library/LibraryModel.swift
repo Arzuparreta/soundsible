@@ -255,7 +255,8 @@ final class LibraryModel {
     }
 
     func canSaveOffline(locale: Locale) -> Bool {
-        activeID != nil && !projection(locale: locale).playable.isEmpty
+        guard let activeID, activeID != CollectionSection.offline.rawValue else { return false }
+        return !projection(locale: locale).playable.isEmpty
     }
 
     func hasOfflineCopies(locale: Locale) -> Bool {
@@ -267,9 +268,41 @@ final class LibraryModel {
         offline.pin(collectionID: activeID, items: projection(locale: locale).playable, connection: connection)
     }
 
-    func removeOffline() {
+    func cancelOffline() {
         guard let activeID else { return }
         offline.unpin(collectionID: activeID)
+    }
+
+    func removeOffline(locale: Locale) {
+        guard let activeID else { return }
+        offline.unpin(collectionID: activeID)
+    }
+
+    func playlistItems(for playlist: SyncPlaylist) -> [PlayableItem] {
+        collection?.items(for: playlist.ref).items.filter(\.isPlayable) ?? []
+    }
+
+    func isDownloading(playlist: SyncPlaylist) -> Bool {
+        offline.isDownloading(playlist.ref)
+    }
+
+    func hasOfflineCopies(for playlist: SyncPlaylist) -> Bool {
+        playlistItems(for: playlist).contains(where: offline.isAvailableOffline)
+    }
+
+    func saveOffline(playlist: SyncPlaylist) {
+        guard let connection = session.pairedConnection else { return }
+        let items = playlistItems(for: playlist)
+        guard !items.isEmpty else { return }
+        offline.pin(collectionID: playlist.ref, items: items, connection: connection)
+    }
+
+    func cancelOffline(playlist: SyncPlaylist) {
+        offline.unpin(collectionID: playlist.ref)
+    }
+
+    func removeOffline(playlist: SyncPlaylist) {
+        offline.unpin(collectionID: playlist.ref)
     }
 
     // MARK: - Playback

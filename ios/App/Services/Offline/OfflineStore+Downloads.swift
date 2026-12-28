@@ -30,10 +30,29 @@ extension OfflineStore {
     }
 
     static func resolvedTrackID(for item: PlayableItem, stationFileID: String? = nil) -> String? {
-        if let trackID = item.trackID, !trackID.isEmpty { return trackID }
-        if let stationFileID, !stationFileID.isEmpty { return stationFileID }
-        if item.kind == "track", !item.id.isEmpty { return item.id }
+        OfflineLibrary.resolvedTrackID(for: item, stationFileID: stationFileID)
+    }
+
+    static func resolvedMediaPath(for item: PlayableItem) -> String? {
+        if let path = item.streamURL, !path.isEmpty {
+            if path.hasPrefix(MediaAccess.prefix) { return path }
+            if let trackID = resolvedTrackID(for: item) {
+                return MediaAccess.prefix + "item:" + (item.itemID.flatMap { $0.isEmpty ? nil : $0 } ?? trackID)
+            }
+        }
+        if let radioRef = item.radioRef, !radioRef.isEmpty {
+            return MediaAccess.prefix + radioRef
+        }
+        if let trackID = item.trackID, !trackID.isEmpty {
+            return MediaAccess.prefix + "file:" + trackID
+        }
         return nil
+    }
+
+    static func canPinSingleTrack(_ item: PlayableItem, stationFileID: String? = nil) -> Bool {
+        item.isPlayable
+            && trackPinID(for: item, stationFileID: stationFileID) != nil
+            && resolvedMediaPath(for: item) != nil
     }
 
     static func trackPinID(for item: PlayableItem, stationFileID: String? = nil) -> String? {
@@ -58,6 +77,10 @@ extension OfflineStore {
                 return .downloading(progress[id])
             }
         }
+        if let pinID = Self.trackPinID(for: item, stationFileID: stationFileID),
+           preparingPinIDs.contains(pinID) {
+            return .downloading(nil)
+        }
         if let failedID { return .failed(failedID) }
         return .notDownloaded
     }
@@ -65,11 +88,12 @@ extension OfflineStore {
     func pinTrack(_ item: PlayableItem, stationFileID: String? = nil, connection: ServerConnection) {
         guard let trackID = Self.resolvedTrackID(for: item, stationFileID: stationFileID),
               let pinID = Self.trackPinID(for: item, stationFileID: stationFileID) else { return }
+        let mediaPath = Self.resolvedMediaPath(for: item)
         let target: PlayableItem
-        if item.trackID == trackID {
+        if item.trackID == trackID && item.streamURL == mediaPath {
             target = item
         } else {
-            // Preserve the station file ID when a page card omits trackID.
+            // Preserve the resolved track ID and media path when a page card omits them.
             target = PlayableItem(
                 id: item.id,
                 kind: item.kind,
@@ -82,7 +106,7 @@ extension OfflineStore {
                 albumArtist: item.albumArtist,
                 durationSec: item.durationSec,
                 artworkURL: item.artworkURL,
-                streamURL: item.streamURL,
+                streamURL: mediaPath ?? item.streamURL,
                 collectionKeys: item.collectionKeys,
                 loudnessLufs: item.loudnessLufs,
                 loudnessPeakDbtp: item.loudnessPeakDbtp,
@@ -98,11 +122,13 @@ extension OfflineStore {
 
     func unpinTrack(_ item: PlayableItem, stationFileID: String? = nil) {
         guard let pinID = Self.trackPinID(for: item, stationFileID: stationFileID) else { return }
+        preparingPinIDs.remove(pinID)
         unpin(collectionID: pinID)
     }
 
     func canUnpinSingleTrack(_ item: PlayableItem, stationFileID: String? = nil) -> Bool {
         guard let pinID = Self.trackPinID(for: item, stationFileID: stationFileID) else { return false }
+        if preparingPinIDs.contains(pinID) { return true }
         let trackID = Self.resolvedTrackID(for: item, stationFileID: stationFileID)
         if let heldID = heldTrackID(for: item) ?? trackID, let track = library.tracks[heldID] {
             return track.pinnedBy.contains(pinID) && track.pinnedBy.count == 1
@@ -170,10 +196,8 @@ extension OfflineStore {
             uniquingKeysWith: { first, _ in first }
         )
         for item in missing {
-            guard let trackID = item.trackID ?? (item.kind == "track" ? item.id : nil),
-                  let path = item.streamURL else { continue }
-            let mediaPath = path.hasPrefix(MediaAccess.prefix)
-                ? path : MediaAccess.prefix + "item:" + (item.itemID ?? trackID)
+            guard let trackID = OfflineLibrary.resolvedTrackID(for: item),
+                  let mediaPath = Self.resolvedMediaPath(for: item) else { continue }
             let existing = byTrack[trackID]
             var collections = existing.flatMap { transfers[$0]?.collections } ?? []
             collections.insert(collectionID)

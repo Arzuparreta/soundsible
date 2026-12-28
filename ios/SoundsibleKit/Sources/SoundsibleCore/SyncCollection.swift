@@ -217,6 +217,46 @@ public struct SyncCollection: Sendable {
         return byFileRef[ref]?.ref
     }
 
+    /// Resolves a playable item to its synced station song when present.
+    public func stationSong(for item: PlayableItem, savedRef: Ref? = nil) -> CollectionSong? {
+        if let savedRef {
+            if let song = byRef[savedRef], song.unavailable != true {
+                return song
+            }
+            if savedRef.hasPrefix("item:") {
+                let itemID = String(savedRef.dropFirst("item:".count))
+                if let song = byItem[itemID], song.unavailable != true {
+                    return song
+                }
+            }
+        }
+        if let stationRef = item.stationFileRef, let file = byFileRef[stationRef], file.unavailable != true {
+            return file
+        }
+        if let trackID = item.trackID, let song = song(sourceID: trackID), song.unavailable != true {
+            return song
+        }
+        if let itemID = item.itemID, let song = byItem[itemID], song.unavailable != true {
+            return song
+        }
+        if let ref = MediaAccess.ref(from: item.streamURL) {
+            if let song = byFileRef[ref] ?? byRef[ref], song.unavailable != true {
+                return song
+            }
+            if ref.hasPrefix("catalog_track:") {
+                let matchingIDs = Set((item.collectionKeys ?? []).flatMap { itemsByKey[$0] ?? [] })
+                if matchingIDs.count == 1, let matchingID = matchingIDs.first,
+                   let song = byItem[matchingID], song.unavailable != true {
+                    return song
+                }
+            }
+        }
+        if let song = bySource[item.id], song.unavailable != true {
+            return song
+        }
+        return nil
+    }
+
     /// An empty declaration on a Sync row leaves the client to project
     /// collection controls from the reference and the current snapshot.
     public func collectionActions(
@@ -435,7 +475,7 @@ public struct SyncCollection: Sendable {
                         isPlayable: true)]
     }
 
-    func playable(_ song: CollectionSong) -> PlayableItem { playable(song, exactFile: false) }
+    public func playable(_ song: CollectionSong) -> PlayableItem { playable(song, exactFile: false) }
 
     private func playable(_ song: CollectionSong, exactFile: Bool) -> PlayableItem {
         let itemID = song.itemId ?? song.id

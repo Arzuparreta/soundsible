@@ -107,6 +107,7 @@ struct PageRenderer: View {
             .buttonStyle(.plain)
             .contextMenu {
                 PlaybackRequestActions(item: item, actions: value.actions)
+                TrackOfflineMenuAction(item: item, onError: { interactions.actionFailure = $0 })
                 PlayOnDeviceAction(item: item, selection: $interactions.remotePlaybackSelection)
                 DjTrackActions(item: item, onError: { interactions.actionFailure = $0 })
                 if value.actions.contains(.startRadio) {
