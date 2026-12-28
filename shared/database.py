@@ -176,6 +176,54 @@ _FOLD_LOG_AFTER = 500
 _FOLD_LOG_BYTES = 8 * 1024 * 1024
 
 
+_CORRUPT_MARKERS = ("malformed", "not a database", "file is encrypted", "corrupt")
+_BUSY_MARKERS = ("locked", "busy")
+
+
+def is_sqlite_busy_error(exc: BaseException) -> bool:
+    return isinstance(exc, sqlite3.OperationalError) and any(
+        marker in str(exc).lower() for marker in _BUSY_MARKERS
+    )
+
+
+def is_sqlite_corruption_error(exc: BaseException) -> bool:
+    return isinstance(exc, sqlite3.DatabaseError) and any(
+        marker in str(exc).lower() for marker in _CORRUPT_MARKERS
+    )
+
+
+def _should_discard_connection(exc: Optional[BaseException]) -> bool:
+    if exc is None or isinstance(exc, sqlite3.IntegrityError) or is_sqlite_busy_error(exc):
+        return False
+    return isinstance(exc, sqlite3.DatabaseError)
+
+
+def quarantine_corrupt_sqlite(path: Path) -> Optional[Path]:
+    """Move a corrupt rebuildable SQLite cache aside so a fresh database can be created."""
+    target = Path(path)
+    if not target.exists():
+        return None
+    stamp = int(time.time())
+    quarantined = target.with_name(f"{target.name}.corrupt.{stamp}")
+    suffix = 1
+    while quarantined.exists():
+        quarantined = target.with_name(f"{target.name}.corrupt.{stamp}.{suffix}")
+        suffix += 1
+    try:
+        os.replace(target, quarantined)
+    except OSError:
+        logger.warning("SQLite: failed to quarantine corrupt cache %s", target, exc_info=True)
+        return None
+    for sidecar in ("-wal", "-shm", "-journal"):
+        sidecar_path = Path(f"{target}{sidecar}")
+        try:
+            sidecar_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+    logger.warning("SQLite: quarantined corrupt cache %s -> %s", target, quarantined.name)
+    return quarantined
+
+
 def _fold_log(path: Path) -> None:
     """Copy the write-ahead log into the database file, without waiting for it.
 
@@ -271,6 +319,7 @@ class SQLiteFile:
         conn = self._pool.acquire()
         self._connections.conn = conn
         changed = conn.total_changes
+        block_error: Optional[BaseException] = None
         try:
             if not self._prepared:
                 with self._prepare_lock:
@@ -279,15 +328,19 @@ class SQLiteFile:
                         self._prepared = True
             with conn:
                 yield conn
+        except BaseException as exc:
+            block_error = exc
+            raise
         finally:
             del self._connections.conn
+            discard = _should_discard_connection(block_error)
             try:
                 # sqlite3 normally leaves no transaction here. A failed
-                # commit/rollback must never pass dirty state to another job.
+                # commit/rollback or fatal DB error must never pass dirty state to another job.
                 if conn.in_transaction:
                     conn.rollback()
-                if conn.in_transaction:
-                    raise sqlite3.OperationalError("connection still has an open transaction")
+                if conn.in_transaction or discard:
+                    raise sqlite3.OperationalError("discarding unhealthy SQLite connection")
             except BaseException:
                 try:
                     self._pool.discard(conn)
@@ -416,6 +469,22 @@ def _manager_for(db_path: Path) -> DatabaseManager:
             cached = DatabaseManager(key)
             _MANAGERS[key] = cached
         return cached
+
+
+def close_database_managers() -> None:
+    """Fold WAL logs and close idle pooled connections during clean shutdown."""
+    with _MANAGERS_LOCK:
+        managers = list(_MANAGERS.values())
+    for manager in managers:
+        try:
+            if manager.db_path.exists():
+                _fold_log(manager.db_path)
+        except Exception:
+            logger.debug("SQLite: shutdown WAL checkpoint skipped for %s", manager.db_path, exc_info=True)
+        try:
+            manager.close()
+        except Exception:
+            logger.debug("SQLite: failed closing manager for %s", manager.db_path, exc_info=True)
 
 
 def reset_database_managers() -> None:

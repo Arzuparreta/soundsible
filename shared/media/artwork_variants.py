@@ -303,9 +303,9 @@ class VariantCache:
                 else:
                     fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
-    def _connect_index(self):
+    def _open_index(self, path: Path):
         # The quota lock already keeps other writers out, so never wait in SQLite.
-        db = sqlite3.connect(self.root / 'variants.sqlite3', timeout=0, isolation_level=None)
+        db = sqlite3.connect(path, timeout=0, isolation_level=None)
         try:
             db.execute('PRAGMA cache_size=-512')
             # No commit waits for the disk. The rollback journal still makes a
@@ -323,6 +323,19 @@ class VariantCache:
         except BaseException:
             db.close()
             raise
+
+    def _connect_index(self):
+        from shared.database import is_sqlite_corruption_error, quarantine_corrupt_sqlite
+
+        path = self.root / 'variants.sqlite3'
+        try:
+            return self._open_index(path)
+        except sqlite3.DatabaseError as exc:
+            if not is_sqlite_corruption_error(exc):
+                raise
+            quarantine_corrupt_sqlite(path)
+            self.ready = False
+            return self._open_index(path)
 
     def _update(self, entries):
         db = self._connect_index()
