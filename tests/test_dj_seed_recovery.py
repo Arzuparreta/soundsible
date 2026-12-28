@@ -274,6 +274,37 @@ def test_dj_plan_v6_respects_explicit_refill_exhaustion_unless_recovery_requeste
     assert [item["id"] for item in recovered_body["items"]] == ["t-outside"]
 
 
+def test_dj_plan_v6_does_not_recover_from_library_on_degraded_walk():
+    seed_track = _track("t-seed", "Current Song", "Daft Punk")
+    backup_track = _track("t-backup", "Backup Song", "Daft Punk")
+    api = _mock_api([seed_track, backup_track])
+    seed_ref = {"id": "t-seed", "track_id": "t-seed", "title": "Current Song", "artist": "Daft Punk"}
+
+    with (
+        patch.object(music_candidates, "engine_api", return_value=api),
+        patch.object(
+            music_candidates,
+            "context_related",
+            return_value=music_candidates.GraphWalk([], degraded=True, warming=False),
+        ),
+    ):
+        body, status = dj_planning.build_music_set_route(
+            {
+                "session_id": "degraded-1",
+                "seed": seed_ref,
+                "sources": [{"id": "s1", "label": "Current Song", "tracks": [seed_ref]}],
+                "limit": 4,
+            },
+            schedule=False,
+        )
+
+    assert status == 200
+    assert body["items"] == []
+    assert body["degraded"] is True
+    assert body["warming"] is False
+    assert body["empty_reason"] == "temporary_failure"
+
+
 def test_legacy_dj_route_recovers_from_library_when_base_plan_is_empty():
     seed_track = _track("t-seed", "Current Song", "Artist A")
     backup_track = _track("t-backup", "Backup Song", "Artist A")
@@ -286,7 +317,7 @@ def test_legacy_dj_route_recovers_from_library_when_base_plan_is_empty():
         "profile": "balanced",
         "seed_identity": "t-seed",
         "items": [],
-        "degraded": True,
+        "degraded": False,
         "pool_counts": {"local": 0, "related": 0, "discovery": 0},
         "generated_at": 1,
     }
@@ -304,3 +335,35 @@ def test_legacy_dj_route_recovers_from_library_when_base_plan_is_empty():
 
     assert status == 200
     assert [item["id"] for item in body["items"]] == ["t-backup"]
+
+
+def test_legacy_dj_route_does_not_recover_when_base_plan_is_degraded():
+    seed_track = _track("t-seed", "Current Song", "Artist A")
+    backup_track = _track("t-backup", "Backup Song", "Artist A")
+    api = _mock_api([seed_track, backup_track])
+    degraded_base = {
+        "v": 1,
+        "plan_id": "p1",
+        "intent": "auto_mode",
+        "profile": "balanced",
+        "seed_identity": "t-seed",
+        "items": [],
+        "degraded": True,
+        "pool_counts": {"local": 0, "related": 0, "discovery": 0},
+        "generated_at": 1,
+    }
+
+    with patch.object(music_candidates, "engine_api", return_value=api):
+        body, status = dj_planning.build_legacy_route(
+            {
+                "seed": {"id": "t-seed", "track_id": "t-seed", "title": "Current Song", "artist": "Artist A"},
+                "limit": 4,
+            },
+            build_plan=lambda _: (degraded_base, 200),
+            artist_candidates=lambda *_: [],
+            schedule=False,
+        )
+
+    assert status == 200
+    assert body["items"] == []
+    assert body["degraded"] is True

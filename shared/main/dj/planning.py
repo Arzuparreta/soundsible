@@ -540,7 +540,7 @@ def build_music_set_route(data: dict, *, schedule: bool = True) -> tuple[dict, i
         or bool(data.get("recovery"))
         or data.get("source_policy") != "explicit"
     )
-    if not available and not warming and seed and allow_library_recovery:
+    if not available and not warming and not degraded and seed and allow_library_recovery:
         fav_ids = {str(value) for value in (api["favourite_library_ids"]() or ())}
         available = _recovery_library_candidates(
             metadata,
@@ -572,7 +572,7 @@ def build_music_set_route(data: dict, *, schedule: bool = True) -> tuple[dict, i
         opening["analysis"] = opening_analysis
         opening.pop("transition", None)
         seed = opening
-        if not available and not warming:
+        if not available and not warming and not degraded:
             opening_excluded = excluded | candidate_keys(opening)
             opening_artists = set(seed_artists)
             if opening_artist := music_candidates.planner_artist_key(opening.get("artist")):
@@ -985,7 +985,7 @@ def build_legacy_route(data: dict, *, build_plan, artist_candidates, schedule: b
             source_sequence=base.get("source_sequence") or auto_source_sequence(source_profile),
             source_offset=len(route),
         ))
-    if not route:
+    if not route and not base.get("degraded"):
         excluded = {str(value) for value in (data.get("exclude") or []) if str(value)}
         excluded |= candidate_keys(seed)
         seed_artists = set()
