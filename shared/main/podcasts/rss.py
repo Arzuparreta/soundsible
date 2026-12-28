@@ -96,17 +96,19 @@ def check_feed(feed_url: str, validators: Optional[Dict[str, str]] = None) -> Fe
 
 
 def _get(feed_url: str, headers: Dict[str, str]) -> requests.Response:
-    assert_safe_http_url(feed_url)
+    from shared.url_utils import safe_http_get
+
     # Streamed so the limit bounds what is held, not just what is parsed: the
     # whole body used to be downloaded before its size was even looked at.
     # Returning with the rest unread drops the connection instead of
     # downloading the remainder of a feed nothing is going to parse.
-    return requests.get(
+    # Redirect hops stay SSRF-checked through safe_http_get.
+    return safe_http_get(
         feed_url,
         headers={"User-Agent": _PODCAST_UA, **headers},
         timeout=_FETCH_TIMEOUT,
-        allow_redirects=True,
         stream=True,
+        getter=requests.get,
     )
 
 

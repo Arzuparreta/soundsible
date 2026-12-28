@@ -127,22 +127,34 @@ logging.getLogger("socketio").setLevel(logging.WARNING)
 
 
 def _wrap_iterable_suppress_client_disconnect(iterable, log):
-    """Wrap response iterable; on client disconnect (EIO/BrokenPipe/ConnectionReset) log at debug and stop."""
+    """Wrap response iterable; suppress client disconnects and always close upstream."""
     it = iter(iterable)
-    while True:
-        try:
-            chunk = next(it)
-        except StopIteration:
-            break
-        except (BrokenPipeError, ConnectionResetError):
-            log.debug("Client disconnected while sending response (broken pipe or connection reset)")
-            break
-        except OSError as e:
-            if e.errno == errno.EIO:
-                log.debug("Client disconnected while sending response (I/O error)")
+    try:
+        while True:
+            try:
+                chunk = next(it)
+            except StopIteration:
                 break
-            raise
-        yield chunk
+            except (BrokenPipeError, ConnectionResetError):
+                log.debug("Client disconnected while sending response (broken pipe or connection reset)")
+                break
+            except OSError as e:
+                if e.errno == errno.EIO:
+                    log.debug("Client disconnected while sending response (I/O error)")
+                    break
+                raise
+            yield chunk
+    finally:
+        # PEP 3333 requires closing the response iterable so files, sockets, and encoders release promptly.
+        for candidate in (it, iterable):
+            close = getattr(candidate, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    log.debug("Error closing WSGI response iterable", exc_info=True)
+            if candidate is iterable:
+                break
 
 
 class _SuppressClientDisconnectMiddleware:
