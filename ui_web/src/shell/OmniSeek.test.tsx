@@ -100,3 +100,21 @@ it.each(['blur', 'loading', 'duration', 'unmount'])('abandons an edit on %s', re
   pointer(slider, 'pointerup', 150);
   expect(spies.seek).not.toHaveBeenCalled();
 });
+
+it('prevents touchmove scrolling once claimed and suppresses trailing clicks after an early aborted drag', () => {
+  const { container, slider } = setup();
+  const surface = container.firstElementChild!;
+  pointer(slider, 'pointerdown', 50);
+  pointer(slider, 'pointermove', 70);
+  pointer(slider, 'pointerup', 70);
+  fireEvent.click(surface, { detail: 1 });
+  expect(spies.open).not.toHaveBeenCalled();
+  expect(spies.seek).not.toHaveBeenCalled();
+
+  pointer(slider, 'pointerdown', 50);
+  vi.advanceTimersByTime(400);
+  const touchMove = new Event('touchmove', { bubbles: true, cancelable: true });
+  fireEvent(surface, touchMove);
+  expect(touchMove.defaultPrevented).toBe(true);
+  pointer(slider, 'pointerup', 50);
+});

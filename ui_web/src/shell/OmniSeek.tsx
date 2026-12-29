@@ -6,6 +6,7 @@ import { t } from '../lib/i18n';
 import { claimHoldGesture } from '../lib/holdGesture';
 import { shieldGhostClicks } from '../lib/ghostClick';
 import { pageVisible } from '../lib/pageVisibility';
+import { createTouchMoveLease } from '../lib/touchMoveLease';
 import styles from './OmniBar.module.css';
 
 const TOUCH_HOLD_MS = 400;
@@ -21,6 +22,7 @@ export function OmniSeek(props: { onClaim: () => void; onOpen?: () => void }) {
   let suppressTouchClick = false;
   let releaseHold: (() => void) | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let lease: ReturnType<typeof createTouchMoveLease> | undefined;
   let gesture: { id: number; x: number; y: number; active: boolean; moved: boolean; touch: boolean; startPosition: number; fromRail: boolean; blank: boolean } | undefined;
   const duration = () => Number.isFinite(player().playback.duration) ? Math.max(0, player().playback.duration) : 0;
   const disabled = () => !player().playback.currentTrack || player().unreachable || !Number.isFinite(duration()) || duration() <= 0 || player().playback.isLoading || Boolean(player().playback.loadError);
@@ -29,6 +31,7 @@ export function OmniSeek(props: { onClaim: () => void; onOpen?: () => void }) {
   const clear = () => {
     clearTimeout(timer);
     timer = undefined;
+    lease?.release();
     releaseHold?.();
     releaseHold = undefined;
     surface?.removeAttribute('data-seek-active');
@@ -58,7 +61,8 @@ export function OmniSeek(props: { onClaim: () => void; onOpen?: () => void }) {
     surface.setAttribute('data-seek-active', '');
     if (gesture.touch) {
       suppressTouchClick = true;
-      releaseHold = claimHoldGesture();
+      if (!releaseHold) releaseHold = claimHoldGesture();
+      lease?.arm();
     }
     surface.setPointerCapture?.(gesture.id);
     props.onClaim();
@@ -72,8 +76,10 @@ export function OmniSeek(props: { onClaim: () => void; onOpen?: () => void }) {
     // the browser cancel us for a vertical scroll or pinch.
     if (event.target === input) event.preventDefault();
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, active: false, moved: false, touch: event.pointerType !== 'mouse', startPosition: position(), fromRail: event.target === input, blank: event.target === surface };
-    if (gesture.touch) timer = setTimeout(claim, TOUCH_HOLD_MS);
-    else {
+    if (gesture.touch) {
+      releaseHold = claimHoldGesture();
+      timer = setTimeout(claim, TOUCH_HOLD_MS);
+    } else {
       input.focus();
       claim();
       gesture.moved = true;
@@ -84,7 +90,10 @@ export function OmniSeek(props: { onClaim: () => void; onOpen?: () => void }) {
     if (!gesture || event.pointerId !== gesture.id) return;
     const distance = Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y);
     if (!gesture.active) {
-      if (distance > 8) clear();
+      if (distance > 8) {
+        if (gesture.touch) suppressTouchClick = true;
+        clear();
+      }
       return;
     }
     event.stopImmediatePropagation();
@@ -112,6 +121,9 @@ export function OmniSeek(props: { onClaim: () => void; onOpen?: () => void }) {
   };
   onMount(() => {
     surface = input.closest<HTMLElement>('[data-omni-player]') ?? input.parentElement!;
+    lease = createTouchMoveLease(surface, (event) => {
+      if (gesture?.active && event.cancelable) event.preventDefault();
+    });
     const cancelSecondary = (event: PointerEvent) => { if (!event.isPrimary) clear(); };
     const lostCapture = (event: PointerEvent) => {
       // Taking capture from a button releases that child's implicit capture.
