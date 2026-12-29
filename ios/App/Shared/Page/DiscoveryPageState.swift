@@ -84,8 +84,6 @@ final class DiscoveryPageState {
             } else {
                 clearDismissalsOnSettle = true
             }
-        } else if !refresh, let page, page.revalidating != true, failure == nil, !awaitingRefresh {
-            return
         }
         if refresh {
             awaitingRefresh = true
@@ -140,15 +138,18 @@ final class DiscoveryPageState {
     ) async throws {
         guard !feedbackBusy, isCurrent() else { return }
         let context = self.context
+        let matchesOrigin: () -> Bool = {
+            self.context?.surface == context?.surface && self.context?.owner == context?.owner
+        }
         feedbackBusy = true
         failedCommand = nil
-        defer { if self.context == context { feedbackBusy = false } }
+        defer { if matchesOrigin() { feedbackBusy = false } }
         let key = retryKeys[command, default: UUID()]
         retryKeys[command] = key
         let result = try await client.sendCommand(
             command.verb, CommandRequest(ref: command.ref), idempotencyKey: key, using: station
         )
-        guard !Task.isCancelled, self.context == context, isCurrent() else { return }
+        guard !Task.isCancelled, matchesOrigin(), isCurrent() else { return }
         retryKeys.removeValue(forKey: command)
         if command.verb == .undoDiscoveryFeedback {
             if result.status == .done || result.status == .unchanged {

@@ -7,11 +7,15 @@ import SoundsibleCore
 @MainActor
 @Observable
 final class DiscoverModel {
+    /// Mirrors `VISIT_GAP_MS` on the web: returning sooner keeps the shown feed.
+    static let visitGap: TimeInterval = 10 * 60
+
     let discovery = DiscoveryPageState()
     var selectedSectionID: String?
     /// Changing it asks the page to load again.
     private(set) var refreshTicket = UUID()
     @ObservationIgnored private var pendingRefresh = false
+    @ObservationIgnored private var leftAt: Date?
 
     private let session: StationSessionStore
     private let accountSettings: AccountSettingsStore
@@ -58,9 +62,18 @@ final class DiscoverModel {
         refreshTicket = UUID()
     }
 
+    func noteDisappeared() {
+        leftAt = Date()
+    }
+
     func loadFromTask() async {
         let refresh = pendingRefresh
         pendingRefresh = false
+        let gapElapsed = leftAt.map { Date().timeIntervalSince($0) >= Self.visitGap } ?? false
+        leftAt = nil
+        if !refresh, let context, discovery.context == context, !discovery.shouldAcceptFeedReadyPush {
+            guard gapElapsed else { return }
+        }
         await load(refresh: refresh)
     }
 
@@ -82,10 +95,15 @@ final class DiscoverModel {
         let command = DiscoveryPageState.Command(verb: verb, ref: ref)
         do {
             try await discovery.send(command, client: client, station: station) {
-                self.context == context && self.session.phase == .paired(station) && self.session.canWriteLibrary
+                self.context?.surface == context.surface
+                    && self.context?.owner == context.owner
+                    && self.session.phase == .paired(station)
+                    && self.session.canWriteLibrary
             }
         } catch {
-            if !Task.isCancelled && self.context == context {
+            if !Task.isCancelled
+                && self.context?.surface == context.surface
+                && self.context?.owner == context.owner {
                 discovery.failedCommand = command
             }
         }

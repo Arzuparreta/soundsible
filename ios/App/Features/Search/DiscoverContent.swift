@@ -33,6 +33,9 @@ struct DiscoverContent: View {
             .onChange(of: model.feedReadyRevision) {
                 Task { await model.handleFeedReady() }
             }
+            .onDisappear {
+                model.noteDisappeared()
+            }
     }
 
     @ViewBuilder

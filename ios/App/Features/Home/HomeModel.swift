@@ -129,7 +129,6 @@ final class HomeModel {
     }
 
     func handleReleasesReady() async {
-        guard discovery.shouldAcceptFeedReadyPush else { return }
         await loadReleases(refresh: false)
     }
 
