@@ -3,29 +3,40 @@ package com.soundsible.android
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 
-/** Pure policy helpers for DJ refill exhaustion, retry cooldowns, and end-of-route recovery. */
+/** Pure policy helpers for DJ refill exhaustion, retry backoff, and end-of-route recovery. */
 @UnstableApi
 internal object ProgramDjRecoveryPolicy {
     const val REFILL_RETRY_COOLDOWN_MS = 10_000L
+    const val MAX_REFILL_RETRY_COOLDOWN_MS = 60_000L
+    const val MAX_REFILL_TEMP_FAILURES = 4
     const val NEAR_END_RECOVERY_MS = 20_000L
 
+    /** Growing cooldown after consecutive temporary refill failures (10s, 20s, 40s, 60s). */
+    fun retryDelayMs(failureCount: Int): Long {
+        if (failureCount <= 0) return REFILL_RETRY_COOLDOWN_MS
+        val shift = (failureCount - 1).coerceIn(0, 3)
+        return (REFILL_RETRY_COOLDOWN_MS shl shift).coerceAtMost(MAX_REFILL_RETRY_COOLDOWN_MS)
+    }
+
     /**
-     * Skip an automatic refill when it is already in flight, when identical
-     * inputs already exhausted (unless [force] requests a recovery attempt),
-     * or while a temporary failure is still cooling down.
+     * Skip an automatic refill when identical inputs already exhausted, after
+     * [MAX_REFILL_TEMP_FAILURES] temporary failures (until an explicit Retry),
+     * when it is already in flight, or while a temporary failure is cooling down.
      */
     fun shouldSkipRefill(
         marker: String,
         activeAnchor: String,
         exhaustedMarker: String,
         failedAtMs: Long,
+        failureCount: Int,
         nowMs: Long,
         force: Boolean,
     ): Boolean {
         if (exhaustedMarker.isNotEmpty() && exhaustedMarker == marker) return true
+        if (failureCount >= MAX_REFILL_TEMP_FAILURES) return true
         if (force) return false
         if (activeAnchor == marker) return true
-        return failedAtMs > 0L && nowMs >= failedAtMs && nowMs - failedAtMs < REFILL_RETRY_COOLDOWN_MS
+        return failedAtMs > 0L && nowMs >= failedAtMs && nowMs - failedAtMs < retryDelayMs(failureCount)
     }
 
     /**

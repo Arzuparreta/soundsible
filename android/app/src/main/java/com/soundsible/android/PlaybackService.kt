@@ -43,7 +43,8 @@ class PlaybackService : MediaLibraryService() {
     private var refillAnchor = ""
     private var refillExhaustedMarker = ""
     private var refillFailedAt = 0L
-    private fun resetRefillState() { refillAnchor = ""; refillExhaustedMarker = ""; refillFailedAt = 0L }
+    private var refillFailureCount = 0
+    private fun resetRefillState() { refillAnchor = ""; refillExhaustedMarker = ""; refillFailedAt = 0L; refillFailureCount = 0 }
     private lateinit var connection: EngineConnection
     @Volatile private var deviceProgram: DeviceProgram? = null
     private var restoringDevice = false
@@ -259,9 +260,17 @@ class PlaybackService : MediaLibraryService() {
             if (refillAnchor.isNotEmpty()) refillExhaustedMarker = refillAnchor
             refillAnchor = ""
             refillFailedAt = 0L
-        } else if (phase in listOf("unavailable", "invalid", "blocked", "cancelled")) {
+            refillFailureCount = 0
+        } else if (phase in listOf("unavailable", "invalid")) {
             refillAnchor = ""
-            refillFailedAt = if (phase in listOf("unavailable", "invalid")) android.os.SystemClock.elapsedRealtime() else 0L
+            refillFailedAt = android.os.SystemClock.elapsedRealtime()
+            refillFailureCount += 1
+        } else if (phase in listOf("blocked", "cancelled")) {
+            refillAnchor = ""
+            refillFailedAt = 0L
+        } else if (phase in listOf("ready", "degraded")) {
+            refillFailedAt = 0L
+            refillFailureCount = 0
         }
         if (::djPlanner.isInitialized) dj?.let(djPlanner::syncWork)
         if (deviceSession != null) {
@@ -295,7 +304,7 @@ class PlaybackService : MediaLibraryService() {
             player.currentPosition,
         )
         val marker = key + ":" + ProgramQueue.token(player) + (if (allowRecovery) ":recovery" else "")
-        if (ProgramDjRecoveryPolicy.shouldSkipRefill(marker, refillAnchor, refillExhaustedMarker, refillFailedAt, android.os.SystemClock.elapsedRealtime(), force)) return
+        if (ProgramDjRecoveryPolicy.shouldSkipRefill(marker, refillAnchor, refillExhaustedMarker, refillFailedAt, refillFailureCount, android.os.SystemClock.elapsedRealtime(), force)) return
         refillAnchor = marker
         djPlanner.start(djPlanner.sources, true, ProgramDjPlanner.Kind.APPEND, anchor, allowRecovery = allowRecovery)
     }
