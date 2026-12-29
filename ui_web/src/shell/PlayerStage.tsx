@@ -1,6 +1,8 @@
-import { createMemo, createSignal, Match, onCleanup, onMount, Show, Suspense, Switch, untrack, type JSX } from 'solid-js';
+import { createEffect, createMemo, createSignal, Match, onCleanup, onMount, Show, Suspense, Switch, untrack, type JSX } from 'solid-js';
 import { advancePlayback, isCurrentTrackPodcast, player } from '../stores/player';
 import { clockTime } from '../lib/format';
+import { claimHoldGesture } from '../lib/holdGesture';
+import { shieldGhostClicks } from '../lib/ghostClick';
 import { pageVisible } from '../lib/pageVisibility';
 import { trackCoverUrl } from '../lib/media';
 import { CoverImage } from './CoverImage';
@@ -71,8 +73,49 @@ export function PlayerStage(props: {
   const desktopLyricsActive = createMemo(() => Boolean(aux()?.available()) && desktopLyrics());
   const loading = createMemo(() => player().playback.isLoading);
   const loadFailed = createMemo(() => player().playback.loadError);
-  // Seeking another device is one command on release; until then the bar holds the drag.
+  // Pointer drags scrub locally at display rate and commit once on release so
+  // native bridge ticks and carousel/sheet gestures never fight the thumb.
   const [dragged, setDragged] = createSignal<number | null>(null);
+  let seekInputEl: HTMLInputElement | undefined;
+  let seekGesture: { id: number; touch: boolean } | null = null;
+  let releaseSeekHold: (() => void) | undefined;
+  let commitSeekTimer: number | undefined;
+  const seekDuration = () => {
+    const duration = player().playback.duration;
+    return Number.isFinite(duration) && duration > 0 ? duration : 0;
+  };
+  const seekValueAt = (clientX: number, input: HTMLInputElement) => {
+    const duration = seekDuration();
+    if (duration <= 0) return 0;
+    const rect = input.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    return ratio * duration;
+  };
+  const endSeekGesture = (resetDragged: boolean) => {
+    releaseSeekHold?.();
+    releaseSeekHold = undefined;
+    const active = seekGesture;
+    seekGesture = null;
+    if (active && seekInputEl?.hasPointerCapture?.(active.id)) {
+      seekInputEl.releasePointerCapture(active.id);
+    }
+    if (resetDragged) {
+      window.clearTimeout(commitSeekTimer);
+      commitSeekTimer = undefined;
+      setDragged(null);
+    }
+  };
+  createEffect(() => {
+    player().playback.currentTrack?.id;
+    player().unreachable;
+    pageVisible();
+    props.surfaceOpen;
+    endSeekGesture(true);
+  });
+  onCleanup(() => {
+    endSeekGesture(false);
+    window.clearTimeout(commitSeekTimer);
+  });
   const position = createMemo<number>((previous) => {
     if (dragged() !== null) return dragged()!;
     if (!pageVisible()) return previous ?? untrack(() => player().playback.currentTime);
@@ -242,25 +285,86 @@ export function PlayerStage(props: {
                   </div>
                 </div>
 
-                <div class={styles.seekWrap} data-lyrics-morph="">
+                <div
+                  class={styles.seekWrap}
+                  data-lyrics-morph=""
+                  data-no-surface-swipe=""
+                  data-seeking={dragged() !== null ? '' : undefined}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onTouchStart={(event) => event.stopPropagation()}
+                  onTouchMove={(event) => {
+                    if (event.cancelable) event.preventDefault();
+                    event.stopPropagation();
+                  }}
+                >
                   <input
+                    ref={seekInputEl}
                     class={styles.seek}
                     type="range"
                     min={0}
-                    max={Math.max(1, Math.floor(player().playback.duration))}
-                    value={Math.floor(position())}
-                    step={1}
+                    max={Math.max(1, seekDuration() || Math.floor(player().playback.duration))}
+                    value={dragged() !== null ? position() : Math.floor(position())}
+                    step={dragged() !== null ? 'any' : 1}
                     style={{ '--fill': `${seekPct()}%` }}
                     aria-label={t('nowPlaying.seekLabel')}
                     aria-busy={player().pending('seek') || undefined}
                     disabled={player().unreachable}
+                    onPointerDown={(event) => {
+                      event.stopPropagation();
+                      if (!event.isPrimary || seekGesture || player().unreachable || seekDuration() <= 0) return;
+                      if (event.pointerType === 'mouse' && event.button !== 0) return;
+                      event.preventDefault();
+                      if (event.pointerType === 'mouse') event.currentTarget.focus({ preventScroll: true });
+                      else {
+                        releaseSeekHold?.();
+                        releaseSeekHold = claimHoldGesture();
+                      }
+                      window.clearTimeout(commitSeekTimer);
+                      commitSeekTimer = undefined;
+                      event.currentTarget.setPointerCapture?.(event.pointerId);
+                      seekGesture = { id: event.pointerId, touch: event.pointerType !== 'mouse' };
+                      setDragged(seekValueAt(event.clientX, event.currentTarget));
+                    }}
+                    onPointerMove={(event) => {
+                      if (!seekGesture || event.pointerId !== seekGesture.id) return;
+                      event.stopPropagation();
+                      setDragged(seekValueAt(event.clientX, event.currentTarget));
+                    }}
+                    onPointerUp={(event) => {
+                      if (!seekGesture || event.pointerId !== seekGesture.id) return;
+                      event.stopPropagation();
+                      const target = seekValueAt(event.clientX, event.currentTarget);
+                      const isTouch = seekGesture.touch;
+                      endSeekGesture(false);
+                      if (isTouch) shieldGhostClicks();
+                      if (!player().unreachable && seekDuration() > 0) {
+                        setDragged(target);
+                        player().actions.seek(target);
+                        commitSeekTimer = window.setTimeout(() => {
+                          commitSeekTimer = undefined;
+                          setDragged(null);
+                        }, 150);
+                      } else {
+                        setDragged(null);
+                      }
+                    }}
+                    onPointerCancel={(event) => {
+                      if (!seekGesture || event.pointerId !== seekGesture.id) return;
+                      event.stopPropagation();
+                      endSeekGesture(true);
+                    }}
+                    onLostPointerCapture={(event) => {
+                      if (!seekGesture || event.pointerId !== seekGesture.id) return;
+                      endSeekGesture(true);
+                    }}
                     onInput={(event) => {
+                      if (seekGesture) return;
                       const value = Number(event.currentTarget.value);
                       if (player().remote) setDragged(value);
                       else player().actions.seek(value);
                     }}
                     onChange={(event) => {
-                      if (!player().remote) return;
+                      if (seekGesture || !player().remote) return;
                       setDragged(null);
                       player().actions.seek(Number(event.currentTarget.value));
                     }}
