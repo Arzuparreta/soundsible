@@ -61,7 +61,7 @@ internal class ProgramDjPlanner(private val connection: EngineConnection, privat
         }
     fun start(sources: JSONArray, fromCurrent: Boolean,
         kind: Kind = Kind.START, anchor: MediaItem? = null, lead: MediaItem? = null,
-        allowBackup: Boolean = kind != Kind.APPEND) {
+        allowRecovery: Boolean = false) {
         require(sources.length() <= 64 && sources.toString().length <= 65536)
         val seed = anchor ?: player.currentMediaItem.takeIf { fromCurrent }
         require(seed?.mediaMetadata?.extras?.getString(ProgramQueue.SOURCE) != "pending")
@@ -83,7 +83,6 @@ internal class ProgramDjPlanner(private val connection: EngineConnection, privat
         val body = JSONObject()
             .put("limit", 8).put("session_id", sessionId)
             .put("segment_index", segment).put("direction_revision", revision)
-        if (allowBackup && kind == Kind.APPEND) body.put("recovery", true)
         if (sources.length() > 0 || restoredWorkspace.optString("sourcePolicy") == "explicit") body.put("sources", sources).put("source_policy", "explicit")
         val exploration = restoredWorkspace.optJSONArray("exploration") ?: JSONArray()
         body.put("exploration", JSONArray().apply { for (i in maxOf(0, exploration.length() - 4) until exploration.length()) put(exploration.getJSONObject(i)) })
@@ -96,9 +95,9 @@ internal class ProgramDjPlanner(private val connection: EngineConnection, privat
         }.filter { it.isNotBlank() && it.length <= 512 }
         if (seed != null) body.put("seed", reference(seed)).put("exclude", JSONArray(
             ((if (kind == Kind.START) listOf(seed.mediaId) else (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId } + heardIds()) + excluded).distinct()))
-        val started = android.os.SystemClock.elapsedRealtime()
+        var started = android.os.SystemClock.elapsedRealtime()
         var attempt = 0
-        var backupAttempted = false
+        var recoveryAttempted = false
         fun valid(): Boolean = !closed && token == serial && generation == connection.generation &&
             runCatching { connection.sessionIdentity(generation) }.getOrNull() == identity &&
             ProgramQueue.programToken(player) == owner && (seedKey == null ||
@@ -107,7 +106,7 @@ internal class ProgramDjPlanner(private val connection: EngineConnection, privat
         fun currentSeed(): MediaItem? = seedKey?.let { key ->
             (0 until player.mediaItemCount).firstOrNull { ProgramQueue.key(player, it) == key }?.let(player::getMediaItemAt)
         }
-        fun deliver(response: JSONObject, degradedOverride: Boolean = false): Boolean {
+        fun deliver(response: JSONObject): Boolean {
             val actualSeed = currentSeed()
             val planned = rows(response, actualSeed, generation)
             fun sameReference(a: MediaItem, b: MediaItem) = a.mediaId == b.mediaId &&
@@ -118,46 +117,9 @@ internal class ProgramDjPlanner(private val connection: EngineConnection, privat
                 planned.take(1) + ProgramDjSession.Row(marked) + planned.drop(1).filter { !sameReference(it.item, lead) }
             } else planned
             if (parsed.size <= if (seed == null) 0 else 1) return false
-            status(if (degradedOverride || response.optBoolean("degraded")) "degraded" else "ready", 0)
+            status(if (response.optBoolean("degraded")) "degraded" else "ready", 0)
             ready(parsed, if (seed == null) 0 else player.currentPosition, kind)
             return true
-        }
-        fun requestBackupPlan(fallbackPhase: String, fallbackCode: Int) {
-            val backupSeed = currentSeed()?.let(::reference) ?: seed?.let(::reference) ?: ProgramDjRecoveryPolicy.firstSourceTrack(sources)
-            if (!allowBackup || backupAttempted || backupSeed == null) {
-                status(fallbackPhase, fallbackCode)
-                return
-            }
-            backupAttempted = true
-            val backupId = "dj-backup:" + java.util.UUID.randomUUID(); requestId = backupId
-            requestWork = emptyMap()
-            val backupBody = ProgramDjRecoveryPolicy.backupPlanBody(backupSeed, body.optJSONArray("exclude") ?: JSONArray(), 8)
-            status("planning", 0)
-            worker.execute {
-                if (closed || token != serial || generation != connection.generation) return@execute
-                var answer: JSONObject? = null; var backupCode = 0
-                try {
-                    connection.execute("/api/discovery/music/plan", "POST",
-                        backupBody.toString().toRequestBody("application/json".toMediaType()), emptyMap(), generation, backupId, 15000L).use { response ->
-                        backupCode = response.code
-                        if (response.isSuccessful) {
-                            val raw = response.peekBody(262145).string(); require(raw.toByteArray().size <= 262144)
-                            answer = JSONObject(raw)
-                        }
-                    }
-                } catch (_: Exception) { }
-                main.post backupResult@{
-                    if (!valid()) { if (token == serial) { requestId = null; status("cancelled", 0) }; return@backupResult }
-                    requestId = null
-                    if (backupCode in listOf(401, 403)) { status("blocked", backupCode); return@backupResult }
-                    val response = answer
-                    if (response != null) {
-                        val delivered = try { deliver(response, degradedOverride = true) } catch (_: Exception) { false }
-                        if (delivered) return@backupResult
-                    }
-                    status(fallbackPhase, if (fallbackCode != 0) fallbackCode else backupCode)
-                }
-            }
         }
         lateinit var request: Runnable
         request = Runnable {
@@ -197,7 +159,17 @@ internal class ProgramDjPlanner(private val connection: EngineConnection, privat
                             status("warming", code); retry = request; main.postDelayed(request, delay); return@result
                         }
                     }
-                    requestBackupPlan(if (temporary) "unavailable" else "exhausted", code)
+                    if (!temporary && kind == Kind.APPEND && allowRecovery && !recoveryAttempted) {
+                        recoveryAttempted = true
+                        body.put("recovery", true)
+                        started = android.os.SystemClock.elapsedRealtime()
+                        attempt = 0
+                        status("planning", 0)
+                        retry = request
+                        main.post(request)
+                        return@result
+                    }
+                    status(if (temporary) "unavailable" else "exhausted", code)
                 }
             }
         }

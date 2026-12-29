@@ -41,8 +41,9 @@ class PlaybackService : MediaLibraryService() {
     private var djEntering = false
     private var djRefiner: ProgramDjRefiner? = null
     private var refillAnchor = ""
+    private var refillExhaustedMarker = ""
     private var refillFailedAt = 0L
-    private fun resetRefillState() { refillAnchor = ""; refillFailedAt = 0L }
+    private fun resetRefillState() { refillAnchor = ""; refillExhaustedMarker = ""; refillFailedAt = 0L }
     private lateinit var connection: EngineConnection
     @Volatile private var deviceProgram: DeviceProgram? = null
     private var restoringDevice = false
@@ -254,9 +255,13 @@ class PlaybackService : MediaLibraryService() {
     private fun publishDj(phase: String, code: Int) {
         djPhase = phase; djError = code
         if (dj == null && phase in listOf("idle", "cancelled", "blocked", "invalid")) djEntering = false
-        if (phase in listOf("exhausted", "unavailable", "invalid", "blocked", "cancelled")) {
+        if (phase == "exhausted") {
+            if (refillAnchor.isNotEmpty()) refillExhaustedMarker = refillAnchor
             refillAnchor = ""
-            refillFailedAt = if (phase in listOf("exhausted", "unavailable", "invalid")) android.os.SystemClock.elapsedRealtime() else 0L
+            refillFailedAt = 0L
+        } else if (phase in listOf("unavailable", "invalid", "blocked", "cancelled")) {
+            refillAnchor = ""
+            refillFailedAt = if (phase in listOf("unavailable", "invalid")) android.os.SystemClock.elapsedRealtime() else 0L
         }
         if (::djPlanner.isInitialized) dj?.let(djPlanner::syncWork)
         if (deviceSession != null) {
@@ -283,17 +288,16 @@ class PlaybackService : MediaLibraryService() {
         if (force && remaining > 0) return
         val anchor = owner.items().lastOrNull() ?: return
         val key = anchor.mediaMetadata.extras?.getString(ProgramQueue.KEY) ?: return
-        val allowBackup = ProgramDjRecoveryPolicy.shouldAllowBackupPlan(
-            ProgramDjPlanner.Kind.APPEND,
+        val allowRecovery = ProgramDjRecoveryPolicy.shouldRequestRecovery(
             remaining,
             force,
             player.duration,
             player.currentPosition,
         )
-        val marker = key + ":" + ProgramQueue.token(player) + (if (allowBackup) ":recovery" else "")
-        if (ProgramDjRecoveryPolicy.shouldSkipRefill(marker, refillAnchor, refillFailedAt, android.os.SystemClock.elapsedRealtime(), force)) return
+        val marker = key + ":" + ProgramQueue.token(player) + (if (allowRecovery) ":recovery" else "")
+        if (ProgramDjRecoveryPolicy.shouldSkipRefill(marker, refillAnchor, refillExhaustedMarker, refillFailedAt, android.os.SystemClock.elapsedRealtime(), force)) return
         refillAnchor = marker
-        djPlanner.start(djPlanner.sources, true, ProgramDjPlanner.Kind.APPEND, anchor, allowBackup = allowBackup)
+        djPlanner.start(djPlanner.sources, true, ProgramDjPlanner.Kind.APPEND, anchor, allowRecovery = allowRecovery)
     }
     private fun restoreNormal() {
         djRefiner?.clear()
@@ -477,7 +481,7 @@ class PlaybackService : MediaLibraryService() {
             if (kind != ProgramDjPlanner.Kind.START) {
                 dj?.let { owner ->
                     val endedBefore = player.playbackState == Player.STATE_ENDED
-                    if (kind == ProgramDjPlanner.Kind.APPEND) owner.append(rows.drop(1)) else { owner.replaceFuture(rows); resetRefillState() }
+                    if (kind == ProgramDjPlanner.Kind.APPEND) { owner.append(rows.drop(1)); resetRefillState() } else { owner.replaceFuture(rows); resetRefillState() }
                     if (ProgramDjRecoveryPolicy.canAutoResumeAfterRefill(
                             kind,
                             if (endedBefore) Player.STATE_ENDED else player.playbackState,
@@ -566,7 +570,6 @@ class PlaybackService : MediaLibraryService() {
                     player.playbackState == Player.STATE_ENDED && player.playWhenReady) {
                     val owner = dj
                     if (owner != null && owner.currentIndex() >= owner.items().lastIndex) {
-                        resetRefillState()
                         maybeRefill(force = true)
                     }
                 }
