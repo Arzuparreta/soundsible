@@ -367,3 +367,33 @@ def test_legacy_dj_route_does_not_recover_when_base_plan_is_degraded():
     assert status == 200
     assert body["items"] == []
     assert body["degraded"] is True
+
+
+def test_anchor_resolve_exception_marks_walk_degraded_and_skips_library_recovery():
+    seed_track = _track("local-1", "Imported Song", "Indie Artist", youtube_id=None)
+    backup_track = _track("t-backup", "Backup Song", "Indie Artist")
+    api = _mock_api([seed_track, backup_track])
+    seed_ref = {"id": "local-1", "track_id": "local-1", "title": "Imported Song", "artist": "Indie Artist"}
+
+    with (
+        patch.object(music_candidates, "engine_api", return_value=api),
+        patch.object(
+            music_candidates.catalog_resolution,
+            "resolve_candidates",
+            side_effect=RuntimeError("provider unavailable"),
+        ),
+    ):
+        body, status = dj_planning.build_music_set_route(
+            {
+                "session_id": "resolve-error-1",
+                "seed": seed_ref,
+                "sources": [{"id": "s1", "label": "Imported Song", "tracks": [seed_ref]}],
+                "limit": 4,
+            },
+            schedule=False,
+        )
+
+    assert status == 200
+    assert body["items"] == []
+    assert body["degraded"] is True
+    assert body["empty_reason"] == "temporary_failure"

@@ -480,6 +480,7 @@ def context_related(
             unresolved.append((item, recency))
 
     resolve_warming = False
+    resolve_failed = False
     if unresolved:
         user_id = engine_api()["user_id"]
         resolve_futures = {
@@ -496,6 +497,7 @@ def context_related(
                 video_id = future.result()
             except Exception as exc:
                 logger.debug("Auto context anchor resolve failed: %s", exc)
+                resolve_failed = True
                 video_id = ""
             if video_id and all(existing != video_id for existing, _ in anchors):
                 anchors.append((video_id, resolve_futures[future]))
@@ -554,7 +556,7 @@ def context_related(
             break
     return GraphWalk(
         reconcile_library_sources(metadata, list(candidates.values())),
-        any(video_id not in mixes for video_id, _ in anchors) or resolve_warming,
+        any(video_id not in mixes for video_id, _ in anchors) or resolve_warming or resolve_failed,
         warming,
         len(anchors) - len(misses),
         len(misses),

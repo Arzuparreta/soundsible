@@ -985,7 +985,7 @@ def build_legacy_route(data: dict, *, build_plan, artist_candidates, schedule: b
             source_sequence=base.get("source_sequence") or auto_source_sequence(source_profile),
             source_offset=len(route),
         ))
-    if not route and not base.get("degraded"):
+    if not route and not base.get("degraded") and not base.get("warming"):
         excluded = {str(value) for value in (data.get("exclude") or []) if str(value)}
         excluded |= candidate_keys(seed)
         seed_artists = set()
