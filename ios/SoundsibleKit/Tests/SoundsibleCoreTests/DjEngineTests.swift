@@ -344,22 +344,31 @@ final class DjEngineTests: XCTestCase {
         XCTAssertNil(catalogWire.youtubeId)
     }
 
-    func testDjBackupRouteSelectPrioritizesArtistThenFavouritesAndSkipsPodcasts() {
-        let seed = PlayableItem(id: "seed", kind: "track", trackID: "t-seed", title: "Seed", artist: "Daft Punk", isPlayable: true)
-        let sameArtist = PlayableItem(id: "same", kind: "track", trackID: "t-same", title: "One More Time", artist: "daft punk", isPlayable: true)
-        let fav = PlayableItem(id: "fav", kind: "track", trackID: "t-fav", title: "Genesis", artist: "Justice", isPlayable: true)
-        let other = PlayableItem(id: "other", kind: "track", trackID: "t-other", title: "Kelly Watch the Stars", artist: "Air", isPlayable: true)
-        let podcast = PlayableItem(id: "pod", kind: "podcast_episode", trackID: "t-pod", title: "Ep 1", artist: "Host", isPlayable: true)
-        let unavailable = PlayableItem(id: "dead", kind: "track", trackID: "t-dead", title: "Missing", artist: "Daft Punk", isPlayable: false)
+    func testSessionStateRefillThresholdTracksRemainingRoute() {
+        var session = DjSessionState()
+        session.isActive = true
+        session.phase = .ready
+        session.route = (0..<6).map { index in
+            DjRouteEntry(
+                queueID: "q-\(index)",
+                item: PlayableItem(id: "t-\(index)", kind: "track", trackID: "f-\(index)", title: "T\(index)", isPlayable: true),
+                kind: .generated
+            )
+        }
+        session.currentQueueID = "q-0"
+        XCTAssertEqual(session.remainingCount, 5)
+        XCTAssertFalse(session.needsRefill)
 
-        let backup = DjBackupRoute.select(
-            seed: seed,
-            collectionTracks: [seed, podcast, unavailable, other, fav, sameArtist],
-            favourites: [fav],
-            excluding: [],
-            limit: 4
-        )
-        XCTAssertEqual(backup.map(\.id), ["same", "fav", "other"])
+        session.currentQueueID = "q-2"
+        XCTAssertEqual(session.remainingCount, 3)
+        XCTAssertTrue(session.needsRefill)
+
+        session.currentQueueID = "q-5"
+        XCTAssertEqual(session.remainingCount, 0)
+        XCTAssertTrue(session.needsRefill)
+
+        session.phase = .exhausted
+        XCTAssertFalse(session.needsRefill)
     }
 }
 

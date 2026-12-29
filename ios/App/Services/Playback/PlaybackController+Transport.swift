@@ -26,6 +26,7 @@ extension PlaybackController {
         guard current != nil else { return }
         guard !driver.isTransitioning else { return }
         autoplay.waiting = false
+        dj.waiting = false
         guard decks.hasPlayableItem, !retryMediaAccess, playbackError == nil else {
             startCurrent(from: positionSec)
             return
@@ -53,6 +54,7 @@ extension PlaybackController {
         if dj.isActive { dj.seams.resetTransition() }
         radio.waiting = false
         autoplay.waiting = false
+        dj.waiting = false
         isPlaying = false
         system.publishProgress()
         presence.publishState()

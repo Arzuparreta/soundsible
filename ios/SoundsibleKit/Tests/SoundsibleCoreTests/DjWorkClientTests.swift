@@ -188,6 +188,24 @@ final class DjWorkClientTests: XCTestCase {
         XCTAssertEqual(slept, [1.5])
     }
 
+    func testRecoveryFlagIsSentOnlyWhenRequested() async throws {
+        let transport = RoutingTransport(["/api/discovery/music/dj-plan": [
+            (200, planJSON(warming: false)),
+            (200, planJSON(warming: false)),
+        ]])
+        let (client, _) = make(transport)
+        client.djWork.beginSession()
+        _ = try await client.djWork.plan(sources: [source()], using: station)
+        _ = try await client.djWork.plan(sources: [source()], recovery: true, using: station)
+
+        let requests = transport.requests(to: "/api/discovery/music/dj-plan")
+        XCTAssertEqual(requests.count, 2)
+        let first = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(requests[0].httpBody)) as? [String: Any])
+        let second = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(requests[1].httpBody)) as? [String: Any])
+        XCTAssertNil(first["recovery"])
+        XCTAssertEqual(second["recovery"] as? Bool, true)
+    }
+
     private func waitUntil(_ condition: @escaping () -> Bool) async throws {
         for _ in 0..<400 {
             if condition() { return }

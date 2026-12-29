@@ -85,6 +85,7 @@ public struct DjSessionState: Equatable, Sendable {
     public var currentQueueID: String?
     public var nextActivation: Int = 1
     public var revision: Int = 0
+    public var segmentIndex: Int = 0
     public var repairInFlight: Bool = false
     public var pendingDirection: Bool = false
     public var transitionPhase: DjTransitionPhase = .idle
@@ -99,6 +100,21 @@ public struct DjSessionState: Equatable, Sendable {
             return route.isEmpty ? -1 : 0
         }
         return idx
+    }
+
+    public var remainingCount: Int {
+        let cur = currentIndex
+        guard cur >= 0 else { return 0 }
+        return max(0, route.count - cur - 1)
+    }
+
+    public var needsRefill: Bool {
+        isActive
+            && phase != .starting
+            && phase != .exhausted
+            && !pendingDirection
+            && !repairInFlight
+            && remainingCount <= DjRoutePolicy.refillThreshold
     }
 
     public var protectedKeys: Set<String> {

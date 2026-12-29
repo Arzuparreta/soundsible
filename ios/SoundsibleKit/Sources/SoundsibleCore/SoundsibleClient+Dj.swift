@@ -139,6 +139,7 @@ extension SoundsibleClient {
         exclude: [String] = [],
         limit: Int = 8,
         segmentIndex: Int = 0,
+        recovery: Bool = false,
         scope: DjWorkScope? = nil,
         using station: ServerConnection
     ) async throws -> DjRouteResponse {
@@ -151,6 +152,7 @@ extension SoundsibleClient {
             let exclude: [String]
             let limit: Int
             let segment_index: Int
+            let recovery: Bool?
         }
         try Task.checkCancellation()
         guard station == connection else { throw CancellationError() }
@@ -163,7 +165,8 @@ extension SoundsibleClient {
                 source_policy: sourcePolicy,
                 exclude: exclude,
                 limit: limit,
-                segment_index: segmentIndex
+                segment_index: segmentIndex,
+                recovery: recovery ? true : nil
             )
         )
         let (data, _) = try await perform(
