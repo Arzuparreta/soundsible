@@ -176,9 +176,14 @@ Unmatched occurrences travel in published sessions and are matched on play.
   change above. Audible blends finish; preserved requests receive cues for
   their actual neighbours.
 - Empty plans identify `empty_reason` as `temporary_failure` or `exhausted`.
-  Temporary failures retry with backoff. Exhaustion and entirely duplicate
-  plans stop retrying identical inputs, including automatic runway checks.
-  Changed planning inputs or an explicit Retry permit a new attempt.
+  - `warming`, `temporary_failure`, or a network error: retry with backoff and
+    never continue from the library.
+  - `exhausted` while songs remain after the current one: stop, and do not
+    retry identical inputs, including automatic runway checks. Changed planning
+    inputs or an explicit Retry permit a new attempt.
+  - `exhausted` with no song left after the current one: the client sends
+    `recovery: true` to `dj-plan` so the station continues from the listener's
+    library. Entirely duplicate plans follow the same exhaustion rule.
 - Snapshots persist influences, exploration and direction revision. Legacy
   snapshots without influences use the current track, then the last heard track.
   Missing exploration starts empty; unproven historical tracks are not promoted.
