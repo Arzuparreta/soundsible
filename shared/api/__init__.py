@@ -293,7 +293,7 @@ def _unbind_request_user(_exc=None):
 
 
 @socketio.on('playback_register')
-def on_playback_register(data):
+def on_playback_register(data=None):
     """Register this socket instance for remote control and broadcast its device row."""
     payload = data if isinstance(data, dict) else {}
     device_id = str(payload.get('device_id') or '').strip()
@@ -328,7 +328,7 @@ def on_playback_register(data):
 
 
 @socketio.on("watch_device")
-def on_watch_device(data):
+def on_watch_device(data=None):
     """Subscribe this socket to live playback updates for one device in its own account."""
     payload = data if isinstance(data, dict) else {}
     device_id = str(payload.get("device_id") or "").strip()
@@ -352,7 +352,7 @@ def on_watch_device(data):
 
 
 @socketio.on("unwatch_device")
-def on_unwatch_device(data):
+def on_unwatch_device(data=None):
     """Unsubscribe this socket from live playback updates for one device."""
     payload = data if isinstance(data, dict) else {}
     device_id = str(payload.get("device_id") or "").strip()
@@ -407,25 +407,41 @@ def on_socket_connect(auth=None):
     # Socket.IO events never pass through Flask's before_request/teardown_request,
     # so give auth resolution its own memo lifetime. SQLite loans end with
     # their database blocks independently of this scope.
-    with request_scope.request_scope():
-        admitted, user_id = _socket_admission()
-    if not admitted:
-        logger.warning("Socket.IO connect denied for remote=%s origin=%s",
-                       request_client_address(), request.headers.get("Origin"))
+    try:
+        with request_scope.request_scope():
+            admitted, user_id = _socket_admission()
+        if not admitted:
+            logger.warning("Socket.IO connect denied for remote=%s origin=%s",
+                           request_client_address(), request.headers.get("Origin"))
+            return False
+        if user_id:
+            join_room(user_room(user_id), sid=request.sid)
+        _admitted_sockets[request.sid] = user_id
+        return True
+    except Exception:
+        sid = getattr(request, "sid", None)
+        if sid is not None:
+            _admitted_sockets.pop(sid, None)
+        logger.warning("Socket.IO connect check failed; refusing connection for remote=%s origin=%s",
+                       request_client_address(), request.headers.get("Origin"), exc_info=True)
         return False
-    if user_id:
-        join_room(user_room(user_id), sid=request.sid)
-    _admitted_sockets[request.sid] = user_id
-    return True
 
 
 @socketio.on("disconnect")
-def on_socket_disconnect():
+def on_socket_disconnect(_reason=None):
     _admitted_sockets.pop(request.sid, None)
-    updated = unregister_socket(request.sid)
-    if updated:
-        scope, row = updated
-        emit_device_updated(scope, row)
+    try:
+        updated = unregister_socket(request.sid)
+        if updated:
+            scope, row = updated
+            emit_device_updated(scope, row)
+    except Exception:
+        logger.warning("Socket.IO: disconnect cleanup failed for sid=%s", getattr(request, "sid", None), exc_info=True)
+
+
+@socketio.on_error_default
+def on_socket_error(exc):
+    logger.exception("Socket.IO: unhandled handler error on event %s: %s", getattr(request, "event", None), exc)
 
 
 def recheck_sockets() -> int:
@@ -434,19 +450,22 @@ def recheck_sockets() -> int:
     dropped = 0
     for sid, user_id in list(_admitted_sockets.items()):
         try:
-            environ = socketio.server.get_environ(sid)
-        except KeyError:
-            environ = None
-        if environ is None:
+            try:
+                environ = socketio.server.get_environ(sid)
+            except KeyError:
+                environ = None
+            if environ is None:
+                _admitted_sockets.pop(sid, None)
+                continue
+            with app.request_context(environ), request_scope.request_scope():
+                admitted, current = _socket_admission()
+            if admitted and current == user_id:
+                continue
             _admitted_sockets.pop(sid, None)
-            continue
-        with app.request_context(environ), request_scope.request_scope():
-            admitted, current = _socket_admission()
-        if admitted and current == user_id:
-            continue
-        _admitted_sockets.pop(sid, None)
-        socketio.server.disconnect(sid)
-        dropped += 1
+            socketio.server.disconnect(sid)
+            dropped += 1
+        except Exception:
+            logger.warning("Socket.IO: credential recheck failed for sid=%s", sid, exc_info=True)
     return dropped
 
 
