@@ -4,8 +4,11 @@ of a user-supplied URL goes through.
 """
 
 import ipaddress
-from typing import Optional
-from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
+from typing import Any, Callable, Optional
+from urllib.parse import urlparse, parse_qs, urlencode, urljoin, urlunparse
+
+
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 
 
 def normalize_youtube_url(url: str) -> str:
@@ -83,3 +86,43 @@ def assert_safe_http_url(url: str) -> None:
         return
     if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
         raise ValueError("Host not allowed")
+
+
+class TooManyRedirectsError(Exception):
+    """Raised when an outbound HTTP request exceeds its redirect limit."""
+
+
+def safe_http_get(
+    url: str,
+    *,
+    headers: Optional[dict[str, str]] = None,
+    timeout: Any = (10, 30),
+    stream: bool = True,
+    max_redirects: int = 20,
+    getter: Optional[Callable[..., Any]] = None,
+):
+    """Fetch a URL while validating every redirect hop against SSRF rules."""
+    if getter is None:
+        import requests
+
+        getter = requests.get
+
+    current = url
+    for _ in range(max_redirects + 1):
+        assert_safe_http_url(current)
+        resp = getter(
+            current,
+            headers=headers,
+            timeout=timeout,
+            stream=stream,
+            allow_redirects=False,
+        )
+        location = (getattr(resp, "headers", None) or {}).get("Location") or (
+            getattr(resp, "headers", None) or {}
+        ).get("location")
+        if getattr(resp, "status_code", None) in _REDIRECT_STATUSES and location:
+            resp.close()
+            current = urljoin(current, location.strip())
+            continue
+        return resp
+    raise TooManyRedirectsError("Too many redirects")

@@ -23,7 +23,9 @@ LOGGER = logging.getLogger("soundsible-relay")
 HEADER_LIMIT = 64 * 1024
 BUFFER_SIZE = 256 * 1024
 CONNECT_TIMEOUT = 15
+HEADER_TIMEOUT = 15
 IDLE_TIMEOUT = 300
+MAX_ACTIVE_CONNECTIONS = 128
 ALLOWED_PORTS = frozenset({80, 443})
 ALLOWED_SUFFIXES = (
     "youtube.com",
@@ -218,6 +220,16 @@ class RelayHandler(socketserver.BaseRequestHandler):
             LOGGER.warning("rejected client=%s", client_ip)
             return
         client = self.request
+        if not self.server.connection_slots.acquire(blocking=False):
+            with self.server.state.lock:
+                self.server.state.rejected += 1
+            try:
+                client.sendall(b"HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n")
+            except OSError:
+                pass
+            client.close()
+            LOGGER.warning("relay connection limit reached client=%s", client_ip)
+            return
         client.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
         client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         remote: socket.socket | None = None
@@ -225,7 +237,9 @@ class RelayHandler(socketserver.BaseRequestHandler):
         with self.server.state.lock:
             self.server.state.active += 1
         try:
+            client.settimeout(self.server.header_timeout)
             headers, remainder = _read_headers(client)
+            client.settimeout(None)
             first = headers.split(b"\r\n", 1)[0]
             method_raw, target_raw, _ = first.split(b" ", 2)
             method = method_raw.decode("ascii").upper()
@@ -264,6 +278,7 @@ class RelayHandler(socketserver.BaseRequestHandler):
             if remote is not None:
                 remote.close()
             client.close()
+            self.server.connection_slots.release()
 
 
 class RelayTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
@@ -271,9 +286,19 @@ class RelayTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     daemon_threads = True
     request_queue_size = 128
 
-    def __init__(self, address: tuple[str, int], handler, *, allowed_clients: Iterable[str]):
+    def __init__(
+        self,
+        address: tuple[str, int],
+        handler,
+        *,
+        allowed_clients: Iterable[str],
+        max_connections: int = MAX_ACTIVE_CONNECTIONS,
+        header_timeout: float = HEADER_TIMEOUT,
+    ):
         self.allowed_clients = frozenset(allowed_clients)
         self.state = RelayState()
+        self.connection_slots = threading.BoundedSemaphore(max(1, int(max_connections)))
+        self.header_timeout = max(0.1, float(header_timeout))
         super().__init__(address, handler)
 
 

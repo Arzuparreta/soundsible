@@ -165,6 +165,8 @@ def episode_audio(ident: str):
 
 def stream_enclosure(url: str):
     """Proxy a podcast enclosure, passing the client's `Range` through."""
+    from shared.url_utils import TooManyRedirectsError, safe_http_get
+
     try:
         assert_safe_http_url(url)
     except ValueError:
@@ -175,7 +177,7 @@ def stream_enclosure(url: str):
         req_headers["Range"] = range_header
     resp = None
     try:
-        resp = requests.get(url, headers=req_headers, stream=True, timeout=(5, 120), allow_redirects=True)
+        resp = safe_http_get(url, headers=req_headers, stream=True, timeout=(5, 120), getter=requests.get)
         resp.raise_for_status()
 
         out_headers = {}
@@ -197,6 +199,14 @@ def stream_enclosure(url: str):
         )
         response.call_on_close(resp.close)
         return response
+    except TooManyRedirectsError:
+        if resp is not None:
+            resp.close()
+        return jsonify({"error": "Too many redirects"}), 502
+    except ValueError:
+        if resp is not None:
+            resp.close()
+        return jsonify({"error": "Invalid URL"}), 400
     except Exception as e:
         if resp is not None:
             resp.close()
