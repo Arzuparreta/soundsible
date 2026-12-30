@@ -30,6 +30,10 @@ struct PageRenderer: View {
     @Environment(\.locale) private var locale
     private let design = DesignAppearance()
 
+    private var prefetchKey: [String] {
+        page.sections.prefix(4).flatMap { $0.cards.prefix(6).compactMap(\.artwork) }
+    }
+
     var body: some View {
         let _ = interactions.attach(model)
         PageView(
@@ -49,6 +53,9 @@ struct PageRenderer: View {
             if let ref = page.ref {
                 headerActionButtons(header, ref: ref)
             }
+        }
+        .task(id: prefetchKey) {
+            model.artworkService?.prefetch(page: page)
         }
     }
 
