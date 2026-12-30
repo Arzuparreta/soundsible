@@ -32,6 +32,8 @@ final class HomeModel {
     /// Changes whenever the pairing does, so the home page loads again.
     var pairingGeneration: UUID { session.pairingGeneration }
 
+    var releasesReadyRevision: UUID { accountSettings.newReleasesRevision }
+
     var releasesContext: DiscoveryPageState.Context? {
         guard session.capabilities.contains(.discoveryPages),
               let station = session.pairedConnection else { return nil }
@@ -124,6 +126,10 @@ final class HomeModel {
         await discovery.load(context, client: client, station: station, refresh: refresh) {
             self.releasesContext == context
         }
+    }
+
+    func handleReleasesReady() async {
+        await loadReleases(refresh: false)
     }
 
     func refresh() async {

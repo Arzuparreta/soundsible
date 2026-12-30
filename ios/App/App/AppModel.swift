@@ -311,8 +311,8 @@ final class AppModel {
         case let .downloaderLog(entry):
             stationSettings.appendDownloaderLog(entry)
 
-        case .discoveryFeedReady:
-            accountSettings.noteDiscoveryFeedReady()
+        case let .discoveryFeedReady(ready):
+            accountSettings.noteDiscoveryFeedReady(reason: ready.reason)
 
         case let .deviceUpdated(updated):
             player.remote.handleDeviceUpdated(updated)

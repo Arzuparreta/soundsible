@@ -66,6 +66,9 @@ struct HomeScreen: View {
         .task(id: model.releasesContext) {
             await model.loadReleases(refresh: false)
         }
+        .onChange(of: model.releasesReadyRevision) {
+            Task { await model.handleReleasesReady() }
+        }
         .refreshable {
             await model.refresh()
         }
