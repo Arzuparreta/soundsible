@@ -1071,8 +1071,17 @@ def test_an_ordinary_song_touches_the_disk_once(cdn, monkeypatch):
 @pytest.mark.parametrize("limit", [1024 * 1024, 16 * 1024 * 1024], ids=["on-disk", "in-memory"])
 def test_a_reader_sees_every_byte_of_a_growing_file(cdn, monkeypatch, limit):
     monkeypatch.setattr(preview_cache, "_MEMORY_SPOOL_BYTES", limit)
+    # The transfer runs on its own thread and may not finish before the reader joins.
+    joined = threading.Event()
+
+    def held(url, **kwargs):
+        assert joined.wait(5)
+        return cdn.get(url, **kwargs)
+
+    _patch_upstream(monkeypatch, held)
     handle = preview_cache.start_progressive(VID, _signed(query="clen=3145728&dur=190"))
     assert handle.pin_source_layout()
+    joined.set()
     assert b"".join(handle.iter_bytes()) == cdn.songs["song"]
     assert handle.state.done.wait(5)
     assert preview_cache.get_cached(VID)[0].read_bytes() == cdn.songs["song"]
