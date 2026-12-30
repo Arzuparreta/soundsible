@@ -60,19 +60,16 @@ final class DjRouteEditor: PlaybackCollaborator {
         }
         let exclude = Array(currentIdentityKeys(including: anchor))
         let inputKey = refillInputKey(anchor: anchor, exclude: exclude)
-        guard exhaustedRefillKey != inputKey,
-              exhaustedRefillKey != "\(inputKey):recovery" else { return }
-        startRefillTask(
-            anchor: anchor,
-            exclude: exclude,
-            inputKey: inputKey,
-            allowRecovery: dj.session.remainingCount == 0
-        )
+        // A route that ran dry may still ask for the library once its last song
+        // is playing, so the continuation is ready before the music stops.
+        guard exhaustedRefillKey != "\(inputKey):recovery",
+              exhaustedRefillKey != inputKey || dj.session.remainingCount == 0 else { return }
+        startRefillTask(anchor: anchor, exclude: exclude, inputKey: inputKey)
     }
 
     /// Called when the last track in the route finishes playing: lets any
-    /// in-flight plan land and auto-advance, or starts one immediately with
-    /// station library recovery allowed on exhaustion.
+    /// in-flight plan land and auto-advance, or starts one immediately. No song
+    /// remains, so exhaustion continues from the station's library recovery.
     func refillAfterEnded() {
         guard dj.session.isActive else {
             dj.waiting = false
@@ -92,19 +89,13 @@ final class DjRouteEditor: PlaybackCollaborator {
             dj.waiting = false
             return
         }
-        startRefillTask(
-            anchor: anchor,
-            exclude: exclude,
-            inputKey: inputKey,
-            allowRecovery: true
-        )
+        startRefillTask(anchor: anchor, exclude: exclude, inputKey: inputKey)
     }
 
     private func startRefillTask(
         anchor: PlayableItem,
         exclude: [String],
-        inputKey: String,
-        allowRecovery: Bool
+        inputKey: String
     ) {
         let player = self.player
         guard let client = player.client, let station = player.connection else {
@@ -141,7 +132,9 @@ final class DjRouteEditor: PlaybackCollaborator {
                       self.dj.session.isActive, self.dj.sessionEpoch == epoch else { return }
                 var appended = self.mapNewEntries(from: response, anchor: anchor)
                 let temporary = response.warming == true || response.emptyReason == .temporaryFailure || response.degraded
-                if appended.isEmpty, !temporary, allowRecovery {
+                // Read now, not when the request left: the last songs may have
+                // played while it was in flight.
+                if appended.isEmpty, !temporary, self.dj.session.remainingCount == 0 {
                     usedRecovery = true
                     response = try await client.djWork.plan(
                         sources: self.dj.wireSources,
