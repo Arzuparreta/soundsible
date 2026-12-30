@@ -165,4 +165,46 @@ final class OfflineLibraryTests: XCTestCase {
         XCTAssertEqual(library.heldTrackID(for: first), "track-a")
         XCTAssertNil(library.heldTrackID(for: second))
     }
+
+    func testResolvedTrackIDSupportsPlayablePageCardsAndEpisodes() {
+        let card = PlayableItem(
+            id: "catalog_track:abc",
+            kind: "playable",
+            itemID: "item-1",
+            title: "Song",
+            streamURL: "/api/v1/media/item:item-1",
+            isPlayable: true
+        )
+        let episode = PlayableItem(
+            id: "episode:ep-1",
+            kind: "podcast_episode",
+            title: "Episode",
+            streamURL: "/api/v1/media/episode:ep-1",
+            isPlayable: true
+        )
+
+        XCTAssertEqual(OfflineLibrary.resolvedTrackID(for: card), "item-1")
+        XCTAssertEqual(OfflineLibrary.resolvedTrackID(for: episode), "episode:ep-1")
+        var library = OfflineLibrary()
+        XCTAssertEqual(library.pin(collectionID: "track:item-1", items: [card]), [card])
+        XCTAssertEqual(library.pin(collectionID: "track:episode:ep-1", items: [episode]), [episode])
+
+        library.store(trackID: "item-1", itemID: "item-1", filename: "item-1.m4a", byteSize: 100, collectionID: "track:item-1")
+        library.store(trackID: "episode:ep-1", filename: "ep-1.mp3", byteSize: 200, collectionID: "track:episode:ep-1")
+        XCTAssertEqual(library.heldTrackID(for: card), "item-1")
+        XCTAssertEqual(library.heldTrackID(for: episode), "episode:ep-1")
+    }
+
+    func testUnpinningSingleTrackOrCollectionPreservesSharedPinnedTrack() {
+        var library = OfflineLibrary()
+        library.store(trackID: "a", filename: "a.mp3", byteSize: 100, collectionID: "playlist:One")
+        library.store(trackID: "a", filename: "a.mp3", byteSize: 100, collectionID: "track:a")
+
+        XCTAssertTrue(library.unpin(collectionID: "track:a").isEmpty)
+        XCTAssertTrue(library.isAvailableOffline("a"))
+
+        let orphaned = library.unpin(collectionID: "playlist:One")
+        XCTAssertEqual(orphaned.map(\.trackID), ["a"])
+        XCTAssertFalse(library.isAvailableOffline("a"))
+    }
 }
