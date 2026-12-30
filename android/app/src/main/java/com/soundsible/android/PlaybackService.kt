@@ -41,6 +41,10 @@ class PlaybackService : MediaLibraryService() {
     private var djEntering = false
     private var djRefiner: ProgramDjRefiner? = null
     private var refillAnchor = ""
+    private var refillExhaustedMarker = ""
+    private var refillFailedAt = 0L
+    private var refillFailureCount = 0
+    private fun resetRefillState() { refillAnchor = ""; refillExhaustedMarker = ""; refillFailedAt = 0L; refillFailureCount = 0 }
     private lateinit var connection: EngineConnection
     @Volatile private var deviceProgram: DeviceProgram? = null
     private var restoringDevice = false
@@ -217,6 +221,7 @@ class PlaybackService : MediaLibraryService() {
                 liveHost?.close(); liveHost = null
             }
             closeProgram()
+            player.setWakeMode(if (connection.station) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
             activeGeneration = connection.generation
             if (connection.station) {
                 if (deviceSession == null) openStation()
@@ -231,7 +236,7 @@ class PlaybackService : MediaLibraryService() {
         djRefiner?.clear()
         djRouteEditor?.clear()
         catalogCache.clear()
-        djPlanner.clear(); refillAnchor = ""; djEntering = false
+        djPlanner.clear(); resetRefillState(); djEntering = false
         restoreNormal()
         publishDj("idle", 0)
         savePodcast()
@@ -252,6 +257,22 @@ class PlaybackService : MediaLibraryService() {
     private fun publishDj(phase: String, code: Int) {
         djPhase = phase; djError = code
         if (dj == null && phase in listOf("idle", "cancelled", "blocked", "invalid")) djEntering = false
+        if (phase == "exhausted") {
+            if (refillAnchor.isNotEmpty()) refillExhaustedMarker = refillAnchor
+            refillAnchor = ""
+            refillFailedAt = 0L
+            refillFailureCount = 0
+        } else if (phase in listOf("unavailable", "invalid")) {
+            refillAnchor = ""
+            refillFailedAt = android.os.SystemClock.elapsedRealtime()
+            refillFailureCount += 1
+        } else if (phase in listOf("blocked", "cancelled")) {
+            refillAnchor = ""
+            refillFailedAt = 0L
+        } else if (phase in listOf("ready", "degraded")) {
+            refillFailedAt = 0L
+            refillFailureCount = 0
+        }
         if (::djPlanner.isInitialized) dj?.let(djPlanner::syncWork)
         if (deviceSession != null) {
             val mixingNow = dj?.transitionState()?.optString("status") == "mixing"
@@ -268,16 +289,25 @@ class PlaybackService : MediaLibraryService() {
             putString("djSources", djPlanner.sources.toString())
         }) }
     }
-    private fun maybeRefill() {
+    private fun maybeRefill(force: Boolean = false) {
         val owner = dj ?: return
         djPlanner.syncWork(owner)
-        if (djPlanner.busy() || djRouteEditor?.busy() == true || !player.playWhenReady || owner.items().size - owner.currentIndex() - 1 > 3) return
+        if (djPlanner.busy() || djRouteEditor?.busy() == true) return
+        val remaining = owner.items().size - owner.currentIndex() - 1
+        if (!force && (!player.playWhenReady || remaining > 3)) return
+        if (force && remaining > 0) return
         val anchor = owner.items().lastOrNull() ?: return
         val key = anchor.mediaMetadata.extras?.getString(ProgramQueue.KEY) ?: return
-        val marker = key + ":" + ProgramQueue.token(player)
-        if (refillAnchor == marker) return
+        val allowRecovery = ProgramDjRecoveryPolicy.shouldRequestRecovery(
+            remaining,
+            force,
+            player.duration,
+            player.currentPosition,
+        )
+        val marker = key + ":" + ProgramQueue.token(player) + (if (allowRecovery) ":recovery" else "")
+        if (ProgramDjRecoveryPolicy.shouldSkipRefill(marker, refillAnchor, refillExhaustedMarker, refillFailedAt, refillFailureCount, android.os.SystemClock.elapsedRealtime(), force)) return
         refillAnchor = marker
-        djPlanner.start(djPlanner.sources, true, ProgramDjPlanner.Kind.APPEND, anchor)
+        djPlanner.start(djPlanner.sources, true, ProgramDjPlanner.Kind.APPEND, anchor, allowRecovery = allowRecovery)
     }
     private fun restoreNormal() {
         djRefiner?.clear()
@@ -299,7 +329,7 @@ class PlaybackService : MediaLibraryService() {
             val item = player.getMediaItemAt(index)
             SourceRetirement.Reference(item.mediaId, item.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) ?: "")
         }
-        if (dj != null) { djRouteEditor?.clear(); djPlanner.clear(); refillAnchor = ""; dj!!.retire(id); if (player.mediaItemCount == 0) closeProgram(); else maybeRefill(); return }
+        if (dj != null) { djRouteEditor?.clear(); djPlanner.clear(); resetRefillState(); dj!!.retire(id); if (player.mediaItemCount == 0) closeProgram(); else maybeRefill(); return }
         val ranges = SourceRetirement.ranges(rows, id)
         val keys = ranges.flatMap { range -> range.map { ProgramQueue.key(player, it) } }
         savePodcast(); radio.retire(id); autoplay.retire(id)
@@ -434,7 +464,8 @@ class PlaybackService : MediaLibraryService() {
         normalFactory = { ExoPlayer.Builder(this, renderers).setMediaSourceFactory(sources)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setSeekBackIncrementMs(15000).setSeekForwardIncrementMs(15000)
-            .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_LOCAL).build() }
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(if (connection.station) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL).build() }
         player = ProgramPlayerRouter(normalFactory())
         previews = PreviewProgram(connection, player, main, { session }) { key -> cancelAudio(key) }
         radio = RadioProgram(connection, player, main, session = { session }, allowPlan = { queueContinuation == null }, onChanged = {
@@ -455,12 +486,24 @@ class PlaybackService : MediaLibraryService() {
             if (previousDj != null) previousDj.close() else previous.release()
             next.player.volume = volume
             if (resume) next.player.play()
-            publishDj(djPhase, djError); refillAnchor = ""
+            publishDj(djPhase, djError); resetRefillState()
         }
         djPlanner = ProgramDjPlanner(connection, player, main, { dj?.heardIds() ?: emptySet() }, ::publishDj) { rows, position, kind ->
             if (kind != ProgramDjPlanner.Kind.START) {
                 dj?.let { owner ->
-                    if (kind == ProgramDjPlanner.Kind.APPEND) owner.append(rows.drop(1)) else { owner.replaceFuture(rows); refillAnchor = "" }
+                    val endedBefore = player.playbackState == Player.STATE_ENDED
+                    if (kind == ProgramDjPlanner.Kind.APPEND) { owner.append(rows.drop(1)); resetRefillState() } else { owner.replaceFuture(rows); resetRefillState() }
+                    if (ProgramDjRecoveryPolicy.canAutoResumeAfterRefill(
+                            kind,
+                            if (endedBefore) Player.STATE_ENDED else player.playbackState,
+                            player.playWhenReady,
+                            owner.currentIndex(),
+                            owner.items().size,
+                        )
+                    ) {
+                        owner.seek(owner.currentIndex() + 1, 0)
+                        player.play()
+                    }
                     publishDj(djPhase, djError)
                 }
             } else {
@@ -534,6 +577,13 @@ class PlaybackService : MediaLibraryService() {
                     }
                 }
                 previews.sync(); radio.sync()
+                if (dj != null && events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) &&
+                    player.playbackState == Player.STATE_ENDED && player.playWhenReady) {
+                    val owner = dj
+                    if (owner != null && owner.currentIndex() >= owner.items().lastIndex) {
+                        maybeRefill(force = true)
+                    }
+                }
                 if (queueContinuation == null) autoplay.sync()
                 leveling.sync(player.mediaItemCount > 0); mixing.sync(player.mediaItemCount > 0); savePodcast()
                 val keys = (0 until player.mediaItemCount).map { ProgramQueue.key(player, it) }.toSet()
@@ -633,7 +683,7 @@ class PlaybackService : MediaLibraryService() {
                         // retain its opening rather than reinstating the car's context queue.
                         Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(listOf(opening), 0, 0))
                     } else {
-                        djRouteEditor?.clear(); djRefiner?.clear(); djPlanner.clear(); refillAnchor = ""
+                        djRouteEditor?.clear(); djRefiner?.clear(); djPlanner.clear(); resetRefillState()
                         restoreNormal(); publishDj("idle", 0)
                         autoplay.clear(); radio.clear(); previews.clear()
                         pendingCarRadio = if (selected.radio) selected.items.single().mediaMetadata.extras!!.getString(ProgramQueue.KEY) else null
@@ -752,7 +802,7 @@ class PlaybackService : MediaLibraryService() {
             seed.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) != "pending" && connection.cookieHeader(connection.generation) != null)
         val manual = (player.currentMediaItemIndex + 1 until player.mediaItemCount)
             .filter { ProgramQueue.lane(player, it) == "manual" }.map(player::getMediaItemAt)
-        djRouteEditor?.clear(); djRefiner?.clear(); djPlanner.clear(); refillAnchor = ""; djEntering = false
+        djRouteEditor?.clear(); djRefiner?.clear(); djPlanner.clear(); resetRefillState(); djEntering = false
         restoreNormal(); publishDj("idle", 0)
         queueContinuation = null; autoplay.clear(); radio.clear()
         player.shuffleModeEnabled = false
@@ -791,7 +841,7 @@ class PlaybackService : MediaLibraryService() {
             val source = org.json.JSONObject().put("id", java.util.UUID.randomUUID().toString())
                 .put("label", track.mediaMetadata.title?.toString() ?: "").put("activation", 1)
                 .put("tracks", org.json.JSONArray().put(djPlanner.reference(track)))
-            djRouteEditor?.clear(); djRefiner?.clear(); djPlanner.clear(); refillAnchor = ""
+            djRouteEditor?.clear(); djRefiner?.clear(); djPlanner.clear(); resetRefillState()
             if (dj != null) {
                 dj!!.changeContext(track)
                 djPlanner.start(org.json.JSONArray().put(source), true, ProgramDjPlanner.Kind.REPLACE)
@@ -806,7 +856,7 @@ class PlaybackService : MediaLibraryService() {
             val tracks = ProgramQueue.items(connection, rows, ProgramQueue.programToken(player))
             require(tracks.none { it.mediaMetadata.extras?.getBoolean(ProgramQueue.PODCAST) == true ||
                 it.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) == "pending" })
-            djPlanner.clear(); refillAnchor = ""
+            djPlanner.clear(); resetRefillState()
             if (tracks.size == 1) djRouteEditor!!.place(tracks.single(), before)
             else {
                 // One group per collection request, carried in the route role so it also travels in handoffs.
@@ -818,15 +868,23 @@ class PlaybackService : MediaLibraryService() {
         } else if (args.getString("action") == "djRepair") {
             require((dj != null || djEntering) && args.getLong("generation", -1) == connection.generation &&
                 (dj == null || (args.getString("programToken") == ProgramQueue.programToken(player) && args.getString("queueToken") == ProgramQueue.token(player))))
-            djPlanner.clear(); refillAnchor = ""
-            if (dj != null) djRouteEditor!!.repair()
-            else if (player.mediaItemCount > 0 || djPlanner.sources.length() > 0) {
+            djPlanner.clear(); resetRefillState()
+            val owner = dj
+            if (owner != null) {
+                val editableFutureCount = (owner.items().size - owner.editableFrom()).coerceAtLeast(0)
+                if (ProgramDjRecoveryPolicy.shouldRepairWithReplace(editableFutureCount)) {
+                    publishDj("planning", 0)
+                    djPlanner.start(djPlanner.sources, true, ProgramDjPlanner.Kind.REPLACE)
+                } else {
+                    djRouteEditor!!.repair()
+                }
+            } else if (player.mediaItemCount > 0 || djPlanner.sources.length() > 0) {
                 publishDj("planning", 0)
                 djPlanner.start(djPlanner.sources, player.mediaItemCount > 0)
             } else publishDj("idle", 0)
         } else if (args.getString("action") == "djSettings") {
             require(dj != null && args.getLong("generation", -1) == connection.generation && args.getString("programToken") == ProgramQueue.programToken(player))
-            refillAnchor = ""
+            resetRefillState()
             djRouteEditor?.clear()
             if (args.getBoolean("resetRequestGroups")) dj!!.dropRequestGroups()
             djPlanner.start(args.getString("sources")?.let { org.json.JSONArray(it) } ?: djPlanner.sources,
@@ -949,7 +1007,7 @@ class PlaybackService : MediaLibraryService() {
                     ).build()).build()
                 }
         } else emptyList()
-        djRouteEditor?.clear(); djRefiner?.clear(); djPlanner.clear(); refillAnchor = ""; djEntering = false
+        djRouteEditor?.clear(); djRefiner?.clear(); djPlanner.clear(); resetRefillState(); djEntering = false
         restoreNormal(); publishDj("idle", 0)
         player.setMediaItems(listOf(current) + survivors, 0, position); player.prepare()
         if (requested) player.play()
@@ -965,7 +1023,7 @@ class PlaybackService : MediaLibraryService() {
         val sources = org.json.JSONArray().put(source)
         require(sources.toString().length <= 65536)
         if (liveListener != null) restoreNormal()
-        djRouteEditor?.clear(); djRefiner?.clear(); djPlanner.clear(); refillAnchor = ""
+        djRouteEditor?.clear(); djRefiner?.clear(); djPlanner.clear(); resetRefillState()
         installDj(listOf(ProgramDjSession.Row(items.first(), kind = "generated")), 0, 0, emptySet())
         djPlanner.start(sources, true)
     }

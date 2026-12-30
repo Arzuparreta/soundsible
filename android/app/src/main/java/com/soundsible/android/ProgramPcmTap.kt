@@ -12,6 +12,7 @@ internal class ProgramPcmTap : AutoCloseable {
     data class Stream(val generation: Long, val key: String, val program: String, val source: String, val positionOffsetUs: Long)
     data class Block(val bytes: ByteArray, val sampleRate: Int, val channels: Int, val stream: Stream, val frameOffset: Long)
     private val active = AtomicReference<Capture?>()
+    fun hasObserver(): Boolean = active.get()?.let { !it.isClosed() } == true
     fun subscribe(owns: (Stream) -> Boolean, bufferedBlocks: Int = 8, consume: (Block) -> Unit): Capture {
         val capture = Capture(owns, bufferedBlocks, consume)
         active.getAndSet(capture)?.close()
@@ -28,6 +29,7 @@ internal class ProgramPcmTap : AutoCloseable {
     ) : AutoCloseable {
         private val queue = ArrayBlockingQueue<Block>(bufferedBlocks)
         private val closed = AtomicBoolean()
+        internal fun isClosed(): Boolean = closed.get()
         val dropped = AtomicLong()
         val failed = AtomicBoolean()
         private val worker = Thread({

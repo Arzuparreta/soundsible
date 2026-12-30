@@ -55,9 +55,10 @@ public class PreviewTest {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             SharedUi ui = new SharedUi(scenario);
             ui.signIn(origin); ui.go("/songs"); ui.reveal("member saved song");
-            control(connection, origin, "{\"slow\":true,\"status\":0,\"clear_stats\":true,\"clear_cache\":true}");
+            control(connection, origin, "{\"slow\":true,\"hold\":true,\"status\":0,\"clear_stats\":true,\"clear_cache\":true}");
             ui.playRow("member saved song"); observe(web, scenario);
             waitFor(web, scenario, "window.__preview?.id==='B1111111111' && window.__preview.state===2 && !window.__preview.playing");
+            control(connection, origin, "{\"hold\":false}");
             waitFor(web, scenario, "window.__preview?.id==='B1111111111' && window.__preview?.preview?.preparation?.state==='streamable' && window.__preview.playing");
             assertEquals("true", web.evaluate(scenario, "window.__preview.items.some(t=>t.source==='local') && window.__preview.items.some(t=>t.source==='preview')"));
             assertEquals("false", web.evaluate(scenario, "Array.from(document.querySelectorAll('audio')).some(a=>!a.paused)"));
@@ -138,6 +139,6 @@ public class PreviewTest {
             waitFor(web, scenario, "window.__preview?.items.length===0");
             control(connection, origin, "{\"status\":401,\"failures\":-1}"); queue(web, scenario, gen, "D1111111111");
             waitFor(web, scenario, "!!document.querySelector('#login-password') && !document.querySelector('[data-omni-player]')");
-        } finally { control(connection, origin, "{\"status\":0,\"slow\":false,\"cut\":false}"); connection.clearSession(true); }
+        } finally { control(connection, origin, "{\"status\":0,\"slow\":false,\"hold\":false,\"cut\":false}"); connection.clearSession(true); }
     }
 }

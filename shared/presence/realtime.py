@@ -44,18 +44,24 @@ def emit_device_updated(scope: str, device: dict[str, Any], *, now_ms: Optional[
     """Broadcast a device row change to its account's sockets."""
     if not scope or not device:
         return
-    socketio.emit(
-        "device_updated",
-        {"device": device, "server_now_ms": server_now_ms() if now_ms is None else now_ms},
-        room=user_room(scope),
-    )
+    try:
+        socketio.emit(
+            "device_updated",
+            {"device": device, "server_now_ms": server_now_ms() if now_ms is None else now_ms},
+            room=user_room(scope),
+        )
+    except Exception:
+        logger.warning("API: Socket.IO emit failed for event=device_updated scope=%s", scope, exc_info=True)
 
 
 def emit_device_state(scope: str, device_id: str, payload: dict[str, Any]) -> None:
     """Push an accepted playback publication to sockets watching that device."""
     if not scope or not device_id or not payload:
         return
-    socketio.emit("device_state", payload, room=watch_room(scope, device_id))
+    try:
+        socketio.emit("device_state", payload, room=watch_room(scope, device_id))
+    except Exception:
+        logger.warning("API: Socket.IO emit failed for event=device_state scope=%s device=%s", scope, device_id, exc_info=True)
 
 
 #: The events that announce a change to the account's collection. Each carries
@@ -102,7 +108,10 @@ def emit_to_user(event: str, payload: Any = None, *, user_id: Optional[str] = No
     if event in COLLECTION_EVENTS:
         payload = {**(payload or {}), "cursor": collection_cursor(uid)}
     room = user_room(uid)
-    if payload is None:
-        socketio.emit(event, room=room)
-    else:
-        socketio.emit(event, payload, room=room)
+    try:
+        if payload is None:
+            socketio.emit(event, room=room)
+        else:
+            socketio.emit(event, payload, room=room)
+    except Exception:
+        logger.warning("API: Socket.IO emit failed for event=%s room=%s", event, room, exc_info=True)

@@ -183,14 +183,95 @@ def normalise_request(raw: dict) -> dict | None:
     }
 
 
-def music_set_item(raw: dict, *, source_id: str, label: str, weight: float = 1.0) -> dict | None:
-    """Turn a browser track into a planner item without consulting taste history."""
+def _collection_identity_for_item(metadata, item_id: str) -> tuple[str | None, str | None]:
+    """Resolve a collection item_id locally to a library track_id or saved yt video_id."""
+    if not item_id:
+        return None, None
+    try:
+        from shared.collection.items import Collection
+
+        collection = Collection()
+        for file_id in collection.files_of(item_id):
+            if music_candidates.track_by_id(metadata, file_id) is not None:
+                return file_id, None
+        for key in collection.keys_of(item_id):
+            if key.startswith("yt:") and validate_youtube_video_id(key[3:]):
+                return None, key[3:]
+    except Exception as exc:
+        logger.debug("Collection identity lookup failed for %s: %s", item_id, exc)
+    return None, None
+
+
+def _is_non_local_source(raw: dict) -> bool:
+    source = str(raw.get("source") or "").strip().lower()
+    if source in ("preview", "catalog"):
+        return True
+    if raw.get("track_id"):
+        return False
+    raw_id = str(raw.get("id") or "").strip()
+    if raw_id.startswith(("catalog_track:", "item:", "deezer:")):
+        return True
+    external = raw.get("external_ids") if isinstance(raw.get("external_ids"), dict) else {}
+    video_id = str(raw.get("youtube_id") or external.get("youtube_id") or "").strip()
+    return validate_youtube_video_id(video_id)
+
+
+def _seed_descriptor(raw: dict, *, source_id: str, label: str, weight: float = 1.0) -> dict | None:
+    """Graph-only root for catalog items that lack a YouTube or library id yet."""
+    title = str(raw.get("title") or "").strip()
+    artist = str(raw.get("artist") or "").strip()
+    if not title or not artist:
+        return None
+    identity = canonical_music_identity(artist, title, channel=artist)
+    external = raw.get("external_ids") if isinstance(raw.get("external_ids"), dict) else {}
+    raw_id = str(raw.get("id") or raw.get("item_id") or identity.key).strip()
+    return {
+        "id": raw_id,
+        "item_id": raw.get("item_id"),
+        "track_id": None,
+        "youtube_id": None,
+        "title": identity.title,
+        "artist": identity.artist,
+        "album": str(raw.get("album") or ""),
+        "duration": int(raw.get("duration") or 0),
+        "source": "catalog",
+        "source_pool": "related",
+        "source_set_id": source_id,
+        "source_set_label": label,
+        "source_weight": max(0.05, min(1.0, weight)),
+        "recommendation_identity": str(raw.get("recommendation_identity") or identity.key),
+        "canonical_identity": identity.key,
+        "external_ids": {
+            **{field: raw[field] for field in ("deezer_id", "isrc", "musicbrainz_id", "mbid") if raw.get(field)},
+            **external,
+        },
+        "_seed_only": True,
+    }
+
+
+def music_set_item(raw: dict, *, source_id: str, label: str, weight: float = 1.0, metadata=None) -> dict | None:
+    """Turn a client track into a planner item without consulting taste history."""
     track = dict(raw)
-    if track.get("source") == "preview":
-        track.setdefault("youtube_id", track.get("id"))
+    non_local = _is_non_local_source(track)
+    if non_local:
+        track.pop("track_id", None)
+        item_id = str(track.get("item_id") or "").strip()
+        if item_id and metadata is not None:
+            resolved_track_id, resolved_video_id = _collection_identity_for_item(metadata, item_id)
+            if resolved_track_id:
+                track["track_id"] = resolved_track_id
+                track["source"] = "library"
+                non_local = False
+            elif resolved_video_id and not validate_youtube_video_id(str(track.get("youtube_id") or "").strip()):
+                track["youtube_id"] = resolved_video_id
+        if non_local:
+            raw_id = str(track.get("id") or "").strip()
+            if not validate_youtube_video_id(str(track.get("youtube_id") or "").strip()) and validate_youtube_video_id(raw_id):
+                track["youtube_id"] = raw_id
+            track["source"] = "preview"
     else:
         track.setdefault("track_id", track.get("id"))
-    item = music_candidates.item_from_feed(track, pool="local" if track.get("source") != "preview" else "related")
+    item = music_candidates.item_from_feed(track, pool="related" if non_local else "local")
     if not item:
         return None
     item.update({
@@ -239,6 +320,77 @@ def exploration_related(metadata, heard_roots: list[dict]) -> music_candidates.G
     return walk._replace(items=related)
 
 
+def _recovery_library_candidates(
+    metadata,
+    *,
+    favourite_ids: set[str],
+    seed_artists: set[str],
+    excluded: set[str],
+    heard: set[str],
+    recent_heard: set[str],
+    rng: random.Random,
+) -> list[dict]:
+    """Deterministic, cache-independent backup tracks from the user's library.
+
+    Only invoked after the primary related graph finishes without playable
+    candidates. Never inspects the analysis cache so cold and measured tracks
+    retain equal odds.
+    """
+    tracks = list(getattr(metadata, "tracks", None) or [])
+    if not tracks:
+        return []
+    eligible: list[tuple[int, dict]] = []
+    seen: set[str] = set()
+    for track in tracks:
+        if getattr(track, "media_kind", None) == "podcast_episode" or getattr(track, "unavailable", False):
+            continue
+        artist = str(getattr(track, "artist", None) or getattr(track, "album_artist", None) or "")
+        artist_key = music_candidates.planner_artist_key(artist)
+        is_fav = str(getattr(track, "id", "")) in favourite_ids
+        same_artist = bool(artist_key and artist_key in seed_artists)
+        item = music_candidates.local_item(
+            track,
+            semantic_score=0.72 if same_artist else (0.52 if is_fav else 0.42),
+            basis="same_artist" if same_artist else "library_recovery",
+            favourite=is_fav,
+        )
+        keys = candidate_keys(item)
+        if not keys or keys & excluded or keys & seen:
+            continue
+        seen |= keys
+        item.update({
+            "source_set_id": "recovery",
+            "source_set_label": "Library",
+            "source_weight": 0.25,
+            "lineage": ["recovery", item["recommendation_identity"]],
+            "reason": "More from this artist" if same_artist else "Continuing from your library",
+            "reason_code": "dj_recovery_artist" if same_artist else "dj_recovery_library",
+            "recommendation_source": "auto_mode",
+        })
+        tier = 0 if same_artist else (1 if is_fav else 2)
+        eligible.append((tier, item))
+    if not eligible:
+        return []
+
+    def select(rows: list[tuple[int, dict]]) -> list[dict]:
+        by_tier: dict[int, list[dict]] = {0: [], 1: [], 2: []}
+        for tier, item in rows:
+            by_tier[tier].append(item)
+        ordered: list[dict] = []
+        for tier in (0, 1, 2):
+            bucket = by_tier[tier]
+            rng.shuffle(bucket)
+            ordered.extend(bucket)
+        return ordered
+
+    fresh = [(tier, item) for tier, item in eligible if item["recommendation_identity"] not in heard]
+    chosen = fresh if fresh else [
+        (tier, item) for tier, item in eligible if item["recommendation_identity"] not in recent_heard
+    ]
+    sized = [(tier, item) for tier, item in chosen if song_sized(item)]
+    return select(sized or chosen)
+
+
 def build_music_set_route(data: dict, *, schedule: bool = True) -> tuple[dict, int]:
     """Auto v6: conduct accumulating sources without semantic fences.
 
@@ -249,7 +401,7 @@ def build_music_set_route(data: dict, *, schedule: bool = True) -> tuple[dict, i
     seed = data.get("seed") if isinstance(data.get("seed"), dict) else {}
     sources = [row for row in data.get("sources", []) if isinstance(row, dict)]
     raw_heard = data.get("heard") if isinstance(data.get("heard"), list) else []
-    if not sources and not raw_heard:
+    if not sources and not raw_heard and not seed:
         return {"error": "at least one source or heard track is required"}, 400
     try:
         limit = min(8, max(1, int(data.get("limit") or 8)))
@@ -268,28 +420,46 @@ def build_music_set_route(data: dict, *, schedule: bool = True) -> tuple[dict, i
         sources,
         key=lambda row: int(row.get("activation") or 0),
     )
+    if not ordered_sources and seed:
+        ordered_sources = [{
+            "id": "seed",
+            "label": str(seed.get("title") or "Current track").strip() or "Current track",
+            "tracks": [seed],
+            "activation": 1,
+        }]
     source_count = max(1, len(ordered_sources))
+    seed_artists: set[str] = set()
+    if seed and (seed_artist_key := music_candidates.planner_artist_key(seed.get("artist"))):
+        seed_artists.add(seed_artist_key)
     for source_index, source in enumerate(ordered_sources):
         source_id = str(source.get("id") or uuid.uuid4())
         label = str(source.get("label") or "Music set").strip()
         # Old sources stay alive while the latest direction dominates. The
         # floor deliberately remains non-zero: decay is not deletion.
         weight = 0.38 + 0.62 * ((source_index + 1) / source_count)
-        roots = [
-            item for raw in source.get("tracks", [])
-            if isinstance(raw, dict)
-            and (item := music_set_item(raw, source_id=source_id, label=label, weight=weight))
-        ]
-        candidates.extend(roots)
-        if not roots:
+        playable_roots: list[dict] = []
+        graph_roots: list[dict] = []
+        for raw in source.get("tracks", []):
+            if not isinstance(raw, dict):
+                continue
+            if artist_key := music_candidates.planner_artist_key(raw.get("artist")):
+                seed_artists.add(artist_key)
+            item = music_set_item(raw, source_id=source_id, label=label, weight=weight, metadata=metadata)
+            if item:
+                playable_roots.append(item)
+                graph_roots.append(item)
+            elif descriptor := _seed_descriptor(raw, source_id=source_id, label=label, weight=weight):
+                graph_roots.append(descriptor)
+        candidates.extend(playable_roots)
+        if not graph_roots:
             continue
-        walk = music_candidates.context_related(metadata, roots[-4:], personalise=False)
+        walk = music_candidates.context_related(metadata, graph_roots[-4:], personalise=False)
         related = list(walk.items)
         degraded = degraded or walk.degraded
         warming = warming or walk.warming
         cache_hit += walk.cache_hit
         cache_miss += walk.cache_miss
-        root_identity = roots[-1]["recommendation_identity"]
+        root_identity = graph_roots[-1]["recommendation_identity"]
         for item in related:
             item.update({
                 "source_set_id": source_id,
@@ -310,7 +480,8 @@ def build_music_set_route(data: dict, *, schedule: bool = True) -> tuple[dict, i
         raw_exploration = raw_heard if data.get("source_policy") != "explicit" else []
     exploration_roots = [
         item for raw in raw_exploration[-4:] if isinstance(raw, dict)
-        and (item := music_set_item(raw, source_id="exploration", label="Session", weight=0.3))
+        and (item := music_set_item(raw, source_id="exploration", label="Session", weight=0.3, metadata=metadata)
+             or _seed_descriptor(raw, source_id="exploration", label="Session", weight=0.3))
     ]
     exploration_walk = exploration_related(metadata, exploration_roots)
     degraded = degraded or exploration_walk.degraded
@@ -321,7 +492,7 @@ def build_music_set_route(data: dict, *, schedule: bool = True) -> tuple[dict, i
     heard_order = [
         item["recommendation_identity"] for raw in raw_heard[-4:]
         if isinstance(raw, dict)
-        and (item := music_set_item(raw, source_id="heard", label="Heard"))
+        and (item := music_set_item(raw, source_id="heard", label="Heard", metadata=metadata))
     ]
     heard = set(heard_order)
     excluded = {str(value) for value in data.get("exclude", []) if str(value)}
@@ -333,6 +504,9 @@ def build_music_set_route(data: dict, *, schedule: bool = True) -> tuple[dict, i
     # duplicate and reported as a dry pool.
     if seed:
         excluded |= candidate_keys(seed)
+        parsed_seed = music_set_item(seed, source_id="seed", label="Seed", metadata=metadata)
+        if parsed_seed:
+            excluded |= candidate_keys(parsed_seed)
     unique: dict[str, dict] = {}
     seen: set[str] = set()
     for item in candidates:
@@ -356,6 +530,29 @@ def build_music_set_route(data: dict, *, schedule: bool = True) -> tuple[dict, i
     entropy = int.from_bytes(hashlib.blake2s(seed_material.encode(), digest_size=8).digest(), "big")
     rng = random.Random(entropy)
     rng.shuffle(available)
+    # When an initial seed (segment 0) or an explicit recovery refill yields no
+    # playable continuation and is not waiting on a cold fetch, fall back to
+    # the listener's own library so DJ mode does not fail to seed or stop dead.
+    # Proactive background refills on an explicit source keep its exhaustion
+    # boundary until the client explicitly asks for recovery.
+    allow_library_recovery = (
+        segment_index == 0
+        or bool(data.get("recovery"))
+        or data.get("source_policy") != "explicit"
+    )
+    if not available and not warming and not degraded and seed and allow_library_recovery:
+        fav_ids = {str(value) for value in (api["favourite_library_ids"]() or ())}
+        available = _recovery_library_candidates(
+            metadata,
+            favourite_ids=fav_ids,
+            seed_artists=seed_artists,
+            excluded=excluded,
+            heard=heard,
+            recent_heard=recent_heard,
+            rng=rng,
+        )
+        for item in available:
+            unique.setdefault(str(item.get("recommendation_identity") or item.get("id") or ""), item)
     opening: dict | None = None
     opening_analysis: dict | None = None
     if not seed:
@@ -375,6 +572,23 @@ def build_music_set_route(data: dict, *, schedule: bool = True) -> tuple[dict, i
         opening["analysis"] = opening_analysis
         opening.pop("transition", None)
         seed = opening
+        if not available and not warming and not degraded:
+            opening_excluded = excluded | candidate_keys(opening)
+            opening_artists = set(seed_artists)
+            if opening_artist := music_candidates.planner_artist_key(opening.get("artist")):
+                opening_artists.add(opening_artist)
+            fav_ids = {str(value) for value in (api["favourite_library_ids"]() or ())}
+            available = _recovery_library_candidates(
+                metadata,
+                favourite_ids=fav_ids,
+                seed_artists=opening_artists,
+                excluded=opening_excluded,
+                heard=heard,
+                recent_heard=recent_heard,
+                rng=rng,
+            )
+            for item in available:
+                unique.setdefault(str(item.get("recommendation_identity") or item.get("id") or ""), item)
     # Sources and recommendation walks choose the music. Freeze membership
     # before reading any analysis so measured/local audio cannot displace cold
     # external songs. The DJ only orders this short, cache-independent set.
@@ -771,6 +985,27 @@ def build_legacy_route(data: dict, *, build_plan, artist_candidates, schedule: b
             source_sequence=base.get("source_sequence") or auto_source_sequence(source_profile),
             source_offset=len(route),
         ))
+    if not route and not base.get("degraded") and not base.get("warming"):
+        excluded = {str(value) for value in (data.get("exclude") or []) if str(value)}
+        excluded |= candidate_keys(seed)
+        seed_artists = set()
+        if seed_artist := music_candidates.planner_artist_key(seed.get("artist")):
+            seed_artists.add(seed_artist)
+        seed_material = f"{data.get('session_id', '')}:{data.get('segment_index', 0)}:{seed.get('id', '')}"
+        entropy = int.from_bytes(hashlib.blake2s(seed_material.encode(), digest_size=8).digest(), "big")
+        fav_ids = {str(value) for value in (api["favourite_library_ids"]() or ())}
+        recovered = _recovery_library_candidates(
+            metadata,
+            favourite_ids=fav_ids,
+            seed_artists=seed_artists,
+            excluded=excluded,
+            heard=set(),
+            recent_heard=set(),
+            rng=random.Random(entropy),
+        )
+        if recovered:
+            recovered_analysed = [(item, item_analysis(metadata, item)) for item in recovered[:ANALYSIS_COHORT_SIZE]]
+            route.extend(order_route(previous, recovered_analysed, limit=max_items))
 
     # Only the accepted route is allowed to schedule local analysis. External
     # previews are fetched by the existing browser runway prefetch, then refined

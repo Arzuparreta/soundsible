@@ -14,7 +14,9 @@ places — so this is the floor, not a migration.
 
 from __future__ import annotations
 
+import errno
 import logging
+import sqlite3
 from typing import Any, Optional
 
 from flask import Flask, jsonify, request
@@ -36,6 +38,12 @@ def api_error(message: str, status: int = 400, *, code: Optional[str] = None, **
     return jsonify(body), status
 
 
+def _retryable_error(message: str, *, code: str, retry_after: int = 2):
+    response, status = api_error(message, 503, code=code)
+    response.headers["Retry-After"] = str(retry_after)
+    return response, status
+
+
 def register_error_handlers(app: Flask) -> None:
     """Make every unhandled failure a JSON response, and log it once."""
 
@@ -44,6 +52,36 @@ def register_error_handlers(app: Flask) -> None:
     @app.errorhandler(LibraryPersistenceError)
     def _persistence_error(exc):
         return api_error(str(exc), exc.status, code=exc.code)
+
+    @app.errorhandler(TimeoutError)
+    def _timeout_error(exc: TimeoutError):
+        logger.warning("API: timeout on %s %s: %s", request.method, request.path, exc)
+        is_pool = "connection pool exhausted" in str(exc).lower()
+        return _retryable_error(
+            "Server is temporarily busy; retry shortly.",
+            code="db_pool_exhausted" if is_pool else "service_timeout",
+            retry_after=2,
+        )
+
+    @app.errorhandler(sqlite3.OperationalError)
+    def _sqlite_operational_error(exc: sqlite3.OperationalError):
+        lowered = str(exc).lower()
+        if "locked" in lowered or "busy" in lowered:
+            logger.warning("API: database busy on %s %s: %s", request.method, request.path, exc)
+            return _retryable_error("Database is temporarily busy; retry shortly.", code="database_busy", retry_after=2)
+        logger.exception("API: sqlite error on %s %s", request.method, request.path)
+        return api_error("Internal server error", 500, code="internal_error")
+
+    @app.errorhandler(OSError)
+    def _os_error(exc: OSError):
+        if exc.errno == errno.ENOSPC:
+            logger.error("API: disk full on %s %s", request.method, request.path)
+            return _retryable_error("Server storage is full.", code="disk_full", retry_after=30)
+        if exc.errno in (errno.EMFILE, errno.ENFILE):
+            logger.error("API: file descriptor limit reached on %s %s", request.method, request.path)
+            return _retryable_error("Server is temporarily busy; retry shortly.", code="resource_exhausted", retry_after=5)
+        logger.exception("API: OS error on %s %s", request.method, request.path)
+        return api_error("Internal server error", 500, code="internal_error")
 
     @app.errorhandler(HTTPException)
     def _http_exception(exc: HTTPException):

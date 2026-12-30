@@ -17,6 +17,7 @@ import type { MenuAction } from '../../design/ActionMenu';
 import { menuIcons } from '../../design/icons';
 import { openPlayOnDevice } from '../../shell/DeviceSheet';
 import type { ContextTrack } from '../../lib/playbackQueue';
+import { hasPlayerFeature } from '../../lib/playerPlatform';
 
 export interface EntryMenuContext {
   item?: CatalogItem;
@@ -68,30 +69,29 @@ function catalogFeedbackPayload(entry: SavedEntry, ctx: EntryMenuContext): Recor
   };
 }
 
+async function resolveEntryTrack(entry: SavedEntry, item?: CatalogItem): Promise<Track | null> {
+  if (item) return resolveCatalogTrack(item);
+  if (!entry.title || !entry.artist) return null;
+  const resolved = await api.resolveCatalogItem({
+    artist: entry.artist,
+    title: entry.title,
+    duration: entry.duration,
+    ...savedRecordingEvidence(entry),
+  });
+  if (!resolved.video_id) return null;
+  const base = savedToTrack(entry, new Map());
+  if (!base) return null;
+  return {
+    ...base,
+    id: resolved.video_id,
+    item_id: resolved.item_id ?? base.item_id,
+    originKeys: [...new Set([...entry.keys, `yt:${resolved.video_id}`])],
+  };
+}
+
 async function startCatalogRadio(entry: SavedEntry, item?: CatalogItem): Promise<void> {
   try {
-    let track: Track | null = null;
-    if (item) {
-      track = await resolveCatalogTrack(item);
-    } else if (entry.title && entry.artist) {
-      const resolved = await api.resolveCatalogItem({
-        artist: entry.artist,
-        title: entry.title,
-        duration: entry.duration,
-        ...savedRecordingEvidence(entry),
-      });
-      if (resolved.video_id) {
-        const base = savedToTrack(entry, new Map());
-        if (base) {
-          track = {
-            ...base,
-            id: resolved.video_id,
-            item_id: resolved.item_id ?? base.item_id,
-            originKeys: [...new Set([...entry.keys, `yt:${resolved.video_id}`])],
-          };
-        }
-      }
-    }
+    const track = await resolveEntryTrack(entry, item);
     if (!track) {
       toast.error(t('search.noPreview'));
       return;
@@ -156,17 +156,16 @@ export function buildEntryMenu(entry: SavedEntry, ctx: EntryMenuContext = {}): M
     // same rule: a DJ session places songs itself.
     if (!player().autoMode.active) list.push(...queueActions(pending));
     // What a matched song offers for DJ, matching this one only once chosen.
-    const resolve = () => (ctx.item ? resolveCatalogTrack(ctx.item) : Promise.resolve(null));
-    if (ctx.item) list.push({
+    if (hasPlayerFeature('dj')) list.push({
       icon: menuIcons.changeSession(),
       label: t('musicExplorer.startDjFromSong'),
       onSelect: async () => {
         const pickIsCurrent = guardDjPick();
-        const track = await resolve().catch(() => null);
+        const resolved = await resolveEntryTrack(entry, ctx.item).catch(() => null);
         if (!pickIsCurrent()) return;
-        if (!track) toast.error(t('searchPanel.noResolve'));
-        else if (player().autoMode.active) player().actions.startDjSelection([track], track.title);
-        else void player().actions.startDjFromTrack(track);
+        if (!resolved) toast.error(t('searchPanel.noResolve'));
+        else if (player().autoMode.active) player().actions.startDjSelection([resolved], resolved.title);
+        else void player().actions.startDjFromTrack(resolved);
       },
     });
     list.push({ icon: menuIcons.device(), label: t('trackActions.playOnDevice'), onSelect: () => openPlayOnDevice(pending) });

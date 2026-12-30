@@ -4,6 +4,7 @@ Acts as the bridge between the Python core and various frontends (Tauri, Web, PW
 """
 
 import os
+import shutil
 import sys
 import errno
 import signal
@@ -127,22 +128,34 @@ logging.getLogger("socketio").setLevel(logging.WARNING)
 
 
 def _wrap_iterable_suppress_client_disconnect(iterable, log):
-    """Wrap response iterable; on client disconnect (EIO/BrokenPipe/ConnectionReset) log at debug and stop."""
+    """Wrap response iterable; suppress client disconnects and always close upstream."""
     it = iter(iterable)
-    while True:
-        try:
-            chunk = next(it)
-        except StopIteration:
-            break
-        except (BrokenPipeError, ConnectionResetError):
-            log.debug("Client disconnected while sending response (broken pipe or connection reset)")
-            break
-        except OSError as e:
-            if e.errno == errno.EIO:
-                log.debug("Client disconnected while sending response (I/O error)")
+    try:
+        while True:
+            try:
+                chunk = next(it)
+            except StopIteration:
                 break
-            raise
-        yield chunk
+            except (BrokenPipeError, ConnectionResetError):
+                log.debug("Client disconnected while sending response (broken pipe or connection reset)")
+                break
+            except OSError as e:
+                if e.errno == errno.EIO:
+                    log.debug("Client disconnected while sending response (I/O error)")
+                    break
+                raise
+            yield chunk
+    finally:
+        # PEP 3333 requires closing the response iterable so files, sockets, and encoders release promptly.
+        for candidate in (it, iterable):
+            close = getattr(candidate, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    log.debug("Error closing WSGI response iterable", exc_info=True)
+            if candidate is iterable:
+                break
 
 
 class _SuppressClientDisconnectMiddleware:
@@ -281,7 +294,7 @@ def _unbind_request_user(_exc=None):
 
 
 @socketio.on('playback_register')
-def on_playback_register(data):
+def on_playback_register(data=None):
     """Register this socket instance for remote control and broadcast its device row."""
     payload = data if isinstance(data, dict) else {}
     device_id = str(payload.get('device_id') or '').strip()
@@ -316,7 +329,7 @@ def on_playback_register(data):
 
 
 @socketio.on("watch_device")
-def on_watch_device(data):
+def on_watch_device(data=None):
     """Subscribe this socket to live playback updates for one device in its own account."""
     payload = data if isinstance(data, dict) else {}
     device_id = str(payload.get("device_id") or "").strip()
@@ -340,7 +353,7 @@ def on_watch_device(data):
 
 
 @socketio.on("unwatch_device")
-def on_unwatch_device(data):
+def on_unwatch_device(data=None):
     """Unsubscribe this socket from live playback updates for one device."""
     payload = data if isinstance(data, dict) else {}
     device_id = str(payload.get("device_id") or "").strip()
@@ -395,25 +408,41 @@ def on_socket_connect(auth=None):
     # Socket.IO events never pass through Flask's before_request/teardown_request,
     # so give auth resolution its own memo lifetime. SQLite loans end with
     # their database blocks independently of this scope.
-    with request_scope.request_scope():
-        admitted, user_id = _socket_admission()
-    if not admitted:
-        logger.warning("Socket.IO connect denied for remote=%s origin=%s",
-                       request_client_address(), request.headers.get("Origin"))
+    try:
+        with request_scope.request_scope():
+            admitted, user_id = _socket_admission()
+        if not admitted:
+            logger.warning("Socket.IO connect denied for remote=%s origin=%s",
+                           request_client_address(), request.headers.get("Origin"))
+            return False
+        if user_id:
+            join_room(user_room(user_id), sid=request.sid)
+        _admitted_sockets[request.sid] = user_id
+        return True
+    except Exception:
+        sid = getattr(request, "sid", None)
+        if sid is not None:
+            _admitted_sockets.pop(sid, None)
+        logger.warning("Socket.IO connect check failed; refusing connection for remote=%s origin=%s",
+                       request_client_address(), request.headers.get("Origin"), exc_info=True)
         return False
-    if user_id:
-        join_room(user_room(user_id), sid=request.sid)
-    _admitted_sockets[request.sid] = user_id
-    return True
 
 
 @socketio.on("disconnect")
-def on_socket_disconnect():
+def on_socket_disconnect(_reason=None):
     _admitted_sockets.pop(request.sid, None)
-    updated = unregister_socket(request.sid)
-    if updated:
-        scope, row = updated
-        emit_device_updated(scope, row)
+    try:
+        updated = unregister_socket(request.sid)
+        if updated:
+            scope, row = updated
+            emit_device_updated(scope, row)
+    except Exception:
+        logger.warning("Socket.IO: disconnect cleanup failed for sid=%s", getattr(request, "sid", None), exc_info=True)
+
+
+@socketio.on_error_default
+def on_socket_error(exc):
+    logger.exception("Socket.IO: unhandled handler error on event %s: %s", getattr(request, "event", None), exc)
 
 
 def recheck_sockets() -> int:
@@ -422,19 +451,22 @@ def recheck_sockets() -> int:
     dropped = 0
     for sid, user_id in list(_admitted_sockets.items()):
         try:
-            environ = socketio.server.get_environ(sid)
-        except KeyError:
-            environ = None
-        if environ is None:
+            try:
+                environ = socketio.server.get_environ(sid)
+            except KeyError:
+                environ = None
+            if environ is None:
+                _admitted_sockets.pop(sid, None)
+                continue
+            with app.request_context(environ), request_scope.request_scope():
+                admitted, current = _socket_admission()
+            if admitted and current == user_id:
+                continue
             _admitted_sockets.pop(sid, None)
-            continue
-        with app.request_context(environ), request_scope.request_scope():
-            admitted, current = _socket_admission()
-        if admitted and current == user_id:
-            continue
-        _admitted_sockets.pop(sid, None)
-        socketio.server.disconnect(sid)
-        dropped += 1
+            socketio.server.disconnect(sid)
+            dropped += 1
+        except Exception:
+            logger.warning("Socket.IO: credential recheck failed for sid=%s", sid, exc_info=True)
     return dropped
 
 
@@ -686,6 +718,8 @@ def serve_web_player_assets(path):
 api_observer = None  # Note: Store observer reference for cleanup in daemon mode
 _api_shutdown_lock = threading.Lock()
 _api_shutdown_done = False
+_startup_recovery_stop = threading.Event()
+_startup_recovery_thread: Optional[threading.Thread] = None
 #: Why this instance came up wrong, or None when it came up whole. Startup
 #: refuses to let a failure it survived pass for a healthy server: it still
 #: serves — a broken library is exactly when you need the UI that fixes it —
@@ -887,12 +921,18 @@ def health_check():
     except Exception:
         logger.debug("Health: failed to collect stream resolver stats", exc_info=True)
 
+    watcher_active = bool(
+        api_observer is not None
+        and (api_observer.is_alive() if hasattr(api_observer, "is_alive") else True)
+    )
     payload.update(
         {
             "ffmpeg": ffmpeg,
             # The watcher is the one startup service whose absence is silent:
             # folders simply stop noticing new files. Nothing else reports it.
-            "watcher_active": api_observer is not None,
+            "watcher_active": watcher_active,
+            "workers": _collect_worker_health(),
+            "storage": _collect_storage_health(runtime),
             "pid": os.getpid(),
             "base_url": f"http://{runtime.host}:{runtime.port}",
             "host": runtime.host,
@@ -920,6 +960,43 @@ def health_check():
         payload["degraded_detail"] = _startup_degraded_reason
     return jsonify(payload)
 
+
+def _collect_worker_health() -> dict[str, Any]:
+    """Snapshot background worker liveness without starting lazy services."""
+    from shared import work
+    from shared.cooperative import write_behind_stats
+    from shared.media import preview_cache
+    from shared.media.artwork_recovery import recovery
+    from shared.media.loudness import service as loudness_mod
+    from shared.scrobble import service as scrobble_mod
+
+    loudness_svc = loudness_mod._SERVICE
+    scrobble_svc = scrobble_mod._service
+    return {
+        "downloader_pump": orchestrator.pump_is_running(),
+        "work_reaper": work.reaper_is_running(),
+        "artwork_recovery": bool(recovery.thread and recovery.thread.is_alive()),
+        "loudness_worker": bool(loudness_svc and loudness_svc._thread and loudness_svc._thread.is_alive()),
+        "scrobble_worker": bool(scrobble_svc and scrobble_svc._thread and scrobble_svc._thread.is_alive()),
+        "preview": preview_cache.worker_stats(),
+        "write_behind": write_behind_stats(),
+    }
+
+
+def _collect_storage_health(runtime: RuntimeConfig) -> dict[str, Optional[int]]:
+    """Report free bytes for each runtime directory when accessible."""
+    result: dict[str, Optional[int]] = {}
+    for label, path in (
+        ("config_free_bytes", runtime.config_dir),
+        ("cache_free_bytes", runtime.cache_dir),
+        ("music_free_bytes", runtime.music_dir),
+    ):
+        try:
+            result[label] = shutil.disk_usage(path).free if path and path.exists() else None
+        except OSError:
+            result[label] = None
+    return result
+
 @app.route('/')
 def home():
     return jsonify({
@@ -944,13 +1021,19 @@ def _resolve_output_dir():
 
 def stop_api() -> None:
     """Stop background workers and the gevent SocketIO server."""
-    global api_observer, _api_shutdown_done
+    global api_observer, _api_shutdown_done, _startup_recovery_thread
     with _api_shutdown_lock:
         if _api_shutdown_done:
             return
         _api_shutdown_done = True
 
     logger.info("API: Shutting down...")
+    _startup_recovery_stop.set()
+    recovery_thread = _startup_recovery_thread
+    _startup_recovery_thread = None
+    if recovery_thread is not None and recovery_thread.is_alive():
+        recovery_thread.join(timeout=2)
+
     from shared.cooperative import stop_loop_watchdog
     stop_loop_watchdog()
     queue_manager_dl.accepting = False
@@ -1002,6 +1085,15 @@ def stop_api() -> None:
     # Last: the steps above may still have had something to write down.
     from shared.cooperative import flush_writes
     flush_writes()
+
+    try:
+        from shared import database as _db_mod
+
+        close_managers = getattr(_db_mod, "close_database_managers", None)
+        if callable(close_managers):
+            close_managers()
+    except Exception:
+        logger.debug("API: Error closing database managers on shutdown", exc_info=True)
 
 
 def _stop_wsgi_from_signal(_signum: int, _frame: object) -> None:
@@ -1092,6 +1184,85 @@ def _initialize_admin_core():
     return admin_core
 
 
+def _start_core_services() -> None:
+    """Initialize admin core and all background workers."""
+    # Warm the admin's core so the first request is not the one that pays
+    # for loading a manifest. Everyone else's is built on demand.
+    _initialize_admin_core()
+    logger.info("API: Core services initialized successfully.")
+    from shared.media.artwork_recovery import recovery
+    recovery.start()
+
+    # Note: Auto-start the downloader pump so queued items begin processing
+    # immediately without waiting for a manual trigger from the frontend.
+    # The pump stays alive as a watchdog — when the queue empties it sleeps
+    # instead of exiting, so new items are always picked up.
+    try:
+        if queue_manager_dl.get_pending():
+            start_downloader_pump()
+            logger.info("API: Downloader pump started (pending items in queue).")
+        else:
+            start_downloader_pump()
+            logger.info("API: Downloader pump started (watchdog mode).")
+    except Exception:
+        logger.debug("API: Downloader pump start skipped", exc_info=True)
+
+    # Loudness measurement is background work: it waits for a quiet
+    # instance, and it reads each file exactly once, ever.
+    try:
+        from shared.media.loudness import get_loudness_service
+
+        get_loudness_service().start()
+        logger.info("API: Loudness idle worker scheduled.")
+    except Exception:
+        logger.debug("API: Loudness idle worker start skipped", exc_info=True)
+
+    # Plays that were queued for a scrobbling service and not sent yet —
+    # the service was down, or the engine was stopped first — go out now.
+    try:
+        from shared.scrobble import get_scrobble_service
+
+        get_scrobble_service().start()
+    except Exception:
+        logger.debug("API: Scrobble delivery start skipped", exc_info=True)
+
+    _components_registry.start_registered_components()
+    from shared.work import start_reaper
+    start_reaper()
+
+
+def _start_degraded_recovery_loop(
+    *,
+    initial_delay: float = 15.0,
+    max_delay: float = 300.0,
+) -> None:
+    """Retry core initialization in the background after a degraded boot."""
+    global _startup_recovery_thread
+    if _startup_recovery_thread is not None and _startup_recovery_thread.is_alive():
+        return
+    _startup_recovery_stop.clear()
+
+    def _recover() -> None:
+        global _startup_degraded_reason
+        delay = max(0.05, float(initial_delay))
+        while _startup_degraded_reason and not _startup_recovery_stop.wait(delay):
+            if not _startup_degraded_reason or _startup_recovery_stop.is_set():
+                return
+            try:
+                _start_core_services()
+            except Exception as exc:
+                _startup_degraded_reason = f"{type(exc).__name__}: {exc}"
+                logger.warning("API: degraded startup recovery attempt failed: %s", exc)
+                delay = min(max_delay, delay * 2)
+            else:
+                _startup_degraded_reason = None
+                logger.info("API: recovered from degraded startup; core services active.")
+                return
+
+    _startup_recovery_thread = threading.Thread(target=_recover, name="startup-recovery", daemon=True)
+    _startup_recovery_thread.start()
+
+
 def start_api(
     port=STATION_PORT,
     *,
@@ -1103,8 +1274,10 @@ def start_api(
     from shared.logging_setup import configure_logging
 
     configure_logging()
-    global api_observer, _startup_degraded_reason
+    global api_observer, _startup_degraded_reason, _api_shutdown_done
     _startup_degraded_reason = None
+    _api_shutdown_done = False
+    _startup_recovery_stop.set()
     runtime = runtime_config or get_runtime_config()
     runtime = runtime_with_overrides(base=runtime, host=host, port=port)
     configure_runtime(runtime)
@@ -1149,53 +1322,11 @@ def start_api(
 
 
     try:
-        # Warm the admin's core so the first request is not the one that pays
-        # for loading a manifest. Everyone else's is built on demand.
-        _initialize_admin_core()
-        logger.info("API: Core services initialized successfully.")
-        from shared.media.artwork_recovery import recovery
-        recovery.start()
-
-        # Note: Auto-start the downloader pump so queued items begin processing
-        # immediately without waiting for a manual trigger from the frontend.
-        # The pump stays alive as a watchdog — when the queue empties it sleeps
-        # instead of exiting, so new items are always picked up.
-        try:
-            if queue_manager_dl.get_pending():
-                start_downloader_pump()
-                logger.info("API: Downloader pump started (pending items in queue).")
-            else:
-                start_downloader_pump()
-                logger.info("API: Downloader pump started (watchdog mode).")
-        except Exception:
-            logger.debug("API: Downloader pump start skipped", exc_info=True)
-
-        # Loudness measurement is background work: it waits for a quiet
-        # instance, and it reads each file exactly once, ever.
-        try:
-            from shared.media.loudness import get_loudness_service
-
-            get_loudness_service().start()
-            logger.info("API: Loudness idle worker scheduled.")
-        except Exception:
-            logger.debug("API: Loudness idle worker start skipped", exc_info=True)
-
-        # Plays that were queued for a scrobbling service and not sent yet —
-        # the service was down, or the engine was stopped first — go out now.
-        try:
-            from shared.scrobble import get_scrobble_service
-
-            get_scrobble_service().start()
-        except Exception:
-            logger.debug("API: Scrobble delivery start skipped", exc_info=True)
-
-        _components_registry.start_registered_components()
-        from shared.work import start_reaper
-        start_reaper()
-
+        _start_core_services()
     except Exception as e:
         logger.exception("FATAL: Core initialization failed: %s", e)
         _startup_degraded_reason = f"{type(e).__name__}: {e}"
+        _start_degraded_recovery_loop()
 
     # Note: Access summary
     logger.info("\n" + "="*40)
@@ -1242,6 +1373,7 @@ def start_api(
         # string, and a media URL's query string is a device's media key.
         socketio.run(app, host=runtime.host, port=runtime.port, debug=debug, log_output=False)
     finally:
+        _startup_recovery_stop.set()
         stop_api()
 
 if __name__ == '__main__':

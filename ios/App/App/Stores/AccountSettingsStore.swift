@@ -8,8 +8,12 @@ import SoundsibleCore
 @MainActor
 @Observable
 final class AccountSettingsStore {
-    /// Changes when the discovery feed or its settings change.
+    /// Changes when recommendation settings change.
     private(set) var discoveryRevision = UUID()
+    /// Changes when the station pushes a rebuilt Discover feed.
+    private(set) var discoveryFeedRevision = UUID()
+    /// Changes when the station pushes an updated Home new-releases shelf.
+    private(set) var newReleasesRevision = UUID()
     private(set) var podcastDirectoryRevision = UUID()
     private(set) var podcastCountryRevision = UUID()
     private var podcastCountryChange: (scope: AccountScope, code: String)?
@@ -42,8 +46,12 @@ final class AccountSettingsStore {
         discoveryWrites.isRunning(in: session.discoverySettingsScope)
     }
 
-    func noteDiscoveryFeedReady() {
-        discoveryRevision = UUID()
+    func noteDiscoveryFeedReady(reason: String? = nil) {
+        if reason == "new_releases" {
+            newReleasesRevision = UUID()
+        } else {
+            discoveryFeedRevision = UUID()
+        }
     }
 
     func updateDiscoveryLearning(_ enabled: Bool?, scope: AccountScope, key: UUID) async throws {
@@ -56,6 +64,8 @@ final class AccountSettingsStore {
         }
         guard session.discoverySettingsScope == scope, session.phase == .paired(station) else { throw CancellationError() }
         discoveryRevision = UUID()
+        discoveryFeedRevision = UUID()
+        newReleasesRevision = UUID()
     }
 
     // MARK: - Podcasts

@@ -23,6 +23,10 @@ internal class ProgramPlayerRouter(initial: Player) : ForwardingSimpleBasePlayer
         return previous
     }
 
+    fun setWakeMode(mode: Int) {
+        (player as? androidx.media3.exoplayer.ExoPlayer)?.setWakeMode(mode)
+    }
+
     override fun handleRelease(): com.google.common.util.concurrent.ListenableFuture<*> {
         closed = true
         return super.handleRelease()

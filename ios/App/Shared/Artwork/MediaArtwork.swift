@@ -19,9 +19,11 @@ struct MediaArtwork: View {
     }
 
     var body: some View {
+        let displayImage = (loaded?.path == path ? loaded?.image : nil)
+            ?? path.flatMap { app?.artworkService?.cachedImage(for: $0, tier: tier) }
         Color.clear
             .overlay {
-                if let image = loaded?.path == path ? loaded?.image : nil {
+                if let image = displayImage {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
@@ -35,24 +37,22 @@ struct MediaArtwork: View {
             }
             .clipped()
             .accessibilityHidden(true)
-            .onScrollVisibilityChange(threshold: 0.1) { visible in
+            .onScrollVisibilityChange(threshold: 0.01) { visible in
                 if loadsOnVisibility && visible { hasBeenVisible = true }
             }
-        .task(id: requestPath) { [requestPath] in
-            guard let path = requestPath,
-                  let service = app?.artworkService else { return }
-            if loaded?.path == path { return }
-            if let cached = service.cachedImage(for: path, tier: tier) {
-                loaded = (path, cached)
-                return
+            .task(id: requestPath) { [requestPath] in
+                guard let path = requestPath,
+                      let service = app?.artworkService else { return }
+                if loaded?.path == path { return }
+                if let cached = service.cachedImage(for: path, tier: tier) {
+                    loaded = (path, cached)
+                    return
+                }
+                guard !Task.isCancelled,
+                      let image = await service.image(for: path, tier: tier, budget: budget),
+                      !Task.isCancelled else { return }
+                loaded = (path, image)
             }
-            await budget.acquire()
-            defer { budget.release() }
-            guard !Task.isCancelled,
-                  let image = await service.image(for: path, tier: tier),
-                  !Task.isCancelled else { return }
-            loaded = (path, image)
-        }
     }
 }
 

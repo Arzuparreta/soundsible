@@ -18,6 +18,7 @@ struct LibrarySongMenu: View {
         }
         if item.isPlayable && !model.isRadio {
             PlaybackRequestActions(item: item, actions: [.playNext, .addToQueue])
+            TrackOfflineMenuAction(item: item, onError: { interactions.actionFailure = $0 })
             PlayOnDeviceAction(item: item, selection: $interactions.remotePlaybackSelection)
             DjTrackActions(item: item, onError: { interactions.actionFailure = $0 })
             if let artistRef = model.artistRef(for: item) {
@@ -89,6 +90,30 @@ struct LibraryPlaylistMenu: View {
                 Label(StationMessages.main("playlistActions.deleteList"), systemImage: "trash")
             }
         }
+        if model.playlist == nil {
+            if model.isDownloading(playlist: playlist) {
+                Button(role: .destructive) {
+                    model.cancelOffline(playlist: playlist)
+                } label: {
+                    Label(StationMessages.native("offline.cancel"), systemImage: "xmark.circle")
+                }
+            } else {
+                if !model.playlistItems(for: playlist).isEmpty {
+                    Button {
+                        model.saveOffline(playlist: playlist)
+                    } label: {
+                        Label(StationMessages.native("offline.saveCollection"), systemImage: "arrow.down.circle")
+                    }
+                }
+                if model.hasOfflineCopies(for: playlist) {
+                    Button(role: .destructive) {
+                        model.removeOffline(playlist: playlist)
+                    } label: {
+                        Label(StationMessages.native("offline.removeCollection"), systemImage: "trash")
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -99,16 +124,22 @@ struct LibraryOfflineActions: View {
 
     var body: some View {
         if model.isDownloadingActive {
-            Text(StationMessages.main("downloads.phaseDownloading"))
-        } else if model.canSaveOffline(locale: locale) {
-            Button {
-                model.saveOffline(locale: locale)
+            Button(role: .destructive) {
+                model.cancelOffline()
             } label: {
-                Label(StationMessages.native("offline.saveCollection"), systemImage: "arrow.down.circle")
+                Label(StationMessages.native("offline.cancel"), systemImage: "xmark.circle")
+            }
+        } else {
+            if model.canSaveOffline(locale: locale) {
+                Button {
+                    model.saveOffline(locale: locale)
+                } label: {
+                    Label(StationMessages.native("offline.saveCollection"), systemImage: "arrow.down.circle")
+                }
             }
             if model.hasOfflineCopies(locale: locale) {
                 Button(role: .destructive) {
-                    model.removeOffline()
+                    model.removeOffline(locale: locale)
                 } label: {
                     Label(StationMessages.native("offline.removeCollection"), systemImage: "trash")
                 }

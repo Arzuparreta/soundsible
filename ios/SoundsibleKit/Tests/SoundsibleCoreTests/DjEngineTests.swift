@@ -304,6 +304,72 @@ final class DjEngineTests: XCTestCase {
         XCTAssertEqual(manualPlan.overlapSec, 6.0)
         XCTAssertEqual(manualPlan.inSpeed, 1.0)
     }
+
+    func testCatalogAndPreviewSourceTrackMappingAndMultiKeyYoutubeEvidence() throws {
+        let multiKeyPlayable = Playable(
+            ref: "catalog_track:multi",
+            media: "/api/v1/media/catalog_track:multi",
+            collectionKeys: ["yt:dQw4w9WgXcQ", "deezer:12345"],
+            duration: 213
+        )
+        let card = Card(
+            ref: multiKeyPlayable.ref,
+            title: "Never Gonna",
+            subtitle: "Rick Astley",
+            playable: multiKeyPlayable,
+            actions: [.play],
+            catalog: CatalogCardDetails(artist: "Rick Astley", album: "Whenever")
+        )
+        let previewItem = try XCTUnwrap(card.playbackItem)
+        XCTAssertEqual(previewItem.listeningEvidence?.youtubeID, "dQw4w9WgXcQ")
+        let previewWire = previewItem.djSourceTrack
+        XCTAssertEqual(previewWire.source, "preview")
+        XCTAssertEqual(previewWire.id, "dQw4w9WgXcQ")
+        XCTAssertEqual(previewWire.youtubeId, "dQw4w9WgXcQ")
+        XCTAssertNil(previewWire.trackId)
+
+        let unresolvedCatalog = PlayableItem(
+            id: "catalog_track:no-yt",
+            kind: "playable",
+            trackID: nil,
+            itemID: "item-55",
+            title: "Unresolved Cut",
+            artist: "Artist",
+            isPlayable: true
+        )
+        let catalogWire = unresolvedCatalog.djSourceTrack
+        XCTAssertEqual(catalogWire.source, "catalog")
+        XCTAssertEqual(catalogWire.id, "item-55")
+        XCTAssertNil(catalogWire.trackId)
+        XCTAssertNil(catalogWire.youtubeId)
+    }
+
+    func testSessionStateRefillThresholdTracksRemainingRoute() {
+        var session = DjSessionState()
+        session.isActive = true
+        session.phase = .ready
+        session.route = (0..<6).map { index in
+            DjRouteEntry(
+                queueID: "q-\(index)",
+                item: PlayableItem(id: "t-\(index)", kind: "track", trackID: "f-\(index)", title: "T\(index)", isPlayable: true),
+                kind: .generated
+            )
+        }
+        session.currentQueueID = "q-0"
+        XCTAssertEqual(session.remainingCount, 5)
+        XCTAssertFalse(session.needsRefill)
+
+        session.currentQueueID = "q-2"
+        XCTAssertEqual(session.remainingCount, 3)
+        XCTAssertTrue(session.needsRefill)
+
+        session.currentQueueID = "q-5"
+        XCTAssertEqual(session.remainingCount, 0)
+        XCTAssertTrue(session.needsRefill)
+
+        session.phase = .exhausted
+        XCTAssertFalse(session.needsRefill)
+    }
 }
 
 private struct RouteRulesDocument: Decodable {

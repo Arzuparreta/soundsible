@@ -65,4 +65,18 @@ class ProgramPcmTapTest {
             assertTrue(capture.failed.get()); tap.offer(source, 16000, 1, stream, 0)
         }
     }
+    @Test fun hasObserverTracksActiveSubscription() {
+        ProgramPcmTap().use { tap ->
+            assertFalse(tap.hasObserver())
+            val capture = tap.subscribe({ true }) {}
+            assertTrue(tap.hasObserver())
+            capture.close()
+            assertFalse(tap.hasObserver())
+        }
+        val tap = ProgramPcmTap()
+        tap.subscribe({ true }) {}
+        assertTrue(tap.hasObserver())
+        tap.close()
+        assertFalse(tap.hasObserver())
+    }
 }

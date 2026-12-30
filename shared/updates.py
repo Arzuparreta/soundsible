@@ -438,7 +438,11 @@ def recover_failed_start() -> None:
     journal = _read_journal()
     if not journal or journal.get("state") != "starting" or journal.get("pid") != os.getpid():
         return
-    # The process is replaced next, so the traceback is written now or never.
-    traceback.print_exc()
+    from shared.identity.media_keys import redact
+
+    # Write redacted traceback to both logger and stderr before re-exec replaces the process.
+    logger.exception("Update startup failed; rolling back to %s", journal.get("previous", "")[:12])
+    sys.stderr.write(redact(traceback.format_exc()))
+    sys.stderr.flush()
     _roll_back(journal, "The new version failed to start; see the engine log.")
     _reexec()

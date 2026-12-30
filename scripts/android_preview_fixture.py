@@ -57,7 +57,9 @@ def install(app, root: Path):
     )
     samples["fragmented.mp4"] = fragmented.read_bytes()
     records = []
-    controls = {"status": 0, "failures": 0, "retry_after": "1", "slow": False, "cut": False}
+    # `hold` answers a transfer but withholds its bytes until the test lets them
+    # go, so buffering is visible however slowly the runner observes it.
+    controls = {"status": 0, "failures": 0, "retry_after": "1", "slow": False, "cut": False, "hold": False}
     ids = {
         "A1111111111": "mp4",
         "B1111111111": "mp4",
@@ -88,6 +90,9 @@ def install(app, root: Path):
             self.send_header("Content-Range", f"bytes 0-{len(data) - 1}/{len(data)}")
             self.send_header("Content-Type", "audio/webm" if suffix == "webm" else "audio/mp4")
             self.end_headers()
+            held_until = time.monotonic() + 30
+            while controls["hold"] and time.monotonic() < held_until:
+                time.sleep(0.05)
             try:
                 for offset in range(0, len(data), 65536):
                     self.wfile.write(data[offset : offset + 65536])

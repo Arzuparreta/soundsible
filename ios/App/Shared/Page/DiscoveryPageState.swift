@@ -36,8 +36,17 @@ final class DiscoveryPageState {
     private(set) var dismissals: [Dismissal] = []
     private var retryKeys: [Command: UUID] = [:]
     private var request: UUID?
+    private var awaitingRefresh = false
+    private var clearDismissalsOnSettle = false
 
     var pendingUndo: Ref? { dismissals.reversed().compactMap(\.undoRef).first }
+
+    /// Only accept background `discovery_feed_ready` pushes while waiting for an
+    /// initial, revalidating, failed, or explicitly refreshed page so an already
+    /// settled feed never jumps under the user while scrolling.
+    var shouldAcceptFeedReadyPush: Bool {
+        page == nil || page?.revalidating == true || failure != nil || awaitingRefresh
+    }
 
     var visiblePage: Page? {
         guard var page else { return nil }
@@ -59,13 +68,26 @@ final class DiscoveryPageState {
         refresh: Bool,
         isCurrent: () -> Bool
     ) async {
-        if self.context != context {
+        let contextChanged = self.context != context
+        if contextChanged {
+            let sameOrigin = self.context?.surface == context.surface && self.context?.owner == context.owner
             self.context = context
-            page = nil
-            feedbackBusy = false
-            failedCommand = nil
-            dismissals = []
-            retryKeys = [:]
+            if !sameOrigin {
+                page = nil
+                failure = nil
+                awaitingRefresh = false
+                clearDismissalsOnSettle = false
+                feedbackBusy = false
+                failedCommand = nil
+                dismissals = []
+                retryKeys = [:]
+            } else {
+                clearDismissalsOnSettle = true
+            }
+        }
+        if refresh {
+            awaitingRefresh = true
+            clearDismissalsOnSettle = true
         }
         let request = UUID()
         self.request = request
@@ -90,12 +112,20 @@ final class DiscoveryPageState {
                     current.notice = response.notice
                     page = current
                 } else {
+                    if response.revalidating != true && clearDismissalsOnSettle {
+                        dismissals = []
+                        clearDismissalsOnSettle = false
+                    }
                     page = response
                 }
-                if response.revalidating != true { break }
+                if response.revalidating != true {
+                    awaitingRefresh = false
+                    break
+                }
             }
         } catch {
             guard !Task.isCancelled, self.request == request, isCurrent() else { return }
+            awaitingRefresh = false
             failure = error.localizedDescription
         }
     }
@@ -108,15 +138,18 @@ final class DiscoveryPageState {
     ) async throws {
         guard !feedbackBusy, isCurrent() else { return }
         let context = self.context
+        let matchesOrigin: () -> Bool = {
+            self.context?.surface == context?.surface && self.context?.owner == context?.owner
+        }
         feedbackBusy = true
         failedCommand = nil
-        defer { if self.context == context { feedbackBusy = false } }
+        defer { if matchesOrigin() { feedbackBusy = false } }
         let key = retryKeys[command, default: UUID()]
         retryKeys[command] = key
         let result = try await client.sendCommand(
             command.verb, CommandRequest(ref: command.ref), idempotencyKey: key, using: station
         )
-        guard !Task.isCancelled, self.context == context, isCurrent() else { return }
+        guard !Task.isCancelled, matchesOrigin(), isCurrent() else { return }
         retryKeys.removeValue(forKey: command)
         if command.verb == .undoDiscoveryFeedback {
             if result.status == .done || result.status == .unchanged {

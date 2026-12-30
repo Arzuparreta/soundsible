@@ -40,7 +40,7 @@ private final class RoutingTransport: HTTPTransport, @unchecked Sendable {
     }
 }
 
-private func planJSON(warming: Bool, retryAfter: Double? = nil) -> String {
+private func planJSON(warming: Bool, retryAfter: Double? = nil, emptyReason: String? = nil) -> String {
     var object: [String: Any] = [
         "v": 1, "plan_id": "p", "intent": "auto_mode", "profile": "auto", "seed_identity": "s",
         "items": [], "degraded": false, "pool_counts": ["local": 0, "related": 0, "discovery": 0], "generated_at": 0,
@@ -48,6 +48,7 @@ private func planJSON(warming: Bool, retryAfter: Double? = nil) -> String {
     ]
     if warming { object["warming"] = true }
     if let retryAfter { object["retry_after"] = retryAfter }
+    if let emptyReason { object["empty_reason"] = emptyReason }
     return String(data: try! JSONSerialization.data(withJSONObject: object), encoding: .utf8)!
 }
 
@@ -171,6 +172,38 @@ final class DjWorkClientTests: XCTestCase {
             transport.requests(to: "/api/discovery/music/dj-plan").count,
             DjWorkClient.maxWarmingRetries + 1
         )
+    }
+
+    func testTemporaryFailureEmptyPlanIsRetried() async throws {
+        let transport = RoutingTransport(["/api/discovery/music/dj-plan": [
+            (200, planJSON(warming: false, retryAfter: 1.5, emptyReason: "temporary_failure")),
+            (200, planJSON(warming: false)),
+        ]])
+        let (client, sleeps) = make(transport)
+        client.djWork.beginSession()
+        let response = try await client.djWork.plan(sources: [source()], using: station)
+        XCTAssertNil(response.emptyReason)
+        XCTAssertEqual(transport.requests(to: "/api/discovery/music/dj-plan").count, 2)
+        let slept = await sleeps.values
+        XCTAssertEqual(slept, [1.5])
+    }
+
+    func testRecoveryFlagIsSentOnlyWhenRequested() async throws {
+        let transport = RoutingTransport(["/api/discovery/music/dj-plan": [
+            (200, planJSON(warming: false)),
+            (200, planJSON(warming: false)),
+        ]])
+        let (client, _) = make(transport)
+        client.djWork.beginSession()
+        _ = try await client.djWork.plan(sources: [source()], using: station)
+        _ = try await client.djWork.plan(sources: [source()], recovery: true, using: station)
+
+        let requests = transport.requests(to: "/api/discovery/music/dj-plan")
+        XCTAssertEqual(requests.count, 2)
+        let first = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(requests[0].httpBody)) as? [String: Any])
+        let second = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(requests[1].httpBody)) as? [String: Any])
+        XCTAssertNil(first["recovery"])
+        XCTAssertEqual(second["recovery"] as? Bool, true)
     }
 
     private func waitUntil(_ condition: @escaping () -> Bool) async throws {

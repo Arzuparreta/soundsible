@@ -44,6 +44,7 @@ struct TrackListSection: View {
                             }
                         ) {
                             PlaybackRequestActions(item: item, actions: [.playNext, .addToQueue])
+                            TrackOfflineMenuAction(item: item, onError: { interactions.actionFailure = $0 })
                         }
                     }
                 }

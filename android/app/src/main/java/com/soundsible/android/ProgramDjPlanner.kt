@@ -60,7 +60,8 @@ internal class ProgramDjPlanner(private val connection: EngineConnection, privat
             if (!has("exploration")) put("exploration", JSONArray())
         }
     fun start(sources: JSONArray, fromCurrent: Boolean,
-        kind: Kind = Kind.START, anchor: MediaItem? = null, lead: MediaItem? = null) {
+        kind: Kind = Kind.START, anchor: MediaItem? = null, lead: MediaItem? = null,
+        allowRecovery: Boolean = false) {
         require(sources.length() <= 64 && sources.toString().length <= 65536)
         val seed = anchor ?: player.currentMediaItem.takeIf { fromCurrent }
         require(seed?.mediaMetadata?.extras?.getString(ProgramQueue.SOURCE) != "pending")
@@ -94,13 +95,32 @@ internal class ProgramDjPlanner(private val connection: EngineConnection, privat
         }.filter { it.isNotBlank() && it.length <= 512 }
         if (seed != null) body.put("seed", reference(seed)).put("exclude", JSONArray(
             ((if (kind == Kind.START) listOf(seed.mediaId) else (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId } + heardIds()) + excluded).distinct()))
-        val started = android.os.SystemClock.elapsedRealtime()
+        var started = android.os.SystemClock.elapsedRealtime()
         var attempt = 0
+        var recoveryAttempted = false
         fun valid(): Boolean = !closed && token == serial && generation == connection.generation &&
             runCatching { connection.sessionIdentity(generation) }.getOrNull() == identity &&
             ProgramQueue.programToken(player) == owner && (seedKey == null ||
                 if (kind == Kind.APPEND) ProgramQueue.token(player) == queue && (0 until player.mediaItemCount).any { ProgramQueue.key(player, it) == seedKey }
                 else player.currentMediaItem?.mediaMetadata?.extras?.getString(ProgramQueue.KEY) == seedKey)
+        fun currentSeed(): MediaItem? = seedKey?.let { key ->
+            (0 until player.mediaItemCount).firstOrNull { ProgramQueue.key(player, it) == key }?.let(player::getMediaItemAt)
+        }
+        fun deliver(response: JSONObject): Boolean {
+            val actualSeed = currentSeed()
+            val planned = rows(response, actualSeed, generation)
+            fun sameReference(a: MediaItem, b: MediaItem) = a.mediaId == b.mediaId &&
+                a.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) == b.mediaMetadata.extras?.getString(ProgramQueue.SOURCE)
+            val parsed = if (lead != null && actualSeed != null && !sameReference(lead, actualSeed)) {
+                val marked = lead.buildUpon().setMediaMetadata(lead.mediaMetadata.buildUpon()
+                    .setExtras(android.os.Bundle(lead.mediaMetadata.extras).apply { putBoolean(ProgramDjSession.CONTEXT_LEAD, true) }).build()).build()
+                planned.take(1) + ProgramDjSession.Row(marked) + planned.drop(1).filter { !sameReference(it.item, lead) }
+            } else planned
+            if (parsed.size <= if (seed == null) 0 else 1) return false
+            status(if (response.optBoolean("degraded")) "degraded" else "ready", 0)
+            ready(parsed, if (seed == null) 0 else player.currentPosition, kind)
+            return true
+        }
         lateinit var request: Runnable
         request = Runnable {
             retry = null
@@ -127,22 +147,7 @@ internal class ProgramDjPlanner(private val connection: EngineConnection, privat
                     if (code in listOf(401, 403)) { status("blocked", code); return@result }
                     val response = answer
                     try {
-                        if (response != null) {
-                            val actualSeed = seedKey?.let { key -> (0 until player.mediaItemCount).firstOrNull { ProgramQueue.key(player, it) == key }?.let(player::getMediaItemAt) }
-                            val planned = rows(response, actualSeed, generation)
-                            fun sameReference(a: MediaItem, b: MediaItem) = a.mediaId == b.mediaId &&
-                                a.mediaMetadata.extras?.getString(ProgramQueue.SOURCE) == b.mediaMetadata.extras?.getString(ProgramQueue.SOURCE)
-                            val parsed = if (lead != null && actualSeed != null && !sameReference(lead, actualSeed)) {
-                                val marked = lead.buildUpon().setMediaMetadata(lead.mediaMetadata.buildUpon()
-                                    .setExtras(android.os.Bundle(lead.mediaMetadata.extras).apply { putBoolean(ProgramDjSession.CONTEXT_LEAD, true) }).build()).build()
-                                planned.take(1) + ProgramDjSession.Row(marked) + planned.drop(1).filter { !sameReference(it.item, lead) }
-                            } else planned
-                            if (parsed.size > if (seed == null) 0 else 1) {
-                                status(if (response.optBoolean("degraded")) "degraded" else "ready", 0)
-                                ready(parsed, if (seed == null) 0 else player.currentPosition, kind)
-                                return@result
-                            }
-                        }
+                        if (response != null && deliver(response)) return@result
                     } catch (_: Exception) { status("invalid", code); return@result }
                     val temporary = response == null || response.optBoolean("warming") || response.optString("empty_reason") == "temporary_failure"
                     val elapsed = android.os.SystemClock.elapsedRealtime() - started
@@ -153,6 +158,16 @@ internal class ProgramDjPlanner(private val connection: EngineConnection, privat
                         if (elapsed + delay < 60000) {
                             status("warming", code); retry = request; main.postDelayed(request, delay); return@result
                         }
+                    }
+                    if (!temporary && kind == Kind.APPEND && allowRecovery && !recoveryAttempted) {
+                        recoveryAttempted = true
+                        body.put("recovery", true)
+                        started = android.os.SystemClock.elapsedRealtime()
+                        attempt = 0
+                        status("planning", 0)
+                        retry = request
+                        main.post(request)
+                        return@result
                     }
                     status(if (temporary) "unavailable" else "exhausted", code)
                 }

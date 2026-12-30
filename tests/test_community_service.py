@@ -3,6 +3,8 @@ import io
 import json
 from unittest.mock import patch
 
+import pytest
+
 from shared.main.live.community_identity import signed_request
 from tests.conftest import TEST_USER_ID
 
@@ -12,10 +14,15 @@ def _headers(method, path, body):
     return encoded, headers
 
 
-def test_session_lifecycle_media_auth_and_no_chat_history(tmp_path, monkeypatch):
+@pytest.fixture(autouse=True)
+def _isolated_service(tmp_path, monkeypatch):
+    """Importing the service opens its database, whichever test runs first."""
     monkeypatch.setenv("COMMUNITY_DB_PATH", str(tmp_path / "community.db"))
     monkeypatch.setenv("COMMUNITY_ARTWORK_DIR", str(tmp_path / "artwork"))
     monkeypatch.setenv("COMMUNITY_SOCKET_ASYNC_MODE", "threading")
+
+
+def test_session_lifecycle_media_auth_and_no_chat_history(tmp_path, monkeypatch):
     import community_service.app as module
     module = importlib.reload(module)
     client = module.app.test_client()
@@ -85,9 +92,6 @@ def test_session_lifecycle_media_auth_and_no_chat_history(tmp_path, monkeypatch)
 
 
 def test_capacity_and_one_active_session_per_identity(tmp_path, monkeypatch):
-    monkeypatch.setenv("COMMUNITY_DB_PATH", str(tmp_path / "community.db"))
-    monkeypatch.setenv("COMMUNITY_ARTWORK_DIR", str(tmp_path / "artwork"))
-    monkeypatch.setenv("COMMUNITY_SOCKET_ASYNC_MODE", "threading")
     import community_service.app as module
     module = importlib.reload(module)
     client = module.app.test_client()
@@ -120,9 +124,6 @@ def test_capacity_and_one_active_session_per_identity(tmp_path, monkeypatch):
 
 
 def test_stale_host_disconnect_cannot_expire_replacement_socket(tmp_path, monkeypatch):
-    monkeypatch.setenv("COMMUNITY_DB_PATH", str(tmp_path / "community.db"))
-    monkeypatch.setenv("COMMUNITY_ARTWORK_DIR", str(tmp_path / "artwork"))
-    monkeypatch.setenv("COMMUNITY_SOCKET_ASYNC_MODE", "threading")
     import community_service.app as module
     module = importlib.reload(module)
     client = module.app.test_client()
@@ -141,9 +142,6 @@ def test_stale_host_disconnect_cannot_expire_replacement_socket(tmp_path, monkey
 
 
 def test_deleted_session_rejects_late_program_events(tmp_path, monkeypatch):
-    monkeypatch.setenv("COMMUNITY_DB_PATH", str(tmp_path / "community.db"))
-    monkeypatch.setenv("COMMUNITY_ARTWORK_DIR", str(tmp_path / "artwork"))
-    monkeypatch.setenv("COMMUNITY_SOCKET_ASYNC_MODE", "threading")
     import community_service.app as module
     module = importlib.reload(module)
     client = module.app.test_client()
@@ -169,9 +167,6 @@ def test_deleted_session_rejects_late_program_events(tmp_path, monkeypatch):
 
 
 def test_idle_room_releases_its_slot_but_a_playing_one_keeps_it(tmp_path, monkeypatch):
-    monkeypatch.setenv("COMMUNITY_DB_PATH", str(tmp_path / "community.db"))
-    monkeypatch.setenv("COMMUNITY_ARTWORK_DIR", str(tmp_path / "artwork"))
-    monkeypatch.setenv("COMMUNITY_SOCKET_ASYNC_MODE", "threading")
     monkeypatch.setenv("COMMUNITY_IDLE_SESSION_SECONDS", "600")
     import community_service.app as module
     module = importlib.reload(module)
@@ -226,9 +221,6 @@ def test_idle_room_releases_its_slot_but_a_playing_one_keeps_it(tmp_path, monkey
 
 
 def test_signed_resume_rotates_media_credentials(tmp_path, monkeypatch):
-    monkeypatch.setenv("COMMUNITY_DB_PATH", str(tmp_path / "community.db"))
-    monkeypatch.setenv("COMMUNITY_ARTWORK_DIR", str(tmp_path / "artwork"))
-    monkeypatch.setenv("COMMUNITY_SOCKET_ASYNC_MODE", "threading")
     import community_service.app as module
     module = importlib.reload(module)
     client = module.app.test_client()
@@ -261,9 +253,6 @@ def test_signed_resume_rotates_media_credentials(tmp_path, monkeypatch):
 
 
 def test_resume_preserves_credentials_if_relay_cannot_retire_publisher(tmp_path, monkeypatch):
-    monkeypatch.setenv("COMMUNITY_DB_PATH", str(tmp_path / "community.db"))
-    monkeypatch.setenv("COMMUNITY_ARTWORK_DIR", str(tmp_path / "artwork"))
-    monkeypatch.setenv("COMMUNITY_SOCKET_ASYNC_MODE", "threading")
     import community_service.app as module
     module = importlib.reload(module)
     client = module.app.test_client()
@@ -316,9 +305,6 @@ def test_retire_publisher_rejects_changed_path_without_kicking(monkeypatch):
 
 
 def test_health_checks_sqlite_and_mediamtx(tmp_path, monkeypatch):
-    monkeypatch.setenv("COMMUNITY_DB_PATH", str(tmp_path / "community.db"))
-    monkeypatch.setenv("COMMUNITY_ARTWORK_DIR", str(tmp_path / "artwork"))
-    monkeypatch.setenv("COMMUNITY_SOCKET_ASYNC_MODE", "threading")
     import community_service.app as module
     module = importlib.reload(module)
     client = module.app.test_client()

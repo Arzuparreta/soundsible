@@ -288,7 +288,51 @@ def video_id_for(metadata, item: dict) -> str:
     track_id = str(item.get("track_id") or (item.get("id") if item.get("source") != "preview" else "") or "")
     track = track_by_id(metadata, track_id) if track_id else None
     candidate = str(getattr(track, "youtube_id", "") or "")
-    return candidate if validate_youtube_video_id(candidate) else ""
+    if validate_youtube_video_id(candidate):
+        return candidate
+    item_id = str(item.get("item_id") or "").strip()
+    if item_id:
+        try:
+            from shared.collection.items import Collection
+
+            collection = Collection()
+            for file_id in collection.files_of(item_id):
+                owned = track_by_id(metadata, file_id)
+                owned_vid = str(getattr(owned, "youtube_id", "") or "").strip()
+                if validate_youtube_video_id(owned_vid):
+                    return owned_vid
+            for key in collection.keys_of(item_id):
+                if key.startswith("yt:") and validate_youtube_video_id(key[3:]):
+                    return key[3:]
+        except Exception as exc:
+            logger.debug("Collection video lookup failed for %s: %s", item_id, exc)
+    return ""
+
+
+def _resolve_anchor_video_id(item: dict, user_id: str | None) -> str:
+    """Resolve a seed without a YouTube id through the persistent catalog matcher."""
+    from shared.identity.user_context import user_context
+
+    artist = str(item.get("artist") or "").strip()
+    title = str(item.get("title") or "").strip()
+    if not artist or not title:
+        return ""
+    refs = recording_ids(item)
+    evidence = {**refs, **(item.get("external_ids") or {})} if refs else None
+    with user_context(user_id):
+        best, _ = catalog_resolution.resolve_candidates(
+            engine_api()["get_downloader"],
+            artist,
+            title,
+            int(item.get("duration") or 0) or None,
+            external_ids=evidence,
+            recording_ambiguous=item.get("recording_ambiguous") is True,
+            warm_preview=False,
+        )
+    if not best:
+        return ""
+    video_id = str(best.get("id") or "").strip()
+    return video_id if validate_youtube_video_id(video_id) else ""
 
 
 def resolve_generated_playback(item: dict, user_id: str | None) -> dict:
@@ -419,13 +463,44 @@ def context_related(
 ) -> GraphWalk:
     """Collect a bounded semantic neighbourhood around the route that survives."""
     anchors: list[tuple[str, float]] = []
-    for index, item in enumerate(context[-AUTO_GRAPH_ANCHORS:]):
-        video_id = video_id_for(metadata, item)
-        if not video_id:
-            continue
+    unresolved: list[tuple[dict, float]] = []
+    window = context[-AUTO_GRAPH_ANCHORS:]
+    for index, item in enumerate(window):
         recency = 0.64 + 0.36 * ((index + 1) / min(len(context), AUTO_GRAPH_ANCHORS))
-        if all(existing != video_id for existing, _ in anchors):
-            anchors.append((video_id, recency))
+        video_id = video_id_for(metadata, item)
+        if video_id:
+            if all(existing != video_id for existing, _ in anchors):
+                anchors.append((video_id, recency))
+            continue
+        if (
+            str(item.get("artist") or "").strip()
+            and str(item.get("title") or "").strip()
+            and item.get("media_kind") != "podcast_episode"
+        ):
+            unresolved.append((item, recency))
+
+    resolve_warming = False
+    resolve_failed = False
+    if unresolved:
+        user_id = engine_api()["user_id"]
+        resolve_futures = {
+            submit_resolution(_resolve_anchor_video_id, item, user_id): recency
+            for item, recency in unresolved
+        }
+        done, pending = wait(resolve_futures, timeout=CANONICAL_RESOLVE_BUDGET_SEC)
+        if work.current() is None:
+            for future in pending:
+                future.cancel()
+        resolve_warming = bool(pending)
+        for future in done:
+            try:
+                video_id = future.result()
+            except Exception as exc:
+                logger.debug("Auto context anchor resolve failed: %s", exc)
+                resolve_failed = True
+                video_id = ""
+            if video_id and all(existing != video_id for existing, _ in anchors):
+                anchors.append((video_id, resolve_futures[future]))
 
     mixes: dict[str, list[dict]] = {}
     misses: list[str] = []
@@ -437,7 +512,7 @@ def context_related(
         else:
             mixes[video_id] = cached
 
-    warming = len(misses) > AUTO_GRAPH_FETCH_MISSES
+    warming = resolve_warming or len(misses) > AUTO_GRAPH_FETCH_MISSES
     futures = {
         related_future(video_id): video_id
         for video_id in misses[:AUTO_GRAPH_FETCH_MISSES]
@@ -481,7 +556,7 @@ def context_related(
             break
     return GraphWalk(
         reconcile_library_sources(metadata, list(candidates.values())),
-        any(video_id not in mixes for video_id, _ in anchors),
+        any(video_id not in mixes for video_id, _ in anchors) or resolve_warming or resolve_failed,
         warming,
         len(anchors) - len(misses),
         len(misses),

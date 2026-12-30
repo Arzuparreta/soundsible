@@ -5,33 +5,48 @@ public extension PlayableItem {
     /// Wire representation for station DJ planning requests.
     var djSourceTrack: DjSourceTrackInput {
         let fallbackDuration = durationSec.map(Double.init)
+        let youtubeID = listeningEvidence?.youtubeID?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let validYouTube = youtubeID.flatMap { $0.isEmpty ? nil : $0 }
+        let wireSource: String
+        let wireID: String
+        if let trackID {
+            wireSource = "local"
+            wireID = trackID
+        } else if let validYouTube {
+            wireSource = "preview"
+            wireID = validYouTube
+        } else {
+            wireSource = "catalog"
+            wireID = itemID ?? id
+        }
         return DjSourceTrackInput(
-            id: trackID ?? itemID ?? id,
+            id: wireID,
             trackId: trackID,
-            youtubeId: listeningEvidence?.youtubeID,
+            youtubeId: validYouTube,
             itemId: itemID,
             title: title,
             artist: artist,
             album: album.isEmpty ? nil : album,
             duration: fallbackDuration,
             cover: artworkURL,
-            source: trackID != nil ? "local" : "catalog"
+            source: wireSource
         )
     }
 }
 
 public extension DjRouteEntry {
     var routeOccurrenceInput: DjRouteOccurrenceInput {
-        DjRouteOccurrenceInput(
-            id: item.trackID ?? item.itemID ?? item.id,
-            trackId: item.trackID,
-            youtubeId: item.listeningEvidence?.youtubeID,
-            itemId: item.itemID,
-            title: item.title,
-            artist: item.artist,
-            album: item.album.isEmpty ? nil : item.album,
-            duration: item.durationSec.map(Double.init),
-            source: item.trackID != nil ? "local" : "catalog",
+        let sourceTrack = item.djSourceTrack
+        return DjRouteOccurrenceInput(
+            id: sourceTrack.id,
+            trackId: sourceTrack.trackId,
+            youtubeId: sourceTrack.youtubeId,
+            itemId: sourceTrack.itemId,
+            title: sourceTrack.title,
+            artist: sourceTrack.artist,
+            album: sourceTrack.album,
+            duration: sourceTrack.duration,
+            source: sourceTrack.source,
             queueId: queueID,
             routeKind: kind.rawValue
         )
