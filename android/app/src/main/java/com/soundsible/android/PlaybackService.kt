@@ -217,6 +217,7 @@ class PlaybackService : MediaLibraryService() {
                 liveHost?.close(); liveHost = null
             }
             closeProgram()
+            player.setWakeMode(if (connection.station) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
             activeGeneration = connection.generation
             if (connection.station) {
                 if (deviceSession == null) openStation()
@@ -434,7 +435,8 @@ class PlaybackService : MediaLibraryService() {
         normalFactory = { ExoPlayer.Builder(this, renderers).setMediaSourceFactory(sources)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setSeekBackIncrementMs(15000).setSeekForwardIncrementMs(15000)
-            .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_LOCAL).build() }
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(if (connection.station) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL).build() }
         player = ProgramPlayerRouter(normalFactory())
         previews = PreviewProgram(connection, player, main, { session }) { key -> cancelAudio(key) }
         radio = RadioProgram(connection, player, main, session = { session }, allowPlan = { queueContinuation == null }, onChanged = {

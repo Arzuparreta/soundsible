@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.Process
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import androidx.media3.common.C
@@ -16,14 +17,17 @@ import androidx.media3.exoplayer.audio.ForwardingAudioOutput
 import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.ArrayDeque
 import kotlin.math.roundToInt
 
 /** Two bounded decoded inputs and exactly one programme device output. */
 @UnstableApi
-internal class ProgramMixOutput(context: Context, private val owns: () -> Boolean,
-    private val observe: (ByteArray, Int, Int, Long) -> Unit) : AutoCloseable {
-    private val decodingThread = HandlerThread("soundsible-mix-decoders").apply { isDaemon = true; start() }
+internal class ProgramMixOutput(
+    context: Context,
+    private val owns: () -> Boolean,
+    private val observe: (ByteArray, Int, Int, Long) -> Unit,
+    private val hasObserver: () -> Boolean = { true },
+) : AutoCloseable {
+    private val decodingThread = HandlerThread("soundsible-mix-decoders", Process.THREAD_PRIORITY_AUDIO).apply { isDaemon = true; start() }
     val playbackLooper: Looper = decodingThread.looper
     private val decodingHandler = Handler(playbackLooper)
     private val deviceReleased = CountDownLatch(1)
@@ -94,7 +98,7 @@ internal class ProgramMixOutput(context: Context, private val owns: () -> Boolea
                 } else require(current.sampleRate == config.sampleRate && current.channelMask == config.channelMask && current.encoding == config.encoding)
                 sources[index]?.let { previous ->
                     if (index == active && !previous.released) invalidateDevice()
-                    previous.released = true; previous.queue.clear(); previous.queued = 0
+                    previous.released = true; previous.clearQueue()
                 }
                 Source(index, output!!).also { sources[index] = it; lock.notifyAll() }
             }
@@ -231,7 +235,7 @@ internal class ProgramMixOutput(context: Context, private val owns: () -> Boolea
         require(index in 0..1)
         check(!closed && owns())
         invalidateDevice()
-        sources.forEach { it?.let { source -> source.queue.clear(); source.queued = 0 } }
+        sources.forEach { it?.clearQueue() }
         active = index
         lock.notifyAll()
     }
@@ -277,8 +281,9 @@ internal class ProgramMixOutput(context: Context, private val owns: () -> Boolea
         return true
     }
     private inner class Source(val index: Int, device: AudioOutput) : ForwardingAudioOutput(device) {
-        val queue = ArrayDeque<ByteBuffer>()
-        var queued = 0
+        private val ring = ProgramPcmRing(config!!.sampleRate / 5 * Integer.bitCount(config!!.channelMask) * 2)
+        val queued: Int get() = ring.queuedBytes
+        fun clearQueue() = ring.clear()
         val clock = ProgramDeckClock()
         var playing = false
         var released = false
@@ -303,24 +308,12 @@ internal class ProgramMixOutput(context: Context, private val owns: () -> Boolea
         private val listeners = mutableSetOf<AudioOutput.Listener>()
         override fun write(buffer: ByteBuffer, encodedAccessUnitCount: Int, presentationTimeUs: Long): Boolean = synchronized(lock) {
             check(!closed && !released && failure == null && owns())
-            val channels = Integer.bitCount(config!!.channelMask)
-            val bytesPerFrame = channels * 2
-            require(buffer.remaining() % bytesPerFrame == 0)
-            val capacity = config!!.sampleRate / 5 * bytesPerFrame
-            val count = minOf(buffer.remaining(), capacity - queued) / bytesPerFrame * bytesPerFrame
-            if (count > 0) {
-                val copy = ByteBuffer.allocateDirect(count).order(ByteOrder.LITTLE_ENDIAN)
-                val view = buffer.duplicate(); view.limit(view.position() + count)
-                copy.put(view).flip(); buffer.position(buffer.position() + count)
-                queue.add(copy); queued += count; lock.notifyAll()
-            }
+            val bytesPerFrame = Integer.bitCount(config!!.channelMask) * 2
+            if (ring.write(buffer, bytesPerFrame) > 0) lock.notifyAll()
             !buffer.hasRemaining()
         }
         fun read(target: ShortArray, count: Int) {
-            repeat(count) { sample ->
-                val head = queue.first(); target[sample] = head.short
-                queued -= 2; if (!head.hasRemaining()) queue.removeFirst()
-            }
+            ring.read(target, count)
             clock.reserve(frames, count / Integer.bitCount(config!!.channelMask))
         }
         override fun play() = synchronized(lock) { playing = true; if (index == active && !paused && !released && owns() && failure == null) synchronized(deviceLock) { playDevice() }; lock.notifyAll() }
@@ -339,7 +332,7 @@ internal class ProgramMixOutput(context: Context, private val owns: () -> Boolea
         }
         override fun flush() = synchronized(lock) {
             if (released || sources[index] !== this) return@synchronized
-            queue.clear(); queued = 0; clock.reset(); ended = false; effects.reset()
+            clearQueue(); clock.reset(); ended = false; effects.reset()
             if (index == active) {
                 invalidateDevice()
                 if (playing && !paused) synchronized(deviceLock) { playDevice() }
@@ -349,7 +342,7 @@ internal class ProgramMixOutput(context: Context, private val owns: () -> Boolea
         override fun stop() = synchronized(lock) { ended = true; lock.notifyAll() }
         override fun release() = synchronized(lock) {
             if (!released) {
-                released = true; queue.clear(); queued = 0
+                released = true; clearQueue()
                 val recovered = !closed && (recoverIncoming(index) || recoverOutgoing(index))
                 if (index == active && !closed && !recovered) invalidateDevice()
                 listeners.forEach { it.onReleased() }
@@ -369,6 +362,15 @@ internal class ProgramMixOutput(context: Context, private val owns: () -> Boolea
     }
     private data class Batch(val buffer: ByteBuffer, val rate: Int, val channels: Int, val start: Long, val epoch: Long)
     private fun render() {
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO) }
+        var firstScratch = ShortArray(0)
+        var secondScratch = ShortArray(0)
+        var renderBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.LITTLE_ENDIAN)
+        var firstFrame = FloatArray(0)
+        var secondFrame = FloatArray(0)
+        var firstEffect = FloatArray(0)
+        var secondEffect = FloatArray(0)
+        var mixed = DoubleArray(0)
         try {
             while (true) {
                 val batch = synchronized(lock) {
@@ -379,9 +381,11 @@ internal class ProgramMixOutput(context: Context, private val owns: () -> Boolea
                         val channels = format?.let { Integer.bitCount(it.channelMask) } ?: 0
                         var fullCount = (format?.sampleRate ?: 0) / 100 * channels
                         // No chunk crosses a cue or the end of an overlap.
-                        for (boundary in longArrayOf(prerollStart, mixStart, if (mixStart == Long.MAX_VALUE) Long.MAX_VALUE else mixStart + mixLength)) {
-                            if (boundary > frames && boundary - frames < fullCount / channels.coerceAtLeast(1)) fullCount = (boundary - frames).toInt() * channels
-                        }
+                        val endOfMix = if (mixStart == Long.MAX_VALUE) Long.MAX_VALUE else mixStart + mixLength
+                        val channelDivisor = channels.coerceAtLeast(1)
+                        if (prerollStart > frames && prerollStart - frames < fullCount / channelDivisor) fullCount = (prerollStart - frames).toInt() * channels
+                        if (mixStart > frames && mixStart - frames < fullCount / channelDivisor) fullCount = (mixStart - frames).toInt() * channels
+                        if (endOfMix > frames && endOfMix - frames < fullCount / channelDivisor) fullCount = (endOfMix - frames).toInt() * channels
                         // AudioTrack's latency-adjusted clock cannot reach the last source
                         // frame on underrun. Drain with silence without ending the shared
                         // device (AudioOutput.stop cannot subsequently resume PCM playback).
@@ -408,12 +412,23 @@ internal class ProgramMixOutput(context: Context, private val owns: () -> Boolea
                         } else starvedSince = 0L
                         if (!paused && source != null && (source.playing || source.ended) && count > 0 && (tail || source.queued >= count * 2) && (!(mixing || preroll) || incoming?.playing == true && incoming.queued >= count * 2)) {
                             starvedSince = 0L
-                            val first = ShortArray(count); if (!tail) source.read(first, count)
-                            val second = if (mixing || preroll) ShortArray(count).also { incoming!!.read(it, count) } else null
-                            val result = ByteBuffer.allocateDirect(count * 2).order(ByteOrder.LITTLE_ENDIAN)
-                            val firstFrame = FloatArray(channels); val secondFrame = FloatArray(channels)
-                            val firstEffect = FloatArray(channels); val secondEffect = FloatArray(channels)
-                            val mixed = DoubleArray(channels)
+                            if (firstScratch.size < count) firstScratch = ShortArray(count)
+                            if (!tail) source.read(firstScratch, count) else firstScratch.fill(0, 0, count)
+                            if (mixing || preroll) {
+                                if (secondScratch.size < count) secondScratch = ShortArray(count)
+                                incoming!!.read(secondScratch, count)
+                            }
+                            val neededBytes = count * 2
+                            if (renderBuffer.capacity() < neededBytes) {
+                                renderBuffer = ByteBuffer.allocateDirect(neededBytes).order(ByteOrder.LITTLE_ENDIAN)
+                            }
+                            renderBuffer.clear()
+                            renderBuffer.limit(neededBytes)
+                            if (firstFrame.size < channels) {
+                                firstFrame = FloatArray(channels); secondFrame = FloatArray(channels)
+                                firstEffect = FloatArray(channels); secondEffect = FloatArray(channels)
+                                mixed = DoubleArray(channels)
+                            }
                             limiter!!.blend(mixing)
                             repeat(count / channels) { frame ->
                                 val gains = if (mixing) ProgramMixCurve.at(technique, (frames + frame - mixStart).toDouble() / mixLength) else recovery?.at(frames + frame)
@@ -423,38 +438,48 @@ internal class ProgramMixOutput(context: Context, private val owns: () -> Boolea
                                 }
                                 repeat(channels) { channel ->
                                     val index = frame * channels + channel
-                                    firstFrame[channel] = first[index] / 32768f
-                                    secondFrame[channel] = (second?.get(index)?.toInt() ?: 0) / 32768f
+                                    firstFrame[channel] = firstScratch[index] / 32768f
+                                    secondFrame[channel] = if (mixing || preroll) secondScratch[index] / 32768f else 0f
                                 }
                                 source.effects.frame(firstFrame, 0, firstEffect, 0, source.nextLevel(), gains?.outgoing ?: 1.0, gains?.echoWet ?: 0.0)
                                 if (mixing) incoming!!.effects.frame(secondFrame, 0, secondEffect, 0, incoming.nextLevel(), gains!!.incoming, 0.0)
                                 repeat(channels) { channel -> mixed[channel] = firstEffect[channel].toDouble() + if (mixing) secondEffect[channel] else 0f }
                                 limiter!!.frame(mixed, channels)
-                                repeat(channels) { channel -> result.putShort((mixed[channel] * 32768).roundToInt().coerceIn(-32768, 32767).toShort()) }
+                                repeat(channels) { channel -> renderBuffer.putShort((mixed[channel] * 32768).roundToInt().coerceIn(-32768, 32767).toShort()) }
                             }
-                            result.flip()
+                            renderBuffer.flip()
                             val start = frames
                             frames += count / channels
-                            return@synchronized Batch(result, format!!.sampleRate, channels, start, outputEpoch)
+                            return@synchronized Batch(renderBuffer, format!!.sampleRate, channels, start, outputEpoch)
                         }
-                        lock.wait(10)
+                        if (!paused && starvedSince > 0L) lock.wait(50) else lock.wait()
                     }
                     null
                 } ?: return
-                val copy = ByteArray(batch.buffer.remaining()); batch.buffer.duplicate().get(copy)
+                val copy = if (hasObserver()) {
+                    ByteArray(batch.buffer.remaining()).also { batch.buffer.duplicate().get(it) }
+                } else null
                 val device = output ?: error("Output owner disappeared")
                 check(owns()) { "Programme ownership changed" }
                 while (!closed && batch.epoch == outputEpoch) {
+                    val staleOrClosed = synchronized(lock) {
+                        while (!closed && batch.epoch == outputEpoch && paused) {
+                            check(owns())
+                            lock.wait()
+                        }
+                        closed || batch.epoch != outputEpoch
+                    }
+                    if (staleOrClosed) break
                     val accepted = synchronized(deviceLock) {
                         if (closed || batch.epoch != outputEpoch) false
                         else device.write(batch.buffer, 1, batch.start * 1000000 / batch.rate)
                     }
                     if (accepted) break
                     synchronized(lock) { if (closed) return; check(owns()) }
-                    Thread.sleep(1)
+                    Thread.sleep(4)
                 }
                 if (closed || batch.epoch != outputEpoch) continue
-                if (owns()) observe(copy, batch.rate, batch.channels, batch.start)
+                if (copy != null && owns()) observe(copy, batch.rate, batch.channels, batch.start)
                 synchronized(lock) {
                     if (batch.epoch == outputEpoch && mixStart != Long.MAX_VALUE && frames >= mixStart + mixLength) {
                         active = 1 - active; mixStart = Long.MAX_VALUE; prerollStart = Long.MAX_VALUE
@@ -465,11 +490,11 @@ internal class ProgramMixOutput(context: Context, private val owns: () -> Boolea
             }
         } catch (_: InterruptedException) { /* Explicit owner close. */ }
         catch (problem: Throwable) {
-            synchronized(lock) { failure = problem; sources.forEach { it?.queue?.clear(); it?.queued = 0 }; synchronized(deviceLock) { pauseDevice(); output?.flush() }; lock.notifyAll() }
+            synchronized(lock) { failure = problem; sources.forEach { it?.clearQueue() }; synchronized(deviceLock) { pauseDevice(); output?.flush() }; lock.notifyAll() }
         }
     }
     override fun close() {
-        synchronized(lock) { if (closed) return; closed = true; synchronized(deviceLock) { pauseDevice(); output?.flush() }; sources.forEach { it?.queue?.clear(); it?.queued = 0 }; lock.notifyAll() }
+        synchronized(lock) { if (closed) return; closed = true; synchronized(deviceLock) { pauseDevice(); output?.flush() }; sources.forEach { it?.clearQueue() }; lock.notifyAll() }
         check(Looper.myLooper() != playbackLooper) { "Close the mix owner outside its decoder looper" }
         worker.interrupt(); worker.join(1000)
         val cleanup = CountDownLatch(1)
@@ -483,5 +508,49 @@ internal class ProgramMixOutput(context: Context, private val owns: () -> Boolea
         check(cleanup.await(3, TimeUnit.SECONDS)) { "Mix resources did not release" }
         check(deviceReleased.await(3, TimeUnit.SECONDS)) { "Mix device did not release" }
         decodingThread.quitSafely(); decodingThread.join(1000)
+    }
+}
+
+/** Fixed-capacity little-endian PCM16 sample ring buffer to avoid per-write direct buffer allocations. */
+internal class ProgramPcmRing(private val capacityBytes: Int) {
+    init { require(capacityBytes >= 2 && capacityBytes % 2 == 0) }
+    private val samples = ShortArray(capacityBytes / 2)
+    private var readPos = 0
+    private var writePos = 0
+    var queuedBytes = 0
+        private set
+
+    fun write(buffer: ByteBuffer, bytesPerFrame: Int): Int {
+        require(bytesPerFrame >= 2 && bytesPerFrame % 2 == 0 && buffer.remaining() % bytesPerFrame == 0)
+        val count = minOf(buffer.remaining(), capacityBytes - queuedBytes) / bytesPerFrame * bytesPerFrame
+        if (count > 0) {
+            val sampleCount = count / 2
+            val view = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+            view.limit(view.position() + count)
+            val shorts = view.asShortBuffer()
+            val firstChunk = minOf(sampleCount, samples.size - writePos)
+            shorts.get(samples, writePos, firstChunk)
+            if (sampleCount > firstChunk) shorts.get(samples, 0, sampleCount - firstChunk)
+            writePos = (writePos + sampleCount) % samples.size
+            buffer.position(buffer.position() + count)
+            queuedBytes += count
+        }
+        return count
+    }
+
+    fun read(target: ShortArray, sampleCount: Int) {
+        require(sampleCount >= 0 && sampleCount <= target.size && sampleCount * 2 <= queuedBytes)
+        if (sampleCount == 0) return
+        val firstChunk = minOf(sampleCount, samples.size - readPos)
+        System.arraycopy(samples, readPos, target, 0, firstChunk)
+        if (sampleCount > firstChunk) System.arraycopy(samples, 0, target, firstChunk, sampleCount - firstChunk)
+        readPos = (readPos + sampleCount) % samples.size
+        queuedBytes -= sampleCount * 2
+    }
+
+    fun clear() {
+        readPos = 0
+        writePos = 0
+        queuedBytes = 0
     }
 }

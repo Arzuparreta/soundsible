@@ -85,20 +85,29 @@ internal class ProgramDjSession(private val context: Context, private val genera
     private fun owns() = !closed && ownsAccount()
     /** Whether this session may still be read for a state publication: an account change leaves it set until it is closed. */
     fun readable(): Boolean = owns()
-    private val output: ProgramMixOutput = ProgramMixOutput(context, ::owns) { bytes, rate, channels, frame ->
+    private val output: ProgramMixOutput = ProgramMixOutput(context, ::owns, { bytes, rate, channels, frame ->
         streams[outputSlot(frame)]?.let { stream -> tap.offer(ByteBuffer.wrap(bytes), rate, channels, stream, frame) }
-    }
+    }, hasObserver = tap::hasObserver)
     // The callback cannot run until a decoder writes PCM, after output construction.
     private fun outputSlot(frame: Long): Int = output.renderedInput(frame)
     private val decks = Array(2) { decoder(it) }
     private val rateReturns = Array(2) { index -> ProgramRateReturn(main, ::owns,
         { output.inputPositionUs(index) }, { decks[index].playbackParameters = PlaybackParameters(it, 1f) }) }
     val player: ProgramMixPlayer
+    private fun tickDelayMs(): Long {
+        val active = (player.playWhenReady && player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE) || armed || recovering
+        return if (active) 50L else 500L
+    }
+    private fun scheduleTick(delayMs: Long = tickDelayMs()) {
+        if (!owns()) return
+        main.removeCallbacks(tick)
+        main.postDelayed(tick, delayMs)
+    }
     private val tick = object : Runnable {
         override fun run() {
             if (!owns()) return
             advance()
-            main.postDelayed(this, 50)
+            scheduleTick()
         }
     }
     init {
@@ -107,6 +116,13 @@ internal class ProgramDjSession(private val context: Context, private val genera
         require(initial.all { it.item.mediaMetadata.extras?.getBoolean(ProgramQueue.PODCAST) != true })
         player = ProgramMixPlayer(context, output, decks, ::owns, ::decoderFailed,
             { slot -> ProgramMixPlayer.View(route.map { it.item }, indices[slot].takeIf { it in route.indices } ?: current) }, ::seek, ::editPlaylist)
+        player.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_SUPPRESSION_REASON_CHANGED)) {
+                    scheduleTick(0L)
+                }
+            }
+        })
         load(0, startIndex, startPositionMs, 1f)
         main.post(tick)
     }
@@ -124,7 +140,7 @@ internal class ProgramDjSession(private val context: Context, private val genera
             }
         }
         return ExoPlayer.Builder(context, renderers).setMediaSourceFactory(sources)
-            .setPlaybackLooper(output.playbackLooper).setWakeMode(C.WAKE_MODE_LOCAL).build()
+            .setPlaybackLooper(output.playbackLooper).setWakeMode(C.WAKE_MODE_NETWORK).build()
     }
     private fun load(slot: Int, index: Int, positionMs: Long, rate: Float) {
         rateReturns[slot].close()
