@@ -81,7 +81,10 @@ class Owner:
         for child in children:
             child.close()
         for callback in callbacks:
-            callback()
+            try:
+                callback()
+            except Exception:
+                logger.debug("Work owner close callback failed", exc_info=True)
 
 
 def owner(client: str, epoch: int, *, active: bool = True) -> Owner:
@@ -367,18 +370,28 @@ def expire() -> None:
             child for o in _owners.values() for child in o.children.values() if not child.active() and not child.closed
         ]
     for value in expired:
-        value.close(retire=False)
+        try:
+            value.close(retire=False)
+        except Exception:
+            logger.warning("Work lease expiration failed for owner %s", value.key, exc_info=True)
+
+
+def reaper_is_running() -> bool:
+    return _reaper_thread is not None and _reaper_thread.is_alive()
 
 
 def start_reaper() -> None:
     global _reaper_thread
-    if _reaper_thread is not None and _reaper_thread.is_alive():
+    if reaper_is_running():
         return
     _reaper_stop.clear()
 
     def run():
         while not _reaper_stop.wait(10):
-            expire()
+            try:
+                expire()
+            except Exception:
+                logger.exception("Work lease reaper pass failed")
 
     _reaper_thread = threading.Thread(target=run, name="work-leases", daemon=True)
     _reaper_thread.start()

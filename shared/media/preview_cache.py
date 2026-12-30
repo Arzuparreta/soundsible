@@ -1720,31 +1720,44 @@ def _worker_loop(jobs: "queue.Queue[PrefetchJob]", *, download: bool) -> None:
 # cache work from all pulling complete files from googlevideo at once.
 _RESOLVE_LANE_WORKERS = 2
 _DOWNLOAD_LANE_WORKERS = 1
+_resolve_threads: list[threading.Thread] = []
+_download_threads: list[threading.Thread] = []
 
 
 def _ensure_worker() -> None:
-    if _worker_started.is_set():
-        return
     with _pending_lock:
-        if _worker_started.is_set():
-            return
-        for index in range(_RESOLVE_LANE_WORKERS):
-            threading.Thread(
+        _resolve_threads[:] = [t for t in _resolve_threads if t.is_alive()]
+        _download_threads[:] = [t for t in _download_threads if t.is_alive()]
+        for index in range(len(_resolve_threads), _RESOLVE_LANE_WORKERS):
+            worker = threading.Thread(
                 target=_worker_loop,
                 args=(_resolve_queue,),
                 kwargs={"download": False},
                 name=f"preview-resolve-{index}",
                 daemon=True,
-            ).start()
-        for index in range(_DOWNLOAD_LANE_WORKERS):
-            threading.Thread(
+            )
+            worker.start()
+            _resolve_threads.append(worker)
+        for index in range(len(_download_threads), _DOWNLOAD_LANE_WORKERS):
+            worker = threading.Thread(
                 target=_worker_loop,
                 args=(_download_queue,),
                 kwargs={"download": True},
                 name=f"preview-download-{index}",
                 daemon=True,
-            ).start()
+            )
+            worker.start()
+            _download_threads.append(worker)
         _worker_started.set()
+
+
+def worker_stats() -> dict[str, int]:
+    with _pending_lock:
+        return {
+            "resolve_alive": sum(1 for t in _resolve_threads if t.is_alive()),
+            "download_alive": sum(1 for t in _download_threads if t.is_alive()),
+            "started": int(_worker_started.is_set()),
+        }
 
 
 def request_prefetch(
