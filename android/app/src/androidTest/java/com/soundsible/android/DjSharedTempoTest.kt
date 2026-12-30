@@ -151,10 +151,15 @@ class DjSharedTempoTest {
                 assertEquals(shared, median(intervals(blend)), 0.003)
                 assertEquals(shared, median(intervals(outDuring)), 0.003)
                 val signed = blend.map { time -> out.minBy { abs(it - time) }.let { time - it } }
-                val meanAbs = signed.sumOf { abs(it) } / signed.size
+                // The nearest kick is never more than half a beat away, however far the
+                // decks drift. Beyond that, the fading deck's own kick fell below the
+                // detector and this paired with its neighbour: no phase to measure.
+                val matched = signed.filter { abs(it) <= shared / 2 }
+                val meanAbs = matched.sumOf { abs(it) } / matched.size.coerceAtLeast(1)
                 val report = (if (split) "shared tempo: " else "incoming deck alone: ") + "beat %.4f s, mean |error| %.1f ms, signed (ms) %s".format(shared, meanAbs * 1000,
                     signed.joinToString(" ") { "%.1f".format(it * 1000) })
                 android.util.Log.i("DjSharedTempoTest", report)
+                assertTrue("Outgoing kicks missing during the blend; $report", matched.size >= signed.size - 1)
                 assertTrue(report, meanAbs < 0.03)
             } finally {
                 web.evaluate(scenario, "clearInterval(window.__djTimer)")
