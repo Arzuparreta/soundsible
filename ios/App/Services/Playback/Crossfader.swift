@@ -126,6 +126,7 @@ final class Crossfader: PlaybackCollaborator {
         player.presence.publishState()
         player.radio.refillWhenNeeded()
         player.autoplay.refillWhenNeeded()
+        if player.dj.isActive { player.dj.route.refillWhenNeeded() }
         player.loudness.requestLookahead()
     }
 

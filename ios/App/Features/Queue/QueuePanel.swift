@@ -10,6 +10,7 @@ struct QueuePanel: View {
     @Environment(OfflineStore.self) private var offline
     @State private var remotePlaybackSelection: PlayOnDeviceSelection?
     @State private var isReordering = false
+    @State private var djError: String?
     private let design = DesignAppearance()
 
     var body: some View {
@@ -25,6 +26,11 @@ struct QueuePanel: View {
 
         VStack(spacing: 0) {
             panelHeader(canReorder: !player.dj.isActive && !player.queue.upcoming.isEmpty)
+            if let djError {
+                NoticeBanner(tone: .danger, message: djError)
+                    .padding(.horizontal, design.density.spaceXl)
+                    .padding(.vertical, design.density.spaceXs)
+            }
             List {
                 if player.dj.isActive {
                     djRouteSection
@@ -238,6 +244,7 @@ struct QueuePanel: View {
                         TrackOfflineMenuAction(item: item)
                         TrackShareAction(item: item)
                         PlayOnDeviceAction(item: item, selection: $remotePlaybackSelection)
+                        DjTrackActions(item: item, onError: { djError = $0 })
                         if allowReorder && index > 0 {
                             Button(StationMessages.shell("musicList.moveUp"), systemImage: "arrow.up") {
                                 player.upcoming.swap(occurrence.id, entries[index - 1].id)

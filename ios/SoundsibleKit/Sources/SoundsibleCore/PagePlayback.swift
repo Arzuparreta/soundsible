@@ -30,6 +30,9 @@ public extension Card {
         let keys = playable.collectionKeys ?? []
         let video = playable.ref.hasPrefix("catalog_track:") && keys.count == 1 && keys[0].hasPrefix("yt:")
             ? String(keys[0].dropFirst(3)) : nil
+        let evidenceVideo = video
+            ?? recordingKey("yt:", in: keys)
+            ?? catalog?.externalIds?["youtube_id"]?.stringValue
         return PlayableItem(
             id: playable.ref,
             kind: isPodcast ? "podcast_episode" : "playable",
@@ -50,7 +53,7 @@ public extension Card {
                 )
             },
             listeningEvidence: ListeningEvidence(
-                youtubeID: video,
+                youtubeID: evidenceVideo,
                 deezerID: recordingKey("deezer:", in: keys),
                 deezerArtistID: catalog?.externalIds?["deezer_artist_id"]?.stringValue,
                 isrc: recordingKey("isrc:", in: keys),

@@ -29,6 +29,8 @@ public struct DjRouteRow: Equatable, Sendable {
 
 /// Shared DJ route rules matching `shared/contracts/dj_route_rules.json`.
 public enum DjRoutePolicy {
+    public static let refillThreshold = 3
+
     public static func editableFrom(rows: [DjRouteRow], current: Int, floor: Int) -> Int {
         editableFrom(rows: rows, current: current, floor: floor, key: \.key, owner: \.bridgeOwner)
     }

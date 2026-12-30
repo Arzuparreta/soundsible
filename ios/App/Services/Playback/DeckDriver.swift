@@ -32,10 +32,12 @@ final class DeckDriver: PlaybackCollaborator {
         player.retryMediaAccess = false
         let startSec = requestedStart ?? player.podcast.resumePosition(for: item) ?? 0
         player.current = item
+        player.dj.waiting = false
         if player.dj.isActive {
             player.dj.session.currentQueueID = occurrence.queueID
             player.dj.seams.resetTransition()
             player.dj.seams.forgetRefinedTransition()
+            player.dj.route.refillWhenNeeded()
         }
         player.autoplay.waiting = false
         player.autoplay.refillWhenNeeded()
@@ -118,6 +120,7 @@ final class DeckDriver: PlaybackCollaborator {
         if player.dj.isActive {
             player.dj.seams.syncWorkRunway()
             player.dj.seams.refineUpcomingTransitionIfNeeded()
+            player.dj.route.refillWhenNeeded()
         }
     }
 
@@ -190,7 +193,8 @@ final class DeckDriver: PlaybackCollaborator {
             player.radio.waiting = player.radio.isPlanning
             player.autoplay.waiting = player.autoplay.isPlanning
             if player.dj.isActive {
-                Task { await player.dj.route.repair() }
+                player.dj.waiting = true
+                player.dj.route.refillAfterEnded()
             }
             return
         }

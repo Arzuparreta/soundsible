@@ -126,6 +126,7 @@ public final class DjWorkClient: @unchecked Sendable {
         exclude: [String] = [],
         limit: Int = 8,
         segmentIndex: Int = 0,
+        recovery: Bool = false,
         using station: ServerConnection
     ) async throws -> DjRouteResponse {
         var attempt = 0
@@ -134,10 +135,11 @@ public final class DjWorkClient: @unchecked Sendable {
                 try await client.djPlan(
                     sources: sources, seed: seed, heard: heard, exploration: exploration,
                     sourcePolicy: sourcePolicy, exclude: exclude, limit: limit,
-                    segmentIndex: segmentIndex, scope: scope, using: station
+                    segmentIndex: segmentIndex, recovery: recovery, scope: scope, using: station
                 )
             }
-            guard response.warming == true, response.items.isEmpty, response.opening == nil,
+            let temporaryEmpty = response.warming == true || response.emptyReason == .temporaryFailure
+            guard temporaryEmpty, response.items.isEmpty, response.opening == nil,
                   attempt < Self.maxWarmingRetries else { return response }
             attempt += 1
             try await sleep(min(max(response.retryAfter ?? 1, 0.25), 10))
