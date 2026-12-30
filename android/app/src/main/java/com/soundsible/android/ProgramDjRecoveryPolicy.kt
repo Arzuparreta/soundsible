@@ -22,6 +22,8 @@ internal object ProgramDjRecoveryPolicy {
      * Skip an automatic refill when identical inputs already exhausted, after
      * [MAX_REFILL_TEMP_FAILURES] temporary failures (until an explicit Retry),
      * when it is already in flight, or while a temporary failure is cooling down.
+     * [force] marks the single attempt made when the route ends: the network may
+     * be back long after the automatic attempts gave up.
      */
     fun shouldSkipRefill(
         marker: String,
@@ -33,8 +35,8 @@ internal object ProgramDjRecoveryPolicy {
         force: Boolean,
     ): Boolean {
         if (exhaustedMarker.isNotEmpty() && exhaustedMarker == marker) return true
-        if (failureCount >= MAX_REFILL_TEMP_FAILURES) return true
         if (force) return false
+        if (failureCount >= MAX_REFILL_TEMP_FAILURES) return true
         if (activeAnchor == marker) return true
         return failedAtMs > 0L && nowMs >= failedAtMs && nowMs - failedAtMs < retryDelayMs(failureCount)
     }

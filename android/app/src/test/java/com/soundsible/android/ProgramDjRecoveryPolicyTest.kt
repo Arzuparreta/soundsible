@@ -24,13 +24,13 @@ class ProgramDjRecoveryPolicyTest {
         assertFalse(ProgramDjRecoveryPolicy.shouldSkipRefill(marker, "", "", 45_000L, 2, 65_000L, force = false))
         assertFalse(ProgramDjRecoveryPolicy.shouldSkipRefill(marker, "", "", 45_000L, 1, 46_000L, force = true))
 
-        // After MAX_REFILL_TEMP_FAILURES, stop retrying automatically (and on force) until explicit Retry resets count.
+        // After MAX_REFILL_TEMP_FAILURES, stop retrying automatically, but still try once when the route ends.
         assertTrue(
             ProgramDjRecoveryPolicy.shouldSkipRefill(
                 marker, "", "", 45_000L, ProgramDjRecoveryPolicy.MAX_REFILL_TEMP_FAILURES, 500_000L, force = false,
             ),
         )
-        assertTrue(
+        assertFalse(
             ProgramDjRecoveryPolicy.shouldSkipRefill(
                 marker, "", "", 45_000L, ProgramDjRecoveryPolicy.MAX_REFILL_TEMP_FAILURES, 500_000L, force = true,
             ),
