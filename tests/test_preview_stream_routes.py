@@ -27,8 +27,18 @@ from tests.test_preview_cache import _fragmented_mp4
 VID = "dQw4w9WgXcQ"
 
 
+def _clear_preview_preparation() -> None:
+    preview_cache.clear_upstream_backoff()
+    with preview_cache._preparation_lock:
+        preview_cache._preparation_failures.clear()
+
+
 @pytest.fixture(autouse=True)
 def _no_fill_outlives_its_test():
+    # These tests share one video id. A fill that failed in an earlier test
+    # leaves that id unavailable for five minutes, and CI can run the tests
+    # in any order on a worker.
+    _clear_preview_preparation()
     yield
     # A progressive response can be read to the end before its fill commits.
     # A fill still registered would be joined by the next test's request for
@@ -37,6 +47,7 @@ def _no_fill_outlives_its_test():
     while preview_cache._fills and time.time() < deadline:
         time.sleep(0.01)
     assert not preview_cache._fills
+    _clear_preview_preparation()
 
 
 def _patch_upstream(monkeypatch, fake_get):
@@ -46,7 +57,7 @@ def _patch_upstream(monkeypatch, fake_get):
 
 
 def _make_runtime(tmp_path):
-    preview_cache.clear_upstream_backoff()
+    _clear_preview_preparation()
     runtime = RuntimeConfig(
         host="127.0.0.1",
         port=5005,
